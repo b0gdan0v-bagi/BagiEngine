@@ -1,3 +1,4 @@
+#include <BECore/TerminalViewText.h>
 #include <BECore/Text/Utf8.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -24,22 +25,6 @@ namespace BECore::Tests {
             options.cols = kStartCols;
             options.killGraceMs = kShortGraceMs;
             return options;
-        }
-
-        /// What the view shows, a row per line with the gaps between runs as spaces, so a test looks for the text the program printed
-        String ViewText(const TerminalView& view) {
-            String text;
-            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
-                const TerminalRowView line = view.GetRow(row);
-                uint16_t col = 0;
-                for (const TerminalRun& run : line.runs) {
-                    text.append(run.col > col ? run.col - col : 0, ' ');
-                    text.append(line.text.data() + run.textOffset, run.textBytes);
-                    col = static_cast<uint16_t>(run.col + run.cellCount);
-                }
-                text.push_back('\n');
-            }
-            return text;
         }
 
         bool ShowsText(const TerminalSession& session, StringView needle) {

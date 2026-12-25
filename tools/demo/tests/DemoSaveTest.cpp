@@ -17,8 +17,6 @@ namespace BECore::Demo::Tests {
         constexpr const char* kTitle = "Title";
         constexpr const char* kTypedText = "Hello, scene";
         constexpr int kSomeFrames = 24;
-        constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
-        constexpr float kStressViewHeight = 1080.0f;
 
     }  // namespace
 

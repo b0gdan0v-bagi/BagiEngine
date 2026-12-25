@@ -47,8 +47,7 @@ namespace BECore {
      * |--------|--------|--------------------------------|
      * | key_down | {"key": SDL scancode name, as `InputActions` takes} | `no_active_app` while the scenes are edited |
      * | key_up | {"key"} | |
-     * | input_action | an action: {"name", "state"?: "press" (default), "down" or "up"}; an axis: {"name", "value": -1 to 1, 0 releases} | `no_active_app` for a press while the scenes are
-     * edited |
+     * | input_action | an action: {"name", "state"?: "press" (default), "down" or "up"}; an axis: {"name", "value": -1 to 1, 0 releases} | `no_active_app` for a press while editing |
      * | input_state | {} | |
      *
      * All four answer `InputStateAnswer`: actions with `down`, axes with `value`. `input_state` lists every mapped one; the other three those the call drives (for a key, what its

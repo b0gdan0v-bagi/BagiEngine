@@ -13,6 +13,21 @@ namespace BECore {
         constexpr uint64_t kKeptFrames = 60;
         // What a key gives each of its parts: the sizes of two blocks, the numbers of three pages
         constexpr uint32_t kKeyPartBits = 16;
+        // Where a part of the key of a group of textures carries the slot's sampling: bits that no serial of an image reaches
+        constexpr uint32_t kKeySamplingShift = 56;
+        static_assert(kTextureSamplingCount <= (1u << (64 - kKeySamplingShift)));
+
+        WGPUAddressMode ToAddressMode(TextureWrap wrap) {
+            switch (wrap) {
+                case TextureWrap::Clamp:
+                    return WGPUAddressMode_ClampToEdge;
+                case TextureWrap::Repeat:
+                    return WGPUAddressMode_Repeat;
+                case TextureWrap::Mirror:
+                    return WGPUAddressMode_MirrorRepeat;
+            }
+            return WGPUAddressMode_ClampToEdge;
+        }
 
         uint32_t TextureLayoutKey(uint32_t count, uint32_t depthSlots) {
             return count | (depthSlots << kKeyPartBits);
@@ -30,11 +45,6 @@ namespace BECore {
 
     void WebGpuBindings::Initialize(WGPUDevice device) {
         _device = device;
-        WGPUSamplerDescriptor descriptor = WGPU_SAMPLER_DESCRIPTOR_INIT;
-        descriptor.magFilter = WGPUFilterMode_Linear;
-        descriptor.minFilter = WGPUFilterMode_Linear;
-        descriptor.mipmapFilter = WGPUMipmapFilterMode_Linear;
-        _sampler.reset(wgpuDeviceCreateSampler(device, &descriptor));  // the address modes of the default clamp to the edge
         const WGPUSamplerDescriptor nearest = WGPU_SAMPLER_DESCRIPTOR_INIT;
         _depthSampler.reset(wgpuDeviceCreateSampler(device, &nearest));
     }
@@ -44,7 +54,9 @@ namespace BECore {
         _constantsGroups.clear();
         _constantsLayouts.clear();
         _textureLayouts.clear();
-        _sampler.reset();
+        for (WebGpuSamplerPtr& sampler : _samplers) {
+            sampler.reset();
+        }
         _depthSampler.reset();
         _device = nullptr;
     }
@@ -147,8 +159,29 @@ namespace BECore {
         return group.get();
     }
 
+    WGPUSampler WebGpuBindings::FindSampler(const TextureSampling& sampling) {
+        WebGpuSamplerPtr& sampler = _samplers[TextureSamplingIndex(sampling)];
+        if (!sampler) {
+            WGPUSamplerDescriptor descriptor = WGPU_SAMPLER_DESCRIPTOR_INIT;
+            descriptor.addressModeU = ToAddressMode(sampling.wrap.u);
+            descriptor.addressModeV = ToAddressMode(sampling.wrap.v);
+            descriptor.addressModeW = WGPUAddressMode_ClampToEdge;
+            descriptor.magFilter = WGPUFilterMode_Linear;
+            descriptor.minFilter = WGPUFilterMode_Linear;
+            descriptor.mipmapFilter = WGPUMipmapFilterMode_Linear;
+            descriptor.maxAnisotropy = static_cast<uint16_t>(sampling.anisotropy);
+            sampler.reset(wgpuDeviceCreateSampler(_device, &descriptor));
+        }
+        return sampler.get();
+    }
+
     WGPUBindGroup WebGpuBindings::FindTextureGroup(const Textures& textures) {
-        TextureGroup& found = _textureGroups[textures.serials];
+        // The default sampling adds nothing: its index is 0
+        Array<uint64_t, kMaxTextureSlots> key = textures.serials;
+        for (uint32_t slot = 0; slot < textures.count; ++slot) {
+            key[slot] |= uint64_t{TextureSamplingIndex(textures.samplings[slot])} << kKeySamplingShift;
+        }
+        TextureGroup& found = _textureGroups[key];
         found.usedIn = _frame;
         if (!found.group) {
             Array<WGPUBindGroupEntry, kMaxTextureSlots * kBindingsPerSlot> entries{};
@@ -158,7 +191,7 @@ namespace BECore {
                 texture.textureView = textures.views[slot];
                 WGPUBindGroupEntry sampler = WGPU_BIND_GROUP_ENTRY_INIT;
                 sampler.binding = slot * kBindingsPerSlot + 1;
-                sampler.sampler = (textures.depthSlots & (1u << slot)) != 0 ? _depthSampler.get() : _sampler.get();
+                sampler.sampler = (textures.depthSlots & (1u << slot)) != 0 ? _depthSampler.get() : FindSampler(textures.samplings[slot]);
                 entries[slot * kBindingsPerSlot] = texture;
                 entries[slot * kBindingsPerSlot + 1] = sampler;
             }

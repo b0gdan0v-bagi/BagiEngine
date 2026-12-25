@@ -15,6 +15,7 @@ namespace BECore {
     class ColliderShapeBuilder3D;
     class PhysicsWorld2D;
     class PhysicsWorld3D;
+    class TerrainComponent;
 
     /**
      * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
@@ -25,7 +26,8 @@ namespace BECore {
      * is made. Two shapes meet when the layer of each is in the mask of the other.
      *
      * The shapes of sizes are the sphere, box and capsule (both worlds), the 2D polygon and chain, and in 3D alone the convex hull and the mesh of a
-     * model (`ModelColliderComponent`). A shape of a world the scene has not gets an error and no shape.
+     * model (`ModelColliderComponent`) and the ground of a terrain (`TerrainColliderComponent`). A shape of a world the scene has not gets an error and
+     * no shape.
      *
      * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
      *
@@ -45,6 +47,8 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
+        /// In a 3D scene: a body there is a place in the world, so an origin shift moves its node whatever box is on it
+        bool IsSpatial() const override;
         bool HasOnDraw() const override {
             return false;
         }
@@ -101,6 +105,9 @@ namespace BECore {
         /// The file the shape of @p node (this collider's node) is made from: empty for a shape of sizes, the model of a ModelColliderComponent. The
         /// 3D sync compares it at every step, so a collider made from a model is made anew when it changes
         [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
+        /// The terrain the shape of @p node (this collider's node) is made from: null for every collider but a TerrainColliderComponent. The 3D sync
+        /// compares it and its revision at every step
+        [[nodiscard]] virtual const TerrainComponent* FindTerrain(const SceneNode& node) const;
         /// True for a shape that only a 3D world makes: with no world to ask (a node file) its findings are those of a 3D one
         [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
 

@@ -2,6 +2,7 @@
 // read back from the draw data, by the handle of the texture it made.
 
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/ViewportWidgetHarness.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -17,8 +18,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSteadyFrames = 10;
         /// Long enough per frame for the next picture to fall due within kSettleFrames
         constexpr std::chrono::milliseconds kFrameStep{100};
@@ -31,6 +30,21 @@ namespace BECore::Tests {
         constexpr uint32_t kPictureHeight = 100;
         /// A fraction of the program's screen inside "Board"
         constexpr float kOnBoard = 0.05f;
+
+        /// The phases of the gizmo's edits of nodes
+        class TransformPhases : public SubscriptionHolder {
+        public:
+            TransformPhases() {
+                Subscribe<NodeTransformEditEvent, &TransformPhases::OnTransform>(this);
+            }
+
+            Vector<NodeTransformEditPhase> phases;
+
+        private:
+            void OnTransform(const NodeTransformEditEvent& event) {
+                phases.push_back(event.phase);
+            }
+        };
 
         /// A texture that can be told from another in the draw data
         class HandleTexture final : public RecordedTexture {
@@ -191,6 +205,34 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         IntrusivePtr<ViewportWidget> _viewport;
     };
+
+    /// The Viewport over a local scene, for what an attach does to the edit under way on it
+    class RemoteViewportAttachTest : public ViewportWidgetHarness {};
+
+    TEST_F(RemoteViewportAttachTest, AnAttachInTheMiddleOfAGizmoDragCancelsItAndGivesTheNodeItsStartBack) {
+        SelectBox();
+        Frames(2);
+        // The node's middle is (400, 400) of the target, and the image starts at _imageMin of the screen
+        const ImVec2 handle{_imageMin.x + 400.0f, _imageMin.y + 400.0f};
+        const TransformPhases edits;
+        const TransformComponent& box = Require(Require(FindBox()).GetComponent<TransformComponent>());
+        const Vec2 start = box.GetPosition2D();
+        MouseMoveTo(handle);
+        MouseButton(true);
+        MouseMoveTo({handle.x + 60.0f, handle.y});
+        ASSERT_GT(box.GetPosition2D().x, start.x);
+
+        FakeControlEndpoint endpoint(kNodes);
+        RemoteSession session(endpoint.Factory());
+        const RemoteSessionHandle handleOfSession = RemoteSessionRegistry::GetInstance().Register(session);
+        ASSERT_TRUE(session.Attach(kAddress).has_value());
+        Frame();
+
+        EXPECT_FLOAT_EQ(box.GetPosition2D().x, start.x);
+        EXPECT_FLOAT_EQ(box.GetPosition2D().y, start.y);
+        ASSERT_FALSE(edits.phases.empty());
+        EXPECT_EQ(edits.phases.back(), NodeTransformEditPhase::Cancel);
+    }
 
     TEST(RemoteViewportFitTest, AWiderPictureHasBarsAboveAndBelowAndItsCornersAreTheEndsOfTheFractions) {
         const Rect image = FitRemotePicture({10.0f, 20.0f, 200.0f, 200.0f}, 100, 50);

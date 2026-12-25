@@ -47,6 +47,17 @@ namespace BECore::Tests {
                 ValueContextRegistry::GetInstance().Register(name, [this]() -> Optional<ExplainContext> { return ExplainContext{&world.declaration, world.context}; });
             }
 
+            /// Registers kBattle over a hand of @p length tiles. The declaration and the hand are members, so the provider captures no local of a case
+            void RegisterHand(size_t length) {
+                ASSERT_TRUE(handDeclaration.Add<ProgramListHand>("hand").has_value());
+                hand.none.resize(length);
+                ValueContextRegistry::GetInstance().Register(kBattle, [this]() -> Optional<ExplainContext> {
+                    Context context(handDeclaration);
+                    context.Set(0, hand);
+                    return ExplainContext{&handDeclaration, context};
+                });
+            }
+
             static String ExplainParams(StringView root, StringView path, Optional<StringView> context = std::nullopt) {
                 String params;
                 JsonWriter writer(params);
@@ -67,19 +78,13 @@ namespace BECore::Tests {
 
             /// The reply text of `explain_value` for @p formula over a hand of @p length tiles, as the service wrote it
             String ExplainLoopText(StringView formula, size_t length) {
-                ContextDecl declaration;
-                EXPECT_TRUE(declaration.Add<ProgramListHand>("hand").has_value());
-                ProgramListHand hand;
-                hand.none.resize(length);
-                const auto total = CompileValue<int32_t>(formula, declaration);
+                RegisterHand(length);
+                const auto total = CompileValue<int32_t>(formula, handDeclaration);
                 EXPECT_TRUE(total.has_value());
                 if (!total) {
                     return String();
                 }
                 document.damage = *total;
-                Context context(declaration);
-                context.Set(0, hand);
-                ValueContextRegistry::GetInstance().Register(kBattle, [&]() -> Optional<ExplainContext> { return ExplainContext{&declaration, context}; });
                 const String params = ExplainParams("doc", "damage", kBattle);
                 String reply;
                 service.Post(MakeRequestText(++nextId, "explain_value", StringView(params.c_str(), params.size())), [&reply](String text) { reply = std::move(text); });
@@ -91,6 +96,8 @@ namespace BECore::Tests {
             ValueWorld world;
             ValueDocument document;
             ValueBehind behind;
+            ContextDecl handDeclaration;
+            ProgramListHand hand;
             int64_t nextId = 0;
         };
 
@@ -229,21 +236,15 @@ namespace BECore::Tests {
     }
 
     TEST_F(ValueExplainControlTest, ALongLoopIsCutAndTheAnswerStaysBounded) {
-        ContextDecl declaration;
-        ASSERT_TRUE(declaration.Add<ProgramListHand>("hand").has_value());
-        ProgramListHand hand;
-        hand.none.resize(kLongList);
+        ASSERT_NO_FATAL_FAILURE(RegisterHand(kLongList));
         int32_t sum = 0;
         for (size_t i = 0; i < kLongList; ++i) {
             hand.none[i].rank = static_cast<int32_t>(i % 7);
             sum += hand.none[i].rank;
         }
-        const auto total = CompileValue<int32_t>("sum(hand.none, t, t.rank)", declaration);
+        const auto total = CompileValue<int32_t>("sum(hand.none, t, t.rank)", handDeclaration);
         ASSERT_TRUE(total.has_value());
         document.damage = *total;
-        Context context(declaration);
-        context.Set(0, hand);
-        ValueContextRegistry::GetInstance().Register(kBattle, [&]() -> Optional<ExplainContext> { return ExplainContext{&declaration, context}; });
 
         const ControlReply reply = Explain("doc", "damage", kBattle);
         const JsonView result = reply.Result();

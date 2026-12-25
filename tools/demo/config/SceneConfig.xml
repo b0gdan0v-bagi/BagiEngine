@@ -2417,6 +2417,97 @@
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
+    <scene type="Scene" name="DemoTerrain" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- Circling the middle of the land, so that chunks of both tiles change their level of detail on screen -->
+        <node name="Camera3D">
+          <components>
+            <component type="TransformComponent" x="2" y="19" z="40">
+              <rotation x="-0.220" y="0" z="0" w="0.975500" />
+            </component>
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" anisotropy="8" />
+            <component type="DemoOrbitComponent" radius="34" height="16" degreesPerSecond="4">
+              <target x="2" y="3" z="6" />
+            </component>
+          </components>
+        </node>
+        <!-- The sky's sun is opposite to this light (assets/make_sky.py). Cascades follow the camera over the whole land -->
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="1024" shadowBias="0.05" shadowCascades="3" shadowDistance="90" />
+          </components>
+        </node>
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.008" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="35">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="PhysicsWorld3D">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+          </components>
+        </node>
+        <!-- The land: two tiles side by side, written with their strips by assets/make_terrain.py -->
+        <node ref="nodes/DemoTerrainWest" />
+        <node ref="nodes/DemoTerrainEast" />
+        <!-- Its line is that of the tiles' strips, so it lies in the beds they cut -->
+        <node name="Road">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelRendererComponent" model="assets/models/demo_road.glb" />
+          </components>
+        </node>
+        <!-- The outer edges of the land go down into it -->
+        <node name="Water">
+          <components>
+            <component type="TransformComponent" y="0.5" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="3000" y="0" z="3000" />
+              <material>
+                <tint r="44" g="86" b="112" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <!-- Dropped onto the flat place of the west side of the east tile, where they stay on the terrain's collider -->
+        <node ref="nodes/DemoBall3D" name="Ball1">
+          <components>
+            <component type="TransformComponent" x="2.6" y="4.6" z="15.2" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball2">
+          <components>
+            <component type="TransformComponent" x="3.9" y="4.4" z="16.8" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball3">
+          <components>
+            <component type="TransformComponent" x="5.4" y="4.8" z="15.6" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball4">
+          <components>
+            <component type="TransformComponent" x="4.6" y="5.2" z="14.3" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball5">
+          <components>
+            <component type="TransformComponent" x="6" y="4.5" z="17.3" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball6">
+          <components>
+            <component type="TransformComponent" x="2.4" y="5" z="17.6" />
+          </components>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
     <!-- The stress scenes of BagiStress (tools/stress/config/SceneConfig.xml), copied: a game has one scene file. StressState holds the count the demo starts with (DemoStressNames) -->
     <scene type="Scene" name="StressSprites" viewWidth="1920" viewHeight="1080">
       <nodes>
@@ -2905,6 +2996,48 @@
           <components>
             <component type="TransformComponent" x="0" y="0" />
             <component type="StressStateComponent" count="2000" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <scene type="Scene" name="StressTerrain" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- Above the near edge of the field, looking over it: chunks of every level of detail in one picture, and the far tiles beyond the shadows -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="36" z="44">
+              <rotation x="-0.21643961" y="0" z="0" w="0.976296" />
+            </component>
+            <component type="Camera3DComponent" farPlane="600" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="2048" shadowBias="0.05" shadowCascades="3" shadowDistance="140" />
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressTerrainComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="16" />
           </components>
         </node>
         <node ref="nodes/StressPanel" />

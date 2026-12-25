@@ -239,6 +239,17 @@ namespace BECore::Tests {
         ExpectColumn(screen, 0, 0.0f, 100.0f);
     }
 
+    TEST_F(UITableTest, TheWidthByPlaceTellsTwoColumnsOfOneNameApart) {
+        TableScreen screen(1);
+        screen.AddColumn("twin"_intern, UILength::Px(100.0f));
+        screen.AddColumn("twin"_intern, UILength::Px(60.0f));
+        screen.Lay();
+
+        EXPECT_FLOAT_EQ(screen.table->GetColumnWidthAt(0), 100.0f);
+        EXPECT_FLOAT_EQ(screen.table->GetColumnWidthAt(1), 60.0f);
+        EXPECT_FLOAT_EQ(screen.table->GetColumnWidthAt(2), 0.0f) << "past the end";
+    }
+
     TEST_F(UITableTest, TheRowsComeFromVariablesAsThoseOfAListDo) {
         TableScreen screen(0);
         screen.AddColumn("name"_intern);

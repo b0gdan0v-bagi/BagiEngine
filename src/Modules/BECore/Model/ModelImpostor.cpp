@@ -27,6 +27,7 @@ namespace BECore {
         struct Surface {
             Vec4 factor;
             const PixelBuffer* image = nullptr;  // null: white
+            TextureWrapping wrap;                // of `image`
             float cutoff = 0.0f;                 // a sample below it is not there
         };
 
@@ -105,6 +106,7 @@ namespace BECore {
                 const PixelBuffer& image = images[*material.baseColorImage];
                 if (image.width != 0 && image.height != 0 && image.rgba.size() >= static_cast<size_t>(image.width) * image.height * kBytesPerTexel) {
                     surface.image = &image;
+                    surface.wrap = material.wraps.baseColor;
                 }
             }
             return surface;
@@ -163,6 +165,17 @@ namespace BECore {
             return samples;
         }
 
+        /// @p coordinate brought into 0 to 1 as a sampler of the mode @p wrap reads it
+        float WrapCoordinate(float coordinate, TextureWrap wrap) {
+            if (wrap == TextureWrap::Repeat) {
+                coordinate -= std::floor(coordinate);
+            } else if (wrap == TextureWrap::Mirror) {
+                coordinate = std::abs(coordinate - 2.0f * std::round(coordinate * 0.5f));
+            }
+            // Not std::clamp: the blend of huge coordinates can be infinite, and the NaN of its fraction must not reach a cast to an index
+            return coordinate > 0.0f ? std::min(coordinate, 1.0f) : 0.0f;
+        }
+
         /// Draws one triangle, from either side: the card shows one picture to both
         void Rasterize(View& view, const SampleRange& range, Array<Vec3, 3> points, Array<Vec2, 3> uvs, const Surface& surface, const Array<float, kSrgbByteValues>& linear) {
             for (Vec3& point : points) {
@@ -199,12 +212,14 @@ namespace BECore {
                     Vec3 color{surface.factor.x, surface.factor.y, surface.factor.z};
                     float alpha = surface.factor.w;
                     if (surface.image != nullptr) {
-                        // The nearest texel, clamped to the edge as the textures of the engine are
-                        const auto texelOf = [](float coordinate, uint32_t side) { return std::min(static_cast<uint32_t>(std::clamp(coordinate, 0.0f, 1.0f) * static_cast<float>(side)), side - 1); };
+                        const auto texelOf = [](float coordinate, TextureWrap wrap, uint32_t side) {
+                            return std::min(static_cast<uint32_t>(WrapCoordinate(coordinate, wrap) * static_cast<float>(side)), side - 1);
+                        };
                         const float u = weights[0] * uvs[0].x + weights[1] * uvs[1].x + weights[2] * uvs[2].x;
                         const float v = weights[0] * uvs[0].y + weights[1] * uvs[1].y + weights[2] * uvs[2].y;
-                        const uint8_t* const texel =
-                            surface.image->rgba.data() + (static_cast<size_t>(texelOf(v, surface.image->height)) * surface.image->width + texelOf(u, surface.image->width)) * kBytesPerTexel;
+                        const uint32_t texelRow = texelOf(v, surface.wrap.v, surface.image->height);
+                        const uint32_t texelColumn = texelOf(u, surface.wrap.u, surface.image->width);
+                        const uint8_t* const texel = surface.image->rgba.data() + (static_cast<size_t>(texelRow) * surface.image->width + texelColumn) * kBytesPerTexel;
                         color = {color.x * linear[texel[0]], color.y * linear[texel[1]], color.z * linear[texel[2]]};
                         alpha *= static_cast<float>(texel[3]) / kByteMax;
                     }

@@ -32,6 +32,8 @@ namespace BECore {
 
         /// The field when set, else the model of the ModelRendererComponent on @p node (not above it), else empty
         [[nodiscard]] PoolString GetModelPath(const SceneNode& node) const override;
+        /// The model of the field alone: that of the renderer it follows when empty is the renderer's to name
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         [[nodiscard]] bool IsThreeDimensionalOnly() const override {
             return true;

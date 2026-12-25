@@ -7,7 +7,8 @@ saves of the editor and the script writes, which go into the project and never i
 of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen and
 live chart recipes of the topic `scripts` and its game of several scripts, each on a new project, an agent's first 2D game in an empty
 project (a sprite imported from a file, a body a script pushes, an unused file deleted), a new project of every game template played and one made
-through the editor's "New app" dialog. No session leaves a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+through the editor's "New app" dialog. No session leaves a Warning or Error in the log. A build without the editor leaves out every session in
+the editor, each named as SKIPPED, but the migration of the older copy, which it checks in the Play run mode. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -82,6 +83,7 @@ PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one
 GUIDE_CUT_MARK = "(cut here:"  # the last line of a `script_guide` answer that was over its limit (LuauHost/ScriptGuide.cpp)
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
+NO_EDITOR_WARNING = "this build has no editor"  # logged by a build without the editor that is started with --editor
 
 
 def copy_sample(target: Path) -> Path:
@@ -119,6 +121,21 @@ def check_refused_folder(exe: Path, work: Path) -> None:
     result = run_player(exe, "--headless", f"--project={folder}")
     check(result.returncode == EXIT_NO_PROJECT and "project.xml" in result.stderr,
           f"a folder without project.xml: exit {result.returncode}, stderr {result.stderr!r}")
+
+
+def build_has_editor(exe: Path, work: Path) -> bool:
+    """Asks the build itself. Play counts as no editor only with the build's own Warning, so an editor build that stops entering the editor
+    fails instead of skipping its scenarios."""
+    session = AppSession()
+    try:
+        mode = session.launch(str(exe), project=str(copy_sample(work / "probe")), editor=True)["status"]["runMode"]
+        if mode == "Editor":
+            return True
+        lines = [line["message"] for line in session.call("log_since", {"mark": 0})["lines"]]
+    finally:
+        session.close()
+    check(mode == "Play" and any(NO_EDITOR_WARNING in line for line in lines), f"--editor started the run mode {mode}, and the log is {lines}")
+    return False
 
 
 def check_clean_log(client: BagiControlClient) -> None:
@@ -185,19 +202,21 @@ def turn_back(project: Path) -> dict[Path, bytes]:
     return originals
 
 
-def check_migrated(client: BagiControlClient, project: Path, originals: dict[Path, bytes]) -> None:
-    """The open has migrated the project and kept the originals, and the game plays it."""
+def check_migrated(client: BagiControlClient, project: Path, originals: dict[Path, bytes], in_editor: bool) -> None:
+    """The open has migrated the project and kept the originals, and the game plays it. Outside the editor the game already runs."""
     backup = project / ".bagi-backup" / f"content-{content_version() - 1}"
     current = f'contentVersion="{content_version()}"'.encode()
     for relative, original in originals.items():
         check(current in (project / relative).read_bytes(), f"{relative} was not migrated")
         kept = backup / relative
         check(kept.is_file() and kept.read_bytes() == original, f"{kept} is not the original of {relative}")
-    client.call("play")
+    if in_editor:
+        client.call("play")
     check_shown(client, "Menu", "Play")
     click(client, "Play", "SamplePlay")
     check_shown(client, "Level", "Back")
-    client.call("stop")
+    if in_editor:
+        client.call("stop")
     check_clean_log(client)
 
 
@@ -734,8 +753,8 @@ def new_app(client: BagiControlClient, target: Path, template: str) -> None:
     check_clean_log(client)
 
 
-def check_new_app(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
-    new_app(client, target, template)
+def check_new_app(client: BagiControlClient, target: Path) -> None:
+    new_app(client, target, "Lantern Row")
     manifest = ElementTree.parse(target / "project.xml").getroot()
     check((manifest.get("name"), manifest.get("startScene")) == ("My App", "Main"), f"the manifest of the new app: {manifest.attrib}")
     check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new app has no script of its template")
@@ -761,11 +780,13 @@ def main() -> int:
         # The player keeps what scripts store in the person's folder: no run of the smoke may touch the real one
         user_folder = work / "user"
         os.environ["BAGI_PACKAGE_USER_DIR"] = str(user_folder)
+        editor_built = True  # without an executable nothing is played, and run_smoke() says so
         if exe is not None and exe.is_file():
             try:
                 check_cook(exe.resolve(), work)
                 check_refused_folder(exe.resolve(), work)
                 check_launched_play(exe.resolve(), work)
+                editor_built = build_has_editor(exe.resolve(), work)
             except (SmokeFailure, SessionError, ControlError) as error:
                 print(f"FAILED (before the sessions): {error}")
                 return EXIT_FAILED
@@ -801,6 +822,8 @@ def main() -> int:
         create_project(chart, "Chart")
 
         editor = ["--manual-clock", "--editor"]
+        # The migration is the player's own, on open, so it is checked without the editor too
+        older_mode = editor if editor_built else ["--manual-clock", "--play"]
         games = [template for template in template_ids() if template != "empty"]
         if set(games) != set(TEMPLATE_GAMES):
             print(f"FAILED: the game templates are {games}, the smoke plays {sorted(TEMPLATE_GAMES)}")
@@ -811,7 +834,7 @@ def main() -> int:
             create_project(made, f"My {template}", template=template)
             template_sessions.append((f"template {template}", ["--manual-clock", "--play", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
 
-        return run_smoke(__doc__, [
+        sessions = [
             ("play", [*editor, f"--project={played}"], check_play),
             ("script", [*editor, f"--project={scripted}"], lambda client, headless: check_script(client, scripted)),
             ("store", [*editor, f"--project={counted}"], lambda client, headless: check_counted(client, 1, "the first process")),
@@ -823,10 +846,16 @@ def main() -> int:
             ("game of several scripts", [*editor, f"--project={game}"], lambda client, headless: check_game(client, game)),
             ("chart recipe", [*editor, f"--project={chart}"], lambda client, headless: check_chart(client, chart)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
-            ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
+            ("older project", [*older_mode, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals, editor_built)),
             ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),
             *template_sessions,
-        ])
+        ]
+        if not editor_built:
+            for name, flags, _ in sessions:
+                if "--editor" in flags:
+                    print(f"{name}: SKIPPED, the build has no editor", flush=True)
+            sessions = [session for session in sessions if "--editor" not in session[1]]
+        return run_smoke(__doc__, sessions)
 
 
 if __name__ == "__main__":

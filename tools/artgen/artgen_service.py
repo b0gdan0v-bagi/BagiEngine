@@ -4,7 +4,6 @@ that many images on disk, each with its provenance file. The editor bridge and t
 to a generator themselves. What a job becomes on a generator is the provider's (artgen_generators.py).
 """
 
-import hashlib
 import json
 import random
 import re
@@ -152,7 +151,7 @@ def clean_variant(request, raw_bytes, raw_path, path):
     provenance: {"ok", the script's report or "error", "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of
     the run: the raw bytes are written as the variant itself, so what was waited or paid for is kept."""
     raw_path.write_bytes(raw_bytes)
-    raw = {"file": raw_path.name, "bytes": len(raw_bytes), "sha256": hashlib.sha256(raw_bytes).hexdigest()}
+    raw = artgen_blender.raw_record(raw_path.name, raw_bytes)
     answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"),
                                         collision_parts=request.preset.cleanup.get("collisionParts"))
     if not answer["ok"]:

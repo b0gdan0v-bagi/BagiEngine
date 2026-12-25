@@ -4,6 +4,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/Console/ConsolePanelModel.h>
@@ -21,19 +22,6 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 8;
         constexpr StringView kAgentFile = "a/src/Modules/Agent/McpJournal";
         constexpr StringView kShowClient = "console.showClient";
-
-        class FakePanel : public IEditorPanel {
-        public:
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen = false;
-        };
 
         /// What a panel that listens to the commands sees of ShowConsoleOnClient
         class CommandRecorder : public SubscriptionHolder {
@@ -350,7 +338,7 @@ namespace BECore::Tests {
     }
 
     TEST(ShowConsoleOnClientTest, OpensTheRegisteredConsoleAndSendsTheCommandWithTheName) {
-        FakePanel console;
+        FakeEditorPanel console;
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
         CommandRecorder recorder;
 

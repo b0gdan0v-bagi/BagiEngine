@@ -24,6 +24,7 @@
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/ScenePick.h>
+#include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
@@ -52,6 +53,7 @@
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
+#include <Widgets/SceneEditor/WorldPieceEdit.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -1205,6 +1207,9 @@ namespace BECore {
         // What a card asked to remove or to move, held while the list it is in changes
         IntrusivePtr<IComponent> asked;
         Optional<size_t> moveTo;
+        // A piece a world's card asked for, held the same way
+        IntrusivePtr<IComponent> world;
+        Optional<WorldPieceRequest> piece;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();
@@ -1219,6 +1224,13 @@ namespace BECore {
                 if (typeMeta.typeHash == UICanvasComponent::GetStaticTypeMeta().typeHash && RenderUIElements(static_cast<UICanvasComponent&>(*component.Get()))) {
                     changed = true;
                     highlights.Dismiss(nodeId, typeMeta.typeName, kCanvasElementsField);
+                }
+                // Pieces are opened in authored data only, as overrides are
+                if (typeMeta.typeHash == WorldStreamingComponent::GetStaticTypeMeta().typeHash && CoreManager::GetPlaySession().IsEditing()) {
+                    if (const Optional<WorldPieceRequest> request = DrawWorldPieces(static_cast<const WorldStreamingComponent&>(*component))) {
+                        world = component;
+                        piece = request;
+                    }
                 }
                 const ComponentTouches touches{highlights, nodeId, typeMeta.typeName, ComponentOrdinalOf(*selected, *component)};
                 ComponentBaseline* baseline = &_componentDefaults;
@@ -1255,12 +1267,29 @@ namespace BECore {
                 History().RemoveComponent(*_lastScene, *selected, *asked);
             }
             _edits.Release();
+        } else if (piece) {
+            ApplyWorldPieceRequest(static_cast<const WorldStreamingComponent&>(*world), *piece);
         } else if (prefab != nullptr && prefab->HasRequest()) {
             // After the cards, which read the fields and hold what a revert may remove
             ApplyPrefabRequest(*selected);
         }
 
         ImGui::EndDisabled();
+    }
+
+    void SceneEditorWidget::ApplyWorldPieceRequest(const WorldStreamingComponent& world, const WorldPieceRequest& request) {
+        if (request.open) {
+            const NodeFileLoader loader = MakeNodeFileLoader();
+            if (const auto opened = OpenWorldPiece(History(), world, request.piece, loader); !opened) {
+                LOG_WARNING("SceneEditor: {}", opened.error());
+                EditorToastEvent::Emit(ToastLevel::Warning, opened.error());
+                return;
+            }
+        } else if (!CloseWorldPiece(History(), world, request.piece)) {
+            return;
+        }
+        // The click was in the inspector, yet the step is the scene's: the chords take it back at once
+        EditorUndoRegistry::GetInstance().FocusScene();
     }
 
     void SceneEditorWidget::ApplyPrefabRequest(SceneNode& node) {

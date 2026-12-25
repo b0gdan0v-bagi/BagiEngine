@@ -27,6 +27,6 @@
 | Test | What |
 |------|------|
 | `tests/test_new_app.py`, ctest `BagiNewAppScript` | the script, over a small local engine repository: no network, no build |
-| `tests/build_app_test.py`, ctest `BagiNewAppBuild` (label `extended`; a step of the GitHub workflows) | the app of this working tree: built, its tests run, the engine's source checks |
+| `tests/build_app_test.py`, ctest `BagiNewAppBuild` (label `extended`, not registered in a sanitizer, coverage or profiler build, as it builds a plain Debug app all the same; a step of the GitHub workflows) | the app of this working tree: built, its tests run, the engine's source checks |
 
 Neither runs the submodule path against the real engine, nor the web build: after a change of either, make an app with `--engine-url . --engine-branch <this branch>` and build it (the nested submodules need the network).

@@ -36,19 +36,20 @@ def test_the_game_found_by_its_preset_gives_the_same_config(workspace: Workspace
 
 
 @pytest.mark.parametrize(
-    ("variable", "message"),
+    ("variable", "messages"),
     [
-        ("FAKE_SCHEMA_VERSION=2", "the schema has version 2"),
-        ("FAKE_SCHEMA_REFUSE=1", "the app refused 'schema'"),
-        ("FAKE_SCHEMA_REFUSE=1", "without the control method `schema`: update the engine and build the app again"),
+        ("FAKE_SCHEMA_VERSION=2", ("the schema has version 2",)),
+        ("FAKE_SCHEMA_REFUSE=1", ("the app refused 'schema'", "without the control method `schema`: update the engine and build the app again")),
     ],
 )
 def test_a_game_that_cannot_give_the_schema_is_exit_2_and_writes_nothing(
-    workspace: Workspace, fake_game: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str, message: str
+    workspace: Workspace, fake_game: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str, messages: tuple[str, ...]
 ) -> None:
     monkeypatch.setenv(*variable.split("="))
     assert main(import_args(workspace, "--exe", str(fake_game))) == 2
-    assert message in capsys.readouterr().err
+    error = capsys.readouterr().err
+    for message in messages:
+        assert message in error
     assert not workspace.out_dir.exists()
 
 

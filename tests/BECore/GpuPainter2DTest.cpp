@@ -102,7 +102,11 @@ namespace BECore::Tests {
             void SetVertexBuffer(IGpuBuffer&) override {}
             void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
             void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
-            void SetTexture(uint32_t, ITexture&) override {}
+            using IGpuDevice::SetTexture;
+            void SetTexture(uint32_t, ITexture&, const TextureSampling&) override {}
+            uint32_t GetMaxAnisotropy() const override {
+                return 1;
+            }
             void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
             void SetTargetTexture(uint32_t, IRenderTarget&) override {}
             GpuFrameInstances AddFrameInstances(Span<const std::byte>, uint32_t) override {

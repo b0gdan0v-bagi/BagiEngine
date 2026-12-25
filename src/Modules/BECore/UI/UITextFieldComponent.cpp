@@ -207,6 +207,7 @@ namespace BECore {
         EndEdit();
         _edit.SetText({});  // the line of a field with no variable is of the item it was typed in
         _seenBind = {};     // and that of a bound one is read again
+        _textBlend.Reset();
     }
 
     void UITextFieldComponent::MeasureLine(const TextFonts& fonts, int pixelSize) {
@@ -293,7 +294,7 @@ namespace BECore {
         _scroll = std::clamp(_scroll, 0.0f, std::max(0.0f, _stops.back().x + caretWidth - visible));
     }
 
-    void UITextFieldComponent::DrawCaret(IRenderer& renderer, float x, float y, float height) {
+    void UITextFieldComponent::DrawCaret(IRenderer& renderer, float x, float y, float height, const Color& text) {
         const double now = CoreManager::GetTime().GetTotalTime();
         if (_blinkVersion != _edit.GetVersion()) {
             _blinkVersion = _edit.GetVersion();
@@ -301,7 +302,7 @@ namespace BECore {
         }
         const double phase = std::floor((now - _blinkStart) / kCaretBlink);
         if (std::fmod(phase, 2.0) == 0.0) {
-            renderer.DrawFilledRect(x, y, kCaretWidth, height, caretColor.a > 0 ? Color(caretColor) : Color(textColor));
+            renderer.DrawFilledRect(x, y, kCaretWidth, height, caretColor.a > 0 ? Color(caretColor) : text);
         }
         CoreManager::GetFrameDemand().WakeAtGameTime(_blinkStart + (phase + 1.0) * kCaretBlink);
     }
@@ -313,8 +314,10 @@ namespace BECore {
         }
         Sync();
         _scale = scale;
+        const Color base = owner.activePaint.textColor.value_or(textColor);
+        const Color text = owner.IsRepaintable() ? owner.FollowState(_textBlend, base) : base;
         if (_edited) {
-            const Color caret = caretColor.a > 0 ? Color(caretColor) : Color(textColor);
+            const Color caret = caretColor.a > 0 ? Color(caretColor) : text;
             owner.DrawFrame(renderer, focusColor.a > 0 ? Color(focusColor) : WithAlpha(caret, kFocusFrameAlpha), kFocusFrameWidth);
         }
         const Rect area = TextArea(owner.rect);
@@ -340,19 +343,19 @@ namespace BECore {
         }
         const bool disabled = owner.IsDisabled();
         if (_line.empty()) {
-            const Color color = placeholderColor.a > 0 ? Color(placeholderColor) : WithAlpha(textColor, kPlaceholderAlpha);
+            const Color color = placeholderColor.a > 0 ? Color(placeholderColor) : WithAlpha(text, kPlaceholderAlpha);
             _painter.Draw(renderer, MakeParams(fontSize, StringView(placeholder)), area, Fade(color, disabled), color);
         } else {
             UITextParams params = MakeParams(fontSize, StringView(_line));
             params.literal = true;
-            _painter.Draw(renderer, params, Rect(textX, area.y, _stops.back().x / scale + kLineSlack, area.h), Fade(textColor, disabled), textColor);
+            _painter.Draw(renderer, params, Rect(textX, area.y, _stops.back().x / scale + kLineSlack, area.h), Fade(text, disabled), text);
         }
         if (IsComposing()) {
             const float begin = xOf(_edit.GetSelectionBegin());
-            renderer.DrawFilledRect(begin, lineTop + lineHeight - kUnderlineHeight, xOf(ShownCaret()) - begin, kUnderlineHeight, textColor);
+            renderer.DrawFilledRect(begin, lineTop + lineHeight - kUnderlineHeight, xOf(ShownCaret()) - begin, kUnderlineHeight, text);
         }
         if (_edited) {
-            DrawCaret(renderer, xOf(ShownCaret()), lineTop, lineHeight);
+            DrawCaret(renderer, xOf(ShownCaret()), lineTop, lineHeight, text);
         }
         renderer.PopClipRect();
     }

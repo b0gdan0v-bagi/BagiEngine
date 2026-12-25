@@ -10,6 +10,7 @@
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITable.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITreeView.h>
@@ -303,6 +304,26 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr const char* kStatesListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <variants><variant when="state:hinted"><overrides><set element="Cell" color="200,0,0,255"/></overrides></variant></variants>
+        <elements>
+          <element type="UIListView" name="Items" bind="flock" x="10" y="10" width="200" height="300">
+            <children>
+              <element type="UIElement" name="Cell" height="40" color="40,40,70,255">
+                <components><component type="UIStatesComponent" bind="hinted:.hinted"/></components>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         constexpr const char* kTreeSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -332,15 +353,15 @@ namespace BECore::Tests {
     <node name="Hud" layer="10"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
-          <element type="UITable" name="Items" x="10" y="10" width="200" height="300" spacing="4">
+          <element type="UITable" name="Items" sortBind="steadySort" selectionBind="steadyRow" x="10" y="10" width="200" height="300" spacing="4">
             <children>
               <element type="UIElement" height="30" spacing="2">
                 <children>
-                  <element type="UIElement" name="first" width="150"><components><component type="UITextComponent" text="First" wrap="false"/></components></element>
+                  <element type="UIElement" name="first" width="150"><components><component type="UITextComponent" text="First" wrap="false"/><component type="UITableColumnComponent" sortKey="first"/></components></element>
                   <element type="UIElement" name="second" width="150"/>
                 </children>
               </element>
-              <element type="UIElement" height="40" color="40,40,70,255" hoverColor="60,60,90,255">
+              <element type="UIElement" height="40" color="40,40,70,255" hoverColor="60,60,90,255" selectedColor="80,110,180,255">
                 <components><component type="UIInputClicker" action="SteadyRow"/></components>
                 <children>
                   <element type="UIElement"><components><component type="UITextComponent" text="0" wrap="false"/></components></element>
@@ -420,7 +441,74 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    namespace {
+
+        constexpr const char* kStatesSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Card" x="10" y="10" width="300" height="100" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UIStatesComponent" bind="low:timer.low"/></components>
+            <children>
+              <element type="UIElement" name="Title" x="0" y="0" width="200" height="60" fontSize="24">
+                <components><component type="UITextComponent" text="Card" wrap="false"/></components>
+              </element>
+              <element type="UIElement" name="Entry" x="0" y="60" width="200" height="40" fontSize="20">
+                <components><component type="UITextFieldComponent" placeholder="Name"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIDropdown" name="Pick" x="20" y="200" width="240" height="56" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UITextComponent" text="Pick one" verticalAlign="Center" wrap="false"/></components>
+          </element>
+        </elements>
+        <variants>
+          <variant when="state:hinted"><overrides>
+            <set element="Card" color="90,90,120,255" opacity="0.5"/>
+            <set element="Title" textColor="200,200,0,255"/>
+            <set element="Entry" textColor="200,200,0,255"/>
+            <set element="Pick" textColor="200,200,0,255"/>
+          </overrides></variant>
+          <variant when="state:low"><overrides><set element="Card" borderColor="200,0,0,255" borderWidth="2"/></overrides></variant>
+        </variants>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+    }  // namespace
+
     class UISteadyFrameAllocTest : public UISceneFixture {};
+
+    TEST_F(UISteadyFrameAllocTest, AScreenWithStatesAllocatesNothingInASteadyFrame) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
+        Draw();
+        CoreManager::GetUIVars().Set("timer.low"_intern, true);
+        CoreManager::GetUIVars().Set("unrelated"_intern, "0");
+        El("Card").SetState("hinted"_intern, true);
+        El("Pick").SetState("hinted"_intern, true);
+        for (double passed = 0.0; passed <= 0.2; passed += kFrameStep) {
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        }
+        const size_t shown = _renderer->calls.size();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The canvas looks at the states again, finds them as they were and lays nothing out
+            CoreManager::GetUIVars().Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        });
+
+        EXPECT_EQ(_renderer->calls.size(), shown);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
 
     TEST_F(UISteadyFrameAllocTest, AnOpenDropdownAllocatesNothingInASteadyFrame) {
         ASSERT_NO_FATAL_FAILURE(LoadScene(kDropdownSceneXml));
@@ -456,11 +544,7 @@ namespace BECore::Tests {
         const UIElement& icon = El("Icon");
         const float x = icon.rect.x + icon.rect.w * 0.5f;
         const float y = icon.rect.y + icon.rect.h * 0.5f;
-        SDL_MouseMotionEvent motion{};
-        motion.type = SDL_EVENT_MOUSE_MOTION;
-        motion.x = x;
-        motion.y = y;
-        ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseMotion(motion));
+        ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseMotion(Motion(x, y)));
         for (double passed = 0.0; passed <= UITooltip::kHoverDelay + kFrameStep; passed += kFrameStep) {
             CoreManager::GetTime().Advance(kFrameStep);
             Draw();
@@ -494,11 +578,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(dropdown.IsPopupOpen());
         const size_t withoutTooltip = _renderer->calls.size();
         const UIElement& icon = El("Icon");
-        SDL_MouseMotionEvent motion{};
-        motion.type = SDL_EVENT_MOUSE_MOTION;
-        motion.x = icon.rect.x + icon.rect.w * 0.5f;
-        motion.y = icon.rect.y + icon.rect.h * 0.5f;
-        ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseMotion(motion));
+        ASSERT_TRUE(CoreManager::GetUIInput().DispatchMouseMotion(Motion(icon.rect.x + icon.rect.w * 0.5f, icon.rect.y + icon.rect.h * 0.5f)));
         for (double passed = 0.0; passed <= UITooltip::kHoverDelay + kFrameStep; passed += kFrameStep) {
             CoreManager::GetTime().Advance(kFrameStep);
             Draw();
@@ -722,9 +802,15 @@ namespace BECore::Tests {
         ASSERT_TRUE(_canvas);
         UITable& table = Get<UITable>("Items");
         table.SetSource(New<NumberSource>());
+        CoreManager::GetUIVars().Set("steadySort"_intern, "first");
+        CoreManager::GetUIVars().Set("steadyRow"_intern, 1);
         Draw();
         UIListView& rows = Require(table.GetShownChildren()[1]->AsListView());
         UIInput& input = CoreManager::GetUIInput();
+        const UIElement& sorted = *table.GetShownChildren()[0]->GetShownChildren()[0];
+        EXPECT_TRUE(sorted.selected);
+        EXPECT_TRUE(rows.GetShownChildren()[1]->selected);
+        const float authored = table.GetColumnWidth("first"_intern);
 
         const auto frames = [this](int count) {
             for (int i = 0; i < count; ++i) {
@@ -733,8 +819,7 @@ namespace BECore::Tests {
                 FrameArena::Advance();
             }
         };
-        const auto drag = [&](Vec2 step) {
-            constexpr Vec2 from{150.0f, 200.0f};
+        const auto drag = [&](Vec2 from, Vec2 step) {
             input.DispatchMouseButtonDown(Button(from.x, from.y, true));
             Vec2 at = from;
             for (int i = 1; i <= kScrollSteps; ++i) {
@@ -745,14 +830,20 @@ namespace BECore::Tests {
             input.DispatchMouseButtonUp(Button(at.x, at.y, false));
             frames(kScrollSteps);
         };
+        constexpr Vec2 onTheRows{150.0f, 200.0f};
         float across = 0.0f;
         float down = 0.0f;
+        float resized = 0.0f;
         const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            table.ResetColumnWidth("first"_intern);
             table.ScrollTo(0.0f);
             rows.ScrollTo(0.0f);
-            drag({-10.0f, 0.0f});
+            frames(1);
+            drag({sorted.rect.x + sorted.rect.w - UITableColumnComponent::kResizeStripWidth * 0.5f, sorted.rect.y + sorted.rect.h * 0.5f}, {-5.0f, 0.0f});
+            resized = table.GetColumnWidth("first"_intern);
+            drag(onTheRows, {-10.0f, 0.0f});
             across = table.GetOffset();
-            drag({0.0f, -30.0f});
+            drag(onTheRows, {0.0f, -30.0f});
             down = rows.GetOffset();
             input.DispatchMouseWheel(WheelTurn(100.0f, 200.0f, -1.0f, -3.0f));
             frames(kScrollSteps);
@@ -760,6 +851,8 @@ namespace BECore::Tests {
             frames(2);
         });
 
+        EXPECT_GT(resized, 0.0f);
+        EXPECT_LT(resized, authored);
         EXPECT_GT(across, 0.0f);
         EXPECT_GT(down, 0.0f);
         EXPECT_EQ(rows.GetFirstShown(), 500u);
@@ -791,6 +884,38 @@ namespace BECore::Tests {
         const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
             // Short steps turn the pool, long ones recycle every element of it
             for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 20000.0f, 39700.0f, 500.0f}) {
+                list.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(list.GetFirstShown(), 12u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingAListWithStatesOfItsItemsAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("flock"_intern, 1000);
+        variables.Set("unrelated"_intern, "0");
+        for (int i = 0; i < 1000; i += 3) {
+            const String name = Format("flock.{}.hinted", i);
+            variables.Set(PoolString::Intern(StringView(name)), true);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesListSceneXml));
+        UIListView& list = Get<UIListView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The list looks at the states of its items again, then turns and recycles its pool
+            variables.Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
+            Draw();
+            for (const float offset : {0.0f, 40.0f, 120.0f, 20000.0f, 500.0f}) {
                 list.ScrollTo(offset);
                 CoreManager::GetTime().Advance(kScrollFrame);
                 Draw();

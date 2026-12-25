@@ -60,6 +60,9 @@ namespace BECore {
         /// Writes the current theme's colours into every colour that is a token, the shadow's and the glow's included (UIElement::ApplyTheme)
         void ResolveTheme(UIThemes& themes);
 
+        /// The colour of a shadow or glow spec from its token (a spec holds a plain Color); no token, no change
+        static void ResolveShadowColor(UIThemes& themes, PoolString token, Color& color);
+
         void Serialize(ISerializer& s) const;
         void Deserialize(IDeserializer& d);
         bool VisitProperties(IPropertyVisitor& v);

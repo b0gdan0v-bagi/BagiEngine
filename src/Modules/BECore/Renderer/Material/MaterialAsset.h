@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/BlendMode.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Types.h>
 #include <expected>
 
@@ -33,6 +34,9 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString name;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Texture)) PoolString texturePath;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(sprite)) PoolString spriteId;  ///< of the TextureLibrary, wins over `texturePath`
+        /// How a mesh reads `texturePath` past UV 0 to 1; not read with a `spriteId`, which a repeat would tile with its whole atlas
+        BE_REFLECT_FIELD TextureWrap wrapU = TextureWrap::Clamp;
+        BE_REFLECT_FIELD TextureWrap wrapV = TextureWrap::Clamp;
 
         [[nodiscard]] bool operator==(const MaterialTexture&) const = default;
     };

@@ -90,6 +90,16 @@ The load of the engine's scattered models and its wind, made of real `ModelScatt
 - **The models** (`assets/models/vegetation_*.glb`, written by `assets/make_vegetation_models.py`) are copied into BagiDemo.
 - **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
 
+## The `terrain` scene
+
+The load of the engine's terrain (`src/Modules/BECore/Terrain/CLAUDE.md`): real `TerrainComponent`s over `SetHeights()`, so chunk selection, culling and the chunk meshes are what an app pays. `TerrainField` derives the ground of a tile from its place alone, as one seeded function over the scene, so neighbours agree along their borders and a road goes on from tile to tile.
+
+- **The field grows away from the camera and sideways** with the count, which therefore changes how much is far off (coarse levels, culled chunks, beyond the shadows) more than what is near.
+- **The component builds at most `kMaxTerrainTiles`** and the state still says the asked count, so a ramp's number past it measures no more load.
+- **The camera stands still**, so `drawCalls` and `primitives` of a run repeat: a chunk in view is one draw in each pass. A chunk's mesh is made the first time it is seen, within the warm-up.
+- **Plain tint, no material file:** the layered `Terrain` shader's fill is not part of this load.
+- **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
+
 ## In a browser's page
 
 A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).

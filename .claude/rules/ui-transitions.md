@@ -29,7 +29,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Everything here is **o
 
 ## The smooth state
 
-`UISettings::stateTransition` (`config/UIConfig.xml`) and the per-element `stateDuration` (-1, the default, follows the setting; 0 is off) ease the **state look** from the look shown to the new one: the box fill, border and shadow, the tint of an image and the colour of a text, through `UIStateBlend` (`UIBlend<T>`, a fixed `QuadOut`). A new target starts from what is shown, so a hover cut by a press is continuous; the first draw snaps. Not animated: a toggle's switch, a slider's thumb, a dropdown's open / close, the rect (no layout animation) and RmlUi documents (they have their own `opacity` and `transition`).
+`UISettings::stateTransition` (`config/UIConfig.xml`) and the per-element `stateDuration` (-1, the default, follows the setting; 0 is off) ease the **state look** from the look shown to the new one: the box fill, border and shadow, the tint of an image and the colour of a text, through `UIStateBlend` (`UIBlend<T>`, a fixed `QuadOut`). A new target starts from what is shown, so a hover cut by a press is continuous; the first draw snaps. A named state (`ui-states.md`) eases by the same duration, the element's own or its state owner's: its box, text colour, tint and, for this alone, its opacity, also on an element with no state look. `UIElement::MarkRepaintable` is why it eases from the first change. Not animated: a toggle's switch, a slider's thumb, a dropdown's open / close, the rect (no layout animation) and RmlUi documents (they have their own `opacity` and `transition`).
 
 ## Allocations
 

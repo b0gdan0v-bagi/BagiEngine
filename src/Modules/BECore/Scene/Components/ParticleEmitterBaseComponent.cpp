@@ -48,6 +48,11 @@ namespace BECore {
         }
     }
 
+    void ParticleEmitterBaseComponent::CollectAssets(Vector<PoolString>& assets) const {
+        // As ResolveSprite(): the sprite wins, and an unknown one loads nothing
+        assets.push_back(_effect.spriteId.Empty() ? _effect.texturePath : CoreManager::GetTextureLibrary().FindTexturePath(_effect.spriteId, {}));
+    }
+
     void ParticleEmitterBaseComponent::OnApplicationCleanUp() {
         if (const auto& renderer = CoreManager::GetRenderer()) {
             renderer->WaitIdle();

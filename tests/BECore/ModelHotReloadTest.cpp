@@ -1,3 +1,4 @@
+#include <BECore/Application/RunMode.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -104,6 +105,10 @@ namespace BECore::Tests {
             _backend = New<FakeFileWatchBackend>();
             _watcher.Start(_backend);
             _hotReload->StartWatching(_watcher);
+            // After the setup: TearDown runs for a skipped case too, and mounts `_engineLayers` back
+            if constexpr (!kEditorBuilt) {
+                GTEST_SKIP() << "the watcher takes a model in only in a build with the editor";
+            }
         }
 
         void TearDown() override {

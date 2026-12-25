@@ -306,6 +306,7 @@ namespace BECore::Tests {
         Click(kContentX, 1);
         EXPECT_EQ(_source->log, "only g1");
         EXPECT_EQ(_actions.Values("Pick"), "g1");
+        EXPECT_EQ(_actions.LastNode(), _canvas->GetNode().GetNodeId());
         EXPECT_EQ(Marked(tree), "1");
 
         _actions.Clear();
@@ -459,6 +460,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_source->renamed, "g2=Hero") << "the name was selected, so typing replaced it";
         EXPECT_EQ(_actions.Values("Rename"), "g2");
         EXPECT_EQ(_actions.Total(), 1u);
+        EXPECT_EQ(_actions.LastNode(), _canvas->GetNode().GetNodeId());
         EXPECT_FALSE(Text().HasFocus());
         EXPECT_TRUE(tree.GetRenaming().Empty());
         EXPECT_EQ(Fields(tree), "");

@@ -273,6 +273,15 @@ namespace BECore::Tests {
         std::memset(rewound, 0x01, 32);
 
         arena.Rewind(mark);
+#if BE_ARENA_ASAN
+        EXPECT_TRUE(IsPoisoned(rewound));
+        EXPECT_TRUE(IsPoisoned(rewound + 31));
+        EXPECT_FALSE(IsPoisoned(kept));
+#else
+        for (size_t i = 0; i < 32; ++i) {
+            EXPECT_EQ(rewound[i], std::byte{ArenaPoison::kFreedPattern}) << i;
+        }
+#endif
         auto* reset = static_cast<std::byte*>(arena.Allocate(32, 1));
         EXPECT_EQ(reset, rewound);
         std::memset(kept, 0x02, 16);

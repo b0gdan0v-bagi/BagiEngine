@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec3.h>
 #include <BECore/Scene/SceneView.h>
 #include <Events/EventBase.h>
 
@@ -55,6 +56,20 @@ namespace BECore::SceneEvents {
     };
 
     /**
+     * @brief The origin of `scene` moved: every scene position lost `offset` (`BECore/Scene/Origin/CLAUDE.md`)
+     *
+     * Sent from Scene::Update() once the transforms, the components and the systems have moved, so a handler moves only what it keeps itself.
+     */
+    struct SceneOriginShiftedEvent : public EventBase<SceneOriginShiftedEvent> {
+        BE_EVENT(SceneOriginShiftedEvent)
+        BE_REFLECT_FIELD Vec3 offset;
+        const Scene* scene = nullptr;
+
+        SceneOriginShiftedEvent() = default;
+        SceneOriginShiftedEvent(const Scene* s, const Vec3& o) : offset(o), scene(s) {}
+    };
+
+    /**
      * @brief A client of the control API wrote a field of a component of `node` of `scene` (`scene_set`), or its layer (`scene_set_node`), which no
      * step of the scene edit history records: `node` is generated or below a generated one.
      *
@@ -69,8 +84,8 @@ namespace BECore::SceneEvents {
     };
 
     /**
-     * @brief A client of the control API changed what `scene` is made of (its nodes, their names, components or list elements), or put a snapshot into
-     * it (`scene_put`, which may write values alone), through the scene edit history.
+     * @brief A client of the control API changed what `scene` is made of (its nodes, their names, components or list elements), or put a snapshot or
+     * a layout into it (`scene_put` and `scene_import_layout`, which may write values alone), through the scene edit history.
      *
      * Sent synchronously right after the change, before anything else is made: a node or a component a subscriber points at may be gone, and its address
      * not yet given to another. The unsaved mark is the history's, so an undo clears it.

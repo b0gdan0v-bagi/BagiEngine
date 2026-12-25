@@ -38,6 +38,17 @@ A **content root** is a directory with `config/` and/or `assets/` inside; roots 
 
 With no content root added, `Initialize()` takes the first directory with a `config/` folder, walking up from the working directory, so a target not built through `be_add_app_executable` must be started inside the repository tree.
 
+## Files a page does not carry
+
+A web page does not preload the `streamed/` folders (`tools/web/CLAUDE.md`, "Streamed folders"). `RemoteContent` (`CoreManager::GetRemoteContent()`, main thread only) brings such a file into the page's file system while somebody holds it, so what reads it then reads any file. For the rest `ResolvePath` and `Exists` answer that there is none.
+
+- **A holder** (`MakeHold()`) takes virtual paths and node file refs. A path brings the file itself, its `<path>.ktx2` and, for a config XML, its `.bin`; a ref brings the files of its index entry. What the index does not list is there already.
+- **One download per file** however many holders. The last release aborts it, or takes the file out at the first `Update()` in which no load is on its way: a cancelled background load may still read it, and would log an error for a file nobody wants.
+- **A failed file** stays failed while it is held; the next holder after all let go asks again.
+- **Without an index** (every other platform, a page with nothing streamed) everything is there at once.
+- **The index is read before `FileSystem::Initialize`** and the folders of its files are made: a layer whose `config/` or `assets/` holds streamed files only would else not be mounted.
+- The downloads are behind `IRemoteBackend`; the page's calls `Module.bagiStreamed` (`web/streamed.js`). A test brings an index and a backend of its own (`EngineEnvironment::UseRemoteContent`).
+
 ## Rules
 
 - Never build asset or config paths by concatenating strings or file calls; pass the virtual path to `FileSystem`, `ResourceManager` or `ConfigManager`.

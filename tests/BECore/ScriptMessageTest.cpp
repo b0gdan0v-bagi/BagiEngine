@@ -19,18 +19,6 @@ namespace BECore::Tests {
         protected:
             ScriptMessageTest() : ScriptSceneTest("script_message") {}
 
-            /// The script file @p name whose chunk also has `code(f)`: `ok`, or the status name of what @p f raised
-            void WriteMessageScript(const char* name, StringView body) {
-                WriteScript(name, Format("{}{}", kCode, body));
-            }
-
-            static constexpr StringView kCode = R"(
-local function code(f)
-    local ok, message = pcall(f)
-    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
-end
-)";
-
             /// Listens to `say` at the frame its x counts, so that the order of the listeners is the case's own, and notes its node on each
             void WriteListener(const char* name) {
                 WriteScript(name, R"(
@@ -137,7 +125,7 @@ end)");
     TEST_F(ScriptMessageTest, EachRefusalOfACallSaysItsStatusAndNamesBothSides) {
         WriteScript("target.luau", "S.value = 5 function S:fine() return 'fine' end");
         WriteScript("broken.luau", "function S:start() error('no start') end function S:fine() end");
-        WriteMessageScript("caller.luau", R"(
+        WriteScriptWithCode("caller.luau", R"(
 function S:start() self:on('ActionEvent', self.act) end
 function S:act()
     local function call(path, name)
@@ -172,7 +160,7 @@ end)");
 
     TEST_F(ScriptMessageTest, AnErrorOfACalledMethodIsTheCallersAndTheTargetGoesOn) {
         WriteScript("target.luau", "function S:boom() error('broken') end\nfunction S:update() self:note('alive') end");
-        WriteMessageScript("catcher.luau", R"(
+        WriteScriptWithCode("catcher.luau", R"(
 function S:start() self:on('ActionEvent', self.act) end
 function S:act()
     local ok, message = pcall(function() self:node('Target'):call('boom') end)
@@ -248,7 +236,7 @@ function S:ask() return 'ready ' .. self.seen end)");
     TEST_F(ScriptMessageTest, ACallWhileAScriptIsBeingLoadedMakesNoSecondInstance) {
         // The chunk of the target runs while its instance is not made yet, and calls back through the caller
         WriteScript("target.luau", "if Caller then Caller:call('back') end function S:start() self:note('start') end function S:ping() return 'pong' end");
-        WriteMessageScript("caller.luau", R"(
+        WriteScriptWithCode("caller.luau", R"(
 function S:start()
     Caller = self:node()
     self:note(self:node('Target'):call('ping'))
@@ -274,7 +262,7 @@ function S:back() self:note(code(function() self:node('Target'):call('ping') end
 
     TEST_F(ScriptMessageTest, AStopCallsWhatRunsAndStartsNothing) {
         WriteScript("target.luau", "function S:start() self:note('start') end function S:answer() return 'answer' end");
-        WriteMessageScript("caller.luau", R"(
+        WriteScriptWithCode("caller.luau", R"(
 function S:stop()
     self:note(self:node('Running'):call('answer'))
     self:note(code(function() self:node('Idle'):call('answer') end))
@@ -439,7 +427,7 @@ function S:stop() self:emit('say') self:note('stopped') end)");
     }
 
     TEST_F(ScriptMessageTest, AStopMaySendWhatItsOwnListenersHearNoMoreAndTheTreeStaysFrozen) {
-        WriteMessageScript("listener.luau", R"(
+        WriteScriptWithCode("listener.luau", R"(
 function S:start() self:listen('bye', self.heard) end
 function S:heard() self:note(code(function() self:node('Sender'):remove() end)) end)");
         WriteScript("sender.luau", "function S:start() self:listen('bye', function(self) self:note('own') end) end function S:stop() self:emit('bye') self:note('stopped') end");
@@ -536,7 +524,7 @@ end)");
     }
 
     TEST_F(ScriptMessageTest, ListensCountWithTheSubscriptionsOfOn) {
-        WriteMessageScript("many.luau", Format(R"(
+        WriteScriptWithCode("many.luau", Format(R"(
 function S:start()
     for i = 2, {} do self:on('ActionEvent', self.heard) end
     self:listen('a', self.heard)
@@ -544,7 +532,7 @@ function S:start()
     self:note(code(function() self:on('ActionEvent', self.heard) end))
 end
 function S:heard() end)",
-                                               kMaxSubscriptionsPerInstance));
+                                                kMaxSubscriptionsPerInstance));
         Load(ScriptNode("Actor", "many.luau"));
         Frame();
 
@@ -553,7 +541,7 @@ function S:heard() end)",
     }
 
     TEST_F(ScriptMessageTest, ANameIsATextOfABoundedLengthThatIsNotInterned) {
-        WriteMessageScript("names.luau", Format(R"(
+        WriteScriptWithCode("names.luau", Format(R"(
 function S:start()
     local longest, over = string.rep('n', {}), string.rep('n', {})
     local function heard() end
@@ -568,7 +556,7 @@ function S:start()
     self:listen('never-a-pool-string', heard)
     self:emit('never-a-pool-string')
 end)",
-                                                kMaxScriptEventNameBytes, kMaxScriptEventNameBytes + 1));
+                                                 kMaxScriptEventNameBytes, kMaxScriptEventNameBytes + 1));
         Load(ScriptNode("Actor", "names.luau"));
         Frame();
 

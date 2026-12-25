@@ -41,7 +41,8 @@ namespace BECore {
      * @brief Fits the cascades of @p shadow to what @p camera sees on a target of @p aspect, for a light that travels along @p lightDirection
      *
      * Each cascade holds its part of the view with the filter's reach to spare. Its size depends on the lens, the aspect and the distances alone,
-     * and it moves over the world by whole texels, so shadow edges do not crawl while the camera moves or turns. The nearest comes first.
+     * and it moves over the places (`shadow.origin` added to a position) by whole texels, so shadow edges do not crawl while the camera moves or turns.
+     * The nearest comes first.
      *
      * The depth range reaches toward the light past every box of @p casterBounds that lies over a cascade; an element without a box is a
      * caster whose place is unknown, for which it reaches a fixed way past the view.

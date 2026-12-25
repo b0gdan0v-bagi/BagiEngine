@@ -172,23 +172,70 @@ def test_a_query_without_a_word_is_refused(guide, query):
         bagi_guide.howto(EDITOR, query)
 
 
+# The bounds of a recipe of the editor's own server, which ctest BagiMcpExport checks through export_mcp.py
+def _section(title: str, keywords: int, body: str = "Text.") -> str:
+    return f"## {title}\n<!-- keywords: {', '.join(f'word{number}' for number in range(keywords))} -->\n{body}\n"
+
+
+def _body_of(title: str, size: int) -> str:
+    """A body that makes the recipe of `title` `size` bytes: two-byte letters, so that a count of characters would differ."""
+    rest = size - len(f"## {title}\n".encode("utf-8"))
+    return "é" * (rest // 2) + "a" * (rest % 2)
+
+
+def test_a_recipe_on_the_bounds_has_no_fault(guide):
+    fewest = _section("Fewest", bagi_guide.MIN_RECIPE_KEYWORDS)
+    most = _section("Most", bagi_guide.MAX_RECIPE_KEYWORDS, _body_of("Most", bagi_guide.MAX_RECIPE_BYTES))
+    guide(alpha=f"# A\n\n{fewest}\n{most}", beta=f"# B\n\n{fewest}")
+
+    assert bagi_guide.recipe_faults() == []
+
+
+@pytest.mark.parametrize("count", [bagi_guide.MIN_RECIPE_KEYWORDS - 1, bagi_guide.MAX_RECIPE_KEYWORDS + 1])
+def test_a_keyword_count_outside_the_bounds_is_a_fault(guide, count):
+    guide(alpha="# A\n\n" + _section("Odd", count), beta="# B\n\n" + _section("Fine", bagi_guide.MIN_RECIPE_KEYWORDS))
+
+    [fault] = bagi_guide.recipe_faults()
+
+    assert "alpha/odd" in fault and f"has {count} keywords" in fault
+    assert f"{bagi_guide.MIN_RECIPE_KEYWORDS} to {bagi_guide.MAX_RECIPE_KEYWORDS}" in fault
+
+
+def test_a_recipe_over_the_size_is_a_fault(guide):
+    size = bagi_guide.MAX_RECIPE_BYTES + 1
+    guide(alpha="# A\n\n" + _section("Long", bagi_guide.MIN_RECIPE_KEYWORDS, _body_of("Long", size)))
+
+    [fault] = bagi_guide.recipe_faults()
+
+    assert "alpha/long" in fault and f"is {size} bytes" in fault and str(bagi_guide.MAX_RECIPE_BYTES) in fault
+
+
+def test_a_topic_without_a_recipe_is_a_fault(guide):
+    guide(alpha="# A\n\n" + _section("Fine", bagi_guide.MIN_RECIPE_KEYWORDS), bare="# Bare\n\nNo section.\n")
+
+    [fault] = bagi_guide.recipe_faults()
+
+    assert "bare has no recipe" in fault
+
+
+@pytest.mark.parametrize("arguments", [["--check"], []])
+def test_the_export_refuses_a_broken_recipe_before_it_needs_mcp(guide, tmp_path, monkeypatch, capsys, arguments):
+    guide(alpha="# A\n\n" + _section("Odd", bagi_guide.MAX_RECIPE_KEYWORDS + 1))
+    monkeypatch.setattr(export_mcp, "build", lambda: pytest.fail("the table was built, which needs mcp"))
+    monkeypatch.setattr(export_mcp, "OUTPUT", tmp_path / "editor.json")
+
+    assert export_mcp.main(arguments) == export_mcp.EXIT_BAD_TEXT
+
+    assert "refused: recipe alpha/odd" in capsys.readouterr().err
+    assert not export_mcp.OUTPUT.exists()
+
+
 # The real guide: what a model searches with has to be there for every recipe of the editor's own server
-MAX_RECIPE_BYTES = 2000
 PROFILES = (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.EDITOR, bagi_guide.NATIVE)
 
 
-def test_every_topic_of_the_native_profile_has_recipes_with_a_title_and_three_to_eight_keywords():
-    found = bagi_guide.recipes(bagi_guide.NATIVE)
-
-    assert {item.topic for item in found} == set(bagi_guide.topics(bagi_guide.NATIVE))
-    for item in found:
-        assert item.title, item
-        assert 3 <= len(item.keywords) <= 8, (item.topic, item.recipe, item.keywords)
-
-
-def test_a_recipe_of_the_native_profile_is_small():
-    for item in bagi_guide.recipes(bagi_guide.NATIVE):
-        assert len(item.text.encode("utf-8")) <= MAX_RECIPE_BYTES, (item.topic, item.recipe)
+def test_the_shipped_guide_is_within_the_bounds():
+    assert bagi_guide.recipe_faults() == []
 
 
 def test_the_recipe_slugs_of_a_topic_are_distinct_and_every_recipe_is_served():

@@ -5,6 +5,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TextureSampling.h>
 
 namespace BECore {
 
@@ -37,6 +38,8 @@ namespace BECore {
         /// 0 to 1: the share of the sun that passes through the surface, so that the side turned from it shows it lit from behind (a leaf); not
         /// the local lights. Above 1 is 1, not a number is 0
         float translucency = 0.0f;
+        /// How each map is read past UV 0 to 1. A repeat tiles the whole texture, not the part uvRect takes of it
+        SurfaceWraps wraps;
         /// The material content the renderer takes the shader, state and parameter block from, null for the fields above alone. Set by
         /// MaterialResource::Apply(); not owned, alive during Renderer3D::Render()
         const MaterialResource* asset = nullptr;

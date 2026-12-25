@@ -17,7 +17,8 @@ namespace BECore {
             const ColliderComponent& collider = *record.component;
             PhysicsColliderPreview3D& preview = record.preview;
             const PoolString modelPath = collider.GetModelPath(collider.GetNode());
-            if (!preview.stale && modelPath == preview.modelPath && placement == preview.placement) {
+            ColliderGround3D ground = ReadColliderGround3D(collider);
+            if (!preview.stale && modelPath == preview.modelPath && ground == preview.ground && placement == preview.placement) {
                 return;
             }
             JoltRuntime::EnsureTypes();
@@ -28,6 +29,7 @@ namespace BECore {
             preview.stale = false;
             preview.placement = placement;
             preview.modelPath = modelPath;
+            preview.ground = std::move(ground);
             preview.shape = nullptr;
             ComponentProblems problems;  // content_validate and the step tell of them
             if (!CheckOffset(collider.GetOffset(), problems)) {
@@ -102,6 +104,7 @@ namespace BECore {
                 return {};
             }
             placement->onDynamicBody = dynamic;
+            PlaceOnGround3D(*placement, ReadColliderGround3D(*collider), body.GetBodyType(), placed->pose.rotation);
             UpdatePreview(state, record, *placement);
             shape = record.preview.shape.GetPtr();
         } else if (record.owner == &body) {  // a record's shape is placed in the body of its owner of the last step

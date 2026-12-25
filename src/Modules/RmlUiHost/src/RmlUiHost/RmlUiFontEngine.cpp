@@ -15,6 +15,7 @@ namespace BECore {
 
         // The page of glyphs is a square this big, in pixels: smaller than the 1024 of the engine's own atlases, since every pixel size of every face has its own
         constexpr uint32_t kPageSize = 512;
+        // Reserved in the scratch list that says which page each mesh of a text is of
         constexpr size_t kExpectedPagesPerText = 4;
         // A transparent border around each glyph, so bilinear filtering never reads the neighbour (the same as FontAtlas)
         constexpr uint32_t kGlyphPadding = 1;

@@ -194,6 +194,51 @@ foreach(root gameweb-bare gameweb-none)
     check_equal("preload, ${root}" "${preload}" "${expected}")
 endforeach()
 
+# --- streamed/: the folders of the ENGINE and APP layers are answered to be excluded and split, not those of the web layers
+set(s "${CHECK_DIR}/streamed")
+file(MAKE_DIRECTORY "${s}/engine/config" "${s}/engine/assets/streamed" "${s}/app/config/streamed" "${s}/app/assets"
+                    "${s}/web/config/streamed" "${s}/appweb/config" "${s}/cooked/layer0/config" "${s}/cooked/layer1/config/streamed")
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" WEB_ROOT "${s}/web" APP_WEB_ROOT "${s}/appweb"
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("streamed folders" "${streamed}" "${s}/engine/assets/streamed;${s}/app/config/streamed")
+set(expected
+    --split /bagi/engine config "${s}/engine/config" "${s}/engine/config"
+    --split /bagi/engine assets "${s}/engine/assets" "${s}/engine/assets"
+    --split /bagi/app config "${s}/app/config" "${s}/app/config"
+    --split /bagi/app assets "${s}/app/assets" "${s}/app/assets"
+    --keep /bagi/web config "${s}/web/config"
+    --keep /bagi/app-web config "${s}/appweb/config")
+check_equal("split arguments" "${split_args}" "${expected}")
+set(expected "${s}/engine/config" "${s}/engine/assets/streamed" "${s}/app/config/streamed" "${s}/app/config" "${s}/web/config" "${s}/appweb/config")
+check_equal("split inputs" "${split_inputs}" "${expected}")
+
+# A cooked config/ is split where it lies and read from the XML it was made of
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" COOKED_DIR "${s}/cooked"
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("streamed folders, cooked" "${streamed}" "${s}/engine/assets/streamed;${s}/cooked/layer1/config/streamed")
+set(expected
+    --split /bagi/engine config "${s}/cooked/layer0/config" "${s}/engine/config"
+    --split /bagi/engine assets "${s}/engine/assets" "${s}/engine/assets"
+    --split /bagi/app config "${s}/cooked/layer1/config" "${s}/app/config"
+    --split /bagi/app assets "${s}/app/assets" "${s}/app/assets")
+check_equal("split arguments, cooked" "${split_args}" "${expected}")
+foreach(input "${s}/cooked/layer1/config" "${s}/app/config" "${s}/engine/config")
+    list(FIND split_inputs "${input}" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "split inputs, cooked, lack ${input}: ${split_inputs}")
+    endif()
+endforeach()
+
+# A page with the editor carries everything
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" EDITOR
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("no streamed folders with the editor" "${streamed};${split_args};${split_inputs}" ";;")
+
+# The pattern is the folder's own, and a wildcard character of its path stays a match of that character
+be_web_exclude_args(OUT excludes STREAMED "/a/config/streamed" "/b[1]/x*?/assets/streamed")
+list(SUBLIST excludes 4 -1 excludes)
+check_equal("streamed excludes" "${excludes}" "--exclude-file /a/config/streamed/*;--exclude-file /b?1?/x??/assets/streamed/*")
+
 # --- be_web_content_inputs: the files of a folder plus a stamp with the sorted list of them, rewritten only when the list changes
 set(content "${CHECK_DIR}/content")
 set(stamp "${CHECK_DIR}/stamps/content.txt")
@@ -308,6 +353,22 @@ foreach(list_name options single_options)
         message(FATAL_ERROR "${list_name}: kept_folder.js has to be linked before saves.js: ${${list_name}}")
     endif()
 endforeach()
+
+# --- the streamed files: web/streamed.js is linked as --pre-js in every page, and C++ reads the index where the build preloads it
+check_equal("streamed script" "${BE_WEB_STREAMED_JS}" "${BAGI_ENGINE_DIR}/web/streamed.js")
+if(NOT EXISTS "${BE_WEB_STREAMED_JS}")
+    message(FATAL_ERROR "a pre-js script does not exist: ${BE_WEB_STREAMED_JS}")
+endif()
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_STREAMED_JS}\"" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "${list_name} lacks web/streamed.js: ${${list_name}}")
+    endif()
+endforeach()
+file(STRINGS "${BAGI_ENGINE_DIR}/src/Modules/BECore/FileSystem/RemoteContent.cpp" index_path REGEX "kIndexPath = ")
+if(NOT index_path MATCHES "\"${BE_WEB_STREAMED_INDEX}\"")
+    message(FATAL_ERROR "RemoteContent.cpp reads the index elsewhere than ${BE_WEB_STREAMED_INDEX}: ${index_path}")
+endif()
 
 # --- the edit layer: web/edits_package.js and then web/edits.js are linked after saves.js only for EDITOR, in both lists (edits.js reads the
 # name the writer defines), and a page without the editor has no trace of either

@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
@@ -105,6 +106,18 @@ namespace BECore::Tests {
         ExpectNear(frame.environment, Vec4(1.5f, 1.0f, std::cos(kQuarterTurn), std::sin(kQuarterTurn)));
         ExpectNear(frame.fogColor, Vec4(1.0f, 1.0f, 1.0f, 0.02f));
         ExpectNear(frame.fogParams, Vec4(0.5f, 3.0f, 4.0f, 0.0f));
+    }
+
+    TEST(Renderer3DEnvironmentTest, AWarmFrameWithAnEnvironmentAndFogAllocatesNothing) {
+        EnvironmentFixture f;
+        const IntrusivePtr<QuietFrameDevice> quiet = New<QuietFrameDevice>();
+        f.renderer.SetGpuDevice(quiet);
+        f.scene.environment = f.MakeEnvironment();
+        f.scene.fog.density = 0.1f;
+        const PassDesc base;
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
+
+        ExpectNoAllocations([&] { EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value()); });
     }
 
     TEST(Renderer3DEnvironmentTest, WithoutAnEnvironmentOrFogTheTailIsZero) {

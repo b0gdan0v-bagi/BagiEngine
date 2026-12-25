@@ -28,6 +28,14 @@ namespace BECore {
         return static_cast<float>(_items.size() - Count(ResourceState::Loading)) / static_cast<float>(_items.size());
     }
 
+    void AssetGroup::ForEachLoaded(FunctionRef<void(PoolString path, const IResource& resource)> visit) const {
+        for (const auto& [path, request] : _items) {
+            if (const IntrusivePtr<IResource>& resource = request->GetResource()) {
+                visit(path, *resource);
+            }
+        }
+    }
+
     uint64_t AssetGroup::GetMemoryUsage() const {
         uint64_t total = 0;
         for (const auto& [path, request] : _items) {

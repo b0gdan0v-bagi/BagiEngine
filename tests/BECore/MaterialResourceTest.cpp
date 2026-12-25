@@ -278,6 +278,46 @@ namespace BECore::Tests {
         EXPECT_EQ(UvOf(fresh), (Vec4{0.0f, 0.0f, 1.0f, 1.0f}));
     }
 
+    TEST_F(MaterialResourceTest, ApplyGivesTheWrapsOfTheMapsItTakesAlsoAfterAReload) {
+        const IntrusivePtr<MaterialResource> road = Load("road.material.xml", R"(<Material><textures>
+  <item name="baseColor" texturePath="evictprobe/MaterialBase.evictprobe" wrapU="Repeat"/>
+  <item name="normalMap" texturePath="evictprobe/MaterialNormal.evictprobe" wrapV="Mirror"/>
+</textures></Material>)");
+        const TextureWrapping alongU{TextureWrap::Repeat, TextureWrap::Clamp};
+        const TextureWrapping alongV{TextureWrap::Clamp, TextureWrap::Mirror};
+        Material fresh;
+        road->Apply(fresh);
+        EXPECT_EQ(fresh.wraps.baseColor, alongU);
+        EXPECT_EQ(fresh.wraps.normal, alongV);
+
+        Material owning;
+        owning.texture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        owning.wraps.baseColor = {TextureWrap::Mirror, TextureWrap::Mirror};
+        road->Apply(owning);
+        EXPECT_EQ(owning.wraps.baseColor, (TextureWrapping{TextureWrap::Mirror, TextureWrap::Mirror})) << "the texture the surface has stays with its wrap";
+        EXPECT_EQ(owning.wraps.normal, alongV);
+
+        MaterialAsset turned = road->GetAsset();
+        turned.textures[0].wrapU = TextureWrap::Clamp;
+        turned.textures[0].wrapV = TextureWrap::Repeat;
+        road->Reload(std::move(turned));
+        Material after;
+        road->Apply(after);
+        EXPECT_EQ(after.wraps.baseColor, (TextureWrapping{TextureWrap::Clamp, TextureWrap::Repeat}));
+    }
+
+    TEST_F(MaterialResourceTest, APieceOfAnAtlasIsNotWrapped) {
+        const IntrusivePtr<MaterialResource> sprites = Load("sprites.material.xml", R"(<Material><textures>
+  <item name="baseColor" spriteId="MaterialBase" wrapU="Repeat"/>
+  <item name="normalMap" spriteId="MaterialNormal" wrapV="Repeat"/>
+</textures></Material>)");
+        Material surface;
+        sprites->Apply(surface);
+        ASSERT_TRUE(surface.texture);
+        ASSERT_TRUE(surface.normalMap);
+        EXPECT_TRUE(surface.wraps == SurfaceWraps{});
+    }
+
     TEST_F(MaterialResourceTest, AMissingShaderLeavesTheLitSurfaceWithTheTextures) {
         const IntrusivePtr<MaterialResource> material = Load("gone.material.xml", R"(<Material shader="NoLayerHasThisEither">
   <parameters><item name="tint" x="0" y="0" z="0"/></parameters>

@@ -46,6 +46,14 @@ namespace BECore::Tests {
 </components></node>
 )";
 
+        constexpr StringView kStateCanvas = R"(
+<node name="Hud"><components>
+  <component type="UICanvasComponent" referenceWidth="1280" referenceHeight="720"><elements>
+    <element type="UIElement" name="Hint" anchor="Center" width="220" height="68"><components><component type="UIInputClicker" action="ContentValidateHint"/></components></element>
+  </elements><variants><variant when="state:shrunk"><overrides><set element="Hint" width="12" height="12"/></overrides></variant></variants></component>
+</components></node>
+)";
+
         constexpr StringView kSceneViewCanvas = R"(
 <node name="Board"><components>
   <component type="UICanvasComponent" space="SceneView" referenceWidth="10" referenceHeight="10"><elements>
@@ -175,6 +183,16 @@ namespace BECore::Tests {
         EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Layout Hud|UICanvasComponent|Tiny", "Warning Layout Hud|UICanvasComponent|Orphan"}));
         EXPECT_NE(MessageOf(answer, "Error Layout Hud|UICanvasComponent|Tiny").find("TouchTargetTooSmall at x 10"), String::npos);
         EXPECT_NE(MessageOf(answer, "Warning Layout Hud|UICanvasComponent|Orphan").find("'nowhere'"), String::npos);
+    }
+
+    TEST_F(ContentValidateSceneTest, AFindingThatNeedsANamedStateNamesIt) {
+        ASSERT_NO_FATAL_FAILURE(Start(kStateCanvas));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Layout Hud|UICanvasComponent|Hint"});
+        const String message = MessageOf(answer, "Error Layout Hud|UICanvasComponent|Hint");
+        EXPECT_NE(message.find("with the state 'shrunk' on"), String::npos) << message.c_str();
     }
 
     TEST_F(ContentValidateSceneTest, TheLayoutIsMeasuredAtTheReferenceSizeWhateverTheCanvasWasLaidOutFor) {

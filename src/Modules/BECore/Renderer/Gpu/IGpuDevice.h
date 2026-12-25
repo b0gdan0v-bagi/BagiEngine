@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Gpu/IGpuBuffer.h>
 #include <BECore/Renderer/Gpu/IGpuDepthTexture.h>
 #include <BECore/Renderer/Gpu/IGpuPipeline.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
@@ -98,8 +99,18 @@ namespace BECore {
         /// bound. Refused and reported: a block of an earlier frame. A draw whose pipeline reads storage needs a block of that stride
         /// (ValidateStorageDraw()).
         virtual void SetFrameStorage(const GpuFrameStorage& storage) = 0;
-        /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
-        virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
+        /// Binds @p texture to @p slot (below kMaxTextureSlots), read as @p sampling says; it stays bound until replaced or the pass ends.
+        /// Filtering is linear and between mip levels. An anisotropy past GetMaxAnisotropy() is lowered to it (ClampAnisotropy()).
+        /// The sampling is the binding's alone: SetDepthTexture() and SetTargetTexture() take none, and a depth or target texture is read
+        /// through its own sampler whatever an earlier call left in the slot.
+        /// An implementer says `using IGpuDevice::SetTexture;`, or its override hides the form below
+        virtual void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) = 0;
+        /// SetTexture() with the default sampling: clamped to the edge, without anisotropy
+        void SetTexture(uint32_t slot, ITexture& texture) {
+            SetTexture(slot, texture, TextureSampling{});
+        }
+        /// The highest anisotropy level the device samples at; 1 means it has none. At most kMaxTextureAnisotropy
+        [[nodiscard]] virtual uint32_t GetMaxAnisotropy() const = 0;
         /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding
         /// lasts as long. The shader reads the stored depth in `.r` through a nearest, clamp-to-edge sampler that compares nothing. Dropped and
         /// reported: a texture no earlier pass has written, and the depth attachment of the open pass.

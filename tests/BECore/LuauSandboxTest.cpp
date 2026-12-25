@@ -3,6 +3,7 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/FrameArena.h>
+#include <BECore/ScriptSceneFixture.h>
 #include <BECore/ScriptTestTypes.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <Common/LogRecorder.h>
@@ -26,6 +27,13 @@ namespace BECore::Tests {
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
                 setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", warn = "", xpcall = "",
                 bagi = "audio charts get quality root set store takeBack theme turn vars",
+                ["bagi.audio"] = "muted setMuted setVolume volume",
+                ["bagi.charts"] = "add cell clear grid limit",
+                ["bagi.quality"] = "get set",
+                ["bagi.store"] = "clear get set",
+                ["bagi.theme"] = "get set",
+                ["bagi.turn"] = "about mul of",
+                ["bagi.vars"] = "get set",
                 input = "axis down",
                 bit32 = "arshift band bnot bor btest bxor byteswap countlz countrz extract lrotate lshift replace rrotate rshift",
                 buffer = "copy create fill fromstring len readbits readf32 readf64 readi16 readi32 readi8 readstring readu16 readu32 readu8 tostring writebits writef32 writef64 writei16 writei32 writei8 writestring writeu16 writeu32 writeu8",
@@ -41,11 +49,14 @@ namespace BECore::Tests {
             local builtins = getmetatable(getfenv(0)).__index
             local differences = {}
             local seen = {}
-            for name, value in pairs(builtins) do
+            local function check(name, value)
                 seen[name] = true
                 local members = {}
                 if type(value) == "table" and name ~= "_G" then
-                    for member in pairs(value) do table.insert(members, member) end
+                    for member, inner in pairs(value) do
+                        table.insert(members, member)
+                        if name == "bagi" and type(inner) == "table" then check(name .. "." .. member, inner) end
+                    end
                     table.sort(members)
                 end
                 local listed = table.concat(members, " ")
@@ -53,6 +64,7 @@ namespace BECore::Tests {
                     table.insert(differences, name .. " = '" .. listed .. "'")
                 end
             end
+            for name, value in pairs(builtins) do check(name, value) end
             for name in pairs(expected) do
                 if not seen[name] then table.insert(differences, name .. " is gone") end
             end
@@ -76,6 +88,11 @@ namespace BECore::Tests {
             LuauVm _vm{_host};
         };
 
+        class LuauSandboxSceneTest : public ScriptSceneTest {
+        protected:
+            LuauSandboxSceneTest() : ScriptSceneTest("luaunames") {}
+        };
+
         class LuauScriptFileTest : public MountedFolderTest {
         protected:
             LuauScriptFileTest() : MountedFolderTest("luausandbox") {}
@@ -85,6 +102,28 @@ namespace BECore::Tests {
 
     TEST_F(LuauSandboxTest, AScriptNamesOnlyWhatIsListed) {
         Run(kNames);
+    }
+
+    // A script cannot enumerate the members of a node, so a new one of those does not fail here
+    TEST_F(LuauSandboxSceneTest, AnInstanceHoldsTheListedMethodsAndItsNodeTheListedMembers) {
+        WriteScript("names.luau", R"(
+function S:start()
+    local methods = {}
+    for name in pairs(self) do table.insert(methods, name) end
+    table.sort(methods)
+    self:note(table.concat(methods, " "))
+    local node = self:node()
+    local members = { call = "function", callScript = "function", children = "function", component = "function", element = "function",
+        exists = "function", node = "function", parent = "function", remove = "function", worldPosition = "function",
+        name = "string", layer = "number", visible = "boolean" }
+    for name, kind in members do assert(type(node[name]) == kind, name) end
+end)");
+        Load(ScriptNode("Actor", "names.luau"));
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "clone component element emit find listen node on spawn");
     }
 
     TEST_F(LuauSandboxTest, AScriptChangesNoBuiltin) {

@@ -123,7 +123,7 @@ namespace BECore {
 
     }  // namespace
 
-    void WebGlDevice::Initialize(WebGlRendererBackend& backend, WebGlObjects& objects, uint32_t maxTextureSide) {
+    void WebGlDevice::Initialize(WebGlRendererBackend& backend, WebGlObjects& objects, uint32_t maxTextureSide, uint32_t maxAnisotropy) {
         glGenVertexArrays(1, &_vertexArray);
         glGenBuffers(static_cast<GLsizei>(_constants.size()), _constants.data());
         glGenFramebuffers(1, &_depthFramebuffer);
@@ -135,6 +135,7 @@ namespace BECore {
         _backend = &backend;
         _objects = &objects;
         _maxTextureSide = maxTextureSide;
+        _maxAnisotropy = maxAnisotropy;
     }
 
     void WebGlDevice::Destroy() {
@@ -150,6 +151,7 @@ namespace BECore {
         _storageBlocks.clear();
         _frameGeometry.Destroy();
         _frameStorage.Destroy();
+        glDeleteSamplers(static_cast<GLsizei>(_samplers.size()), _samplers.data());  // GL ignores the name 0
         glDeleteFramebuffers(1, &_depthFramebuffer);
         glDeleteBuffers(static_cast<GLsizei>(_constants.size()), _constants.data());
         glDeleteVertexArrays(1, &_vertexArray);
@@ -157,6 +159,8 @@ namespace BECore {
         _vertexArray = 0;
         _depthFramebuffer = 0;
         _sampledUnits = 0;
+        _samplers = {};
+        _samplerUnits = 0;
         _enabledAttributes = 0;
         _backend = nullptr;
         _objects = nullptr;
@@ -351,6 +355,9 @@ namespace BECore {
             }
         }
         glActiveTexture(GL_TEXTURE0);
+        for (uint32_t unit = 0; _samplerUnits != 0; ++unit) {
+            BindSampler(unit, 0);
+        }
         _pass = WebGlPassState::Closed;
         _bound = {};
     }
@@ -536,7 +543,7 @@ namespace BECore {
         return true;
     }
 
-    void WebGlDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void WebGlDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
             return;
         }
@@ -546,6 +553,7 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<WebGlTexture>(webGlTexture);
+        _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, _maxAnisotropy)};
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
     }
@@ -686,8 +694,12 @@ namespace BECore {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _bound.indexBuffer);
         for (uint32_t slot = 0; slot < pipeline.GetTextureSlotCount(); ++slot) {
             glActiveTexture(GL_TEXTURE0 + slot);
+            uint32_t sampler = 0;  // a depth texture and a target are read by their own parameters
             if (_bound.textures[slot]) {
                 glBindTexture(GL_TEXTURE_2D, _bound.textures[slot]->GetGlTexture());
+                if (_bound.samplings[slot] != TextureSampling{}) {
+                    sampler = FindSampler(_bound.samplings[slot]);
+                }
             } else if (_bound.depthTextures[slot]) {
                 glBindTexture(GL_TEXTURE_2D, _bound.depthTextures[slot]->GetGlTexture());
                 _sampledUnits |= 1u << slot;
@@ -695,12 +707,30 @@ namespace BECore {
                 glBindTexture(GL_TEXTURE_2D, _bound.targetTextures[slot]->GetGlTexture());
                 _sampledUnits |= 1u << slot;
             }
+            BindSampler(slot, sampler);
         }
         if (pipeline.GetDesc().storageStride != 0) {
             glActiveTexture(GL_TEXTURE0 + kWebGlStorageUnit);
             glBindTexture(GL_TEXTURE_2D, _bound.storageTexture);
         }
         glActiveTexture(GL_TEXTURE0);
+    }
+
+    void WebGlDevice::BindSampler(uint32_t unit, uint32_t sampler) {
+        const uint32_t bit = 1u << unit;
+        if (sampler == 0 && (_samplerUnits & bit) == 0) {
+            return;
+        }
+        glBindSampler(unit, sampler);
+        _samplerUnits = sampler != 0 ? _samplerUnits | bit : _samplerUnits & ~bit;
+    }
+
+    uint32_t WebGlDevice::FindSampler(const TextureSampling& sampling) {
+        uint32_t& sampler = _samplers[TextureSamplingIndex(sampling)];
+        if (sampler == 0) {
+            sampler = CreateWebGlSampler(sampling);
+        }
+        return sampler;
     }
 
     void WebGlDevice::DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) {

@@ -6,7 +6,8 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 
 | File | Purpose |
 |------|---------|
-| `package.py` | A web build's `<app>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`) |
+| `package.py` | A web build's `<app>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`). `<app>.streamed/` of the build becomes `streamed/` ("Streamed folders"), written anew on each run |
+| `streamed_split.py` | Run by the web build: copies the files of the `streamed/` folders into `<bin>/<app>.streamed/` and writes their index ("Streamed folders") |
 | `serve.py` | The static server of the Railway service. **One file that imports nothing of this repository** (the image copies only it; a test checks it). Settings from options and the environment (`PORT`, `COOP_COEP`, `BASIC_AUTH_*`, the sign-in of `ACCESS.md`, `MATCH_*`): "The headers of `serve.py`, and why", "Match logs" |
 | `build_and_deploy.py` | The one command of a deploy: build the preset, `package.py` (with the app's `web/app.json`), and with `--deploy` the staging and `railway up`, or the upload of a site page: `DEPLOY.md` |
 | `shader_cook.py` | The cook of the shaders a page takes: the release preset of this OS configures and builds `<App>Cook`, and the folder `build/<preset>/cooked/<App>` goes to the page's configure as `-DENGINE_WEB_SHADER_DIR=`. `build_and_deploy.py`, `web_target.py` and `tools/export/export.py` call it; `--shader-dir <folder>` leaves the cook out (the folder is made absolute and checked: `check_cooked`). `<App>` is the `app` of `web/targets.json`, which has to be the name of its desktop target too |
@@ -27,13 +28,23 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.
 
+## Streamed folders
+
+`config/streamed/` and `assets/streamed/` of the engine's and the app's content roots are **not** in `.data`: what only a piece of a `WorldStreamingComponent` needs goes there, and the page fetches it then. The place declares it, because nothing can tell from the content what a script or app code names by text. Desktop, phone and editor pages have every file, so only a web page without the editor tells a mistake. A web overlay's `streamed/` and a packed project folder are preloaded whole.
+
+- **The build** (`streamed_split.py`, a custom command of `cmake/BagiWeb.cmake`) publishes `<bin>/<app>.streamed/<layer>/...` and preloads its `index.xml` at `/bagi/streamed/index.xml`. It **fails** when the `SceneConfig.xml` the page reads, or a node file it nests, names a streamed node file or an `assets/streamed/` path: the scene would load without it.
+- **The index**, `<streamed>` with two kinds of elements:
+  - `<file path="assets/streamed/a.png" root="/bagi/app" url="streamed/app/assets/streamed/a.png" size="12"/>` for each file: `path` is the virtual path with the extension of the shipped file (`.bin` of a cooked config), `root` the virtual root of the highest layer that has it, `url` relative to the page and percent-encoded.
+  - `<node ref="streamed/road"><file path="config/streamed/road.xml"/>...</node>` for each node file, preloaded or not, that needs streamed ones: its own file when streamed and every one it nests, at any depth. Assets are not listed per node: the running engine asks for those from what nodes and resources name.
+- **The page** (`web/streamed.js`, `Module.bagiStreamed`, asked by `BECore/FileSystem/RemoteContent`): `fetch` with same-origin credentials, a bounded number at once in the order asked, a time limit per try and a few tries; an answer that is not OK or not of the listed size is a failure. A file goes into the page's file system as the fetched bytes, with no second copy.
+
 ## The headers of `serve.py`, and why
 
 | Rule | Why |
 |------|-----|
 | `Content-Type` from a table in the file, the file's type also for a compressed copy | A wasm streams only as `application/wasm`; `mimetypes` reads the Windows registry and has said `text/plain` for `.js` |
 | `name.br`, then `name.gz` by `Accept-Encoding`, with `Vary`; the variants are never served as files | The wasm and the package are the large downloads |
-| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page |
+| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page. Hashed names would need `package.py` and the loader to rewrite every reference |
 | `GET /healthz` -> 200 `ok` | Railway's health check |
 | Access: open, Basic (both `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`, else no start) or sign-in (`ACCESS.md`); everything but `/healthz` is behind it; no secret is printed | Railway puts no password on a service; secrets are service variables, never files, so every service gets the same image |
 | `..`, encoded separators, backslash, NUL, a link out of the root -> 404 | The path is checked in segments before the file system is touched |

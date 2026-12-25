@@ -10,9 +10,11 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scene/Spatial/ModelPreparation.h>
 #include <BECore/Scene/Spatial/ScatterSets.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
 #include <BECore/Scene/Spatial/WindClock.h>
+#include <BECore/Terrain/TerrainSets.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/PassKey.h>
@@ -36,6 +38,7 @@ namespace BECore {
     class PointerTarget3DComponent;
     class Scene;
     class SceneNode;
+    class TerrainComponent;
     class WindComponent;
     struct Ray3;
 
@@ -49,7 +52,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The 3D of one scene: its mesh and model renderers, scattered models, particle emitters, cameras, lights and pointer targets, and what they hold on the renderer
+     * @brief The 3D of one scene: its mesh and model renderers, scattered models, terrain tiles, particle emitters, cameras, lights and pointer targets, and what they hold on the renderer
      * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
@@ -62,6 +65,9 @@ namespace BECore {
 
         /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
         void Draw();
+
+        /// Drops the kept pick. All else is read from the components at each Fill() and pick, which the shift has moved
+        void OnOriginShift(const OriginShift& shift) override;
 
         /// Renderer3D::SetCullingEnabled() of the renderer of these passes
         void SetCullingEnabled(bool enabled) {
@@ -82,6 +88,18 @@ namespace BECore {
          */
         bool Fill(IRenderer& renderer);
 
+        /**
+         * @brief Gets @p resource ready ahead of the first draw that shows it, which then decodes no image: the images are decoded on the
+         * pool and the model is uploaded to the renderer, at most one model a frame. Main thread; asked every update until true.
+         *
+         * @p preparation keeps what was made: hold it until the renderer components of the model are attached; dropping it gives up.
+         * True at once, with nothing made, when there is nothing to do it for: no renderer with a GPU device, or one that decodes on no
+         * other thread (IRenderer::GetPoolImageDecoder()).
+         */
+        [[nodiscard]] bool PrepareModel(const IntrusivePtr<ModelResource>& resource, IntrusivePtr<ModelPreparation>& preparation);
+        /// Lets go of a preparation whose model will not be drawn, at once: when nobody else holds it, what was made ahead for it goes too
+        void GiveUp(IntrusivePtr<ModelPreparation>& preparation);
+
         /// What the last Fill() left; emptied by a renderer that leaves or takes another model or material, whose joints and material the instances
         /// point into. The billboard groups point into the emitters and are good until the next update of the scene only
         [[nodiscard]] const Scene3D& GetFilledScene() const {
@@ -91,7 +109,7 @@ namespace BECore {
         /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
         [[nodiscard]] static bool IsShown(const IComponent& component);
 
-        /// Whether a shown mesh, model, scattered model or particle emitter is here: what a renderer with no GPU device leaves out of the picture
+        /// Whether a shown mesh, model, scattered model, terrain tile or particle emitter is here: what a renderer with no GPU device leaves out of the picture
         [[nodiscard]] bool ShowsDrawable() const;
 
         /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
@@ -108,6 +126,11 @@ namespace BECore {
         /// The model renderers of the scene, shown or not, in the order they registered
         [[nodiscard]] const Vector<const ModelRendererComponent*>& GetModelRenderers() const {
             return _modelRenderers;
+        }
+
+        /// The terrain tiles of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const TerrainComponent*>& GetTerrains() const {
+            return _terrains;
         }
 
         /// The target that takes the pointer on what @p drawn shows: the first enabled one on its node, else on the nearest node above that has one
@@ -152,6 +175,10 @@ namespace BECore {
         void RemoveWind(const WindComponent& component, PassKey<WindComponent>);
         void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
+        void AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
+        void RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
+        /// A terrain tile took another texture or material file
+        void OnTerrainMaterialChanged(PassKey<TerrainComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
         void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
@@ -186,7 +213,13 @@ namespace BECore {
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
         [[nodiscard]] SharedModel* FindModel(const ModelResource& resource);
-        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource);
+        /// @p ahead is what was decoded ahead of a draw; without it the images are decoded here
+        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource, Optional<ModelPixels> ahead = {});
+        /// Release() for a renderer that is not the one everything was made on
+        void TakeRenderer(IRenderer& renderer);
+        void DropGivenUpPreparations();
+        /// Uploads the first preparation whose images are decoded, unless one was uploaded this frame
+        void UploadPrepared(IRenderer& renderer);
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
         void DropUnused(IRenderer& renderer);
         void Report(const String& reason);
@@ -216,10 +249,14 @@ namespace BECore {
         Vector<const WindComponent*> _winds;
         Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
+        Vector<const TerrainComponent*> _terrains;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;
+        Vector<IntrusivePtr<ModelPreparation>> _preparations;  // one a model; only this holds one that was given up
+        Optional<uint64_t> _uploadFrame;                       // of the last UploadPrepared() that uploaded
         ScatterSets _scatter;
+        TerrainSets _terrainSets;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
         PostView _view = PostView::Picture;
@@ -238,7 +275,7 @@ namespace BECore {
     };
 
     /// What a control answer says of the 3D of @p scene that is not in the picture of @p renderer. Empty when the renderer has a GPU device or the
-    /// scene shows no mesh, model or particle emitter
+    /// scene shows no mesh, model, terrain or particle emitter
     [[nodiscard]] Optional<String> MakeUndrawn3DNote(IRenderer& renderer, const Scene& scene);
 
     /// MakeUndrawn3DNote() of the application's renderer and active scene; empty without either

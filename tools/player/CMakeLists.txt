@@ -32,13 +32,13 @@ if(ENGINE_BUILD_TESTS)
     # The packages of the editor, made from this build and run as on a friend's machine (tools/export/CLAUDE.md): the macOS app, and
     # the flat folder of the Windows package, which a Mac can make too. Not for a sanitizer build, whose runtime library no package carries
     if((CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR WIN32) AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE
-       AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES)
+       AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES AND BE_EDITOR_ENABLED)
         set(APP_SMOKE ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/app_smoke.py --exe $<TARGET_FILE:BagiPlayer>)
         add_test(NAME BagiEditorFlatAppSmoke COMMAND ${APP_SMOKE} --flat)
         set(APP_SMOKES BagiEditorFlatAppSmoke)
         if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
             add_test(NAME BagiEditorAppSmoke COMMAND ${APP_SMOKE})
-            # The app the pipeline `macos` makes: the Chat workspace, nothing connected (tools/export/CLAUDE.md, "--chat")
+            # The app the pipeline `macos` makes: the Chat workspace, nothing connected (tools/export/CLAUDE.md, "The macOS app")
             add_test(NAME BagiEditorChatAppSmoke COMMAND ${APP_SMOKE} --chat)
             list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke)
         endif()
@@ -50,5 +50,8 @@ if(ENGINE_BUILD_TESTS)
             LABELS "smoke;extended"
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )
+    elseif(NOT BE_EDITOR_ENABLED)
+        # A skip of a smoke test would redden a full run (tools/alltests), so they are left out instead
+        message(STATUS "BagiPlayer: the smoke tests of the editor's packages need the editor, none is registered in this build")
     endif()
 endif()

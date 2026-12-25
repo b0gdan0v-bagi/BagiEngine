@@ -6,12 +6,18 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
+#include <Common/TestFiles.h>
 
 namespace BECore::Tests {
 
     /// The sound files the audio tests mount or decode, read from the source tree
     inline Path AudioFixtureFolder() {
         return Path(__FILE__).Parent() / "AudioData";
+    }
+
+    /// The bytes of the file @p name of that folder
+    inline Vector<uint8_t> ReadFixture(const char* name) {
+        return ReadFileBytes(AudioFixtureFolder() / name);
     }
 
     /// A short decoded clip under @p path, for a test of what plays it rather than of what it sounds like

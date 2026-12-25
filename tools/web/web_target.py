@@ -121,7 +121,7 @@ def sdk_environment(sdk: Sdk, environ: Mapping[str, str]) -> dict[str, str]:
 def uncommitted(root: Path) -> list[str]:
     """What the build takes that no commit holds. Read before the venvs are linked: a linked engine/.venv can show as a change of the
     submodule."""
-    return alltests_results.uncommitted(root, [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)])
+    return alltests_results.uncommitted(root, publish_gate.ignored_folders(root))
 
 
 def build_commands(root: Path, engine: Path, target: deploy_targets.Target, commits: bool, cook: list[list[str]],

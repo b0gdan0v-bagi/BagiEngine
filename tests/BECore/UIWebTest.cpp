@@ -2565,9 +2565,9 @@ data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value
     }
 
     TEST_F(UIWebTest, AMediaBlockCannotChangeWhatAVariantCannot) {
-        const auto compiled = Compile(R"(<div id="a"></div>)", "@media (max-width: 500px) { #a { background: red; width: 5px } }");
+        const auto compiled = Compile(R"(<div id="a"></div>)", "@media (max-width: 500px) { #a { display: flex; width: 5px } }");
         EXPECT_EQ(compiled->content.variants.size(), 1u) << "the width still becomes a variant";
-        EXPECT_EQ(compiled->IssuesMentioning("@media changes 'color'"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("@media changes 'layout'"), 1u);
     }
 
     // ---- what is reported ----------------------------------------------------------------------------------------------------
@@ -2861,12 +2861,13 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(compiled->Attr("a", "width"), "10") << "a rejected width leaves the earlier one";
     }
 
-    TEST_F(UIWebTest, AVarInAStyleAttributeCompilesAndInAMediaBlockIsAChangeOfTheBox) {
+    TEST_F(UIWebTest, AVarInAStyleAttributeCompilesAndInAMediaBlockIsAnOverride) {
         const auto inlineStyle = Compile(R"HTML(<div id="a" style="width: 10px; height: 10px; background: var(--panel)"></div>)HTML");
         EXPECT_EQ(inlineStyle->Attr("a", "color"), "@panel");
         EXPECT_TRUE(inlineStyle->report.issues.empty());
         const auto media = Compile(R"(<div id="a"></div>)", "#a { width: 10px; height: 10px; background: var(--panel); } @media (orientation: portrait) { #a { background: var(--accent); } }");
-        EXPECT_EQ(media->IssuesMentioning("@media changes 'color'"), 1u) << "a token is a box change like a literal colour";
+        ASSERT_EQ(media->content.variants.size(), 1u);
+        EXPECT_EQ(Require(media->content.variants[0].overrides.at(0).paint.color).token.ToStringView(), "accent");
     }
 
     TEST_F(UIWebTest, TheMenuWrittenWithTokensCompilesToTheMenuWithTokensAndFollowsTheTheme) {
@@ -3833,18 +3834,6 @@ button:checked { background: var(--panel); }
 #Gold, #Buy { width: 200px; height: 64px }
 )";
 
-        template <class T>
-        const T* FindComponent(const UIElement* element) {
-            if (element) {
-                for (const auto& component : element->components) {
-                    if (const auto* found = dynamic_cast<const T*>(component.Get())) {
-                        return found;
-                    }
-                }
-            }
-            return nullptr;
-        }
-
     }  // namespace
 
     TEST_F(UIWebTest, TabsBadgesAndCountersCompileToTheirElements) {
@@ -3904,10 +3893,12 @@ button:checked { background: var(--panel); }
         }
 
         ASSERT_TRUE(compiled->Element("Pages") != nullptr && compiled->Element("Pages")->AsPages() != nullptr);
-        const auto* badge = FindComponent<UIBadgeComponent>(compiled->Element("TabShop"));
+        ASSERT_NE(compiled->Element("TabShop"), nullptr);
+        const auto* badge = compiled->Element("TabShop")->GetComponent<UIBadgeComponent>();
         ASSERT_NE(badge, nullptr);
         EXPECT_EQ(badge->kind, UIBadgeKind::Count);
-        const auto* counter = FindComponent<UICounterComponent>(compiled->Element("BuyCaption"));
+        ASSERT_NE(compiled->Element("BuyCaption"), nullptr);
+        const auto* counter = compiled->Element("BuyCaption")->GetComponent<UICounterComponent>();
         ASSERT_NE(counter, nullptr);
         EXPECT_EQ(counter->duration, 0.0f);
     }

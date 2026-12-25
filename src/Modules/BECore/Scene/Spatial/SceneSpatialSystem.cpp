@@ -23,6 +23,7 @@
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
@@ -52,6 +53,9 @@ namespace BECore {
             return std::any_of(components.begin(), components.end(),
                                [](const IntrusivePtr<IComponent>& component) { return component->IsEnabled() && (component->Is<MeshRendererComponent>() || component->Is<ModelRendererComponent>()); });
         }
+
+        // Pixels of one model are up to 256 MB, and one is uploaded a frame: more would be held than will soon be drawn
+        constexpr ptrdiff_t kMaxDecodes = 2;
 
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
             switch (key.shape) {
@@ -97,6 +101,10 @@ namespace BECore {
         }
     }
 
+    void SceneSpatialSystem::OnOriginShift(const OriginShift& /*shift*/) {
+        _targetPick.reset();
+    }
+
     bool SceneSpatialSystem::IsShown(const IComponent& component) {
         if (!component.IsEnabled()) {
             return false;
@@ -111,7 +119,7 @@ namespace BECore {
 
     bool SceneSpatialSystem::ShowsDrawable() const {
         const auto isShown = [](const IComponent* component) { return IsShown(*component); };
-        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() ||
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() || _terrainSets.ShowsDrawable() ||
                std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
     }
 
@@ -120,16 +128,99 @@ namespace BECore {
         return camera != nullptr ? Optional<Camera3D>(camera->MakeCamera()) : Optional<Camera3D>();
     }
 
-    bool SceneSpatialSystem::Fill(IRenderer& renderer) {
-        if (_cleanedUp) {
-            return false;
-        }
+    void SceneSpatialSystem::TakeRenderer(IRenderer& renderer) {
         if (renderer.GetId() != _rendererId) {
             Release();
             _rendererId = renderer.GetId();
             _reported.clear();
             _reportedNoDevice = false;
         }
+    }
+
+    bool SceneSpatialSystem::PrepareModel(const IntrusivePtr<ModelResource>& resource, IntrusivePtr<ModelPreparation>& preparation) {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (_cleanedUp || !resource || !renderer || renderer->GetGpuDevice() == nullptr) {
+            return true;
+        }
+        const ImageDecodeFunction decode = renderer->GetPoolImageDecoder();
+        if (decode == nullptr) {
+            return true;
+        }
+        TakeRenderer(*renderer);
+        DropGivenUpPreparations();
+        if (!preparation || preparation->_resource != resource) {
+            const auto found = std::find_if(_preparations.begin(), _preparations.end(), [&resource](const IntrusivePtr<ModelPreparation>& other) { return other->_resource == resource; });
+            if (found != _preparations.end()) {
+                preparation = *found;
+            } else {
+                preparation = New<ModelPreparation>(PassKey<SceneSpatialSystem>{}, resource);
+                _preparations.push_back(preparation);
+            }
+        }
+        UploadPrepared(*renderer);
+        if (FindModel(*resource) != nullptr) {
+            preparation->_decode.Reset();  // a draw may have made the model before its images were taken
+            return true;
+        }
+        if (!preparation->_decode) {
+            const auto decodes = std::count_if(_preparations.begin(), _preparations.end(), [](const IntrusivePtr<ModelPreparation>& other) { return static_cast<bool>(other->_decode); });
+            if (decodes < kMaxDecodes) {
+                const Vector<ModelImage>& images = resource->GetData().images;
+                preparation->_decode = ModelImageDecode::Start({images.data(), images.size()}, decode);
+            }
+        }
+        return false;
+    }
+
+    void SceneSpatialSystem::GiveUp(IntrusivePtr<ModelPreparation>& preparation) {
+        if (!preparation) {
+            return;
+        }
+        const IntrusivePtr<ModelResource> resource = preparation->_resource;
+        preparation.Reset();
+        DropGivenUpPreparations();
+        const bool isWanted = std::any_of(_preparations.begin(), _preparations.end(), [&resource](const IntrusivePtr<ModelPreparation>& other) { return other->_resource == resource; }) ||
+                              std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [&resource](const ModelRendererComponent* component) { return component->GetModel() == resource; });
+        SharedModel* const shared = FindModel(*resource);
+        // One that was drawn goes by DropUnused()
+        if (isWanted || shared == nullptr || shared->lastFill != 0) {
+            return;
+        }
+        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+            renderer->WaitIdle();  // its upload may still be on the way
+        }
+        _models.erase(_models.begin() + (shared - _models.data()));
+    }
+
+    void SceneSpatialSystem::DropGivenUpPreparations() {
+        _preparations.erase(std::remove_if(_preparations.begin(), _preparations.end(), [](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->GetRefCount() == 1; }),
+                            _preparations.end());
+    }
+
+    void SceneSpatialSystem::UploadPrepared(IRenderer& renderer) {
+        const uint64_t frame = CoreManager::GetTime().GetFrameCount();
+        if (_uploadFrame == frame) {
+            return;
+        }
+        for (const IntrusivePtr<ModelPreparation>& preparation : _preparations) {
+            if (!preparation->_decode || !preparation->_decode->IsDone()) {
+                continue;
+            }
+            ModelPixels pixels = preparation->_decode->Take();
+            preparation->_decode.Reset();
+            if (FindModel(*preparation->_resource) == nullptr) {
+                MakeModel(renderer, preparation->_resource, std::move(pixels));
+                _uploadFrame = frame;
+                return;
+            }
+        }
+    }
+
+    bool SceneSpatialSystem::Fill(IRenderer& renderer) {
+        if (_cleanedUp) {
+            return false;
+        }
+        TakeRenderer(renderer);
         _scene3D.instances.clear();
         _scene3D.instanceSets.clear();
         _scene3D.localLights.clear();
@@ -143,6 +234,7 @@ namespace BECore {
             _scene3D.post = camera->MakePostSettings();
             _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
+            _scene3D.anisotropy = camera->_anisotropy;
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
@@ -225,6 +317,7 @@ namespace BECore {
         };
         const auto report = [this](const String& reason) { Report(reason); };
         _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
@@ -232,6 +325,9 @@ namespace BECore {
 
         const Lights3D lights = FindLights();
         _scene3D.light = lights.light;
+        if (_scene3D.light.shadow) {
+            _scene3D.light.shadow->origin = _scene.GetOrigin();
+        }
         _scene3D.ambient = lights.ambient;
         for (const LocalLightComponent* component : _localLights) {
             if (IsShown(*component)) {
@@ -400,12 +496,14 @@ namespace BECore {
         return found != _models.end() ? &*found : nullptr;
     }
 
-    SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource) {
+    SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource, Optional<ModelPixels> ahead) {
         SharedModel shared;
         shared.resource = resource;
-        shared.lastFill = _fillCount;
+        shared.lastFill = ahead ? 0 : _fillCount;  // 0, which no Fill() has: no draw has asked for it yet
         // Kept when refused too, or it would be tried, and its images decoded, at every draw
-        if (std::expected<IntrusivePtr<ModelRenderData>, String> made = ModelRenderData::Create(renderer, resource->GetData())) {
+        std::expected<IntrusivePtr<ModelRenderData>, String> made =
+            ahead ? ModelRenderData::Create(renderer, resource->GetData(), std::move(*ahead)) : ModelRenderData::Create(renderer, resource->GetData());
+        if (made) {
             shared.data = std::move(*made);
         } else {
             Report(Format("the model '{}': {}", resource->GetPath().ToStringView(), made.error()));
@@ -425,13 +523,19 @@ namespace BECore {
     }
 
     void SceneSpatialSystem::DropUnused(IRenderer& renderer) {
+        DropGivenUpPreparations();
         const auto isUnused = [this](const auto& shared) { return shared.lastFill != _fillCount; };
-        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnused)) {
+        // A model that is being prepared has no component yet
+        const auto isUnusedModel = [this, &isUnused](const SharedModel& shared) {
+            return isUnused(shared) &&
+                   std::none_of(_preparations.begin(), _preparations.end(), [&shared](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->_resource == shared.resource; });
+        };
+        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnusedModel)) {
             return;
         }
         renderer.WaitIdle();  // a frame in flight may still draw from them
         _meshes.erase(std::remove_if(_meshes.begin(), _meshes.end(), isUnused), _meshes.end());
-        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnused), _models.end());
+        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnusedModel), _models.end());
     }
 
     void SceneSpatialSystem::Report(const String& reason) {
@@ -515,6 +619,7 @@ namespace BECore {
         // The app's time goes on while the scenes are edited, and an edited scene stands
         const bool editing = CoreManager::GetPlaySession().IsEditing();
         _scene3D.wind = component->MakeWind(editing ? _windClock.Stand(now) : _windClock.Advance(now, moves, CoreManager::GetFrameDemand()));
+        _scene3D.wind.origin = _scene.GetOrigin();
     }
 
     void SceneSpatialSystem::Release() {
@@ -528,13 +633,14 @@ namespace BECore {
         _environment.reset();
         _environmentPath = {};
         // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
-        const bool isHeld = !_meshes.empty() || !_models.empty() || _rendered;
+        const bool isHeld = !_meshes.empty() || !_models.empty() || _terrainSets.HoldsMeshes() || _rendered;
         if (isHeld) {
             if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
                 renderer->WaitIdle();
             }
         }
         _scatter.Release();
+        _terrainSets.Release();
         if (!isHeld) {
             return;
         }
@@ -607,6 +713,21 @@ namespace BECore {
         _scene3D.instanceSets.clear();  // the sets of the field are gone with it
     }
 
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        _terrains.push_back(&component);
+        _terrainSets.Add(component);
+    }
+
+    void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        RemoveFrom(_terrains, component);
+        _terrainSets.Remove(component);
+        _scene3D.instances.clear();
+    }
+
+    void SceneSpatialSystem::OnTerrainMaterialChanged(PassKey<TerrainComponent>) {
+        _scene3D.instances.clear();
+    }
+
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         _cameras.push_back(&component);
         _targetPick.reset();
@@ -673,7 +794,8 @@ namespace BECore {
         if (system == nullptr || !system->ShowsDrawable() || renderer.GetGpuDevice() != nullptr) {
             return {};
         }
-        return "The renderer {} draws no 3D: the meshes, models and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person restarts "
+        return "The renderer {} draws no 3D: the meshes, models, terrain and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person "
+               "restarts "
                "the program with --control --hidden-window --backend=vulkan in place of --headless"_format(renderer.GetTypeMeta().typeName, scene.GetName().ToStringView());
     }
 

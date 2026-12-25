@@ -1,7 +1,6 @@
 #include "CubeField.h"
 
 #include <Stress/StressRandom.h>
-#include <numbers>
 
 namespace BECore::Stress {
 
@@ -12,7 +11,6 @@ namespace BECore::Stress {
         constexpr float kMaxCellShare = 0.65f;
         constexpr float kMinChannel = 90.0f;
         constexpr float kMaxChannel = 255.0f;
-        constexpr float kFullTurnRadians = 2.0f * std::numbers::pi_v<float>;
 
         constexpr uint64_t kSaltSide = 1;
         constexpr uint64_t kSaltRed = 2;
@@ -38,7 +36,7 @@ namespace BECore::Stress {
         // A side above the floor: the bottom face is half a side clear of it, so the shadow shows apart from the cube
         placement.position = Vec3{(static_cast<float>(index % columns) + 0.5f) * cell - 0.5f * fieldSide, placement.side, (static_cast<float>(index / columns) + 0.5f) * cell - 0.5f * fieldSide};
         placement.tint = Color{Channel(index, kSaltRed), Channel(index, kSaltGreen), Channel(index, kSaltBlue), 255};
-        placement.phase = Unit(index, kSaltPhase) * kFullTurnRadians;
+        placement.phase = Unit(index, kSaltPhase) * static_cast<float>(kFullTurnRadians);
         const float rate = Between(kCubeMinRate, kCubeMaxRate, Unit(index, kSaltRate));
         placement.rate = Hash(index, kSaltDirection) % 2 == 0 ? rate : -rate;
         return placement;

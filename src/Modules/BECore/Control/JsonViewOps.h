@@ -35,7 +35,7 @@ namespace BECore {
     void WriteJson(JsonWriter& writer, JsonView value);
 
     /**
-     * @brief WriteJson() with the members of every object in byte order of the decoded key: the bytes of every file the engine writes.
+     * @brief WriteJson() with the members of every object in byte order of the decoded key, at every level.
      *
      * For the files an editor writes and the params a person types, where the bytes are a contract. Of two equal keys the first is written. Copies
      * the keys of each object into a scratch of its own, so it is for files and typed commands, never a hot path.

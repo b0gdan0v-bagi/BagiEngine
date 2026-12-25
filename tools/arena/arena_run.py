@@ -57,8 +57,8 @@ class RunFailed(ArenaError):
 
 
 class _PortionFailed(BaseException):
-    """A failure inside `Context.play`, on its way past the kind: a kind that went on would ask for other portions than the
-    same run does when it is resumed and the portion succeeds."""
+    """A failure inside `Context.play` or `Context.play_case`, on its way past the kind: a kind that went on would ask for other
+    portions than the same run does when it is resumed and the portion succeeds."""
 
 
 class Control:
@@ -89,10 +89,6 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _described(error: BaseException) -> str:
-    return str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
-
-
 def append_log(folder: Path, text: str) -> None:
     """Adds `text` to the run's log, each of its lines with the time."""
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -115,7 +111,7 @@ def _program_and_files(catalog: arena_tasks.Catalog, task: arena_tasks.Task) -> 
         program = arena_project.relative_path(catalog.adapter.program(), "program()")
         named = [arena_project.relative_path(path, "files()") for path in catalog.adapter.files(task.data)]
     except Exception as error:  # whatever a game's methods raise is reported with its file
-        raise ArenaError(f"{catalog.project.adapter}: {_described(error)}") from error
+        raise ArenaError(f"{catalog.project.adapter}: {arena_api.described(error)}") from error
     if not (root / program).is_file():
         raise Refused(f"the program is not built: {program.as_posix()}")
     files = [path.relative_to(root) for pattern in LIBRARY_PATTERNS for path in sorted((root / program).parent.glob(pattern)) if path.is_file()]
@@ -291,7 +287,7 @@ class Journal:
             try:
                 key, cells = decoded(arena_schema.parse(line.decode("utf-8")))
             except Exception as error:  # never skipped: its portion would be played twice, or the file is not this journal
-                raise ArenaError(f"{path}:{number}: a broken line of the journal: {_described(error)}") from error
+                raise ArenaError(f"{path}:{number}: a broken line of the journal: {arena_api.described(error)}") from error
             self._cells[key] = cells
 
     def get(self, key: str) -> Cells | None:
@@ -346,7 +342,7 @@ def play_call(adapter: arena_api.Arena, program: str, call: Call, stop_requested
             raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
         cells.check(call.participants, call.case is not None)
     except Exception as error:
-        raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
+        raise ArenaError(f"the answer of the program cannot be read: {arena_api.described(error)}{said}") from error
     return cells, seconds
 
 
@@ -428,7 +424,7 @@ class Context:
             key, cells = self._answer({"participants": list(participants), "first": first, "seeds": seeds, "others": others,
                                        "fields": {**self._task_fields, **(fields or {})}})
         except Exception as error:
-            raise _PortionFailed(f"the portion of {seeds} seeds from {first}: {_described(error)}") from error
+            raise _PortionFailed(f"the portion of {seeds} seeds from {first}: {arena_api.described(error)}") from error
         self._count(key, len(participants) * seeds)
         return cells
 
@@ -439,7 +435,7 @@ class Context:
             key, cells = self._answer({"participants": list(participants), "case": {"name": case.name, "params": case.params},
                                        "fields": {**self._task_fields, **(fields or {})}})
         except Exception as error:
-            raise _PortionFailed(f"the portion of the case '{getattr(case, 'name', case)}': {_described(error)}") from error
+            raise _PortionFailed(f"the portion of the case '{getattr(case, 'name', case)}': {arena_api.described(error)}") from error
         self._count(key, len(participants))
         return cells
 
@@ -529,7 +525,7 @@ def execute(folder: Path, control: Control | None = None) -> Context:
         append_log(folder, "stopped")
         raise
     except (_PortionFailed, Exception) as error:
-        reason = str(error) if isinstance(error, _PortionFailed) else _described(error)
+        reason = str(error) if isinstance(error, _PortionFailed) else arena_api.described(error)
         trace = "" if isinstance(error, (_PortionFailed, ArenaError)) else f"\n{traceback.format_exc()}"
         append_log(folder, f"failed: {reason}{trace}")
         raise RunFailed(reason) from error

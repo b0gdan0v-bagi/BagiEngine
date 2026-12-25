@@ -9,6 +9,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
@@ -80,6 +81,30 @@ namespace BECore {
             return Format("the scattered models of node '{}': {}", component.GetNode().GetName().ToStringView(), reason);
         }
 
+        /// The copies of @p component about its node, from its density map when it has one; empty when they cannot be placed, which is reported
+        Optional<ScatterField> Place(const ModelScatterComponent& component, IRenderer& renderer, FunctionRef<void(const String& reason)> report) {
+            Optional<PixelBuffer> pixels;
+            if (component._places.empty() && !component._densityMap.Empty()) {
+                std::expected<PixelBuffer, String> loaded = LoadDensityMap(renderer, component._densityMap);
+                if (!loaded) {
+                    report(DescribeProblem(component, loaded.error()));
+                    return std::nullopt;
+                }
+                pixels = std::move(*loaded);
+            }
+            ScatterDensityMap map;
+            if (pixels) {
+                map = {{pixels->rgba.data(), pixels->rgba.size()}, pixels->width, pixels->height};
+            }
+            Vector<float> weights;
+            std::expected<ScatterField, String> placed = PlaceScatter(component.MakeParams(weights), pixels ? &map : nullptr);
+            if (!placed) {
+                report(DescribeProblem(component, placed.error()));
+                return std::nullopt;
+            }
+            return std::move(*placed);
+        }
+
     }  // namespace
 
     void ScatterSets::Add(const ModelScatterComponent& component) {
@@ -146,29 +171,18 @@ namespace BECore {
         field.revision = component.GetRevision();
         field.world = world;
 
-        Optional<PixelBuffer> pixels;
-        if (component._places.empty() && !component._densityMap.Empty()) {
-            std::expected<PixelBuffer, String> loaded = LoadDensityMap(renderer, component._densityMap);
-            if (!loaded) {
-                report(DescribeProblem(component, loaded.error()));
+        if (!field.placement || field.placementRevision != component.GetRevision()) {
+            field.placement = Place(component, renderer, report);
+            field.placementRevision = component.GetRevision();
+            if (!field.placement) {
                 return;
             }
-            pixels = std::move(*loaded);
         }
-        ScatterDensityMap map;
-        if (pixels) {
-            map = {{pixels->rgba.data(), pixels->rgba.size()}, pixels->width, pixels->height};
-        }
-        Vector<float> weights;
-        const std::expected<ScatterField, String> placed = PlaceScatter(component.MakeParams(weights), pixels ? &map : nullptr);
-        if (!placed) {
-            report(DescribeProblem(component, placed.error()));
-            return;
-        }
+        const ScatterField& placed = *field.placement;
 
         const Span<const IntrusivePtr<ModelResource>> resources = component.GetResources();
         for (uint32_t model = 0; model < resources.size(); ++model) {
-            const bool isPlaced = std::any_of(placed->groups.begin(), placed->groups.end(), [model](const ScatterGroup& group) { return group.model == model; });
+            const bool isPlaced = std::any_of(placed.groups.begin(), placed.groups.end(), [model](const ScatterGroup& group) { return group.model == model; });
             if (!resources[model] || !isPlaced) {
                 continue;
             }
@@ -176,8 +190,12 @@ namespace BECore {
             field.resources.push_back(resources[model]);
             if (const ModelRenderData* const data = takeModel(resources[model], true)) {
                 const FlatPicture picture = component._flatSize > 0.0f ? FindOrMakePicture(renderer, device, resources[model]) : FlatPicture{};
-                BuildModel(field, device, *resources[model], *data, picture, *placed, model, report);
+                BuildModel(field, device, *resources[model], *data, picture, placed, model, report);
             }
+        }
+        const Scene* const scene = component.GetNode().TryGetScene();
+        if (scene == nullptr || !scene->AsksForOriginShift()) {
+            field.placement.reset();
         }
     }
 

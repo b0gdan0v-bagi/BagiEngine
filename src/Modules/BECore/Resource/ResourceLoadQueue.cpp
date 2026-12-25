@@ -24,7 +24,7 @@ namespace BECore {
         }
 
         IntrusivePtr<ResourceRequest> request = New<ResourceRequest>(path);
-        Note(*request, interest);  // before Dispatch(), which skips a request nobody wants
+        Note(*request, interest);
         if (!loader) {
             request->_state = ResourceState::Failed;
             LOG_ERROR("No loader found for: {}", path.ToStringView());

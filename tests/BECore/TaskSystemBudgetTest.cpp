@@ -454,6 +454,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemBudgetThreadedPoolTest, NothingIsBudgetedOnAWorkerPool) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<int> ranOnPool{0};
         std::atomic<bool> shouldYieldOnPool{true};
         ThreadPool pool(2);

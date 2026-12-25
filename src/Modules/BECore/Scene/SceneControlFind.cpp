@@ -166,6 +166,9 @@ namespace BECore {
             }
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
+            if (const Vec3d& origin = (*scene)->GetOrigin(); origin != Vec3d{}) {
+                answer.origin = origin;
+            }
             const auto matches = [&criteria](const SceneNode& node) { return Matches(node, *criteria); };
             SceneTreeListing listing(answer, *limit, matches);
             listing.AddChildren((*scene)->GetRootNode(), 0, false);

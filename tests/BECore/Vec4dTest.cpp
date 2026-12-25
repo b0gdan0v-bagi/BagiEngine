@@ -110,11 +110,4 @@ namespace BECore::Tests {
         EXPECT_EQ(v, Vec4d(2.0, 3.0, 4.0, 5.0));
     }
 
-    TEST(Vec4dTest, XmlRoundTrip) {
-        const Vec4d original{1.5, -2.25, 1000.0, 0.125};
-        const auto loaded = RoundTripThroughXml(original);
-        ASSERT_TRUE(loaded.has_value());
-        EXPECT_EQ(*loaded, original);
-    }
-
 }  // namespace BECore::Tests

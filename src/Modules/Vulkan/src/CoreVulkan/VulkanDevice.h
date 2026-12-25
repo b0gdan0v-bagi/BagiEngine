@@ -76,6 +76,9 @@ namespace BECore {
         /// The usage an image of @p format that is only filled and sampled needs on this device besides those two (CLAUDE.md of the module,
         /// "Textures"); 0 for most
         [[nodiscard]] VkImageUsageFlags GetSampledImageExtraUsage(VkFormat format) const;
+        /// The highest anisotropy level a sampler of the device may ask for, at most kMaxTextureAnisotropy; 1 where the device has no
+        /// anisotropy and before there is a device
+        [[nodiscard]] uint32_t GetMaxSamplerAnisotropy() const;
         /// The Vulkan format of @p format: sRGB, as every block texture is colour
         [[nodiscard]] static VkFormat ToBlockVkFormat(TextureBlockFormat format);
 

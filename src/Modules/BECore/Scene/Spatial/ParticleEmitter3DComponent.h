@@ -31,6 +31,7 @@ namespace BECore {
         }
         void OnAttached() override;
         void OnDetached() override;
+        void OnOriginShift(const OriginShift& shift) override;
 
         /// Spawn @p count particles now in the emitter's shape; -1 is the effect's `burstCount`. @p tint multiplies their color
         void Burst(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));

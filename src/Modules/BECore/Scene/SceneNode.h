@@ -115,6 +115,8 @@ namespace BECore {
          * node that is in a scene or has a parent.
          */
         bool AppendLoadedComponent(IntrusivePtr<IComponent> component);
+        /// Takes the children of a node that was never in a scene, for a caller that puts them back with Scene::InsertNode() one at a time. None from a node of a scene
+        [[nodiscard]] ChildList TakeLoadedChildren();
         /// Takes the first component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
         void RemoveComponent(PoolString typeName);
         /// Takes this component out, when the node holds it
@@ -299,5 +301,8 @@ namespace BECore {
 
     /// The node with the id @p id (SceneNode::GetRuntimeId()) among @p root and its descendants, or null. A walk of the tree that allocates nothing
     [[nodiscard]] SceneNode* FindNodeByRuntimeId(SceneNode& root, uint64_t id);
+
+    /// How many nodes @p root and its descendants are
+    [[nodiscard]] size_t CountSubtreeNodes(const SceneNode& root);
 
 }  // namespace BECore

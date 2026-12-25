@@ -32,6 +32,9 @@ namespace BECore {
         /// The debug draw (PhysicsDebugDraw), nothing while it is off
         void DrawOverlay(IRenderer& renderer) override;
 
+        /// A 2D world does not follow an origin shift: logs an error
+        void OnOriginShift(const OriginShift& shift) override;
+
         /// True while there is a Box2D world
         [[nodiscard]] bool IsBuilt() const;
 

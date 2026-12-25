@@ -74,6 +74,7 @@ namespace BECore::Tests {
                     EXPECT_EQ(actual[i].surface, expected[i].surface);
                     EXPECT_EQ(actual[i].doubleSided, expected[i].doubleSided);
                     EXPECT_EQ(actual[i].cutout, expected[i].cutout);
+                    EXPECT_TRUE(actual[i].wraps == expected[i].wraps);
                 }
             }
 
@@ -244,6 +245,38 @@ namespace BECore::Tests {
         // The cutoff decides the order, so taking it away makes it again
         _list[1].material.alphaCutoff = 0.0f;
         EXPECT_TRUE(Build());
+    }
+
+    TEST_F(InstanceBatchesTest, WrapsSplitTheDrawsAndOnlyThatOfTheBaseColourOfACutoutGoesIntoTheShadow) {
+        for (int i = 0; i < 4; ++i) {
+            Add(_cube, _wood);
+        }
+        const TextureWrapping repeat{TextureWrap::Repeat, TextureWrap::Clamp};
+        _list[1].material.wraps.baseColor = repeat;
+        _list[3].material.wraps.baseColor = repeat;
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 2, 1, 3}));
+        ASSERT_EQ(_batches.LitDraws().size(), 2u);
+        EXPECT_EQ(_batches.LitDraws()[1].wraps.baseColor, repeat);
+        // A solid caster samples nothing, so they stay one draw
+        ASSERT_EQ(_batches.ShadowDraws().size(), 1u);
+        EXPECT_TRUE(_batches.ShadowDraws()[0].wraps == SurfaceWraps{});
+
+        for (MeshInstance& instance : _list) {
+            instance.material.alphaCutoff = 0.5f;
+            instance.material.wraps = {};
+        }
+        _list[1].material.wraps.normal = repeat;
+        _list[2].material.wraps.baseColor = repeat;
+        _list[3].material.wraps.baseColor = repeat;
+        EXPECT_TRUE(Build());
+
+        ASSERT_EQ(_batches.LitDraws().size(), 3u);
+        ASSERT_EQ(_batches.ShadowDraws().size(), 2u);
+        EXPECT_EQ(_batches.ShadowDraws()[0].instanceCount, 2u);
+        EXPECT_TRUE(_batches.ShadowDraws()[0].wraps == SurfaceWraps{});
+        EXPECT_EQ(_batches.ShadowDraws()[1].wraps.baseColor, repeat);
     }
 
     TEST_F(InstanceBatchesTest, ATranslucencyMakesASurfaceInstanceAndTravelsCutToItsRange) {

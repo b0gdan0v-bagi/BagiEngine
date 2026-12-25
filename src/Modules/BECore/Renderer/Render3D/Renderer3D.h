@@ -51,11 +51,12 @@ namespace BECore {
      * Scene3D::wind bends the instances of a set that carry a bend (InstanceSet), in both passes; a group of them is culled by its box with
      * the wind's reach.
      *
-     * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
-     * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
-     * the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
-     * covers or blends over; a scene with nothing to draw has no pass, so its sky is the clear colour. The sky is never fogged, and does not need
-     * the environment's light (an intensity of 0).
+     * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines (the plain, surface and skinned ones; not the single-draw ones): the
+     * environment texture is bound to the last slot of each, the white texture standing in when the scene has none. A material's own shader
+     * gets the numbers when it declares that part of the Frame block, and the texture when it declares `environmentMap`. The environment's sky
+     * (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then covers or blends over; a scene
+     * with nothing to draw has no pass, so its sky is the clear colour. The sky is never fogged, and does not need the environment's light (an
+     * intensity of 0).
      *
      * Scene3D::billboardGroups are drawn in the lit pass far to near across all groups (BillboardBatches): quads that face the camera,
      * depth-tested but not written, blended by their group's mode. A lit group takes the scene's light, every group fades into its fog, and
@@ -261,8 +262,10 @@ namespace BECore {
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         /// The depth texture of the shadow: of one map, or of the atlas of _cascades
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
+        /// Binds a mesh's texture to @p slot with @p wrap and _anisotropy, or for null the white texture with the default sampling
+        void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
-        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
+        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
         /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
@@ -302,6 +305,7 @@ namespace BECore {
         /// Per chunk of kCullChunkInstances instances, the box around their boxes (left out for one with a NaN); none when none has a box. A frustum
         /// that holds it keeps every instance of the chunk, so Cull() tests no block of the chunk against it
         Vector<Optional<Aabb>> _chunkBounds;
+        uint32_t _anisotropy = 1;              ///< of this Render(): the scene's, as the device can
         ShadowCascades _cascades;              ///< of this Render(); a count of 0 without them
         Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh and of the groups that cast, for the fit of the cascades
         LocalLightSelection _lightSelection;

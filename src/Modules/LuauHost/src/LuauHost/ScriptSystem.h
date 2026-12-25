@@ -339,6 +339,9 @@ namespace BECore {
         explicit ScriptSystem(Scene& scene);
         ~ScriptSystem() override;
 
+        /// Keeps no positions of its own: a script that does hears SceneOriginShiftedEvent
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
         [[nodiscard]] ScriptRuntime& GetRuntime() {
             return *_runtime;
         }

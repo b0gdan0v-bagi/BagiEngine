@@ -27,14 +27,6 @@ namespace BECore::Tests {
             return value;
         }
 
-        [[nodiscard]] DomainBits256 PatternMask(uint64_t seed) {
-            DomainBits256 mask;
-            for (size_t i = 0; i < mask.words.size(); ++i) {
-                mask.words[i] = (seed + i) * 0x9E3779B97F4A7C15ULL;
-            }
-            return mask;
-        }
-
         /// Fills every register with a pattern, so a write that is not the whole result shows
         void FillRegisters(Array<RegisterImage, kMaxProgramRegisters>& registers) {
             for (RegisterImage& image : registers) {
@@ -117,8 +109,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProgramDomainTest, ATypeRegistrationIsRefusedWithItsReason) {
-        const DomainToys& toys = RegisterDomainToys();
-        static_cast<void>(toys);
+        static_cast<void>(RegisterDomainToys());
         const auto refusal = [](const std::expected<DomainTypeId, String>& result) {
             EXPECT_FALSE(result.has_value());
             return result.has_value() ? String{} : result.error();
@@ -164,8 +155,7 @@ namespace BECore::Tests {
     }
 
     TEST(ProgramDomainTest, AnOperationRegistrationIsRefusedWithItsReason) {
-        const DomainToys& toys = RegisterDomainToys();
-        static_cast<void>(toys);
+        static_cast<void>(RegisterDomainToys());
         const auto refusal = [](const std::expected<DomainOperationId, String>& result) {
             EXPECT_FALSE(result.has_value());
             return result.has_value() ? String{} : result.error();

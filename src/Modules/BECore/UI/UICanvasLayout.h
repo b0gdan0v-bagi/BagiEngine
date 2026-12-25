@@ -26,10 +26,13 @@ namespace BECore {
      * Update() works in this order: resolve the scale and bounds (UICanvasScaler), choose the variants of the bounds (UIVariants::Apply, only when
      * the bounds changed or after Invalidate()), lay the tree out in the content bounds (UITreeLayout), an element that names a published region in that
      * region. It does nothing when neither the context, the params, the `regions` nor the tree changed. A change of `regions` lays the tree out again and
-     * does not choose the variants again: they depend on the bounds only.
+     * does not choose the variants again: they depend on the bounds and the named states only.
      *
      * **Lists.** Update() asks each `UIListView` of the last layout whether its items are others now (`UIListView::Poll`): another count or source lays the canvas out again, another
      * version binds the shown items in place. Each `UITable` is asked too (`UITable::Poll`): a column of another width places its header row and rows again, with no layout of the canvas.
+     *
+     * **Named states.** While a variant of these bounds has a `state:` part, Update() looks at which of those states are on in the tree, only after a state or a UI variable changed, and when it is
+     * another set chooses the variants and lays out again, with no Invalidate().
      *
      * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
      * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
@@ -200,6 +203,15 @@ namespace BECore {
 
         [[nodiscard]] Vector<UILayoutIssue> Validate(const UILayoutValidatorOptions& options) const;
 
+        /**
+         * @brief Validate(), and what a named state adds to it: each state the variants of these bounds name is turned on for every element in turn, the canvas is laid out and checked under a
+         * `Probe`, and the live layout is given back.
+         *
+         * Only what is not among the earlier findings is added, with `UILayoutIssue::state`. Each state alone: combinations are not looked at. With no `state:` condition, or before the first
+         * layout, it is Validate() and nothing is laid out.
+         */
+        [[nodiscard]] Vector<UILayoutIssue> ValidateStates(const UILayoutValidatorOptions& options);
+
     private:
         /// The page a `UIPages` of the tree named at the last choice of the variants; `named` is only compared, never read
         struct PagesChoice {
@@ -216,12 +228,18 @@ namespace BECore {
         /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
         [[nodiscard]] bool HavePagesMoved();
 
+        /// Whether another set of `_variantStates` is on in the tree than at the last choice. Costs two comparisons while no state and no variable changes
+        [[nodiscard]] bool HaveStatesMoved();
+
+        /// Lists in `_variantStates` the states the variants of the bounds name and in `_statesOn` those that are on
+        void FollowStates();
+
         /// Whether the windows, or whether the scenes are edited, changed since the last choice
         [[nodiscard]] bool HaveWindowsMoved() const;
 
         /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, arranges the window layers and lists them in
-        /// `_windowLayers`, tells each list to look at its template again and each table to bring its shown children up to date
-        void FollowVariants(UIElement& element);
+        /// `_windowLayers`, gives each list the variants its items need (@p parent: what is above @p element) and tells each table to bring its shown children up to date
+        void FollowVariants(UIElement& element, const UIStateLineage* parent);
 
         UICanvasScaleParams _params;
         UIRegionSet _regions;
@@ -239,6 +257,11 @@ namespace BECore {
         Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
         Vector<PagesChoice> _pages;                                ///< found when the variants were last chosen, hidden ones too
         uint64_t _pagesVarsVersion = 0;                            ///< `UIVars::GetVersion()` when `_pages` were last looked at
+        Vector<PoolString> _variantStates;                         ///< the states the variants of the last choice name
+        Vector<UIStateOn> _statesOn;                               ///< what of them was on then
+        Vector<UIStateOn> _statesScratch;                          ///< scratch of HaveStatesMoved
+        uint64_t _stateRevision = 0;                               ///< `UIEnvironment::GetStateRevision()` when the states were last looked at
+        uint64_t _statesVarsVersion = 0;                           ///< `UIVars::GetVersion()` then
         Vector<IntrusivePtr<UIWindowLayer>> _windowLayers;         ///< found when the variants were last chosen, hidden ones too
         uint64_t _windowsVersion = 0;                              ///< `UIWindows::GetVersion()` at that choice
         bool _windowsEditing = false;                              ///< `PlaySession::IsEditing()` at that choice

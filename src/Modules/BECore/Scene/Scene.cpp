@@ -111,7 +111,7 @@ namespace BECore {
         for (const IntrusivePtr<SceneNode>& node : unchecked) {
             // One below another of them is checked with that one
             const bool covered = eastl::any_of(unchecked.begin(), unchecked.end(), [&node](const IntrusivePtr<SceneNode>& other) { return node->IsDescendantOf(*other); });
-            if (!covered && IsInTree(*node)) {
+            if (!covered && IsInTree(*node) && !node->IsPendingRemoval()) {
                 CheckReferences(*node);
             }
         }
@@ -147,6 +147,10 @@ namespace BECore {
         const Time& time = CoreManager::GetTime();
         // Read once: a handler that switches the active scene does not cut the pass in progress
         const bool active = IsActive();
+        // Never inside a nested call: a pass under way may hold positions
+        if (active && _updateDepth == 1 && !_originFocuses.empty()) {
+            ShiftOriginWhenFar();
+        }
         const SceneEvents::SceneFixedUpdateEvent fixedEvent(time.GetFixedDeltaTime());
         const SceneEvents::SceneSimulationEvent simulationEvent(time.GetFixedDeltaTime());
         for (uint32_t step = 0; step < time.GetFixedStepCount(); ++step) {

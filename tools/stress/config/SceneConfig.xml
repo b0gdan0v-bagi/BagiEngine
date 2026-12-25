@@ -424,6 +424,40 @@
         </node>
       </nodes>
     </scene>
+    <scene type="Scene" name="StressTerrain" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- Above the near edge of the field, looking over it: chunks of every level of detail in one picture, and the far tiles beyond the shadows -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="36" z="44">
+              <rotation x="-0.21643961" y="0" z="0" w="0.976296" />
+            </component>
+            <component type="Camera3DComponent" farPlane="600" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="2048" shadowBias="0.05" shadowCascades="3" shadowDistance="140" />
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressTerrainComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
     <!-- Many RmlUi contexts, each with text at several font sizes (many contexts), and a scrollable panel; only a build with ENGINE_UI_RMLUI lists it and fills it (the component does nothing without) -->
     <scene type="Scene" name="StressRmlUi" viewWidth="1920" viewHeight="1080">
       <nodes>

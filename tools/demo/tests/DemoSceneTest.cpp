@@ -22,12 +22,6 @@ namespace BECore::Demo::Tests {
 
     class DemoSceneTest : public DemoSceneFixture {
     protected:
-        void Run(int frames) {
-            for (int i = 0; i < frames; ++i) {
-                Update();
-            }
-        }
-
         SpriteRendererComponent& Sprite(StringView node) const {
             return Component<SpriteRendererComponent>(node);
         }

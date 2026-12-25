@@ -21,7 +21,7 @@ namespace BECore {
     /**
      * @brief The most that one level draws; the defaults limit nothing.
      *
-     * The one place where an effect added later (texture size, anisotropy, ...) gets its limit, beside its line in ApplyRenderQuality() and its
+     * The one place where an effect added later (texture size, ...) gets its limit, beside its line in ApplyRenderQuality() and its
      * values in config/RenderQualityConfig.xml.
      */
     struct RenderQualityLimits {
@@ -38,6 +38,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _vignette = true;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _instanceDensity = 1.0f;  ///< the most of InstanceSet::density
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _renderScale = 1.0f;      ///< the most of Scene3D::renderScale; 0 or 1: no limit
+        BE_REFLECT_FIELD uint32_t _anisotropy = 0;                                   ///< the most of Scene3D::anisotropy; 0: no limit
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants

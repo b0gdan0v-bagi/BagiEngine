@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Types.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <CoreWebGpu/WebGpuRing.h>
@@ -17,16 +18,20 @@ namespace BECore {
      * A depth texture is no filterable float, which the layout has to say and a shader declaration does not (`Sampler2D` for both): the layout of
      * group 1, and so the pipeline, follows which slots of a draw hold one. Such a slot has an unfiltering sampler.
      *
+     * The sampler of a slot follows the sampling it was bound with, so that is a part of what a group of textures is found by.
+     *
      * The layouts are made from what a shader declares, never taken from a pipeline (`layout: 'auto'`), so that pipelines of the same
      * declaration share their bind groups. A group of textures is made at the first draw that needs it and let go of once no draw has asked
      * for it for some frames: the key is the serial of each image, so a released texture is never taken for a new one.
      */
     class WebGpuBindings {
     public:
-        /// The images of the slots of a draw: serial and view, from slot 0 without a gap
+        /// The images of the slots of a draw: serial, view and how it is read, from slot 0 without a gap
         struct Textures {
             Array<uint64_t, kMaxTextureSlots> serials{};
             Array<WGPUTextureView, kMaxTextureSlots> views{};
+            /// The level of each is 1 to kMaxTextureAnisotropy; a slot with a depth texture keeps the default
+            Array<TextureSampling, kMaxTextureSlots> samplings{};
             uint32_t count = 0;
             uint32_t depthSlots = 0;  ///< a bit per slot that holds a depth texture
         };
@@ -70,8 +75,12 @@ namespace BECore {
             uint64_t usedIn = 0;  // the frame
         };
 
+        // The trilinear sampler of @p sampling, made at its first use
+        [[nodiscard]] WGPUSampler FindSampler(const TextureSampling& sampling);
+
         WGPUDevice _device = nullptr;
-        WebGpuSamplerPtr _sampler;       // trilinear, clamped to the edge
+        // By TextureSamplingIndex()
+        Array<WebGpuSamplerPtr, kTextureSamplingCount> _samplers;
         WebGpuSamplerPtr _depthSampler;  // nearest, clamped to the edge
         HashMap<uint32_t, WebGpuBindGroupLayoutPtr> _textureLayouts;
         HashMap<uint64_t, WebGpuBindGroupLayoutPtr> _constantsLayouts;

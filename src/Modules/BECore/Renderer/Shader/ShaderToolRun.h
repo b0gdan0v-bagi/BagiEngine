@@ -14,8 +14,8 @@ namespace BECore::ShaderToolRun {
     inline constexpr StringView kMinSlangcVulkanSdk = "1.4.363.0";
 
     /// What @p tool says about its version when run with @p argument: both outputs, since tools differ in the one they write to; its exit code is
-    /// not read (`spirv-cross` exits with a usage error). Asked once per process for a tool and argument, from any thread; nullopt when the tool
-    /// does not run or says nothing
+    /// not read (`spirv-cross` exits with a usage error). A text the tool did say is remembered for the process by tool and argument, from any thread;
+    /// nullopt when the tool does not run or says nothing, which is not remembered: the next call runs it again
     [[nodiscard]] Optional<String> AskVersion(const String& tool, StringView argument);
 
     /// Why the `slangc` at @p slangcPath is too old by what it says about its version, or an empty string; a text that does not start with

@@ -21,6 +21,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
 - **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (the file as it is: `LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.
+- A large world loaded and dropped in pieces of node files around a focus: `Streaming/CLAUDE.md`.
 
 ## Saving
 
@@ -83,6 +84,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 A `TransformComponent` holds a position, a rotation (`Quat`) and a scale against the nearest ancestor node that has one. In a file position and scale are flat attributes, the rotation is the child `<rotation x y z w/>`. Accessors are local; scene values: `NodeBox.h`, `GetWorldPlacement()`. Origin, pivot, caching and invalidation: `TransformComponent.h`; a write of the fields by reflection needs `OnPropertyWritten()`.
 
+- **Far from zero** a scene can move its origin (`Origin/CLAUDE.md`).
 - **Seen in 2D** as the XY projection of the world matrix: an upright rect, a turn and mirror flags. An uneven scale above a turn shears, which only `GetWorld2D()` says. A scale of zero leaves no area: quad, sprite, text and node shapes show and hit nothing.
 
 ## Object model
@@ -101,7 +103,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **Text:** `id` or `id/id/...`; a component reference names its node the same way and takes the node's component of the field's exact class. An asset reference is the virtual path.
 - **Scopes** are lexical: an instance, or the top of the tree. In scope S an id names S itself by its `refId`, and below S, not inside a deeper instance, a plain node by `refId` and an instance by `instanceId` (its `refId` is inner). The first segment is looked up in the nearest scope at or above the owner, then outward; the nearest scope that has it wins, with no backtracking. Each further segment is looked up in the instance the one before found.
 - **The id index** (`SceneReferences.h`) is per scene, built at the first lookup after an id-bearing subtree joined, left or moved, or an id changed. Ids of a node in a scene are written through `SetRefId` / `SetInstanceId`; a tree in no scene is walked from its top.
-- **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add nothing to it and take nothing out of it. Whoever puts back nodes one at a time (undo, a Stop, a changed node file) holds a `Scene::ReferenceCheckHold`, which checks them together at its end.
+- **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add nothing to it and take nothing out of it. Whoever puts nodes in one at a time (undo, a Stop, a changed node file, a streamed piece) holds a `Scene::ReferenceCheckHold`, which checks them together at its end, those marked for removal by then left out.
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A load does not look at a soft reference (`content_validate` reports one that names nothing); `SoftAssetRef::Request()` loads in the background. A dormant one (`ReferenceInfo::dormant`: kept data that nothing reads) is repointed by a copy and checked by nothing.
 - **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope. `CopyNode` numbers them from the id without its `-<n>`, else copies of copies grow them without bound, and lets its caller refuse a text (`CopiedTextIntern`): the pool never frees.
 - **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from an app's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
@@ -130,6 +132,7 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 
 1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
+3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
 
 ## Gotchas
 

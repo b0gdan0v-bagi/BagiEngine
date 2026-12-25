@@ -103,6 +103,7 @@ namespace BECore {
         void DropNestedDefaults(pugi::xml_node fields) const override;
         void Initialize() override;
         void OnAttached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         void OnPropertyWritten(StringView field) override;
         void OnDraw() override;
@@ -168,13 +169,17 @@ namespace BECore {
         /**
          * @brief Lays the canvas out for @p context, calls @p visit while it stands so, and gives the live layout back (`UICanvasLayout::Probe`): for a check that must not depend on the window.
          *
-         * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout()) and edits nothing.
+         * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout(), ValidateLayoutStates())
+         * and edits nothing.
          */
         void ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit);
 
         /// The findings of UILayoutValidator for the layout the canvas has, with the options of the program (`UISettings::minTouchSize`, the density of
         /// the layout's context); none before the first layout
         [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
+
+        /// ValidateLayout() with what the named states add (`UICanvasLayout::ValidateStates`): it lays the canvas out again, which may bind the items of a list anew
+        [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
 
         /// How many times the draw list was made: a steady canvas makes it once, a tree edit with `Invalidate()` once more (tests read it)
         [[nodiscard]] uint32_t GetDrawListBuilds() const {
@@ -230,6 +235,12 @@ namespace BECore {
         /// The same in every canvas of @p scene; true when at least one element was found
         static bool SetElementVisibleByName(Scene& scene, PoolString elementName, bool visible);
 
+        /// Turns the named state @p state of the first element of this canvas with this name on or off (`UIElement::SetState`); false when there is none
+        bool SetElementState(PoolString elementName, PoolString state, bool on);
+
+        /// The same in every canvas of @p scene; true when at least one element was found
+        static bool SetElementStateByName(Scene& scene, PoolString elementName, PoolString state, bool on);
+
     protected:
         /// A canvas that goes to sleep forgets its hover, press, popups, tooltip and the buttons it took
         void OnEnabledChanged() override;
@@ -238,6 +249,8 @@ namespace BECore {
         void SyncParams();
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
+        /// The settings and the density the live layout is checked with
+        [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
         void AdoptDocument();
         /// Puts the elements of `_document` into the root at @p position and its variants ahead of the others
         void InsertDocument(size_t position);

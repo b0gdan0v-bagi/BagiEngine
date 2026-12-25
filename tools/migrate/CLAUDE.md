@@ -44,4 +44,4 @@ Inline XML in the C++ strings of a test is not a content file; the tool does not
 
 ## An app's own steps
 
-A step of an app is C++: a source added to the app's `BagiMigrate` with `target_sources`, holding a static `MigrationStepRegistrar` and a track of its own, whose version is the attribute `contentVersion.<track>` (the engine's loader does not read it: the app's own test runs the tool with `--check`). The engine track runs first, so an app's step sees files already at the engine's version. There is no `--steps`.
+A step of an app is C++: a source added to the app's `BagiMigrate` with `target_sources` and to every program of the app that must open older projects (a program migrates on open with the steps linked into it, `ProjectMigration.h`), holding a static `MigrationStepRegistrar` and a track of its own, whose version is the attribute `contentVersion.<track>` (the engine's loader does not read it: the app's own test runs the tool with `--check`). The engine track runs first, so an app's step sees files already at the engine's version. There is no `--steps`.

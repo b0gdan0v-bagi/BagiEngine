@@ -27,7 +27,7 @@ namespace BECore {
      * @brief A folder of a mount point whose files are documents of a game: `<mount>/<folder>/<type folder>/<name><suffix>`
      *
      * A document is `<asset><part><Type .../></part></asset>`; the type folder (the first folder below @p folder) says which `Type`, the
-     * file name without the suffix is the id the others refer to it by. The cook, its verify, the loader (`ContentRootRead.h`) and the Config
+     * path below the type folder without the suffix is the id the others refer to it by. The cook, its verify, the loader (`ContentRootRead.h`) and the Config
      * Editor are all driven by this one description. The mount `config` is the config cook's and cannot be a root's.
      */
     struct ContentRoot {

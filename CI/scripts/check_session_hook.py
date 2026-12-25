@@ -10,6 +10,8 @@ the job pool by itself.
 
 Exit code 0 when the settings hold the entry, 1 with one line per problem and the block to put there, 77 when the checkout
 has no Claude Code setup. It reads files only. Standard library only.
+
+The tests of the hook and of this check: `.venv/bin/python -m pytest CI/scripts/tests/test_check_session_hook.py`.
 """
 
 from __future__ import annotations

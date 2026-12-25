@@ -14,6 +14,7 @@ namespace BagiContentRoots {
 namespace BECore {
 
     class ConfigManager;
+    class RemoteContent;
     class SceneManager;
     class ScriptStore;
 
@@ -47,6 +48,9 @@ namespace BECore::Tests {
 
         /// UseConfigManager() for the store of `bagi.store`: the engine's own lives in memory, so a test of what reaches a file brings one with a folder
         static UniquePtr<ScriptStore> UseScriptStore(UniquePtr<ScriptStore> store);
+
+        /// UseConfigManager() for the files a web page downloads: a test brings an index and a backend of its own
+        static UniquePtr<RemoteContent> UseRemoteContent(UniquePtr<RemoteContent> content);
 
         /// The part of a game frame that a pause skips (the game time of the tasks, the tasks, the tweens, the scene update; nothing for FrameKind::Held), on the scene
         /// manager given to UseSceneManager. The window, the widgets and the drawing are not part of it

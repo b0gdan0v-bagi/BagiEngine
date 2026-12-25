@@ -51,6 +51,7 @@ namespace BECore {
         }
         void OnAttached() override;
         void OnDetached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {
             return true;
@@ -74,8 +75,7 @@ namespace BECore {
         BE_REFLECT_FIELD MeshRendererMaterial _material;                ///< of a plane, and of a box but for its face when that has its own
         BE_REFLECT_FIELD Optional<MeshRendererMaterial> _faceMaterial;  ///< of the +Y side of a box; unset: `_material`
 
-    private:
-        /// What one part loaded, with the names it was loaded for
+        /// What one part loaded, with the names it was loaded for. A component with a MeshRendererMaterial of its own draws it through these too
         struct LoadedPart {
             PoolString spriteId;
             PoolString texturePath;
@@ -85,9 +85,12 @@ namespace BECore {
             ResourceHandle<MaterialResource> material;
         };
 
-        /// Loads what @p loaded does not hold already, so a failure is logged once and not at every write of another field
-        static void Load(const MeshRendererMaterial& material, LoadedPart& loaded);
+        /// Loads what @p loaded does not hold already, so a failure is logged once, under @p owner, and not at every write of another field
+        static void Load(const MeshRendererMaterial& material, LoadedPart& loaded, StringView owner);
+        /// @p loaded is what Load() filled from @p material. Prepares a material file at its first use
         static Material MakeMaterial(const MeshRendererMaterial& material, const LoadedPart& loaded);
+
+    private:
         void LoadChanged();
 
         LoadedPart _body;

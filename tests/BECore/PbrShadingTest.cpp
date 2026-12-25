@@ -215,9 +215,9 @@ namespace BECore::Tests {
         EXPECT_NEAR(PbrEmission(PbrSurface{}, {1.0f, 1.0f, 1.0f}).Length(), 0.0f, kNear);
     }
 
-    TEST(PbrShadingTest, CompileTimeChecks) {
-        static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);
-        static_assert(PbrSpecularF0(PbrSurface{}).x == kDielectricF0);
-    }
+    static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);
+    static_assert(PbrSpecularF0(PbrSurface{}).x == kDielectricF0);
+
+    TEST(PbrShadingTest, CompileTimeChecks) {}
 
 }  // namespace BECore::Tests

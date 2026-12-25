@@ -21,6 +21,8 @@ namespace BECore::Tests {
         constexpr const char* kSavePngVariable = "BE_UI_BOX_PNG";  // set it to a folder to keep the frames of this test as PNG files for a look
         constexpr int kBlendTolerance = 4;
         constexpr int kRouteTolerance = 12;
+        /// About twice the pixels by which the two routes differ per unit of scale: their edges, far fewer than a missing box
+        constexpr float kRouteDifferingPerScale = 2700.0f;
 
         using Pixel = Array<int, 3>;
 
@@ -255,7 +257,7 @@ namespace BECore::Tests {
             different += pixelLargest > kRouteTolerance ? 1 : 0;
         }
         std::printf("route compare scale=%g differing=%zu of %zu largest=%d\n", static_cast<double>(scale), different, textured.rgba.size() / 4, largest);
-        EXPECT_LE(different * 100, textured.rgba.size() / 4) << "more than 1 % of the pixels differ by more than " << kRouteTolerance;
+        EXPECT_LE(different, static_cast<size_t>(kRouteDifferingPerScale * scale)) << "pixels that differ by more than " << kRouteTolerance;
     }
 
     INSTANTIATE_TEST_SUITE_P(Scales, UIBoxCaptureScaleTest, ::testing::Values(1.0f, 2.0f));

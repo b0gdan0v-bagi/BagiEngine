@@ -25,7 +25,7 @@ RESET_METHOD = "reset"
 PERFORM_ACTION = "perform_action"
 RMLUI_SCENE = "rmlui"
 # A headless game cannot draw 3D, so the 3D scenes log an error there by design, which a walk would report: no move goes to them
-SCENES_IN_3D = frozenset({"cube", "cubes", "crowd", "vegetation"})
+SCENES_IN_3D = frozenset({"cube", "cubes", "crowd", "vegetation", "terrain"})
 # Kind `click`: the runner makes a `click` move with `session.call` and follows it with a `step`, which the wheel and the reload need before they show
 CLICK_KIND = "click"
 WHEEL_METHOD = "wheel_at"
@@ -41,12 +41,6 @@ KNOWN_DEVIATIONS: set[str] = set()
 # The editor runs with a content overlay, so Save never writes this file (relative to the folder with .claude/rules/qa-project.md): it is the "before" of the
 # compare with the overlay's saved copy, and the guard's second line (QaSession puts it back after a session and calls that a finding).
 EDITOR_CONTENT_FILES = ["tools/stress/config/SceneConfig.xml"]
-# The children of `Field` belong to the component that makes them (StressSpritesComponent, StressEntitiesComponent, StressPhysicsComponent, StressRmlUiComponent), so the compare of a
-# saved scene skips them; an editor that edits updates no component, so its Save has only the ones its file already held. StressUi makes canvas elements, not
-# nodes, and is not saved by a charter.
-EDITOR_GENERATED = {"StressSprites": ["Field"], "StressEntities": ["Field"], "StressPhysics": ["Field"], "StressRmlUi": ["Field"]}
-# The defaults of the components of a node's box that the writer adds or leaves out when it saves (it writes what differs from them; the shipped file spells x, y and the size).
-EDITOR_ADDED_DEFAULTS = {"TransformComponent": {"x": "0", "y": "0", "z": "0", "scaleX": "1", "scaleY": "1", "scaleZ": "1"}, "RectComponent": {"width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"}}
 
 
 def is_int(value):

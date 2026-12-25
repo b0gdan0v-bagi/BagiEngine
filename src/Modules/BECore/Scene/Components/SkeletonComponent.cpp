@@ -234,9 +234,13 @@ namespace BECore {
             return;
         }
         const Vec2 size = box->GetSize();
-        // Build and Draw go together: the textures of the runs are valid until the set is bound again, which only an update does
+        // Build and Draw go together: the textures of the runs are valid until the set is bound again, which an update or a write of `skeleton` does
         _builder->Build(*_pose, box->GetBoxToScene() * Affine2D::Translation({size.x * kHalf, size.y}));
         _builder->Draw(*renderer);
+    }
+
+    void SkeletonComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_skeleton);
     }
 
     bool SkeletonComponent::Bind() {

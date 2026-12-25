@@ -14,6 +14,7 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/TerrainColliderComponent.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltLayers.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
@@ -230,7 +231,7 @@ namespace BECore {
         if (check.collider == nullptr) {
             return refuse(HasSolidCollider(node) ? PhysicsCharacterRefusal::ColliderDisabled : PhysicsCharacterRefusal::NoCollider);
         }
-        if (dynamic_cast<const MeshColliderComponent*>(check.collider) != nullptr) {
+        if (dynamic_cast<const MeshColliderComponent*>(check.collider) != nullptr || dynamic_cast<const TerrainColliderComponent*>(check.collider) != nullptr) {
             return refuse(PhysicsCharacterRefusal::MeshCollider);
         }
         return check;
@@ -258,7 +259,7 @@ namespace BECore {
             case PhysicsCharacterRefusal::NoCollider:
                 return "the node has no collider that is no sensor to take its shape from";
             case PhysicsCharacterRefusal::MeshCollider:
-                return "a mesh cannot be the shape of a character: use a sphere, box, capsule or convex hull";
+                return "a mesh cannot be the shape of a character, nor can a terrain: use a sphere, box, capsule or convex hull";
             case PhysicsCharacterRefusal::SecondController:
                 return "the node holds another CharacterControllerComponent ahead of this one, and a node is one character";
         }

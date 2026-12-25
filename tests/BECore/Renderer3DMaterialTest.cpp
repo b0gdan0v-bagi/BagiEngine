@@ -642,6 +642,92 @@ namespace BECore::Tests {
         EXPECT_NE(f.Lit()[1]->textures[0], nullptr);
     }
 
+    TEST(Renderer3DMaterialTest, EachSurfaceMapIsBoundWithItsWrapInBothPassesAndTheWhiteFillWithTheDefault) {
+        MaterialFixture f;
+        f.CastShadows();
+        const IntrusivePtr<ITexture> picture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        Material surface;
+        surface.texture = picture;
+        surface.normalMap = picture;
+        surface.occlusionMap = picture;
+        surface.alphaCutoff = 0.5f;
+        surface.wraps.baseColor = {TextureWrap::Repeat, TextureWrap::Clamp};
+        surface.wraps.normal = {TextureWrap::Mirror, TextureWrap::Mirror};
+        surface.wraps.occlusion = {TextureWrap::Clamp, TextureWrap::Repeat};
+        // No emissive map, so this wrap reaches no binding
+        surface.wraps.emissive = {TextureWrap::Repeat, TextureWrap::Repeat};
+        f.Add(surface);
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].samplings[0].wrap, surface.wraps.baseColor) << "the cut-out shadow";
+        ASSERT_EQ(f.Lit().size(), 1u);
+        const Array<TextureSampling, kMaxTextureSlots>& samplings = f.Lit()[0]->samplings;
+        EXPECT_EQ(samplings[0].wrap, surface.wraps.baseColor);
+        EXPECT_EQ(samplings[2].wrap, surface.wraps.normal);
+        EXPECT_EQ(samplings[3].wrap, TextureWrapping{});
+        EXPECT_EQ(samplings[4].wrap, surface.wraps.occlusion);
+        EXPECT_EQ(samplings[5].wrap, TextureWrapping{});
+        EXPECT_EQ(samplings[6].wrap, TextureWrapping{}) << "the environment";
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderOfItsOwnReadsASurfaceMapAsTheInstanceSaysAndItsOtherTexturesAsTheMaterialDoes) {
+        MaterialFixture f;
+        AddShader("R3dWrapped", false, false, {"emissiveMap", "baseColor", "foam"});
+        const IntrusivePtr<MaterialResource> wrapped = MakeMaterial("R3dWrapped");
+        const IntrusivePtr<ITexture> picture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        const TextureWrapping ofFoam{TextureWrap::Mirror, TextureWrap::Repeat};
+        wrapped->SetTexture("foam"_intern, picture, ofFoam);
+        Material surface = f.SurfaceOf(wrapped);
+        surface.texture = picture;
+        surface.emissiveMap = picture;
+        surface.wraps.baseColor = {TextureWrap::Repeat, TextureWrap::Repeat};
+        surface.wraps.emissive = {TextureWrap::Clamp, TextureWrap::Mirror};
+        f.Add(surface);
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(f.Lit()[0]->samplings[0].wrap, surface.wraps.emissive);
+        EXPECT_EQ(f.Lit()[0]->samplings[1].wrap, surface.wraps.baseColor);
+        EXPECT_EQ(f.Lit()[0]->samplings[2].wrap, ofFoam);
+    }
+
+    TEST(Renderer3DMaterialTest, TheTexturesOfMeshesAreReadAtTheScenesAnisotropyAsFarAsTheDeviceCan) {
+        MaterialFixture f;
+        f.CastShadows();
+        const IntrusivePtr<ITexture> picture = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        Material cutOut;
+        cutOut.texture = picture;
+        cutOut.alphaCutoff = 0.5f;
+        f.Add(cutOut);
+        const IntrusivePtr<MaterialResource> plain = MakeMaterial(kPlain);
+        Material own = f.SurfaceOf(plain);
+        own.texture = picture;
+        f.Add(own);
+        f.scene.anisotropy = 8;
+        f.Render();
+
+        // The surface shaders and the material's own shader alike
+        ASSERT_EQ(f.Lit().size(), 2u);
+        for (const RecordedDraw* draw : f.Lit()) {
+            EXPECT_EQ(draw->samplings[0].anisotropy, 8u);
+        }
+        for (const RecordedDraw& draw : f.device->draws) {
+            if (!draw.pipeline->GetDesc().colorAttachment) {
+                EXPECT_EQ(draw.samplings[0].anisotropy, 1u) << "the shadow map";
+            } else {
+                // The white fill and the environment behind the colour
+                EXPECT_EQ(draw.samplings[6].anisotropy, 1u);
+            }
+        }
+
+        f.device->maxAnisotropy = 4;
+        f.Render();
+        for (const RecordedDraw* draw : f.Lit()) {
+            EXPECT_EQ(draw->samplings[0].anisotropy, 4u);
+        }
+    }
+
     TEST(InstanceBatchesMaterialTest, AMaterialWithItsOwnPipelineIsADrawOfItsOwnAndTheShadowPassTakesNoNotice) {
         MaterialFixture f;
         const IntrusivePtr<MaterialResource> water = MakeMaterial(kWater);

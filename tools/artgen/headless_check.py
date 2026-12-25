@@ -107,7 +107,7 @@ def temporary_editor_directory() -> Iterator[None]:
 
 
 def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
-    """The skill's own editor; answers `{port, status, ...}`. `None` when the build has no editor (`--editor` left it in the Play mode)."""
+    """The skill's own editor; answers `{port, status, ...}`. `{}` when the build has no editor (`--editor` left it in the Play mode)."""
     description = session.launch(str(exe), editor=True)
     status = description["status"]
     if status["runMode"] != RUN_MODE_EDITOR:
@@ -169,7 +169,12 @@ def run_set(session: AppSession, unique: str) -> None:
     queued = session.call("artgen_enqueue", {"preset": SPRITE_PRESET, "subjects": subjects, "count": 1, "seed": FIRST_SEED, "set": f"headless-{unique}"})
     name = queued["set"]
     check(len(queued["jobs"]) == len(subjects), f"the set has jobs {queued['jobs']}, expected {len(subjects)}")
-    finished = wait_until(lambda: (lambda state: state if state["state"] == SET_COMPLETE else None)(session.call("artgen_set", {"set": name})), GENERATE_TIMEOUT_S, f"the set '{name}' to be Complete")
+
+    def complete() -> dict[str, Any] | None:
+        state = session.call("artgen_set", {"set": name})
+        return state if state["state"] == SET_COMPLETE else None
+
+    finished = wait_until(complete, GENERATE_TIMEOUT_S, f"the set '{name}' to be Complete")
     picked = session.call("artgen_pick", {"set": name, "job": queued["jobs"][0], "seed": FIRST_SEED})
     check(picked.get("pick") is not None, f"artgen_pick answered {picked}")
     say(f"set: '{name}' complete with {len(finished.get('jobs', []))} jobs, one picked")

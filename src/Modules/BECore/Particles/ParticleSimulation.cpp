@@ -283,6 +283,14 @@ namespace BECore {
         _dropped = 0;
     }
 
+    void ParticleSimulation::Shift(const Vec3& offset) {
+        for (Particle& particle : _particles) {
+            particle.originX -= offset.x;
+            particle.originY -= offset.y;
+            particle.originZ -= offset.z;
+        }
+    }
+
     Vec2 ParticleSimulation::PositionOf(const Particle& particle, const ParticleEffect& effect) const {
         const ParticleEffect clean = effect.Sanitized();
         return PositionAt(particle, _time, clean.gravityX, clean.gravityY);

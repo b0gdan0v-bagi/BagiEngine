@@ -31,6 +31,7 @@ namespace BECore {
         /// The element at fault, in the tree that was validated. Valid until that tree is edited: the name is not unique, so compare the pointer (never dereference a kept one) to tell which element
         /// it is.
         const UIElement* source = nullptr;
+        PoolString state;  ///< the named state that was forced on when this was found (`UICanvasLayout::ValidateStates`); empty: found with the canvas as it stands
     };
 
     struct UILayoutValidatorOptions {

@@ -421,6 +421,10 @@ namespace BECore {
         return DecodePngOrJpegImage(encoded, maxSide);
     }
 
+    ImageDecodeFunction WebGpuRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
+    }
+
     WebGpuTextureContext WebGpuRendererBackend::TextureContext() {
         return {_device.get(), _queue.get(), _maxTextureSide, _resources};
     }

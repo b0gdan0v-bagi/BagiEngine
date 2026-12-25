@@ -10,6 +10,7 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Scene/SceneLoader.h>
+#include <Common/ReferenceLines.h>
 #include <Common/TestFiles.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <bit>
@@ -28,12 +29,7 @@ namespace BECore::Tests {
         /// The bits of the position and of the rotation that the steps wrote, a line per body in tree order
         void AppendBodies(const SceneNode& node, String& lines) {
             if (node.GetComponent<RigidBodyComponent>() != nullptr) {
-                const TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
-                const Vec3 position = transform.GetPosition();
-                const Quat& rotation = transform.GetRotation();
-                lines += Format("{} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}\n", node.GetName().CStr(), std::bit_cast<uint32_t>(position.x), std::bit_cast<uint32_t>(position.y),
-                                std::bit_cast<uint32_t>(position.z), std::bit_cast<uint32_t>(rotation.x), std::bit_cast<uint32_t>(rotation.y), std::bit_cast<uint32_t>(rotation.z),
-                                std::bit_cast<uint32_t>(rotation.w));
+                AppendBodyLine3D(node, lines);
             }
             for (const auto& child : node.GetChildren()) {
                 AppendBodies(*child, lines);

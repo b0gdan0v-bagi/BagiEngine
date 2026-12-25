@@ -435,7 +435,7 @@ def write_results(repo: Path, commit: str, full: str = "", suite: str = "") -> N
     results = apk_target.alltests_results
     data = results.empty_results("game")
     if full:
-        data["results"][commit] = {"status": full, "tests": 90, "failed": ["Full.Case"]}
+        data["results"][commit] = {"status": full, "presets": ["macos-debug-all"], "tests": 90, "failed": ["Full.Case"]}
     if suite:
         results.ledger(data, "apk")["results"][commit] = {"status": suite, "suite": "apk", "tests": 19, "failed": ["Apk.Case"]}
     results.save(results.default_results_file(repo), data)

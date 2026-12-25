@@ -14,9 +14,9 @@ namespace BECore {
      *
      * The picture keeps its proportions: as large as fits the rect, centred (`UISprite::FitInto`), and `stretch="true"` fills the rect instead. `tint` multiplies
      * the picture and a transparent `tint` draws nothing. The tint follows the state of the owner: `hoverTint`, `pressedTint` and `disabledTint` when they are set, else the shifts
-     * of `UIStateLook::ResolveTint` (lighter under the pointer, darker pressed, half transparent disabled); a selected picture is left alone. The state is the owner's, or, when the owner has no
-     * `UIInputClicker`, that of the nearest ancestor that has one (`UIElement::GetVisualState`): the picture in a child of a button follows the button. To put an icon beside a caption, make two
-     * children of a stack: this component has no geometry of its own beyond the owner's rect.
+     * of `UIStateLook::ResolveTint` (lighter under the pointer, darker pressed, half transparent disabled); a selected picture is left alone. The state is the owner's, or, when the owner owns none
+     * (`UIElement::OwnsState()`: a clicker, a `stateOwner` or a dropdown), that of the nearest ancestor that owns one (`UIElement::GetVisualState`): the picture in a child of a button follows the
+     * button. To put an icon beside a caption, make two children of a stack: this component has no geometry of its own beyond the owner's rect.
      *
      * `material` draws the picture with a sprite shader (`Renderer/Material/CLAUDE.md`, "A sprite shader"); the tint still applies. Its file is taken at
      * the next draw, so whoever writes the field calls nothing.
@@ -51,8 +51,8 @@ namespace BECore {
         void OnRecycled(UIElement& owner) override;
         void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
-        /// The tint the picture is drawn with for @p state
-        [[nodiscard]] Color GetStateTint(const UIStateLook::State& state) const;
+        /// The tint the picture is drawn with for @p state, over @p repaint (`UIElement::activePaint`) when a variant sets it and `tint` otherwise
+        [[nodiscard]] Color GetStateTint(const UIStateLook::State& state, const Optional<UIColor>& repaint = {}) const;
 
     private:
         UISprite _sprite;

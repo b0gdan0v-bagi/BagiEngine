@@ -38,6 +38,10 @@ TIMEOUT_MINUTES = 240
 PICTURES_DAYS = 30
 COUNT_OPTIONS = ["1", "2", "4", "8", "16", "32", "64"]
 DEFAULT_COUNT = "4"
+# The counts a run takes, of each object: any number up to the largest option, since `options` do not bind a run of the API
+MIN_COUNT = 1
+MAX_CI_COUNT = int(COUNT_OPTIONS[-1])
+COUNT_TEXT = re.compile(r"[0-9]{1,3}")
 SUBJECT_PARAM = "${params.subject}"
 # The file of a param that has `todo`: UTF-8 text of the entry, written by the CI; the only way a todo param reaches a step
 SUBJECT_FILE_PARAM = "${params.subject.file}"
@@ -101,6 +105,17 @@ def _array(values):
     return "[" + ", ".join(_quote(value) for value in values) + "]"
 
 
+def count_value(text):
+    """The number of a count as the pipeline and `--count` carry it, plain text. A ValueError continues the sentence after the name
+    of what holds it ("must be ...")."""
+    if not isinstance(text, str) or not COUNT_TEXT.fullmatch(text):
+        raise ValueError(f"must be a whole number from {MIN_COUNT} to {MAX_CI_COUNT}, not {text!r}")
+    value = int(text)
+    if not MIN_COUNT <= value <= MAX_CI_COUNT:
+        raise ValueError(f"must be from {MIN_COUNT} to {MAX_CI_COUNT}, not {value}")
+    return value
+
+
 def _tag_problem(tag):
     return None if isinstance(tag, str) and TODO_TAG.fullmatch(tag) else f"the todo tag must be 1 to 40 of a-z 0-9 - and start with a letter or a digit, not {tag!r}"
 
@@ -162,8 +177,8 @@ def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, ti
     with a model preset gets the scene and the models as artifacts too, and the pipeline of a folder of the inbox after it."""
     if not PIPELINE_NAME.match(pipeline):
         raise PipelineError(f"the pipeline name must be 1 or more of A-Z a-z 0-9 _ -, not {pipeline!r}")
-    if todo_tag is not None and _tag_problem(todo_tag):
-        raise PipelineError(_tag_problem(todo_tag))
+    if todo_tag is not None and (problem := _tag_problem(todo_tag)):
+        raise PipelineError(problem)
     presets = local_presets(app_root)
     if not presets:
         raise PipelineError("the app has no ComfyUI preset of its own in artgen/presets/: a pipeline needs one to offer")
@@ -232,8 +247,10 @@ def _check_count_param(param, key, problems):
         problems.append(f"{key}.options: must list the counts offered")
         return
     for option in options:
-        if not (isinstance(option, str) and re.fullmatch(r"[0-9]{1,3}", option) and 1 <= int(option) <= int(COUNT_OPTIONS[-1])):
-            problems.append(f"{key}.options: {option!r} is not a whole number from 1 to {COUNT_OPTIONS[-1]}")
+        try:
+            count_value(option)
+        except ValueError:
+            problems.append(f"{key}.options: {option!r} is not a whole number from {MIN_COUNT} to {MAX_CI_COUNT}")
 
 
 def _check_steps(job, key, problems, todo=False, reads_file=False):
@@ -371,8 +388,8 @@ def _check_subject_param(param, key, todo_tag, problems):
     if todo.get("area") != TODO_AREA:
         problems.append(f"{key}.todo.area: must be \"{TODO_AREA}\", not {todo.get('area')!r}")
     tag = todo.get("tag")
-    if _tag_problem(tag):
-        problems.append(f"{key}.todo.tag: {_tag_problem(tag)}")
+    if problem := _tag_problem(tag):
+        problems.append(f"{key}.todo.tag: {problem}")
     elif todo_tag is not None and tag != todo_tag:
         problems.append(f"{key}.todo.tag: is {tag!r}, the pipeline must read the tag {todo_tag!r}")
     return True
@@ -385,8 +402,8 @@ def check(pipelines_file, app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFA
     beside it is held too when the file has it, and is not demanded."""
     import tomllib
 
-    if todo_tag is not None and _tag_problem(todo_tag):
-        return [_tag_problem(todo_tag)]
+    if todo_tag is not None and (problem := _tag_problem(todo_tag)):
+        return [problem]
 
     path = Path(pipelines_file)
     try:

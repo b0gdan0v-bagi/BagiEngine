@@ -88,7 +88,7 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Asset groups
 
-`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed. `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds; a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
+`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed (`IResource::CollectAssets()` names them for who does). `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds (what released resources hold of each other goes with them); a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
 
 ## Memory budget
 
@@ -110,6 +110,6 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 
 - Overlapping loads of a path may both read the file, and the first stored wins: `GetOrPut` hands every caller that one object. No caller waits for a load in flight, so a `Load` on the main thread cannot deadlock on one.
 - `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture. A reloaded image is no eviction: the same object has the new one.
-- Resources are immutable after loading, so concurrent reads are safe. The one exception is `ReloadTexture`, on the main thread: it changes the size, levels and native handle of a texture, so another thread must not read those while it may run. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
+- Resources are immutable after loading, so concurrent reads are safe. The exceptions change a cached object in place on the main thread: `ReloadTexture` (the size, levels and native handle of a texture, which another thread must not read while it may run) and `MaterialResource`, which `Prepare`, `Reload`, `SetParameter` and a replaced shader change (`Renderer/Material/CLAUDE.md`, "The resource"). The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
 - `LoadAsync` leaves the calling thread only where the loader does (not for textures).

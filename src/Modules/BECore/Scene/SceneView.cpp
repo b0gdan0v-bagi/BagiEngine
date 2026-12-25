@@ -37,6 +37,10 @@ namespace BECore {
                 d.ReportError("when", StringView(condition.error().c_str()));
                 return false;
             }
+            if (!condition->states.empty()) {
+                d.ReportError("when", "A view variant cannot depend on a state: states belong to UI elements");
+                return false;
+            }
             when = *condition;
         }
         return true;

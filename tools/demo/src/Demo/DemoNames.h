@@ -99,6 +99,12 @@ namespace BECore::Demo {
         static constexpr auto distanceVar = "demoMeadowDistance"_intern;
     };
 
+    /// The names of the terrain scene: shared by the command line, its content and the tests
+    struct DemoTerrainNames {
+        static constexpr auto scene = "DemoTerrain"_intern;
+        static constexpr StringView flag = "--terrain";
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;
@@ -129,6 +135,7 @@ namespace BECore::Demo {
             {Stress::StressNames::crowd.View(), 12, 100},            // animated characters
             {Stress::StressNames::physics3d.View(), 100, 600},       // objects in a box in 3D
             {Stress::StressNames::vegetation.View(), 2000, 20000},   // plants of a field
+            {Stress::StressNames::terrain.View(), 16, 144},          // tiles of land
             {Stress::StressNames::rmlui.View(), 8, 60, true, true},  // documents, each its own RmlUi context
         };
         static constexpr auto countVar = "demoStressCount"_intern;

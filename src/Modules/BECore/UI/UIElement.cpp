@@ -11,6 +11,7 @@
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
+#include <BECore/UI/UIStatesComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITooltipComponent.h>
@@ -114,6 +115,11 @@ namespace BECore {
         hovered = false;
         pressed = false;
         _lookBlend.Reset();
+        _opacityBlend.Reset();
+        if (!_states.empty()) {
+            _states.clear();
+            CoreManager::GetUIEnvironment().NoteStatesChanged();
+        }
         if (HasPopupChildren()) {
             ClosePopup();
         }
@@ -122,6 +128,37 @@ namespace BECore {
         }
         for (const auto& component : components) {
             component->OnRecycled(*this);
+        }
+    }
+
+    void UIElement::SetState(PoolString state, bool on) {
+        const auto it = eastl::find(_states.begin(), _states.end(), state);
+        if (state.Empty() || (it != _states.end()) == on) {
+            return;
+        }
+        if (on) {
+            _states.push_back(state);
+        } else {
+            _states.erase(it);
+        }
+        CoreManager::GetUIEnvironment().NoteStatesChanged();
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    bool UIElement::IsStateOn(PoolString state) const {
+        if (eastl::find(_states.begin(), _states.end(), state) != _states.end()) {
+            return true;
+        }
+        const UIStatesComponent* bound = GetComponent<UIStatesComponent>();
+        return bound && bound->IsBoundOn(state);
+    }
+
+    void UIElement::ForEachStateOn(FunctionRef<void(PoolString)> visit) const {
+        for (const PoolString state : _states) {
+            visit(state);
+        }
+        if (const UIStatesComponent* bound = GetComponent<UIStatesComponent>()) {
+            bound->ForEachBoundOn(visit);
         }
     }
 
@@ -179,6 +216,12 @@ namespace BECore {
 
     template const Color& UIElement::FollowState<Color>(UIBlend<Color>&, const Color&) const;
     template const UIStateLook::Look& UIElement::FollowState<UIStateLook::Look>(UIBlend<UIStateLook::Look>&, const UIStateLook::Look&) const;
+    template const double& UIElement::FollowState<double>(UIBlend<double>&, const double&) const;
+
+    float UIElement::ShownOpacity() {
+        const double target = IRenderer::ClampOpacity(activePaint.opacity.value_or(opacity));
+        return static_cast<float>(_repaintable ? FollowState(_opacityBlend, target) : target);
+    }
 
     const UIStateLook::Look& UIElement::ShownLook(const UIStateLook::Look& target) {
         return FollowState(_lookBlend, target);
@@ -216,13 +259,24 @@ namespace BECore {
         return tooltip ? tooltip->text : none;
     }
 
+    UIStateLook::Look UIElement::GetBaseLook() const {
+        UIStateLook::Look look{box, activePaint.color.value_or(color), {}};
+        activePaint.ApplyTo(look.box);
+        look.gradientEnd = look.box.gradientColor;
+        return look;
+    }
+
     UIStateLook::Look UIElement::GetStateLook() const {
-        return UIStateLook::ResolveBox(box, color, {hoverColor, pressedColor, disabledColor, selectedColor}, GetVisualState(), GetStateAccent());
+        const UIStateLook::Look base = GetBaseLook();
+        const UIStateLook::Colors stateColors{activePaint.hoverColor.value_or(hoverColor), activePaint.pressedColor.value_or(pressedColor), activePaint.disabledColor.value_or(disabledColor),
+                                              activePaint.selectedColor.value_or(selectedColor)};
+        return UIStateLook::ResolveBox(base.box, base.fill, stateColors, GetVisualState(), GetStateAccent());
     }
 
     Color UIElement::GetStateAccent() const {
         const UIElement* source = FindAccentSource(*this);
-        return source ? source->GetComponent<UITextComponent>()->textColor : kWhite;  // white: the accent of a box without a caption
+        // White: the accent of a box without a caption
+        return source ? source->activePaint.textColor.value_or(source->GetComponent<UITextComponent>()->textColor) : kWhite;
     }
 
     void UIElement::ResolveAccentTheme(UIThemes& themes) {
@@ -290,6 +344,7 @@ namespace BECore {
         themes.Resolve(disabledColor);
         themes.Resolve(selectedColor);
         box.ResolveTheme(themes);
+        activePaint.ResolveTheme(themes);
         for (const auto& component : components) {
             component->ApplyTheme(themes);
         }
@@ -398,7 +453,9 @@ namespace BECore {
             DrawStateBox(renderer);
             return;
         }
-        DrawBox(renderer, box, color, box.gradientColor);
+        const UIStateLook::Look base = GetBaseLook();
+        const UIStateLook::Look& look = _repaintable ? ShownLook(base) : base;
+        DrawBox(renderer, look.box, look.fill, look.gradientEnd);
     }
 
     UIContentFit UIElement::CheckContent(float width, float height, float scale) const {

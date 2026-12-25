@@ -160,6 +160,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("gesture.play"_intern));
 
         Click(105.0f, 55.0f);
+        EXPECT_EQ(actions.LastNode(), Node("Board").GetNodeId());
         Click(305.0f, 110.0f);
 
         EXPECT_EQ(Entries(), (Vector<String>{"tapped 1@Hand:0>0@:-1 gesture.pick", "tapped 0@Grid:0>0@:-1 gesture.cell"}));
@@ -202,6 +203,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Entries(), (Vector<String>{"lifted 1@Hand:0>0@:-1 gesture.play", "dropped 1@Hand:0>0@Discard:0 gesture.play"}));
         EXPECT_EQ(actions.Count("gesture.play"), 1u);
+        EXPECT_EQ(actions.LastNode(), Node("Board").GetNodeId());
         // Nobody published a view: the item goes back by the rule of its zone
         EXPECT_FALSE(_board->IsGrabbed(1));
         EXPECT_TRUE(_board->IsMoving(1));

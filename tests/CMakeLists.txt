@@ -62,7 +62,8 @@ endforeach()
 add_test(NAME BagiLogFormatCompileFail
     COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DCONFIG=$<CONFIG> "-DCASE_TARGETS=${LOG_FORMAT_CASE_TARGETS}"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/CompileFail/CheckCompileFail.cmake)
-# RUN_SERIAL: with a stale tree the build relinks BECoreModule and its dependants in the folder whose executables the other tests are running.
+# RUN_SERIAL: with a stale tree the build of a case rebuilds BECoreModule on every core and starves the timed shards, or Ninja re-runs
+# configure in the folder the other tests are running from.
 set_tests_properties(BagiLogFormatCompileFail PROPERTIES RUN_SERIAL TRUE TIMEOUT 300)
 
 # The fuzz targets: a library of its own, because the libFuzzer executables (cmake/BagiFuzz.cmake) link the same functions
@@ -163,7 +164,8 @@ if(Python3_FOUND)
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)
     set_tests_properties(BagiAgentRemoteFuzz PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
-    # assets/mcp/editor.json, what the editor's own MCP server serves, is what the Python tool definitions say (tools/control/CLAUDE.md); 77 without `mcp`
+    # assets/mcp/editor.json, what the editor's own MCP server serves, is what the Python tool definitions say (tools/control/CLAUDE.md); 77 without `mcp`.
+    # The bounds of the guide's recipes are checked first, so they fail here also without `mcp`
     add_test(NAME BagiMcpExport
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/export_mcp.py --check)
     set_tests_properties(BagiMcpExport PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
@@ -176,8 +178,8 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
     set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 600)
     # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
-    # the full run affords; a sanitizer, fuzz or coverage run would build a plain Debug app all the same
-    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE)
+    # the full run affords; a sanitizer, fuzz, coverage or profiler run would build a plain Debug app all the same
+    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE AND NOT ENGINE_PROFILER)
         add_test(NAME BagiNewAppBuild COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/newapp/tests/build_app_test.py)
         set_tests_properties(BagiNewAppBuild PROPERTIES LABELS extended RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 1800)
     endif()
@@ -219,6 +221,13 @@ if(Python3_FOUND)
     endif()
     if(NOT ENGINE_WITH_WEBGPU)
         list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Modules/WebGpu --exclude tests/WebGpu)
+    endif()
+    # the editor's widget folders, whose sources a build without the editor leaves out (src/CMakeLists.txt): their headers use editor-only types
+    if(NOT BE_EDITOR_ENABLED)
+        string(REPLACE "|" ";" HEADERS_STANDALONE_EDITOR_FOLDERS "${BE_EDITOR_WIDGET_FOLDERS}")
+        foreach(WIDGET_FOLDER IN LISTS HEADERS_STANDALONE_EDITOR_FOLDERS)
+            list(APPEND HEADERS_STANDALONE_EXCLUDE --exclude src/Widgets/${WIDGET_FOLDER})
+        endforeach()
     endif()
     add_test(NAME BagiHeadersStandalone
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_headers.py --root ${BAGI_ENGINE_DIR} --build ${CMAKE_BINARY_DIR}

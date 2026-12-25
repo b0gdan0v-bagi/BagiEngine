@@ -261,6 +261,21 @@ namespace BECore::Tests {
         EXPECT_EQ(System().GetFilledScene().post.exposure, 2.5f);
     }
 
+    TEST_F(SceneSpatialTest, TheAnisotropyOfTheFilledSceneIsThatOfTheCameraAtEveryFill) {
+        GiveADevice();
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().anisotropy, 1u);
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_anisotropy = 8;
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().anisotropy, 8u);
+
+        camera->_anisotropy = 1;
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().anisotropy, 1u) << "the scene is reused, and nothing of the last fill stays";
+    }
+
     TEST_F(SceneSpatialTest, TheBloomFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
         GiveADevice();
         Draw();

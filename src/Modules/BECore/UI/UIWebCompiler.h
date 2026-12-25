@@ -44,17 +44,20 @@ namespace BECore {
      * classes, tags), then source order,
      * `!important` first and a `style=""` over a rule. `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align` and `line-height` are inherited. `@media`
      * blocks become responsive variants: for each block the cascade is run again with its rules and what changed becomes the overrides of the variant, so a variant can change only what
-     * UIElementOverride can. The engine-only `-be-track-color`, `-be-fill-color` and `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets (the last of a scroll view
-     * too), `-be-icon-color` the `tint` of the icon of a button (a toggle's `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does,
-     * because the switch cannot see the caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button, a header
-     * cell of a table, a row template of a table with an action or of a tree set its four fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three.
-     * `caret-color`, `-be-placeholder-color`, `-be-selection-color` and `-be-focus-color` are the colors of its component.
+     * UIElementOverride can. The named states an element declares (`data-state="hinted:puzzle.hinted;warning"`, UIWebStates) work the same way: the cascade is run with each set of
+     * them that a selector asks for added as classes, and what changed becomes a `state:` variant (and one per media block where the two meet). The engine-only `-be-track-color`, `-be-fill-color` and
+     * `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets (the last of a scroll view too), `-be-icon-color` the `tint` of the icon of a button (a toggle's
+     * `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does, because the switch cannot see the caption); the states of the widgets are
+     * derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button, a header cell of a table, a row template of a table with an action or of a tree set
+     * its four fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three. `caret-color`, `-be-placeholder-color`, `-be-selection-color` and
+     * `-be-focus-color` are the colors of its component.
      * `-be-axis-color`, `-be-grid-color`, `-be-low-color` and `-be-high-color` are those of a chart, and its `color` the `textColor`.
      *
      * The box (`UIBoxStyle`): `border-radius` and its longhands, `border` / `border-width` / `border-color` / `border-style` (a border is drawn inside the rect and is not layout), `linear-gradient()`
      * of two colors in `background` or `background-image` (a `url()` beside it is the sprite drawn over it), `box-shadow` of one layer (the shadow) or two (the first is the glow, the second the
      * shadow) and the engine-only `-be-highlight` and `-be-shape: round`
-     * (`partShape` of a toggle, slider or progress bar). The shifts of a button's states follow its fill by themselves, so a state rule changes the background only; a variant cannot change the box.
+     * (`partShape` of a toggle, slider or progress bar). The shifts of a button's states follow its fill by themselves, so a pseudo-class rule changes the background only; a variant changes the box's
+     * colors, border and shadows, not its radii.
      *
      * Everything outside the subset is an issue in the UIWebReport and is left out; the supported properties are listed in `.claude/rules/ui-web.md`.
      * The conversion is pure: no resource, window or renderer is touched, so it is tested with strings.
@@ -70,6 +73,8 @@ namespace BECore {
         static constexpr size_t kMaxCascadeWork = 1'000'000;
         /// Bytes of a `class` attribute scanned for one step: a compound with classes pays for a scan of the whole attribute per class (a miss reads all of it)
         static constexpr size_t kClassScanUnit = 16;
+        /// Sets of named states (`data-state`) the style sheets of one compile may ask for: each is another cascade, and one more per media block
+        static constexpr size_t kMaxStateSets = 16;
 
         /// Gives the text of the style sheet at @p href (relative to the document), or nothing when it cannot be read
         using StylesheetLoader = MoveOnlyFunction<Optional<String>(StringView href)>;

@@ -20,6 +20,10 @@ namespace BECore {
         return renderer ? renderer->_model : PoolString();
     }
 
+    void ModelColliderComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_model);
+    }
+
     void ModelColliderComponent::BuildShape(ColliderShapeBuilder& builder) const {
         builder.RefuseThreeDimensional();
     }

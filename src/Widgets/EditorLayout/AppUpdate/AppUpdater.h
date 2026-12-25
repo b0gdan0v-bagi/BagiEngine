@@ -7,6 +7,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/AppUpdate/AppInstall.h>
 #include <Widgets/EditorLayout/AppUpdate/AppUpdateServices.h>
 #include <atomic>
 #include <cstdint>
@@ -105,6 +106,6 @@ namespace BECore {
 
     /// Puts the build in place and has @p launch start the program that opens the app once this one has ended; a failed swap opens the old
     /// app. Only when nothing reads the bundle any more
-    void InstallAppUpdate(const PendingAppInstall& install, FunctionRef<std::expected<void, String>(Span<const String>)> launch);
+    void InstallAppUpdate(const PendingAppInstall& install, FunctionRef<std::expected<void, String>(Span<const String>)> launch, AppRename rename = &RenameFile);
 
 }  // namespace BECore

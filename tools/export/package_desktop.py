@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
@@ -110,6 +111,15 @@ def _check_replaceable(folder: Path) -> None:
 
 def _sibling(folder: Path, suffix: str) -> Path:
     return folder.with_name(folder.name + suffix)
+
+
+def app_slug(target: str) -> str:
+    """The last part of the default id of an app: the Android package and the macOS bundle take it, each behind its own prefix."""
+    slug = re.sub(r"[^a-z0-9]", "", target.lower())
+    slug = slug.removeprefix("bagi") or slug
+    if not slug or not slug[0].isalpha():
+        slug = "game" + slug
+    return slug
 
 
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:

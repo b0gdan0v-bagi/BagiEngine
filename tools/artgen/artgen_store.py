@@ -5,6 +5,7 @@ for a run long after its job. Standard library only, and it imports none of the 
 this.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path, PurePosixPath
 # The runner's own two variables: where its home is, and the number of the run a job belongs to
 HOME_ENV = "BAGI_CI_HOME"
 RUN_ENV = "CI_RUN_ID"
+# The read size of a file that is hashed: a model is large
+HASH_BLOCK = 1 << 20
 # A folder of the root that is no app's: what a person puts there is read by a run, never written
 INBOX = "inbox"
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -24,6 +27,15 @@ INBOX_NAME = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9 ._()+-]{0,98}[A-Za-z0-9_()+-
 
 class InboxError(Exception):
     """Why a folder of the inbox is not taken, a sentence for the person."""
+
+
+def file_sha256(path):
+    """The hex sha256 of a file's bytes: what the `modelFile` of a picture records and an Accept checks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        while block := file.read(HASH_BLOCK):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def root(environ=None):

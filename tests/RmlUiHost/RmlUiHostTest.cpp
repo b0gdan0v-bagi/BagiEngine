@@ -149,11 +149,13 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
             }
 
             Vector<PoolString> actions;
+            NodeId lastNode;
             int gameDowns = 0;
 
         private:
             void OnAction(const InputEvents::ActionEvent& event) {
                 actions.push_back(event.action);
+                lastNode = event.node;
             }
             void OnDown(const SDLEvents::MouseButtonDownEvent&) {
                 ++gameDowns;
@@ -638,6 +640,7 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_TRUE(up);
         ASSERT_EQ(recorder.actions.size(), 1u);
         EXPECT_EQ(recorder.actions[0], "GamePlay"_intern);
+        EXPECT_EQ(recorder.lastNode, doc->GetNode().GetNodeId());
         EXPECT_EQ(recorder.gameDowns, 0) << "the click did not reach the game";
     }
 

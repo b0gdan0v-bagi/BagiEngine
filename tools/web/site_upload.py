@@ -64,8 +64,8 @@ WEB = Kind(BUILDS_PATH, "application/x-tar", "package")
 APP = Kind("/api/v1/apps/", "application/vnd.android.package-archive", "APK")
 # The Drive route takes no body type, so the type matters only to the old PUT
 MACOS_APP = Kind(APP.path, "application/zip", "app zip")
-# A timeout of each socket operation, not of the whole upload: ~180 MB on a slow line must not be cut while it moves, and the site itself
-# gives up on a body that stops for 60 s (408), so a wait of this length after the last byte is the site's validation and switch
+# A timeout of each socket operation. The publishers POST a small JSON body, so what is waited for is the site's download of the file
+# from Drive with its checks and switch; `upload_put` shares it for its pieces
 UPLOAD_TIMEOUT_SECONDS = 120
 PIECE_BYTES = 1024 * 1024
 # The answers of the site are short JSON; a longer body is not read to the end

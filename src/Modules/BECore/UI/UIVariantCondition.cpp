@@ -10,6 +10,7 @@ namespace BECore {
         constexpr char kConditionSeparator = ';';
         constexpr char kConditionValueSeparator = ':';
         constexpr StringView kOrientationKey = "orientation";
+        constexpr StringView kStateKey = "state";
 
         /// A range limit of a condition by its name in the text
         struct ConditionLimit {
@@ -60,6 +61,9 @@ namespace BECore {
                 append(Format("{}{}{}", limit.key, kConditionValueSeparator, this->*limit.member));
             }
         }
+        for (const PoolString state : states) {
+            append(Format("{}{}{}", kStateKey, kConditionValueSeparator, state.ToStringView()));
+        }
         return text;
     }
 
@@ -83,6 +87,16 @@ namespace BECore {
                     return std::unexpected(Format("Unknown orientation '{}'", value));
                 }
                 condition.orientation = *parsed;
+                continue;
+            }
+            if (AsciiText::EqualsIgnoreCase(key, kStateKey)) {
+                if (value.empty()) {
+                    return std::unexpected(Format("Condition '{}' needs a name", key));
+                }
+                if (condition.states.size() == kMaxStates) {
+                    return std::unexpected(Format("A condition takes at most {} states", kMaxStates));
+                }
+                condition.states.push_back(PoolString::Intern(value));
                 continue;
             }
             const auto limit = std::find_if(std::begin(kConditionLimits), std::end(kConditionLimits), [key](const ConditionLimit& l) { return AsciiText::EqualsIgnoreCase(key, l.key); });

@@ -153,8 +153,9 @@ def friend_environment(work: Path) -> None:
     os.environ["BAGI_PYTHON"] = str(work / "no-python")
     os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
     os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
-    # What a Mac without MoltenVK or the Vulkan SDK sees: the loader is there, no driver is. A json that lists none leaves SDL's Vulkan
-    # window without "VK_KHR_surface", so a window that asks for SDL_WINDOW_VULKAN cannot be made and the app fails at start
+    # What a Mac without MoltenVK or the Vulkan SDK sees: the loader is there, no driver is. A json that lists none leaves SDL without
+    # "VK_KHR_surface". A window asked with SDL_WINDOW_VULKAN is then made again without it after a Warning (SDLMainWindow), which the
+    # check of the log refuses: so the app has to ask for none
     no_driver = work / "no-vulkan-driver.json"
     no_driver.write_text('{"file_format_version": "1.0.0"}', encoding="utf-8")
     os.environ["VK_DRIVER_FILES"] = str(no_driver)
@@ -195,7 +196,7 @@ def check_release_and_migration(package: Package, work: Path) -> None:
     older = player_smoke.copy_sample(work / "older")
     originals = player_smoke.turn_back(older)
     with running(package, work, ["--headless", "--manual-clock", f"--project={older}"]) as (client, process):
-        player_smoke.check_migrated(client, older, originals)
+        player_smoke.check_migrated(client, older, originals, in_editor=True)
         for _ in range(POLLS):
             if RELEASE_LINE in process.log_path.read_text(errors="replace"):
                 break

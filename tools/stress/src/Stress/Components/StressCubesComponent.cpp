@@ -4,9 +4,9 @@
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCubesComponent.gen.hpp>
+#include <Stress/CubeField.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
-#include <numbers>
 
 namespace BECore::Stress {
 
@@ -23,7 +23,6 @@ namespace BECore::Stress {
         constexpr float kFloorMargin = 2.0f;  // the floor past the field, both sides together
         constexpr float kFloorThickness = 0.2f;
         constexpr Color kFloorTint{150, 175, 205, 255};
-        constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
 
     }  // namespace
 

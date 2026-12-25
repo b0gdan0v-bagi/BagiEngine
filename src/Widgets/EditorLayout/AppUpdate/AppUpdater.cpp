@@ -250,10 +250,10 @@ namespace BECore {
         return command;
     }
 
-    void InstallAppUpdate(const PendingAppInstall& install, FunctionRef<std::expected<void, String>(Span<const String>)> launch) {
+    void InstallAppUpdate(const PendingAppInstall& install, FunctionRef<std::expected<void, String>(Span<const String>)> launch, AppRename rename) {
         Path app = install.app;
         Path staging = install.staging;
-        if (const auto swapped = SwapApp(install.app, install.candidate, install.staging); !swapped) {
+        if (const auto swapped = SwapApp(install.app, install.candidate, install.staging, rename); !swapped) {
             LOG_ERROR("Editor: update: the app is not replaced: {}", swapped.error().message);
             if (swapped.error().oldAppStaged) {
                 // The only copy of the old app is in that folder

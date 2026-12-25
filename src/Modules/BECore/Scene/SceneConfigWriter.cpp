@@ -30,6 +30,7 @@ namespace BECore {
         constexpr StringView kCookedReason = "SceneConfig is a cooked file, which is read only";
         constexpr StringView kNoConfigReason = "there is no SceneConfig";
         constexpr StringView kWriteFailedReason = "SceneConfig could not be written, the log says why";
+        constexpr StringView kShiftedReason = "the origin of the scene was shifted, so its positions are not the places a file holds";
 
         /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
         void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
@@ -236,6 +237,9 @@ namespace BECore {
         }
         if (configs.IsBinaryConfig(ConfigNames::scene)) {
             return std::unexpected(kCookedReason);
+        }
+        if (scene.GetOrigin() != Vec3d{}) {
+            return std::unexpected(kShiftedReason);
         }
         XmlNode root = configs.GetConfig(ConfigNames::scene);
         Vector<String> notes;

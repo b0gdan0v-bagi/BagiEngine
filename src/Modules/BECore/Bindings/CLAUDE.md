@@ -120,6 +120,7 @@ By convention the level `ui` is of the type `BindingUi`. Its methods work on the
 |--------|------|
 | `SetCanvasVisible(node, visible)` | every canvas on a node of that name |
 | `SetElementVisible(element, visible)` | in every canvas, its first element of that name; one that says so already is not laid out again |
+| `SetElementState(element, state, on)` | in every canvas, the named state of its first element of that name (`.claude/rules/ui-states.md`) |
 | `SetVar(name, value)`, `SetVarBool`, `SetVarInt`, `SetVarFloat` | a variable of `UIVars` |
 | `SetVolume(bus, level)`, `SetMuted(bus, muted)` | a level of the mixer, `master`, `sfx`, `music` or `ui` (`Audio/CLAUDE.md`); `level` is the slider position, clamped to 0 to 1, and `muted` is `true` or `false` |
 | `SetTheme(theme)` | the UI theme (`.claude/rules/ui-controls.md`, "Themes") |

@@ -426,7 +426,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SaveGameTest, WrongGameDetailCutsAndCleansTheNameFromTheFile) {
-        const String hostile = String("line\nbreak") + String(10 * ReaderLimits::kMaxQuotedValueBytes, 'x');
+        const String hostile = "line\nbreak{}"_format(String(10 * ReaderLimits::kMaxQuotedValueBytes, 'x'));
         ASSERT_TRUE(Service().Save("slot", SaveSchema{hostile, 2, 1}, MakeState()).has_value());
 
         GameState state = MakeUntouchedState();

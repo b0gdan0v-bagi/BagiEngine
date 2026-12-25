@@ -7,6 +7,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
@@ -142,6 +143,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
                 _manager.Reset();
                 CoreManager::GetTextureLibrary().Remove("SnapshotTestSprite"_intern);
                 RemoveDirectory(_folder);

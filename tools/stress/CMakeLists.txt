@@ -1,5 +1,5 @@
 # BagiStress
-# The engine's own stress app: an IApp with no rules and the scenes sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
+# The engine's own stress app: an IApp with no rules and the scenes sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, terrain (with ENGINE_UI_RMLUI also rmlui) chosen by argument (CLAUDE.md).
 # The engine's own runnable program, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Stress LINK
@@ -34,15 +34,20 @@ if(ENGINE_BUILD_TESTS)
     be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
     # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock for the control port
     if(Python3_FOUND)
-        add_test(NAME BagiStressAttachSmoke
-            COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/attach_smoke.py --exe $<TARGET_FILE:BagiStress>)
-        set_tests_properties(BagiStressAttachSmoke PROPERTIES
-            SKIP_RETURN_CODE 77
-            TIMEOUT 120
-            RESOURCE_LOCK bagi_control_smoke
-            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
-            LABELS smoke
-        )
+        if(BE_EDITOR_ENABLED)
+            add_test(NAME BagiStressAttachSmoke
+                COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/attach_smoke.py --exe $<TARGET_FILE:BagiStress>)
+            set_tests_properties(BagiStressAttachSmoke PROPERTIES
+                SKIP_RETURN_CODE 77
+                TIMEOUT 120
+                RESOURCE_LOCK bagi_control_smoke
+                ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+                LABELS smoke
+            )
+        else()
+            # A skip of a smoke test would redden a full run (tools/alltests), so it is left out instead
+            message(STATUS "BagiStress: the attach smoke needs the editor, it is not registered in this build")
+        endif()
         # frames on demand over a real program (BECore/Time/CLAUDE.md, "The loop"); it takes the smoke lock for the control port
         add_test(NAME BagiStressFramesSmoke
             COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/frames_smoke.py --exe $<TARGET_FILE:BagiStress>)

@@ -90,13 +90,6 @@ namespace BECore::Tests {
                 }
             }
 
-            static constexpr StringView kCode = R"(
-local function code(f)
-    local ok, message = pcall(f)
-    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
-end
-)";
-
         private:
             Vector<Path> _engineLayers;
         };

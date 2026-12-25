@@ -98,7 +98,11 @@ namespace BECore {
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
         void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
-        void SetTexture(uint32_t slot, ITexture& texture) override;
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override;
+        uint32_t GetMaxAnisotropy() const override {
+            return kMaxTextureAnisotropy;  // every WebGPU device samples up to it: the API has no smaller limit to ask about
+        }
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -116,7 +120,8 @@ namespace BECore {
             Array<IntrusivePtr<WebGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<WebGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<WebGpuRenderTarget>, kMaxTextureSlots> targetTextures;
-            GpuFrameStorage storage;  // empty for none
+            Array<TextureSampling, kMaxTextureSlots> samplings{};  // of the slots that hold a texture, at a level the device has
+            GpuFrameStorage storage;                               // empty for none
             WebGpuRingRange storageRange;
             uint64_t storageBindingBytes = 0;  // what the shader is shown from the block's start
             GpuFrameInstances instances;       // empty for none

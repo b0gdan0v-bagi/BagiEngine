@@ -26,7 +26,8 @@ namespace BECore {
     /**
      * @brief The versions of the tools @p forms will run (`slangc -version`, and `spirv-cross --revision` for the GLSL ES form), as one text for a key
      *
-     * Asked once per process and tool. Nullopt when a tool needed does not say, which makes the shader uncacheable rather than failing it.
+     * What a tool said is asked once per process; one that does not run or says nothing is run again at every call. Nullopt when a tool needed does not say, which makes the shader uncacheable rather
+     * than failing it.
      */
     [[nodiscard]] Optional<String> QueryShaderToolVersions(const ShaderToolPaths& tools, Span<const ShaderForm> forms);
 

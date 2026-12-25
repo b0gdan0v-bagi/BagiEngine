@@ -104,7 +104,8 @@ namespace BECore {
                         AddHull(static_cast<const JPH::ConvexHullShape&>(shape));
                         break;
                     case JPH::EShapeSubType::Mesh:
-                        AddMesh(shape);
+                    case JPH::EShapeSubType::HeightField:
+                        AddTriangles(shape);
                         break;
                     default:  // an EmptyShape, which has no outline
                         break;
@@ -175,12 +176,12 @@ namespace BECore {
             }
 
             /// The edges of every triangle
-            void AddMesh(const JPH::Shape& mesh) {
+            void AddTriangles(const JPH::Shape& shape) {
                 constexpr int kTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
                 JPH::Shape::GetTrianglesContext context;
-                mesh.GetTrianglesStart(context, JPH::AABox::sBiggest(), _position, _rotation, JPH::Vec3::sReplicate(1.0f));
+                shape.GetTrianglesStart(context, JPH::AABox::sBiggest(), _position, _rotation, JPH::Vec3::sReplicate(1.0f));
                 JPH::Float3 vertices[3 * kTriangles];
-                for (int count = mesh.GetTrianglesNext(context, kTriangles, vertices); count > 0; count = mesh.GetTrianglesNext(context, kTriangles, vertices)) {
+                for (int count = shape.GetTrianglesNext(context, kTriangles, vertices); count > 0; count = shape.GetTrianglesNext(context, kTriangles, vertices)) {
                     for (int triangle = 0; triangle < count; ++triangle) {
                         const JPH::Float3* const corner = vertices + static_cast<ptrdiff_t>(3 * triangle);
                         const Vec3 a = ToVec3(JPH::Vec3(corner[0])) * _unitsPerMeter;

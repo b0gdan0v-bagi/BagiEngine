@@ -140,11 +140,13 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(LoadNodes(ClickableNode("A", "ActA", 0.0f)));
         Draw();
         InputRecorder recorder;
+        const ActionLog log;
 
         EXPECT_TRUE(Press(kInside, kInside));
 
         ASSERT_EQ(recorder.actions.size(), 1u);
         EXPECT_EQ(recorder.actions[0], "ActA"_intern);
+        EXPECT_EQ(log.LastNode(), Node("A").GetNodeId());
         EXPECT_EQ(recorder.rawDowns, 0);
     }
 

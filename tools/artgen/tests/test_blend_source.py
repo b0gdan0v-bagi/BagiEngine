@@ -288,7 +288,7 @@ def test_the_root_is_set_by_the_command_and_used_by_the_next(places, capsys):
     assert json.loads(Path(comfyui_check.LOCAL_SETTINGS).read_text(encoding="utf-8"))["engineProgram"] == "build/Game"
 
 
-@pytest.mark.parametrize("case", ["no such path", "no glb", "root is no folder", "nothing named", "unreadable settings"])
+@pytest.mark.parametrize("case", ["no such path", "no glb", "root is no folder", "empty root", "nothing named", "unreadable settings"])
 def test_source_refuses_with_nothing_written(places, tmp_path, capsys, case):
     root, blend, model = places
     other = put(tmp_path / "elsewhere" / "a.blend", BLEND).parent
@@ -296,6 +296,7 @@ def test_source_refuses_with_nothing_written(places, tmp_path, capsys, case):
         "no such path": [tmp_path / "gone.glb", "--root", other],
         "no glb": [blend, "--root", other],
         "root is no folder": [model, "--root", blend],
+        "empty root": [model, "--root", ""],
         "nothing named": [],
         "unreadable settings": [model],
     }[case]

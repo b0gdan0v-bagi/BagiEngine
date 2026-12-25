@@ -54,6 +54,9 @@ namespace BECore::Tests {
                 for (const String& error : expansion.errors) {
                     messages.push_back(Format("{}: {}", file, error));
                 }
+                for (const String& warning : expansion.warnings) {
+                    messages.push_back(Format("{}: {}", file, warning));
+                }
                 root = XmlNode{expanded.document_element()};
                 lines = nullptr;
             }

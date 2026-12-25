@@ -45,6 +45,14 @@ namespace BECore {
             return _pixelDensityOverride;
         }
 
+        /// Moves when a named state of an element was turned on or off (`UIElement::SetState`): a canvas compares its states only then
+        [[nodiscard]] uint64_t GetStateRevision() const {
+            return _stateRevision;
+        }
+        void NoteStatesChanged() {
+            ++_stateRevision;
+        }
+
         /// Output pixels per window unit of what is drawn into: the override, else the density of @p window, else 1
         [[nodiscard]] float GetPixelDensity(const IMainWindow* window) const;
 
@@ -59,6 +67,7 @@ namespace BECore {
         UISettings _settings;
         Optional<Rect> _safeAreaOverride;
         Optional<float> _pixelDensityOverride;
+        uint64_t _stateRevision = 0;
     };
 
 }  // namespace BECore
