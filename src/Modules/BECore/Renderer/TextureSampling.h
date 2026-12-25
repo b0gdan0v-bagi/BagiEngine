@@ -1,0 +1,37 @@
+#pragma once
+
+#include <BECore/Utils/EnumUtils.h>
+#include <algorithm>
+#include <cstdint>
+
+namespace BECore {
+
+    /// What a texture shows past UV 0 to 1: the texels of its edge, itself again, or itself turned over every other time
+    CORE_ENUM(TextureWrap, uint8_t, Clamp, Repeat, Mirror)
+
+    /// The wrap mode of each axis of a texture
+    struct TextureWrapping {
+        TextureWrap u = TextureWrap::Clamp;
+        TextureWrap v = TextureWrap::Clamp;
+
+        [[nodiscard]] bool operator==(const TextureWrapping&) const = default;
+    };
+
+    /// The highest anisotropy level any backend samples at
+    inline constexpr uint32_t kMaxTextureAnisotropy = 16;
+
+    /// How one binding of a texture is read. It belongs to the binding, not to the texture
+    struct TextureSampling {
+        TextureWrapping wrap;
+        uint32_t anisotropy = 1;  ///< the most samples along the squeezed axis; 1 is off
+
+        [[nodiscard]] bool operator==(const TextureSampling&) const = default;
+    };
+
+    /// The level a device whose limit is @p limit samples at when @p level is asked for: a 0 of either counts as 1, and the result is never
+    /// past kMaxTextureAnisotropy
+    [[nodiscard]] constexpr uint32_t ClampAnisotropy(uint32_t level, uint32_t limit) {
+        return std::clamp<uint32_t>(std::min(level, limit), 1, kMaxTextureAnisotropy);
+    }
+
+}  // namespace BECore

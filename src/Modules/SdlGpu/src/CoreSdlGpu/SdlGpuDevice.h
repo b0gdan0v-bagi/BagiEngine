@@ -99,7 +99,12 @@ namespace BECore {
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
         void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
-        void SetTexture(uint32_t slot, ITexture& texture) override;
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override;
+        uint32_t GetMaxAnisotropy() const override {
+            // SDL names no limit of its device: its Vulkan driver refuses one without anisotropy, and Metal always has this much
+            return kMaxTextureAnisotropy;
+        }
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -128,6 +133,7 @@ namespace BECore {
             Array<IntrusivePtr<SdlGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<SdlGpuRenderTarget>, kMaxTextureSlots> targetTextures;
+            Array<SDL_GPUSampler*, kMaxTextureSlots> samplers{};  // of the slots that hold one of textures
             SDL_GPUBuffer* vertexBuffer = nullptr;
             // The caller's buffer behind vertexBuffer, empty over the frame geometry: BindInstances() binds the pointer again at the draw
             IntrusivePtr<IGpuBuffer> heldVertexBuffer;
@@ -160,12 +166,19 @@ namespace BECore {
         void BindInstances();
         void BindStorage();
         void BindTextures();
+        // The sampler of @p sampling, made at its first use; null when SDL makes none
+        [[nodiscard]] SDL_GPUSampler* FindTextureSampler(const TextureSampling& sampling);
+
+        // Every pair of wrap modes at every anisotropy level
+        static constexpr size_t kWrapCount = EnumUtils<TextureWrap>::Count();
+        static constexpr size_t kTextureSamplerCount = kWrapCount * kWrapCount * kMaxTextureAnisotropy;
 
         SdlGpuRendererBackend* _backend = nullptr;  // null before Initialize() and after Destroy()
         SDL_GPUDevice* _device = nullptr;
         SdlGpuObjects* _objects = nullptr;
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
-        SDL_GPUSampler* _textureSampler = nullptr;
+        // By wrap U, wrap V and level; the first is that of the default sampling, made at Initialize()
+        Array<SDL_GPUSampler*, kTextureSamplerCount> _textureSamplers{};
         SDL_GPUSampler* _depthSampler = nullptr;
         SdlGpuFrameGeometry _frameGeometry;
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded

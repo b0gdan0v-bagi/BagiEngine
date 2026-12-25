@@ -395,7 +395,7 @@ namespace BECore {
         _bound.staleFrameSet = true;
     }
 
-    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& /*sampling*/) {
         if (!RequirePass("SetTexture")) {
             return;
         }

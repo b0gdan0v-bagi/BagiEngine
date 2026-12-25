@@ -536,7 +536,7 @@ namespace BECore {
         return true;
     }
 
-    void WebGlDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void WebGlDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& /*sampling*/) {
         if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
             return;
         }

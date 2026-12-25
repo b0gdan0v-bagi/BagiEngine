@@ -473,7 +473,7 @@ namespace BECore {
         _bound.targetTextures[slot] = {};
     }
 
-    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& /*sampling*/) {
         if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
             return;
         }
