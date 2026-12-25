@@ -76,6 +76,7 @@ namespace BECore::Demo::Tests {
         auto& tween = Component<DemoTweenComponent>(kMover);
         const float authoredX = transform.GetPosition2D().x;
         Run(kSomeFrames);
+        const size_t running = CoreManager::GetTweens().GetActiveCount();
 
         tween._duration = 0.5f;
         tween._ease = EaseType::Linear;
@@ -83,7 +84,7 @@ namespace BECore::Demo::Tests {
         EXPECT_NEAR(transform.GetPosition2D().x, authoredX, kTolerance);
         Run(8);  // a quarter of a second: half of the new way
         EXPECT_NEAR(transform.GetPosition2D().x, authoredX + tween._offsetX * 0.5f, kTolerance);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 3u + kClipTweens) << "the old run is cancelled";
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), running) << "the old run is cancelled";
     }
 
     TEST_F(DemoTweenTest, ADestroyedSceneLeavesNoRunningTween) {

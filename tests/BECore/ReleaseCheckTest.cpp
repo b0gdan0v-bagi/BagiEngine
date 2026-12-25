@@ -110,7 +110,7 @@ namespace BECore::Tests {
             Answer(newer, "file:///etc/passwd"),
             Answer(newer, "https://"),
             Answer(newer, "https://releases.example/a b"),
-            Answer(newer, "https://releases.example/\\nsecond line"),
+            Answer(newer, "https://releases.example/a\\nb"),
             tooLong,
         };
         for (const String& text : refused) {
