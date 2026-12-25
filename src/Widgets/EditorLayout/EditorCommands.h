@@ -13,7 +13,7 @@
 
 namespace BECore {
 
-    /// The folder of a command and of a panel: the menu bar has one menu per category and the palette shows it beside the title
+    /// The folder of a command and of a panel: the main menu has one menu per category and the palette shows it beside the title
     CORE_ENUM(EditorCommandCategory, uint8_t,
               File,    ///< the project and the program: new, open, quit, the browser's edit layer
               Edit,    ///< undo, redo and the History panel
@@ -457,7 +457,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneDelete, "scene.delete", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteConfirm, "scene.deleteConfirm", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteCancel, "scene.deleteCancel", CATEGORY = Scene);
-        /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
+        /// The Layouts and Delete Layout menus of the main menu (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         BE_EDITOR_COMMAND(kLayoutsMenuOpened, "layouts.menuOpened", CATEGORY = View);
         BE_EDITOR_COMMAND(kLayoutsLoad, "layouts.load", CATEGORY = View);

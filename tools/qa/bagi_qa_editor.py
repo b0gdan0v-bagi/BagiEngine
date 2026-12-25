@@ -38,6 +38,9 @@ sys.path.insert(0, str(QA_DIR))
 from bagi_session import SessionError  # noqa: E402
 
 MENU_VIEW = "View"
+MENU_BUTTON_MARK = "##mainMenu"  # ends the label of the toolbar's button that opens the popup of the menus
+MENU_POPUP = "##Popup"  # starts the name of that popup's window, which lists the menus by their titles
+MENU_ESCAPES = 2  # the first Escape closes the open menu, the second the popup of the menus
 MENU_WINDOW_MARK = "###Menu_"  # an open menu is a window `<title>###Menu_00`; imgui_find names it by what precedes the ##, so a panel of the same title matches too
 SCENE_EDITOR = "Scene Editor"
 CHILD_WINDOWS = f"{SCENE_EDITOR}/"  # a child window is `<parent>/##<name>_<hash>`: the part before the ## is the parent and a slash
@@ -171,9 +174,10 @@ def panel_open(session: Any, title: str) -> bool:
 
 def menu_items(session: Any, menu: str) -> list[str]:
     """The names of a menu's items in the order it lists them (a label without its `###<id>`); the menu is closed again (Escape) when this returns."""
-    click_item(session, _menu_bar_item(session, menu))
+    _open_menu(session, menu)
     labels = [item["label"].split("##")[0] for item in _menu_window_items(session, menu) if item["label"]]
-    session.imgui_key("Escape")
+    for _ in range(MENU_ESCAPES):
+        session.imgui_key("Escape")
     return labels
 
 
@@ -215,12 +219,14 @@ def _toggle_from_menu(session: Any, title: str) -> None:
     _click_menu_item(session, panel.menu, panel.menu_item)
 
 
-def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
-    """The menu's title in the menu bar. A tab of the rail (Scene, App) or a toolbar button of an app's workspace can carry the same text, so the items of both are left out."""
-    found = [item for item in find_items(session, label=menu) if item["visible"] and not any(child in item.get("window", "") for child in (TOOLBAR_CHILD, RAIL_CHILD))]
+def _open_menu(session: Any, menu: str) -> None:
+    """Opens the popup of the toolbar's menu button and in it the menu `menu`. A tab of the rail (Scene, App) or a toolbar button of an app's workspace can
+    carry the same text, so the title is read from the popup."""
+    click_item(session, find_item(session, child=TOOLBAR_CHILD, label_contains=MENU_BUTTON_MARK))
+    found = [item for item in find_items(session, label=menu) if item["visible"] and item.get("window", "").startswith(MENU_POPUP)]
     if len(found) != 1:
-        raise SessionError(f"{len(found)} visible menu bar items are called '{menu}'")
-    return found[0]
+        raise SessionError(f"{len(found)} visible menus of the menu button are called '{menu}'")
+    click_item(session, found[0])
 
 
 def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
@@ -229,7 +235,7 @@ def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
 
 
 def _click_menu_item(session: Any, menu: str, menu_item: str) -> None:
-    click_item(session, _menu_bar_item(session, menu))
+    _open_menu(session, menu)
     found = [item for item in _menu_window_items(session, menu) if item["visible"] and item["label"].split("##")[0] == menu_item]
     if len(found) != 1:
         shown = ", ".join(repr(item["label"].split("##")[0]) for item in _menu_window_items(session, menu) if item["label"] and item["visible"])

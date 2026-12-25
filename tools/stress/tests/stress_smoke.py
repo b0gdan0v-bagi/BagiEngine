@@ -712,10 +712,11 @@ def imgui_matches(client: BagiControlClient, **params: object) -> list[dict]:
     return client.call("imgui_find", params)["matches"]
 
 
-def imgui_click(client: BagiControlClient, label: str) -> dict:
-    """Clicks the centre of the one visible item called `label` and answers what ImGui made of the click. The tabs of the rail, which carry the names of
-    menus (App), are left out."""
-    found = [item for item in imgui_matches(client, label=label, kind="item", visibleOnly=True) if editor.RAIL_CHILD not in item.get("window", "")]
+def imgui_click(client: BagiControlClient, label: str, contains: bool = False) -> dict:
+    """Clicks the centre of the one visible item called `label` (with `contains`, holding that text) and answers what ImGui made of the click. The tabs of the
+    rail, which carry the names of menus (App), are left out."""
+    name = {"labelContains": label} if contains else {"label": label}
+    found = [item for item in imgui_matches(client, **name, kind="item", visibleOnly=True) if editor.RAIL_CHILD not in item.get("window", "")]
     check(len(found) == 1, f"{len(found)} visible ImGui items are called '{label}', expected one")
     item = found[0]
     return client.call("imgui_input", {"events": [{"type": "click", "x": item["x"] + item["width"] / 2, "y": item["y"] + item["height"] / 2}]})
@@ -735,6 +736,7 @@ def drive_editor_panels(client: BagiControlClient) -> None:
     check_app_panel_window(client, False, "before anyone opened it")
     check(not imgui_matches(client, label="App Panel"), "a menu item is listed while its menu is closed")
 
+    imgui_click(client, editor.MENU_BUTTON_MARK, contains=True)
     menu = imgui_click(client, "App")
     check(menu["wantCaptureMouse"], "ImGui did not take the click on the App menu")
     imgui_click(client, "App Panel")

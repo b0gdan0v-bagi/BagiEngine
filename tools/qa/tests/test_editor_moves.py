@@ -12,8 +12,11 @@ from bagi_qa import ActOutcome
 from bagi_session import SessionError
 
 DISPLAY = {"width": 1920.0, "height": 1080.0, "scaleX": 1.0, "scaleY": 1.0}
-MENU_BAR_Y = 0.0
-MENU_BAR_STEP = 60.0
+MENU_BUTTON = "\ue115##mainMenu"  # the toolbar's button that opens the popup of the menus
+TOOLBAR = "##EditorRoot/##MainToolbar_2C3D4E5F"
+MENU_POPUP = "##Popup_4b1d0c2a"
+MENU_POPUP_Y = 30.0
+MENU_TITLE_STEP = 60.0
 MENU_ROW_HEIGHT = 20.0
 SAVE = {"x": 10.0, "y": 96.0, "width": 63.0, "height": 24.0}
 ROW_HEIGHT = 30.0
@@ -68,6 +71,7 @@ class FakeEditor:
         self.open_panels = {"Viewport", "Scene Editor"}
         self.menus = menus or MENUS
         self.save_clears = save_clears
+        self.menu_popup = False  # whether the popup of the menu button shows the titles
         self.menu_open = None  # the title of the open menu
         self.root_open = False
         self.search = ""
@@ -103,7 +107,7 @@ class FakeEditor:
         return rows if (self.root_open or self.search) else []
 
     def items(self):
-        found = [item(menu, "##EditorRoot", 20.0 + index * MENU_BAR_STEP, MENU_BAR_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
+        found = [item(MENU_BUTTON, TOOLBAR, 20.0, 0.0, 24.0, 24.0)]
         if "File changes" in self.open_panels:
             found.append(item("ConsolePanel##select", "File changes###FileChanges/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
         tabs = [*editor.RAIL_TABS, *sorted(self.pinned - set(editor.RAIL_TABS)), "All"]
@@ -132,8 +136,10 @@ class FakeEditor:
             if self.selected and self.dock_width >= WIDE_DOCK:
                 found += self.inspector_items()
         # A popup is drawn over every window
+        if self.menu_popup:
+            found += [item(f"{menu}###{menu.lower()}", MENU_POPUP, 20.0 + index * MENU_TITLE_STEP, MENU_POPUP_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
         if self.menu_open:
-            x = 20.0 + list(self.menus).index(self.menu_open) * MENU_BAR_STEP
+            x = 20.0 + list(self.menus).index(self.menu_open) * MENU_TITLE_STEP
             for index, name in enumerate(self.menus[self.menu_open]):
                 found.append(item(f"{name}###{index}", f"{self.menu_open}###Menu_00", x, 155.0 + index * MENU_ROW_HEIGHT, 217.0, MENU_ROW_HEIGHT))
         if self.all_open:
@@ -269,11 +275,11 @@ class FakeEditor:
         self.hover_target = None if target is None else (target["label"], target["window"])
         self.focus = None if target is None or target["label"] not in ("##search", "##node_name", "##node_layer", "##panelQuery") else target["label"]
         if target is None:
-            self.menu_open = None
+            self.menu_popup, self.menu_open = False, None
             return
         label, window = target["label"], target["window"]
         if window.startswith(tuple(f"{menu}###Menu_" for menu in self.menus)):
-            self.menu_open = None
+            self.menu_popup, self.menu_open = False, None
             if part_before_hashes(label) == "Reset to Defaults":
                 self.open_panels = {"Viewport"}
             else:
@@ -291,8 +297,10 @@ class FakeEditor:
             self.pinned.add(next(title for title, panel in ALL_PANELS.items() if label == f"##pin.{panel}"))
         elif label in HEADER_PLACES:
             self.move_to(target, HEADER_PLACES[label])
-        elif window == "##EditorRoot" and label in self.menus:
-            self.menu_open = None if self.menu_open == label else label
+        elif label == MENU_BUTTON:
+            self.menu_popup = True
+        elif window == MENU_POPUP:
+            self.menu_open = part_before_hashes(label)
         elif label == "####clear_search":
             self.search = ""
         elif window == HIERARCHY and label.startswith(" "):
@@ -319,6 +327,13 @@ class FakeEditor:
     def key(self, event):
         if event["key"] == "P" and "ctrl" in event.get("mods", []) and not self.palette:
             self.palette, self.focus, self.query = True, "##query", ""
+        if event["key"] == "Escape" and self.menu_popup:
+            # One Escape closes one popup: the open menu first, then the popup of the titles
+            if self.menu_open:
+                self.menu_open = None
+            else:
+                self.menu_popup = False
+            return
         if event["key"] == "Escape" and self.palette:
             if self.focus == "##query":
                 self.focus = None
@@ -473,7 +488,7 @@ def test_a_panel_opens_through_the_view_menu_and_an_open_one_is_not_toggled_shut
     editor.open_panel(ed, "Scene Editor")
     assert editor.panel_open(ed, "Scene Editor")
     editor.open_panel(ed, "App Panel")
-    assert editor.panel_open(ed, "App Panel") and not ed.menu_open
+    assert editor.panel_open(ed, "App Panel") and not ed.menu_popup
     editor.close_panel(ed, "App Panel")
     editor.close_panel(ed, "App Panel")
     assert not editor.panel_open(ed, "App Panel")
@@ -506,11 +521,12 @@ def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     assert unknown == ["Attach to a Running App", "Todo", "Export", "Timeline"]
 
 
-def test_a_menu_whose_title_is_a_tab_of_the_rail_is_opened_by_its_bar_item():
+def test_a_menu_whose_title_is_a_tab_of_the_rail_is_opened_from_the_popup_of_the_menu_button():
     ed = FakeEditor()
     assert editor.menu_items(ed, "Scene") == ["Save Scene", "Viewport", "Scene Editor"]
+    assert not ed.menu_popup, "the menu and the popup of the titles are both closed"
     editor.open_panel(ed, "Viewport")
-    assert not ed.menu_open
+    assert not ed.menu_popup
 
 
 def test_a_panel_the_menu_of_its_category_does_not_list_is_an_error():
@@ -531,7 +547,7 @@ def test_a_tab_of_the_rail_opens_its_panel_and_closes_it(ed):
 def test_reset_layout_gives_the_start_layout_back(ed):
     editor.press_tab(ed, "Console")
     editor.reset_layout(ed)
-    assert not ed.menu_open and ed.open_panels == {"Viewport"}
+    assert not ed.menu_popup and ed.open_panels == {"Viewport"}
 
 
 def test_an_item_that_is_not_there_names_the_labels_the_window_shows(ed):

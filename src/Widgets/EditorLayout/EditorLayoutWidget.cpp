@@ -45,8 +45,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kMainMenuAsset = "MainMenuPanel";
-
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
@@ -546,12 +544,8 @@ namespace BECore {
         ImGui::SetNextWindowSize(mainViewport->WorkSize);
         ImGui::SetNextWindowViewport(mainViewport->ID);
 
-        // A paged layout has no menu bar and no dock space: its windows lie over the host
-        ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                     ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
-        if (!paged) {
-            hostFlags |= ImGuiWindowFlags_MenuBar;
-        }
+        constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                               ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -561,12 +555,10 @@ namespace BECore {
 
         if (paged) {
             DrawPagedBar();
-            CloseItemGap();
         } else {
-            DrawMenuBar();
             MainToolbar::Draw();
-            CloseItemGap();
         }
+        CloseItemGap();
         DispatchEditorHotkeys(_settings->GetHotkeys());
         AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
@@ -825,14 +817,6 @@ namespace BECore {
             PanelBarsRegistry::Draw("PhoneBarPanel");
         }
         ImGui::EndChild();
-    }
-
-    void EditorLayoutWidget::DrawMenuBar() {
-        if (!ImGui::BeginMenuBar()) {
-            return;
-        }
-        PanelBarsRegistry::Draw(kMainMenuAsset);
-        ImGui::EndMenuBar();
     }
 
     void EditorLayoutWidget::AnnouncePreferences() const {

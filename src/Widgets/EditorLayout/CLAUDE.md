@@ -59,7 +59,7 @@ One panel at a time under a bar of commands; the other `EditorLayoutKind` is Des
 - **One page.** `PhoneLayoutModel` (no ImGui) keeps the current page, not written to a file: a panel that turns open becomes it, and a closed page falls back to the Viewport. `PhonePanelTable` says what each panel is in Phone: `Shown`, `Simplified` (hides the blocks its asset marks `visible="!layout.phone"`) or `Hidden` (not listed, not drawn); a panel it lacks, an app's, is `Shown`.
 - **The same assets in both layouts.** A docked panel asks `BeginPhonePage` before its `Begin`: only the current page is drawn, and the others' models, open flags and focus arrival go on as for a collapsed window. A floating window fills the area under the bar and keeps its close button. A command that would open a Hidden panel is refused with a toast, so no open flag stays that nobody sees. A new modal or popup sizes itself to the work area (`ConstrainNextPopup`, `PhonePopupWidth` and its siblings).
 - **The desktop layout is kept aside** by `PanelDock` (`PanelShell/CLAUDE.md`, "The dock shell"). Saving a layout in Phone saves that desktop layout, or errors when there is none, never ImGui's tree of pages.
-- **The bar** (`PhoneBarPanel.xml` over `PhoneBarModel`) replaces the menu bar and toolbar and must fit a phone's width at the `Touch` sizes with no sideways scroll. `phone.open` (argument: a panel id) opens a panel and makes it the page; a Hidden or unknown id does nothing. An app with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
+- **The bar** (`PhoneBarPanel.xml` over `PhoneBarModel`) replaces the toolbar and must fit a phone's width at the `Touch` sizes with no sideways scroll. `phone.open` (argument: a panel id) opens a panel and makes it the page; a Hidden or unknown id does nothing. An app with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
 
 ### Touch input
 
@@ -105,7 +105,7 @@ An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. 
 
 ## The check for a newer release
 
-- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. The address is asked once a run, when the menu bar's model first updates, by `curl` as a child process.
+- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. The address is asked once a run, when the main menu's model first updates, by `curl` as a child process.
 - The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional. When the answer and the package both name a build, only a higher one offers the link (`help.openRelease`), whatever the versions: the published builds of one engine version differ. Else a version above `kEngineVersion` does, so a hand-hosted file of two texts works. A failure is only a log line.
 - `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch makes them again.
 - The macOS app can put that release in its own place (`help.updateApp`, `help.cancelUpdate`): `AppUpdate/CLAUDE.md`.

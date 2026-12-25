@@ -162,9 +162,14 @@ namespace BECore::Tests {
             return node != nullptr && node->LastFrameActive == ImGui::GetFrameCount();
         }
 
-        static bool HasMenuBar() {
-            const ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
-            return host != nullptr && (host->Flags & ImGuiWindowFlags_MenuBar) != 0;
+        /// Whether the toolbar of the Desktop layout, a child of the host window, was drawn in the last frame
+        static bool HasToolbar() {
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (window->Name != nullptr && std::strstr(window->Name, "MainToolbar") != nullptr && window->LastFrameActive == ImGui::GetFrameCount()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         [[nodiscard]] EditorLayoutChoice StoredChoice() const {
@@ -268,7 +273,7 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_TRUE(HasDockSpace());
-        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasToolbar());
     }
 
     TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheWorkspaceOfTheProductsEditorConfigWithItsPanels) {
@@ -465,28 +470,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(PanelDataSources::GetInstance().Contains("layout"));
     }
 
-    TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoMenuBarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
+    TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoToolbarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
-        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasToolbar());
         EXPECT_TRUE(HasDockSpace());
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
         Frame();
         Frame();
         ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
-        EXPECT_FALSE(HasMenuBar());
+        EXPECT_FALSE(HasToolbar());
         EXPECT_FALSE(HasDockSpace());
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
         Frame();
         Frame();
-        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasToolbar());
         EXPECT_TRUE(HasDockSpace());
     }
 
-    TEST_F(EditorLayoutSwitchTest, ThePhoneBarIsDrawnInPlaceOfTheMenuBarAndTheToolbarAndNotInTheDesktopLayout) {
+    TEST_F(EditorLayoutSwitchTest, ThePhoneBarIsDrawnInPlaceOfTheToolbarAndNotInTheDesktopLayout) {
         SetDefaultEditorLayout(EditorLayoutKind::Phone);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();

@@ -13,7 +13,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 
 ## Which editor app is this
 
-Two apps carry the editor. This page is about the first one. Look at the **File** menu to tell them apart.
+Two apps carry the editor. This page is about the first one. Look at the **File** menu, under the menu button at the top left, to tell them apart.
 
 | | The plain editor (this page) | The editor app of the demo |
 |---|---|---|
@@ -97,7 +97,7 @@ The file at that address is one line of JSON:
 
 When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the program's own. So a file with `version` and `url` alone works too.
 
-For a newer release the program shows the menu **Update available** and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
+For a newer release the program shows the menu **Update available** under the menu button, which gets a dot, and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
 
 One file serves both packages: give both the same address, and let the page at `url` offer both zips.
 
@@ -152,7 +152,7 @@ The editor itself is described in [The editor](editor.md). Its **Play** button r
 
 The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
 
-In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **New chat** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
+In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **+** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 
 If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
 
@@ -160,7 +160,7 @@ The editor looks for `claude` on the `PATH` and in the usual install folders; a 
 
 ## Update it
 
-When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
+When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
 
 ### Let the Mac app replace itself
 

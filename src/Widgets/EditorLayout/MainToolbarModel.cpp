@@ -1,6 +1,7 @@
 #include "MainToolbarModel.h"
 
 #include <Generated/MainToolbarModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 
 namespace BECore {
@@ -12,6 +13,11 @@ namespace BECore {
     void MainToolbarModel::Update() {
         const IEditorLayoutHost* host = EditorLayoutHostRegistry::GetInstance().Get();
         _view = MainToolbarView{};
+        const IUndoTarget& target = EditorUndoRegistry::GetInstance().GetTarget();
+        _view.canUndo = target.TakesSteps() && target.GetHistory().CanUndo();
+        if (_view.canUndo) {
+            _view.undoTooltip = "Undo";
+        }
         if (host == nullptr) {
             return;
         }

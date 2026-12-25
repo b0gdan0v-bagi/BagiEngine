@@ -6,7 +6,7 @@
 
 namespace BECore {
 
-    /// How the editor's windows are arranged: Desktop is the dock space with its menu bar and status bar, Phone shows one panel at a time under a bar of commands
+    /// How the editor's windows are arranged: Desktop is the dock space with its toolbar and status bar, Phone shows one panel at a time under a bar of commands
     CORE_ENUM(EditorLayoutKind, uint8_t, Desktop, Phone)
 
     /// What the person chose in the preferences: Auto follows the build (DefaultEditorLayout), the others force a layout
@@ -26,7 +26,7 @@ namespace BECore {
 
     void SetActiveEditorLayout(EditorLayoutKind kind);
 
-    /// Whether the layout has no menu bar, dock space or status bar: it places every window itself (BeginPhonePage) and the desktop layout is kept aside
+    /// Whether the layout has no toolbar, dock space or status bar: it places every window itself (BeginPhonePage) and the desktop layout is kept aside
     [[nodiscard]] constexpr bool IsPagedLayout(EditorLayoutKind kind) {
         return kind == EditorLayoutKind::Phone;
     }
