@@ -150,8 +150,7 @@ def load_adapter(file: Path) -> arena_api.Arena:
         _check_adapter(adapter)
     except Exception as error:  # whatever a game's module raises is reported with its file
         del sys.modules[name]
-        reason = str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
-        raise ArenaError(f"{file}: the adapter cannot be loaded: {reason}") from error
+        raise ArenaError(f"{file}: the adapter cannot be loaded: {arena_api.described(error)}") from error
     return adapter
 
 

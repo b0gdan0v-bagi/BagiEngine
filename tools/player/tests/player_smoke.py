@@ -734,8 +734,8 @@ def new_app(client: BagiControlClient, target: Path, template: str) -> None:
     check_clean_log(client)
 
 
-def check_new_app(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
-    new_app(client, target, template)
+def check_new_app(client: BagiControlClient, target: Path) -> None:
+    new_app(client, target, "Lantern Row")
     manifest = ElementTree.parse(target / "project.xml").getroot()
     check((manifest.get("name"), manifest.get("startScene")) == ("My App", "Main"), f"the manifest of the new app: {manifest.attrib}")
     check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new app has no script of its template")

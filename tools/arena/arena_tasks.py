@@ -29,7 +29,7 @@ class InvalidTask(Refused):
     def __init__(self, problems: list[str], name: str | None = None):
         super().__init__("; ".join(problems))
         self.problems = problems
-        self.name = name  # set for a task file from outside the folder, which `check_tasks` holds under it
+        self.name = name  # the task's name when known; `check_tasks` holds a file from outside the folder under it
 
 
 @dataclass(frozen=True)
@@ -80,8 +80,7 @@ def open_catalog(project: arena_project.Project) -> Catalog:
         game_fields = adapter.task_fields()
         schemas = {name: arena_schema.task_schema(name, kind.fields(), game_fields) for name, kind in kinds.items()}
     except Exception as error:  # whatever a game's methods raise is reported with its file
-        reason = str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
-        raise ArenaError(f"{project.adapter}: {reason}") from error
+        raise ArenaError(f"{project.adapter}: {arena_api.described(error)}") from error
     return Catalog(project, adapter, kinds, schemas)
 
 
