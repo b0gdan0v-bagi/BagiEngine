@@ -106,7 +106,7 @@ The example of an app's own document (`src/Widgets/AppDocuments/CLAUDE.md`), for
 
 - `config/ApplicationConfig.xml` is the engine's file with `mode="Play"`. `DemoBindings.xml` and `DemoBoardBindings.xml` are registered for the cook in `DemoGame.cpp`. `UIStrings.xml` holds the words of the tour and of the panels, English and Russian.
 - `assets/ui/stress_rmlui.rml` / `.rcss` and `assets/models/crowd_figure.glb` are copies of BagiStress's.
-- Textures clamp, so `demo_crate.png` and `demo_wall.png` cover a face once. In `demo_atlas.png` the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
+- A texture named by a component's `material` clamps, so `demo_crate.png` and `demo_wall.png` cover a face once (a `.material.xml` texture can repeat, a `.glb` one repeats by default). In `demo_atlas.png` the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
 
 ## Tests
 

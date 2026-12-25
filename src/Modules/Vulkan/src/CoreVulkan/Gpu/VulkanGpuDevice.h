@@ -142,7 +142,7 @@ namespace BECore {
             Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<IRenderTarget>, kMaxTextureSlots> targetTextures;
             Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the slots that hold one of textures, its level within the device's
-            uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
+            uint32_t staleTextures = 0;                            ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
             GpuFrameInstances instances;  ///< empty without one
@@ -176,7 +176,7 @@ namespace BECore {
         Vector<StorageBlock> _storageBlocks;    // the same
         VkDeviceSize _storageAlignment = 1;     // of the offset of a storage buffer descriptor
         uint32_t _maxAnisotropy = 1;
-        uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
+        uint64_t _frame = 0;  // counts BeginFrame(), which dates a block
         VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault
