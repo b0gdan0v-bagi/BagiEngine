@@ -144,6 +144,7 @@ namespace BECore {
                 {kTerminalInsertContext, "Chat: Paste The Editor Context", std::nullopt, false},
                 {kTerminalFileTodo, "Chat: File The Chat As A Todo Entry", std::nullopt, false},
                 {kTerminalBegin, "Chat: Begin With The MCP", std::nullopt, false},
+                InMenu({kViewAgent, "Agent Column", std::nullopt, true}),
                 InMenu({kTerminalNewChat, "New Chat...", std::nullopt, false}),
                 {kTerminalStartChat, "Chat: Start The Chosen Program", std::nullopt, false},
                 {kTerminalNewChatCancel, "Chat: Cancel The New Chat Dialog", std::nullopt, false},

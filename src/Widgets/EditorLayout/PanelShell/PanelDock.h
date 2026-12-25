@@ -55,6 +55,11 @@ namespace BECore {
         /// Back to the start layout with the default places, pins and sizes
         void Reset();
 
+        /// Shows or hides the chat column; hidden, its windows are not drawn and take no room
+        void SetChatShown(bool shown) {
+            _model.SetChatShown(shown);
+        }
+
         /// What a press of the tab of @p id does, for a panel with no command of its own to run (a document's): opens or closes it, or brings it to the front
         void Press(PoolString id);
 
@@ -131,6 +136,8 @@ namespace BECore {
         void Build(ImVec2 size, bool fresh);
         /// Docks the chat windows that are new into the column
         void SyncChats();
+        /// The window that holds the place of the chats while there is none; after the DockSpace() of the frame
+        void DrawChatPlaceholder();
         /// Keeps a window that the person cannot be moving, a closed or a new one, at the place of the model
         void PlacePanels();
         void PlaceWindow(const Shown& panel);

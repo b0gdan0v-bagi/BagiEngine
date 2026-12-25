@@ -18,8 +18,8 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels";
         }
 
-        /// The toggle rows of C++ windows: no panel asset has their command
-        constexpr StringView kWindowsWithoutAsset[] = {"view.viewport", "view.sceneEditor"};
+        /// The toggle rows of C++ windows and of the chat column: no panel asset has their command
+        constexpr StringView kWindowsWithoutAsset[] = {"view.viewport", "view.sceneEditor", "view.agent"};
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;

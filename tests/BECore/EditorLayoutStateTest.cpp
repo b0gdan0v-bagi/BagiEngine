@@ -207,8 +207,6 @@ namespace BECore::Tests {
         ASSERT_TRUE(_widget->SaveCurrentLayoutAs("mine"));
 
         Run(EditorCommandIds::kViewResetLayout);
-        // No workspace names it, so a reset leaves it as it is
-        Run(EditorCommandIds::kViewHistory);
         ASSERT_FALSE(IsOpen("Console"));
         ASSERT_FALSE(IsOpen("History"));
 

@@ -1,9 +1,12 @@
 #include "PanelDock.h"
 
 #include <Widgets/EditorLayout/EditorChatWindows.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/Icons/IconsLucide.h>
+#include <Widgets/ImGuiTheme.h>
 #include <imgui_internal.h>
 
 namespace BECore {
@@ -15,6 +18,8 @@ namespace BECore {
         constexpr float kCascadeStartShare = 0.25f;
         /// Places of the cascade looked at before a window takes one that another window holds
         constexpr int kCascadeSlots = 32;
+        constexpr const char* kChatPlaceholderName = "Agent###AgentColumn";
+        constexpr const char* kNewChatButton = ICON_LC_PLUS " New chat...";
 
         String CaptureLayoutText() {
             size_t size = 0;
@@ -33,11 +38,20 @@ namespace BECore {
             return "";
         }
 
+        /// The dock node of a window, also of one that is not drawn or not yet made in this run; 0 for a floating one
+        ImGuiID DockOfWindow(ImGuiID windowId) {
+            if (const ImGuiWindow* const window = ImGui::FindWindowByID(windowId)) {
+                return window->DockId;
+            }
+            const ImGuiWindowSettings* const settings = ImGui::FindWindowSettingsByID(windowId);
+            return settings != nullptr ? settings->DockId : 0;
+        }
+
         /// ImGui holds a place for the chat window that this editor can show: floating, in a floating group or in the dock space @p dockspace
         bool HasStoredPlace(ImGuiID windowId, ImGuiID dockspace) {
             const ImGuiWindow* const window = ImGui::FindWindowByID(windowId);
             const ImGuiWindowSettings* const settings = ImGui::FindWindowSettingsByID(windowId);
-            const ImGuiID dock = window != nullptr ? window->DockId : settings != nullptr ? settings->DockId : 0;
+            const ImGuiID dock = DockOfWindow(windowId);
             if (dock == 0) {
                 // A window made in this frame has no settings yet
                 return settings != nullptr;
@@ -222,7 +236,11 @@ namespace BECore {
         BringToFront({orders.front.data(), orders.front.size()});
         BringToFront({_pendingFront.data(), _pendingFront.size()});
         _pendingFront.clear();
+        // ImGui colours a dock splitter with Border, not Separator: in the gap colour it parts the panels with no line
+        ImGui::PushStyleColor(ImGuiCol_Border, GetImGuiPalette().windowBg);
         ImGui::DockSpace(dockspaceId, size, ImGuiDockNodeFlags_NoDockingSplit);
+        ImGui::PopStyleColor();
+        DrawChatPlaceholder();
         _drawn = true;
 
         // Not while a button is down: a splitter or a window being dragged would write at every frame
@@ -378,6 +396,12 @@ namespace BECore {
                 docked.emplace_back(window->Name, RoleOf(window->DockNode->ID));
             }
         }
+        // A hidden column's chats are in no node, and would lose their place with the tree
+        for (const String& chat : EditorChatWindows::GetInstance().GetIds()) {
+            if (const PanelNodeRole role = RoleOf(DockOfWindow(ImHashStr(chat.c_str()))); NodeOfRole(role) != 0) {
+                docked.emplace_back(chat.c_str(), role);
+            }
+        }
 
         ImGui::DockBuilderRemoveNode(_dockspace);
         ImGui::DockBuilderAddNode(_dockspace, ImGuiDockNodeFlags_DockSpace);
@@ -434,6 +458,21 @@ namespace BECore {
         }
     }
 
+    void PanelDock::DrawChatPlaceholder() {
+        const EditorChatWindows& chats = EditorChatWindows::GetInstance();
+        if (!chats.HasSource() || !chats.GetIds().empty() || !_model.IsChatShown() || ImGui::DockBuilderGetNode(_nodes.chat) == nullptr) {
+            return;
+        }
+        // Part of the column: not moved out of it, and it takes no focus from a panel when the last chat closes
+        ImGui::SetNextWindowDockID(_nodes.chat, ImGuiCond_Always);
+        if (ImGui::Begin(kChatPlaceholderName, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing)) {
+            if (ImGui::Button(kNewChatButton, ImVec2(-FLT_MIN, 0.0f))) {
+                EditorCommandEvent::Emit(EditorCommandIds::kTerminalNewChat);
+            }
+        }
+        ImGui::End();
+    }
+
     void PanelDock::PlacePanels() {
         for (Shown& shown : _panels) {
             // A closed one is kept docked where it opens, so it is there in its first frame
@@ -450,9 +489,7 @@ namespace BECore {
         if (place != PanelPlace::Window && ImGui::DockBuilderGetNode(target) == nullptr) {
             return;
         }
-        const ImGuiWindow* const window = ImGui::FindWindowByID(panel.windowId);
-        const ImGuiWindowSettings* const settings = window == nullptr ? ImGui::FindWindowSettingsByID(panel.windowId) : nullptr;
-        const ImGuiID current = window != nullptr ? window->DockId : settings != nullptr ? settings->DockId : 0;
+        const ImGuiID current = DockOfWindow(panel.windowId);
         const PanelNodeRole wanted = place == PanelPlace::Left ? PanelNodeRole::Left : place == PanelPlace::Bottom ? PanelNodeRole::Bottom : PanelNodeRole::Outside;
         // A window of its own that floats in a group of the person's stays there
         if (RoleOf(current) != wanted) {

@@ -441,6 +441,18 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewTodo), 1u);
     }
 
+    TEST_F(MainToolbarAssetTest, TheAgentButtonShowsOnlyWithAChatColumnAndRunsTheAgentCommand) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(FindEndingWith(" Agent"), nullptr);
+
+        _host->hasChatColumn = true;
+        Settle();
+        const ImGuiItemRecord* agent = FindEndingWith(" Agent");
+        ASSERT_NE(agent, nullptr);
+        ClickItem(*agent);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewAgent), 1u);
+    }
+
     TEST_F(MainToolbarAssetTest, ABrowserHostDrawsNoTodoButtonAndKeepsTheRest) {
         const ScopedEditorHost browser(EditorHostKind::Browser);
         ASSERT_NO_FATAL_FAILURE(StartWidget());

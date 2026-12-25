@@ -1,9 +1,11 @@
 // The chat windows of `TerminalChatsWidget` in an ImGui context with no backend: what two windows do beside each other, the gate, the close, the restore.
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -465,6 +467,54 @@ namespace BECore::Tests {
         const TerminalChatId second = AddByEvent(TerminalLauncherKind::Shell);
         Settle();
         EXPECT_EQ(DockOf(second), node) << "beside the previous window, as a tab of its node";
+    }
+
+    TEST_F(TerminalChatWindowTest, AHiddenColumnDrawsNoWindowWhileTheProgramsGoOnAndAChatThatIsAskedForShowsIt) {
+        TestTempFolder hostFolder("chat_windows_host");
+        ProbeEditorLayoutHost host(Path(hostFolder.PathOf("")));
+        const EditorLayoutHostHandle handle = EditorLayoutHostRegistry::GetInstance().Register(host);
+        ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
+        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
+        const auto isDrawn = [&] {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(WindowName(id).c_str());
+            return window != nullptr && window->Active;
+        };
+        ASSERT_TRUE(isDrawn());
+
+        host.chatColumnShown = false;
+        Settle();
+        EXPECT_FALSE(isDrawn());
+        AssetSelectedEvent::Emit("assets/ball.png"_intern);
+        EXPECT_TRUE(Model(id).RunCommand("terminal.insertAsset", ""));
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "assets/ball.png"); })) << "the program is served while nobody sees it";
+        EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
+        EXPECT_FALSE(host.chatColumnShown);
+
+        AddByEvent(TerminalLauncherKind::Shell);
+        EXPECT_TRUE(host.chatColumnShown);
+        Settle();
+        EXPECT_TRUE(isDrawn());
+
+        host.chatColumnShown = false;
+        TodoStartAgentRequestEvent::Emit(String("fix-the-board"));
+        EXPECT_TRUE(host.chatColumnShown);
+    }
+
+    TEST_F(TerminalChatWindowTest, TheWidgetIsASourceOfChatsOnlyWhereItCanMakeThem) {
+        EXPECT_FALSE(EditorChatWindows::GetInstance().HasSource());
+        ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
+        EXPECT_TRUE(EditorChatWindows::GetInstance().HasSource());
+        _widget = {};
+        EXPECT_FALSE(EditorChatWindows::GetInstance().HasSource());
+
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        const IntrusivePtr<TerminalChatsWidget> widget = New<TerminalChatsWidget>();
+        const UniquePtr<IDeserializer> deserializer = CoreManager::GetConfigManager().CreateDeserializer(kAssetConfig);
+        ASSERT_TRUE(deserializer);
+        ASSERT_TRUE(widget->Initialize(*deserializer));
+        EXPECT_FALSE(EditorChatWindows::GetInstance().HasSource()) << "no chat column in a browser";
     }
 
     TEST_F(TerminalChatWindowTest, ThePhoneLayoutDrawsNoChatWindow) {

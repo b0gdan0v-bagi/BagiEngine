@@ -20,6 +20,7 @@
 #include <Events/RenderEvents.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -56,6 +57,7 @@ namespace BECore {
         // A name of its own: the dock tree an older build left in imgui.ini under another name is never applied to the skeleton
         constexpr const char* kDockSpaceName = "PanelDock";
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
+        constexpr StringView kNoChatColumn = "There is no agent column here: chats need the Desktop layout and a terminal";
         /// What an older build kept the arrangement of its workspaces in; this one reads nothing of it and leaves it where it is
         constexpr StringView kOldWorkspacesFileName = "workspaces.json";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
@@ -388,6 +390,10 @@ namespace BECore {
             ChooseLayout(*choice);
         } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _dock->GetCatalog())) {
             _dock->ApplyPreset(*workspace);
+        } else if (event.commandId == kViewAgent) {
+            ToggleChatColumn();
+        } else if (event.commandId == kTerminalNewChat) {
+            ShowChatColumn();
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
         } else if (event.commandId == kEditLayerExport) {
@@ -403,6 +409,14 @@ namespace BECore {
         } else {
             RunEditorPlayCommand(event.commandId, event.argument);
         }
+    }
+
+    void EditorLayoutWidget::ToggleChatColumn() {
+        if (!HasChatColumn()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoChatColumn);
+            return;
+        }
+        _dock->SetChatShown(!_dock->GetModel().IsChatShown());
     }
 
     void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {
@@ -517,10 +531,7 @@ namespace BECore {
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(railPos.x + railWidth, railPos.y), ImVec2(railPos.x + railWidth + gap, railPos.y + dockHeight),
                                                       ImGui::GetColorU32(GetImGuiPalette().windowBg));
             ImGui::SameLine(0.0f, gap);
-            // ImGui colours a dock splitter with Border, not Separator: in the gap colour it parts the panels with no line
-            ImGui::PushStyleColor(ImGuiCol_Border, GetImGuiPalette().windowBg);
             _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(eastl::max(0.0f, mainViewport->WorkSize.x - railWidth - gap), dockHeight));
-            ImGui::PopStyleColor();
             CloseItemGap();
             _statusBar.Draw();
         }
@@ -574,6 +585,20 @@ namespace BECore {
 
     bool EditorLayoutWidget::BringCoveredPanelToFront(PoolString panel) {
         return _dock && _dock->BringCoveredToFront(panel);
+    }
+
+    bool EditorLayoutWidget::HasChatColumn() const {
+        return EditorChatWindows::GetInstance().HasSource() && !IsPagedLayout(GetActiveEditorLayout());
+    }
+
+    bool EditorLayoutWidget::IsChatColumnShown() const {
+        return !_dock || _dock->GetModel().IsChatShown();
+    }
+
+    void EditorLayoutWidget::ShowChatColumn() {
+        if (_dock) {
+            _dock->SetChatShown(true);
+        }
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {

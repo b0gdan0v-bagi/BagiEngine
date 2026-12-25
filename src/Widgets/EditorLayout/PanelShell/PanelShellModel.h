@@ -102,10 +102,11 @@ namespace BECore {
             return _pinnedCount;
         }
 
-        /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed
+        /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed; `Chat` shows the chat column
         void ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset);
 
-        /// The start layout: the `Chat` ready state with the default places, pins, sizes and the chat column; no preset is named after it
+        /// The start layout: the `Chat` ready state with the default places, pins, sizes and the chat column, and every panel with a command closed, the windows of
+        /// their own too; a document's stays as it is. No preset is named after it
         void ResetToStart(const WorkspaceCatalog& catalog);
 
         /// The last preset applied; empty at a start layout
@@ -148,9 +149,10 @@ namespace BECore {
             // Of this run
             PanelPlace defaultPlace = PanelPlace::Bottom;
             uint32_t defaultPin = 0;
-            bool listed = false;   // this run has the panel
-            bool sighted = false;  // a Note has seen it
-            bool follows = false;  // the screen has been set by the stored flag
+            bool listed = false;     // this run has the panel
+            bool byCommand = false;  // a person opens it, so a start layout closes it
+            bool sighted = false;    // a Note has seen it
+            bool follows = false;    // the screen has been set by the stored flag
             bool shown = false;
             bool front = false;
             bool frontDue = false;  // a loaded layout had it in front, which is put so once its window has appeared

@@ -54,6 +54,19 @@ namespace BECore {
             return false;
         }
 
+        /// Whether this editor has a chat column: it can make chats and its layout has room for them
+        [[nodiscard]] virtual bool HasChatColumn() const {
+            return false;
+        }
+
+        /// Whether the chat windows are to be drawn; the chats of a hidden column go on
+        [[nodiscard]] virtual bool IsChatColumnShown() const {
+            return true;
+        }
+
+        /// Shows a hidden chat column, for whoever makes a chat
+        virtual void ShowChatColumn() {}
+
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 

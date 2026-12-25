@@ -20,7 +20,7 @@ The editor's panels as a person finds them: which panels there are, where each o
 - **Stored against shown.** The first word about a panel, and the one after a preset or reset, sets the screen by the stored flag; after that the screen is stored. A panel nothing is stored of stays as its asset says. A panel that comes and goes by itself (`PanelSighting::kept` false) keeps its own open flag.
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
-- **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, so an app's panel that no workspace names stays as it is.
+- **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, and every panel with a command closed, floating ones too; a panel with none (a document's) stays as it is.
 
 ## The rail
 
@@ -52,6 +52,15 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 - **A first start** (no `panels.json`) applies the configured workspace once; `Scene` and `Chat` give the start layout.
 - **A paged layout** (Phone): nothing is noted or built and ImGui gets no file name, because the pages' windows leave their nodes and neither file may keep that tree. On the way back the desktop layout text and the Viewport's flag return and the panels take their stored flags.
 - **A declared workspace's panel** that is not in the catalogue is one warning; a document's panel is no error, and `FindPlacedPanelOpen` answers for it from the model.
+
+## The chat column
+
+The chats are not a place of panels: no tab covers or closes them.
+
+- **There only where chats can be made:** a maker of chats lists itself in `EditorChatWindows` (the terminal's widget, while it is active), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
+- **Hidden** (`view.agent`; stored with the places) means the chat windows are not drawn while their programs go on. A new chat shows the column: `terminal.newChat`, the widget that made the chat (`IEditorLayoutHost::ShowChatColumn`) and the `Chat` preset.
+- **With no chat** the column holds the window `Agent` with a "New chat..." button; it starts no program by itself. It is put into the column in every frame, so it needs no place of its own.
+- **A rebuild** keeps the place of a chat that is not drawn, which ImGui holds in no node.
 
 ## Saved layouts
 

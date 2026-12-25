@@ -18,6 +18,7 @@
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -386,6 +387,36 @@ namespace BECore::Tests {
         EXPECT_EQ(_widget->FindPlacedPanelOpen("Viewport"_intern), std::nullopt);
         _widget.Reset();
         AppDocuments::DestroyInstance();
+    }
+
+    TEST_F(EditorLayoutSwitchTest, TheAgentCommandHidesAndShowsTheChatColumnAndANewChatShowsIt) {
+        const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        ASSERT_TRUE(_widget->HasChatColumn());
+        ASSERT_TRUE(_widget->IsChatColumnShown());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        Frame();
+        EXPECT_FALSE(_widget->IsChatColumnShown());
+        const String stored = ReadFile(_directory / kPanelsFileName);
+        EXPECT_NE(stored.find("\"chat\": false"), String::npos) << stored.c_str();
+
+        EditorCommandEvent::Emit(EditorCommandIds::kTerminalNewChat);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
+
+        // A paged layout has no column, and the command leaves what the person chose
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        EXPECT_FALSE(_widget->HasChatColumn());
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
     }
 
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {

@@ -20,6 +20,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasWorkspace = false;  // false with no host; no button of the engine reads the workspace fields, an app's copy of the asset may
         BE_REFLECT_FIELD PoolString workspace = EnumUtils<EditorWorkspace>::ToPoolString(EditorWorkspace::Scene);
         BE_REFLECT_FIELD bool hasAppWorkspaces = false;  // the app declares some, so the slot with their buttons shows
+        BE_REFLECT_FIELD bool hasChatColumn = false;
+        BE_REFLECT_FIELD bool chatColumnShown = false;  // false with no column
     };
 
     /**

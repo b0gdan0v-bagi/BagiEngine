@@ -290,6 +290,7 @@ namespace BECore {
         for (const PanelCatalogEntry& entry : panels) {
             Record& record = Obtain(entry.id);
             record.listed = true;
+            record.byCommand = !entry.command.empty();
             record.defaultPlace = entry.place;
             record.defaultPin = entry.pin;
         }
@@ -435,6 +436,7 @@ namespace BECore {
                 TakeLeft(keeper, false);
             }
         }
+        _chatShown = _chatShown || preset == WorkspaceId(EditorWorkspace::Chat);
         _preset = preset.name;
         _changed = true;
         RebuildRail();
@@ -448,7 +450,13 @@ namespace BECore {
         _leftWidth = kDockLeftWidth;
         _bottomHeight = kDockBottomHeight;
         _chatWidth = kDockSideWidth;
-        _chatShown = true;
+        // The ready state closes the docked panels only
+        for (Record& record : _records) {
+            if (record.listed && record.byCommand) {
+                StoreOpen(record, false);
+                record.follows = false;
+            }
+        }
         ApplyPreset(catalog, EditorWorkspace::Chat);
         _preset = PoolString();
     }

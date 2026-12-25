@@ -79,6 +79,9 @@ namespace BECore {
         [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
         [[nodiscard]] bool BringCoveredPanelToFront(PoolString panel) override;
+        [[nodiscard]] bool HasChatColumn() const override;
+        [[nodiscard]] bool IsChatColumnShown() const override;
+        void ShowChatColumn() override;
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
@@ -91,6 +94,8 @@ namespace BECore {
 
     private:
         void OnCommand(const EditorCommandEvent& event);
+        /// `view.agent`: shows or hides the chat column; a toast where there is none
+        void ToggleChatColumn();
         /// Keeps the preview choice of the viewport in the preferences and saves them
         void OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event);
         /// Keeps the viewport's input mode (Play or Edit) in the preferences and saves them

@@ -390,6 +390,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(model.GetPreset().Empty());
     }
 
+    TEST_F(PanelShellModelTest, TheStartLayoutClosesTheWindowsOfTheirOwnThatAPersonOpenedToo) {
+        Vector<PanelCatalogEntry> panels = Panels();
+        for (PanelCatalogEntry& entry : panels) {
+            if (entry.id == kHistory) {
+                entry.command = "view.history";
+            }
+        }
+        PanelShellModel model(_directory);
+        model.SetPanels(AsSpan(panels));
+        Screen screen(panels);
+        screen.Open(model, kHistory);
+        screen.Open(model, kOwn);
+
+        model.ResetToStart(WorkspaceCatalog());
+        (void)screen.Step(model);
+
+        EXPECT_FALSE(screen.IsOpen(kHistory));
+        EXPECT_TRUE(screen.IsOpen(kOwn)) << "a document's panel comes and goes with its document";
+    }
+
+    TEST_F(PanelShellModelTest, TheChatPresetShowsAHiddenChatColumnAndAnotherPresetLeavesIt) {
+        PanelShellModel model = MakeModel();
+        model.SetChatShown(false);
+
+        model.ApplyPreset(WorkspaceCatalog(), EditorWorkspace::Agents);
+        EXPECT_FALSE(model.IsChatShown());
+
+        model.ApplyPreset(WorkspaceCatalog(), EditorWorkspace::Chat);
+        EXPECT_TRUE(model.IsChatShown());
+    }
+
     TEST_F(PanelShellModelTest, APanelThatComesAndGoesByItselfKeepsItsOwnOpenFlag) {
         WriteFile(File(), R"({"panels": {"Experiment": {"open": false}}})");
         PanelShellModel model = MakeModel(_directory);

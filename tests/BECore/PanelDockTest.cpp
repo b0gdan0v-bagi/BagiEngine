@@ -167,8 +167,11 @@ namespace BECore::Tests {
                 panel->Draw();
             }
             for (const UniquePtr<FakeChat>& chat : _chats) {
-                ImGui::Begin(chat->name.c_str());
-                ImGui::End();
+                // As the terminal's widget does in a hidden column
+                if (_dock->GetModel().IsChatShown()) {
+                    ImGui::Begin(chat->name.c_str());
+                    ImGui::End();
+                }
             }
             ImGui::EndFrame();
         }
@@ -224,6 +227,17 @@ namespace BECore::Tests {
             ASSERT_NE(left, nullptr);
             left->SizeRef.x = width;
             Settle();
+        }
+
+        /// Whether the placeholder of the chat column was drawn in the last frame, and in that column
+        [[nodiscard]] bool HasPlaceholder() const {
+            const ImGuiWindow* const window = ImGui::FindWindowByName("Agent###AgentColumn");
+            return window != nullptr && window->Active && window->DockId == _dock->GetChatNodeId();
+        }
+
+        [[nodiscard]] float MiddleWidth() const {
+            const ImGuiDockNode* const node = NodeNamed("Viewport");
+            return node != nullptr ? node->Size.x : 0.0f;
         }
 
         [[nodiscard]] float LeftWidth(PoolString id) {
@@ -392,6 +406,70 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsInTheChatColumn(2));
     }
 
+    TEST_F(PanelDockTest, AHiddenColumnGivesItsRoomAwayAndItsChatsComeBackIntoItAtTheSameWidth) {
+        _chats.push_back(MakeUnique<FakeChat>(1));
+        Settle();
+        const float narrow = MiddleWidth();
+        ASSERT_TRUE(IsInTheChatColumn(1));
+        const float column = NodeNamed("Claude 1###chat1")->Size.x;
+
+        _dock->SetChatShown(false);
+        Settle();
+        EXPECT_GT(MiddleWidth(), narrow);
+
+        // The last window of the left column moves away, which has the skeleton made anew with the chats in no node
+        Open(kSceneEditor);
+        Move(kSceneEditor, _dock->GetNodeId(PanelPlace::Bottom));
+
+        _dock->SetChatShown(true);
+        Settle();
+        ASSERT_TRUE(IsInTheChatColumn(1));
+        EXPECT_NEAR(NodeNamed("Claude 1###chat1")->Size.x, column, kWidthSlack);
+    }
+
+    TEST_F(PanelDockTest, AHiddenColumnIsStillHiddenAfterARestartAndAResetShowsIt) {
+        _chats.push_back(MakeUnique<FakeChat>(1));
+        Settle();
+        _dock->SetChatShown(false);
+        Settle();
+
+        Restart();
+        EXPECT_FALSE(_dock->GetModel().IsChatShown());
+
+        _chats.push_back(MakeUnique<FakeChat>(1));
+        _dock->Reset();
+        Settle();
+        EXPECT_TRUE(IsInTheChatColumn(1));
+    }
+
+    TEST_F(PanelDockTest, AColumnWithNoChatHoldsAWindowThatOffersOne) {
+        const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
+        Settle();
+        ASSERT_TRUE(HasPlaceholder());
+
+        _chats.push_back(MakeUnique<FakeChat>(1));
+        Settle();
+        EXPECT_FALSE(HasPlaceholder());
+        EXPECT_TRUE(IsInTheChatColumn(1));
+
+        _chats.clear();
+        Settle();
+        EXPECT_TRUE(HasPlaceholder());
+
+        _dock->SetChatShown(false);
+        Settle();
+        EXPECT_FALSE(HasPlaceholder());
+    }
+
+    TEST_F(PanelDockTest, AnEditorThatCannotMakeAChatHasNoWindowInTheColumn) {
+        Settle();
+
+        EXPECT_FALSE(HasPlaceholder());
+        const ImGuiDockNode* const middle = NodeNamed("Viewport");
+        ASSERT_NE(middle, nullptr);
+        EXPECT_EQ(middle->Size.x, ImGui::DockBuilderGetNode(_dockspace)->Size.x);
+    }
+
     TEST_F(PanelDockTest, NoWindowCanSplitTheSkeletonOrLieOverTheViewportOrTheChats) {
         _chats.push_back(MakeUnique<FakeChat>(1));
         Settle();
@@ -466,7 +544,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(PanelDockTest, ASettledFrameAllocatesNothing) {
-        _chats.push_back(MakeUnique<FakeChat>(1));
+        const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
         Settle();
         Open(kSceneEditor);
         Open(kConsole);

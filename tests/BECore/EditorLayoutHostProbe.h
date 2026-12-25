@@ -37,6 +37,18 @@ namespace BECore::Tests {
             return {appWorkspaces.data(), appWorkspaces.size()};
         }
 
+        [[nodiscard]] bool HasChatColumn() const override {
+            return hasChatColumn;
+        }
+
+        [[nodiscard]] bool IsChatColumnShown() const override {
+            return chatColumnShown;
+        }
+
+        void ShowChatColumn() override {
+            chatColumnShown = true;
+        }
+
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override {
             return &phonePages;
         }
@@ -68,6 +80,9 @@ namespace BECore::Tests {
         Optional<WorkspaceId> workspace = WorkspaceId(EditorWorkspace::Scene);
         /// The workspaces of the app the toolbar draws a button for
         Vector<WorkspaceId> appWorkspaces;
+        /// The chat column the toolbar's button shows and the chat windows ask about
+        bool hasChatColumn = false;
+        bool chatColumnShown = true;
         /// The pages the Phone bar lists and changes
         PhoneLayoutModel phonePages;
         /// The names `LoadLayout` was asked for, in order

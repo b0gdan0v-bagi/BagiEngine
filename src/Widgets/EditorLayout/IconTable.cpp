@@ -16,6 +16,7 @@ namespace BECore {
             {"atom", ICON_LC_ATOM},
             {"axis-3d", ICON_LC_AXIS_3D},
             {"bone", ICON_LC_BONE},
+            {"bot", ICON_LC_BOT},
             {"box", ICON_LC_BOX},
             {"braces", ICON_LC_BRACES},
             {"bug", ICON_LC_BUG},

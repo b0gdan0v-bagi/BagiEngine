@@ -121,6 +121,19 @@ namespace BECore::Tests {
         EXPECT_FALSE(Updated().hasAppWorkspaces);
     }
 
+    TEST_F(MainToolbarModelTest, TheAgentButtonIsThereWithAChatColumnAndFilledWhileItIsShown) {
+        EXPECT_FALSE(Updated().hasChatColumn);
+        EXPECT_FALSE(Updated().chatColumnShown) << "with no column nothing is shown";
+
+        _host->hasChatColumn = true;
+        EXPECT_TRUE(Updated().hasChatColumn);
+        EXPECT_TRUE(Updated().chatColumnShown);
+
+        _host->chatColumnShown = false;
+        EXPECT_TRUE(Updated().hasChatColumn);
+        EXPECT_FALSE(Updated().chatColumnShown);
+    }
+
     TEST_F(MainToolbarModelTest, TheModelRunsNoCommandBecauseTheLayoutWidgetOwnsThem) {
         EXPECT_FALSE(_model->RunCommand("play.play", {}));
         EXPECT_FALSE(_model->RunCommand("play.pause", {}));
