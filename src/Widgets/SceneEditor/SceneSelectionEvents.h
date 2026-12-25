@@ -42,14 +42,16 @@ namespace BECore {
      *
      * SceneEditorWidget answers only for a node that is alive in the tree of the active scene (it walks the tree, so a stale pointer is never dereferenced);
      * anything else is ignored. The node becomes the selection, its ancestors open, the row scrolls into view and a search filter that hides it is cleared.
-     * A locked node can be revealed; it stays read-only.
+     * A locked node can be revealed; it stays read-only. With @c showEditor false the scene editor is neither opened nor brought to the front: it
+     * selects and announces the node also while its window is closed.
      */
     struct SelectSceneNodeRequestEvent : public EventBase<SelectSceneNodeRequestEvent> {
         const Scene* scene = nullptr;
         const SceneNode* node = nullptr;
+        bool showEditor = true;
 
         SelectSceneNodeRequestEvent() = default;
-        SelectSceneNodeRequestEvent(const Scene* s, const SceneNode* n) : scene(s), node(n) {}
+        SelectSceneNodeRequestEvent(const Scene* s, const SceneNode* n, bool show = true) : scene(s), node(n), showEditor(show) {}
     };
 
     /**

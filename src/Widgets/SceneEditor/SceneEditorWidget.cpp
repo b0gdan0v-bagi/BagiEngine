@@ -573,9 +573,18 @@ namespace BECore {
             return;
         }
         if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
-            if (HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+            // Before the reveal: a window that was never drawn has adopted no scene, and adopting drops the selection
+            AdoptScene(scene);
+            if (!HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+                return;
+            }
+            SyncSelection(*scene);
+            if (event.showEditor) {
                 _focusRequested = true;
-                SyncSelection(*scene);
+            } else {
+                // A closed or covered window announces nothing from its Update
+                AnnounceSelection(scene);
+                AnnounceUIElement(scene);
             }
         }
     }

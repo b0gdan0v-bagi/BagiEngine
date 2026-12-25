@@ -4,15 +4,21 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/SpriteLibraryTestModel.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -20,6 +26,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -40,6 +47,33 @@ namespace BECore::Tests {
         constexpr const char* kBoard = "assets/sprite_detail_board.png";
         constexpr const char* kClick = "assets/sprite_detail_click.wav";
         constexpr const char* kLibraryFile = "config/TextureLibrary.xml";
+
+        constexpr const char* kSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Marker"/>
+    <node name="Bystander"/>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        /// What the scene editor is asked to select
+        class SelectRequests : public SubscriptionHolder {
+        public:
+            SelectRequests() {
+                Subscribe<SelectSceneNodeRequestEvent, &SelectRequests::OnRequest>(this);
+            }
+
+            int count = 0;
+            const SceneNode* node = nullptr;
+            bool showEditor = true;
+
+        private:
+            void OnRequest(const SelectSceneNodeRequestEvent& event) {
+                ++count;
+                node = event.node;
+                showEditor = event.showEditor;
+            }
+        };
 
         /// A picture that needs no renderer and has a texture id of its own
         class DetailPicture : public RecordedTexture {
@@ -126,6 +160,10 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _inspectors.Reset();
+            if (_scenes) {
+                EngineEnvironment::UseSceneManager({});
+                _scenes.Reset();
+            }
             _files.Reset();
             _sprites.Reset();
             _configs.Reset();
@@ -137,6 +175,22 @@ namespace BECore::Tests {
             CoreManager::GetResourceManager().Evict(kBoard);
             EditorUndoRegistry::GetInstance().FocusScene();
             RemoveDirectory(_dir);
+        }
+
+        /// An active scene whose node `Marker` draws the board's picture
+        void LoadScene() {
+            XmlDeserializer scenes;
+            ASSERT_TRUE(scenes.LoadFromString(kSceneXml));
+            _scenes = New<SceneManager>();
+            _scenes->Deserialize(scenes);
+            ASSERT_FALSE(scenes.HasErrors());
+            _scenes->Initialize();
+            _scenes->SetActiveScene("Main"_intern);
+            EngineEnvironment::UseSceneManager(_scenes);
+            SceneNode& marker = Require(FindNodeBelow(Require(_scenes->GetActiveScene()).GetRootNode(), "Marker"));
+            const IntrusivePtr<SpriteRendererComponent> renderer = New<SpriteRendererComponent>();
+            marker.AddComponent(renderer);
+            renderer->_texturePath = PoolString::Intern(kBoard);
         }
 
         void MakePanel(IntrusivePtr<AssetPanelWidget>& panel, StringView asset) {
@@ -225,6 +279,7 @@ namespace BECore::Tests {
             return _library.GetSprite("detail_sprite"_intern)->srcRect;
         }
 
+        IntrusivePtr<SceneManager> _scenes;
         Path _dir;
         FileSystem _content;
         ConfigManager _manager{_content};
@@ -278,8 +333,23 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(SpriteDetailTest, SteadyFramesUnderAPictureAllocateNothing) {
+    TEST_F(SpriteDetailTest, AClickOnANodeOfTheSceneUnderAPictureAsksForItsSelectionWithoutShowingTheEditor) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene());
         ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
+        EXPECT_EQ(Find(" Bystander##sceneUser"), nullptr);
+        const SelectRequests requests;
+
+        ASSERT_NO_FATAL_FAILURE(ClickItem(" Marker##sceneUser"));
+
+        EXPECT_EQ(requests.count, 1);
+        EXPECT_EQ(requests.node, FindNodeBelow(Require(_scenes->GetActiveScene()).GetRootNode(), "Marker"));
+        EXPECT_FALSE(requests.showEditor);
+    }
+
+    TEST_F(SpriteDetailTest, SteadyFramesUnderAPictureAllocateNothing) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene());
+        ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
+        ASSERT_NE(Find(" Marker##sceneUser"), nullptr);
         ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
         ASSERT_NE(Find("##tex_preview_drag"), nullptr);
 
