@@ -50,7 +50,7 @@ namespace BECore {
             {kSceneEditor, "Scene Editor"},
             {kConfigEditor, "Config Editor###ConfigEditor"},
             {kSpriteLibrary, "Sprite Library###SpriteLibrary"},
-            {kAssetBrowser, "Asset Browser###AssetBrowser"},
+            {kAssetBrowser, "Files###AssetBrowser"},
             {kConsole, kConsoleWindow},
             {kProfiler, "Profiler###Profiler"},
             {kPoolStrings, "Pool Strings###PoolStrings"},

@@ -25,7 +25,7 @@ namespace BECore {
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the newest step of the open scene's history is not this chat's agent's (use Undo or the History panel)";
         constexpr StringView kOpenGroupText = "The agent's step is not closed yet: try again in a few seconds";
         constexpr StringView kNoNodeText = "No node selected: select one in the Scene Editor first";
-        constexpr StringView kNoAssetText = "No asset selected: select one in the Asset Browser first";
+        constexpr StringView kNoAssetText = "No asset selected: select one in the Files panel first";
         constexpr StringView kNoTodoPanelText = "This editor has no Todo panel";
         constexpr StringView kPasteDroppedText = "The entry id was not sent: the program ended";
         constexpr StringView kMcpNotStartedText = "The editor's MCP server did not start, so the chat did not begin. Start it in the MCP panel";

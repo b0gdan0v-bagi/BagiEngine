@@ -63,7 +63,7 @@ A request may carry a `ControlClient` (`Control/ControlClient.h`, ref-counted): 
 
 ## The file record (`service.FileTouches()`)
 
-`ControlFileTouches` (`Control/ControlFileTouches.h`) keeps which content files the clients changed, for the editor's Asset Browser: `{sequence, path, client}`, one per virtual path, the file changed longest ago first; a file changed again moves to the end, so only `kCapacity` other files push one out. Main thread only; `GetVersion()` as the touch record's.
+`ControlFileTouches` (`Control/ControlFileTouches.h`) keeps which content files the clients changed, for the editor's Files panel: `{sequence, path, client}`, one per virtual path, the file changed longest ago first; a file changed again moves to the end, so only `kCapacity` other files push one out. Main thread only; `GetVersion()` as the touch record's.
 
 - A method that changes a content file calls `ControlService::ReportFileTouch(path)` once the change is done, so a refused or failed call records nothing; the same rules of call and client as `ReportTouch` apply, and it writes no journal entry.
 - It is a change of the file's content, saved or still only in its document: `doc_set`, `doc_put`, `doc_list_insert`, `doc_list_remove`, `doc_save`, `doc_open` with `create`, `asset_import`, `asset_make` and `scene_save`.

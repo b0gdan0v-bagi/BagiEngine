@@ -1,6 +1,6 @@
 # The tree of files
 
-`AssetTree` (`AssetTree.{h,cpp}`, no ImGui, no `CoreManager`; `AssetTreeTest`) flattens an `AssetCatalog` into the rows of the Asset Browser, so that a list can clip them. It holds which folders are open; everything else is the query of a `Rebuild`. The slot that draws the rows and the rest of the panel: `../CLAUDE.md`.
+`AssetTree` (`AssetTree.{h,cpp}`, no ImGui, no `CoreManager`; `AssetTreeTest`) flattens an `AssetCatalog` into the rows of the Files panel, so that a list can clip them. It holds which folders are open; everything else is the query of a `Rebuild`. The slot that draws the rows and the rest of the panel: `../CLAUDE.md`.
 
 ## What is listed
 

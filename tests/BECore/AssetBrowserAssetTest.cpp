@@ -181,7 +181,7 @@ namespace BECore::Tests {
             Toggle();
             ASSERT_NE(AssetBrowserTestModel::instance, nullptr);
             // As tall as the column it is docked in: with a file chosen the list takes a part of the height
-            ImGui::SetWindowSize("Asset Browser###AssetBrowser", ImVec2(720.0f, kPanelHeight));
+            ImGui::SetWindowSize("Files###AssetBrowser", ImVec2(720.0f, kPanelHeight));
             Settle();
         }
 

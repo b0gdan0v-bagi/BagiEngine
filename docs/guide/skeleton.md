@@ -60,7 +60,7 @@ Start the editor on the same folder:
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-skeleton --editor
 ```
 
-Open the **Asset Browser** from the `Assets` menu and double click `puppet.skeleton.xml` in `assets/skeleton`. A window about the file opens. Make it larger to see all of it:
+Open **Files** from the `Assets` menu and double click `puppet.skeleton.xml` in `assets/skeleton`. A window about the file opens. Make it larger to see all of it:
 
 - how many bones, slots, skins and clips the file has;
 - a warning for every sprite the Sprite Library has no picture for;
@@ -218,7 +218,7 @@ Name your file in the scene, in place of the sample:
 <component type="SkeletonComponent" skeleton="assets/hero/blender.skeleton.xml" />
 ```
 
-Then give it one of its own clips in `clip`; the file's window in the Asset Browser lists them. The layers and skins of the sample name parts of the puppet, so leave them out.
+Then give it one of its own clips in `clip`; the file's window, opened from the Files panel, lists them. The layers and skins of the sample name parts of the puppet, so leave them out.
 
 ## What you did
 

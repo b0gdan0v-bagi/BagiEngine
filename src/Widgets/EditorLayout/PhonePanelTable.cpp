@@ -22,7 +22,7 @@ namespace BECore {
             {kViewport, "Viewport", "monitor", Policy::Shown},
             {kSceneEditor, "Scene Editor", "layers", Policy::Shown},
             {kConfigEditor, "Config Editor", "settings", Policy::Shown},
-            {kAssetBrowser, "Asset Browser", "folder-open", Policy::Shown},
+            {kAssetBrowser, "Files", "folder-open", Policy::Shown},
             {kConsole, "Console", "file-text", Policy::Shown},
             {kAppPanel, "App", "gamepad-2", Policy::Shown},
             {kActivity, "Activity", "activity", Policy::Shown},

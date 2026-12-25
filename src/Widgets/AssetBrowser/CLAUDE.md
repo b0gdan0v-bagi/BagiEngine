@@ -1,8 +1,8 @@
-# Asset Browser
+# Asset Browser (the panel Files)
 
 The editor's view of the content files. Editor only: the folder is in the `BE_WITH_EDITOR` regex of `src/CMakeLists.txt` (`.claude/rules/widgets-module.md`).
 
-The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slots of `AssetBrowserSlots`: the chips (`assetKinds`) and the list with its path line (`assetTree`) are C++, the rest is the asset's. The tree's rules and commands: `Tree/CLAUDE.md`.
+The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Files###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slots of `AssetBrowserSlots`: the chips (`assetKinds`) and the list with its path line (`assetTree`) are C++, the rest is the asset's. The tree's rules and commands: `Tree/CLAUDE.md`.
 
 ## Catalog
 
@@ -48,7 +48,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 ## Who uses a file
 
-`FindAssetReferences` (`AssetReferences.{h,cpp}`, no ImGui; `AssetReferencesTest`) answers with (file, line) pairs, from the saved files only. A missed use lets the editor break content silently, so every doubt counts as a use.
+`FindAssetReferences` (`AssetReferences.{h,cpp}`, no ImGui; `AssetReferencesTest`) answers with (file, line) pairs, from the saved files only. A missed use breaks content silently, so every doubt counts as a use.
 
 - **Sources.** The `.xml`, `.html`, `.rml`, `.css`, `.rcss` and `.json` files of the mounts `assets` and `config`, each as its top layer has it, and the `.json` files below `<GetRootPath()>/artgen/` (presets and sets, which name pictures from the content root). The asset itself and sidecars are no users.
 - **A use** is the whole virtual path standing on its own (never a piece of a longer path), ASCII case ignored and `\` read as `/`, because macOS and Windows open either; XML references and JSON escapes are decoded; a comment of markup or of a style sheet is not read. A path with `./` or `..` steps counts, and in HTML, RML and style files also a link relative to the file's folder.

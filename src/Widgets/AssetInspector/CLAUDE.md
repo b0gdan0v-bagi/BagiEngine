@@ -1,6 +1,6 @@
 # Asset inspectors
 
-The window of one asset, opened by a double click in the Asset Browser. Editor only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`). The host and the registry use no ImGui and are tested without it (`AssetInspectorHostTest`, `AssetInspectorRegistryTest`); `AssetInspectorWidget` draws them (`AssetInspectorWidgetTest`, an ImGui context with no backend). `tests/BECore/AssetInspectorProbe.h` fakes an inspector.
+The window of one asset, opened by a double click in the Files panel. Editor only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`). The host and the registry use no ImGui and are tested without it (`AssetInspectorHostTest`, `AssetInspectorRegistryTest`); `AssetInspectorWidget` draws them (`AssetInspectorWidgetTest`, an ImGui context with no backend). `tests/BECore/AssetInspectorProbe.h` fakes an inspector.
 
 ## The inspector
 
@@ -11,7 +11,7 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 `AssetInspectorRegistry` says which type a file gets. A type is an id, an `AssetKind` or a file name suffix (`.deck.json`), and a factory.
 
 - **Lookup:** the longest suffix the file name ends in (ASCII case ignored) wins over the kind. Of two registrations for the same suffix or the same kind the later wins, and a registered one wins over a built-in, so an app replaces the engine's. A file no type takes has a window with the common part alone.
-- **Built-in types** are added by one function in `AssetInspectorRegistry.cpp` that the first lookup calls (a static initializer in a file nothing refers to is dropped by the linker). One is a built-in of a suffix (`.skeleton.xml`, `AddBuiltInSuffix`) and adds no extension to the Asset Browser, which `RegisterSuffix` would.
+- **Built-in types** are added by one function in `AssetInspectorRegistry.cpp` that the first lookup calls (a static initializer in a file nothing refers to is dropped by the linker). One is a built-in of a suffix (`.skeleton.xml`, `AddBuiltInSuffix`) and adds no extension to the Files panel, which `RegisterSuffix` would.
 - **An app's kind of file** is registered from a static initializer or at start-up, under `#if BE_WITH_EDITOR`, in a module that links `RuntimeModule`; the translation unit must be linked in, as for a field drawer (`src/Widgets/FieldDrawers/CLAUDE.md`, "An app's drawer"):
 
 ```cpp
@@ -22,7 +22,7 @@ const bool _registeredDeck = [] {
 }();
 ```
 
-A suffix whose extension the Asset Browser does not list (`.deck`) adds it to the listing as `Other`, so the new file can be opened (`AssetBrowser/CLAUDE.md`, "Catalog").
+A suffix whose extension the Files panel does not list (`.deck`) adds it to the listing as `Other`, so the new file can be opened (`AssetBrowser/CLAUDE.md`, "Catalog").
 
 ## The host
 
@@ -44,7 +44,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 - **A cached texture** is not evicted: `TextureHotReload` reads it again into the same object, at the call (`BECore/Resource/CLAUDE.md`, "Reload of a changed image").
 - **A material file** is not evicted: `MaterialDocumentSource` updates its resource in place (`Renderer/Material/CLAUDE.md`, "The resource").
 - **A model file** is not evicted either: `ModelHotReload` replaces the cached one, only by a file that imports (`BECore/Model/CLAUDE.md`, "Reload of a changed file").
-- **A delete or rename of the Asset Browser** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.
+- **A delete or rename of the Files panel** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.
 - **Elsewhere** a rename looks like a delete: a watcher cannot tell them apart.
 - **`assetBrowser.rescan`** makes every window look, also with the browser's panel closed: the only way where nothing watches (the web, a Release build switched from Play) and the way to find a change the watch lost.
 
@@ -52,7 +52,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 `AssetInspectorWidget` (`<widget type="AssetInspectorWidget"/>` of `WidgetsConfig.xml`; an app with its own file adds the line, or a double click does nothing) draws them.
 
-- **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Asset Browser. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
+- **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Files panel. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
 - **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock. In a paged layout (Phone, Chat) a window fills the area under the bar, never docks and keeps its title bar and close button (`BeginPhonePage`, role `Floating`).
 - **Content:** the common part (path, kind, real file, the users, in a list that scrolls when long, with "Check again"), then the inspector's `Draw`, only while the window shows: a collapsed window or a tab behind another draws nothing of it. Its inspector hears `OnHidden`, and the focus arrives anew when it shows. A window with unsaved edits carries ImGui's unsaved mark.
 - **Commands:** `assetBrowser.rescan` is the widget's; any other goes to the inspectors until one takes it.
@@ -113,7 +113,7 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
   - It plays by the editor's frame time, only in frames that draw the window: game time stands still while the editor edits.
 - **Skeleton** (`SkeletonAssetInspector` over the pure `SkeletonPreview`, `.skeleton.xml` by suffix, so under `assets/` and `config/` alike): the counts, the sprites the Sprite Library has no picture for as warning lines, the clips to play and scrub, the skins as checkboxes (skin 0 is always on), the events the last steps passed, and the skeleton in the pose. No scene or component: the preview has its own animator, pose, `SkeletonSpriteSet` bound through the `TextureLibrary` and target, drawn as the UI document is, by the same rules for the target.
   - The picture is fitted once to the bounds of the setup pose (per read, skin set and bind), never per frame, so a clip that leaves them is cut and a walk does not breathe. The sprites are rebound when the library's revision moves, and let go after `IRenderer::WaitIdle` (a change of the file, another renderer, the end of the window). A skeleton whose setup pose draws nothing says why in place of the picture.
-  - `.skeleton.bin` is not registered: the suffix's last extension, `.bin`, would put every binary file into the Asset Browser; a binary skeleton is cooked from the xml. It plays by the editor's frame time, only in frames that draw the window.
+  - `.skeleton.bin` is not registered: the suffix's last extension, `.bin`, would put every binary file into the Files panel; a binary skeleton is cooked from the xml. It plays by the editor's frame time, only in frames that draw the window.
 
 ## Control API
 

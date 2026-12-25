@@ -20,12 +20,12 @@ ROW_HEIGHT = 30.0
 FIELD_HEIGHT = 29.0
 SPLITTER_X = 211.0
 WIDE_DOCK = 400.0
-PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Config Editor": "Config Editor###ConfigEditor", "Sprite Library": "Sprite Library###SpriteLibrary", "Asset Browser": "Asset Browser###AssetBrowser"}
+PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Config Editor": "Config Editor###ConfigEditor", "Sprite Library": "Sprite Library###SpriteLibrary", "Files": "Files###AssetBrowser"}
 # a menu item's label ends with the id of its element, as the engine draws it
 MENUS = {
     "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
     "Scene": ["Save Scene", "Viewport", "Scene Editor"],
-    "Assets": ["Config Editor", "Asset Browser"],
+    "Assets": ["Config Editor", "Files"],
     "App": ["Play / Stop", "App Panel", "Attach to a Running App"],
     "Agents": ["New Chat...", "Todo"],
     "Build": ["Export"],
@@ -500,7 +500,7 @@ def test_a_panel_that_does_not_appear_is_an_error():
 
 def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     known, unknown = editor.view_panels(FakeEditor())
-    assert known == ["Viewport", "Scene Editor", "Config Editor", "Asset Browser", "App Panel", "Console", "Profiler", "Field Help"]
+    assert known == ["Viewport", "Scene Editor", "Config Editor", "Files", "App Panel", "Console", "Profiler", "Field Help"]
     assert unknown == ["Attach to a Running App", "Todo", "Export"]
     known, unknown = editor.view_panels(FakeEditor(menus={**MENUS, "Tools": [*MENUS["Tools"], "Timeline"]}))
     assert unknown == ["Attach to a Running App", "Todo", "Export", "Timeline"]
@@ -599,8 +599,8 @@ def test_all_opens_by_the_rails_button_searches_and_closes_by_escape(ed):
 
 
 def test_a_panel_is_opened_from_all_by_the_name_of_its_tab(ed):
-    editor.open_from_all(ed, "Asset Browser")
-    assert editor.panel_open(ed, "Asset Browser") and not editor.all_open(ed)
+    editor.open_from_all(ed, "Files")
+    assert editor.panel_open(ed, "Files") and not editor.all_open(ed)
 
 
 def test_a_pin_from_all_gives_a_tab_and_a_pinned_panel_is_left_pinned(ed):
