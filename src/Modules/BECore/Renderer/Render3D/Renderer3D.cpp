@@ -520,6 +520,7 @@ namespace BECore {
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
+        _upscale.Reset();
         _litBindings.clear();
         _setBindings.clear();
         _device = {};
@@ -708,15 +709,19 @@ namespace BECore {
         }
     }
 
-    std::expected<void, String> Renderer3D::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height) {
+    std::expected<Renderer3D::RenderSize, String> Renderer3D::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale) {
         if (_device.Get() != &device) {
             Reset();
             _device = IntrusivePtr<IGpuDevice>(&device);
         }
-        if (!_depth || _depth->GetWidth() != width || _depth->GetHeight() != height) {
-            _depth = device.CreateDepthTexture(width, height);
+        RenderSize size{width, height};
+        if (PrepareUpscale(renderer, device, width, height, scale)) {
+            size = {_upscale.ColorTarget().GetWidth(), _upscale.ColorTarget().GetHeight(), true};
+        }
+        if (!_depth || _depth->GetWidth() != size.width || _depth->GetHeight() != size.height) {
+            _depth = device.CreateDepthTexture(size.width, size.height);
             if (!_depth) {
-                return std::unexpected(Format("Renderer3D: no depth texture of {} x {}", width, height));
+                return std::unexpected(Format("Renderer3D: no depth texture of {} x {}", size.width, size.height));
             }
         }
         if (!_white) {
@@ -726,7 +731,26 @@ namespace BECore {
                 return std::unexpected(String("Renderer3D: no white texture"));
             }
         }
-        return {};
+        return size;
+    }
+
+    bool Renderer3D::PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale) {
+        if (!UpscalePass::IsScaled(scale)) {
+            _upscale.Release();
+            _upscaleFailureReported = false;
+            return false;
+        }
+        const std::expected<void, String> prepared = _upscale.Prepare(renderer, device, width, height, scale);
+        if (prepared) {
+            _upscaleFailureReported = false;
+            return true;
+        }
+        _upscale.Release();
+        if (!_upscaleFailureReported) {
+            _upscaleFailureReported = true;
+            LOG_WARNING("Renderer3D: the render scale {} is not applied, the picture is drawn at the whole size: {}", scale, prepared.error());
+        }
+        return false;
     }
 
     const Environment3D* Renderer3D::FindWellFormedEnvironment(const Scene3D& scene) {
@@ -814,6 +838,7 @@ namespace BECore {
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _post.FollowShaderReplacements(device, library, _shaderRevision);
+        _upscale.FollowShaderReplacements(device, library, _shaderRevision);
         _shaderRevision = revision;
     }
 
@@ -1039,8 +1064,12 @@ namespace BECore {
             return std::unexpected(String("Renderer3D: the target has no size"));
         }
         IGpuDevice& gpu = **device;
-        if (std::expected<void, String> prepared = Prepare(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height)); !prepared) {
-            return prepared;
+        const uint32_t outputWidth = static_cast<uint32_t>(width);
+        const uint32_t outputHeight = static_cast<uint32_t>(height);
+        // The size the picture is drawn at counts pixels alone: every aspect below stays that of the output
+        const std::expected<RenderSize, String> size = Prepare(renderer, gpu, outputWidth, outputHeight, scene.renderScale);
+        if (!size) {
+            return std::unexpected(size.error());
         }
         FollowShaderReplacements(gpu);
         // The fit of the cascades and the culling both take the boxes of the instances
@@ -1079,7 +1108,7 @@ namespace BECore {
         const CameraBasis camera = BasisOf(scene.camera);
         _billboards.Build({scene.billboardGroups.data(), scene.billboardGroups.size()}, scene.camera.position, camera.forward);
         // Everything is made before anything is recorded, so that a failure records nothing
-        const bool tonemapped = PrepareTonemap(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height), scene.post);
+        const bool tonemapped = PrepareTonemap(renderer, gpu, size->width, size->height, scene.post);
         const ColorFormat format = tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output;
         if (std::expected<void, String> made = PreparePipelines(gpu, sets, shadow.has_value(), format); !made) {
             return made;
@@ -1143,10 +1172,17 @@ namespace BECore {
             DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution);
         }
 
-        PassDesc pass = base;
+        // Where the finished picture goes: the caller's target, or that of the upscale, which is stretched over it at the end
+        PassDesc output = base;
+        if (size->scaled) {
+            output.target = &_upscale.ColorTarget();
+        }
+        PassDesc pass = output;
         if (tonemapped) {
-            // The float target starts as the output would have: with the caller's clear colour, else with what the frame starts with
             pass.target = &_post.ColorTarget();
+        }
+        if (tonemapped || size->scaled) {
+            // A target of the renderer's own starts as the output would have: with the caller's clear colour, else with what the frame starts with
             pass.colorLoadOp = PassLoadOp::Clear;
             pass.clearColor = base.colorLoadOp == PassLoadOp::Clear ? base.clearColor : renderer.GetOutputClearColor();
         }
@@ -1154,7 +1190,7 @@ namespace BECore {
         gpu.BeginPass(pass);
         if (skyPipeline != nullptr) {
             // Before the shadow map is bound: the sky pipeline reads one texture
-            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height), static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height), size->width, size->height);
         }
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
@@ -1247,7 +1283,10 @@ namespace BECore {
         gpu.EndPass();
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
-            _post.Resolve(gpu, base, &depth);
+            _post.Resolve(gpu, output, &depth);
+        }
+        if (size->scaled) {
+            _upscale.Record(gpu, base, outputWidth, outputHeight);
         }
         return {};
     }

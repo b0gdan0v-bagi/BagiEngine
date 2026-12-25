@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/UpscalePass.h>
 
 namespace BECore {
 
@@ -28,6 +29,9 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::sceneDepthView) || id == PoolString(ShaderIds::sceneNormalView)) {
                 return PostChain::MakeViewPipelineDesc(id == PoolString(ShaderIds::sceneNormalView) ? PostView::Normals : PostView::Depth);
+            }
+            if (id == PoolString(ShaderIds::upscale)) {
+                return UpscalePass::MakePipelineDesc();
             }
             if (id == PoolString(ShaderIds::sky)) {
                 return Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output);

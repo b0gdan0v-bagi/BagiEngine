@@ -23,8 +23,8 @@ namespace BECore {
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
      * raises.
      *
-     * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()` and `bagi.theme` over
-     * `CoreManager::GetUIThemes()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
+     * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()`, `bagi.theme` over
+     * `CoreManager::GetUIThemes()`, `bagi.quality` over `CoreManager::GetRenderQuality()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
      *
      * The table `bagi.turn` makes quaternions from degrees and reaches nothing of the engine.
      */
@@ -131,6 +131,10 @@ namespace BECore {
         int ThemeGet(lua_State* state);
         /// `bagi.theme.set(name)`
         int ThemeSet(lua_State* state);
+        /// `bagi.quality.get()`
+        int QualityGet(lua_State* state);
+        /// `bagi.quality.set(name)`
+        int QualitySet(lua_State* state);
         /// `bagi.takeBack()`
         int TakeBack(lua_State* state);
         /// `bagi.turn.of(numberOrVector)`

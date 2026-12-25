@@ -134,7 +134,7 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 
 ## The app calls
 
-`bagi.audio`, `bagi.theme` and `bagi.takeBack` reach services of the app that are no control root (`LuauAppCalls.cpp`):
+`bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack` reach services of the app that are no control root (`LuauAppCalls.cpp`):
 
 ```lua
 bagi.audio.volume("music")                 -- the slider position 0 to 1 of "master", "sfx", "music" or "ui"
@@ -142,15 +142,16 @@ bagi.audio.setVolume("music", 0.5)         -- clamped to 0 to 1
 bagi.audio.muted("sfx")                    -- also setMuted("sfx", true); a muted level keeps its position
 bagi.theme.get()                           -- the current UI theme, "" in an app with no themes
 bagi.theme.set("dark")                     -- a theme of config/UIThemes.xml
+bagi.quality.set("low")                    -- also get(): "low", "medium" or "high" (RenderQualityConfig)
 self:on("BackEvent", function(self)        -- a Back no field, window or C++ handler took
     if self.page == "settings" then bagi.takeBack() end   -- take it, else the app may quit
 end)
 ```
 
 - A level means what it does in `audio_set`, but a finite number past 0 to 1 is clamped: a step up must not fail at the end of the slider.
-- An unknown level or theme is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
+- An unknown level, theme or quality is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
 - `takeBack` is true for the first call of a delivery of `BackEvent` and false outside one; the order of Back is in `mobile/CLAUDE.md`.
-- Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
+- Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A sound level or a theme set while the editor plays stays after Stop, as after `audio_set`; the quality is put back.
 
 ## Turns
 

@@ -185,7 +185,7 @@ function bagi.vars.get(name, default) end
 ---@param value string|number|boolean|nil
 function bagi.vars.set(name, value) end
 )";
-        constexpr StringView kAppHead = "\n### `bagi.audio`, `bagi.theme` and `bagi.takeBack`: the sound levels, the UI theme and Back\n\n";
+        constexpr StringView kAppHead = "\n### `bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack`: the sound levels, the UI theme, the 3D quality and Back\n\n";
         /// The annotations of the app's calls, the same bytes `tools/schema/schema_to_luals.py` writes
         constexpr StringView kAppLibrary = R"(---@class audiolib
 bagi.audio = {}
@@ -218,6 +218,17 @@ function bagi.theme.get() end
 ---Switches the UI theme, one of config/UIThemes.xml.
 ---@param name string
 function bagi.theme.set(name) end
+
+---@class qualitylib
+bagi.quality = {}
+
+---The quality level of the 3D picture: "low", "medium" or "high".
+---@return string
+function bagi.quality.get() end
+
+---Sets how much of what a 3D scene asks for is drawn: "low", "medium" or "high".
+---@param name string
+function bagi.quality.set(name) end
 
 ---In a handler of BackEvent: takes the Back, so that nothing else answers it and the app does not quit. False outside one and when another took it first.
 ---@return boolean

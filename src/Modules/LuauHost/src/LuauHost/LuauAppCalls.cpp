@@ -1,9 +1,10 @@
-// The members of LuauBinding behind `bagi.audio`, `bagi.theme` and `bagi.takeBack`: the services of the app that are no root of the control API
+// The members of LuauBinding behind `bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack`: the services of the app that are no root of the control API
 #include <BECore/Audio/AudioLevels.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/MethodCall.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/UI/UIThemes.h>
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauCall.h>
@@ -96,6 +97,26 @@ namespace BECore {
             }
         }
         return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no theme '{}'", ShownName(*name)));
+    }
+
+    int LuauBinding::QualityGet(lua_State* state) {
+        const PoolString level = QualityLevelName(CoreManager::GetRenderQuality().GetLevel());
+        const StringView name = level.ToStringView();
+        lua_pushlstring(state, name.data(), name.size());
+        return 1;
+    }
+
+    int LuauBinding::QualitySet(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 1);
+        if (!name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.quality.set takes the name of a level");
+        }
+        const Optional<QualityLevel> level = FindQualityLevel(*name);
+        if (!level) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no quality level '{}' (low, medium or high)", ShownName(*name)));
+        }
+        CoreManager::GetRenderQuality().SetLevel(*level);
+        return 0;
     }
 
     int LuauBinding::TakeBack(lua_State* state) {

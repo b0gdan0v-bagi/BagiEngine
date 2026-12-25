@@ -583,7 +583,7 @@ return Ball
 - In 3D the same calls take `z` too, and y grows upwards.
 
 ## Sound, themes, Back
-<!-- keywords: bagi.audio, bagi.theme, BackEvent, back button, mute, sound volume, switch theme -->
+<!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume -->
 
 ```lua
 bagi.audio.setVolume("music", 0.5)     -- "master", "sfx", "music" or "ui": the slider position, 0 to 1
@@ -591,10 +591,11 @@ local level = bagi.audio.volume("music")
 bagi.audio.setMuted("sfx", true)       -- the position stays; bagi.audio.muted("sfx") reads the mute
 bagi.theme.set("dark")                 -- a theme of UIThemes.xml ("A dark theme with tokens")
 local theme = bagi.theme.get()         -- "" in an app with no themes
+bagi.quality.set("low")                -- the 3D picture: "low", "medium" or "high"; bagi.quality.get() reads it
 ```
 
-- A level outside 0 to 1 is clamped. An unknown level or theme is `not_found`.
-- No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A level or a theme set while the editor plays stays after Stop.
+- A level outside 0 to 1 is clamped. An unknown level, theme or quality is `not_found`.
+- No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A sound level or a theme set while the editor plays stays after Stop, the quality is put back.
 - `BackEvent` is the Back of a phone that nothing before the scripts took: not a focused text field, not a window that closed. Subscribe with `self:on("BackEvent", ...)` and call `bagi.takeBack()` when the screen has something to leave: a Back that nobody takes quits the app. The first call of one Back answers true, a call outside a Back false. The Escape key of a desktop does not send it, so give the screen a button too; `ui_back` presses it.
 
 ## A dark theme with tokens

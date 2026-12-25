@@ -26,7 +26,7 @@ namespace BECore {
      * @brief The steps that follow the tonemap, on the 8-bit picture: the colour grade (the lookup table and the vignette in one pass), then FXAA
      *
      * Knows no scene; PostChain owns it. FXAA comes last because it reads display values, so a grade or a vignette that moves the contrast of an
-     * edge is seen by it. The steps that are on make a path of full-screen passes over targets of `ColorFormat::Output` at the output's size,
+     * edge is seen by it. The steps that are on make a path of full-screen passes over targets of `ColorFormat::Output` at the picture's size,
      * and the tonemap pass writes the first target (FirstTarget()):
      *
      * - grade alone, or FXAA alone: that pass reads the first target and writes the output;
@@ -105,7 +105,7 @@ namespace BECore {
         IntrusivePtr<ITexture> _lutTexture;
         Steps _steps;  ///< the clamped settings of the last Prepare()
         float _lutSize = 0.0f;
-        uint32_t _width = 0;  ///< the output's size the targets were made for
+        uint32_t _width = 0;  ///< the picture's size the targets were made for
         uint32_t _height = 0;
     };
 

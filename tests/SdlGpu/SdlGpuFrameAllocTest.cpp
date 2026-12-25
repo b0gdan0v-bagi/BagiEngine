@@ -15,6 +15,8 @@ namespace BECore::Tests {
         constexpr uint32_t kWindowFrames = 16;
         constexpr uint32_t kWindows = 8;
         constexpr int kNoDeviceExitCode = 77;
+        // The whole size, and a picture drawn smaller and stretched over the output
+        constexpr Array<float, 2> kRenderScales{1.0f, 0.5f};
 
         // A shadow pass, a lit pass with frame instances and a skinned mesh (a storage block), a 2D draw over them and the present
         void ExpectSteadyFramesWithoutAllocations(SdlGpuRendererBackend& backend) {
@@ -41,24 +43,27 @@ namespace BECore::Tests {
                 backend.DrawFilledRect(2.0f, 2.0f, 8.0f, 8.0f, Color{255, 255, 255, 255});
                 backend.Present();
             };
-            for (uint32_t index = 0; index < kWarmupFrames; ++index) {
-                frame();
-            }
+            for (const float renderScale : kRenderScales) {
+                scene.renderScale = renderScale;
+                for (uint32_t index = 0; index < kWarmupFrames; ++index) {
+                    frame();
+                }
 
-            // SDL grows a pool (a tracking array, a descriptor cache) when the GPU falls behind, at any frame; what every steady frame
-            // allocates is in every window, so one window without is enough
-            uint64_t fewest = UINT64_MAX;
-            for (uint32_t window = 0; window < kWindows && fewest != 0; ++window) {
-                const uint64_t driverBefore = AllocTracker::GetTagTotals(MemTag::Driver).count;
-                const AllocCount allocated = CountAllocations([&] {
-                    for (uint32_t index = 0; index < kWindowFrames; ++index) {
-                        frame();
-                    }
-                });
-                const uint64_t driver = AllocTracker::GetTagTotals(MemTag::Driver).count - driverBefore;
-                fewest = std::min(fewest, allocated.count - driver);
+                // SDL grows a pool (a tracking array, a descriptor cache) when the GPU falls behind, at any frame; what every steady frame
+                // allocates is in every window, so one window without is enough
+                uint64_t fewest = UINT64_MAX;
+                for (uint32_t window = 0; window < kWindows && fewest != 0; ++window) {
+                    const uint64_t driverBefore = AllocTracker::GetTagTotals(MemTag::Driver).count;
+                    const AllocCount allocated = CountAllocations([&] {
+                        for (uint32_t index = 0; index < kWindowFrames; ++index) {
+                            frame();
+                        }
+                    });
+                    const uint64_t driver = AllocTracker::GetTagTotals(MemTag::Driver).count - driverBefore;
+                    fewest = std::min(fewest, allocated.count - driver);
+                }
+                EXPECT_EQ(fewest, 0u) << "allocations of " << kWindowFrames << " frames besides the driver's, in the quietest of " << kWindows << " windows, at the render scale " << renderScale;
             }
-            EXPECT_EQ(fewest, 0u) << "allocations of " << kWindowFrames << " frames besides the driver's, in the quietest of " << kWindows << " windows";
             backend.WaitIdle();
         }
 

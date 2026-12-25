@@ -1,13 +1,15 @@
-// `bagi.audio` and `bagi.theme` of a script (LuauHost/LuauAppCalls): the sound levels and the UI theme of the core's services
+// `bagi.audio`, `bagi.theme` and `bagi.quality` of a script (LuauHost/LuauAppCalls): the sound levels, the UI theme and the 3D quality of the core's services
 
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Math/Color.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/UI/UIThemes.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <LuauHost/LuauVm.h>
@@ -133,6 +135,29 @@ namespace BECore::Tests {
                           unknown));
 
         EXPECT_EQ(CoreManager::GetUIThemes().GetTheme(), "light"_intern);
+        EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value()) << "a name from a script is not interned";
+    }
+
+    TEST_F(LuauAppCallsTest, AScriptReadsAndSetsTheQualityLevel) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel before = quality.GetLevel();
+        const ScopeGuard restore([&] { quality.SetLevel(before); });
+        quality.SetLevel(QualityLevel::Medium);
+        const String unknown = FreshText("script_quality");
+
+        Run(R"(
+            assert(bagi.quality.get() == "medium")
+            bagi.quality.set("low")
+            assert(bagi.quality.get() == "low")
+        )");
+        RunRefused(Format(R"(
+            refused("not_found", function() bagi.quality.set("{}") end)
+            refused("bad_arguments", function() bagi.quality.set() end)
+            refused("bad_arguments", function() bagi.quality.set(2) end)
+        )",
+                          unknown));
+
+        EXPECT_EQ(quality.GetLevel(), QualityLevel::Low);
         EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value()) << "a name from a script is not interned";
     }
 

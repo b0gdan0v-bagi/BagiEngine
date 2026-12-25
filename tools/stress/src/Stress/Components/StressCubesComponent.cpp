@@ -54,8 +54,10 @@ namespace BECore::Stress {
             return nullptr;
         }
         // No instance: nothing was built yet, or the stage let go of what it had for another renderer
-        if (_stage.GetScene().instances.empty() || context->GetState().Version() != _builtVersion) {
+        const QualityLevel level = CoreManager::GetRenderQuality().GetLevel();
+        if (_stage.GetScene().instances.empty() || context->GetState().Version() != _builtVersion || level != _builtLevel) {
             _builtVersion = context->GetState().Version();
+            _builtLevel = level;
             Build(context->GetState().GetCount(), context->GetSettings());
         }
         return renderer;
@@ -85,6 +87,9 @@ namespace BECore::Stress {
         const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});
         scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint}, .model = floor});
         Turn(CoreManager::GetTime().GetTotalTime());
+        // The limits are written into the kept scene, so only a build that sets the shadow, the post and the scale anew undoes them
+        scene.renderScale = 1.0f;
+        ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), scene);
     }
 
     void StressCubesComponent::Turn(double seconds) {

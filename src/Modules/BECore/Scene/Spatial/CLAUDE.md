@@ -73,6 +73,7 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 - **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's: the particles then take the sun, the sky or ambient and the local lights filled here, and the fog covers them either way. How they are sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
 - **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`), and so are the bloom and the LDR steps, each off by default and run only with a tonemap; `None` draws straight into the output, and the 2D scene and the UI are never tonemapped (`.claude/rules/rendering-module.md`, "Post chain").
+- **The quality level** lowers the filled `Scene3D` as the last step of `Fill()`, never a component (`rendering-module.md`, "Quality levels"); `renderScale`, which no component names, starts each fill at 1. Asset previews are not limited.
 
 ## Picking
 

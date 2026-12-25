@@ -45,6 +45,8 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Renderer/Render3D/ShaderReplacementCheck.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
@@ -129,14 +131,14 @@ namespace BECore {
           _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
           _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _uiDocumentHotReload(MakeUnique<UIDocumentHotReload>(*_fileSystem, *_resourceManager)),
           _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
-          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiChartData(MakeUnique<UIChartData>()), _uiWindows(MakeUnique<UIWindows>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()),
-          _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _inputMap(MakeUnique<InputMap>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()),
-          _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()), _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)),
-          _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()),
-          _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)),
-          _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()),
-          _scriptStore(MakeUnique<ScriptStore>()) {}
+          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _renderQuality(MakeUnique<RenderQuality>()), _uiInput(MakeUnique<UIInput>()),
+          _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiChartData(MakeUnique<UIChartData>()), _uiWindows(MakeUnique<UIWindows>()), _uiStrings(MakeUnique<UIStrings>()),
+          _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _inputMap(MakeUnique<InputMap>()),
+          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
+          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
+          _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
+          _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -250,6 +252,7 @@ namespace BECore {
         _uiThemes->Initialize();
         _inputMap->Reload();
         _audioManager->Initialize();
+        _renderQuality->Initialize();
 
         _controlService->SetPause(_pause.get());
         RegisterControlBuiltins(*_controlService);
@@ -293,6 +296,7 @@ namespace BECore {
         RegisterClipboardControl(*_controlService);
         RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterRenderQualityControl(*_controlService, *_renderQuality);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
