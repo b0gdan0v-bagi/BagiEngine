@@ -37,9 +37,6 @@ namespace BECore::Demo::Tests {
         constexpr const char* kPlateElement = "StressPlate";
         constexpr int kFramesToBuild = 6;
         constexpr int kFramesAway = 12;
-        // The reference size of every stress scene's view; the RmlUi documents are laid out for it
-        constexpr float kStressViewWidth = 1920.0f;
-        constexpr float kStressViewHeight = 1080.0f;
 
     }  // namespace
 

@@ -6,6 +6,7 @@
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -31,19 +32,6 @@ namespace BECore::Tests {
         constexpr uint16_t kPort = 8321;
         constexpr StringView kSecret = "tok-secret-0123456789abcdef";
         constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
-
-        class FakePanel : public IEditorPanel {
-        public:
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen = false;
-        };
 
         /// What the model sends: toasts, the MCP server requests and the Console command
         class Recorder : public SubscriptionHolder {
@@ -365,7 +353,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpConnectPanelModelTest, ShowCallsOpensTheConsoleOnTheClient) {
-        FakePanel console;
+        FakeEditorPanel console;
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
 
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectShowCalls, "terminal-3"));

@@ -26,11 +26,6 @@ namespace BECore::Tests {
         constexpr char32_t kGlyphCodePoint = U'B';
         constexpr int kPngSide = 8;
 
-        Vector<uint8_t> ReadFixture(const char* name) {
-            const Path path = AudioFixtureFolder() / name;
-            return ReadFileBytes(path);
-        }
-
         /// The allocations the name table holds under the name of @p source, summed over the zones
         uint64_t NamedCount(AllocSource source) {
             uint64_t count = 0;

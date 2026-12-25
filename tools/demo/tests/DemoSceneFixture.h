@@ -33,6 +33,10 @@
 
 namespace BECore::Demo::Tests {
 
+    /// The view of every stress scene, which the RmlUi documents are laid out for
+    inline constexpr float kStressViewWidth = 1920.0f;
+    inline constexpr float kStressViewHeight = 1080.0f;
+
     /**
      * The shipped scene file of BagiDemo, with its node files and sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and
      * showing the scene the command line asks for. The demo's assets are mounted over the engine's, for its screen documents; the renderer loads no

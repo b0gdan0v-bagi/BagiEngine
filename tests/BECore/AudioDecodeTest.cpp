@@ -103,11 +103,6 @@ namespace BECore::Tests {
             return out;
         }
 
-        Vector<uint8_t> ReadFixture(const char* name) {
-            const Path path = AudioFixtureFolder() / name;
-            return ReadFileBytes(path);
-        }
-
         String ErrorOf(const AudioDecodeResult& result) {
             return result ? String("decoded") : result.error();
         }

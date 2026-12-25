@@ -36,7 +36,8 @@ namespace BECore::Tests {
         }
 
         /// Whether the schema of the type @p base lists @p derived under `derived`
-        bool ListsDerived(StringView base, StringView derived, const TypeRegistry& registry) {
+        bool ListsDerived(StringView base, StringView derived) {
+            const TypeRegistry& registry = TypeRegistry::GetInstance();
             const JsonDoc described(WrittenText(DescribeTypeSchema(Require(registry, base), registry)));
             for (const JsonView name : MemberOf(described.Root(), "derived").Items()) {
                 if (name.TextEquals(derived)) {
@@ -93,10 +94,9 @@ namespace BECore::Tests {
         // The registry of the program: the types register in static initializers, so this also proves the answer bases are linked into the executable
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         // Other test and game types may derive from the bases too, so each base is asked whether it lists this one
-        const auto lists = [&registry](StringView base, StringView derived) { return ListsDerived(base, derived, registry); };
-        EXPECT_TRUE(lists("SeatedView", "AnswerView"));
-        EXPECT_TRUE(lists("SeatedAction", "AnswerAction"));
-        EXPECT_TRUE(lists("SeatedOutcome", "AnswerOutcome"));
+        EXPECT_TRUE(ListsDerived("SeatedView", "AnswerView"));
+        EXPECT_TRUE(ListsDerived("SeatedAction", "AnswerAction"));
+        EXPECT_TRUE(ListsDerived("SeatedOutcome", "AnswerOutcome"));
 
         const JsonDoc view(WrittenText(DescribeTypeSchema(Require(registry, "AnswerView"), registry)));
         const JsonView fields = MemberOf(view.Root(), "fields");
@@ -108,11 +108,10 @@ namespace BECore::Tests {
 
     TEST_F(SeatedAnswersSchemaTest, TheDemoGamesAnswersAreListedUnderTheBases) {
         const TypeRegistry& registry = TypeRegistry::GetInstance();
-        const auto lists = [&registry](StringView base, StringView derived) { return ListsDerived(base, derived, registry); };
-        EXPECT_TRUE(lists("SeatedView", "DemoSeatView"));
-        EXPECT_TRUE(lists("SeatedAction", "DemoSeatAction"));
-        EXPECT_TRUE(lists("SeatedOutcome", "DemoSeatOutcome"));
-        EXPECT_TRUE(lists("DemoSeatView", "LeakyDemoSeatView"));
+        EXPECT_TRUE(ListsDerived("SeatedView", "DemoSeatView"));
+        EXPECT_TRUE(ListsDerived("SeatedAction", "DemoSeatAction"));
+        EXPECT_TRUE(ListsDerived("SeatedOutcome", "DemoSeatOutcome"));
+        EXPECT_TRUE(ListsDerived("DemoSeatView", "LeakyDemoSeatView"));
 
         const JsonDoc view(WrittenText(DescribeTypeSchema(Require(registry, "DemoSeatView"), registry)));
         const JsonView fields = MemberOf(view.Root(), "fields");

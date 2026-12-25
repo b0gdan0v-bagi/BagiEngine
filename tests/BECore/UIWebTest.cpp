@@ -3834,18 +3834,6 @@ button:checked { background: var(--panel); }
 #Gold, #Buy { width: 200px; height: 64px }
 )";
 
-        template <class T>
-        const T* FindComponent(const UIElement* element) {
-            if (element) {
-                for (const auto& component : element->components) {
-                    if (const auto* found = dynamic_cast<const T*>(component.Get())) {
-                        return found;
-                    }
-                }
-            }
-            return nullptr;
-        }
-
     }  // namespace
 
     TEST_F(UIWebTest, TabsBadgesAndCountersCompileToTheirElements) {
@@ -3905,10 +3893,12 @@ button:checked { background: var(--panel); }
         }
 
         ASSERT_TRUE(compiled->Element("Pages") != nullptr && compiled->Element("Pages")->AsPages() != nullptr);
-        const auto* badge = FindComponent<UIBadgeComponent>(compiled->Element("TabShop"));
+        ASSERT_NE(compiled->Element("TabShop"), nullptr);
+        const auto* badge = compiled->Element("TabShop")->GetComponent<UIBadgeComponent>();
         ASSERT_NE(badge, nullptr);
         EXPECT_EQ(badge->kind, UIBadgeKind::Count);
-        const auto* counter = FindComponent<UICounterComponent>(compiled->Element("BuyCaption"));
+        ASSERT_NE(compiled->Element("BuyCaption"), nullptr);
+        const auto* counter = compiled->Element("BuyCaption")->GetComponent<UICounterComponent>();
         ASSERT_NE(counter, nullptr);
         EXPECT_EQ(counter->duration, 0.0f);
     }

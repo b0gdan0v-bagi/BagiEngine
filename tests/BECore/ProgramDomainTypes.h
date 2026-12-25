@@ -177,6 +177,16 @@ namespace BECore::ProgramDomainData {
     }
 
     /// The ids of the toys, registered once per process: the registry never forgets, and every test of the process sees the same ones
+    /// A mask with a different bit pattern in every word, the same one for the same @p seed
+    [[nodiscard]] inline DomainBits256 PatternMask(uint64_t seed) {
+        constexpr uint64_t kGoldenRatioStep = 0x9E3779B97F4A7C15ULL;  // odd and with mixed bits, so neighbouring words share no pattern
+        DomainBits256 mask;
+        for (size_t i = 0; i < mask.words.size(); ++i) {
+            mask.words[i] = (seed + i) * kGoldenRatioStep;
+        }
+        return mask;
+    }
+
     struct DomainToys {
         DomainTypeId mask = kNoDomainType;
         DomainTypeId pair = kNoDomainType;
