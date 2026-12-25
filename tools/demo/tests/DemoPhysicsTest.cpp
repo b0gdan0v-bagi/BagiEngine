@@ -14,6 +14,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ReferenceLines.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
 #include <Demo/Components/DemoPhysicsFieldComponent.h>
@@ -27,13 +28,13 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/PhysicsWorld2D.h>
-#include <bit>
 #include <cmath>
 #include <numbers>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
 
+    using BECore::Tests::AppendBodyLine2D;
     using BECore::Tests::DrawKind;
     using BECore::Tests::Require;
 
@@ -79,32 +80,11 @@ namespace BECore::Demo::Tests {
         /// The bits of the position and of the turn about Z of every body that can move, a line per body in tree order
         void AppendBodies(const SceneNode& node, String& lines) {
             if (const auto body = node.GetComponent<RigidBodyComponent>(); body && body->GetBodyType() != RigidBodyType::Static) {
-                const TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
-                const Vec2 position = transform.GetPosition2D();
-                const Quat& rotation = transform.GetRotation();
-                lines += Format("{} {:08x} {:08x} {:08x} {:08x}\n", node.GetName().CStr(), std::bit_cast<uint32_t>(position.x), std::bit_cast<uint32_t>(position.y),
-                                std::bit_cast<uint32_t>(rotation.z), std::bit_cast<uint32_t>(rotation.w));
+                AppendBodyLine2D(node, lines);
             }
             for (const auto& child : node.GetChildren()) {
                 AppendBodies(*child, lines);
             }
-        }
-
-        /// The lines of the file @p path without its comments
-        String ReferenceLines(const Path& path) {
-            const String text = BECore::Tests::ReadFile(path);
-            String lines;
-            StringView rest = text;
-            while (!rest.empty()) {
-                const size_t end = rest.find('\n');
-                const StringView line = rest.substr(0, end);
-                rest.remove_prefix(end == StringView::npos ? rest.size() : end + 1);
-                if (!line.empty() && line.front() != '#') {
-                    lines.append(line.data(), line.size());
-                    lines.push_back('\n');
-                }
-            }
-            return lines;
         }
 
         float DistanceToSegment(Vec2 point, Vec2 from, Vec2 to) {
@@ -272,7 +252,7 @@ namespace BECore::Demo::Tests {
         const Path file = DemoRoot() / "tests" / "data" / "DemoPhysicsReference.txt";
         const String first = RunToTheReference();
 
-        EXPECT_EQ(first, ReferenceLines(file)) << kMissAdvice << "\n" << first.c_str();
+        EXPECT_EQ(first, BECore::Tests::ReadLinesWithoutComments(file)) << kMissAdvice << "\n" << first.c_str();
 
         TearDown();
         ASSERT_NO_FATAL_FAILURE(SetUp());

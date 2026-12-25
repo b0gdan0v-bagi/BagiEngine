@@ -216,7 +216,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(longRow.IsOk()) << longRow.Text().data();
         const JsonView watch = MemberOf(longRow.Result(), "watch");
         ASSERT_TRUE(watch.IsValid());
-        EXPECT_EQ(watch.Size(), FindLongCommand("export.start", {})->watch.size());
+        EXPECT_EQ(watch.Size(), Require(FindLongCommand("export.start", {})).watch.size());
         EXPECT_TRUE(MemberOf(Call("editor_commands", R"({"id":"artgen.run"})").Result(), "watch").IsValid()) << "long for the argument generate";
         EXPECT_FALSE(MemberOf(Call("editor_commands", R"({"id":"play.play"})").Result(), "watch").IsValid());
     }

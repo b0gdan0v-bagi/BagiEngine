@@ -297,7 +297,7 @@ def test_the_connection_follows_the_editor_in_and_out():
 
     assert "not reachable" in absent and "--control" in absent
     assert "not reachable" not in present
-    assert "not reachable" in lost
+    assert "not reachable" in lost and f"127.0.0.1:{port}" in lost and "{" not in lost, lost
     assert "not reachable" not in again
 
 

@@ -72,6 +72,9 @@ namespace BECore::Demo::Tests {
             CoreManager::GetUIVars().Clear();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             LoadSpriteLibrary(CoreManager::GetTextureLibrary());
+            if (!_assetLayers.has_value()) {
+                _assetLayers.emplace(CoreManager::GetFileSystem().GetMountLayers("assets"_intern));
+            }
             ASSERT_TRUE(CoreManager::GetFileSystem().Mount("assets"_intern, DemoRoot() / "assets"));
 
             const Path file = sceneFile.Empty() ? DemoRoot() / "config" / "SceneConfig.xml" : sceneFile;
@@ -189,6 +192,20 @@ namespace BECore::Demo::Tests {
             _sprites.clear();
             _device.Reset();
             CoreManager::GetResourceManager().ClearCache();
+            RestoreAssetLayers();
+        }
+
+        /// Puts the layers of "assets" back as they were before LoadScene() mounted the demo's over them
+        void RestoreAssetLayers() {
+            if (!_assetLayers.has_value()) {
+                return;
+            }
+            FileSystem& files = CoreManager::GetFileSystem();
+            files.Unmount("assets"_intern);
+            for (const Path& layer : *_assetLayers) {
+                EXPECT_TRUE(files.Mount("assets"_intern, layer)) << layer.CStr();
+            }
+            _assetLayers.reset();
         }
 
         /// One frame of the scene: the clock, the tweens, the update (the order of CoreManager::OnGameCycle)
@@ -196,6 +213,12 @@ namespace BECore::Demo::Tests {
             CoreManager::GetTime().Advance(kFrame);
             CoreManager::GetTweens().Advance(CoreManager::GetTime().GetDeltaTime());
             _manager->UpdateAll();
+        }
+
+        void Run(int frames) {
+            for (int i = 0; i < frames; ++i) {
+                Update();
+            }
         }
 
         void Draw() {
@@ -256,13 +279,13 @@ namespace BECore::Demo::Tests {
 
         template <typename T>
         T& Component(StringView node) const {
-            auto component = Node(node).GetComponent<T>();
-            EXPECT_TRUE(component) << "no such component on " << String(node).c_str();
-            return *component;
+            SCOPED_TRACE(String(node).c_str());
+            return BECore::Tests::Require(Node(node).GetComponent<T>());
         }
 
         /// The command line from before LoadScene() added the catalog's flag
         Optional<Vector<String>> _argumentsBeforeTheCatalog;
+        Optional<Vector<Path>> _assetLayers;
         IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
         IntrusivePtr<BECore::Tests::RecordingGpuDevice> _device;
         IntrusivePtr<SceneManager> _manager;

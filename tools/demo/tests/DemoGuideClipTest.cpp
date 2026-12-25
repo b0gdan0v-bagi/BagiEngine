@@ -83,12 +83,6 @@ namespace BECore::Demo::Tests {
             _configs = BECore::Tests::EngineEnvironment::UseConfigManager(std::move(_gameConfigs));
         }
 
-        void Run(int frames) {
-            for (int i = 0; i < frames; ++i) {
-                Update();
-            }
-        }
-
         const TransformComponent& BadgeTransform() const {
             return BECore::Tests::Require(Node(kBadge).GetComponent<TransformComponent>());
         }

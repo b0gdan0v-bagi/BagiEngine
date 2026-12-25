@@ -123,7 +123,8 @@ def _prepare(project: Path, base: str, checkout_dir: Path, dry_run: bool, git: C
     step(checkout_dir, "submodule", "sync", "--recursive", "--quiet")
     step(checkout_dir, "submodule", "update", "--init", "--recursive", "--force", "--quiet")
     if dry_run:
-        engine = checkout_dir / ENGINE_SUBMODULE if (project / ENGINE_SUBMODULE / ENGINE_MARKER).is_file() else checkout_dir
+        # The checkout is not made, so where its engine sits is read off the project
+        engine = checkout_dir / engine_dir_of(project).relative_to(project)
         return Checkout(checkout_dir, commit, engine, commit)
     alltests.link_venvs(project, checkout_dir)
     engine = engine_dir_of(checkout_dir)

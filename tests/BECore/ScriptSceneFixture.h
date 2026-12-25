@@ -69,11 +69,11 @@ namespace BECore::Tests {
 
         void Frame() {
             CoreManager::GetTime().Advance(kStep);
-            _manager->UpdateAll();
+            Require(_manager).UpdateAll();
         }
 
         SceneNode& Root() {
-            return Require(_manager->GetSceneByName("Main"_intern)).GetRootNode();
+            return Require(Require(_manager).GetSceneByName("Main"_intern)).GetRootNode();
         }
 
         SceneNode& Node(StringView name) {

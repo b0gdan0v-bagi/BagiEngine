@@ -34,7 +34,7 @@ from typing import Callable, Iterable, Sequence
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "export"))
 import app_permissions  # noqa: E402
-from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError  # noqa: E402  (the skip rules of the desktop export, one list for both)
+from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError, app_slug  # noqa: E402  (the skip and id rules of the desktop export, one for both)
 
 # The names src/main.cpp and BECore read: BundleLayout (BundledContent.h) and PackageLayout (PackagedContent.h)
 BUNDLE_FOLDER = "bagi"
@@ -337,12 +337,7 @@ def named_signing(keystore: str, alias: str, store_env: str, key_env: str | None
 
 
 def default_package(target: str) -> str:
-    name = re.sub(r"[^a-z0-9]", "", target.lower())
-    if name.startswith("bagi"):
-        name = name[len("bagi"):] or name
-    if not name or not name[0].isalpha():
-        name = "game" + name
-    return f"dev.bagi.{name}"
+    return f"dev.bagi.{app_slug(target)}"
 
 
 @dataclass(frozen=True)

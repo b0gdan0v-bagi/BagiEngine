@@ -296,10 +296,16 @@ def _make(paths, out, program, texture_size, tell):
         answer["error"] = f"{type(error).__name__}: {error}"
     finally:
         _discard(part)
+    if not answer["ok"]:
+        answer["placed"] = []  # no scene was written, so it holds no model
     return answer
 
 
-def build_scene(folder, out, texture_size=DEFAULT_TEXTURE_SIZE, blender=None, tell=print):
+def _tell_now(line):
+    print(line, flush=True)
+
+
+def build_scene(folder, out, texture_size=DEFAULT_TEXTURE_SIZE, blender=None, tell=_tell_now):
     """Makes the scene of the models under `folder` at `out` and answers {"ok", "placed", "failed", "error"}: `placed` the labels
     of the models in it, `failed` a {"label", "file", "error"} per model that could not be imported, `error` the sentence of a run
     that wrote nothing (a refusal too). `tell` gets one progress line per model. Nothing is raised, and a target of an earlier run
@@ -309,10 +315,6 @@ def build_scene(folder, out, texture_size=DEFAULT_TEXTURE_SIZE, blender=None, te
     except (Refused, OSError) as error:
         return {"ok": False, "placed": [], "failed": [], "error": str(error)}
     return _make(paths, out, program, texture_size, tell)
-
-
-def _tell_now(line):
-    print(line, flush=True)
 
 
 def add_arguments(parser):

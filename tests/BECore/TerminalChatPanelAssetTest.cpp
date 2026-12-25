@@ -8,6 +8,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
@@ -960,7 +961,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(TerminalChatPanelAssetTest, ATextQueuedBeforeTheProgramWroteIsPastedOnlyAfterTheScreenWentQuiet) {
-        ASSERT_NO_FATAL_FAILURE(Open("sleep 0.3; stty -echo -icanon; echo ready; exec cat -v", true));
+        const TestTempFolder folder("chat_paste");
+        const String go = folder.PathOf("go");
+        // Silent until the test makes the file, so how late the machine runs the program changes nothing
+        ASSERT_NO_FATAL_FAILURE(Open(Format("while [ ! -e '{}' ]; do sleep 0.01; done; {}", go, kEchoProgram), true));
 
         _model->PasteWhenQuiet(String("fix-the-board"));
         for (uint32_t i = 0; i < kPastePendingQuietFrames; ++i) {
@@ -968,7 +972,13 @@ namespace BECore::Tests {
         }
         EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the program has written nothing yet: no quiet to wait for";
 
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        folder.Write("go", String());
+        // Only the list is updated while the program starts: the model counts frames, and a slow start must not reach its wait limit
+        ASSERT_TRUE(WaitUntil([&] {
+            _chats.Update();
+            return ScreenHas(Session(), "ready");
+        }));
+        Frame();
         EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the output has just changed the screen";
         for (uint32_t i = 0; i < kPastePendingQuietFrames + 2; ++i) {
             Frame();

@@ -4,6 +4,7 @@ program to use and a run of the cleanup or the rigging script in it, headless. B
 machine, never linked or shipped. Standard library only; nothing here raises, a failure is the sentence of an answer.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -96,6 +97,11 @@ def _discard(path):
         path.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def raw_record(name, data):
+    """`raw` of a `cleanup` record: the file the cleanup started from."""
+    return {"file": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S, settings=None, collision_parts=None):

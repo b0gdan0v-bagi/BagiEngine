@@ -964,6 +964,7 @@ class SavesRunTest(unittest.TestCase):
         self.assertEqual([page.reloads for page in browser.pages], [1, 0, 0])
         self.assertEqual([bool(context.scripts) for context in browser.contexts], [False, True, True])
         self.assertTrue(all(page.urls == ["http://h/?fullscreen=0"] for page in browser.pages))
+        self.assertTrue(all(page.closed for page in browser.pages))
         self.assertTrue(browser.closed)
 
     def test_the_folder_is_used_only_once_the_module_has_run_after_every_load(self):
@@ -978,6 +979,7 @@ class SavesRunTest(unittest.TestCase):
         self.assertTrue(all("did not start" in problem for problem in problems[1:]), problems)
         self.assertTrue(all("module may not have run" in problem for problem in problems), problems)
         self.assertEqual([(page.file, page.reloads, page.canvas.taken) for page in browser.pages], [(None, 0, 0)] * len(browser.pages))
+        self.assertTrue(all(page.closed for page in browser.pages))
 
     def test_a_page_that_loses_the_file_at_the_reload_fails_check_8a_only(self):
         problems, _ = self.run_checks(keeps=False)

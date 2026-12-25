@@ -5,10 +5,11 @@ The generation step of an app's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md)
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
                                           [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
 
-The subject comes from the environment, or from a file. A person's free text goes through `env = { ARTGEN_SUBJECT = ... }`, as a
-command line would need quoting that a shell is not asked to do; it is a single line of at most MAX_SUBJECT characters. The text of a
-todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-file ${params.subject.file}`): UTF-8 of at most
-MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
+The subject comes from the environment, or from a file. In the env form a person's free text goes through
+`env = { ARTGEN_SUBJECT = ... }` and no command line: a step runs without a shell, so the text would become arguments split at spaces;
+it is a single line of at most MAX_SUBJECT characters. A pipeline param with `todo` comes as the file the CI writes
+(`--subject-file ${params.subject.file}`), of the typed text or a todo entry's: UTF-8 of at most MAX_FILE_BYTES (of an entry the
+title, a blank line and the body), joined into one line (every run of whitespace is one space) and, past
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
 cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
 MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the app (or the engine's starters) has.
@@ -76,9 +77,9 @@ MAX_SUBJECT = 200
 # prompt holds little and the body of an entry is longer than a line
 MAX_FILE_BYTES = 64 * 1024
 MAX_FILE_SUBJECT = 500
-MIN_COUNT = 1
+MIN_COUNT = artgen_ci.MIN_COUNT
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
-MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
+MAX_CI_COUNT = artgen_ci.MAX_CI_COUNT
 MAX_PICTURES = artgen_ci.MAX_PICTURES
 # A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
 ATTEMPTS = 2
@@ -181,12 +182,10 @@ def subject_from_file(path):
 
 def count_of(text):
     """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to MAX_CI_COUNT."""
-    if not re.fullmatch(r"[0-9]{1,3}", text or ""):
-        raise Refusal(f"--count must be a whole number from {MIN_COUNT} to {MAX_CI_COUNT}, not {text!r}")
-    value = int(text)
-    if not MIN_COUNT <= value <= MAX_CI_COUNT:
-        raise Refusal(f"--count must be from {MIN_COUNT} to {MAX_CI_COUNT}, not {value}")
-    return value
+    try:
+        return artgen_ci.count_value(text)
+    except ValueError as error:
+        raise Refusal(f"--count {error}") from error
 
 
 def preset_of(app_root, name):

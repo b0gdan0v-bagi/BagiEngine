@@ -202,7 +202,7 @@ def head_commit(folder: Path) -> str | None:
 
 def engine_of(project: Path) -> Path:
     """The engine a project builds with: `<project>/engine` of an app, else the project itself."""
-    return project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
+    return deploy_checkout.engine_dir_of(project)
 
 
 def head_commits(project: Path) -> dict[str, str]:

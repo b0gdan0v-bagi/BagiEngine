@@ -20,6 +20,8 @@ namespace BECore::Tests {
         constexpr uint16_t kStartCols = 100;
         /// The grace the programs that ignore a hang-up are given in these tests
         constexpr uint32_t kShortGraceMs = 300;
+        /// For a program that must end by the hang-up: the kill that follows the grace must not overtake a child a loaded machine runs late
+        constexpr uint32_t kHangUpGraceMs = 10'000;
         /// What a destruction may take: the grace and the waits of a loaded machine, far under the minute the programs would sleep
         constexpr std::chrono::seconds kDestroyLimit{15};
 
@@ -281,7 +283,9 @@ namespace BECore::Tests {
 
         TEST(TerminalPtyTest, TerminateEndsTheProgramWithASignal) {
             // Asked at once, before the child may have made its own session
-            auto pty = StartShell("sleep 60; sleep 60");
+            PtyOptions options = ShellOptions("sleep 60; sleep 60");
+            options.killGraceMs = kHangUpGraceMs;
+            auto pty = PtyProcess::Start(std::move(options));
             ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
             (*pty)->Terminate();
             Output output;
