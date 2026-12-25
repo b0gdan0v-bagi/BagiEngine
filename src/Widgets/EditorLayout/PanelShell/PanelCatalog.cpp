@@ -76,6 +76,8 @@ namespace BECore {
         entry.panel = &panel;
         entry.description = asset.description;
         entry.category = asset.category;
+        entry.width = asset.width;
+        entry.height = asset.height;
         return entry;
     }
 

@@ -151,6 +151,8 @@ namespace BECore {
         entry.panel = &panel;
         entry.description = "The nodes of the scene and the fields of the selected one";
         entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
+        entry.width = kDefaultWindowWidth;
+        entry.height = kDefaultWindowHeight;
         return entry;
     }
 

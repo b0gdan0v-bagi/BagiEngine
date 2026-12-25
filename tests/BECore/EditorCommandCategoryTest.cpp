@@ -26,7 +26,8 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
                 {EditorCommandCategory::Tools, {"view.console", "console.*", "view.profiler", "profiler.*", "view.poolStrings", "poolStrings.*", "view.fieldHelp", "fieldHelp.*"}},
                 {EditorCommandCategory::View,
-                 {"view.commandPalette", "view.preferences", "preferences.*", "view.resetLayout", "view.saveLayout", "view.layout*", "layouts.*", "phone.open", "workspace.*", "mode.toggle"}},
+                 {"view.commandPalette", "view.preferences", "preferences.*", "view.resetLayout", "view.saveLayout", "view.layout*", "layouts.*", "phone.open", "view.movePanel*", "view.pinPanel",
+                  "view.unpinPanel", "workspace.*", "mode.toggle"}},
             };
             return rules;
         }

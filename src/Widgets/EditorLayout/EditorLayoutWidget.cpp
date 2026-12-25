@@ -2,6 +2,7 @@
 
 #include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
@@ -57,6 +58,7 @@ namespace BECore {
         // A name of its own: the dock tree an older build left in imgui.ini under another name is never applied to the skeleton
         constexpr const char* kDockSpaceName = "PanelDock";
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
+        constexpr StringView kNoPanelPlaces = "The Phone layout has no places or pins for panels; switch to Desktop first";
         constexpr StringView kNoChatColumn = "There is no agent column here: chats need the Desktop layout and a terminal";
         /// What an older build kept the arrangement of its workspaces in; this one reads nothing of it and leaves it where it is
         constexpr StringView kOldWorkspacesFileName = "workspaces.json";
@@ -74,6 +76,21 @@ namespace BECore {
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
             return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
+        }
+
+        /// Where a `view.movePanel*` command sends its panel; nothing for another command
+        Optional<PanelPlace> PlaceOfMoveCommand(PoolString id) {
+            using namespace EditorCommandIds;
+            if (id == kViewMovePanelLeft) {
+                return PanelPlace::Left;
+            }
+            if (id == kViewMovePanelBottom) {
+                return PanelPlace::Bottom;
+            }
+            if (id == kViewMovePanelWindow) {
+                return PanelPlace::Window;
+            }
+            return std::nullopt;
         }
 
         /// The workspace a `workspace.*` command shows; nothing for another command
@@ -390,6 +407,10 @@ namespace BECore {
             ChooseLayout(*choice);
         } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _dock->GetCatalog())) {
             _dock->ApplyPreset(*workspace);
+        } else if (const Optional<PanelPlace> place = PlaceOfMoveCommand(event.commandId)) {
+            RunPanelCommand(event.argument, [this, place](PoolString panel) { return _dock->Move(panel, *place); });
+        } else if (event.commandId == kViewPinPanel || event.commandId == kViewUnpinPanel) {
+            RunPanelCommand(event.argument, [this, &event](PoolString panel) { return _dock->SetPinned(panel, event.commandId == kViewPinPanel); });
         } else if (event.commandId == kViewAgent) {
             ToggleChatColumn();
         } else if (event.commandId == kTerminalNewChat) {
@@ -417,6 +438,22 @@ namespace BECore {
             return;
         }
         _dock->SetChatShown(!_dock->GetModel().IsChatShown());
+    }
+
+    void EditorLayoutWidget::RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change) {
+        const auto refuse = [](StringView word) {
+            LOG_WARNING("Editor: {}", word);
+            EditorToastEvent::Emit(ToastLevel::Warning, word);
+        };
+        if (IsPagedLayout(GetActiveEditorLayout())) {
+            refuse(kNoPanelPlaces);
+            return;
+        }
+        // Found, never interned: the text may come from a client, and the pool frees nothing
+        const Optional<PoolString> id = PoolString::Find(panel);
+        if (!id || !change(*id)) {
+            refuse(Format("'{}' is no panel that can be moved or pinned", ShownClientText(panel)));
+        }
     }
 
     void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {

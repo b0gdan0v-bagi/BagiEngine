@@ -96,6 +96,8 @@ namespace BECore {
         void OnCommand(const EditorCommandEvent& event);
         /// `view.agent`: shows or hides the chat column; a toast where there is none
         void ToggleChatColumn();
+        /// A move or pin command on the panel @p panel: @p change answers false for one that takes neither. That, an unknown id and a paged layout are a toast
+        void RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change);
         /// Keeps the preview choice of the viewport in the preferences and saves them
         void OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event);
         /// Keeps the viewport's input mode (Play or Edit) in the preferences and saves them
