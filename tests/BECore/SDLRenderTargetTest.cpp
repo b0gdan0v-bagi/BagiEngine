@@ -1,6 +1,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRenderTarget.h>
 #include <CoreSDL/SDLRendererBackend.h>
@@ -247,25 +248,19 @@ namespace BECore::Tests {
         EXPECT_EQ(renderer->GetOutputHeight(), windowHeight);
     }
 
-    TEST_F(SDLRenderTargetTest, TargetReleasedAfterTheRendererIsDestroyedIsSafe) {
-        auto target = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
-        ASSERT_TRUE(target);
-        renderer->SetRenderTarget(target.Get());
+    TEST_F(SDLRenderTargetTest, ATargetReleasedBeforeOrAfterTheRendererIsDestroyedIsSafe) {
+        auto released = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
+        auto kept = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
+        ASSERT_TRUE(released && kept);
+        renderer->SetRenderTarget(kept.Get());
+        released.Reset();  // the renderer forgets this one and no other
 
         renderer->Destroy();
+        renderer->SetRenderTarget(kept.Get());  // its texture is gone with the renderer
 
-        EXPECT_EQ(target->GetImGuiTextureId(), nullptr);
-        EXPECT_EQ(target->GetWidth(), kTargetSize);
-        target.Reset();  // would destroy the texture a second time without the release in Destroy()
-    }
-
-    TEST_F(SDLRenderTargetTest, TargetReleasedBeforeTheRendererIsSafe) {
-        {
-            const auto target = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
-            ASSERT_TRUE(target);
-        }
-        renderer->Destroy();
-        SUCCEED();
+        EXPECT_EQ(kept->GetImGuiTextureId(), nullptr);
+        EXPECT_EQ(kept->GetWidth(), kTargetSize);
+        kept.Reset();  // would destroy the texture a second time without the release in Destroy()
     }
 
     TEST_F(SDLRenderTargetTest, TargetDestroyedWhileCurrentLeavesTheBackBufferDrawable) {
@@ -281,20 +276,24 @@ namespace BECore::Tests {
         EXPECT_EQ(PixelAt(image, kInside + 5.0f, kInside + 5.0f), AsPixel(kRed));
     }
 
-    TEST_F(SDLRenderTargetTest, ForeignOrReleasedTargetKeepsTheBackBuffer) {
-        auto target = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
+    TEST_F(SDLRenderTargetTest, AForeignTargetKeepsTheBackBufferAndNoTargetReturnsToIt) {
+        const auto target = renderer->CreateRenderTarget(kTargetSize, kTargetSize);
         ASSERT_TRUE(target);
-        auto* sdlTarget = dynamic_cast<SDLRenderTarget*>(target.Get());
-        ASSERT_NE(sdlTarget, nullptr);
         renderer->Clear(kBackground);
         const float windowWidth = renderer->GetOutputWidth();
+        const LogRecorder log;
 
+        renderer->SetRenderTarget(New<ForeignTarget>().Get());
+        EXPECT_EQ(renderer->GetOutputWidth(), windowWidth);
+        renderer->DrawFilledRect(0.0f, 0.0f, static_cast<float>(kTargetSize), static_cast<float>(kTargetSize), kRed);
+        renderer->SetRenderTarget(target.Get());
         renderer->SetRenderTarget(nullptr);
         EXPECT_EQ(renderer->GetOutputWidth(), windowWidth);
+        const PixelBuffer image = PresentAndRead();
 
-        renderer->Destroy();
-        renderer->SetRenderTarget(target.Get());  // its texture is gone with the renderer
-        EXPECT_EQ(sdlTarget->GetSDLTexture(), nullptr);
+        EXPECT_EQ(PixelAt(image, kInside, kInside), AsPixel(kRed)) << "the draw after the refused target went elsewhere";
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"not a live target"}), 1u);
     }
 
     TEST_F(SDLRenderTargetTest, TwoTargetsDrawIndependentlyAndAResizeIsANewTarget) {
