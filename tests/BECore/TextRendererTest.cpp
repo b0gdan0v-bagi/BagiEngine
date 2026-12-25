@@ -341,6 +341,24 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(TextRendererTest, ARasterScaleThatIsTheViewsButForRoundingDrawsOnWholePixels) {
+        const ViewTransform view = ViewTransform{1080.0f / 700.0f, 0.3f, 0.6f}.Compose(ViewTransform::Camera(0.0f, 0.0f, 2.0f, 0.0f, 0.0f));
+        ASSERT_NE(view.RasterScale(), view.scale) << "the case this is about";
+        renderer->SetViewTransform(view);
+        const TextLayoutResult layout = Layout("Hello");
+        auto atlas = Atlas();
+
+        TextRenderer::Draw(*renderer, *atlas, nullptr, layout, 10.3f, 20.7f, Color{255, 255, 255, 255}, TextEffects{}, view.RasterScale());
+
+        ASSERT_EQ(renderer->calls.size(), 5u);
+        for (size_t i = 0; i < renderer->calls.size(); ++i) {
+            const DrawCall& call = At(renderer->calls, i);
+            EXPECT_NEAR(call.rect.x, std::round(call.rect.x), 1e-3f);
+            EXPECT_NEAR(call.rect.y, std::round(call.rect.y), 1e-3f);
+            EXPECT_NEAR(call.rect.w, Require(atlas->Find(layout.glyphs[i].glyph)).source.w, 1e-3f);
+        }
+    }
+
     // -- TextRenderer with a chain of fonts ----------------------------------------------------------------------------
 
     class TextRendererChainTest : public TextRendererTest {

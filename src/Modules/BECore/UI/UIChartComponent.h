@@ -165,6 +165,7 @@ namespace BECore {
             GeometryDetail detail = GeometryDetail::Full;
             float fontSize = 0.0f;
             Vec2 phase;  ///< `UIChartHeatmap::Pixels::phase`; zero with no `heatmap`, so that a camera that moves rebuilds no plain chart
+            Vec2 whole;  ///< `UIChartHeatmap::Pixels::whole`, zero likewise
 
             [[nodiscard]] bool operator==(const Frame&) const = default;
         };

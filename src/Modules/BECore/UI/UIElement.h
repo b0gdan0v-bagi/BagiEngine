@@ -81,7 +81,7 @@ namespace BECore {
         BE_REFLECT_FIELD UILayoutKind layout = UILayoutKind::Anchor;
         BE_REFLECT_FIELD UIElementStyle style;
         UIElementStyle active;
-        UIPaintOverride activePaint;                ///< what the matching variants override of the look; empty: the authored one
+        UIPaintOverride activePaint;                ///< what the matching variants override of the look; empty: the authored one, as on every element that is not repaintable
         BE_REFLECT_FIELD UIColor color;             ///< the fill the canvas draws for this element; a transparent color draws nothing
         BE_REFLECT_FIELD UIBoxStyle box;            ///< the shape of the fill and its paint around it; the default is the plain rect of `color`
         BE_REFLECT_FIELD bool blocksInput = false;  ///< a hit test finds it: a click on it does not reach what is below

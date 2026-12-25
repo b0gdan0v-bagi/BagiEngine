@@ -439,6 +439,23 @@ namespace BECore::Tests {
         EXPECT_EQ(_actions.Total(), 0u);
     }
 
+    TEST_F(UITreeViewInputTest, TheRowsOfADisabledTreeAreShownDisabled) {
+        UITreeView& tree = WithSource();
+        const auto disabledRows = [&tree] {
+            const Span<const IntrusivePtr<UIElement>> shown = tree.GetShownChildren();
+            return std::count_if(shown.begin(), shown.end(), [](const IntrusivePtr<UIElement>& row) { return row->GetVisualState().disabled; });
+        };
+
+        tree.groupDisabled = true;
+        Draw();
+        ASSERT_FALSE(tree.GetShownChildren().empty());
+        EXPECT_EQ(disabledRows(), static_cast<ptrdiff_t>(tree.GetShownChildren().size()));
+
+        tree.groupDisabled = false;
+        Draw();
+        EXPECT_EQ(disabledRows(), 0);
+    }
+
     TEST_F(UITreeViewInputTest, ARenameShowsTheFieldOfOneRowAndEnterGivesTheNameToTheSource) {
         UITreeView& tree = Renameable();
         EXPECT_EQ(Fields(tree), "");

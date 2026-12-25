@@ -5,6 +5,7 @@
 #include <BECore/UI/UIChartHeatmap.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
@@ -229,6 +230,19 @@ namespace BECore::Tests {
             for (size_t i = kColumns * kRows; i + 1 < drawn.size(); ++i) {
                 EXPECT_EQ(Filled(drawn[i + 1]).bottom, Filled(drawn[i]).top) << output.x << ": level " << i - kColumns * kRows;
             }
+        }
+    }
+
+    TEST(UIChartHeatmapPixelsTest, ARectLeftOfAndAboveTheOutputKeepsItsPixels) {
+        constexpr float kOrigin = -200.5f;  // canvas 0 in output pixels
+        UIChartHeatmap heatmap;
+        heatmap.BuildBar({10.0f, 10.0f, 20.0f, 128.0f}, {1.0f, {0.5f, 0.5f}, {kOrigin - 0.5f, kOrigin - 0.5f}});
+        RecordingRenderer renderer;
+        heatmap.DrawBar(renderer, Color{0, 0, 0, 255}, Color{63, 0, 0, 255});
+
+        ASSERT_EQ(renderer.calls.size(), UIChartHeatmap::kLevels);
+        for (const DrawCall& call : renderer.calls) {
+            ExpectKeepsItsPixels({call.rect.x + kOrigin, call.rect.y + kOrigin, call.rect.w, call.rect.h});
         }
     }
 
