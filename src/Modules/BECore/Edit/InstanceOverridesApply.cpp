@@ -478,7 +478,7 @@ namespace BECore {
             }
             _result.applied = applied;
             if (applied > 0) {
-                _result.replaced = _sync.Apply();
+                _result.replaced = _sync.Apply(&_result.notes);
                 PrefabApplyUndo& undo = _result.undo;
                 undo._scene = _scene.GetRootNode().GetRuntimeId();
                 undo._items = applied;
@@ -522,7 +522,7 @@ namespace BECore {
             }
             NodeFileDocument& document = *opened;
             const bool heldEdits = document.HasUnsavedEdits();
-            const size_t position = document.PeekHistory().GetPosition();
+            const size_t before = document.PeekHistory().GetStepNumber();
             String text = document.GetFileText();
             const std::expected<bool, String> spliced = WriteStructure(document, ref);
             if (!spliced) {
@@ -542,13 +542,14 @@ namespace BECore {
             const std::expected<Vector<String>, ControlError> saved = document.Save();
             if (!saved) {
                 // The document is shared: what this call wrote must not wait there for a save that nobody asked for
-                const bool back = document.JumpTo(position).has_value();
+                const Optional<size_t> position = document.PeekHistory().FindPositionOf(before);
+                const bool back = position && document.JumpTo(*position).has_value();
                 Fail(ref, Format("it could not be saved: {}{}", saved.error().message, back ? "; what was written is taken back" : "; what was written could not be taken back"));
                 DropDone(ref);
                 return;
             }
             _result.files.push_back(String(ref.ToStringView()));
-            _result.undo._files.push_back({ref, position, document.PeekHistory().GetPosition(), eastl::move(text)});
+            _result.undo._files.push_back({ref, before, document.PeekHistory().GetStepNumber(), eastl::move(text)});
             if (heldEdits) {
                 _result.notes.push_back(Format("{}: edits of its node file window that were not saved went into the file too", ref.ToStringView()));
             }
