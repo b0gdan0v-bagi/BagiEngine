@@ -111,7 +111,8 @@ namespace BECore {
             return false;
         }
 
-        virtual bool ReadComponentLink(StringView /*name*/, IComponent*& /*outComponent*/) {
+        /// @p typeName is the class the pointer wants, empty for any component: a reader may let its input leave the class out
+        virtual bool ReadComponentLink(StringView /*name*/, StringView /*typeName*/, IComponent*& /*outComponent*/) {
             return false;
         }
 

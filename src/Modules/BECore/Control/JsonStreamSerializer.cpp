@@ -1,10 +1,26 @@
 #include "JsonStreamSerializer.h"
 
+#include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
+
 namespace BECore {
 
     namespace {
 
         constexpr StringView kElementValueKey = "value";
+
+        /// Whether a client can name @p node: it is in a scene and not on its way out
+        bool IsLive(const SceneNode& node) {
+            return node.TryGetScene() != nullptr && !node.IsPendingRemoval();
+        }
+
+        void WriteComponent(JsonWriter& writer, StringView typeName, uint64_t node) {
+            writer.BeginObject();
+            writer.Member("component", typeName);
+            writer.Member("node", node);
+            writer.EndObject();
+        }
 
     }  // namespace
 
@@ -176,6 +192,41 @@ namespace BECore {
 
     void JsonStreamSerializer::Write(StringView name, const PoolString& value) {
         PutScalar(name, value);
+    }
+
+    void JsonStreamSerializer::WriteNodeLink(StringView name, const SceneNode* node) {
+        if (_writesLinks && node != nullptr && IsLive(*node)) {
+            Write(name, node->GetRuntimeId());
+        }
+    }
+
+    void JsonStreamSerializer::WriteComponentLink(StringView name, const IComponent* component) {
+        if (!_writesLinks || component == nullptr || _scopes.empty() || _scopes.back().kind == JsonStreamScopeKind::Array) {
+            return;
+        }
+        const SceneNode* const node = component->TryGetNode();
+        if (node == nullptr || !IsLive(*node)) {
+            return;
+        }
+        if (!CanOpenContainer()) {
+            _isCut = true;
+            return;
+        }
+        const StringView typeName = component->GetTypeMeta().typeName;
+        // Placed as a scalar is, so that a list element that holds only `value` is the link itself, as with a node's id
+        switch (Prepare(name, true)) {
+            case JsonStreamPlace::Skip:
+                return;
+            case JsonStreamPlace::Pending: {
+                _pending.clear();
+                JsonWriter held(_pending);
+                WriteComponent(held, typeName, node->GetRuntimeId());
+                return;
+            }
+            case JsonStreamPlace::Write:
+                WriteComponent(*_writer, typeName, node->GetRuntimeId());
+                return;
+        }
     }
 
     void JsonStreamSerializer::WriteAttribute(StringView name, bool value) {

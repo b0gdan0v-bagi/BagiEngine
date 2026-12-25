@@ -65,7 +65,7 @@ namespace BECore::Tests {
                 return true;
             }
 
-            bool ReadComponentLink(StringView name, IComponent*& outComponent) override {
+            bool ReadComponentLink(StringView name, StringView /*typeName*/, IComponent*& outComponent) override {
                 String text;
                 if (!ReadAttribute(name, text)) {
                     return false;

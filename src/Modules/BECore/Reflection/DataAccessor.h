@@ -195,7 +195,11 @@ namespace BECore {
                     using Pointee = std::remove_cv_t<std::remove_pointer_t<T>>;
                     // Dependent on T, so that the body needs a complete IComponent only where a component link is instantiated
                     std::conditional_t<std::is_void_v<T>, T, IComponent>* component = nullptr;
-                    if (!d.ReadComponentLink(key, component)) {
+                    StringView wanted;
+                    if constexpr (!std::is_same_v<Pointee, IComponent>) {
+                        wanted = Pointee::GetStaticTypeName();
+                    }
+                    if (!d.ReadComponentLink(key, wanted, component)) {
                         return false;
                     }
                     if constexpr (!std::is_same_v<Pointee, IComponent>) {

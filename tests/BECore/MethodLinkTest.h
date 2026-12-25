@@ -73,6 +73,11 @@ namespace BECore::MethodLinkData {
             return static_cast<int32_t>(nodes.size());
         }
 
+        BE_FUNCTION Vector<LinkProbeComponent*> Probes(const Vector<LinkProbeComponent*>& probes) {
+            ++calls;
+            return probes;
+        }
+
         BE_FUNCTION void Twice(SceneNode* node, Vector<SceneNode*>& out) {
             ++calls;
             out.push_back(node);
