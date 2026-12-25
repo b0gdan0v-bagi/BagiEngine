@@ -15,6 +15,8 @@ namespace BECore::MaterialEdits {
         constexpr StringView kTexturesPath = "textures";
         constexpr StringView kTexturePathField = "texturePath";
         constexpr StringView kSpriteIdField = "spriteId";
+        constexpr StringView kWrapUField = "wrapU";
+        constexpr StringView kWrapVField = "wrapV";
         constexpr StringView kShadowMapTexture = "shadowMap";
 
         constexpr uint32_t kMaxComponents = 4;
@@ -131,11 +133,15 @@ namespace BECore::MaterialEdits {
             return at;
         }
 
+        bool IsTextureField(StringView field) {
+            return field == kTexturePathField || field == kSpriteIdField || field == kWrapUField || field == kWrapVField;
+        }
+
         /// Whether `textures.<name>.<field>` names something
         bool IsTextureAt(const MaterialAsset& asset, const ShaderReflection* shader, const Address& address) {
             const StringView name = address[1];
             const bool known = name != kShadowMapTexture && (HasTexture(shader, name) || FindItem(asset.textures, name) != asset.textures.end());
-            return known && (address[2] == kTexturePathField || address[2] == kSpriteIdField);
+            return known && IsTextureField(address[2]);
         }
 
         std::expected<void, ControlError> SetParameterValue(MaterialAsset& asset, const ShaderReflection* shader, const Address& address, StringView path, const PropertyValue& value) {
@@ -242,6 +248,8 @@ namespace BECore::MaterialEdits {
             writer.Member("set", row.set);
             writer.Member(kSpriteIdField, row.item.spriteId.ToStringView());
             writer.Member(kTexturePathField, row.item.texturePath.ToStringView());
+            writer.Member(kWrapUField, EnumUtils<TextureWrap>::ToString(row.item.wrapU));
+            writer.Member(kWrapVField, EnumUtils<TextureWrap>::ToString(row.item.wrapV));
             if (row.unknown) {
                 writer.Member("unknown", true);
             }
@@ -357,7 +365,7 @@ namespace BECore::MaterialEdits {
                 return {};
             }
             if (!json.IsObject()) {
-                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null or an object of texturePath and spriteId", path));
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null or an object of texturePath, spriteId, wrapU and wrapV", path));
             }
             MaterialTexture item;
             // The shader's own name, which matched the client's
@@ -365,7 +373,7 @@ namespace BECore::MaterialEdits {
             for (const JsonMember member : json.Members()) {
                 String key;
                 member.key.ReadText(key);
-                if (key != kTexturePathField && key != kSpriteIdField) {
+                if (!IsTextureField(key)) {
                     return NotFound(Format("{}.{}", path, key));
                 }
                 const std::expected<PropertyValue, ControlError> value = ScalarOf(member.value, Format("{}.{}", path, key));
@@ -533,11 +541,12 @@ namespace BECore::MaterialEdits {
         }
         if (first == kTexturesPath && address->Size() == 3 && IsTextureAt(asset, shader, *address)) {
             const auto listed = FindItem(asset.textures, (*address)[1]);
-            if (listed == asset.textures.end()) {
-                return PropertyValue(String());
+            const MaterialTexture item = listed != asset.textures.end() ? *listed : MaterialTexture{};
+            const std::expected<PropertyValue, PropertyError> value = GetProperty(TypedRef::Of(item), (*address)[2]);
+            if (!value) {
+                return std::unexpected(MakePropertyControlError(value.error()));
             }
-            const PoolString text = (*address)[2] == kTexturePathField ? listed->texturePath : listed->spriteId;
-            return PropertyValue(String(text.ToStringView()));
+            return *value;
         }
         if ((first == kParametersPath && address->Size() == 1) || (first == kTexturesPath && address->Size() < 3)) {
             return Refuse(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
