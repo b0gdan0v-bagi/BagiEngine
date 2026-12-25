@@ -44,7 +44,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 |------|-----|
 | `Content-Type` from a table in the file, the file's type also for a compressed copy | A wasm streams only as `application/wasm`; `mimetypes` reads the Windows registry and has said `text/plain` for `.js` |
 | `name.br`, then `name.gz` by `Accept-Encoding`, with `Vary`; the variants are never served as files | The wasm and the package are the large downloads |
-| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page |
+| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page. Hashed names would need `package.py` and the loader to rewrite every reference |
 | `GET /healthz` -> 200 `ok` | Railway's health check |
 | Access: open, Basic (both `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`, else no start) or sign-in (`ACCESS.md`); everything but `/healthz` is behind it; no secret is printed | Railway puts no password on a service; secrets are service variables, never files, so every service gets the same image |
 | `..`, encoded separators, backslash, NUL, a link out of the root -> 404 | The path is checked in segments before the file system is touched |

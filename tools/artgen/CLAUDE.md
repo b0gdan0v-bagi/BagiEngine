@@ -42,7 +42,7 @@ A provider is a `ProviderSpec` (what a preset knows of it; needs no server) and 
 
 **Routing.** The bridge and the command line run a request on the generator of its preset's provider: `--generator comfyui` means the real providers (`--url` is ComfyUI's), `fake` one fake for every name. `artgen.py status` asks one provider, `comfyui` by default (exit 0 ready, 2 not installed, else 1); another exits 0 or 1.
 
-**ComfyUI** (`artgen_comfyui.py`) runs the workflow mapped to the reference mode, refuses a model kind or custom node the status lacks with the install command, and uploads a reference picture into ComfyUI's input folder under the hash of its bytes, so a remote ComfyUI needs no shared folder.
+**ComfyUI** (`artgen_comfyui.py`) runs the workflow mapped to the reference mode, refuses a model kind or custom node the status lacks with the install command, and uploads a reference picture into ComfyUI's input folder under the hash of its bytes, so a remote ComfyUI needs no shared folder; the upload sets `overwrite`, since the same name is the same bytes.
 
 ## The service
 
@@ -52,7 +52,7 @@ A provider is a `ProviderSpec` (what a preset knows of it; needs no server) and 
 
 **Extra images.** After the `count` images, while fewer than `min_pass` pass and fewer than `extra` extras were made (the request's keys, else the preset's `regenerate`, else none), one more is made at a time. Only `passed: false` fails (no alpha, or an unreadable file: a new image cannot cure it). An extra takes the first seed from `seed + count` up that has no file or provenance in the folder, so nothing is overwritten; its events say `"extra": true`. Short at the limit is data, the run ends `ok`.
 
-**A reference** (the request's, else the preset's) is checked from files alone before the generator is asked anything, so a refusal writes nothing. `resolve_image` reads a picture's relative path from the app root and refuses `..`, a backslash, a drive and a link out of the root (a control API request picks the path, the bytes go to another program); an absolute path is taken as it is, but not a UNC or device one (`//host/..`, `\?\`): Windows would connect to a host the client picked. Each file is at most 16 MiB and a PNG, JPEG or WebP by its first bytes. The provenance gets `reference` (`mode`, `image` as asked, `hash`, `weight` as used, and `moreImages: [{image, hash}]` when there are any); ComfyUI adds the mapped `workflow`.
+**A reference** (the request's, else the preset's) is checked from files alone before the generator is asked anything, so a refusal writes nothing. `resolve_image` reads a picture's relative path from the app root and refuses `..`, a backslash, a drive and a link out of the root (a control API request picks the path, the bytes go to another program); an absolute path is taken as it is, but not a UNC or device one (`//host/..`, `\?\`): Windows would connect to a host the client picked. Each file is at most 16 MiB and a PNG, JPEG or WebP by its first bytes. The provenance gets `reference` (`mode`, `image` as asked, `hash`, `weight` as used, and `moreImages: [{image, hash}]` when there are any; `hash` is the sha256 of the file's bytes); ComfyUI adds the mapped `workflow`.
 
 ## The editor bridge
 
