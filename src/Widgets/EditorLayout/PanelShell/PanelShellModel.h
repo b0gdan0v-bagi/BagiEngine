@@ -85,6 +85,11 @@ namespace BECore {
             return {_rail.data(), _rail.size()};
         }
 
+        /// How many tabs at the start of GetRail() are pinned
+        [[nodiscard]] size_t GetPinnedCount() const {
+            return _pinnedCount;
+        }
+
         /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed
         void ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset);
 
@@ -158,6 +163,7 @@ namespace BECore {
         Vector<Record> _records;
         Vector<PoolString> _order;  // the open panels, the one opened last at the end
         Vector<PoolString> _rail;
+        size_t _pinnedCount = 0;
         PanelOrders _orders;
         JsonMemberMap _extra;  // unknown members of the root
         PoolString _preset;

@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -313,6 +314,10 @@ namespace BECore {
         const bool alwaysOpen = asset != nullptr && (asset->window == PanelWindowKind::Dialogs || asset->window == PanelWindowKind::Bar);
         if (asset != nullptr && !alwaysOpen && !asset->command.empty() && id == StringView(asset->command)) {
             if (!_open && RefusePanelInLayout(_pageId, asset->title)) {
+                return;
+            }
+            IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+            if (_open && host != nullptr && host->BringCoveredPanelToFront(_pageId)) {
                 return;
             }
             _open = !_open;

@@ -11,6 +11,8 @@ namespace BECore {
     namespace {
 
         constexpr float kCascadeStepInFrames = 1.5f;
+        /// Of the room a window leaves in the work area: the cascade starts there, clear of the rail at the left edge
+        constexpr float kCascadeStartShare = 0.25f;
         /// Places of the cascade looked at before a window takes one that another window holds
         constexpr int kCascadeSlots = 32;
 
@@ -77,7 +79,8 @@ namespace BECore {
         ImVec2 position;
         for (int slot = 1; slot <= kCascadeSlots; ++slot) {
             const float offset = step * static_cast<float>(slot);
-            position = ImTrunc(ImVec2(viewport->WorkPos.x + ImFmod(offset, room.x + 1.0f), viewport->WorkPos.y + ImFmod(offset, room.y + 1.0f)));
+            position =
+                ImTrunc(ImVec2(viewport->WorkPos.x + ImFmod(room.x * kCascadeStartShare + offset, room.x + 1.0f), viewport->WorkPos.y + ImFmod(room.y * kCascadeStartShare + offset, room.y + 1.0f)));
             if (!IsAtPosition(position)) {
                 break;
             }
@@ -109,6 +112,28 @@ namespace BECore {
         _startDue = false;
         _rebuild = true;
         _pendingLayout.reset();
+    }
+
+    void PanelDock::Press(PoolString id) {
+        const Shown* const shown = FindShown(id);
+        const Optional<PanelPress> press = _model.Press(id);
+        if (shown == nullptr || !press) {
+            return;
+        }
+        if (*press == PanelPress::Front) {
+            _pendingFront.push_back(id);
+        } else {
+            shown->panel->SetOpen(*press == PanelPress::Open);
+        }
+    }
+
+    bool PanelDock::BringCoveredToFront(PoolString id) {
+        // A paged layout has no tabs, and what the model saw last is the desktop's
+        if (_paged || _model.Press(id) != Optional<PanelPress>(PanelPress::Front)) {
+            return false;
+        }
+        _pendingFront.push_back(id);
+        return true;
     }
 
     Optional<bool> PanelDock::FindPlacedPanelOpen(PoolString panel) const {
@@ -192,7 +217,9 @@ namespace BECore {
             Build(size, false);
         }
         GuardNodes();
-        BringToFront(orders);
+        BringToFront({orders.front.data(), orders.front.size()});
+        BringToFront({_pendingFront.data(), _pendingFront.size()});
+        _pendingFront.clear();
         ImGui::DockSpace(dockspaceId, size, ImGuiDockNodeFlags_NoDockingSplit);
         _drawn = true;
 
@@ -209,6 +236,7 @@ namespace BECore {
         _paged = paged;
         const bool hasContext = ImGui::GetCurrentContext() != nullptr;
         if (paged) {
+            _pendingFront.clear();
             _desktopLayout.clear();
             if (const IEditorPanel* const viewport = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kViewport)) {
                 _viewportBeforePaged = viewport->IsOpen();
@@ -467,8 +495,8 @@ namespace BECore {
         }
     }
 
-    void PanelDock::BringToFront(const PanelOrders& orders) {
-        for (const PoolString& id : orders.front) {
+    void PanelDock::BringToFront(Span<const PoolString> panels) {
+        for (const PoolString& id : panels) {
             const Shown* const shown = FindShown(id);
             ImGuiWindow* const window = shown != nullptr ? ImGui::FindWindowByID(shown->windowId) : nullptr;
             if (window == nullptr) {

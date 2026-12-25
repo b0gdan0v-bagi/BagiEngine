@@ -651,8 +651,9 @@ def imgui_matches(client: BagiControlClient, **params: object) -> list[dict]:
 
 
 def imgui_click(client: BagiControlClient, label: str) -> dict:
-    """Clicks the centre of the one visible item called `label` and answers what ImGui made of the click."""
-    found = imgui_matches(client, label=label, kind="item", visibleOnly=True)
+    """Clicks the centre of the one visible item called `label` and answers what ImGui made of the click. The tabs of the rail, which carry the names of
+    menus (App), are left out."""
+    found = [item for item in imgui_matches(client, label=label, kind="item", visibleOnly=True) if editor.RAIL_CHILD not in item.get("window", "")]
     check(len(found) == 1, f"{len(found)} visible ImGui items are called '{label}', expected one")
     item = found[0]
     return client.call("imgui_input", {"events": [{"type": "click", "x": item["x"] + item["width"] / 2, "y": item["y"] + item["height"] / 2}]})

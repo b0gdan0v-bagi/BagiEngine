@@ -31,6 +31,7 @@
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
@@ -288,7 +289,10 @@ namespace BECore {
 
     void SceneEditorWidget::OnCommand(const EditorCommandEvent& event) {
         if (event.commandId == EditorCommandIds::kViewSceneEditor && (_open || !RefusePanelInLayout(EditorPanelIds::kSceneEditor, "Scene Editor"))) {
-            _open = !_open;
+            IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+            if (!_open || host == nullptr || !host->BringCoveredPanelToFront(EditorPanelIds::kSceneEditor)) {
+                _open = !_open;
+            }
         }
         // The same rule as the Save button: nothing to save while there are no unsaved changes, and nothing while the game plays on the scene
         if (event.commandId == EditorCommandIds::kSceneSave) {

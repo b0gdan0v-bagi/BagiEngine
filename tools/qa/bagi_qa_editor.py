@@ -66,6 +66,7 @@ ROW_CLICK_OFFSET = 60.0  # a hierarchy row also holds hide and lock toggles at i
 ITEM_LIMIT = 500
 MENU_RESET_LAYOUT = "Reset to Defaults"
 TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; a workspace's button there is labelled with the workspace's name alone
+RAIL_CHILD = "##PanelRail"  # the child window of the rail; a tab there is a button labelled with the panel's tab label
 WORKSPACE_FRAMES = 6  # the editor loads or builds the layout in the frames after the click, then docks the windows
 # the panels the ready layout of each workspace opens (`WorkspaceCatalog.cpp`), by menu item
 WORKSPACE_PANELS = {
@@ -201,8 +202,8 @@ def _toggle_from_menu(session: Any, title: str) -> None:
 
 
 def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
-    """The menu's title in the menu bar. A workspace button of the toolbar can carry the same text (Scene, Agents), so the toolbar's items are left out."""
-    found = [item for item in find_items(session, label=menu) if item["visible"] and TOOLBAR_CHILD not in item.get("window", "")]
+    """The menu's title in the menu bar. A button of the toolbar or a tab of the rail can carry the same text (Scene, App), so their items are left out."""
+    found = [item for item in find_items(session, label=menu) if item["visible"] and not any(child in item.get("window", "") for child in (TOOLBAR_CHILD, RAIL_CHILD))]
     if len(found) != 1:
         raise SessionError(f"{len(found)} visible menu bar items are called '{menu}'")
     return found[0]

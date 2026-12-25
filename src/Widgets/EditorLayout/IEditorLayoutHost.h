@@ -49,6 +49,11 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// For the command of an open panel, which closes it: true when @p panel is behind another tab of its dock node, and then it is brought to the front instead
+        [[nodiscard]] virtual bool BringCoveredPanelToFront(PoolString /*panel*/) {
+            return false;
+        }
+
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 

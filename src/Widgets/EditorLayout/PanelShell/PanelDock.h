@@ -55,6 +55,12 @@ namespace BECore {
         /// Back to the start layout with the default places, pins and sizes
         void Reset();
 
+        /// What a press of the tab of @p id does, for a panel with no command of its own to run (a document's): opens or closes it, or brings it to the front
+        void Press(PoolString id);
+
+        /// `IEditorLayoutHost::BringCoveredPanelToFront` of this editor; the window comes to the front in the next Draw
+        [[nodiscard]] bool BringCoveredToFront(PoolString id);
+
         /// `IEditorLayoutHost::FindPlacedPanelOpen` of this editor
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
 
@@ -125,7 +131,7 @@ namespace BECore {
         void PlaceWindow(const Shown& panel);
         [[nodiscard]] const PanelOrders& NoteScreen();
         void Execute(const PanelOrders& orders);
-        void BringToFront(const PanelOrders& orders);
+        void BringToFront(Span<const PoolString> panels);
         /// Keeps panels off the viewport and the chat column
         void GuardNodes();
         [[nodiscard]] PanelNodeRole RoleOf(ImGuiID node) const;
@@ -137,7 +143,8 @@ namespace BECore {
         WorkspaceId _start;
         Vector<Shown> _panels;
         Vector<PanelSighting> _sightings;
-        Vector<String> _knownChats;  // the registered chat windows the skeleton has seen
+        Vector<PoolString> _pendingFront;  // pressed while covered, brought to the front by the next Draw
+        Vector<String> _knownChats;        // the registered chat windows the skeleton has seen
         Nodes _nodes;
         ImGuiID _dockspace = 0;
         uint64_t _catalogVersion = 0;

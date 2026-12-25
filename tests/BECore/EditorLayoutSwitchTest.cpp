@@ -318,7 +318,10 @@ namespace BECore::Tests {
         ASSERT_NE(host, nullptr);
         const ImGuiDockNode* const column = ImGui::DockBuilderGetNode(placed->DockId);
         ASSERT_NE(column, nullptr);
-        EXPECT_EQ(column->Pos.x, ImGui::DockBuilderGetNode(host->GetID("PanelDock"))->Pos.x) << "the Todo panel is the left column";
+        // By its place in the tree: an empty node is never given a position, and the dock space starts past the rail
+        const ImGuiDockNode* const root = ImGui::DockBuilderGetNode(host->GetID("PanelDock"));
+        ASSERT_TRUE(root != nullptr && root->IsSplitNode() && root->ChildNodes[0]->IsSplitNode());
+        EXPECT_EQ(column, root->ChildNodes[0]->ChildNodes[0]) << "the Todo panel is the left column";
     }
 
     TEST_F(EditorLayoutSwitchTest, AFirstStartOfAChatProductIsTheStartLayoutWithNoPanelOpen) {

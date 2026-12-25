@@ -452,6 +452,7 @@ namespace BECore {
                 _rail.insert(after, record.id);
             }
         }
+        _pinnedCount = _rail.size();
         for (const PoolString& id : _order) {
             const Record* const record = Find(id);
             if (record != nullptr && record->listed && PinOf(*record) == 0) {

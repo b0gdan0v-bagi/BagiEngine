@@ -1,6 +1,6 @@
 # PanelShell: the panels and their places
 
-The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here only `PanelDock` calls ImGui.
+The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here only `PanelDock` and `PanelRail` call ImGui.
 
 ## The catalogue
 
@@ -21,6 +21,14 @@ The editor's panels as a person finds them: which panels there are, where each o
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
 - **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, so an app's panel that no workspace names stays as it is.
+
+## The rail
+
+`PanelRail` draws the tabs of `GetRail` at the left edge, in a child of the editor's host window, so it is no dock node and `imgui.ini` does not know it. A paged layout has none.
+
+- **One path for a person and an agent.** A tab emits the panel's own `command`, which a menu item, a hotkey and `editor_command` emit too. A panel with no command (a document's) is pressed on the dock (`PanelDock::Press`).
+- **A covered panel is not closed by its command.** The command toggles the panel, so an open panel first asks `IEditorLayoutHost::BringCoveredPanelToFront`, which answers true behind another tab and brings it forward. A new C++ panel with a `view.*` row asks too.
+- **A tab's button text is the panel's label**, which the control API finds it by; the icon is drawn over it. An asset without an icon of `IconTable` gets a stand-in.
 
 ## Workspaces of an app
 

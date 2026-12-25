@@ -498,9 +498,16 @@ namespace BECore {
         if (!paged) {
             // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
             const float dockHeight = eastl::max(0.0f, ImGui::GetContentRegionAvail().y - StatusBar::GetHeight());
+            const float railWidth = _rail.GetWidth();
+            const float gap = ImGui::GetStyle().DockingSeparatorSize;
+            const ImVec2 railPos = ImGui::GetCursorScreenPos();
+            _rail.Draw(*_dock, dockHeight);
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(railPos.x + railWidth, railPos.y), ImVec2(railPos.x + railWidth + gap, railPos.y + dockHeight),
+                                                      ImGui::GetColorU32(GetImGuiPalette().windowBg));
+            ImGui::SameLine(0.0f, gap);
             // ImGui colours a dock splitter with Border, not Separator: in the gap colour it parts the panels with no line
             ImGui::PushStyleColor(ImGuiCol_Border, GetImGuiPalette().windowBg);
-            _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(mainViewport->WorkSize.x, dockHeight));
+            _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(eastl::max(0.0f, mainViewport->WorkSize.x - railWidth - gap), dockHeight));
             ImGui::PopStyleColor();
             CloseItemGap();
             _statusBar.Draw();
@@ -551,6 +558,10 @@ namespace BECore {
 
     Optional<bool> EditorLayoutWidget::FindPlacedPanelOpen(PoolString panel) const {
         return _dock ? _dock->FindPlacedPanelOpen(panel) : std::nullopt;
+    }
+
+    bool EditorLayoutWidget::BringCoveredPanelToFront(PoolString panel) {
+        return _dock && _dock->BringCoveredToFront(panel);
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
