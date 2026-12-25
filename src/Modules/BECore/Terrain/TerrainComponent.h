@@ -23,6 +23,7 @@ namespace BECore {
      * @brief One tile of ground: a height map over a rectangle centred on the node in X and Z (`Terrain/CLAUDE.md`)
      *
      * The node's world position places the tile; a turn or a scale of the node is not read. The heights come from `_heightMap`, or from SetHeights().
+     * The texture and material file of `_material` are loaded at the attach and on OnPropertyWritten(), which code that writes a name in it calls.
      */
     class TerrainComponent : public IComponent {
         BE_CLASS(TerrainComponent, ICON = mountain, CATEGORY = render)
@@ -66,6 +67,9 @@ namespace BECore {
             return _field;
         }
 
+        /// What the renderer draws the tile with. It prepares a material file at its first use
+        [[nodiscard]] Material MakeMaterial() const;
+
         /// Moves when the height field or the size of the chunks changes, not when the node moves: what was built for another number is stale
         [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
@@ -96,6 +100,7 @@ namespace BECore {
         [[nodiscard]] Inputs MakeInputs() const;
         /// Makes the height field again when the fields it is made from differ from the last time
         void Refresh();
+        void LoadMaterial();
         /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
         [[nodiscard]] std::expected<HeightField, String> LoadHeightMap(const FileSystem& files) const;
@@ -104,7 +109,8 @@ namespace BECore {
         uint32_t _side = 0;
         HeightField _field;
         Inputs _inputs;
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        MeshRendererComponent::LoadedPart _surface;  // of `_material`
+        SceneSpatialSystem* _system = nullptr;       // set while registered
         uint32_t _revision = 0;
         bool _isGenerated = false;  // `_samples` are those of SetHeights()
     };

@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles).
 
 ## A tile
 
@@ -27,3 +27,11 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 ## Levels of detail
 
 A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line, and no less than what the strips of the tile cut.
+
+## Drawing
+
+`SceneSpatialSystem` draws a tile as one instance per chunk, so shadows, fog, environment and culling are those of any mesh. `lodDistance` is measured from the camera to the box of a chunk's samples.
+
+- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk.
+- `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
+- A terrain tile is not picked and covers no pointer target behind it.

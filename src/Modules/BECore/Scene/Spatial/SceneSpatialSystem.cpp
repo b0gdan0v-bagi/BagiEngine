@@ -116,7 +116,7 @@ namespace BECore {
 
     bool SceneSpatialSystem::ShowsDrawable() const {
         const auto isShown = [](const IComponent* component) { return IsShown(*component); };
-        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() ||
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() || _terrainSets.ShowsDrawable() ||
                std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
     }
 
@@ -231,6 +231,7 @@ namespace BECore {
         };
         const auto report = [this](const String& reason) { Report(reason); };
         _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
@@ -538,13 +539,14 @@ namespace BECore {
         _environment.reset();
         _environmentPath = {};
         // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
-        const bool isHeld = !_meshes.empty() || !_models.empty() || _rendered;
+        const bool isHeld = !_meshes.empty() || !_models.empty() || _terrainSets.HoldsMeshes() || _rendered;
         if (isHeld) {
             if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
                 renderer->WaitIdle();
             }
         }
         _scatter.Release();
+        _terrainSets.Release();
         if (!isHeld) {
             return;
         }
@@ -619,10 +621,17 @@ namespace BECore {
 
     void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
         _terrains.push_back(&component);
+        _terrainSets.Add(component);
     }
 
     void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
         RemoveFrom(_terrains, component);
+        _terrainSets.Remove(component);
+        _scene3D.instances.clear();
+    }
+
+    void SceneSpatialSystem::OnTerrainMaterialChanged(PassKey<TerrainComponent>) {
+        _scene3D.instances.clear();
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
@@ -691,7 +700,8 @@ namespace BECore {
         if (system == nullptr || !system->ShowsDrawable() || renderer.GetGpuDevice() != nullptr) {
             return {};
         }
-        return "The renderer {} draws no 3D: the meshes, models and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person restarts "
+        return "The renderer {} draws no 3D: the meshes, models, terrain and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person "
+               "restarts "
                "the program with --control --hidden-window --backend=vulkan in place of --headless"_format(renderer.GetTypeMeta().typeName, scene.GetName().ToStringView());
     }
 

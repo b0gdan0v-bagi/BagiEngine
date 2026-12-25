@@ -69,17 +69,18 @@ namespace BECore {
     }
 
     void MeshRendererComponent::LoadChanged() {
-        Load(_material, _body);
-        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face);
+        constexpr StringView owner = "MeshRendererComponent";
+        Load(_material, _body, owner);
+        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face, owner);
         // The instances of the last fill borrow the material files that were just let go
         if (_system != nullptr) {
             _system->OnMaterialChanged({});
         }
     }
 
-    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedPart& loaded) {
+    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedPart& loaded, StringView owner) {
         if (material.spriteId != loaded.spriteId || material.texturePath != loaded.texturePath) {
-            SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, "MeshRendererComponent");
+            SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, owner);
             loaded.spriteId = material.spriteId;
             loaded.texturePath = material.texturePath;
             loaded.texture = std::move(picture.texture);

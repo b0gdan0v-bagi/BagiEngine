@@ -47,6 +47,7 @@ namespace BECore {
 
     void TerrainComponent::OnAttached() {
         Refresh();
+        LoadMaterial();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
             _system->AddTerrain(*this, {});
@@ -63,6 +64,19 @@ namespace BECore {
     void TerrainComponent::OnPropertyWritten(StringView /*field*/) {
         // By what the fields hold and not by the name: the inspector gives none
         Refresh();
+        LoadMaterial();
+    }
+
+    Material TerrainComponent::MakeMaterial() const {
+        return MeshRendererComponent::MakeMaterial(_material, _surface);
+    }
+
+    void TerrainComponent::LoadMaterial() {
+        MeshRendererComponent::Load(_material, _surface, "TerrainComponent");
+        // The instances of the last fill borrow a material file that may have just been let go
+        if (_system != nullptr) {
+            _system->OnTerrainMaterialChanged({});
+        }
     }
 
     TerrainComponent::Inputs TerrainComponent::MakeInputs() const {

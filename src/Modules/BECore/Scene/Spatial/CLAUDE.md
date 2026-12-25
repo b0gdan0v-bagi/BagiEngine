@@ -6,6 +6,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 |-----------|------------------------------|
 | `MeshRendererComponent` | A `Box`, a `RoundedBox`, a `Sphere` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a sphere fills `size` (an ellipsoid when the sides differ) and has no face; a plane lies in XZ, faces +Y and takes `material` |
 | `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix. `exactBounds` culls its skinned meshes by the box of the pose they have, not by the box of every pose of the model (`Model/CLAUDE.md`, "Boxes for picking") |
+| `TerrainComponent` | A tile of ground about the node's position; turn and scale are not read (`Terrain/CLAUDE.md`) |
 | `ModelScatterComponent` | Many copies of one or several models placed in the node's space by data, not by nodes ("Scattered models") |
 | `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
 | `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. With `shadowCascades` above 0 the shadow instead follows the camera up to `shadowDistance`, and the node's place is not read (`rendering-module.md`, "Shadow of the directional light"). The ambient light is a field of it too |
