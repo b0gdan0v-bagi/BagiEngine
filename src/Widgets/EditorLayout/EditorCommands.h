@@ -80,6 +80,9 @@ namespace BECore {
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
+        /// Saves every unsaved document `EditorDocuments::SaveAll` can; EditorLayoutWidget runs it and says in a toast what stayed unsaved. `scene.save` saves the
+        /// scene alone
+        BE_EDITOR_COMMAND(kFileSaveAll, "file.saveAll", CATEGORY = File);
         /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).
         /// No desktop menu has it: the palette and an agent do. A host that starts no program does not offer it (EditorHost.h)
         BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);

@@ -15,6 +15,7 @@
         <element type="PanelMenuItem" id="openDocument" text="Open Document..." command="document.browse" visible="menu.hasDocumentKinds"/>
         <element type="PanelMenuItem" id="saveDocument" text="Save Document" command="document.save" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
         <element type="PanelMenuItem" id="closeDocument" text="Close Document" command="document.close" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
+        <element type="PanelMenuItem" id="saveAll" text="Save All" command="file.saveAll"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>

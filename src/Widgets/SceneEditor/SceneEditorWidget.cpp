@@ -284,7 +284,13 @@ namespace BECore {
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
         if (Scene* const scene = FindActiveScene()) {
+            const size_t first = out.size();
             AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
+            // What SaveActiveScene() refuses
+            const bool blocked = FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked();
+            for (size_t i = first; i < out.size(); ++i) {
+                out[i].blocked = blocked;
+            }
         }
     }
 

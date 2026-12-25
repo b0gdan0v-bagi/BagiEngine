@@ -8,6 +8,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/UndoTargetProbe.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -449,6 +450,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord& menu = Require(Find("mainMenu"));
         const ImGuiItemRecord& undo = Require(Find("undo"));
+        const ImGuiItemRecord& save = Require(FindEndingWith(" Saved###save"));
         const ImGuiItemRecord& search = Require(FindEndingWith(" Search commands"));
         const ImGuiItemRecord& play = Require(FindEndingWith(kPlayWord));
         const ImGuiItemRecord& speed = Require(Find("speed"));
@@ -456,12 +458,12 @@ namespace BECore::Tests {
         const ImGuiItemRecord& agent = Require(FindEndingWith(" Agent"));
         EXPECT_EQ(Find("todo"), nullptr);
 
-        const ImGuiItemRecord* row[] = {&menu, &undo, &search, &play, &Require(Find("pause")), &Require(Find("step")), &speed, &newChat, &agent};
+        const ImGuiItemRecord* row[] = {&menu, &undo, &save, &search, &play, &Require(Find("pause")), &Require(Find("step")), &speed, &newChat, &agent};
         for (size_t i = 1; i < std::size(row); ++i) {
             EXPECT_LE(row[i - 1]->maxX, row[i]->minX) << row[i]->label.c_str();
             EXPECT_EQ(row[i]->minY, menu.minY) << row[i]->label.c_str();
         }
-        EXPECT_NEAR(search.minX - undo.maxX, play.minX - search.maxX, kPixelTolerance);
+        EXPECT_NEAR(search.minX - save.maxX, play.minX - search.maxX, kPixelTolerance);
         const ImGuiWindow* bar = Bar();
         ASSERT_NE(bar, nullptr);
         EXPECT_NEAR(agent.maxX, bar->Pos.x + bar->Size.x - ImGui::GetStyle().WindowPadding.x, kPixelTolerance);
@@ -515,6 +517,26 @@ namespace BECore::Tests {
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("undo"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 1u);
+    }
+
+    TEST_F(MainToolbarAssetTest, TheSaveButtonCountsTheUnsavedFilesAfterAClickAndRunsSaveAll) {
+        bool dirty = false;
+        const EditorDocumentsHandle documents = CoreManager::GetEditorDocuments().Add(
+            [&dirty](Vector<EditorDocumentState>& out) {
+                out.push_back(MakeDocumentRow(EditorDocumentKind::Config, "A", dirty));
+                out.push_back(MakeDocumentRow(EditorDocumentKind::Config, "B", dirty));
+            },
+            [](StringView) {});
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("save"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kFileSaveAll), 0u) << "a disabled button gives no click";
+
+        dirty = true;
+        ASSERT_NO_FATAL_FAILURE(Click("undo"));  // any released click is a reason to read the documents again
+        Settle();
+        ASSERT_NE(FindEndingWith(" Save 2###save"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("save"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kFileSaveAll), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, TheSearchButtonOpensTheCommandPalette) {

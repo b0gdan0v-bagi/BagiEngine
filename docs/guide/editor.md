@@ -250,6 +250,7 @@ The collider handles (`C`, or the fourth button of the viewport's second row) sh
 - **A config change**, made in Files or in a config's window, is kept in the editor until its Save. Save writes only what you changed into the loaded document, so the comments and the values you did not touch stay as they were. If the file changes on disk under it, the editor drops your unsaved edits and says `changed on disk`; [Config and reflection](config-and-reflection.md) tells how the engine reloads a config.
 - **A file changed by another program** (your text editor, git) is noticed by the engine on a desktop, which watches the content folders. The File changes window (`Assets` menu) has a Rescan button: it lists the files that differ from what the engine knows, and Apply all takes them.
 - **The sprite library** has a Save of its own, above the list of sprites.
+- **Save them all** with the button after Undo in the toolbar, or with `File > Save All` (in the command palette too). The button says `Saved` while nothing waits, `Save` for one file and `Save 3` for three, and its tooltip names the files. `Ctrl+S` still saves the scene alone. While the app plays the scene and its node files are left out, and the tooltip says to stop first. A file that two editors hold unsaved changes of is saved by neither. A note names what stayed unsaved.
 - The Saves (the scene, the open config, a node file, the library) each have a flag of their own, and `editor_state` lists them.
 
 ## 6. In a browser

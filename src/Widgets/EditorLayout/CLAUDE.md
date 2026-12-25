@@ -21,6 +21,7 @@ Every way a person leaves asks Save / Discard / Cancel (`EditorLeaveQuestion`) w
 - **Text still being typed** is in no document until its field is left, and the close button, the OS quit and Ctrl+Shift+E do not leave it. So a way out that finds an edited field lets go of it and decides once it has committed (`HoldForTypedText`).
 - **A quit nobody can answer passes** (a window no person sees, an app in the background), so a signal still ends a headless run.
 - **Save** is `EditorDocuments::SaveAll`, and the action runs only when nothing stayed unsaved. A panel that holds edits reports them as a document, or they are lost with no question.
+- **Save All** (`file.saveAll`, the toolbar's Save) is the same save with no way out after it. A source marks a row `blocked` when its saver would refuse it for now (the scene while it plays or a program is attached), so the button neither counts it nor promises it.
 - **Over another popup** a modal is closed by its owner first (`DismissTopPopup`), so a new modal names a `closeCommand` or asks `TakeBackDismiss()`.
 
 ## The editor in a browser

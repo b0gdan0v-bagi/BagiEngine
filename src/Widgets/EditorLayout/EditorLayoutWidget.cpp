@@ -32,6 +32,7 @@
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/EditorLayout/PanelShell/PanelHeader.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -396,6 +397,8 @@ namespace BECore {
         using namespace EditorCommandIds;
         if (event.commandId == kFileQuit) {
             Leave(EditorLeaveAction::Quit);
+        } else if (event.commandId == kFileSaveAll) {
+            SaveAllDocuments(CoreManager::GetEditorDocuments());
         } else if (event.commandId == kFileRestart) {
             if (IsEditorCommandAvailable(PoolString(kFileRestart).ToStringView())) {
                 Leave(EditorLeaveAction::Restart);

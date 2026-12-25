@@ -2,11 +2,13 @@
 <PanelAsset id="MainToolbar" title="Main toolbar" open="true" window="Bar">
   <sources>
     <item name="play" model="MainToolbarModel"/>
+    <item name="save" model="SaveAllModel"/>
   </sources>
   <elements>
     <element type="PanelRow" id="buttons">
       <elements>
         <element type="PanelButton" id="undo" icon="undo-2" enableWhen="play.canUndo" command="edit.undo" tooltip="Undo" tooltipBind="play.undoTooltip"/>
+        <element type="PanelButton" id="save" icon="save" text="Saved" textBind="save.label" enableWhen="save.canSave" command="file.saveAll" tooltip="All saved" tooltipBind="save.tooltip"/>
         <element type="PanelSpacer" id="beforeSearch"/>
         <element type="PanelButton" id="search" icon="search" text="Search commands" width="22" command="view.commandPalette" tooltip="Find a command and run it"/>
         <element type="PanelSpacer" id="afterSearch"/>

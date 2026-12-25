@@ -33,8 +33,16 @@ namespace BECore {
         EditorDocumentKind kind = EditorDocumentKind::Scene;
         String name;
         bool dirty = false;
-        String path;  ///< The virtual path a save names
-        String file;  ///< The real file a save writes (the overlay's with `--content-overlay`)
+        String path;           ///< The virtual path a save names
+        String file;           ///< The real file a save writes (the overlay's with `--content-overlay`)
+        bool blocked = false;  ///< Its source would refuse to save it for now (a play session, an attached program), so SaveAll() leaves it
+    };
+
+    /// The unsaved documents by what EditorDocuments::SaveAll() would do with each, every list sorted by `id` with one row a file
+    struct EditorUnsavedDocuments {
+        Vector<EditorDocumentState> saveable;  ///< what it writes
+        Vector<EditorDocumentState> blocked;   ///< what its source refuses for now
+        Vector<EditorDocumentState> held;      ///< what it never writes: no saver, or dirty in two sources
     };
 
     class EditorDocuments;
@@ -92,12 +100,16 @@ namespace BECore {
         [[nodiscard]] Vector<EditorDocumentState> Collect() const;
 
         /**
-         * @brief Calls the saver of each source once for every dirty row the source reports, the rows read before the first write
+         * @brief Calls the saver of each source once for every dirty row the source reports and does not block, the rows read before the first write
          *
          * A document dirty in two sources, by its id or by the file (`path`) a save writes, is saved by neither: the write of one makes the other drop
-         * its edits. The exception is a `nodeFile` row held twice: each writer of a node file keeps the other's changes, so both save it.
+         * its edits. The exception is a `nodeFile` row held twice: each writer of a node file keeps the other's changes, so both save it. The node files a
+         * source lists next to a dirty scene are written by the scene's save, so they are held with it.
          */
         void SaveAll();
+
+        /// What SaveAll() would write now and what it would leave. Allocates, so it is read after a cause and not on every frame
+        [[nodiscard]] EditorUnsavedDocuments CollectUnsaved() const;
 
     private:
         friend class EditorDocumentsHandle;
@@ -108,6 +120,8 @@ namespace BECore {
             Saver saver;
         };
 
+        /// The rows of each source, in the order of the sources
+        [[nodiscard]] Vector<Vector<EditorDocumentState>> ReadRows() const;
         void Remove(uint64_t token);
 
         Vector<Entry> _sources;

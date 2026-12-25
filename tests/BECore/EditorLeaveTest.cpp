@@ -393,6 +393,15 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
     }
 
+    TEST_F(EditorLeaveTest, TheSaveAllCommandWritesWhatIsUnsavedAndAsksNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kFileSaveAll);
+
+        EXPECT_EQ(_saves, 1);
+        EXPECT_FALSE(IsAsking());
+    }
+
     TEST_F(EditorLeaveTest, ASaveThatLeavesSomethingUnsavedKeepsTheQuestion) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _saveWorks = false;

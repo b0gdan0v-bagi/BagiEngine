@@ -99,6 +99,7 @@ namespace BECore {
                 {kEditUndo, "Undo", kCtrlZ, false, true, true},
                 {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 InMenu({kSceneSave, "Save Scene", kCtrlS, true}),
+                {kFileSaveAll, "Save All", std::nullopt, true},
                 {kDocumentBrowse, "Open Document", std::nullopt, true},
                 {kDocumentBrowseClose, "Documents: Close Dialog", std::nullopt, false},
                 {kDocumentNew, "Document: New", std::nullopt, false},

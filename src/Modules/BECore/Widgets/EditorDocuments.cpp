@@ -32,6 +32,30 @@ namespace BECore {
             return a.id == b.id || (!a.path.empty() && a.path == b.path);
         }
 
+        bool IsHeldElsewhere(const Vector<Vector<EditorDocumentState>>& rows, size_t own, const EditorDocumentState& state) {
+            for (size_t i = 0; i < rows.size(); ++i) {
+                if (i != own && eastl::any_of(rows[i].begin(), rows[i].end(), [&state](const EditorDocumentState& other) { return other.dirty && Overwrites(state, other); })) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether no save of source @p own writes its dirty row @p state
+        bool IsHeld(const Vector<Vector<EditorDocumentState>>& rows, size_t own, const EditorDocumentState& state) {
+            if (IsHeldElsewhere(rows, own, state)) {
+                return true;
+            }
+            return state.kind == EditorDocumentKind::NodeFile && eastl::any_of(rows[own].begin(), rows[own].end(), [&rows, own](const EditorDocumentState& other) {
+                       return other.kind == EditorDocumentKind::Scene && other.dirty && IsHeldElsewhere(rows, own, other);
+                   });
+        }
+
+        /// Whether a row of @p list is of the document or of the file of @p state
+        bool HasFileOf(const Vector<EditorDocumentState>& list, const EditorDocumentState& state) {
+            return eastl::any_of(list.begin(), list.end(), [&state](const EditorDocumentState& other) { return other.id == state.id || (!state.path.empty() && other.path == state.path); });
+        }
+
     }  // namespace
 
     PoolString EditorDocumentKindName(EditorDocumentKind kind) {
@@ -118,28 +142,50 @@ namespace BECore {
 
     void EditorDocuments::SaveAll() {
         // Read before the first write, which changes what the sources report
-        Vector<Vector<EditorDocumentState>> rows(_sources.size());
-        for (size_t i = 0; i < _sources.size(); ++i) {
-            _sources[i].source(rows[i]);
-        }
-        const auto isHeldElsewhere = [&rows](size_t own, const EditorDocumentState& state) {
-            for (size_t i = 0; i < rows.size(); ++i) {
-                if (i != own && eastl::any_of(rows[i].begin(), rows[i].end(), [&state](const EditorDocumentState& other) { return other.dirty && Overwrites(state, other); })) {
-                    return true;
-                }
-            }
-            return false;
-        };
+        const Vector<Vector<EditorDocumentState>> rows = ReadRows();
         for (size_t i = 0; i < _sources.size(); ++i) {
             if (!_sources[i].saver) {
                 continue;
             }
             for (const EditorDocumentState& state : rows[i]) {
-                if (state.dirty && !isHeldElsewhere(i, state)) {
+                if (state.dirty && !state.blocked && !IsHeld(rows, i, state)) {
                     _sources[i].saver(state.id);
                 }
             }
         }
+    }
+
+    EditorUnsavedDocuments EditorDocuments::CollectUnsaved() const {
+        const Vector<Vector<EditorDocumentState>> rows = ReadRows();
+        EditorUnsavedDocuments unsaved;
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            for (const EditorDocumentState& state : rows[i]) {
+                if (!state.dirty) {
+                    continue;
+                }
+                const bool held = !_sources[i].saver || IsHeld(rows, i, state);
+                Vector<EditorDocumentState>& list = held ? unsaved.held : state.blocked ? unsaved.blocked : unsaved.saveable;
+                if (!HasFileOf(list, state)) {
+                    list.push_back(state);
+                }
+            }
+        }
+        // A node file held by two sources is written when one of them writes it, whatever the other does
+        for (Vector<EditorDocumentState>* list : {&unsaved.blocked, &unsaved.held}) {
+            list->erase(eastl::remove_if(list->begin(), list->end(), [&unsaved](const EditorDocumentState& state) { return HasFileOf(unsaved.saveable, state); }), list->end());
+        }
+        for (Vector<EditorDocumentState>* list : {&unsaved.saveable, &unsaved.blocked, &unsaved.held}) {
+            eastl::sort(list->begin(), list->end(), [](const EditorDocumentState& a, const EditorDocumentState& b) { return a.id < b.id; });
+        }
+        return unsaved;
+    }
+
+    Vector<Vector<EditorDocumentState>> EditorDocuments::ReadRows() const {
+        Vector<Vector<EditorDocumentState>> rows(_sources.size());
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            _sources[i].source(rows[i]);
+        }
+        return rows;
     }
 
     void EditorDocuments::Remove(uint64_t token) {
