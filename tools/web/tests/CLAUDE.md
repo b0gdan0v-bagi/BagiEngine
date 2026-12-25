@@ -6,6 +6,17 @@ Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools them
 
 `web_gl_tests.py --build <folder>` runs `BagiWebGlTests` or `BagiWebGpuTests`, whichever the folder holds (how they are built and what they hold: `.claude/rules/tests-module.md`, "GPU tests"); its browser, verdicts and exit codes are in its docstring. The program's arguments reach it as `?arg=` of the address, and it tells its end by a console line of `tests/Common/web_test_shell.html`.
 
+## The streamed folders in a browser
+
+`web_stream_smoke.py` drives a `web-debug` page of `BagiStress` through `web_app.py`: a world downloads its probe piece (`tools/stress/config/streamed/`), shows it again after it left, and is a hole once the piece's clip is deleted from the served copy of the dist, which also shows that the page had removed its own file. It is the one run of the whole path of `../CLAUDE.md`, "Streamed folders"; it does not prove a Release or single-thread page, Safari, a phone or a deployed host.
+
+```bash
+cmake --build --preset macos-debug --target BagiStressCook
+cmake --preset web-debug -DENGINE_WEB_SHADER_DIR=build/macos-debug/cooked/BagiStress && cmake --build --preset web-debug --target BagiStress
+python tools/web/package.py build/web-debug/bin build/dist-stream --app BagiStress
+python tools/web/tests/web_stream_smoke.py --dist build/dist-stream
+```
+
 ## The browser smoke
 
 Playwright is not a dependency of the repository and the tests never install it. It lives in one venv per machine that `CI/scripts/setup_web_venv.py` makes outside every checkout, with the pinned Playwright version and the Chromium build that version names, so `git clean`, a cleaned CI worktree and another PC all find the same one (`web_target.py --smoke` runs the script when it is missing; the browser cases of `test_web_smoke.py` skip without it):
