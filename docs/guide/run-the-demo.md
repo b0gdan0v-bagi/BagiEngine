@@ -43,7 +43,7 @@ Or press `Ctrl+Shift+E` in a running app to switch between the app and the edito
 
 The editor starts with the Viewport and a column for chats. Press the **Scene** tab at the left edge: the Scene Editor opens.
 
-![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle](img/demo-editor.png)
+![The editor: on the left the Scene Editor with the hierarchy over the inspector of the node Title, in the middle the viewport with the scene](img/demo-editor.png)
 
 The three parts you need now:
 
