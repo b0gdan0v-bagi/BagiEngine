@@ -1,4 +1,4 @@
-// What a step of a physics scene saw of contacts: the arrays of the world, and who they name
+// What a step of a physics scene saw of contacts: the arrays of the world, who they name, and the event sent to reporting colliders
 
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <Common/Printers.h>

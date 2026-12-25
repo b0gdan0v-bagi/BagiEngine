@@ -212,7 +212,7 @@ namespace BECore::Tests {
         }
     }
 
-    // The profile preset counts: stb_truetype's own blocks went to the heap before, 3-4 per glyph
+    // Only the profile preset counts. stb_truetype's own blocks come from the thread's scratch arena, so none of them reaches the heap
     TEST_F(FontTest, MeasuringAndRasterizingAGlyphMakeNoHeapBlocks) {
         const uint32_t glyph = font->FindGlyph(U'g');
         const GlyphBox box = font->GetGlyphBox(glyph, kSize);  // the first use of the thread's scratch arena takes its chunk

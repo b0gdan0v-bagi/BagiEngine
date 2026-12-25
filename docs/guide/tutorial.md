@@ -179,7 +179,7 @@ if (const auto started = _runner->Start(DemoNames::tour); !started.has_value()) 
 }
 ```
 
-The library stays where it is: the context points into it. `AttachTo` offers the runner to the overlay and to tools. The overlay updates it every frame, so the app does not. `Start` is refused for a tutorial the player has finished, so an app can call it at every launch.
+The library stays where it is: the context points into it. `AttachTo` offers the runner to the overlay and to tools. The overlay updates it every frame, so the app does not. `Start` is refused for a tutorial the player has finished, so an app can call it at every launch. The refusal (`tutorial_finished` over the control API) is the expected answer then, not worth a warning.
 
 One more line lets a release build read the file in its binary form (see [Where the data lives](where-the-data-lives.md)):
 

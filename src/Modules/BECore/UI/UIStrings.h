@@ -98,7 +98,7 @@ namespace BECore {
         [[nodiscard]] String Resolve(StringView text, const UIVars& variables);
 
         /// The same into @p out (cleared first), a buffer of the caller's scratch arena (`ScratchScope`): the pipeline of a label builds its text without a heap temporary.
-        /// @p text must not point into @p out. Include <BECore/Memory/ArenaAllocator.h> to declare an ArenaString
+        /// @p text must not point into @p out. Include <BECore/Memory/ArenaAllocator.h> to make an ArenaString
         void Resolve(StringView text, ArenaString& out);
         void Resolve(StringView text, const UIVars& variables, ArenaString& out);
 

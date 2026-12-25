@@ -60,7 +60,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the rows are a virtual
 - **Every header cell gets a `UITableColumnComponent`**, so it is resizable unless it says `data-resizable="false"`; `data-sort-key` is its `sortKey`.
 - **`data-action` and `data-value` on the row template** are its clicker; give the template an `id` too, or `ui_click` cannot name a row.
 - `gap` of the table is between rows, of the header row between columns (as with any `gap`, under `display: flex`; one rule for both rows is the usual way). `width`, `flex`, `min-width`, `max-width` are read on header cells, `height` on the two rows.
-- A table scrolls by itself: `overflow` is not read. What it cannot follow (the stack's placement of cells, a column size only a row cell has) is reported (`ui-web.md`).
+- A table scrolls by itself: `overflow` is not read. What it cannot follow (the stack's placement of cells, a column size only a row cell has in its base style) is reported (`ui-web.md`); a `@media` rule that changes only a row cell's size, and `left` / `top` on a cell, are dropped without a report.
 
 ## Sort and selection
 

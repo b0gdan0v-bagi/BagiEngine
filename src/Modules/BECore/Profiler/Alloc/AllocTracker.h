@@ -37,7 +37,8 @@ namespace BECore {
         uint64_t peakLiveBytes = 0;
     };
 
-    /// What one AllocSource allocated; the AllocTotals fields of the same name, summed over every source
+    /// What one AllocSource allocated: the AllocTotals fields of the same name. count, bytes and frees add up to the totals over the sources; liveBytes
+    /// only until a free without a matching alloc, since each counter saturates at zero on its own
     struct AllocSourceTotals {
         uint64_t count = 0;
         uint64_t bytes = 0;

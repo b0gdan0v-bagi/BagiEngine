@@ -4,11 +4,11 @@
 
 ## The declaration
 
-`DerivedReads` is a `LevelMask` plus up to `kMaxVersionSources` (4) plain `const uint64_t*` counters that belong to no level (the table of `UIVars`). The mask comes from `Add(const Value<T>&)` (the level a `Slot` reads, nothing for a `Const`), `AddLevels(mask)` (a `ValueDependencies`), `AddLevel(index)` or `AddLevel(declaration, "name")`, which is a `LinkError` (`unknown_level`, the declared levels and a `did you mean`) so a typo shows when the screen is made. A source counter must outlive the value and only grow; a fifth source is an `ASSERT` and `AddSource` returns false, never a silent drop. Nothing declared: the value is built once (until `Invalidate` / `Reset`).
+`DerivedReads` is a `LevelMask` plus up to `kMaxVersionSources` plain `const uint64_t*` counters that belong to no level (the table of `UIVars`). The mask comes from `Add(const Value<T>&)` (the level a `Slot` reads, nothing for a `Const`), `AddLevels(mask)` (a `ValueDependencies`), `AddLevel(index)` or `AddLevel(declaration, "name")`, which is a `LinkError` (`unknown_level`, the declared levels and a `did you mean`) so a typo shows when the screen is made. A source counter must outlive the value and only grow; a source past that is an `ASSERT` and `AddSource` returns false, never a silent drop. Nothing declared: the value is built once (until `Invalidate` / `Reset`).
 
 ## A call
 
-In this order: no declaration and valid is a hit; a declared level that is not `IsVersioned` (no object or no counter in this context) rebuilds on every call and a debug build logs it once per instance; else the source counters are compared one by one (not hashed), then `Context::VersionKey(mask)` (skipped for an empty mask): equal is a hit. A hit is inline loads and compares: no allocation, no virtual or indirect call. A context rebuilt each frame over the same objects and counters hits.
+In this order: no declaration and valid is a hit; a declared level that is not `IsVersioned` (no object or no counter in this context) rebuilds on every call and a debug build logs it once per instance; else the source counters are compared one by one (not hashed), then `Context::VersionKey(mask)` (skipped for an empty mask): equal is a hit. A hit is loads and compares: no allocation and no virtual or indirect call. Over sources only it is inline; over levels it adds two direct calls, `Context::IsVersioned` and `VersionKey`. A context rebuilt each frame over the same objects and counters hits.
 
 The key and the counters are stored **after** the build, so a builder that bumps a counter it declared does not rebuild forever; the price is that its own bump is invisible to the value.
 

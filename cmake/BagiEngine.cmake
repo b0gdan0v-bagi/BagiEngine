@@ -656,7 +656,7 @@ if(Python3_FOUND)
     set(REFLECTION_GENERATED_DIR "${CMAKE_BINARY_DIR}/Generated" CACHE PATH "Directory for generated reflection files")
     file(MAKE_DIRECTORY ${REFLECTION_GENERATED_DIR})
 
-    # Meta-Generator script path (regex-based, no external dependencies)
+    # Meta-Generator script path (regex-based parsing; it needs Jinja2 for its templates)
     set(META_GENERATOR_SCRIPT "${BAGI_ENGINE_DIR}/CI/meta_generator/meta_generator.py")
 
     # Runs meta_generator.py for TARGET_NAME with the given extra arguments, then adds the .gen.hpp files
@@ -791,7 +791,7 @@ if(ENGINE_WITH_WEBGPU)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGpu)
 endif()
 
-# Game infrastructure (IApp, AppManager). Concrete games live outside the engine and register through it.
+# App infrastructure (IApp, AppManager). Concrete apps live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Apps)
 
 # The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable

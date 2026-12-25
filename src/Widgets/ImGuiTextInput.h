@@ -30,8 +30,9 @@ namespace BECore {
      */
     template <typename TString>
     bool InputGrowingText(const char* label, TString& text, ImGuiInputTextFlags flags = ImGuiInputTextFlags_None) {
-        // ImGui writes the typed text back once more after a field loses the focus, and for a resizable one whose state another text field took over it
-        // reads a null pointer. The active frames wrote that text already, so the write is dropped
+        // ImGui writes the typed text back once more after a field loses the focus. For a resizable one whose state another text field took over,
+        // the CallbackResize branch that follows the write (imgui_widgets.cpp) reads `state->ID` while `state` is null. The active frames wrote that
+        // text already, so the write is dropped. The guard goes once ImGui checks `state` there
         ImGuiContext& context = *ImGui::GetCurrentContext();
         const ImGuiID id = ImGui::GetID(label);
         if (context.InputTextDeactivatedState.ID == id && context.InputTextState.ID != id) {

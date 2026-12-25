@@ -40,6 +40,7 @@ Read the script whole and `<engine>/src/Modules/BECore/Scene/CLAUDE.md`, "Compon
 | `save()`, `restore(state)` | nothing: they serve the reload of a file |
 | a write of a component's field | its setter, or the field and then `OnPropertyWritten("name")`: a script write calls it, a C++ write does not |
 | `print` | `LOG_INFO` |
+| `bagi.store.get` / `set` / `clear` | `CoreManager::GetScriptStore()`: `Get` (null when absent: apply the default), `Set`, `Remove` (a script's `set(name, nil)`), `Clear` (`BECore/Save/ScriptStore.h`); it is the script's own store, so the values it kept stay |
 
 Traps:
 

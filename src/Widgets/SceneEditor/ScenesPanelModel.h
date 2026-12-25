@@ -167,7 +167,8 @@ namespace BECore {
         SceneRemover _remover;
         /// The start scenes of ReadStartScenes(), the selected game's first
         Vector<PoolString> _startScenes;
-        /// Deleted scenes, held over a whole frame: the Scene Editor keeps raw pointers into the open scene until its own next Update
+        /// Deleted scenes, let go on the second Update() of this model after the delete (`kRemovedHoldUpdates`): the Scene Editor keeps raw pointers
+        /// into the open scene until its own next Update. A panel closed right after keeps them until it opens again
         Vector<IntrusivePtr<Scene>> _removed;
         /// Updates of this model since the last delete
         uint32_t _updatesSinceDelete = 0;

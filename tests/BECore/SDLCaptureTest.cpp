@@ -1712,7 +1712,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The `early` listener is made with the fixture, before SDLCaptureTest::SetUp() makes the backend: it is the one that used to be called after the backend's remake
+    /// The `early` listener is made with the fixture, before SDLCaptureTest::SetUp() makes the backend and so before the backend subscribes; the cases hold in any order of the listeners
     class SDLDeviceResetOrderTest : public SDLCaptureTest {
     protected:
         void SetUp() override {

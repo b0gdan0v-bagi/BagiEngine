@@ -38,7 +38,7 @@ A wait is no long frame: after it `FrameStatsCollector::LoopWaited` and `BE_PROF
 
 Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes`, `UIVars`, `UIChartData` or `UIWindows` or the active scene moved. Pointers (`UIInput`, injected ones too), keys and gamepads (`SDLEventsProvider`; a stick at rest is none), the control API's keys and actions too (`InputMapControl`), are `NoteInput`.
 
-**An app opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:
+**An app opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run; a page reads `framePacing` from the app's `web/config/ApplicationConfig.xml`, since the engine's web overlay replaces `config/ApplicationConfig.xml`: `web/CLAUDE.md`). Then a component that asks for nothing is not run at all, whatever it would have found:
 
 - what moves by itself says `Need` in each update while it moves, or holds a token;
 - what waits says `WakeAtGameTime` and compares `Time::GetTotalTime()`, or awaits a `DelayGame*` task ("Time over a wait");

@@ -14,7 +14,7 @@ namespace BECore::InputEvents {
 namespace BECore::Demo {
 
     /**
-     * @brief Pours balls, crates, capsules and crystals into a 3D field: a portion where a left press lands, and one over the middle of the field at
+     * @brief Pours balls, crates, capsules and crystals into a 3D field: a portion where a left press lands, and one over the ramp at
      * DemoPhysics3DNames::portionAction
      *
      * It is the pointer target of the node it stands on and of every mesh or model of that node and below (`Scene/Spatial/CLAUDE.md`, "Pointer

@@ -17,7 +17,7 @@ namespace BECore {
         const Context kNoContext;
 
         TextLayoutOptions MakeOptions(const UITextParams& params, float width, float height, float scale) {
-            // The text is laid out and rasterized in output pixels, so that a glyph lands on the pixels it was drawn for (the way TextComponent does it)
+            // The text is laid out and rasterized in pixels of the layout (output pixels without a camera zoom), so that a glyph lands on the pixels it was drawn for (the way TextComponent does it)
             TextLayoutOptions options;
             options.fontSize = static_cast<float>(FontAtlasLibrary::QuantizeSize(UITextPainter::EffectiveFontSize(params.fontSize) * scale));
             options.minFontSize = params.minFontSize * scale;
@@ -127,7 +127,7 @@ namespace BECore {
         const int outlinePixels = effects.HasOutline() ? static_cast<int>(effects.outlineWidth) : 0;
         const TextAtlases atlases = fonts.GetAtlases(renderer, layout.fontMask, FontAtlasLibrary::QuantizeSize(layout.fontSize), outlinePixels);
 
-        // The layout is in output pixels, the origin in the units of the canvas
+        // The layout is in its own pixels (output pixels without a camera zoom), the origin in the units of the canvas
         const float freeHeight = std::max(0.0f, area.h * scale - layout.height);
         float offset = 0.0f;
         if (params.verticalAlign == UIVerticalAlign::Center) {

@@ -59,8 +59,8 @@ namespace BECore::Tests {
 
         /// Live blocks of every class together. Tasks other tests left parked stay in the count and a task made or ended on another thread changes it,
         /// so only two readings of one test compare, and only when nothing made before the first one is freed between them. So the first reading
-        /// follows WaitForWorkers, and a test that calls LiveTasks::AbandonAll does so between the two: AbandonAll needs that nothing resumes a
-        /// coroutine any more
+        /// follows WaitForWorkers, and a test that calls LiveTasks::AbandonAll does so after WaitForWorkers and before that first reading: AbandonAll
+        /// needs that nothing resumes a coroutine any more
         size_t LiveBlocks() {
             size_t total = 0;
             for (size_t i = 0; i < TaskMemory::kClassCount; ++i) {

@@ -90,7 +90,7 @@ namespace BECore::Stress {
 
     void StressStage3D::Render(IRenderer& renderer, PoolString passName) {
         PassDesc pass;
-        pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with and what the nodes before drew
+        pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with and what the nodes before drew; a scaled or tonemapped picture replaces it
         pass.debugName = passName;
         if (const std::expected<void, String> drawn = _renderer3D.Render(renderer, _scene, pass); !drawn) {
             LOG_ERROR("{}: cannot draw in 3D: {}", _owner, drawn.error());

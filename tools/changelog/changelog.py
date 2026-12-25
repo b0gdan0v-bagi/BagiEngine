@@ -400,8 +400,8 @@ def prepare_add(root: Path, draft: Fragment, bump: str, date: str, content_versi
     `content_version` stands for kContentVersion when it is not the one of `root`: the dry run of `todo-merge` runs on the base
     before the merge, while the draft describes the branch.
 
-    `version` is the number the store's counter handed out. The bump is not compared with it: this tree may lack the numbers
-    given to other PC branches in between."""
+    `version` is the number the store's counter handed out. It need not equal the header plus the bump, as this tree may lack
+    the numbers given to other PC branches in between; `bump_problems` still checks the bump against the number."""
     if draft.version is not None or draft.date:
         raise ChangelogError("the draft must not carry `Version` or `Date` lines: `add` decides them")
     if bump == AUTO:
