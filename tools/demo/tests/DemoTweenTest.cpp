@@ -15,12 +15,6 @@ namespace BECore::Demo::Tests {
 
     class DemoTweenTest : public DemoSceneFixture {
     protected:
-        void Run(int frames) {
-            for (int i = 0; i < frames; ++i) {
-                Update();
-            }
-        }
-
         void SetAnimate(StringView value) {
             CoreManager::GetUIVars().Set(DemoNames::animateVar, value);
         }

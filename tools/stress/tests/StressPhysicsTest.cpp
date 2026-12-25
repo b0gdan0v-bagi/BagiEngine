@@ -86,7 +86,7 @@ namespace BECore::Stress::Tests {
                 constexpr int kWarmupRounds = 20;
                 constexpr int kMeasuredRounds = 4;
                 // One thread: on several, a worker asks Box2D for a block the first time it has such work, however late that is
-                StartPhysics({"--stress-count=100", "--stress-churn=7", "--stress-physics-threads=1", Format("--stress-physics-mode={}", mode)});
+                StartPhysics({Format("--stress-count={}", kBalls), Format("--stress-churn={}", kChurned), "--stress-physics-threads=1", Format("--stress-physics-mode={}", mode)});
                 ASSERT_LT(StepUntilReady(static_cast<int>(kSettledReadySteps)), static_cast<int>(kSettledReadySteps));
                 const auto frames = [this](int count) {
                     for (int frame = 0; frame < count; ++frame) {
@@ -273,7 +273,7 @@ namespace BECore::Stress::Tests {
     TEST_F(StressPhysicsTest, ChurnWaitsUntilReadyAndThenReplacesTheOldestBallsEveryStep) {
         constexpr size_t kBalls = 40;
         constexpr size_t kChurned = 3;
-        StartPhysics({"--stress-count=40", "--stress-churn=3"});
+        StartPhysics({Format("--stress-count={}", kBalls), Format("--stress-churn={}", kChurned)});
         Step();
         const Vector<uint64_t> first = BallIds();
         Vector<uint64_t> before = first;
