@@ -13,6 +13,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportEvents.h>
@@ -40,6 +41,22 @@ namespace BECore::Tests {
         constexpr float kEdgeInset = 0.5f;
         constexpr StringView kEye = "##hide";
         constexpr StringView kLock = "##lock";
+
+        class AddNodeRequests : public SubscriptionHolder {
+        public:
+            AddNodeRequests() {
+                Subscribe<SceneAddNodeRequestEvent, &AddNodeRequests::OnRequest>(this);
+            }
+
+            int count = 0;
+            const SceneNode* parent = nullptr;
+
+        private:
+            void OnRequest(const SceneAddNodeRequestEvent& event) {
+                ++count;
+                parent = event.parent;
+            }
+        };
 
         class SceneEditorHierarchyTest : public ::testing::Test {
         protected:
@@ -186,6 +203,17 @@ namespace BECore::Tests {
                 Frames(2);
             }
 
+            void ClickAddNode() {
+                const ImGuiItemRecord* button = nullptr;
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    if (StringView(item.label).find(" Add Node") != StringView::npos) {
+                        button = &item;
+                    }
+                }
+                ASSERT_NE(button, nullptr);
+                ClickAt({button->CenterX(), button->CenterY()});
+            }
+
             void RestAndPress(StringView name, StringView id) {
                 MoveTo(NamePoint(Row(name)));
                 const ImGuiItemRecord* const toggle = Toggle(name, id);
@@ -288,6 +316,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsSelected("Token")) << "a Shift+click on a selected node leaves it";
         EXPECT_TRUE(IsSelected("Board"));
         EXPECT_EQ(SelectedCount(), 2u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, AddNodeAsksForTheSelectedParentAndTheAddedNodeBecomesTheSelection) {
+        AddNodeRequests requests;
+        Select("Board");
+        ClickAddNode();
+        ASSERT_EQ(requests.count, 1);
+        EXPECT_EQ(requests.parent, &Node("Board"));
+
+        const IntrusivePtr<SceneNode> added = History().AddNode(ActiveScene(), "Added"_intern, &Node("Board"));
+        ASSERT_TRUE(added);
+        SceneNodeAddedEvent::Emit(&ActiveScene(), &Node("Board"), added.Get());
+        Frames(3);
+        EXPECT_EQ(SelectedCount(), 1u);
+        EXPECT_TRUE(IsSelected("Added"));
+        EXPECT_GT(Row("Added").Min.y, Row("Board").Min.y) << "its parent is open";
+
+        Select("Board");
+        Node("Board").SetEditorFlags(EditorFlags::Locked);
+        ClickAddNode();
+        EXPECT_EQ(requests.count, 1) << "a locked node takes no child";
     }
 
     TEST_F(SceneEditorHierarchyTest, TheMenusDeleteTakesTheSelectionFromASelectedRowAndOtherwiseTheRowAlone) {

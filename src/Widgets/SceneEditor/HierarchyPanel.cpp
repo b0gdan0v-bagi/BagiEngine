@@ -546,10 +546,12 @@ namespace BECore {
             ApplyPending(scene, state, history);
 
             ImGui::Separator();
-            ImGui::BeginDisabled(IsLocked(scene.GetRootNode()));
-            if (IconTextButton(ICON_LC_CIRCLE_PLUS, "Add Node", "Add a node at the root of the scene", -1.0f)) {
+            SceneNode* const parent = state.selected;
+            ImGui::BeginDisabled(IsLocked(parent != nullptr ? *parent : scene.GetRootNode()));
+            const char* const tooltip = parent != nullptr ? "Add a node under the selected node" : "Add a node at the root of the scene";
+            if (IconTextButton(ICON_LC_CIRCLE_PLUS, "Add Node", tooltip, -1.0f)) {
                 state.addNodeRequested = true;
-                state.addNodeParent = nullptr;
+                state.addNodeParent = parent;
             }
             ImGui::EndDisabled();
         }

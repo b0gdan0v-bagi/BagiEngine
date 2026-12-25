@@ -962,8 +962,9 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
-        if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            _hierarchy.revealNode = event.parent;
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
+            SelectRevealed(*scene, event.node);
         }
     }
 
