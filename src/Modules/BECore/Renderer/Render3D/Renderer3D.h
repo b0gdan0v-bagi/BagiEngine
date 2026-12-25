@@ -58,9 +58,14 @@ namespace BECore {
      * material with its own shader is drawn as the plain mesh. Off, it records, makes and keeps nothing. A texture, a target or a pipeline
      * the device refuses leaves the picture without occlusion, with one warning.
      *
+     * The instanced lit pipelines multiply their ambient and environment light, never a light or the emission, by the occlusion, which they
+     * read from their screen texture, the slot behind the environment's; a material's own shader is given it by the name `ambientOcclusionMap`.
+     * The slot holds white for a picture without occlusion and for a batch the depth pass leaves out, and a pixel with an alpha below 1 takes
+     * none.
+     *
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
-     * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
-     * the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
+     * shader and not the single-draw ones): the environment texture is bound to the last numbered slot of each, the white texture standing
+     * in when the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
      * covers or blends over; a scene with nothing to draw has no pass, so its sky is the clear colour. The sky is never fogged, and does not need
      * the environment's light (an intensity of 0).
      *
@@ -271,7 +276,9 @@ namespace BECore {
         /// Binds a mesh's texture to @p slot with @p wrap and _anisotropy, or for null the white texture with the default sampling
         void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
-        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
+        void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, bool occluded);
+        /// Binds the frame's ambient occlusion to @p slot, or for a batch that takes none the white texture
+        void BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded);
         /// Whether the picture of @p size gets ambient occlusion: with @p settings on, makes what its passes need and says once why it cannot;
         /// with them off, lets go of all of it
         bool PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings);

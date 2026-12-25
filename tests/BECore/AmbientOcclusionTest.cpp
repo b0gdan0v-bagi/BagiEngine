@@ -1,9 +1,14 @@
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
@@ -70,12 +75,63 @@ namespace BECore::Tests {
                 return {};
             }
 
+            /// The draws of the lit pass without its sky: those after the blur, or all of them without one
+            Vector<const RecordedDraw*> LitDraws() const {
+                Vector<const RecordedDraw*> lit;
+                for (const RecordedDraw& draw : device->draws) {
+                    if (draw.pipeline->GetDesc().shader == PoolString(ShaderIds::ambientOcclusionBlur)) {
+                        lit.clear();
+                    } else if (draw.pipeline->GetDesc().colorAttachment && draw.pipeline->GetDesc().shader != PoolString(ShaderIds::sky)) {
+                        lit.push_back(&draw);
+                    }
+                }
+                return lit;
+            }
+
+            /// What the blur of this frame wrote; null without one
+            const IRenderTarget* Result() const {
+                for (const PassDesc& pass : Passes()) {
+                    if (pass.debugName == PoolString(ShaderIds::ambientOcclusionBlur)) {
+                        return pass.target;
+                    }
+                }
+                return nullptr;
+            }
+
             RecordingRenderer renderer;
             IntrusivePtr<RecordingGpuDevice> device;
             IntrusivePtr<Mesh> cube;
             Scene3D scene;
             Renderer3D renderer3D;
         };
+
+        /// The occlusion's slot of a lit pipeline of the engine: behind the environment's, which follows the maps and the shadow map
+        uint32_t OcclusionSlotOf(const RecordedDraw& draw, bool shadowed) {
+            const PoolString shader = draw.pipeline->GetDesc().shader;
+            const bool plain = shader == PoolString(ShaderIds::lit3DInstanced) || shader == PoolString(ShaderIds::lit3DShadowedInstanced);
+            return (plain ? 2u : 6u) + (shadowed ? 1u : 0u);
+        }
+
+        /// The slot holds no occlusion but the 1 x 1 white texture
+        void ExpectWhite(const RecordedDraw& draw, uint32_t slot) {
+            EXPECT_EQ(draw.targetTextures[slot], nullptr);
+            ASSERT_NE(draw.textures[slot], nullptr);
+            EXPECT_EQ(draw.textures[slot]->GetWidth(), 1);
+            EXPECT_EQ(draw.textures[slot]->GetHeight(), 1);
+        }
+
+        /// A surface shader of a material as its reflection would say it, for a mesh that is not skinned
+        void AddShader(StringView name, Vector<String> textures, uint32_t frameBytes) {
+            EngineEnvironment::EnsureCoreServices();
+            CompiledShader shader;
+            shader.name = String(name);
+            ShaderReflection& reflection = shader.reflection;
+            reflection.frameConstantsSize = frameBytes;
+            reflection.vertexLocations = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+            reflection.textureSlots = static_cast<uint32_t>(textures.size());
+            reflection.textureNames = std::move(textures);
+            CoreManager::GetShaderLibrary().Add(std::move(shader));
+        }
 
         Vector<GpuCommandKind> KindsOf(const RecordingGpuDevice& device) {
             Vector<GpuCommandKind> kinds;
@@ -226,6 +282,128 @@ namespace BECore::Tests {
         EXPECT_EQ(occluders[0].textures[0], leaf.texture.Get());
         EXPECT_EQ(occluders[1].pipeline->GetDesc().shader, ShaderIds::shadowDepth3DWindInstanced);
         EXPECT_EQ(occluders[1].instanceBuffer, buffer.Get());
+    }
+
+    TEST(AmbientOcclusionTest, EveryInstancedLitVariantTakesTheOcclusionBehindItsOtherTexturesAndAFadingInstanceTakesNone) {
+        for (const bool shadowed : {false, true}) {
+            for (const bool environment : {false, true}) {
+                SCOPED_TRACE(Format("shadow {}, environment {}", shadowed, environment).c_str());
+                OcclusionFixture f;
+                const uint8_t texel[4] = {128, 128, 255, 255};
+                Material surface;
+                surface.normalMap = f.renderer.CreateTexture(texel, 1, 1);
+                const Array<uint32_t, 3> indices{0, 1, 2};
+                const Array<SkinnedVertex3D, 3> vertices{};
+                const IntrusivePtr<Mesh> skinned = Mesh::CreateSkinned(*f.device, {vertices.data(), vertices.size()}, {indices.data(), indices.size()});
+                const Mat4 pose = Mat4::Identity();
+                f.scene.instances.push_back(MeshInstance{f.cube.Get(), surface, Mat4::Identity()});
+                f.scene.instances.push_back(MeshInstance{skinned.Get(), Material{}, Mat4::Identity(), {&pose, 1}});
+                f.scene.instances.push_back(MeshInstance{.mesh = f.cube.Get(), .model = Mat4::Identity(), .fade = 0.75f});
+                if (shadowed) {
+                    f.scene.light.shadow = DirectionalShadow{};
+                }
+                if (environment) {
+                    const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
+                    Environment3D sky;
+                    sky.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});
+                    sky.levelCount = 1;
+                    f.scene.environment = sky;
+                }
+                f.TurnOn();
+                f.Render();
+
+                const Vector<const RecordedDraw*> lit = f.LitDraws();
+                ASSERT_EQ(lit.size(), 4u);  // plain, surface, skinned and fading
+                uint32_t fading = 0;
+                for (const RecordedDraw* draw : lit) {
+                    SCOPED_TRACE(draw->pipeline->GetDesc().shader.CStr());
+                    const uint32_t slot = OcclusionSlotOf(*draw, shadowed);
+                    if (draw->InstanceAs<InstanceData>(0).pbr.w < 0.0f) {
+                        ++fading;
+                        ExpectWhite(*draw, slot);
+                    } else {
+                        EXPECT_EQ(draw->targetTextures[slot], f.Result());
+                    }
+                    const Vec4 constants = draw->ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame).ambientOcclusion;
+                    EXPECT_FLOAT_EQ(constants.x, 1.0f / static_cast<float>(kOutputWidth));
+                    EXPECT_FLOAT_EQ(constants.y, 1.0f / static_cast<float>(kOutputHeight));
+                    EXPECT_EQ(constants.z, 1.0f);
+                }
+                EXPECT_EQ(fading, 1u);
+            }
+        }
+    }
+
+    TEST(AmbientOcclusionTest, WithoutAnOcclusionTheSlotHoldsWhiteAndTheFrameSaysSo) {
+        for (const bool refused : {false, true}) {
+            SCOPED_TRACE(refused ? "refused" : "off");
+            OcclusionFixture f;
+            if (refused) {
+                f.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == PoolString(ShaderIds::ambientOcclusionBlur); };
+                f.TurnOn();
+            }
+            f.Render();
+
+            const Vector<const RecordedDraw*> lit = f.LitDraws();
+            ASSERT_EQ(lit.size(), 1u);
+            ExpectWhite(*lit[0], 2);
+            const Vec4 constants = lit[0]->ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame).ambientOcclusion;
+            EXPECT_FLOAT_EQ(constants.x, 1.0f / static_cast<float>(kOutputWidth));
+            EXPECT_EQ(constants.z, 0.0f);
+        }
+    }
+
+    TEST(AmbientOcclusionTest, ADrawTheDepthPassLeavesOutTakesNone) {
+        MaterialAsset asset;
+        asset.blend = BlendMode::Add;
+        const IntrusivePtr<MaterialResource> glow = MaterialResource::Create("glow.material.xml"_intern, std::move(asset));
+        Material added;
+        glow->Apply(added);
+        Material glass;
+        glass.tint.a = 128;
+        for (const Material& material : {added, glass}) {
+            SCOPED_TRACE(material.tint.a);
+            OcclusionFixture f;
+            f.scene.instances[0].material = material;
+            f.TurnOn();
+            f.Render();
+
+            const Vector<const RecordedDraw*> lit = f.LitDraws();
+            ASSERT_EQ(lit.size(), 1u);
+            ExpectWhite(*lit[0], 2);
+        }
+    }
+
+    TEST(AmbientOcclusionTest, AMaterialsShaderTakesItByTheNameOfItsTextureAndOneWithTheBlockBeforeItStillDraws) {
+        AddShader("AoNamed", {"baseColor", "ambientOcclusionMap"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
+        AddShader("AoBefore", {"baseColor"}, kLitFrameBytesWithoutAmbientOcclusion);
+        OcclusionFixture f;
+        Vector<IntrusivePtr<MaterialResource>> materials;
+        f.scene.instances.clear();
+        const Array<PoolString, 2> shaders{"AoNamed"_intern, "AoBefore"_intern};
+        for (const PoolString shader : shaders) {
+            MaterialAsset asset;
+            asset.shader = shader;
+            materials.push_back(MaterialResource::Create("ao.material.xml"_intern, std::move(asset)));
+            Material surface;
+            materials.back()->Apply(surface);
+            f.scene.instances.push_back(MeshInstance{f.cube.Get(), surface, Mat4::Identity()});
+        }
+        f.TurnOn();
+        f.Render();
+
+        Vector<const RecordedDraw*> lit = f.LitDraws();
+        ASSERT_EQ(lit.size(), 2u);
+        EXPECT_EQ(lit[0]->pipeline->GetDesc().shader, "AoNamed"_intern);
+        EXPECT_EQ(lit[0]->targetTextures[1], f.Result());
+        EXPECT_EQ(lit[1]->pipeline->GetDesc().shader, "AoBefore"_intern);
+        EXPECT_EQ(lit[1]->constants[0].size(), kLitFrameBytesWithoutAmbientOcclusion);
+
+        f.scene.ambientOcclusion = {};
+        f.Render();
+        lit = f.LitDraws();
+        ASSERT_EQ(lit.size(), 2u);
+        ExpectWhite(*lit[0], 1);
     }
 
     TEST(AmbientOcclusionTest, TurnedOffAgainItLetsGoOfWhatItMade) {

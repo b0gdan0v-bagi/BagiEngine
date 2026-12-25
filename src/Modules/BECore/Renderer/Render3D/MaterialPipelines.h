@@ -16,6 +16,11 @@ namespace BECore {
         static constexpr auto shadowMap = "shadowMap"_intern;
     };
 
+    /// The same for the frame's ambient occlusion: a shader of a material takes it by declaring a texture of this name
+    struct AmbientOcclusionTextureNames {
+        static constexpr auto ambientOcclusionMap = "ambientOcclusionMap"_intern;
+    };
+
     /// What the lit pass binds for one batch besides its mesh and instances
     struct LitBinding {
         IGpuPipeline* pipeline = nullptr;

@@ -6,7 +6,8 @@
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
-// frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
+// frame has one (else the flat ambient colour), both dimmed by the frame's ambient occlusion where it has one, and the fog of the frame is
+// applied last; without INSTANCED the light is Lambert's alone.
 // With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
 // INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
 // by its distance from the camera (LodFade.slangh), which the Draw block says; an instance with a fade of its own (a negative pbr.w) keeps the
@@ -44,7 +45,7 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment, the fog, the shadow's cascades and the wind last
+// camera, the environment, the fog, the shadow's cascades, the wind and the ambient occlusion last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -61,6 +62,7 @@ struct FrameBlock {
     float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
     float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
     float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
+    float4 ambientOcclusion;              // xy: one texel of the picture in UV, z: 1 with an ambient occlusion, else 0
 #endif
 };
 
@@ -94,7 +96,7 @@ BAGI_TEXTURE(4) Sampler2D emissiveMap;
 #endif
 #endif
 #ifdef INSTANCED
-// The last texture of every instanced lit shader: the environment's prefiltered radiance, read by level (SampleLevel) and never by an
+// The last numbered texture of every instanced lit shader: the environment's prefiltered radiance, read by level (SampleLevel) and never by an
 // automatic one. A white texture stands in without an environment, which the shader then does not read.
 #ifdef SURFACE
 #ifdef SHADOWED
@@ -106,6 +108,19 @@ BAGI_TEXTURE(5) Sampler2D environmentMap;
 BAGI_TEXTURE(2) Sampler2D environmentMap;
 #else
 BAGI_TEXTURE(1) Sampler2D environmentMap;
+#endif
+// Behind it the screen texture: the ambient occlusion at the picture's size, the share of the ambient light in r. A white texture stands in
+// without one.
+#ifdef SURFACE
+#ifdef SHADOWED
+BAGI_SCREEN_TEXTURE(7) Sampler2D ambientOcclusionMap;
+#else
+BAGI_SCREEN_TEXTURE(6) Sampler2D ambientOcclusionMap;
+#endif
+#elif defined(SHADOWED)
+BAGI_SCREEN_TEXTURE(3) Sampler2D ambientOcclusionMap;
+#else
+BAGI_SCREEN_TEXTURE(2) Sampler2D ambientOcclusionMap;
 #endif
 #endif
 
@@ -243,6 +258,20 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
 }
 #endif
 
+#ifdef INSTANCED
+static const float kOpaqueAlpha = 254.5 / 255.0;  // a filtered sample of an opaque texture may come out a hair below 1
+
+// The share of the ambient light the frame's ambient occlusion lets through at the pixel `at` of the picture. A see-through pixel takes all of
+// it: the occlusion there is that of what lies behind
+float ScreenOcclusion(float2 at, float alpha) {
+    float share = 1.0;
+    if (frame.ambientOcclusion.z > 0.0 && alpha >= kOpaqueAlpha) {
+        share = ambientOcclusionMap.SampleLevel(at * frame.ambientOcclusion.xy, 0.0).r;
+    }
+    return share;
+}
+#endif
+
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
 [shader("fragment")]
 #ifdef SURFACE
@@ -301,13 +330,14 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #ifdef SURFACE
     const float2 metallicRoughness = PbrMetallicRoughness(input.pbr.x, input.pbr.y, metallicRoughnessTexel);
     // The occlusion dims the ambient light alone, as glTF says: not the sun, the local lights or the emission
-    const float occlusion = PbrOcclusion(input.pbr.z, occlusionTexel);
+    const float materialOcclusion = PbrOcclusion(input.pbr.z, occlusionTexel);
     const float3 emission = PbrEmission(input.emissive.rgb, emissiveTexel);
 #else
     const float2 metallicRoughness = input.pbr.xy;
-    const float occlusion = 1.0;
+    const float materialOcclusion = 1.0;
     const float3 emission = input.emissive.rgb;
 #endif
+    const float occlusion = materialOcclusion * ScreenOcclusion(input.position.xy, alpha);
     const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, metallicRoughness.x, metallicRoughness.y);
     const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
     // The shadow is the sun's alone

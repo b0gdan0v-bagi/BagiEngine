@@ -1221,7 +1221,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowAndTheEnvironmentLastInTheOrderOfTheSlots) {
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowThenTheEnvironmentAndTheOcclusionInTheOrderOfTheSlots) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
@@ -1251,8 +1251,10 @@ namespace BECore::Tests {
             if (test.surface) {
                 wanted.insert(wanted.end(), maps.begin(), maps.end());
             }
-            // The environment's texture is the last of every instanced lit shader
+            // The environment's texture is the last numbered one of every instanced lit shader, and the screen texture follows it
             wanted.push_back("environmentMap");
+            wanted.push_back("ambientOcclusionMap");
+            EXPECT_TRUE(compiled->reflection.screenTexture);
             EXPECT_EQ(compiled->reflection.textureNames, wanted);
             EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }

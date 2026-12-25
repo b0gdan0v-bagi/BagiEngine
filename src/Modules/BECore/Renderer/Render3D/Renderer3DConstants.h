@@ -323,11 +323,12 @@ namespace BECore {
     }
 
     /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
-    /// lights, the camera, behind it the environment and the fog, then the shadow's cascades and last the wind. A surface shader may declare the front of it alone, FrameConstants or
-    /// in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
+    /// lights, the camera, behind it the environment and the fog, then the shadow's cascades, the wind and last the ambient occlusion. A surface shader may declare the front of it alone,
+    /// FrameConstants or in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
     /// (`kLitFrameBytesWithoutCamera`) draws without the camera, and one that stops after it (`kLitFrameBytesWithoutEnvironment`) without the
     /// environment and the fog. One that stops before the cascades (`kLitFrameBytesWithoutCascades`) cannot read a shadow that has them; one
-    /// that stops before the wind (`kLitFrameBytesWithoutWind`) reads them
+    /// that stops before the wind (`kLitFrameBytesWithoutWind`) reads them, and one that stops before the ambient occlusion
+    /// (`kLitFrameBytesWithoutAmbientOcclusion`) the wind too
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
@@ -344,6 +345,9 @@ namespace BECore {
         Array<Vec4, kMaxShadowCascades> cascades{};
         Vec4 wind{};       ///< WindConstants::wind, all zero without wind
         Vec4 windPhase{};  ///< WindConstants::windPhase
+        /// xy: one texel of the picture the lit pass draws, in UV; z: 1 when `ambientOcclusionMap` holds the frame's ambient occlusion, else 0;
+        /// w is not read
+        Vec4 ambientOcclusion{};
     };
     /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
     constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
@@ -353,8 +357,10 @@ namespace BECore {
     constexpr uint32_t kLitFrameBytesWithoutCascades = static_cast<uint32_t>(offsetof(LitFrameConstants, cascades));
     /// The size of LitFrameConstants before `wind`
     constexpr uint32_t kLitFrameBytesWithoutWind = static_cast<uint32_t>(offsetof(LitFrameConstants, wind));
-    static_assert(sizeof(LitFrameConstants) == 2032 && kLitFrameBytesWithoutWind == 2000 && kLitFrameBytesWithoutCascades == 1936 && kLitFrameBytesWithoutCamera == 1728 &&
-                      kLitFrameBytesWithoutEnvironment == 1744 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) &&
+    /// The size of LitFrameConstants before `ambientOcclusion`
+    constexpr uint32_t kLitFrameBytesWithoutAmbientOcclusion = static_cast<uint32_t>(offsetof(LitFrameConstants, ambientOcclusion));
+    static_assert(sizeof(LitFrameConstants) == 2048 && kLitFrameBytesWithoutAmbientOcclusion == 2032 && kLitFrameBytesWithoutWind == 2000 && kLitFrameBytesWithoutCascades == 1936 &&
+                      kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) &&
                       offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
                       offsetof(LitFrameConstants, fogColor) == offsetof(LitFrameConstants, environment) + sizeof(Vec4) && offsetof(LitFrameConstants, fogParams) == 1920,
                   "the layout of the lit shaders' constants");

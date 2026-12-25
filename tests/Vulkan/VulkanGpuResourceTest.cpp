@@ -218,8 +218,8 @@ namespace BECore::Tests {
             read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
             ExpectPipeline(resources, read);
 
-            // The colour texture and the environment's
-            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 2);
+            // The colour texture, the environment's and the ambient occlusion's
+            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 3);
             const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
             EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
