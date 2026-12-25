@@ -100,7 +100,7 @@ PANELS = (
     Panel("Tools", "Field Help", "Field Help"),
 )
 PANEL_MENUS = ("Scene", "Assets", "App", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
-VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout")  # View's items: no panel
+VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout", "All Panels")  # View's items: no panel
 CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 
 

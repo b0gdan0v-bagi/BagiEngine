@@ -412,6 +412,8 @@ namespace BECore {
             RunPanelCommand(event.argument, [this, place](PoolString panel) { return _dock->Move(panel, *place); });
         } else if (event.commandId == kViewPinPanel || event.commandId == kViewUnpinPanel) {
             RunPanelCommand(event.argument, [this, &event](PoolString panel) { return _dock->SetPinned(panel, event.commandId == kViewPinPanel); });
+        } else if (event.commandId == kViewAllPanels) {
+            OpenAllPanels();
         } else if (event.commandId == kViewAgent) {
             ToggleChatColumn();
         } else if (event.commandId == kTerminalNewChat) {
@@ -455,6 +457,15 @@ namespace BECore {
         if (!id || !change(*id)) {
             refuse(Format("'{}' is no panel that can be moved or pinned", ShownClientText(panel)));
         }
+    }
+
+    void EditorLayoutWidget::OpenAllPanels() {
+        if (IsPagedLayout(GetActiveEditorLayout())) {
+            LOG_WARNING("Editor: {}", kNoPanelPlaces);
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoPanelPlaces);
+            return;
+        }
+        _allPanels.Open();
     }
 
     void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {
@@ -572,6 +583,7 @@ namespace BECore {
             _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(eastl::max(0.0f, mainViewport->WorkSize.x - railWidth - gap), dockHeight));
             CloseItemGap();
             _statusBar.Draw();
+            _allPanels.Draw(*_dock, gameTools, ImVec2(railPos.x + railWidth + gap, railPos.y), dockHeight);
         }
 
         ImGui::End();

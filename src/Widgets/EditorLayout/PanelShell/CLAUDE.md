@@ -1,6 +1,6 @@
 # PanelShell: the panels and their places
 
-The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here `PanelDock`, `PanelRail` and `PanelHeader` call ImGui.
+The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here `PanelDock`, `PanelRail`, `PanelHeader` and `PanelAll` call ImGui.
 
 ## The catalogue
 
@@ -35,6 +35,15 @@ The editor's panels as a person finds them: which panels there are, where each o
 - **One path for a person and an agent.** A tab emits the panel's own `command`, which a menu item, a hotkey and `editor_command` emit too. A panel with no command (a document's) is pressed on the dock (`PanelDock::Press`).
 - **A covered panel is not closed by its command.** The command toggles the panel, so an open panel first asks `IEditorLayoutHost::BringCoveredPanelToFront`, which answers true behind another tab and brings it forward. A new C++ panel with a `view.*` row asks too.
 - **A tab's button text is the panel's label**, which the control API finds it by; the icon is drawn over it. An asset without an icon of `IconTable` gets a stand-in.
+
+## All
+
+`PanelAll` is the popup of the rail's last button and of `view.allPanels`: the rows of a `PanelList` of its own, in two columns of groups. A paged layout has none and the row is a toast.
+
+- **A press on a row never closes a panel:** a closed one is opened by its command (a document's on the dock), an open one is focused by its window name, which brings it forward from behind a tab.
+- **A pin** emits `view.pinPanel` / `view.unpinPanel` and keeps the popup. The Viewport and a debug panel have none.
+- **A row is a `Selectable` labelled `<title>##all`** and a pin a button `##pin.<id>`, which the control API finds them by; the icon, the line and the open mark are drawn over them.
+- **Escape is read by the popup:** ImGui would only leave the search field with it.
 
 ## The header of a panel
 

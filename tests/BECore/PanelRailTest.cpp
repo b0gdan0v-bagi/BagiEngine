@@ -180,6 +180,10 @@ namespace BECore::Tests {
                 }
             }
             eastl::sort(tabs.begin(), tabs.end(), [](const ImGuiItemRecord* left, const ImGuiItemRecord* right) { return left->minY < right->minY; });
+            // "All" stands under the tabs and is no tab of a panel
+            if (!tabs.empty() && tabs.back()->label == "All") {
+                tabs.pop_back();
+            }
             return tabs;
         }
 

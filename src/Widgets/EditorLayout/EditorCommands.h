@@ -140,6 +140,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewMovePanelLeft, "view.movePanelLeft", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewMovePanelBottom, "view.movePanelBottom", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewMovePanelWindow, "view.movePanelWindow", CATEGORY = View);
+        /// Opens "All", the popup with every panel of the dock (PanelShell/PanelAll.h). EditorLayoutWidget runs it; a paged layout has none
+        BE_EDITOR_COMMAND(kViewAllPanels, "view.allPanels", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewPinPanel, "view.pinPanel", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewUnpinPanel, "view.unpinPanel", CATEGORY = View);
         /// Each applies one workspace (WorkspaceCatalog.h)

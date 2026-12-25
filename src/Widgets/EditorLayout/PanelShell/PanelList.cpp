@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 
 namespace BECore {
 
@@ -17,6 +18,15 @@ namespace BECore {
         constexpr StringView kViewportIcon = "monitor";
         constexpr StringView kViewportLine = "The scene as the app draws it, with the tools to select and move";
         constexpr StringView kDebugPanelIcon = "bug";
+
+        StringView ViewportWindowName() {
+            for (const WorkspacePanel& panel : GetWorkspacePanels()) {
+                if (panel.id == EditorPanelIds::kViewport) {
+                    return panel.window;
+                }
+            }
+            return {};
+        }
 
         /// The place of a group among the others: the menu categories in their order, then every other name
         int RankOf(StringView group) {
@@ -93,6 +103,7 @@ namespace BECore {
             row.line = kViewportLine;
             row.group = EditorCommandCategoryTitle(command->category);
             row.command = EditorCommandIds::kViewViewport.View();
+            row.window = ViewportWindowName();
             add(std::move(row), Source{viewport, std::nullopt});
         }
         for (const PanelCatalogEntry& entry : PanelCatalog::GetInstance().GetEntries()) {
@@ -107,6 +118,7 @@ namespace BECore {
             row.line = entry.description;
             row.group = entry.category.empty() ? String(kNoGroup) : entry.category;
             row.command = entry.command;
+            row.window = entry.window;
             row.pinned = false;
             row.place = entry.place;
             add(std::move(row), Source{entry.panel, std::nullopt});
@@ -119,6 +131,8 @@ namespace BECore {
                 row.command = MakeAppPanelViewCommand(prefix, StringView(panel.id));
                 row.id = PoolString::Intern(StringView(row.command));
                 row.title = panel.title.empty() ? panel.id : panel.title;
+                // The part of the name AppEditorPanels makes that ImGui hashes, whatever the title
+                row.window = Format("###AppPanel/{}/{}", prefix, panel.id);
                 row.icon = kDebugPanelIcon;
                 row.line = Format("A debug panel of {}", tools->GetAppName().ToStringView());
                 row.group = EditorCommandCategoryTitle(EditorCommandCategory::App);

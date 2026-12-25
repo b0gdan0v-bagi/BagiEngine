@@ -19,6 +19,7 @@ namespace BECore {
         String line;                 ///< what the panel does; empty when nothing says
         String group;                ///< the category of its menu, "Other" without one
         String command;              ///< the row that opens it; empty for a document's panel
+        String window;               ///< the name ImGui knows its window by
         bool open = false;           ///< as the panel says
         Optional<bool> front;        ///< its window is seen, not behind another tab; nothing for a row with no place and in a paged layout, which has no tabs
         Optional<bool> pinned;       ///< nothing for a row that takes no pin

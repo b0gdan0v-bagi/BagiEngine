@@ -79,6 +79,7 @@ namespace BECore {
                 {kViewCommandPalette, "Command Palette", kCtrlP, true},
                 {kViewPreferences, "Preferences", kCtrlComma, true},
                 {kViewResetLayout, "Reset Layout", std::nullopt, true},
+                InMenu({kViewAllPanels, "All Panels", std::nullopt, true}),
                 {kViewSaveLayout, "Save Layout As", std::nullopt, true},
                 {kViewLayoutAuto, "Layout: Auto", std::nullopt, false},
                 {kViewLayoutDesktop, "Layout: Desktop", std::nullopt, false},

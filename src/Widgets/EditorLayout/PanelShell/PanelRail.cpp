@@ -17,14 +17,15 @@ namespace BECore {
         constexpr float kOpenMarkWidthInEm = 0.2f;
         /// A panel whose asset names no icon the table has
         constexpr const char* kNoIcon = ICON_LC_APP_WINDOW;
+        constexpr const char* kAllLabel = "All";
 
         float TabHeight() {
             const ImGuiStyle& style = ImGui::GetStyle();
             return ImGui::GetFontSize() * 2.0f + style.ItemInnerSpacing.y + style.FramePadding.y * 2.0f;
         }
 
-        /// The label of the panel with its icon over it. True on the frame of the press
-        bool DrawTab(const PanelCatalogEntry& entry, bool open, float width) {
+        /// A button of @p label with @p icon over it. True on the frame of the press
+        bool DrawTab(const char* id, const char* label, const char* icon, bool open, float width) {
             const ImGuiPalette& palette = GetImGuiPalette();
             const ImGuiStyle& style = ImGui::GetStyle();
             ImVec4 idle = palette.raised;
@@ -33,19 +34,17 @@ namespace BECore {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(open ? ImGuiCol_Text : ImGuiCol_TextDisabled));
             // The label is the button's own text, which is what the control API finds it by; the icon is drawn over it
             ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 1.0f));
-            ImGui::PushID(entry.id.CStr());
+            ImGui::PushID(id);
             bool pressed = false;
             {
                 const PanelDraw::ScopedButtonFill fill(PanelButtonFill::Muted, open);
-                pressed = BlendedButton(entry.label.c_str(), width, TabHeight());
+                pressed = BlendedButton(label, width, TabHeight());
             }
             ImGui::PopID();
             ImGui::PopStyleVar();
 
             const ImVec2 min = ImGui::GetItemRectMin();
             const ImVec2 max = ImGui::GetItemRectMax();
-            const char* const found = FindIcon(StringView(entry.icon));
-            const char* const icon = found != nullptr ? found : kNoIcon;
             ImDrawList* const drawList = ImGui::GetWindowDrawList();
             drawList->AddText(ImVec2(ImTrunc((min.x + max.x - ImGui::CalcTextSize(icon).x) * 0.5f), min.y + style.FramePadding.y), ImGui::GetColorU32(ImGuiCol_Text), icon);
             if (open) {
@@ -64,7 +63,7 @@ namespace BECore {
             _catalogVersion = catalog.GetVersion();
             _fontSize = ImGui::GetFontSize();
             // Never narrower than the icon's line is high
-            _labelWidth = _fontSize;
+            _labelWidth = ImMax(_fontSize, ImGui::CalcTextSize(kAllLabel).x);
             for (const PanelCatalogEntry& entry : catalog.GetEntries()) {
                 _labelWidth = ImMax(_labelWidth, ImGui::CalcTextSize(entry.label.c_str()).x);
             }
@@ -88,6 +87,7 @@ namespace BECore {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
         const PanelCatalogEntry* pressed = nullptr;
+        bool allPressed = false;
         if (visible) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, padding * 0.5f));
             const float tabWidth = width - padding * 2.0f;
@@ -101,15 +101,23 @@ namespace BECore {
                 if (i == dock.GetModel().GetPinnedCount() && i > 0) {
                     ImGui::Separator();
                 }
-                if (DrawTab(*entry, entry->panel->IsOpen(), tabWidth)) {
+                const char* const icon = FindIcon(StringView(entry->icon));
+                if (DrawTab(entry->id.CStr(), entry->label.c_str(), icon != nullptr ? icon : kNoIcon, entry->panel->IsOpen(), tabWidth)) {
                     pressed = entry;
                 }
             }
+            if (!rail.empty()) {
+                ImGui::Separator();
+            }
+            allPressed = DrawTab("##allPanels", kAllLabel, ICON_LC_LAYOUT_GRID, false, tabWidth);
             ImGui::PopStyleVar();
         }
         ImGui::EndChild();
 
         // After the walk: the press may change what was walked
+        if (allPressed) {
+            EditorCommandEvent::Emit(EditorCommandIds::kViewAllPanels);
+        }
         if (pressed == nullptr) {
             return;
         }

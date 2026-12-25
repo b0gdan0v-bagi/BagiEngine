@@ -466,7 +466,7 @@ namespace BECore::Tests {
             previous = item->minY;
         }
         for (const EditorCommand& command : GetEditorCommands()) {
-            if (command.inMenu) {
+            if (command.inMenu && command.category != EditorCommandCategory::View) {
                 EXPECT_EQ(FindRow(command.title), nullptr) << String(command.title).c_str() << " is not a View item";
             }
         }

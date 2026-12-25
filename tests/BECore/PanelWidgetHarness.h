@@ -118,9 +118,13 @@ namespace BECore::Tests {
                 _widget->Update();
                 _notes->Draw();
                 _sheet->Draw();
+                DrawMore();
                 ImGui::Render();
             }
         }
+
+        /// The panels a test adds, drawn after the harness's own
+        virtual void DrawMore() {}
 
         void Run(PoolString command, StringView argument = "Notes") {
             EditorCommandEvent::Emit(command, String(argument));
