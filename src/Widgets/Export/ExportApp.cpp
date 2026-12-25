@@ -28,6 +28,10 @@ namespace BECore {
         constexpr StringView kChmod = "/bin/chmod";
         constexpr StringView kCodesign = "/usr/bin/codesign";
         constexpr StringView kDitto = "/usr/bin/ditto";
+        constexpr StringView kOpen = "/usr/bin/open";
+
+        /// The program of the editor's package that can export
+        constexpr StringView kPlayerProgram = "BagiPlayer";
 
         constexpr int kStepCount = 3;
 
@@ -532,6 +536,33 @@ namespace BECore {
         };
 
     }  // namespace
+
+    Optional<Path> FindExportPackage(const Path& executableDirectory) {
+        const Path resources = WithoutTrailingSeparator(executableDirectory);
+        const Optional<PackagedContentRoots> roots = FindPackagedContentRoots(resources);
+        if (!roots || !roots->editor || StringView(roots->program) != kPlayerProgram || !IsFileAt(resources.Parent() / "MacOS" / kPlayerProgram)) {
+            return {};
+        }
+        return resources;
+    }
+
+    const Optional<Path>& GetExportPackage() {
+        static const Optional<Path> package = FindExportPackage(ExecutableDirectory());
+        return package;
+    }
+
+    std::expected<Vector<String>, String> BuildExportedAppRunLaunch(StringView folder) {
+        const Path output(folder);
+        // The first line of the folder's marker is the program inside the bundle
+        const Optional<PackagedContentRoots> marker = FindPackagedContentRoots(output);
+        const StringView program = marker ? StringView(marker->program) : StringView();
+        const size_t bundleEnd = program.find('/');
+        if (bundleEnd == StringView::npos) {
+            return std::unexpected(Format("'{}' holds no exported app", folder));
+        }
+        const Path app = output / program.substr(0, bundleEnd);
+        return Vector<String>{String(kOpen.data(), kOpen.size()), String("-n"), String(app.View())};
+    }
 
     std::expected<ExportAppPlan, String> PlanExportApp(const ExportAppRequest& request) {
         auto project = ReadExportProject(request.project);

@@ -2,6 +2,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
 #include <EASTL/sort.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
@@ -97,6 +98,20 @@ namespace BECore::Tests {
                 return PlanExportApp({_contents / "Resources", _project, output});
             }
 
+            /// A launcher whose export runs the fake tools, the first of them only after @p beforeFirstTool returned
+            UniquePtr<IExportLauncher> Launcher(MoveOnlyFunction<void()> beforeFirstTool) {
+                return MakeExportLauncher(kExportKillGraceMs, [this, wait = std::move(beforeFirstTool)](Span<const StringView> argv) {
+                    if (!_entered.exchange(true)) {
+                        wait();
+                    }
+                    return _tools(argv);
+                });
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> Start(IExportLauncher& launcher) const {
+                return launcher.StartPackageExport({.package = _contents / "Resources", .project = _project, .output = {}}, _folder.PathOf("export.log"));
+            }
+
             /// The exit code of one export into the default folder; the log is in _log
             int Export() {
                 const auto plan = Plan();
@@ -132,6 +147,7 @@ namespace BECore::Tests {
             Path _project{Path(_folder.PathOf("project"))};
             FakeTools _tools;
             std::atomic<bool> _cancel{false};
+            std::atomic<bool> _entered{false};
             String _log;
         };
 
@@ -316,6 +332,84 @@ namespace BECore::Tests {
             Package(missing, text);
         }
         EXPECT_TRUE(Plan().has_value());
+    }
+
+    TEST_F(ExportAppTest, TheExportOnAThreadTellsItsEndAfterTheWholeLog) {
+        const auto launcher = Launcher([] {});
+        auto process = Start(*launcher);
+        ASSERT_TRUE(process.has_value()) << process.error().c_str();
+
+        Optional<int> code;
+        ASSERT_TRUE(WaitUntil([&] { return (code = (*process)->Poll()).has_value(); }));
+
+        EXPECT_EQ(code, 0);
+        _log = ReadFile(Path(_folder.PathOf("export.log")));
+        EXPECT_TRUE(Logged(Format("== export ok: {}\n", Output().View()))) << _log.c_str();
+    }
+
+    TEST_F(ExportAppTest, ARefusalOfTheExportOnAThreadIsAFailedStart) {
+        const auto launcher = Launcher([] {});
+        Project("config/custom.slang", "a shader of the project's own");
+
+        const auto process = Start(*launcher);
+
+        ASSERT_FALSE(process.has_value());
+        EXPECT_NE(process.error().find("custom.slang"), String::npos) << process.error().c_str();
+    }
+
+    TEST_F(ExportAppTest, ACancelEndsTheExportOnItsThreadWithNothingMade) {
+        std::atomic<bool> released{false};
+        const auto launcher = Launcher([&released] { WaitUntil([&released] { return released.load(); }); });
+        auto process = Start(*launcher);
+        ASSERT_TRUE(process.has_value()) << process.error().c_str();
+        ASSERT_TRUE(WaitUntil([this] { return _entered.load(); }));
+        EXPECT_FALSE((*process)->Poll().has_value());
+
+        (*process)->Cancel();
+        released.store(true);
+        Optional<int> code;
+        ASSERT_TRUE(WaitUntil([&] { return (code = (*process)->Poll()).has_value(); }));
+
+        EXPECT_EQ(code, kExportExitCancelled);
+        EXPECT_FALSE(GetFileInfo(Output()).has_value());
+        EXPECT_FALSE(GetFileInfo(Path(Format("{}.partial", Output().View()))).has_value());
+    }
+
+    TEST_F(ExportAppTest, DestroyingARunningExportCancelsItAndWaitsForItsThread) {
+        std::atomic<bool> returned{false};
+        // Long enough for the destructor below to have cancelled before the tool returns
+        const auto launcher = Launcher([&returned] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            returned.store(true);
+        });
+        auto process = Start(*launcher);
+        ASSERT_TRUE(process.has_value()) << process.error().c_str();
+        ASSERT_TRUE(WaitUntil([this] { return _entered.load(); }));
+
+        process->reset();
+
+        EXPECT_TRUE(returned.load());
+        EXPECT_FALSE(GetFileInfo(Output()).has_value());
+        EXPECT_FALSE(GetFileInfo(Path(Format("{}.partial", Output().View()))).has_value());
+        EXPECT_NE(ReadFile(Path(_folder.PathOf("export.log"))).find("== export cancelled"), String::npos);
+    }
+
+    TEST_F(ExportAppTest, OnlyAMacBundleOfTheEditorWhoseProgramIsThePlayerExportsByItself) {
+        // The system says the folder with a separator at its end
+        const Path resources = Path(String(Format("{}/", (_contents / "Resources").View())));
+        EXPECT_EQ(FindExportPackage(resources), _contents / "Resources");
+
+        Package("MacOS/BagiDemo", "another program");
+        Package("Resources/bagi-package.txt", "BagiDemo\neditor\n");
+        EXPECT_FALSE(FindExportPackage(resources).has_value());
+        Package("Resources/bagi-package.txt", "BagiPlayer\napp\n");
+        EXPECT_FALSE(FindExportPackage(resources).has_value());
+        // A package of one folder, as on Windows, has no MacOS beside it
+        const Path flat(_folder.PathOf("flat"));
+        WriteFile(flat / "BagiPlayer", "the player");
+        WriteFile(flat / "bagi-package.txt", "BagiPlayer\neditor\n");
+        EXPECT_FALSE(FindExportPackage(flat).has_value());
+        EXPECT_FALSE(FindExportPackage(Path()).has_value());
     }
 
 }  // namespace BECore::Tests

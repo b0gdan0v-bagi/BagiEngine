@@ -221,6 +221,25 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().scenes[1].included);
     }
 
+    TEST_F(ExportAssetTest, TheChoicesThatDoNotApplyAreHidden) {
+        for (const StringView part : {StringView("Web"), StringView("Release"), StringView("Scenes")}) {
+            EXPECT_NE(Find(part), nullptr) << part.data();
+        }
+
+        _fixture.OpenProject();
+        ExportTestModel::instance->NotePointerOver(false);
+        ExportTestModel::instance->NotePointerOver(true);
+        Settle();
+        EXPECT_EQ(Find("Web"), nullptr);
+        EXPECT_EQ(Find("Scenes"), nullptr);
+        EXPECT_NE(Find("Release"), nullptr);
+
+        ExportTestModel::instance->SetPackage(Path("/editor.app/Contents/Resources"));
+        Settle();
+        EXPECT_EQ(Find("Release"), nullptr);
+        EXPECT_NE(Find(kExportButton), nullptr);
+    }
+
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {
         WriteFile(_fixture.root / "config" / "Probe.xml", "<Probe path=\"assets/gone.png\"/>\n");
         EXPECT_FALSE(View().checked);

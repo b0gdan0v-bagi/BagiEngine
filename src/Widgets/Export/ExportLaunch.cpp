@@ -1,12 +1,12 @@
 #include "ExportLaunch.h"
 
 #include <BECore/File/FileStream.h>
-#include <BECore/Utils/ToolProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
+#include <Widgets/Export/ExportApp.h>
 
 namespace BECore {
 
@@ -80,9 +80,78 @@ namespace BECore {
             bool _killed = false;
         };
 
+        /// The export of a package on a thread of its own
+        class PackageExportProcess final : public IExportProcess {
+        public:
+            PackageExportProcess(ExportAppPlan plan, File log, ExportStoredRunner& runTool) : _plan(std::move(plan)), _log(std::move(log)), _runTool(runTool) {
+                _thread = Thread("ExportApp", [this] { Run(); });
+            }
+
+            ~PackageExportProcess() override {
+                Cancel();
+                // Waited for: a detached thread could outlive the services it uses
+                if (_thread.joinable()) {
+                    _thread.join();
+                }
+            }
+
+            PackageExportProcess(const PackageExportProcess&) = delete;
+            PackageExportProcess& operator=(const PackageExportProcess&) = delete;
+
+            Optional<int> Poll() override {
+                const int code = _exitCode.load(std::memory_order_acquire);
+                if (code == kStillRunning) {
+                    return {};
+                }
+                return code;
+            }
+
+            void Cancel() override {
+                _cancel.store(true);
+            }
+
+        private:
+            /// No exit code of the export is negative
+            static constexpr int kStillRunning = -1;
+
+            void Run() {
+                const int code = RunExportApp(_plan, _log, _runTool, _cancel);
+                // Every line was flushed as it was written, so a close that fails loses nothing
+                static_cast<void>(_log.Close());
+                // Last: who reads the code reads the whole log after it
+                _exitCode.store(code, std::memory_order_release);
+            }
+
+            const ExportAppPlan _plan;
+            File _log;
+            ExportStoredRunner& _runTool;
+            std::atomic<bool> _cancel{false};
+            std::atomic<int> _exitCode{kStillRunning};
+            Thread _thread;
+        };
+
         class SdlExportLauncher final : public IExportLauncher {
         public:
-            explicit SdlExportLauncher(uint64_t killGraceMs) : _killGraceMs(killGraceMs) {}
+            SdlExportLauncher(uint64_t killGraceMs, ExportStoredRunner runTool) : _runTool(std::move(runTool)), _killGraceMs(killGraceMs) {
+                if (!_runTool) {
+                    _runTool = [](Span<const StringView> argv) { return RunTool(argv); };
+                }
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) override {
+                if constexpr (!Thread::kAvailable) {
+                    return std::unexpected(String("this build has no thread to export on"));
+                }
+                auto plan = PlanExportApp(request);
+                if (!plan) {
+                    return std::unexpected(std::move(plan.error()));
+                }
+                auto file = File::Open(log, FileMode::Write);
+                if (!file) {
+                    return std::unexpected(std::move(file.error()));
+                }
+                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(*plan), std::move(*file), _runTool));
+            }
 
             std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
                 if (arguments.empty()) {
@@ -116,6 +185,7 @@ namespace BECore {
             }
 
         private:
+            ExportStoredRunner _runTool;
             uint64_t _killGraceMs = 0;
         };
 
@@ -131,8 +201,15 @@ namespace BECore {
 
     Vector<String> BuildExportLaunch(StringView python, StringView script, const ExportRequest& request) {
         Vector<String> arguments = ScriptCommand(python, script, "build");
-        arguments.emplace_back("--exe");
-        arguments.emplace_back(request.executable.data(), request.executable.size());
+        if (request.project.empty()) {
+            arguments.emplace_back("--exe");
+            arguments.emplace_back(request.executable.data(), request.executable.size());
+        } else {
+            arguments.emplace_back("--project");
+            arguments.emplace_back(request.project.data(), request.project.size());
+            arguments.emplace_back("--app");
+            arguments.emplace_back("--play");
+        }
         arguments.emplace_back("--config");
         arguments.emplace_back(request.config == ExportConfig::Release ? "release" : "debug");
         if (request.platform == ExportPlatform::Web) {
@@ -187,8 +264,8 @@ namespace BECore {
         return std::move(*path);
     }
 
-    UniquePtr<IExportLauncher> MakeExportLauncher(uint64_t killGraceMs) {
-        return MakeUnique<SdlExportLauncher>(killGraceMs);
+    UniquePtr<IExportLauncher> MakeExportLauncher(uint64_t killGraceMs, ExportStoredRunner runTool) {
+        return MakeUnique<SdlExportLauncher>(killGraceMs, std::move(runTool));
     }
 
 }  // namespace BECore

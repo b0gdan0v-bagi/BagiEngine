@@ -44,6 +44,16 @@ namespace BECore {
         String infoPlist;
     };
 
+    /// The folder of the package around the program in @p executableDirectory when that package can export by itself: the resources of a macOS
+    /// bundle of the editor whose program is the player, the one program that takes its name and start scene from a `project.xml`
+    [[nodiscard]] Optional<Path> FindExportPackage(const Path& executableDirectory);
+
+    /// `FindExportPackage` of the running program, asked once: the executable's folder does not move
+    [[nodiscard]] const Optional<Path>& GetExportPackage();
+
+    /// The arguments that start the app of the finished export in @p folder; an error when the folder's marker names none
+    [[nodiscard]] std::expected<Vector<String>, String> BuildExportedAppRunLaunch(StringView folder);
+
     /// Everything that can be refused: the project, the package's files and the output folder. Writes nothing. Main thread: it reads XML
     [[nodiscard]] std::expected<ExportAppPlan, String> PlanExportApp(const ExportAppRequest& request);
 

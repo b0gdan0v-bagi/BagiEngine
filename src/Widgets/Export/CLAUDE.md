@@ -1,10 +1,10 @@
 # Export
 
-The editor's side of the export, desktop and web. The work (build, package, cancel of the build, serving a web package) is `tools/export/export.py`; the editor starts it, reads its output and shows it. Read `tools/export/CLAUDE.md` first: the command line, the output lines and the exit codes are written twice, there and here. Editor only (`.claude/rules/widgets-module.md`).
+The editor's side of the export, desktop and web. The work (build, package, cancel of the build, serving a web package) is `tools/export/export.py`; the editor starts it, reads its output and shows it. Only a package of the editor that has no script does a part of it itself. Read `tools/export/CLAUDE.md` first: the command line, the output lines and the exit codes are written twice, there and here. Editor only (`.claude/rules/widgets-module.md`).
 
 | File | What |
 |------|------|
-| `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their SDL implementation |
+| `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their implementation (SDL processes, the thread of a package's export) |
 | `ExportLog.{h,cpp}` | the output as classified lines, read from the log file; no ImGui |
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
 | `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
@@ -13,7 +13,17 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
 
-The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH`, or a packaged one, cannot export.
+## Three kinds of export
+
+| The editor | A project open | What is exported |
+|------------|----------------|------------------|
+| run from a build | no | the running program, by the script (`--exe`), desktop or web |
+| run from a build | yes (`FileSystem::GetProjectFolder`) | the project as an app of its own, by the script (`--project --app --play`); desktop only, every scene |
+| a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp` |
+| such a package | no | nothing: the export fails and asks to open a project |
+
+- **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export stays hidden (`EditorHost.cpp`).
+- The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH` cannot export without a project.
 
 ## The export without the script
 
@@ -23,11 +33,13 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 - **Shared with the script, and changed together with it:** the naming and refusals (`ExportProject`, `data_project.py`); the bundle's layout, `Info.plist` and the config rewrite (`package_app.py`); the rules of the output folder and its `.partial` / `.previous` (`package_desktop.py`); the lines and exit codes ("Output").
 - **Where it differs:** no cook and no migration (the project is open in the editor, which did both), the bundle is signed ad hoc and a signing that fails is only a warning, `CFBundleVersion` is 1, and of `permissions.json` only `apple.usage` is taken.
 - Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.
+- **Thread.** `StartPackageExport` plans on the main thread, so a refusal is a failed start, and runs the export on a thread of its own. Destroying the process cancels and joins it: a detached thread could outlive the services it uses, so a switch to Play may wait for one `codesign` or `ditto`.
+- `export.run` of its result starts the app with `open -n`; the app's name is read from the marker of the result folder.
 
 ## Process
 
 - **Output goes to a file, not a pipe**: nobody need read while the panel is closed, and a full pipe would stop the build. Both streams share the handle, so their lines stay in order.
-- **Cancel** writes `cancel` to the script's input and closes it; the script then stops the whole build. The script is killed only after `kExportKillGraceMs`, longer than the grace it gives the build, and only from `Poll`. Destroying a running process cancels it and does not wait, so a mode switch never blocks.
+- **Cancel** writes `cancel` to the script's input and closes it; the script then stops the whole build. The script is killed only after `kExportKillGraceMs`, longer than the grace it gives the build, and only from `Poll`. Destroying a running process of the script cancels it and does not wait, so a mode switch never blocks.
 - Not an SDL background process: that one has no exit code.
 
 ## Log
@@ -41,12 +53,12 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 - One export at a time: `export.start` does nothing while one runs. The exit code decides the state; a cancelled script that was killed has none of its own and counts as cancelled.
 - **Lifetime.** The model owns the process. Closing the window keeps the export running: the progress source of the status bar (`PollProgress`; `src/Widgets/Feedback/CLAUDE.md`), else the next `Update`, takes its end and the rest of the log; destroying the model, which a switch to Play mode does, cancels it.
 - **The log** is `export.log` in the editor's user folder, removed and made again by each start, so a cancelled export that is still ending writes on into its own file. Two editors share the name.
-- `export.run` of a desktop result starts the package through the script and does not follow it: only a script that cannot be started is reported. What counts is the platform the export was started with, not the choice now.
+- `export.run` of a desktop result starts the package (through the script, or `open` for one the editor made) and does not follow it: only a program that cannot be started is reported. What counts is the kind and platform the export was started with, not the choice now.
 - An unsaved editor document shows a line and does not block the export, which reads the saved files. Documents are asked and the scenes listed when the window opens, when the pointer comes back to it and at a start, not each frame (both allocate).
 
 ## Job
 
-`ExportJobKind` (a member of the model, registered in `Initialize()` with `CoreManager::GetControlService()` or the service `SetControlService` names; `.claude/rules/control-jobs-api.md`) is what `job_status` reads. The operation serial moves when `Launch` made a process, so an `export.start` that was refused (a run is going, the script cannot start) is no operation and gets no job. Every read first takes the end and the new output of the process, so the job is true while the window is closed; its lines are the log's by absolute number (`GetDroppedCount() + index`), its cancel is the button's `Cancel()`, its result is `{errors, folder, warnings}`. The model's end ends the job `cancelled`.
+`ExportJobKind` (a member of the model, registered in `Initialize()` with `CoreManager::GetControlService()` or the service `SetControlService` names; `.claude/rules/control-jobs-api.md`) is what `job_status` reads. The operation serial moves when `Launch` made a process, so an `export.start` that was refused (a run is going, the export cannot start) is no operation and gets no job. Every read first takes the end and the new output of the process, so the job is true while the window is closed; its lines are the log's by absolute number (`GetDroppedCount() + index`), its cancel is the button's `Cancel()`, its result is `{errors, folder, warnings}`. The model's end ends the job `cancelled`.
 
 ## The server of a web result
 
@@ -62,8 +74,8 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 
 ## Window
 
-`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
+`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Target and Scenes are hidden for a project's app, the configuration too in a package (`offersPlatform`, `offersScenes`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportAppTest` (the export without the script over a fake package and fake tools), `ExportPanelModelTest` (the states, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
