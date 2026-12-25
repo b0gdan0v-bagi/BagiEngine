@@ -62,11 +62,6 @@ namespace BECore::Tests {
             }
         };
 
-        struct WorkspaceButton {
-            StringView label;
-            EditorWorkspace workspace;
-            PoolString command;
-        };
         struct SpeedButton {
             StringView label;
             StringView argument;
@@ -79,15 +74,6 @@ namespace BECore::Tests {
             {"1x", "1", 1.0},
             {"2x", "2", 2.0},
             {"4x", "4", 4.0},
-        }};
-
-        const Array<WorkspaceButton, 6> kWorkspaceButtons{{
-            {"Scene", EditorWorkspace::Scene, EditorCommandIds::kWorkspaceScene},
-            {"UI", EditorWorkspace::UI, EditorCommandIds::kWorkspaceUI},
-            {"Animation", EditorWorkspace::Animation, EditorCommandIds::kWorkspaceAnimation},
-            {"Profiling", EditorWorkspace::Profiling, EditorCommandIds::kWorkspaceProfiling},
-            {"Agents", EditorWorkspace::Agents, EditorCommandIds::kWorkspaceAgents},
-            {"Chat", EditorWorkspace::Chat, EditorCommandIds::kWorkspaceChat},
         }};
 
         Path ShippedFile() {
@@ -372,7 +358,7 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, TheButtonsSitInOneRowInTheMiddleOfTheBarWithEqualGapsOnBothSides) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        const ImGuiItemRecord* first = FindText(kWorkspaceButtons.front().label);
+        const ImGuiItemRecord* first = FindEndingWith(" Todo");
         const ImGuiItemRecord* play = Find("play");
         const ImGuiItemRecord* last = FindText(kSpeedDropdown);
         ASSERT_NE(first, nullptr);
@@ -384,71 +370,62 @@ namespace BECore::Tests {
         const float left = first->minX - bar->Pos.x;
         const float right = bar->Pos.x + bar->Size.x - last->maxX;
         EXPECT_NEAR(left, right, kCenterTolerance);
-        EXPECT_LT(first->maxX, play->minX) << "the workspaces come before the play buttons";
+        EXPECT_LT(first->maxX, play->minX) << "the panel buttons come before the play buttons";
         EXPECT_EQ(first->minY, play->minY);
     }
 
-    TEST_F(MainToolbarAssetTest, OnlyTheButtonOfTheActiveWorkspaceIsFilled) {
-        ASSERT_NO_FATAL_FAILURE(StartWidget());
-        for (const WorkspaceButton& active : kWorkspaceButtons) {
-            _host->workspace = active.workspace;
-            Settle();
-            for (const WorkspaceButton& button : kWorkspaceButtons) {
-                EXPECT_EQ(IsFilled(button.label), button.workspace == active.workspace) << String(button.label).c_str();
-            }
-        }
-    }
-
-    TEST_F(MainToolbarAssetTest, AWorkspaceButtonRunsItsCommandAndWithoutAHostNoneIsFilledOrPressed) {
-        ASSERT_NO_FATAL_FAILURE(StartWidget());
-        for (const WorkspaceButton& button : kWorkspaceButtons) {
-            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
-            EXPECT_EQ(_commands.Count(button.command), 1u) << String(button.label).c_str();
-        }
-
-        _hostHandle.Reset();
-        Settle();
-        for (const WorkspaceButton& button : kWorkspaceButtons) {
-            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
-            EXPECT_EQ(_commands.Count(button.command), 1u) << "a disabled button gives no click";
-            EXPECT_FALSE(IsFilled(button.label)) << String(button.label).c_str();
-        }
-    }
-
-    TEST_F(MainToolbarAssetTest, AnAppsWorkspacesHaveAButtonEachAfterTheEnginesThatRunsItsCommand) {
+    TEST_F(MainToolbarAssetTest, AnAppsWorkspacesHaveAButtonEachThatRunsItsCommandAndTheLastAppliedIsFilled) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_EQ(FindText("Lab"), nullptr);
-        const float firstWithout = Require(FindText(kWorkspaceButtons.front().label)).minX;
+        EXPECT_EQ(FindText("Scene"), nullptr) << "the engine's workspaces have no button";
+        const float firstWithout = Require(FindEndingWith(" Todo")).minX;
 
         _host->appWorkspaces = {WorkspaceId("Lab"_intern), WorkspaceId("Bench"_intern)};
         _host->workspace = WorkspaceId("Lab"_intern);
         Settle();
 
-        const ImGuiItemRecord& chat = Require(FindText("Chat"));
         const ImGuiItemRecord& lab = Require(FindText("Lab"));
         const ImGuiItemRecord& bench = Require(FindText("Bench"));
-        EXPECT_LT(chat.maxX, lab.minX);
         EXPECT_LT(lab.maxX, bench.minX);
-        EXPECT_LT(bench.maxX, Require(Find("play")).minX);
-        EXPECT_EQ(chat.minY, bench.minY) << "one row";
-        EXPECT_LT(Require(FindText(kWorkspaceButtons.front().label)).minX, firstWithout) << "the row stays centred";
+        EXPECT_LT(bench.maxX, Require(FindEndingWith(" Todo")).minX);
+        EXPECT_EQ(lab.minY, Require(Find("play")).minY) << "one row";
+        EXPECT_LT(lab.minX, firstWithout) << "the row stays centred";
         EXPECT_TRUE(IsFilled("Lab"));
         EXPECT_FALSE(IsFilled("Bench"));
-        EXPECT_FALSE(IsFilled("Scene"));
 
         ASSERT_NO_FATAL_FAILURE(ClickText("Bench"));
         EXPECT_EQ(_commands.Count("workspace.app.Bench"_intern), 1u);
         EXPECT_EQ(_commands.Count("workspace.app.Lab"_intern), 0u);
     }
 
-    TEST_F(MainToolbarAssetTest, ThePlusButtonIsLabelledNewChatSoTheChatWorkspaceButtonIsTheOnlyChat) {
+    TEST_F(MainToolbarAssetTest, AnAppsCopyOfTheAssetKeepsAWorkspaceButtonThatIsFilledAsTheLastApplied) {
+        constexpr StringView kSlot = R"(<element type="PanelSlot" id="appWorkspaces")";
+        constexpr StringView kButton = R"(<element type="PanelButton" id="chat" text="Chat" enableWhen="play.hasWorkspace" fill="Muted" )"
+                                       R"(fillWhen="play.hasWorkspace and play.workspace == Chat" command="workspace.chat"/>)";
+        String asset = ReadFile(ShippedFile());
+        const size_t slot = asset.find(kSlot.data(), 0, kSlot.size());
+        ASSERT_NE(slot, String::npos);
+        asset.insert(slot, kButton.data(), kButton.size());
+        WriteFile(_dir / "MainToolbarPanel.xml", asset);
+        // The manager read the shipped text when it was made
+        ASSERT_TRUE(_manager.ReloadConfig(PoolString::Intern(kAsset)));
+        _host->workspace = WorkspaceId(PoolString());
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_FALSE(IsFilled("Chat")) << "a start layout has no last applied workspace";
+
+        _host->workspace = EditorWorkspace::Chat;
+        Settle();
+        EXPECT_TRUE(IsFilled("Chat"));
+        ASSERT_NO_FATAL_FAILURE(ClickText("Chat"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kWorkspaceChat), 1u);
+    }
+
+    TEST_F(MainToolbarAssetTest, ThePlusButtonIsLabelledNewChatAndOpensANewOne) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord* plus = FindEndingWith(" New chat");
         ASSERT_NE(plus, nullptr);
-        EXPECT_NE(FindText("Chat"), nullptr) << "the workspace button";
         ClickItem(*plus);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kTerminalNewChat), 1u);
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kWorkspaceChat), 0u);
     }
 
     TEST_F(MainToolbarAssetTest, TheTodoButtonComesBeforeNewChatAndRunsTheTodoCommand) {
@@ -462,6 +439,18 @@ namespace BECore::Tests {
 
         ClickItem(*todo);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewTodo), 1u);
+    }
+
+    TEST_F(MainToolbarAssetTest, TheAgentButtonShowsOnlyWithAChatColumnAndRunsTheAgentCommand) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(FindEndingWith(" Agent"), nullptr);
+
+        _host->hasChatColumn = true;
+        Settle();
+        const ImGuiItemRecord* agent = FindEndingWith(" Agent");
+        ASSERT_NE(agent, nullptr);
+        ClickItem(*agent);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewAgent), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, ABrowserHostDrawsNoTodoButtonAndKeepsTheRest) {

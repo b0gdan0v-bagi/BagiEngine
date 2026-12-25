@@ -58,6 +58,8 @@ namespace BECore::Fuzz {
                 Text(asset.title);
                 Text(asset.command);
                 Text(asset.category);
+                Text(asset.tab);
+                Text(asset.icon);
                 Text(asset.titleBind);
                 Binding(asset.titleBind, false);
                 if (!IsWellFormedId(asset.id) || asset.width < 0.0f || asset.height < 0.0f || asset.sources.size() > PanelAssetLimits::kMaxSources) {

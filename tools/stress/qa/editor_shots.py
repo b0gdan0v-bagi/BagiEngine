@@ -194,8 +194,8 @@ def crop_scene(session: QaSession, scene: Scene, picture: PngImage, scale: float
 def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
     """Puts the editor in the state of the edit charter, takes the scenes in the order of `SCENES` and writes each picture as soon as it is cut."""
     if any(name in names for name in EDITOR_STATE_SCENES):
-        editor.widen_left_dock(session)
         editor.open_panel(session, editor.SCENE_EDITOR)
+        editor.widen_left_dock(session)
         editor.select_node(session, SELECTED_NODE)
         editor.open_component(session, OPENED_COMPONENT)
         park_pointer(session)

@@ -232,7 +232,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find("##externalEditor"), nullptr) << "a desktop can start the program";
         const ImGuiWindow* window = ImGui::FindWindowByName(String(kWindowLabel).c_str());
         ASSERT_NE(window, nullptr);
-        EXPECT_NE(window->Flags & ImGuiWindowFlags_NoDocking, 0);
+        EXPECT_EQ(window->DockId, 0u) << "a window of its own";
 
         // The same command closes it: the menu item and Ctrl+, toggle the window
         EditorCommandEvent::Emit(EditorCommandIds::kViewPreferences);

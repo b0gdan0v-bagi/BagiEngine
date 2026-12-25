@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="SpriteLibrary" title="Sprite Library" command="view.spriteLibrary" category="Assets" open="true" width="700" height="500">
+<PanelAsset id="SpriteLibrary" title="Sprite Library" command="view.spriteLibrary" category="Assets" icon="image" open="true" width="700" height="500">
   <sources>
     <item name="sprites" model="SpriteLibraryPanelModel"/>
   </sources>

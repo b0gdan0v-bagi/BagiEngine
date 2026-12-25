@@ -135,7 +135,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewLayoutPhone, "view.layoutPhone", CATEGORY = View);
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         BE_EDITOR_COMMAND(kPhoneOpen, "phone.open", CATEGORY = View);
-        /// Each shows one workspace (Workspaces.h)
+        /// Each applies one workspace (WorkspaceCatalog.h)
         BE_EDITOR_COMMAND(kWorkspaceScene, "workspace.scene", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceUI, "workspace.ui", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceAnimation, "workspace.animation", CATEGORY = View);
@@ -222,6 +222,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
         /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
         BE_EDITOR_COMMAND(kTerminalBegin, "terminal.begin", CATEGORY = Agents);
+        /// Shows or hides the chat column; hidden chats go on running
+        BE_EDITOR_COMMAND(kViewAgent, "view.agent", CATEGORY = Agents);
         /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
         BE_EDITOR_COMMAND(kTerminalNewChat, "terminal.newChat", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalStartChat, "terminal.startChat", CATEGORY = Agents);

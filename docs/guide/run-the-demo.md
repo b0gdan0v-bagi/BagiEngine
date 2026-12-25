@@ -41,11 +41,13 @@ build/macos-debug/bin/BagiDemo --editor --catalog
 
 Or press `Ctrl+Shift+E` in a running app to switch between the app and the editor. The app you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the app and writes one warning to the log.)
 
-![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle, the sprite library on the right](img/demo-editor.png)
+The editor starts with the Viewport and a column for chats. Press the **Scene** tab at the left edge: the Scene Editor opens.
+
+![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle](img/demo-editor.png)
 
 The three parts you need now:
 
-- **Hierarchy** (top left, in the tab Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
+- **Hierarchy** (on the left, in the Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
 - **Viewport** (middle): the scene as the app draws it. An editor starts with the app stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the app there, and **Stop** brings the scene back as it was.
 - **Inspector** (next to the hierarchy): the fields of the picked node.
 

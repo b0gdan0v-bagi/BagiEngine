@@ -21,6 +21,8 @@ namespace BECore {
             _view.workspace = workspace->name;
         }
         _view.hasAppWorkspaces = !host->GetAppWorkspaces().empty();
+        _view.hasChatColumn = host->HasChatColumn();
+        _view.chatColumnShown = _view.hasChatColumn && host->IsChatColumnShown();
         const EditorPlayModel* play = host->GetPlayModel();
         if (play == nullptr) {
             return;

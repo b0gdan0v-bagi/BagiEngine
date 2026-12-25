@@ -71,6 +71,19 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(PanelAssetLoadTest, TheAttributesOfATabLoadAndABadPlaceIsAnIssue) {
+        const PanelLoadResult result = LoadPanelAsset(R"(<PanelAsset id="Test" tab="Short" icon="box" place="Left" pin="3"><elements/></PanelAsset>)");
+
+        EXPECT_TRUE(result.issues.empty()) << Joined(result.issues);
+        ASSERT_NE(result.asset, nullptr);
+        EXPECT_EQ(result.asset->tab, "Short");
+        EXPECT_EQ(result.asset->icon, "box");
+        EXPECT_EQ(result.asset->place, PanelPlace::Left);
+        EXPECT_EQ(result.asset->pin, 3u);
+
+        EXPECT_FALSE(LoadPanelAsset(R"(<PanelAsset id="Test" place="Middle"><elements/></PanelAsset>)").issues.empty());
+    }
+
     TEST(PanelAssetLoadTest, ValidSampleHasNoIssue) {
         const PanelLoadResult result = LoadPanelAsset(kValidXml);
 

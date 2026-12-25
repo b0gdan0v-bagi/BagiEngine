@@ -6,7 +6,7 @@
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

@@ -12,6 +12,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/RemoteEditor/RemoteSceneView.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
@@ -54,6 +55,9 @@ namespace BECore {
         struct SceneSavedEvent;
         struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
+
+    /// The Scene Editor's entry of PanelCatalog, for @p panel
+    [[nodiscard]] PanelCatalogEntry MakeSceneEditorCatalogEntry(IEditorPanel& panel);
 
     /**
      * @brief ImGui panel for live scene editing: the hierarchy tree on the left, the inspector of the selected node
@@ -378,6 +382,7 @@ namespace BECore {
         bool _controlRegistered = false;
         PanelSlotHandle _componentsSlot;  // the same for the inspector bar's slot
         EditorPanelHandle _panelHandle;   // the workspaces open and close the panel through it
+        PanelCatalogHandle _catalogHandle;
     };
 
 }  // namespace BECore

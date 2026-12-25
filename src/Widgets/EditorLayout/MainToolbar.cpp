@@ -46,7 +46,7 @@ namespace BECore {
             if (BlendedButton(workspace.name.CStr())) {
                 EditorCommandEvent::Emit(MakeAppWorkspaceCommandId(workspace.name));
             }
-            ImGui::SetItemTooltip("The %s workspace: its own layout and panels", workspace.name.CStr());
+            ImGui::SetItemTooltip("The %s workspace: opens its panels at their places", workspace.name.CStr());
         }
     }
 

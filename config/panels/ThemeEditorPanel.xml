@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="ThemeEditor" title="Theme Editor" command="view.themeEditor" category="Assets" open="false" width="560" height="620">
+<PanelAsset id="ThemeEditor" title="Theme Editor" command="view.themeEditor" category="Assets" icon="palette" place="Left" open="false" width="560" height="620">
   <sources>
     <item name="themes" model="ThemeEditorPanelModel"/>
   </sources>
