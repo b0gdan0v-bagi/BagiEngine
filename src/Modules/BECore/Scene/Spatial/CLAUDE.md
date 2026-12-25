@@ -1,6 +1,6 @@
 # 3D in a scene
 
-These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, and for the pointer targets of "Pointer targets".
+These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, for the pointer targets of "Pointer targets" and, in a scene with a 3D physics world, for `RigidBodyComponent`, `ColliderComponent` and `RopeComponent`.
 
 | Component | What it takes from its node |
 |-----------|------------------------------|
@@ -75,6 +75,7 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's: the particles then take the sun, the sky or ambient and the local lights filled here, and the fog covers them either way. How they are sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
 - **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`), and so are the bloom and the LDR steps, each off by default and run only with a tonemap; `None` draws straight into the output, and the 2D scene and the UI are never tonemapped (`.claude/rules/rendering-module.md`, "Post chain").
 - **Anisotropy is the camera's** too (`Camera3DComponent::_anisotropy` to `Scene3D::anisotropy`): how sharp the textures of meshes stay at a low angle; 1 is off.
+- **Ambient occlusion is the camera's** too (`Camera3DComponent::_ambientOcclusion*` to `Scene3D::ambientOcclusion`), off at a strength of 0; it needs no tonemap (`rendering-module.md`, "Ambient occlusion").
 - **The quality level** lowers the filled `Scene3D` as the last step of `Fill()`, never a component (`rendering-module.md`, "Quality levels"); `renderScale`, which no component names, starts each fill at 1. Asset previews are not limited.
 
 ## Picking

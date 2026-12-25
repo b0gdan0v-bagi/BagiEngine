@@ -277,6 +277,20 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(Skeleton("Hero").GetTime("arm"_intern), 0.5f);
     }
 
+    TEST_F(StateDumpPlaybackTest, ACrossFadeOfASkeletonTrackIsARow) {
+        LoadScene(Format(R"(<node name="Hero"><components><component type="TransformComponent"/><component type="RectComponent" width="10" height="10"/>
+  <component type="SkeletonComponent" skeleton="{}/bone.skeleton.xml" clip="slide"/></components></node>)",
+                         kMount));
+        Step();
+        const String row = "the cross-fade of a skeleton track (SkeletonComponent on 'Main/Hero')";
+        EXPECT_FALSE(HasRow(Capture().unsaved, row.c_str()));
+
+        ASSERT_TRUE(Skeleton("Hero").Stop({}, 1.0f));
+        Step();
+
+        EXPECT_TRUE(HasRow(Capture().unsaved, row.c_str()));
+    }
+
     TEST_F(StateDumpPlaybackTest, ATimeNoLoadCanTakeRefusesTheDump) {
         LoadScene(PlayerNode("Once", RampClip("clip", "", 4.0f)));
         Step();

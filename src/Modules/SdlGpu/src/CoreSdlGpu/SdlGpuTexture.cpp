@@ -186,8 +186,7 @@ namespace BECore {
             return {};
         }
         for (uint32_t level = 0; level < blocks.levelCount; ++level) {
-            renderer.CountTextureUpload(BlockImage::BlocksAlong(MipChain::LevelSide(blocks.width, level)) * BlockImage::kRgbaTexelsPerBlock,
-                                        BlockImage::BlocksAlong(MipChain::LevelSide(blocks.height, level)));
+            BlockImage::CountLevelUpload(renderer, MipChain::LevelSide(blocks.width, level), MipChain::LevelSide(blocks.height, level));
         }
         return New<SdlGpuTexture>(path, blocks.width, blocks.height, blocks.levelCount, blocks.blocks.size(), objects, handles);
     }

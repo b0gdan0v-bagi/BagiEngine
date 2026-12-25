@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/UI/UIStatesComponent.h>
 #include <BECore/UI/UIVars.h>
@@ -239,6 +240,34 @@ namespace BECore::Tests {
             EXPECT_EQ(compiled->IssuesMentioning("is not a state name"), 1u);
             EXPECT_EQ(compiled->IssuesMentioning("data-state on a <b>"), 1u);
             EXPECT_EQ(compiled->IssuesMentioning("a rule of the state 'hinted' changes 'layout'"), 1u);
+        }
+
+        TEST_F(UIWebStatesTest, OnlyAStateOfAnAncestorIsReportedAsDeclaredAbove) {
+            const auto compiled = Compile(R"(<div data-state="a">
+<div data-state="b"></div>
+<div data-state="b"></div>
+<div><span data-state="a">x</span></div>
+</div>
+<div data-state="a;b"></div>)",
+                                          "");
+            EXPECT_EQ(compiled->IssuesMentioning("on an ancestor"), 1u) << "siblings and what is closed are not above";
+        }
+
+        TEST_F(UIWebStatesTest, AStateRepeatedAtTheDepthAndStateLimitsIsFoundAbove) {
+            String states;
+            for (size_t i = 0; i < UIStatesComponent::kMaxBindings; ++i) {
+                FormatTo(eastl::back_inserter(states), "s{};", i);
+            }
+            String html = R"(<div data-state="top">)";
+            for (size_t i = 2; i < UIHtmlParser::kMaxDepth; ++i) {
+                FormatTo(eastl::back_inserter(html), R"(<div data-state="{}">)", states.c_str());
+            }
+            html += R"(<div data-state="top">)";
+            for (size_t i = 0; i < UIHtmlParser::kMaxDepth; ++i) {
+                html += "</div>";
+            }
+            const auto compiled = Compile(html.c_str(), "");
+            EXPECT_EQ(compiled->IssuesMentioning("the state 'top' is declared here and on an ancestor"), 1u);
         }
 
         TEST_F(UIWebStatesTest, WhatAMediaBlockCannotChangeIsNotBlamedOnTheStatesItMeets) {

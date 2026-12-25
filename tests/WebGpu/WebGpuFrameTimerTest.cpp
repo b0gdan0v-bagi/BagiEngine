@@ -1,4 +1,5 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <CoreWebGpu/WebGpuFrameTimer.h>
 #include <WebGpu/WebGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -41,6 +42,20 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+    // Times left in a query by an older frame must stay below the floor through a frame that wrote none
+    TEST(WebGpuFrameTimerTest, AFrameWithNoQueryWrittenKeepsTheFloor) {
+        constexpr Array<uint64_t, 2> kWritten{2'000'000, 3'000'000};
+        constexpr Array<uint64_t, 2> kUnwritten{0, 0};
+        constexpr Array<uint64_t, 2> kOlder{500'000, 900'000};
+        uint64_t floor = 0;
+
+        ASSERT_TRUE(WebGpuFrameTimer::SpanOf(kWritten, floor));
+        EXPECT_FALSE(WebGpuFrameTimer::SpanOf(kUnwritten, floor));
+        EXPECT_FALSE(WebGpuFrameTimer::SpanOf(kOlder, floor));
+        // Older times alone are a clock that started again, so the next frame counts them
+        EXPECT_TRUE(WebGpuFrameTimer::SpanOf(kOlder, floor));
+    }
 
     // The upper bound is what a stale or unscaled timestamp breaks: the GPU cannot have spent longer on a frame than the case has run
     TEST(WebGpuFrameTimerTest, AFrameReportsTheSpanTheGpuSpentOnIt) {

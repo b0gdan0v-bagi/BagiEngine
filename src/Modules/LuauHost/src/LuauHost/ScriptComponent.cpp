@@ -152,6 +152,7 @@ namespace BECore {
     }
 
     void ScriptComponent::StartRunState(const IComponent& dumped) {
+        _restoreDue = false;
         const KeptRun* const kept = static_cast<const ScriptComponent&>(dumped)._kept.get();
         // A script that `node:call` of an earlier one of this load started has run `start` alone
         const bool started = std::exchange(_startedByLoad, false);
@@ -170,30 +171,39 @@ namespace BECore {
             StartStopped(*kept->error);
             return;
         }
-        LuauRef state;
-        if (kept->state) {
-            if (auto made = runtime->GetVm().MakeData(*kept->state)) {
-                state = std::move(*made);
-            } else {
-                LOG_ERROR("Script '{}': the state of a dump is not restored: {}", _script, made.error());
-            }
-        }
         if (!started) {
-            Start(state);
-        } else if (const IntrusivePtr<ScriptInstance> instance = _instance; instance && !_failed) {
-            Restore(*instance, state);
+            Start({});
         }
-        // After `start` and `restore`, which may draw: the sequence goes on from the dumped moment
+        // `restore` waits for ApplyRunState(): the nodes the script had spawned are not all there yet
+        _restoreDue = _instance && !_failed;
+        // After `start`, which may draw: the sequence goes on from the dumped moment
         runtime->GetVm().SetRandomState(kept->random);
     }
 
     void ScriptComponent::ApplyRunState(const IComponent& dumped) {
         const KeptRun* const kept = static_cast<const ScriptComponent&>(dumped)._kept.get();
         Scene* const scene = TryGetScene();
-        // Once more: what the load ran since this script started, a handler of an event among it, may have drawn
-        if (kept != nullptr && !kept->error && scene != nullptr) {
-            scene->GetOrMakeSystem<ScriptSystem>().GetRuntime().GetVm().SetRandomState(kept->random);
+        if (kept == nullptr || scene == nullptr) {
+            return;
         }
+        // `restore` may remove this component or the scene
+        const IntrusivePtr<ScriptComponent> keep(this);
+        const IntrusivePtr<ScriptRuntime> runtime(&scene->GetOrMakeSystem<ScriptSystem>().GetRuntime());
+        runtime->RecountSpawned();
+        if (kept->error) {
+            return;
+        }
+        const IntrusivePtr<ScriptInstance> instance = _instance;
+        if (std::exchange(_restoreDue, false) && instance && !_failed && kept->state) {
+            const ScriptLoadScope loading(*runtime);
+            if (auto made = runtime->GetVm().MakeData(*kept->state)) {
+                Restore(*instance, *made);
+            } else {
+                LOG_ERROR("Script '{}': the state of a dump is not restored: {}", _script, made.error());
+            }
+        }
+        // After `restore` and what the load ran since this script started, a handler of an event among it, which may have drawn
+        runtime->GetVm().SetRandomState(kept->random);
     }
 
     void ScriptComponent::StartStopped(const String& error) {
@@ -219,7 +229,9 @@ namespace BECore {
     }
 
     void ScriptComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {
+        // With no script nothing is declared, so each stored value is unused
         if (_script.empty()) {
+            ReportFieldProblems({}, problems);
             return;
         }
         const auto source = ReadScriptSource(_script);
@@ -472,6 +484,7 @@ namespace BECore {
     }
 
     void ScriptComponent::StopScript() {
+        _restoreDue = false;
         // Taken first: whatever `stop` does finds no instance to call or to stop again
         const IntrusivePtr<ScriptInstance> instance = std::move(_instance);
         if (instance) {

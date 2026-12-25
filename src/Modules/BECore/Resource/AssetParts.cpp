@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/ReaderLimits.h>
 
@@ -158,16 +159,20 @@ namespace BECore {
             return false;
         }
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(source, ReaderLimits::kMaxXmlDocumentBytes);
-        if (!bytes) {
-            LOG_ERROR("SplitAssetFile: cannot read '{}'", virtualAssetPath);
-            return false;
-        }
         pugi::xml_document document;
-        const pugi::xml_parse_result parsed = document.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, kEncoding);
-        if (!parsed) {
-            LOG_ERROR("SplitAssetFile: '{}' does not parse: {}", virtualAssetPath, parsed.description());
-            return false;
+        {
+            const ScratchScope scratch;
+            const auto read = ReadFileBytesScratch(source, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes, ReaderLimits::kMaxXmlDocumentBytes);
+            if (!read) {
+                LOG_ERROR("SplitAssetFile: cannot read '{}'", virtualAssetPath);
+                return false;
+            }
+            const Span<const uint8_t> bytes = read->Bytes();
+            const pugi::xml_parse_result parsed = document.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, kEncoding);
+            if (!parsed) {
+                LOG_ERROR("SplitAssetFile: '{}' does not parse: {}", virtualAssetPath, parsed.description());
+                return false;
+            }
         }
         const auto texts = SplitDocument(document);
         if (!texts) {

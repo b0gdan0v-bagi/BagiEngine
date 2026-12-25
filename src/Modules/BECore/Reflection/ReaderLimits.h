@@ -13,6 +13,9 @@ namespace BECore::ReaderLimits {
     /// An XML document (a file or a string), in bytes. pugixml spends about fifty bytes per element, so this is also the bound of the tree
     inline constexpr size_t kMaxXmlDocumentBytes = 4 * 1024 * 1024;
 
+    /// An XML file up to this size is read into the thread's scratch arena to be parsed, a bigger one into a heap block (ReadFileBytesScratch)
+    inline constexpr size_t kMaxScratchXmlBytes = 256 * 1024;
+
     /// A binary stream or a save file, in bytes
     inline constexpr size_t kMaxBinaryStreamBytes = 16 * 1024 * 1024;
 

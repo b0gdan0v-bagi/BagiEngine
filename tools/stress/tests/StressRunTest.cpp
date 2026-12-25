@@ -203,7 +203,7 @@ namespace BECore::Stress::Tests {
     }
 
     TEST_F(StressRunTest, ASceneWithoutThreeDSaysItDrewThroughNoStep) {
-        StartRun({"--stress-post=all"});
+        StartRun({"--stress-post=all", "--stress-ao=high"});
 
         FramesUntilDone(kFastMs);
 
@@ -211,10 +211,12 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::JsonDoc parsed(_lines[0]);
         ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "none");
+        EXPECT_EQ(GetParamString(parsed.Root(), "ao").value_or(""), "none");
     }
 
     TEST_F(StressRunTest, ACubesRunSaysTheStepsOfThePostChainItDrewThrough) {
-        StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), Format("--stress-frames={}", kFrames), "--stress-post=vignette,bloom"});
+        StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), Format("--stress-frames={}", kFrames), "--stress-post=vignette,bloom",
+                   "--stress-ao=low"});
         Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         _renderer->SetGpuDevice(New<BECore::Tests::RecordingGpuDevice>());
 
@@ -224,6 +226,7 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::JsonDoc parsed(_lines[0]);
         ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "tonemap,bloom,vignette");
+        EXPECT_EQ(GetParamString(parsed.Root(), "ao").value_or(""), "low");
     }
 
     TEST_F(StressRunTest, TheWarmUpAndTheBuildingFrameAreNotRecorded) {

@@ -45,6 +45,15 @@ namespace BECore {
         return ordinal;
     }
 
+    IComponent* FindComponentByOrdinal(const SceneNode& node, StringView type, uint32_t ordinal) {
+        for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+            if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
+                return component.Get();
+            }
+        }
+        return nullptr;
+    }
+
     NodeSnapshot NodeSnapshot::Of(const SceneNode& node) {
         NodeSnapshot snapshot;
         snapshot._place = PlaceOf(node);

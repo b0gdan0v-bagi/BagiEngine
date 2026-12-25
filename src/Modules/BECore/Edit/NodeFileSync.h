@@ -37,9 +37,10 @@ namespace BECore {
          * A replacement sends ScenesWillRestoreEvent and ScenesRestoredEvent around it and drops the steps of the scene history (in a Play those of its
          * trial), so it is not for a call inside a group of edits, nor while a scene updates or draws.
          *
+         * @param kept Gets a line for each instance that had to keep its values, with the reason; a warning of the log says the same
          * @return How many instances were replaced
          */
-        size_t Apply();
+        size_t Apply(Vector<String>* kept = nullptr);
 
     private:
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);

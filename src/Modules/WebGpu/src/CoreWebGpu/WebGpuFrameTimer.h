@@ -47,6 +47,10 @@ namespace BECore {
         /// The milliseconds of the newest frame answered since the last call; nothing when none was or none of them gave a span
         [[nodiscard]] Optional<double> Take();
 
+        /// The milliseconds from the earliest begin to the latest end in @p times, a begin and an end per pass, of those from @p floor on.
+        /// @p floor is the begin of the newest span taken and moves with it
+        [[nodiscard]] static Optional<double> SpanOf(Span<const uint64_t> times, uint64_t& floor);
+
     private:
         /// The frames that may be in flight at once
         static constexpr size_t kSlotCount = 4;

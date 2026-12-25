@@ -1,9 +1,11 @@
 #pragma once
 
 #include <BECore/Reflection/MathTypes.h>
+#include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Events/EventsByName.h>
 #include <cstdint>
 #include <type_traits>
 #include <variant>
@@ -42,6 +44,20 @@ namespace BECore {
     CORE_ENUM(ScriptStatus, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed, not_a_list, unknown_type,
               component_exists, unknown_method, not_callable, const_object, bad_arguments, stale_handle, unknown_root, no_object, unsupported_type, too_many_paths, unknown_event, not_dispatchable,
               limit_exceeded, script_error)
+
+    /// The status of the same name as a code of the library
+    [[nodiscard]] inline ScriptStatus ScriptStatusOf(PropertyErrorCode code) {
+        return EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(code));
+    }
+
+    [[nodiscard]] inline ScriptStatus ScriptStatusOf(CallStatus status) {
+        return EnumUtils<ScriptStatus>::FromString(EnumUtils<CallStatus>::ToString(status));
+    }
+
+    /// Of a refused subscription; a status only an emit gives has no `ScriptStatus`
+    [[nodiscard]] inline ScriptStatus ScriptStatusOf(EventByNameStatus status) {
+        return EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(status));
+    }
 
     struct ScriptError {
         ScriptStatus code = ScriptStatus::not_found;

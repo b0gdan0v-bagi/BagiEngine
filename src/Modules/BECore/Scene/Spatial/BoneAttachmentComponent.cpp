@@ -17,34 +17,6 @@ namespace BECore {
 
     namespace {
 
-        /// The turn of the axes of @p matrix with their scale and shear taken out: X keeps its direction and Y its side of X
-        Quat FindTurn(const Mat4& matrix) {
-            const Vec3 x = matrix.Column(0).XYZ().Normalized();
-            const Vec3 side = matrix.Column(1).XYZ();
-            const Vec3 y = (side - x * Dot(x, side)).Normalized();
-            if (x == Vec3{} || y == Vec3{}) {
-                return {};
-            }
-            // Not the third column: a mirrored matrix would give no rotation
-            const Vec3 z = Cross(x, y);
-            // The largest of the four components is taken from the diagonal, the others from the sums and differences across it
-            const float trace = x.x + y.y + z.z;
-            if (trace > 0.0f) {
-                const float four = 2.0f * std::sqrt(1.0f + trace);
-                return {(y.z - z.y) / four, (z.x - x.z) / four, (x.y - y.x) / four, 0.25f * four};
-            }
-            if (x.x > y.y && x.x > z.z) {
-                const float four = 2.0f * std::sqrt(1.0f + x.x - y.y - z.z);
-                return {0.25f * four, (y.x + x.y) / four, (z.x + x.z) / four, (y.z - z.y) / four};
-            }
-            if (y.y > z.z) {
-                const float four = 2.0f * std::sqrt(1.0f + y.y - x.x - z.z);
-                return {(y.x + x.y) / four, 0.25f * four, (z.y + y.z) / four, (z.x - x.z) / four};
-            }
-            const float four = 2.0f * std::sqrt(1.0f + z.z - x.x - y.y);
-            return {(z.x + x.z) / four, (z.y + y.z) / four, 0.25f * four, (x.y - y.x) / four};
-        }
-
         StringView FindRefusedField(BoneAttachmentRefusal refusal) {
             switch (refusal) {
                 case BoneAttachmentRefusal::NoNode:
@@ -168,7 +140,7 @@ namespace BECore {
         }
         // The setters keep a value that is written again, so a frame in which nothing moved invalidates nothing
         transform->SetPosition(intoParent->TransformPoint(joint->TransformPoint(_offset)));
-        transform->SetRotation((Conjugate(FindTurn(above)) * FindTurn(*joint) * _rotation.Normalized()).Normalized());
+        transform->SetRotation((Conjugate(Quat::FromMatrix(above)) * Quat::FromMatrix(*joint) * _rotation.Normalized()).Normalized());
     }
 
 }  // namespace BECore

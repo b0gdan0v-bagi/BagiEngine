@@ -29,6 +29,12 @@ namespace BECore {
             return (side + kBlockSide - 1) / kBlockSide;
         }
 
+        /// Counts on @p renderer (IRenderer::CountTextureUpload) the upload of a level of blocks that is @p width by @p height texels
+        template <typename TRenderer>
+        static void CountLevelUpload(TRenderer& renderer, uint32_t width, uint32_t height) {
+            renderer.CountTextureUpload(BlocksAlong(width) * kRgbaTexelsPerBlock, BlocksAlong(height));
+        }
+
         /// The bytes of level @p level of a picture whose level 0 is @p width by @p height texels
         [[nodiscard]] static constexpr size_t LevelBytes(uint32_t width, uint32_t height, uint32_t level) {
             return static_cast<size_t>(BlocksAlong(MipChain::LevelSide(width, level))) * BlocksAlong(MipChain::LevelSide(height, level)) * kBlockBytes;

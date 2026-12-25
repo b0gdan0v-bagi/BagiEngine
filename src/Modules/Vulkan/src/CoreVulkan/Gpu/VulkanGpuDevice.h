@@ -7,9 +7,9 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
+#include <CoreVulkan/Gpu/VulkanGpuFrameSets.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
-#include <CoreVulkan/Gpu/VulkanGpuStorageSets.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
 #include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
@@ -160,7 +160,7 @@ namespace BECore {
         [[nodiscard]] bool HasAllInputs();
         /// The set of the texture bound to @p slot, which one of the three kinds it is
         [[nodiscard]] VkDescriptorSet GetSlotSet(uint32_t slot) const;
-        /// Binds set 0 as the bound pipeline reads it: the Frame block, with the storage block beside it. False when no set can be had
+        /// Binds set 0 as the bound pipeline reads it: the Frame block, the storage block, the screen texture. False when no set can be had
         [[nodiscard]] bool BindFrameSet();
         void SetWholeTarget();
         void ApplyViewport(const Rect& rect);
@@ -169,7 +169,7 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
-        VulkanGpuStorageSets _storageSets;
+        Array<VulkanGpuFrameSets, kVulkanSetZeroKinds> _frameSets;  // by what the set holds; those of no or the Frame block alone stay empty
         // Holds the instance and storage blocks too
         VulkanGeometryBuffer _frameGeometry;
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded

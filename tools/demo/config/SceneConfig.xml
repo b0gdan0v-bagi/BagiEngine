@@ -1694,7 +1694,7 @@
             <component type="TransformComponent" y="13" z="12">
               <rotation x="-0.390731" y="0" z="0" w="0.920505" />
             </component>
-            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" ambientOcclusionStrength="1" ambientOcclusionRadius="1" />
           </components>
         </node>
         <node name="Sun">

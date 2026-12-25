@@ -2,6 +2,8 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -83,6 +85,42 @@ namespace BECore {
             return {};
         }
         return SetClientProperty(TypedRef::Of(component), path, value, authoring);
+    }
+
+    void WriteNodeLayer(Scene& scene, SceneNode& node, int32_t layer, SceneEditHistory* history) {
+        // Not a write of the reflected field: only SetLayer() tells the scene to order its draw list again, which the history's step does too
+        if (history != nullptr) {
+            history->SetNodeLayer(scene, node, layer);
+        } else {
+            node.SetLayer(layer);
+        }
+    }
+
+    std::expected<void, ControlError> WriteAsEdit(const ComponentWrite& edit, ControlService& service, FunctionRef<std::expected<PropertyValue, PropertyError>()> read,
+                                                  FunctionRef<std::expected<void, ControlError>(SceneEditCapture&)> write) {
+        IComponent& component = edit.component;
+        const std::expected<PropertyValue, PropertyError> before = read();
+        SceneEditCapture capture;
+        IComponent* const edited[] = {&component};
+        if (edit.history != nullptr) {
+            edit.history->BeginEdit(edit.scene, capture, edited);
+        }
+        if (auto written = write(capture); !written) {
+            return written;
+        }
+        // A path starts with the name of a field of the component: what a write succeeded through
+        const StringView field = edit.path.substr(0, edit.path.find_first_of(".["));
+        component.OnPropertyWritten(field);
+        const StringView type = component.GetTypeMeta().typeName;
+        // No merge target: one write is one step, and no gesture joins it
+        if (edit.history != nullptr && !edit.history->CommitEdit(edit.scene, capture, Format("Set {} of {}", field, type))) {
+            const std::expected<PropertyValue, PropertyError> after = read();
+            if (!before || !after || *before != *after) {
+                edit.history->MarkChangedOutside();  // a field the history cannot capture
+            }
+        }
+        ReportNodeTouched(service, edit.node, type, field, ComponentOrdinalOf(edit.node, component));
+        return {};
     }
 
 }  // namespace BECore

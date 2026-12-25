@@ -720,4 +720,21 @@ namespace BECore::Tests {
         EXPECT_EQ(InFile(), (Scripts{"b=2", "c=3"}));
     }
 
+    TEST_F(ScriptSeveralApplyTest, AnInstanceThatKeepsItsValuesAfterAnApplyIsSaidInTheNotes) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        // Y removes the second of the two
+        const auto& components = Node("Y").GetComponents();
+        const auto second = eastl::find_if(components.rbegin(), components.rend(), [](const IntrusivePtr<IComponent>& component) { return component->GetInstanceLabel() == "scripts/b.luau"; });
+        ASSERT_NE(second, components.rend());
+        ASSERT_TRUE(History().RemoveComponent(*_scene, Node("Y"), **second));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        ASSERT_EQ(result.applied, 2u) << Describe(result).c_str();
+        ASSERT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
+        const auto saysKept = [](const String& line) { return line.find("keeps its values: ") != String::npos && line.find("more than once with one 'script'") != String::npos; };
+        EXPECT_TRUE(eastl::any_of(result.notes.begin(), result.notes.end(), saysKept)) << Describe(result).c_str();
+    }
+
 }  // namespace BECore::Tests

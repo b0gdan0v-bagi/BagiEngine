@@ -16,6 +16,43 @@ Entry: `terrain-streamed-assets`. Bump: minor.
 - A height map whose name does not end in `.r16` still works, read as the tile goes in; `content_validate` warns about it.
 - The heights, meshes and collider shape of a tile are still made on the main thread as it goes in: keep a streamed tile at 257 samples a side or below and cut larger land into more tiles.
 
+## 1.45.1 - 2026-12-25 - Review follow-ups: editing, scripts, UI, textures and the GPU backends
+
+Entry: `engine-review-followups`. Merge: 13. Bump: patch.
+
+### Changed
+
+- Applying an instance to its prefab says which other instances kept their own values, and works when the undo history is full.
+- SDL GPU copies the geometry of a frame once per buffer after its first set, so a frame of many small batches is submitted faster.
+- Copying many nodes takes time in line with their number: ids are found without going over the whole scene each time.
+- Experimental: scripts may hold at most 4096 UI variables. Adapt: raise `LuauLimits::variables` when an app needs more.
+- Experimental: loading a state dump calls a script's `restore` after `start`, once every node stands, and nodes that `restore` spawns there are removed with a warning. Adapt: spawn in `start`, and assign `self.update` and `self.fixedUpdate` before `restore`.
+- A script's bad or unread declarations are reported, also by `script_write`.
+- A tree view disables and enables the rows it shows itself. An app that disables a single row does it through the row's `UIInputClicker`.
+- An empty entry of a model scatter is reported.
+- A texture that changes on disk while it still loads is read again.
+- A device reset frees released textures first.
+- A long seek of an animation no longer walks every loop it skips.
+- 2D particles, 2D skeletons and groups with a screen layout below them stay in place when the world's origin shifts.
+- A dragged element's box is right under a scroll view.
+- A heat map redraws its edges when the camera moves the view.
+
+## 1.45.0 - 2026-12-25 - 3D: ambient occlusion: soft shade in creases and where things stand on the ground
+
+Entry: `render-ambient-occlusion`. Bump: minor.
+
+### Added
+
+- `Camera3DComponent`: `ambientOcclusionStrength` (0 is off, the default), `ambientOcclusionRadius` in world units and `ambientOcclusionQuality` (`Low`, `Medium`, `High`). It dims the ambient and the environment's light only, never the sun, the local lights or the emission, and costs nothing while off. An app with a `Scene3D` of its own sets `Scene3D::ambientOcclusion`.
+- `config/RenderQualityConfig.xml`: each quality level says whether ambient occlusion is allowed and its highest quality.
+- The stock lit shaders and the `Terrain` family take the occlusion; a material's own shader takes it by declaring a texture `ambientOcclusionMap`.
+- Shaders: `BAGI_SCREEN_TEXTURE`, one last texture slot of a shader for a picture of the screen; a shader may have eight texture slots with it.
+- BagiDemo's 3D scene uses it; BagiStress has a flag for it.
+
+### Changed
+
+- Experimental: the instanced lit pipelines of the engine read one more texture, the ambient occlusion, behind the environment's. Adapt: an app that draws with these pipelines by hand binds that slot too (the white texture for no occlusion), else the draw is dropped; an app that draws through `Renderer3D` changes nothing.
+
 ## 1.44.2 - 2026-12-25 - Tests: the world streaming tests no longer depend on which piece loads first
 
 Entry: `bug-world-streaming-test-order`. Bump: patch.

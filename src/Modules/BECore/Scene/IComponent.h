@@ -189,8 +189,8 @@ namespace BECore {
         }
 
         /**
-         * @brief True when the node of the component is laid out on the screen, so its position is no place in the world: an origin shift leaves it,
-         * unless something on the node or below it IsSpatial()
+         * @brief True when the node of the component is laid out on the screen, so its position is no place in the world: an origin shift leaves
+         * the topmost transform at or above that node, unless something on the transform's node or below it IsSpatial()
          */
         [[nodiscard]] virtual bool KeepsPlaceOnOriginShift() const {
             return false;

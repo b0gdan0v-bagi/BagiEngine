@@ -82,9 +82,41 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(TerrainMaterialTest, TheStockFamilyTakesTheAmbientOcclusionOfTheScene) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        RecordingRenderer renderer;
+        const IntrusivePtr<RecordingGpuDevice> device = New<RecordingGpuDevice>();
+        renderer.SetGpuDevice(device);
+        const IntrusivePtr<Mesh> cube = Mesh::Create(*device, MakeUnitCube());
+        MaterialAsset asset;
+        asset.shader = "Terrain"_intern;
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("ground.material.xml"_intern, std::move(asset));
+        Material surface;
+        material->Apply(surface);
+        Scene3D scene;
+        scene.instances.push_back(MeshInstance{cube.Get(), surface, Mat4::Identity()});
+        scene.ambientOcclusion.strength = 1.0f;
+        Renderer3D renderer3D;
+
+        for (const bool shadowed : {false, true}) {
+            SCOPED_TRACE(shadowed ? "shadowed" : "plain");
+            scene.light.shadow = shadowed ? Optional<DirectionalShadow>(DirectionalShadow{}) : Optional<DirectionalShadow>();
+            device->draws.clear();
+
+            ASSERT_TRUE(renderer3D.Render(renderer, scene, PassDesc{}).has_value());
+
+            ASSERT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+            const RecordedDraw& lit = Back(device->draws);
+            const Vector<PoolString> names = TextureNamesOf(Require(CoreManager::GetShaderLibrary().Resolve(lit.pipeline->GetDesc().shader)).reflection);
+            const auto slot = static_cast<size_t>(eastl::find(names.begin(), names.end(), "ambientOcclusionMap"_intern) - names.begin());
+            ASSERT_LT(slot, names.size());
+            EXPECT_NE(lit.targetTextures[slot], nullptr) << "the result of the occlusion passes";
+        }
+    }
+
     TEST_F(TerrainMaterialTest, TheEditorOffersNoTextureThatTheSceneFills) {
         ShaderReflection shader;
-        shader.textureNames = {"weightMap", "shadowMap", "environmentMap"};
+        shader.textureNames = {"weightMap", "shadowMap", "environmentMap", "ambientOcclusionMap"};
 
         const Vector<MaterialEdits::TextureRow> rows = MaterialEdits::ListTextures(MaterialAsset{}, &shader);
 

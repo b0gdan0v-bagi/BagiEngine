@@ -22,7 +22,8 @@ namespace BECore {
         void StartWatching(FileWatcher& watcher);
         void StopWatching();
 
-        /// Whether a change of @p path reloads its cached texture in place, so nobody has to evict it: false for a file that is gone
+        /// Whether a change of @p path reaches its texture in place, the cached one or the one a pending request will deliver, so nobody has to
+        /// evict it: false for a file that is gone
         [[nodiscard]] bool Takes(StringView path) const;
 
         /// For a caller that cannot wait for the watch (its own write, a rescan): reloads @p path now when Takes() it. False: the caller evicts

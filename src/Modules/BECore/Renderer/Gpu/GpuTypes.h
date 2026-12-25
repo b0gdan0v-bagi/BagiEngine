@@ -66,6 +66,9 @@ namespace BECore {
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
+        // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang
+        static constexpr auto ambientOcclusion = "AmbientOcclusion"_intern;
+        static constexpr auto ambientOcclusionBlur = "AmbientOcclusionBlur"_intern;
     };
 
     /// The type of one vertex attribute
@@ -112,7 +115,7 @@ namespace BECore {
     constexpr uint32_t kMaxDrawConstantsBytes = 128;
     constexpr uint32_t kConstantsAlignment = 16;
     constexpr size_t kMaxVertexAttributes = 10;
-    constexpr uint32_t kMaxTextureSlots = 7;
+    constexpr uint32_t kMaxTextureSlots = 8;
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);
     constexpr uint32_t kUnorm8x4Bytes = 4;

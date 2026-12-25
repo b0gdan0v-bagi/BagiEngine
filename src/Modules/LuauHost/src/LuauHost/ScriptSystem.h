@@ -226,13 +226,18 @@ namespace BECore {
             return _sealed != 0;
         }
 
-        /// Whether a load of a state dump is starting scripts (ScriptLoadScope)
+        /// Whether a load of a state dump is starting or restoring scripts (ScriptLoadScope)
         [[nodiscard]] bool IsLoading() const {
             return _loading != 0;
         }
 
         /// Ends the handles of the components: a held component holds its instance, which holds this
         void ReleaseHandles();
+
+        /// Spawned nodes may be in the scene that no call here made (a load of a state dump): the next spawn counts them from the tree
+        void RecountSpawned() {
+            _spawner.MarkStale();
+        }
 
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type, Optional<StringView> script) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
@@ -285,8 +290,8 @@ namespace BECore {
         [[nodiscard]] std::expected<SceneNode*, ScriptError> NodeAt(SceneNode& from, StringView path);
         /// The node @p node names, which is in @p scene; @p what says which argument it is
         [[nodiscard]] std::expected<SceneNode*, ScriptError> NodeNamed(Scene& scene, const ScriptNodeRef& node, StringView what);
-        /// `limit_exceeded` when @p nodes more would be over the spawned nodes a scene may hold
-        [[nodiscard]] std::expected<void, ScriptError> CheckRoom(size_t nodes);
+        /// `limit_exceeded` when @p nodes more would be over the spawned nodes @p scene may hold
+        [[nodiscard]] std::expected<void, ScriptError> CheckRoom(Scene& scene, size_t nodes);
 
         ScriptHost _host;
         LuauVm _vm;
@@ -315,7 +320,7 @@ namespace BECore {
         Vector<IntrusivePtr<ScriptComponent>> _called;
     };
 
-    /// While one lives, the runtime is starting scripts for a load of a state dump: many start in one frame, so neither budget of a frame counts them
+    /// While one lives, the runtime is starting or restoring scripts for a load of a state dump: many run in one frame, so neither budget of a frame counts them
     class ScriptLoadScope {
     public:
         explicit ScriptLoadScope(ScriptRuntime& runtime) : _runtime(runtime) {

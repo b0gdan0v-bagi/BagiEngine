@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/HashSerializer.h>
@@ -16,7 +17,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNameField = "name";
         constexpr StringView kLayerField = "layer";
         constexpr StringView kElementsField = "elements";
 
@@ -243,6 +243,19 @@ namespace BECore {
     bool InstanceOverride::SameTarget(const InstanceOverride& other) const {
         return kind == other.kind && node == other.node && child == other.child && componentType == other.componentType && componentOrdinal == other.componentOrdinal && elements == other.elements &&
                part == other.part && field == other.field && name == other.name && ordinal == other.ordinal;
+    }
+
+    UIElement* FindAuthoredElement(const UICanvasComponent& canvas, const UIElementPath& indices) {
+        const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
+        UIElement* element = nullptr;
+        for (const uint32_t index : indices) {
+            if (index >= list->size() || !(*list)[index]) {
+                return nullptr;
+            }
+            element = (*list)[index].Get();
+            list = &element->children;
+        }
+        return element;
     }
 
     bool IsFieldKind(InstanceOverrideKind kind) {

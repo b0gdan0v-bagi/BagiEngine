@@ -362,12 +362,25 @@ namespace BECore {
             return isDerived ? id.substr(0, dash) : id;
         }
 
-        /// `<id>-<n>` with the first @p n from 2 that neither @p scope nor @p renames has
+        /// `<id>-<n>` with the first @p n from 2 that neither @p scope nor @p renames has; @p id is a view into a PoolString
         Optional<PoolString> MakeDerivedId(const SceneNode& from, const SceneNode& scope, StringView id, const Vector<IdRename>& renames, CopiedTextIntern intern) {
             String derived;
-            for (uint32_t number = 2;; ++number) {
+            const auto derive = [&derived, id](uint32_t number) {
                 derived = Format("{}-{}", id, number);
-                const StringView text(derived.data(), derived.size());
+                return StringView(derived.data(), derived.size());
+            };
+            // Kept by the scene's index, so a run of copies does not pass the numbers of those before it again
+            Scene* const scene = TopOf(from).TryGetScene();
+            uint32_t* const firstFree = scene != nullptr ? scene->GetFirstFreeIdNumber(scope, id) : nullptr;
+            uint32_t number = firstFree != nullptr ? *firstFree : SceneIdIndex::kFirstDerivedNumber;
+            while (FindInScope(from, scope, derive(number)) != nullptr) {
+                ++number;
+            }
+            if (firstFree != nullptr) {
+                *firstFree = number;
+            }
+            for (;; ++number) {
+                const StringView text = derive(number);
                 const bool renamed = eastl::any_of(renames.begin(), renames.end(), [text](const IdRename& rename) { return rename.id.ToStringView() == text; });
                 if (!renamed && FindInScope(from, scope, text) == nullptr) {
                     return intern(text);
@@ -520,7 +533,7 @@ namespace BECore {
 
     void SceneIdIndex::Join(SceneNode& node) {
         _joining.push_back(&node);
-        SubtreeChanged(node);
+        Attached(node);
     }
 
     void SceneIdIndex::Joined(const SceneNode& node) {
@@ -529,11 +542,18 @@ namespace BECore {
         _joining.erase(found);
     }
 
+    void SceneIdIndex::Attached(SceneNode& node) {
+        if (_valid) {
+            Add(node, &ScopeOf(*node.GetParent()));
+        }
+    }
+
     void SceneIdIndex::Refresh(SceneNode& root) {
         if (_valid) {
             return;
         }
         _entries.clear();
+        _numbers.clear();
         Add(root, nullptr);
         for (SceneNode* const node : _joining) {
             Add(*node, &ScopeOf(*node->GetParent()));
@@ -564,13 +584,26 @@ namespace BECore {
 
     SceneNode* SceneIdIndex::Find(SceneNode& root, const SceneNode& scope, StringView id) {
         Refresh(root);
-        const auto found = eastl::lower_bound(_entries.begin(), _entries.end(), id, [&scope](const Entry& entry, StringView wanted) {
+        const auto found = LowerBound(scope, id);
+        return found != _entries.end() && found->scope == &scope && found->id.ToStringView() == id ? found->node : nullptr;
+    }
+
+    uint32_t& SceneIdIndex::FirstFreeNumber(SceneNode& root, const SceneNode& scope, StringView base) {
+        Refresh(root);
+        const auto found = eastl::find_if(_numbers.begin(), _numbers.end(), [&scope, base](const Numbers& entry) { return entry.scope == &scope && entry.base == base; });
+        if (found != _numbers.end()) {
+            return found->firstFree;
+        }
+        return _numbers.emplace_back(Numbers{&scope, base, kFirstDerivedNumber}).firstFree;
+    }
+
+    Vector<SceneIdIndex::Entry>::iterator SceneIdIndex::LowerBound(const SceneNode& scope, StringView id) {
+        return eastl::lower_bound(_entries.begin(), _entries.end(), id, [&scope](const Entry& entry, StringView wanted) {
             if (entry.scope != &scope) {
                 return eastl::less<const SceneNode*>{}(entry.scope, &scope);
             }
             return entry.id.ToStringView() < wanted;
         });
-        return found != _entries.end() && found->scope == &scope && found->id.ToStringView() == id ? found->node : nullptr;
     }
 
     void SceneIdIndex::Add(SceneNode& node, const SceneNode* scopeAbove) {
@@ -588,9 +621,22 @@ namespace BECore {
     }
 
     void SceneIdIndex::Insert(const SceneNode& scope, PoolString id, SceneNode& node) {
-        if (!id.Empty()) {
-            _entries.push_back({&scope, id, static_cast<uint32_t>(_entries.size()), &node});
-            node._indexedById = true;
+        if (id.Empty()) {
+            return;
+        }
+        const Entry entry{&scope, id, static_cast<uint32_t>(_entries.size()), &node};
+        node._indexedById = true;
+        // Refresh() sorts what it collects; an index that stands takes the entry in its place
+        if (!_valid) {
+            _entries.push_back(entry);
+            return;
+        }
+        const auto at = LowerBound(scope, id.ToStringView());
+        if (at == _entries.end() || at->scope != &scope || at->id != id) {
+            _entries.insert(at, entry);
+        } else if (at->node != &node) {
+            // Which of the two is first in tree order only a rebuild knows
+            Invalidate();
         }
     }
 

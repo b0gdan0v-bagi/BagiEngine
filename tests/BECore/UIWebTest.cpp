@@ -3033,6 +3033,14 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(compiled->IssuesMentioning("more than 8192 elements"), 1u);
     }
 
+    TEST_F(UIWebTest, TheNodeLimitHitByTheTextOfAStyleIsTheOneEntry) {
+        UIWebReport report;
+        // The document node and the elements leave room for the <style> alone, so its text is over the limit
+        (void)UIHtmlParser::Parse(Format("{}<style>a</style>", Repeat("<br>", UIHtmlParser::kMaxNodes - 1)), report);
+        EXPECT_EQ(report.issues.size(), 1u);
+        EXPECT_TRUE(Mentions(report, "more than 8192 elements"));
+    }
+
     TEST_F(UIWebTest, ADocumentOverTheSizeLimitIsCutWithAnEntry) {
         const String html = Format("<span id=\"s\">{}</span>", String(2 * UIHtmlParser::kMaxDocumentBytes, 'a'));
         const auto compiled = Compile(html);

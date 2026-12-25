@@ -18,7 +18,7 @@ namespace BECore::MaterialEdits {
         constexpr StringView kWrapUField = "wrapU";
         constexpr StringView kWrapVField = "wrapV";
         // The textures the renderer fills from the scene: no material names them
-        constexpr Array<StringView, 2> kSceneTextures = {"shadowMap", "environmentMap"};
+        constexpr Array<StringView, 3> kSceneTextures = {"shadowMap", "environmentMap", "ambientOcclusionMap"};
 
         constexpr uint32_t kMaxComponents = 4;
         constexpr Array<const char*, kMaxComponents> kComponentFields = {"x", "y", "z", "w"};

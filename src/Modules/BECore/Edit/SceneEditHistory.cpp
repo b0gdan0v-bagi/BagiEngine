@@ -790,18 +790,12 @@ namespace BECore {
         const auto refuse = [&path](PropertyErrorCode code, StringView reason) {
             return std::unexpected(PropertyError{code, "path '{}': {}"_format(FormatPropertyPath(path.segments, path.segments.size()), reason)});
         };
-        const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
-        const UIElement* owner = nullptr;
-        for (size_t i = 1; i + 1 < path.segments.size(); i += 2) {
-            const uint32_t index = path.segments[i].index;
-            if (index >= list->size() || !(*list)[index]) {
-                return refuse(PropertyErrorCode::not_found, "no element is at that position");
-            }
-            owner = (*list)[index].Get();
-            list = &owner->children;
+        const UIElement* const owner = FindCanvasListOwner(canvas, path);
+        if (owner == nullptr && path.segments.size() > 1) {
+            return refuse(PropertyErrorCode::not_found, "no element is at that position");
         }
         const bool isPart = path.segments.back().text == "components";
-        const size_t size = isPart ? owner->components.size() : list->size();
+        const size_t size = isPart ? owner->components.size() : (owner != nullptr ? owner->children : canvas._elements).size();
         if (at.value_or(size) > size) {
             return refuse(PropertyErrorCode::out_of_range, "the position is outside the list");
         }

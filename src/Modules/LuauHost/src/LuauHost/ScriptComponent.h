@@ -60,7 +60,7 @@ namespace BECore {
         /// Whether it runs or has stopped with an error, what `save` gives and the state of `math.random` (`src/LuauHost/CLAUDE.md`)
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         bool ReadRunState(IDeserializer& deserializer) override;
-        /// `start`, then `restore`, of a script that ran at the dump
+        /// `start` of a script that ran at the dump; its `restore` is ApplyRunState()'s, when every node stands
         void StartRunState(const IComponent& dumped) override;
         void ApplyRunState(const IComponent& dumped) override;
 
@@ -174,6 +174,8 @@ namespace BECore {
         UniquePtr<KeptRun> _kept;
         /// `node:call` of a script that a load of a state dump starts started this one, whose own run state comes later
         bool _startedByLoad = false;
+        /// A load of a state dump started the instance, and its `restore` is still to come
+        bool _restoreDue = false;
         /// The version of `_class` that was started
         uint32_t _version = 0;
         bool _failed = false;

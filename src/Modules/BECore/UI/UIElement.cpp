@@ -453,8 +453,12 @@ namespace BECore {
             DrawStateBox(renderer);
             return;
         }
-        const UIStateLook::Look base = GetBaseLook();
-        const UIStateLook::Look& look = _repaintable ? ShownLook(base) : base;
+        if (!_repaintable) {
+            // No variant paints it, so the authored box is the look, with no copy of it each draw
+            DrawBox(renderer, box, color, box.gradientColor);
+            return;
+        }
+        const UIStateLook::Look& look = ShownLook(GetBaseLook());
         DrawBox(renderer, look.box, look.fill, look.gradientEnd);
     }
 

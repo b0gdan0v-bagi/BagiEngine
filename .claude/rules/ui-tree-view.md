@@ -85,7 +85,7 @@ The variables have one version for all, so a change of any of them asks every le
 - **The choice is the app's**, as for every widget. A row is marked `selected` from the variable `selectionBind` names (keys separated by spaces), else from `source->IsSelected`.
 - A choice calls `source->Select` and then emits `selectAction` once, with the value `key` (only this one), `+key` (add) or `-key` (remove): an app with no source keeps the set from these.
 - With `multiSelect`, Ctrl or Cmd toggles and Shift takes a range: the rows from the node of the last choice that was no range. The source is asked for each node of a range, the action names the clicked one alone, so an app that keeps the set itself has no range. A touch has no modifiers.
-- `UITreeView::Select(node, UITreeChoice)` chooses from code as a click does. A disabled tree neither chooses nor toggles.
+- `UITreeView::Select(node, UITreeChoice)` chooses from code as a click does. A disabled tree neither chooses nor toggles, and its rows are drawn disabled: the tree writes `groupDisabled` of the shown rows at each draw, so a source cannot disable one row with it.
 
 ## Rename
 

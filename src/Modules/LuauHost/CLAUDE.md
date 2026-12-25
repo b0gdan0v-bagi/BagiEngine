@@ -130,7 +130,7 @@ bagi.vars.get("name", "")                  -- the text; the default for one nobo
 bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
 ```
 
-A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, and new names past the binding's budget are `limit_exceeded`, nothing written.
+A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, new names past the binding's budget and a new variable in a table that holds `LuauLimits::variables` of them are `limit_exceeded`, nothing written.
 
 `bagi.charts` (`add`, `limit`, `clear`, `grid`, `cell`) feeds the series and grids a chart draws (`UIChartData`, `.claude/rules/ui-charts.md`), with the refusals of `bagi.vars` and its budget of new names.
 

@@ -188,8 +188,10 @@ namespace BECore {
     void UITreeView::SyncState() {
         const Span<const UITreeRow> rows = _rows.GetRows();
         const Span<const IntrusivePtr<UIElement>> shown = GetShownChildren();
+        const bool isDisabled = IsDisabled();
         for (size_t i = 0; i < shown.size() && GetFirstShown() + i < rows.size(); ++i) {
             shown[i]->selected = IsMarked(rows[GetFirstShown() + i].key);
+            shown[i]->groupDisabled = isDisabled;
         }
     }
 

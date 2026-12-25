@@ -47,6 +47,12 @@ namespace BECore {
         /// The pending load of @p path decodes the file again before it delivers: it may have read the file before a change of it
         void Reread(PoolString path);
 
+        /// Reread() of every pending load at @p folder or below it
+        void RereadBelow(StringView folder);
+
+        /// Whether a pending load of @p path will put a texture into the cache
+        [[nodiscard]] bool IsTexturePending(PoolString path) const;
+
         /// The pending load of @p path still answers its requests, but its result stays out of the cache
         void Detach(PoolString path);
 

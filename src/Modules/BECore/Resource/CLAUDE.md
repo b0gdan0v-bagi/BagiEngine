@@ -49,11 +49,11 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 
 ## Reload of a changed image
 
-`TextureHotReload` watches `assets` in both run modes and gives a changed image to `ReloadTexture`, so every holder of the cached texture shows it with no call of its own, also after `files_apply`; for a folder reported as itself, every cached texture below it. It watches before any widget or app can, so their callbacks see the new picture.
+`TextureHotReload` watches `assets` in both run modes and gives a changed image to `ReloadTexture`, so every holder of the cached texture shows it with no call of its own, also after `files_apply`; for a folder reported as itself, every cached texture below it, and the pending loads below it read their files again. It watches before any widget or app can, so their callbacks see the new picture.
 
 - A file that does not decode is logged (an `Apply` reports it) and the old picture stays; a removed file keeps it too, unless an editor panel evicts it. A `Request` still on the way reads the file again before it delivers.
 - UVs a holder computed from the size at its load (a mesh material, a skeleton sprite with a sub-rect) stay until it loads again, and the rects of `TextureLibrary.xml` do not move.
-- A panel must not evict what `TextureHotReload::Takes`: the holders' object would leave the cache and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
+- A panel must not evict what `TextureHotReload::Takes`, a pending load of a texture included: the holders' object would leave the cache (or never enter it) and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
 
 A changed screen file of `assets` is another watcher's: `UIDocumentHotReload` (`UI/CLAUDE.md`, "A changed screen file").
 
@@ -78,7 +78,7 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `ClearCache()` | releases every cached resource |
 | `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
 | `LoadUncached(path)` | what the loader makes of the file now, stored nowhere: for a caller that judges it before a `Replace` |
-| `ReloadTexture(path)` | read the file of a cached texture again into the same object, so holders follow with no call; what it held is freed at the next `Update`, after a GPU wait, because a draw of the running frame may name it (main thread only) |
+| `ReloadTexture(path)` | read the file of a cached texture again into the same object, so holders follow with no call; what it held is freed at the next `Update`, after a GPU wait, because a draw of the running frame may name it; a device reset frees it by `FreeReleased` before it makes textures (main thread only) |
 
 `ClearCache`, `TrimCache`, `Evict` and `Replace` wait for the GPU before they destroy a resource (main thread only).
 
@@ -102,7 +102,7 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Adding a loader
 
-Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
+Derive from `IResourceLoader` with `BE_CLASS(MyLoader)`, implement `CanLoad` / `LoadAsync` / `LoadSync` (see `SDL/CoreSDL/SDLTextureLoader.h`). A loader of textures overrides `MakesTextures()`, which keeps a pending load of one reloadable. A loader is chosen by the longest suffix of the file name that some loader accepts (`ResourceManager::FindLoaderForPath`): `ui/hud.ui.xml` asks for `.ui.xml` and then `.xml`, so a format inside XML files gets a loader of its own and `CanLoad` receives the whole suffix. **No manual registration**: the generator registers the class in `AbstractFactory<IResourceLoader>` from its `.gen.hpp`, and `ResourceManager::Initialize()` creates and registers every registered type. Include the `.gen.hpp` in the loader's own `.cpp`, and make sure its directory is in `reflection_targets.json`.
 
 `LoadAsync` should leave the calling thread (`co_await SwitchToBackground()`, `TaskSystem/Awaitables.h`). A texture loader's does not, because it uploads: `Request` is their background form (`SDL/CoreSDL/ImageLoadJob.h`).
 

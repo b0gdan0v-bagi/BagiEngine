@@ -24,7 +24,8 @@ namespace BECore {
         constexpr uint32_t kFirstMapSlot = 1;
         constexpr uint32_t kShadowedFirstMapSlot = 2;
         constexpr uint32_t kSurfaceMapCount = 4;
-        // The environment's slot is the last of every instanced lit shader: the first map slot of the plain one, behind the maps of a surface one
+        // The environment's slot is the last numbered one of every instanced lit shader: the first map slot of the plain one, behind the maps of a
+        // surface one. The screen texture, the ambient occlusion, is the slot behind it
         constexpr uint32_t kSurfaceEnvironmentOffset = kSurfaceMapCount;
         // The places of the lit variants (Renderer3D::kLitVariantCount)
         constexpr size_t kPlainVariant = 0;
@@ -521,6 +522,9 @@ namespace BECore {
         _materialPipelines.Clear();
         _post.Reset();
         _upscale.Reset();
+        _ambientOcclusion.Reset();
+        _occluderDraws.clear();
+        _occluderSetDraws.clear();
         _litBindings.clear();
         _setBindings.clear();
         _device = {};
@@ -839,6 +843,7 @@ namespace BECore {
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _post.FollowShaderReplacements(device, library, _shaderRevision);
         _upscale.FollowShaderReplacements(device, library, _shaderRevision);
+        _ambientOcclusion.FollowShaderReplacements(device, library, _shaderRevision);
         _shaderRevision = revision;
     }
 
@@ -962,6 +967,31 @@ namespace BECore {
         return {};
     }
 
+    void Renderer3D::DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
+                               const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws) {
+        // A pipeline without the wind reads the matrix at the front alone
+        PassPipeline pipeline(device, BytesOf(frame));
+        const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
+            pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
+            // The depth shader of the fading casters samples whatever the caster is: a solid one has white, and no cutoff to fall below
+            if (draw.cutout || draw.fades) {
+                if (draw.cutout && draw.texture != nullptr) {
+                    device.SetTexture(kLitTextureSlot, *draw.texture, TextureSampling{.wrap = draw.wraps.baseColor});
+                } else {
+                    device.SetTexture(kLitTextureSlot, *_white);
+                }
+            }
+        };
+        DrawBatches(device, instances, joints, draws, bind, kDrawUncut);
+        DrawSetGroups(device, sets, setDraws, [this, &device, &bind, &cameraPosition](const InstanceSetDraw& draw) {
+            const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
+            bind(binding);
+            if (binding.fades) {
+                SetFadeConstants(device, cameraPosition, draw.fade);
+            }
+        });
+    }
+
     void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
                                    const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution) {
         PassDesc pass;
@@ -970,28 +1000,7 @@ namespace BECore {
         pass.debugName = ShaderIds::shadowDepth3D;
         device.BeginPass(pass);
         const auto drawCasters = [&](const Mat4& viewProjection) {
-            // A pipeline without the wind reads the matrix at the front alone
-            const ShadowPassWindConstants frame{viewProjection, wind.wind, wind.windPhase};
-            PassPipeline pipeline(device, BytesOf(frame));
-            const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
-                pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
-                // The depth shader of the fading casters samples whatever the caster is: a solid one has white, and no cutoff to fall below
-                if (draw.cutout || draw.fades) {
-                    if (draw.cutout && draw.texture != nullptr) {
-                        device.SetTexture(kLitTextureSlot, *draw.texture, TextureSampling{.wrap = draw.wraps.baseColor});
-                    } else {
-                        device.SetTexture(kLitTextureSlot, *_white);
-                    }
-                }
-            };
-            DrawBatches(device, instances, joints, _batches.ShadowDraws(), bind, kDrawUncut);
-            DrawSetGroups(device, sets, _setDraws.ShadowDraws(), [this, &device, &bind, &cameraPosition](const InstanceSetDraw& draw) {
-                const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
-                bind(binding);
-                if (binding.fades) {
-                    SetFadeConstants(device, cameraPosition, draw.fade);
-                }
-            });
+            DrawDepth(device, instances, joints, sets, cameraPosition, {viewProjection, wind.wind, wind.windPhase}, _batches.ShadowDraws(), _setDraws.ShadowDraws());
         };
         if (_cascades.count == 0) {
             drawCasters(lightViewProjection);
@@ -1008,7 +1017,78 @@ namespace BECore {
         device.EndPass();
     }
 
-    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture) {
+    bool Renderer3D::PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings) {
+        if (!(AmbientOcclusionStrengthOf(settings) > 0.0f)) {
+            _ambientOcclusion.Reset();
+            _ambientOcclusionFailureReported = false;
+            return false;
+        }
+        std::expected<void, String> prepared = _ambientOcclusion.Prepare(renderer, device, size.width, size.height, settings);
+        if (prepared) {
+            prepared = PrepareOccluders(device, sets);
+        }
+        if (prepared) {
+            _ambientOcclusionFailureReported = false;
+            return true;
+        }
+        if (!_ambientOcclusionFailureReported) {
+            _ambientOcclusionFailureReported = true;
+            LOG_WARNING("Renderer3D: the ambient occlusion is not drawn, the picture has none: {}", prepared.error());
+        }
+        return false;
+    }
+
+    std::expected<void, String> Renderer3D::PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets) {
+        _occluderDraws.clear();
+        const uint32_t translucentBegin = _batches.TranslucentBegin();
+        for (const InstanceBatch& draw : _batches.LitDraws()) {
+            // The share of an instance that fades is dropped by the lit shaders alone: a depth shader would draw it whole
+            if (draw.fades || draw.firstInstance >= translucentBegin) {
+                continue;
+            }
+            InstanceBatch occluder = draw;
+            // A run of one binding may reach into the see-through instances
+            occluder.instanceCount = std::min(draw.instanceCount, translucentBegin - draw.firstInstance);
+            if (std::expected<void, String> made = PrepareShadowPipeline(device, occluder); !made) {
+                return made;
+            }
+            _occluderDraws.push_back(occluder);
+        }
+        _occluderSetDraws.clear();
+        for (const InstanceSetDraw& draw : _setDraws.LitDraws()) {
+            if (!InstanceBatches::IsOpaque(sets[draw.set].material)) {
+                continue;
+            }
+            if (std::expected<void, String> made = PrepareShadowPipeline(device, _setDraws.Bindings()[draw.set]); !made) {
+                return made;
+            }
+            _occluderSetDraws.push_back(draw);
+        }
+        return {};
+    }
+
+    void Renderer3D::DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
+                                          const WindConstants& wind) {
+        PassDesc pass;
+        pass.colorAttachment = false;
+        pass.depth = PassDepth{&_ambientOcclusion.Depth(), PassLoadOp::Clear, 1.0f};
+        pass.debugName = ShaderIds::ambientOcclusion;
+        device.BeginPass(pass);
+        DrawDepth(device, instances, joints, sets, camera.position, {ViewProjection(camera, aspect), wind.wind, wind.windPhase}, {_occluderDraws.data(), _occluderDraws.size()},
+                  {_occluderSetDraws.data(), _occluderSetDraws.size()});
+        device.EndPass();
+        _ambientOcclusion.Record(device, SceneDepth{&_ambientOcclusion.Depth(), camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect});
+    }
+
+    void Renderer3D::BindOcclusion(IGpuDevice& device, uint32_t slot, bool occluded) {
+        if (occluded) {
+            device.SetTargetTexture(slot, _ambientOcclusion.Result());
+        } else {
+            device.SetTexture(slot, *_white);
+        }
+    }
+
+    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture, bool occluded) {
         const MaterialResource& material = *draw.material;
         if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
             device.SetConstants(ConstantsSlot::Draw, BytesOfAll(block));
@@ -1021,6 +1101,10 @@ namespace BECore {
             }
             if (name == EnvironmentTextureNames::environmentMap) {
                 device.SetTexture(slot, environmentTexture);
+                continue;
+            }
+            if (name == AmbientOcclusionTextureNames::ambientOcclusionMap) {
+                BindOcclusion(device, slot, occluded);
                 continue;
             }
             // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a map lying
@@ -1140,6 +1224,8 @@ namespace BECore {
         if (std::expected<void, String> made = PrepareBillboards(gpu, format); !made) {
             return made;
         }
+        // Without a mesh or a set there is nothing that occludes or is occluded
+        const bool occluded = PrepareAmbientOcclusion(renderer, gpu, sets, *size, hasMeshes || hasSets ? scene.ambientOcclusion : AmbientOcclusionSettings{});
         const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
         IGpuPipeline* const skyPipeline = skyEnvironment != nullptr ? PrepareSky(gpu, format) : nullptr;
         if (shadow) {
@@ -1180,6 +1266,7 @@ namespace BECore {
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
         frame.wind = wind.wind;
         frame.windPhase = wind.windPhase;
+        frame.ambientOcclusion = Vec4{1.0f / static_cast<float>(size->width), 1.0f / static_cast<float>(size->height), occluded ? 1.0f : 0.0f, 0.0f};
         const Environment3D* const environment = FindUsableEnvironment(scene);
         FillEnvironmentConstants(environment, scene.fog, frame);
         ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
@@ -1194,6 +1281,9 @@ namespace BECore {
                 shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
             }
             DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution);
+        }
+        if (occluded) {
+            DrawAmbientOcclusion(gpu, instances, joints, sets, scene.camera, width / height, wind);
         }
 
         // Where the finished picture goes: the caller's target, or that of the upscale, which is stretched over it at the end
@@ -1223,10 +1313,12 @@ namespace BECore {
         const Span<const InstanceBatch> draws = _batches.LitDraws();
         PassPipeline pipeline(gpu, BytesOf(frame));
         bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
-        const auto bindBatch = [&](const InstanceBatch& draw, const LitBinding& binding) {
+        // @p inDepth: the batch is one of those the depth pass of the ambient occlusion draws, so the occlusion of its pixels is its own
+        const auto bindBatch = [&](const InstanceBatch& draw, const LitBinding& binding, bool inDepth) {
             pipeline.Use(*binding.pipeline);
+            const bool takesOcclusion = occluded && inDepth;
             if (binding.ownShader) {
-                BindMaterial(gpu, draw, binding, shadow.has_value(), environmentTexture);
+                BindMaterial(gpu, draw, binding, shadow.has_value(), environmentTexture, takesOcclusion);
                 shadowSlotTaken = true;
                 return;
             }
@@ -1242,10 +1334,13 @@ namespace BECore {
                     BindMeshTexture(gpu, firstMapSlot + i, maps[i], wraps[i]);
                 }
             }
-            gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
+            const uint32_t environmentSlot = draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot;
+            gpu.SetTexture(environmentSlot, environmentTexture);
+            BindOcclusion(gpu, environmentSlot + 1, takesOcclusion);
         };
         const auto bindLit = [&](const InstanceBatch& draw) {
-            bindBatch(draw, _litBindings[static_cast<size_t>(&draw - draws.data())]);
+            // The depth pass leaves out the see-through instances and those that fade by their own value
+            bindBatch(draw, _litBindings[static_cast<size_t>(&draw - draws.data())], !draw.fades && draw.firstInstance < _batches.TranslucentBegin());
             // The fade shader of static meshes declares the block of a set's borders, which an instance does not read
             if (draw.fades && !draw.skinned) {
                 SetFadeConstants(gpu, scene.camera.position, {});
@@ -1297,7 +1392,7 @@ namespace BECore {
         };
         DrawSetGroups(gpu, sets, _setDraws.LitDraws(), [&](const InstanceSetDraw& draw) {
             const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
-            bindBatch(binding, _setBindings[draw.set]);
+            bindBatch(binding, _setBindings[draw.set], InstanceBatches::IsOpaque(sets[draw.set].material));
             if (binding.fades) {
                 SetFadeConstants(gpu, scene.camera.position, draw.fade);
             }

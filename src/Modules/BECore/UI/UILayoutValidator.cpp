@@ -167,9 +167,12 @@ namespace BECore {
         return issues;
     }
 
+    float UILayoutValidator::TouchTargetSize(const Rect& rect, float scale, float pixelDensity) {
+        return std::min(rect.w, rect.h) * scale / std::max(pixelDensity, kMinPixelDensity);
+    }
+
     bool UILayoutValidator::IsTouchTargetTooSmall(const Rect& rect, float scale, float pixelDensity, float minTouchSize) {
-        const float size = std::min(rect.w, rect.h) * scale / std::max(pixelDensity, kMinPixelDensity);
-        return size < minTouchSize - kTolerance;
+        return TouchTargetSize(rect, scale, pixelDensity) < minTouchSize - kTolerance;
     }
 
 }  // namespace BECore

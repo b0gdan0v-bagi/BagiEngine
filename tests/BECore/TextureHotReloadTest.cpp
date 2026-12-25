@@ -17,6 +17,7 @@
 #include <CoreSDL/SDLScreenshot.h>
 #include <CoreSDL/SDLTexture.h>
 #include <CoreSDL/SDLTextureLoader.h>
+#include <Events/SDLEvents.h>
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
@@ -90,6 +91,14 @@ namespace BECore::Tests {
             if (_window) {
                 _window->Destroy();
             }
+        }
+
+        /// Updates the manager until no request is on the way
+        [[nodiscard]] bool FinishRequests() {
+            return WaitUntil([this] {
+                _manager.Update();
+                return _manager.GetPendingCount() == 0;
+            });
         }
 
         /// Draws @p texture and expects @p color in the middle of it
@@ -211,16 +220,33 @@ namespace BECore::Tests {
 
         WritePicture(folder, "picture.png", kNewSide, kNewSide, kGreen);
         EXPECT_FALSE(_manager.ReloadTexture(PoolString::Intern(path)).value_or(true));
-        ASSERT_TRUE(WaitUntil([this] {
-            _manager.Update();
-            return _manager.GetPendingCount() == 0;
-        }));
+        ASSERT_TRUE(FinishRequests());
 
         const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
         ASSERT_TRUE(texture);
         EXPECT_TRUE(request.IsReady());
         EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
         ExpectDrawn(*texture, kGreen);
+    }
+
+    TEST_F(TextureHotReloadTest, ADeviceResetFreesWhatAReloadRetiredBeforeItMakesTextures) {
+        ResourceManager& resources = CoreManager::GetResourceManager();  // the backend makes the textures of this one again
+        const TestTempFolder folder("texture_reload_reset");
+        const String path = WritePicture(folder, "picture.png", kOldWidth, kOldHeight, kRed);
+        const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
+        ASSERT_TRUE(texture);
+        auto* const old = static_cast<SDL_Texture*>(texture->GetNativeHandle());
+        WritePicture(folder, "picture.png", kNewSide, kNewSide, kGreen);
+        ASSERT_TRUE(resources.ReloadTexture(PoolString::Intern(path)).value_or(false));
+
+        SDLEvents::RenderDeviceResetEvent::Emit(false);
+
+        // SDL may give a new texture the address of the freed one, but not its size
+        float width = 0.0f;
+        float height = 0.0f;
+        EXPECT_TRUE(!SDL_GetTextureSize(old, &width, &height) || width != static_cast<float>(kOldWidth));
+        ExpectDrawn(*texture, kGreen);
+        resources.Evict(path.c_str());
     }
 
     /// TextureHotReload over a content root of the test's own, watched over a fake backend and mounted for the loaders too
@@ -321,6 +347,32 @@ namespace BECore::Tests {
         EXPECT_EQ(LoadPicture().Get(), texture.Get());
         EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
         ExpectDrawn(*texture, kGreen);
+    }
+
+    TEST_F(TextureFileWatchTest, APendingRequestIsTakenAndReadsTheChangedFile) {
+        const AsyncHandle<ITexture> request = _manager.Request<ITexture>(kPicturePath);
+        ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() > 0; }));
+
+        Write(kNewSide, kNewSide, kGreen);
+        EXPECT_TRUE(_hotReload->Takes(kPicturePath)) << "an eviction would detach the load its holder waits for";
+        EXPECT_TRUE(_hotReload->Reload(kPicturePath));
+        ASSERT_TRUE(FinishRequests());
+
+        ASSERT_TRUE(request.IsReady());
+        EXPECT_EQ(LoadPicture().Get(), request.Get());
+        EXPECT_FLOAT_EQ(request.Get()->GetWidth(), static_cast<float>(kNewSide));
+    }
+
+    TEST_F(TextureFileWatchTest, AFolderReportedAsItselfReadsAPendingRequestBelowItAgain) {
+        const AsyncHandle<ITexture> request = _manager.Request<ITexture>(kPicturePath);
+        ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() > 0; }));
+
+        Write(kNewSide, kNewSide, kGreen);
+        DeliverPath(FileOf("picture.png").Parent());
+        ASSERT_TRUE(FinishRequests());
+
+        ASSERT_TRUE(request.IsReady());
+        EXPECT_FLOAT_EQ(request.Get()->GetWidth(), static_cast<float>(kNewSide));
     }
 
     TEST_F(TextureFileWatchTest, ABrokenFileIsReportedByApplyAndTheOldPictureStays) {

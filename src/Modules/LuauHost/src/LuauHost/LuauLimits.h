@@ -25,6 +25,8 @@ namespace BECore {
         size_t spawnedNodes = 4096;
         /// The calls of `self:spawn` and `self:clone` in one frame
         uint32_t frameSpawns = 1024;
+        /// The UI variables there may be for `bagi.vars.set` to add one: the table outlives the scene, and each may hold a whole text
+        size_t variables = 4096;
     };
 
     /// Which limit stopped the scripts

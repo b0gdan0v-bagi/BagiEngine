@@ -40,6 +40,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(result->noCulling);
         EXPECT_FALSE(result->lod);
         EXPECT_EQ(result->post, StressPost{});
+        EXPECT_FALSE(result->ambientOcclusion.has_value());
         EXPECT_EQ(result->atlases, 4u);
         EXPECT_EQ(result->language, StressLanguage::En);
         EXPECT_EQ(result->load.spriteSize, 0u);
@@ -57,8 +58,9 @@ namespace BECore::Stress::Tests {
     }
 
     TEST(StressSettingsTest, EveryFlagIsRead) {
-        const auto result = Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5",
-                                   "--stress-interleave", "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-lod", "--stress-atlases=8", "--stress-language=ru"});
+        const auto result =
+            Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5", "--stress-interleave",
+                   "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-lod", "--stress-ao=high", "--stress-atlases=8", "--stress-language=ru"});
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->scene, StressScene::Ui);
         EXPECT_EQ(result->count, 300u);
@@ -72,6 +74,7 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(result->noShadow);
         EXPECT_TRUE(result->noCulling);
         EXPECT_TRUE(result->lod);
+        EXPECT_EQ(result->ambientOcclusion, Optional(AmbientOcclusionQuality::High));
         EXPECT_EQ(result->atlases, 8u);
         EXPECT_EQ(result->language, StressLanguage::Ru);
     }
@@ -285,6 +288,22 @@ namespace BECore::Stress::Tests {
         ASSERT_FALSE(result.has_value());
         EXPECT_NE(result.error().find("glow"), String::npos) << "the name that is wrong";
         EXPECT_NE(result.error().find("vignette"), String::npos) << "and the names that are right";
+    }
+
+    TEST(StressSettingsTest, EveryOcclusionQualityIsReadInAnyCaseAndComesBack) {
+        for (const AmbientOcclusionQuality quality : EnumUtils<AmbientOcclusionQuality>::Values()) {
+            const String flag = Format("--stress-ao={}", ToFlagValue(Optional(quality)));
+            EXPECT_EQ(Parse({flag})->ambientOcclusion, Optional(quality)) << flag.c_str();
+        }
+        EXPECT_EQ(Parse({"--stress-ao=Medium"})->ambientOcclusion, Optional(AmbientOcclusionQuality::Medium));
+        EXPECT_EQ(ToFlagValue(Optional<AmbientOcclusionQuality>()), "none");
+    }
+
+    TEST(StressSettingsTest, ABadOcclusionQualityNamesItsFlag) {
+        ExpectErrorNaming({"--stress-ao"}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao="}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao=none"}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao=ultra"}, "--stress-ao");
     }
 
     TEST(StressSettingsTest, TheFirstOfARepeatedFlagWins) {

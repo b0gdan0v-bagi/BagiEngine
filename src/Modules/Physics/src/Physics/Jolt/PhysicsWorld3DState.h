@@ -134,6 +134,7 @@ namespace BECore {
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts
         Vector<PhysicsRawContact3D> places;            // scratch of the read of the contacts
         Vector<PhysicsTouch3D> begun;                  // scratch of the read of the contacts
+        Vector<uint32_t> movedCharacterBodies;         // scratch of the step of the characters: the inner bodies of those that moved
         uint64_t stepCount = 0;
         float stepMs = 0.0f;               // what the Jolt update of the last step took
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()

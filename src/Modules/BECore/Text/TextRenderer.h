@@ -22,7 +22,7 @@ namespace BECore {
      * The layout is in pixels: made with the effective pixel size (font size times the pixels per unit) and the atlas of
      * that size. At the scale of IRenderer::GetViewTransform() a glyph is drawn 1:1, snapped to a whole output pixel. A
      * layout made for another scale (ViewTransform::RasterScale()) is stretched to the view's, and then only the origin
-     * of the text is snapped. @p originX and @p originY are the top-left corner of the text box in the units of the view transform.
+     * of the text is snapped; a scale that differs by rounding alone counts as the view's. @p originX and @p originY are the top-left corner of the text box in the units of the view transform.
      * The glyphs are white, so the tint is the text color.
      *
      * With TextEffects the whole layout is drawn in up to three passes, so neighbouring glyphs never paint over each

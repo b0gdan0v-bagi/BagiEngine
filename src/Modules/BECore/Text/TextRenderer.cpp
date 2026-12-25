@@ -11,6 +11,9 @@ namespace BECore {
 
         using AtlasSet = Array<IntrusivePtr<FontAtlas>, FontChain::kMaxFonts>;
 
+        /// How far from 1 the share of the view's scale over the layout's may be and still draw 1:1
+        constexpr float kWholeScaleTolerance = 1e-4f;
+
         /// One pass over the whole layout: a quad per inked glyph, moved by (shiftX, shiftY) pixels of the layout; a pixel of the layout is `stretch` output pixels
         size_t DrawPass(IRenderer& renderer, const AtlasSet& atlases, const TextLayoutResult& layout, const ViewTransform& view, const Rect& originInOutput, float stretch, float shiftX, float shiftY,
                         const Color& tint) {
@@ -107,7 +110,11 @@ namespace BECore {
         if (view.scale <= 0.0f || pixelsPerUnit <= 0.0f) {
             return 0;
         }
-        const float stretch = view.scale / pixelsPerUnit;
+        float stretch = view.scale / pixelsPerUnit;
+        // A raster scale that is a step of the zoom gives back the view's scale only up to its last bits: that is no stretch, and the glyphs are snapped
+        if (std::abs(stretch - 1.0f) <= kWholeScaleTolerance) {
+            stretch = 1.0f;
+        }
         const Rect originInOutput = view.ToOutput(originX, originY, 0.0f, 0.0f);
 
         size_t drawn = 0;

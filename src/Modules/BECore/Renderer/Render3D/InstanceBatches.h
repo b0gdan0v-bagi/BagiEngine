@@ -78,6 +78,10 @@ namespace BECore {
         /// it takes the side with the larger share alone; a material that cannot fade is drawn by that side alone
         [[nodiscard]] static uint8_t PassesOf(const MeshInstance& instance, bool shadowed);
 
+        /// Whether an instance of @p material is drawn before what is see-through: its draws need not keep the order of the list, and its tint
+        /// has an alpha of 255 or it has an alpha cutoff
+        [[nodiscard]] static bool IsOpaque(const Material& material);
+
         /// What the lit pass binds for an instance of @p mesh and @p material: a batch without instances, as a build of such instances makes it
         [[nodiscard]] static InstanceBatch BindingOf(Mesh& mesh, const Material& material);
         /// The InstanceData a build writes for @p instance when it takes no local light and its mesh no pose: for a caller that keeps instances in

@@ -86,11 +86,13 @@ namespace BECore {
         return true;
     }
 
-    bool ScriptSpawner::HasRoom(size_t nodes, size_t limit) {
+    bool ScriptSpawner::HasRoom(SceneNode& root, size_t nodes, size_t limit) {
         if (limit == 0) {
             return true;
         }
-        if (_spawned.size() + nodes > limit) {
+        if (_stale) {
+            Recount(root);
+        } else if (_spawned.size() + nodes > limit) {
             Prune();
         }
         return _spawned.size() + nodes <= limit;
@@ -104,7 +106,28 @@ namespace BECore {
         Keep(node);
     }
 
+    void ScriptSpawner::Recount(SceneNode& root) {
+        // Taken out first: nothing that dies here finds the list half gone
+        const Vector<IntrusivePtr<SceneNode>> old = std::exchange(_spawned, {});
+        Adopt(root);
+        _stale = false;
+        _pruneAt = std::max(kMinPruneSize, _spawned.size() * 2);
+    }
+
+    void ScriptSpawner::Adopt(SceneNode& node) {
+        if (node.IsPendingRemoval()) {
+            return;
+        }
+        if (node.IsSpawned()) {
+            _spawned.emplace_back(&node);
+        }
+        for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+            Adopt(*child);
+        }
+    }
+
     void ScriptSpawner::Keep(SceneNode& node) {
+        node.SetSpawned(true);
         _spawned.emplace_back(&node);
         for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
             Keep(*child);
@@ -122,6 +145,7 @@ namespace BECore {
         const Vector<IntrusivePtr<SceneNode>> spawned = std::exchange(_spawned, {});
         _files.clear();
         _pruneAt = kMinPruneSize;
+        _stale = true;
     }
 
     void ScriptSpawner::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& /*event*/) {

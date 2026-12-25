@@ -178,6 +178,9 @@ namespace BECore {
         /// the layout's context); none before the first layout
         [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
 
+        /// The settings and the density the live layout is checked with
+        [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
+
         /// ValidateLayout() with what the named states add (`UICanvasLayout::ValidateStates`): it lays the canvas out again, which may bind the items of a list anew
         [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
 
@@ -249,8 +252,6 @@ namespace BECore {
         void SyncParams();
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
-        /// The settings and the density the live layout is checked with
-        [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
         void AdoptDocument();
         /// Puts the elements of `_document` into the root at @p position and its variants ahead of the others
         void InsertDocument(size_t position);

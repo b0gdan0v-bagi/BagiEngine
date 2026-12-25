@@ -55,6 +55,7 @@ namespace BECore {
         if (_steps.size() > kMaxSteps) {
             // Position 0 is the document before the oldest step, which nothing leads back to once that step is gone
             _steps.erase(_steps.begin());
+            ++_dropped;
             --_position;
             if (_savedPosition == size_t{0}) {
                 _savedPosition.reset();
@@ -148,6 +149,7 @@ namespace BECore {
 
     void CommandHistory::Clear() {
         _isTopOpen = false;
+        _dropped = 0;
         if (_steps.empty() && _savedPosition == size_t{0}) {
             return;
         }

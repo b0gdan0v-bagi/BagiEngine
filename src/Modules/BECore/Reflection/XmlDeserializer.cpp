@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <EASTL/sort.h>
@@ -58,12 +59,14 @@ namespace BECore {
         }
 
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(path, ReaderLimits::kMaxXmlDocumentBytes);
-        if (!bytes) {
+        const ScratchScope scratch;
+        const auto read = ReadFileBytesScratch(path, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes, ReaderLimits::kMaxXmlDocumentBytes);
+        if (!read) {
             AddError("", "Failed to parse XML file", 0);
             return false;
         }
-        const pugi::xml_parse_result result = ParseDocument(bytes->data(), bytes->size(), pugi::encoding_auto);
+        const Span<const uint8_t> bytes = read->Bytes();
+        const pugi::xml_parse_result result = ParseDocument(bytes.data(), bytes.size(), pugi::encoding_auto);
         if (!result) {
             AddError("", "Failed to parse XML file", GetLines().LineAt(result.offset));
             return false;

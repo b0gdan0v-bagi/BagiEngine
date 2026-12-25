@@ -35,10 +35,6 @@ namespace BECore {
         constexpr const char* kObjectMetaName = "bagi.object";
         constexpr const char* kNodeMetaName = "bagi.node";
 
-        ScriptStatus StatusOf(PropertyErrorCode code) {
-            return EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(code));
-        }
-
         int PushNameRefused(lua_State* state, int raise, StringView what) {
             return PushError(
                 state, raise, ScriptStatus::limit_exceeded,
@@ -441,6 +437,13 @@ namespace BECore {
         if (text && text->size() > UITextEdit::kMaxBytes) {
             return PushError(state, kRaise, ScriptStatus::limit_exceeded, Format("a variable holds a text of at most {} bytes", UITextEdit::kMaxBytes));
         }
+        // Before the name is interned, so that a refused write leaves nothing
+        const size_t limit = _guard.GetLimits().variables;
+        if (limit != 0 && variables.GetCount() >= limit) {
+            if (const Optional<PoolString> known = PoolString::Find(*name); !known || !variables.Has(*known)) {
+                return PushError(state, kRaise, ScriptStatus::limit_exceeded, Format("there are at most {} variables: remove one with nil", limit));
+            }
+        }
         const Optional<PoolString> variable = InternUnderBudget(*name);
         if (!variable) {
             return PushNameRefused(state, kRaise, "variable");
@@ -625,7 +628,7 @@ namespace BECore {
             return 1;
         }
         if (const Optional<LeafRefusal> refusal = PushLuauValue(state, value)) {
-            return PushError(state, kRaise, StatusOf(refusal->code), refusal->reason);
+            return PushError(state, kRaise, ScriptStatusOf(refusal->code), refusal->reason);
         }
         return 1;
     }
@@ -672,7 +675,7 @@ namespace BECore {
         }
         const auto value = ReadLuauWriteValue(state, 3, math);
         if (!value) {
-            return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", ShownName(*path), value.error().reason));
+            return PushError(state, kRaise, ScriptStatusOf(value.error().code), Format("path '{}': {}", ShownName(*path), value.error().reason));
         }
         if (const auto written = _host.Set(*object, *path, *value); !written) {
             return PushError(state, kRaise, written.error().code, written.error().message);
@@ -731,7 +734,7 @@ namespace BECore {
         Field& field = members.fields[static_cast<size_t>(lua_tointeger(state, -1)) - 1];
         const auto value = ReadLuauWriteValue(state, 3, MathTypeOf(*field.desc->type));
         if (!value) {
-            return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", field.desc->name, value.error().reason));
+            return PushError(state, kRaise, ScriptStatusOf(value.error().code), Format("path '{}': {}", field.desc->name, value.error().reason));
         }
         if (!field.property) {
             if (const auto property = _host.ResolveProperty(**type, field.desc->name)) {

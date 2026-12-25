@@ -100,11 +100,15 @@ namespace BECore {
         return shadowed ? kDrawnInPicture : kDrawnInBoth;
     }
 
+    bool InstanceBatches::IsOpaque(const Material& material) {
+        const bool keepsListOrder = material.asset != nullptr && material.asset->KeepsListOrder();
+        return !keepsListOrder && (material.alphaCutoff > 0.0f || material.tint.a == kOpaqueAlpha);
+    }
+
     InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material, bool fades) {
         const bool alphaTested = material.alphaCutoff > 0.0f;
         const bool skinned = mesh != nullptr && mesh->JointCount() != 0;
         const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
-        const bool keepsListOrder = own != nullptr && own->KeepsListOrder();
         const bool ownShader = !CanFade(material);
         return Key{.mesh = mesh,
                    .texture = material.texture.Get(),
@@ -115,7 +119,7 @@ namespace BECore {
                    .surface = fades || skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
                               material.doubleSided,
                    .doubleSided = material.doubleSided,
-                   .opaque = !keepsListOrder && (alphaTested || material.tint.a == kOpaqueAlpha),
+                   .opaque = IsOpaque(material),
                    .skinned = skinned,
                    .material = own,
                    .cutout = alphaTested && !skinned && !ownShader,

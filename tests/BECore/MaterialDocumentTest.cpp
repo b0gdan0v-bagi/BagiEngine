@@ -64,8 +64,8 @@ namespace BECore::Tests {
             shader.name = kShader;
             shader.reflection.drawConstantsSize = 32;
             shader.reflection.parameters = {{.name = "tint", .offset = 0, .components = 4, .color = true}, {.name = "speed", .offset = 16, .components = 1, .defaultValue = {3.0f}}};
-            shader.reflection.textureNames = {"baseColor", "foam", "shadowMap"};
-            shader.reflection.textureSlots = 3;
+            shader.reflection.textureNames = {"baseColor", "foam", "shadowMap", "ambientOcclusionMap"};
+            shader.reflection.textureSlots = 4;
             _shaders.Add(std::move(shader));
 
             _document = MakeUnique<MaterialDocument>(_fileSystem, _shaders, "assets/water.material.xml"_intern);
@@ -151,6 +151,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("parameters.speed.y"), "not_found");
         EXPECT_EQ(Get("parameters.unheardOf"), "not_found");
         EXPECT_EQ(Get("textures.shadowMap.texturePath"), "not_found");
+        EXPECT_EQ(Get("textures.ambientOcclusionMap.texturePath"), "not_found");
         EXPECT_EQ(Get("textures.foam.name"), "not_found");
         EXPECT_EQ(Get("name"), "not_found");
         EXPECT_EQ(Get("parameters[0]"), "not_found");

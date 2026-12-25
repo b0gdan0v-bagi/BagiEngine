@@ -13,6 +13,7 @@ namespace BECore {
 
         constexpr StringView kNameAttribute = "name";
         constexpr StringView kElementsList = "elements";
+        constexpr StringView kVariantsList = "variants";
         constexpr StringView kElementName = "element";
 
         /// The list @p name of @p node; one that is missing is made where a save writes it: `<components>` ahead of `<children>`, which is last
@@ -107,7 +108,12 @@ namespace BECore {
         pugi::xml_node ElementListOf(pugi::xml_node canvas, Span<const PoolString> ownerNames, bool make) {
             if (ownerNames.empty()) {
                 const pugi::xml_node list = canvas.child(kElementsList.data());
-                return list || !make ? list : canvas.append_child(kElementsList.data());
+                if (list || !make) {
+                    return list;
+                }
+                // Where a save of the canvas writes them
+                const pugi::xml_node variants = canvas.child(kVariantsList.data());
+                return variants ? canvas.insert_child_before(kElementsList.data(), variants) : canvas.append_child(kElementsList.data());
             }
             pugi::xml_node owner = ElementByNames(canvas, ownerNames);
             if (!owner) {

@@ -68,11 +68,11 @@ A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the mater
 
 Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
 
-- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or without the wind at its end (`kLitFrameBytesWithoutWind`), or also without the shadow's cascades before it (`kLitFrameBytesWithoutCascades`), or also without the environment and the fog before them (`kLitFrameBytesWithoutEnvironment`), or also without the camera position (`kLitFrameBytesWithoutCamera`); the scene's environment and fog (`Scene3D::environment`, `fog`) reach a family only as its shader applies them: their numbers are at the tail of the block, and the environment's texture is `environmentMap`. It follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or without the ambient occlusion at its end (`kLitFrameBytesWithoutAmbientOcclusion`), or also without the wind before it (`kLitFrameBytesWithoutWind`), or also without the shadow's cascades before that (`kLitFrameBytesWithoutCascades`), or also without the environment and the fog before them (`kLitFrameBytesWithoutEnvironment`), or also without the camera position (`kLitFrameBytesWithoutCamera`); the scene's environment and fog (`Scene3D::environment`, `fog`) reach a family only as its shader applies them: their numbers are at the tail of the block, and the environment's texture is `environmentMap`. It follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
-- textures, bound by their names in any slots: `shadowMap` gets the shadow map and `environmentMap` the environment's radiance (white without one), which no material names; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white; a map the instance gave is read with the instance's wraps, a texture the material names with its item's. A shader that declares none of these names still draws.
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map, `environmentMap` the environment's radiance (white without one) and `ambientOcclusionMap` the frame's ambient occlusion (white where the draw takes none; read `.r` at the own pixel times `ambientOcclusion.xy` of the whole block, while `.z` is above 0, and leave a see-through pixel alone), which no material names; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white; a map the instance gave is read with the instance's wraps, a texture the material names with its item's. A shader that declares none of these names still draws.
 
 With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of tiles. A `Shadowed` member that reads it declares `LitFrameConstants` up to the cascades at least and calls the `ShadowShare()` of `config/shaders/Shadows.slangh` that takes the block's `cascades`; one that declares less is passed over with a warning while the light has cascades, and the member without the shadow draws.
 
@@ -80,7 +80,7 @@ With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of 
 
 ### The stock `Terrain` family
 
-`Terrain` and `TerrainShadowed` (`Lit3D.slang` with `TERRAIN`, so they are lit, shadowed, fogged and lit by the environment as the engine's surfaces are) mix four tiled layers over a tile of ground (`../../Terrain/CLAUDE.md` has a material file). Static meshes only.
+`Terrain` and `TerrainShadowed` (`Lit3D.slang` with `TERRAIN`, so they are lit, shadowed, fogged, lit by the environment and ambient-occluded as the engine's surfaces are) mix four tiled layers over a tile of ground (`../../Terrain/CLAUDE.md` has a material file). Static meshes only.
 
 | Name | What it is |
 |------|------------|
@@ -90,7 +90,7 @@ With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of 
 | `tint0` to `tint3` | the colour each layer is multiplied by |
 | `roughness` | that of each layer |
 
-The family takes every texture slot (`kMaxTextureSlots`), so no layer has a normal map. A sprite's part of an atlas cannot be a layer: a layer is read over its whole texture.
+With the shadow map the family takes every numbered texture slot (`kMaxNumberedTextureSlots`), so no layer has a normal map. A sprite's part of an atlas cannot be a layer: a layer is read over its whole texture.
 
 ## A sprite shader
 

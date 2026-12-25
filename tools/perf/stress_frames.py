@@ -24,8 +24,8 @@ app too. A run of `physics` or `physics3d` is stepped further: its scene is meas
 
 `--scene cubes`, `crowd`, `vegetation` and `terrain` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all|depth|normals` passes
-`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap). An app that finds no 3D on a
-backend that should have it quits without a line, which is an error with its words.
+`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap; `--ao low|medium|high` passes
+`--stress-ao=<it>`, their ambient occlusion). An app that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -54,6 +54,7 @@ PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
 PHYSICS_FLOORS = ("box", "mesh")
 POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one of them
 POST_VIEWS = ("depth", "normals")  # the other names of the flag: a view replaces the picture, the app takes one at a time
+AO_QUALITIES = ("low", "medium", "high")  # the values of `--stress-ao`
 PHYSICS_SCENES = ("physics", "physics3d")
 STEP_DT = 1.0 / 60.0
 DEFAULT_CHUNK = 60  # frames per `step`: a second of game time
@@ -129,6 +130,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append("--stress-lod")
     if args.post is not None:
         flags.append(f"--stress-post={args.post}")
+    if args.ao is not None:
+        flags.append(f"--stress-ao={args.ao}")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -262,6 +265,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
     parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette or all, or a view: depth, normals (--stress-post)")
+    parser.add_argument("--ao", choices=AO_QUALITIES, help="draw a 3D scene with an ambient occlusion of this quality (--stress-ao)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")

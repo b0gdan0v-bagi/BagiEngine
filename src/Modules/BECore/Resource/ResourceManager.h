@@ -96,6 +96,10 @@ namespace BECore {
          */
         void Update();
 
+        /// Update()'s freeing of what released groups and reloaded textures held, for a caller that cannot leave it to the next frame: after a
+        /// device reset a texture destroyed late may take a new one of the same name with it. Waits for the GPU; main thread only
+        void FreeReleased();
+
         /// Requests not delivered yet: 0 says everything asked for is ready or failed
         [[nodiscard]] size_t GetPendingCount() const {
             return _loads.GetPendingCount();
@@ -199,6 +203,16 @@ namespace BECore {
          */
         std::expected<bool, String> ReloadTexture(PoolString path);
 
+        /// Whether a load that is still pending will put a texture into the cache under @p path; main thread only
+        [[nodiscard]] bool IsTexturePending(PoolString path) const {
+            return _loads.IsTexturePending(path);
+        }
+
+        /// The pending loads at @p folder or below it read their files again before they deliver; main thread only
+        void RereadPending(StringView folder) {
+            _loads.RereadBelow(folder);
+        }
+
         const ResourceCache& GetCache() const;
 
     private:
@@ -221,8 +235,6 @@ namespace BECore {
         void RecordLoad(PoolString path, uint64_t startTicks, const IResource* resource);
 
         void SetFrameCounters() const;
-
-        void FreeReleased();
 
         /// Whether the cache may have grown over the budget since the last trim
         [[nodiscard]] bool IsTrimDue() const;

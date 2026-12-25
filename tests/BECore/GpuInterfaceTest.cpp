@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
@@ -1208,7 +1209,9 @@ namespace BECore::Tests {
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
-                                         UpscalePass::MakePipelineDesc()};
+                                         UpscalePass::MakePipelineDesc(),
+                                         AmbientOcclusionPass::MakeOcclusionPipelineDesc(),
+                                         AmbientOcclusionPass::MakeBlurPipelineDesc()};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();
@@ -1218,7 +1221,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowAndTheEnvironmentLastInTheOrderOfTheSlots) {
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowThenTheEnvironmentAndTheOcclusionInTheOrderOfTheSlots) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
@@ -1248,8 +1251,10 @@ namespace BECore::Tests {
             if (test.surface) {
                 wanted.insert(wanted.end(), maps.begin(), maps.end());
             }
-            // The environment's texture is the last of every instanced lit shader
+            // The environment's texture is the last numbered one of every instanced lit shader, and the screen texture follows it
             wanted.push_back("environmentMap");
+            wanted.push_back("ambientOcclusionMap");
+            EXPECT_TRUE(compiled->reflection.screenTexture);
             EXPECT_EQ(compiled->reflection.textureNames, wanted);
             EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }

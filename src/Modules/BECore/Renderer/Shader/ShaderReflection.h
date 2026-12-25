@@ -36,6 +36,7 @@ namespace BECore {
         uint32_t drawConstantsSize = 0;
         Vector<uint32_t> vertexLocations;
         uint32_t textureSlots = 0;
+        bool screenTexture = false;
         bool fragmentStage = true;
         uint32_t storageStride = 0;
         Vector<ShaderParameter> parameters;  ///< in the order of the block
@@ -48,6 +49,7 @@ namespace BECore {
                 .drawConstantsSize = drawConstantsSize,
                 .vertexLocations = {vertexLocations.data(), vertexLocations.size()},
                 .textureSlots = textureSlots,
+                .screenTexture = screenTexture,
                 .fragmentStage = fragmentStage,
                 .storageStride = storageStride,
             };
@@ -67,9 +69,9 @@ namespace BECore {
      * @brief The interface of a shader from the text of `slangc -reflection-json` of its vertex entry and, when it has one, its fragment entry
      *
      * The text is a tool's output, so a document that lacks what is read here, or says it in a shape that is not the engine's layout (a texture
-     * outside `BAGI_TEXTURE`, a gap in the texture slots, more than `kMaxShaderTextureSlots`, a Draw block over `kMaxDrawConstantsBytes` or with
-     * a float field the forms lay out differently), is a refusal that names the key or the object. `drawConstantsSize` is rounded up to
-     * `kConstantsAlignment`.
+     * outside `BAGI_TEXTURE` and `BAGI_SCREEN_TEXTURE`, a gap in the texture slots, more than `kMaxNumberedTextureSlots` of the first or one of the
+     * second, a Draw block over `kMaxDrawConstantsBytes` or with a float field the forms lay out differently), is a refusal that names the key or
+     * the object. `drawConstantsSize` is rounded up to `kConstantsAlignment`. The screen texture takes the slot after the last numbered one.
      */
     [[nodiscard]] std::expected<ShaderReflection, String> ParseShaderReflection(StringView vertexJson, Optional<StringView> fragmentJson);
 

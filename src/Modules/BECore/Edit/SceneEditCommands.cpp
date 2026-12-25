@@ -116,6 +116,10 @@ namespace BECore {
     }
 
     UIElement* FindCanvasListOwner(UICanvasComponent& canvas, const PropertyPath& path) {
+        return const_cast<UIElement*>(FindCanvasListOwner(eastl::as_const(canvas), path));
+    }
+
+    const UIElement* FindCanvasListOwner(const UICanvasComponent& canvas, const PropertyPath& path) {
         const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
         UIElement* owner = nullptr;
         for (size_t i = 1; i + 1 < path.segments.size(); i += 2) {

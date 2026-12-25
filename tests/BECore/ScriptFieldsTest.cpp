@@ -312,6 +312,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Read<String>(holder, "values.unused[1].value"), "two");
     }
 
+    TEST(ScriptFieldsTest, AnEntryThatFitsAgainDoesNotBeatTheNewerValue) {
+        const auto withMax = [](double max) {
+            ScriptFieldDecl speed = Declare("speed", 80.0);
+            speed.max = max;
+            auto schema = New<ScriptFieldSchema>();
+            schema->Assign({speed});
+            return schema;
+        };
+        ScriptFieldHolder holder;
+        holder.values.SetSchema(withMax(200.0));
+        ASSERT_EQ(Write(holder, "values.speed", PropertyValue(std::in_place_type<double>, 150.0)), std::nullopt);
+
+        holder.values.SetSchema(withMax(100.0));
+        ASSERT_EQ(Write(holder, "values.speed", PropertyValue(std::in_place_type<double>, 50.0)), std::nullopt);
+
+        holder.values.SetSchema(withMax(200.0));
+        EXPECT_EQ(Read<double>(holder, "values.speed"), 50.0);
+        EXPECT_EQ(Read<String>(holder, "values.unused[0].value"), "150");
+    }
+
     TEST(ScriptFieldsTest, OnlyARemovalChangesTheUnusedList) {
         ScriptFieldHolder holder;
         holder.values.SetSchema(PatrolSchema());
