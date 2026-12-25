@@ -432,7 +432,7 @@ namespace BECore::Tests {
 
         ControlService service;
         SceneEditHistory history;
-        RegisterSceneControl(service, [this] { return &GetScene(); });
+        RegisterSceneControl(service, [this] { return &GetScene(); }, {}, &history);
         RegisterSceneComponentsControl(service, [this] { return &GetScene(); }, history);
         const auto set = [&service](StringView value) {
             const ControlReply reply = CallControlText(service, 1, "scene_set", Format(R"({{"node":"Field","component":"ModelScatterComponent","path":"drawDistance","value":{}}})", value));
@@ -675,7 +675,7 @@ namespace BECore::Tests {
     TEST_F(ModelScatterComponentTest, AFieldWrittenThroughTheControlApiChangesThePicture) {
         ControlService service;
         SceneEditHistory history;
-        RegisterSceneControl(service, [this] { return &GetScene(); });
+        RegisterSceneControl(service, [this] { return &GetScene(); }, {}, &history);
         RegisterSceneListsControl(service, [this] { return &GetScene(); }, history, {});
         RegisterSceneComponentsControl(service, [this] { return &GetScene(); }, history);
         const auto call = [&service](StringView method, const String& params) {

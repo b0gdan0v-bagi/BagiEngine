@@ -76,7 +76,7 @@ namespace BECore::Tests {
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
                 _active = _scene;
-                RegisterSceneControl(_service, [this] { return _active; });
+                RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
                 RegisterSceneComponentsControl(_service, [this] { return _active; }, _history);
                 _client = _service.OpenLocalClient("tool");
             }
