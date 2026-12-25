@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/BoneAttachmentSystem.h>
 #include <BECore/Time/Time.h>
@@ -19,6 +20,7 @@
 #include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsDebugRender3D.h>
 #include <Physics/Jolt/PhysicsJointSync3D.h>
+#include <Physics/Jolt/PhysicsOriginShift3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/Jolt/Rope/PhysicsRopes3D.h>
@@ -41,6 +43,18 @@ namespace BECore {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         if (options.enabled) {
             DrawPhysicsDebug3D(*_state, _scene, options, renderer);
+        }
+    }
+
+    void PhysicsWorld3D::BeforeOriginShift(const OriginShift& /*shift*/) {
+        if (IsBuilt()) {
+            NotePhysicsOriginShift3D(*_state);
+        }
+    }
+
+    void PhysicsWorld3D::OnOriginShift(const OriginShift& shift) {
+        if (IsBuilt()) {
+            ShiftPhysicsOrigin3D(*_state, shift.offset);
         }
     }
 
@@ -137,9 +151,9 @@ namespace BECore {
         SyncPhysicsBodyShapes3D(state);
         SyncPhysicsJoints3D(state);
         PushPhysicsBodies3D(state, deltaTime);
-        if (state.broadPhaseFresh) {
-            // Jolt's advice for the bodies a world starts with
-            state.broadPhaseFresh = false;
+        if (state.broadPhaseStale) {
+            // Jolt's advice for bodies that come or move in bulk
+            state.broadPhaseStale = false;
             state.world.GetSystem().OptimizeBroadPhase();
         }
         StepPhysicsCharacters3D(state, deltaTime);
@@ -183,7 +197,7 @@ namespace BECore {
         state.listener.SetTouching(state.touching);
         state.world.GetSystem().SetContactListener(&state.listener);
         state.updateErrorReported = false;
-        state.broadPhaseFresh = true;
+        state.broadPhaseStale = true;
         LogPhysicsProblems(settings, problems);
         ReleasePhysicsPreview3D(state);
         // The order of creation is part of the result: the same content builds the same world, however its components came to register

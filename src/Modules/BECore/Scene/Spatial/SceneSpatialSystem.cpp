@@ -97,6 +97,10 @@ namespace BECore {
         }
     }
 
+    void SceneSpatialSystem::OnOriginShift(const OriginShift& /*shift*/) {
+        _targetPick.reset();
+    }
+
     bool SceneSpatialSystem::IsShown(const IComponent& component) {
         if (!component.IsEnabled()) {
             return false;
@@ -232,6 +236,9 @@ namespace BECore {
 
         const Lights3D lights = FindLights();
         _scene3D.light = lights.light;
+        if (_scene3D.light.shadow) {
+            _scene3D.light.shadow->origin = _scene.GetOrigin();
+        }
         _scene3D.ambient = lights.ambient;
         for (const LocalLightComponent* component : _localLights) {
             if (IsShown(*component)) {
@@ -515,6 +522,7 @@ namespace BECore {
         // The app's time goes on while the scenes are edited, and an edited scene stands
         const bool editing = CoreManager::GetPlaySession().IsEditing();
         _scene3D.wind = component->MakeWind(editing ? _windClock.Stand(now) : _windClock.Advance(now, moves, CoreManager::GetFrameDemand()));
+        _scene3D.wind.origin = _scene.GetOrigin();
     }
 
     void SceneSpatialSystem::Release() {

@@ -25,6 +25,8 @@ namespace BECore {
         constexpr const char* kSceneName = "scene";
         constexpr const char* kNameAttribute = "name";
         constexpr const char* kActiveAttribute = "active";
+        /// "x,y,z" of a `<scene>`; absent is zero
+        constexpr const char* kOriginAttribute = "origin";
         /// The list of a `<node>` that holds what its components write outside their fields, apart from `<components>`, which stays the content form
         constexpr const char* kRunStateElementName = "runState";
         /// Which of the components of its class on the node a run state is of, from 0; absent is 0
@@ -32,6 +34,7 @@ namespace BECore {
 
         constexpr StringView kScenesAttributes[] = {kActiveAttribute};
         constexpr StringView kSceneAttributes[] = {kNameAttribute};
+        constexpr StringView kShiftedSceneAttributes[] = {kNameAttribute, kOriginAttribute};
 
         // What a node holds and no element of a content file says. A reflected field has no '-' in its name, so none of these is taken for one
         constexpr const char* kGeneratedAttribute = "run-generated";
@@ -328,6 +331,9 @@ namespace BECore {
             if (scene) {
                 pugi::xml_node sceneEl = scenesEl.append_child(kSceneName);
                 sceneEl.append_attribute(kNameAttribute).set_value(scene->GetName().CStr());
+                if (const Vec3d& origin = scene->GetOrigin(); origin != Vec3d{}) {
+                    sceneEl.append_attribute(kOriginAttribute).set_value(Format("{},{},{}", origin.x, origin.y, origin.z).c_str());
+                }
                 AppendNodeElement(sceneEl, scene->GetRootNode(), kDumpOptions);
                 AppendRunValues(sceneEl.first_child(), scene->GetRootNode(), written);
             }
@@ -409,7 +415,8 @@ namespace BECore {
             if (sceneEl.type() != pugi::node_element || StringView{sceneEl.name()} != kSceneName) {
                 return RefuseStateDump(Format("<{}> of the dump holds something but <{}> elements", kStateDumpScenesPart, kSceneName));
             }
-            if (const auto checked = CheckStateDumpAttributes(sceneEl, kSceneAttributes); !checked) {
+            const bool shifted = !sceneEl.attribute(kOriginAttribute).empty();
+            if (const auto checked = CheckStateDumpAttributes(sceneEl, shifted ? Span<const StringView>(kShiftedSceneAttributes) : Span<const StringView>(kSceneAttributes)); !checked) {
                 return std::unexpected(checked.error());
             }
             const StringView name = sceneEl.attribute(kNameAttribute).value();
@@ -421,11 +428,15 @@ namespace BECore {
             if (!names.insert(sceneName).second) {
                 return RefuseStateDump(Format("the dump has the scene '{}' twice", QuoteStateDumpText(name)));
             }
+            Vec3d origin;
+            if (shifted && !StrictText::ParseTriple(StringView{sceneEl.attribute(kOriginAttribute).value()}, origin.x, origin.y, origin.z)) {
+                return RefuseStateDump(Format("the origin of the scene '{}' of the dump is not three numbers", QuoteStateDumpText(name)));
+            }
             auto node = ReadNode(root);
             if (!node) {
                 return std::unexpected(node.error());
             }
-            dump._scenes.push_back({sceneName, eastl::move(*node)});
+            dump._scenes.push_back({sceneName, origin, eastl::move(*node)});
             if (name == active) {
                 dump._activeScene = sceneName;
             }
@@ -781,9 +792,10 @@ namespace BECore {
             targets.push_back(scene);
         }
         // Every old node goes before the first new one comes, so a component that is attached meets nothing of the state being left
-        for (Scene* const scene : targets) {
-            if (scene != nullptr) {
-                RemoveTopLevelNodes(*scene);
+        for (size_t i = 0; i < _scenes.size(); ++i) {
+            if (targets[i] != nullptr) {
+                RemoveTopLevelNodes(*targets[i]);
+                targets[i]->RestoreOrigin(_scenes[i].origin);
             }
         }
 

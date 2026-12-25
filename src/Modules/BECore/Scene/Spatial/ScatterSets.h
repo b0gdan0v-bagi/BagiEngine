@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Scene/Spatial/ScatterPlacement.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -20,7 +21,6 @@ namespace BECore {
     class IGpuDevice;
     class IRenderer;
     class ModelScatterComponent;
-    struct ScatterField;
 
     /// What an instance set of a field draws: a level of a model, a level of a model that has a flat picture below it, or that picture
     CORE_ENUM(ScatterSetKind, uint8_t, Level, LevelOverPicture, Picture)
@@ -28,9 +28,10 @@ namespace BECore {
     /**
      * @brief The instance sets of the ModelScatterComponents of one scene: placed and written into buffers once, then handed to every frame.
      *
-     * A field is built again for another revision of its component or another world matrix of its node. A model gives a set for each primitive
-     * of each of its levels, all of the same copies in the same order, so that a density thins them alike. The sets draw the meshes of
-     * ModelRenderData the owner holds: Fill() asks for each at every call, so that the owner keeps it.
+     * A field is built again for another revision of its component or another world matrix of its node. In a scene that asks for origin shifts, which
+     * move every field at once, the placement is kept, so that another matrix alone uploads the copies anew without placing them. A model gives a
+     * set for each primitive of each of its levels, all of the same copies in the same order, so that a density thins them alike. The sets draw the
+     * meshes of ModelRenderData the owner holds: Fill() asks for each at every call, so that the owner keeps it.
      *
      * A model with a `flatSize` also gives a set of its flat picture (BakeModelImpostor()), made once here and kept while a field draws the
      * model. Its textures are let go only after IRenderer::WaitIdle(), by Fill() and, before Release(), by the owner.
@@ -83,6 +84,9 @@ namespace BECore {
             Vector<Primitive> primitives;
             Mat4 world;             // of the node, as placed
             uint32_t revision = 0;  // of the component, as placed; 0: not placed
+            // Where the copies stand about the node, kept in a scene that asks for origin shifts; of the component's revision `placementRevision`
+            Optional<ScatterField> placement;
+            uint32_t placementRevision = 0;
 
             void Clear() {
                 primitives.clear();

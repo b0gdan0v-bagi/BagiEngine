@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec3.h>
 #include <BECore/Scene/SceneView.h>
 #include <Events/EventBase.h>
 
@@ -52,6 +53,20 @@ namespace BECore::SceneEvents {
 
         SceneViewChangedEvent() = default;
         SceneViewChangedEvent(const Scene* s, const ActiveSceneView& v) : scene(s), view(v) {}
+    };
+
+    /**
+     * @brief The origin of `scene` moved: every scene position lost `offset` (`BECore/Scene/Origin/CLAUDE.md`)
+     *
+     * Sent from Scene::Update() once the transforms, the components and the systems have moved, so a handler moves only what it keeps itself.
+     */
+    struct SceneOriginShiftedEvent : public EventBase<SceneOriginShiftedEvent> {
+        BE_EVENT(SceneOriginShiftedEvent)
+        BE_REFLECT_FIELD Vec3 offset;
+        const Scene* scene = nullptr;
+
+        SceneOriginShiftedEvent() = default;
+        SceneOriginShiftedEvent(const Scene* s, const Vec3& o) : offset(o), scene(s) {}
     };
 
     /**

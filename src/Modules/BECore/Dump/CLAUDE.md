@@ -46,7 +46,7 @@ Nothing: the file may be edited or damaged. The size is checked before the file 
 
 ## Scenes
 
-Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags). What a component holds outside its fields is its run state.
+Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags). What a component holds outside its fields is its run state. A `<scene>` whose origin was shifted has it as `origin="x,y,z"`, set before its nodes are made (`Scene/Origin/CLAUDE.md`).
 
 **A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error (an attribute or element nothing reads is one; a value outside a field's `range` or a missing `required` field is not, since a live app may hold it), an unknown type, a second component on a node of a class that allows one (`IComponent::AllowsSeveral()`) or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
 
@@ -56,7 +56,7 @@ Every loaded scene from its root node down, generated nodes included and those p
 - On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; the n-th live component of a class stands for the dumped n-th, and components are added, removed and moved until the node has the dumped ones in their order.
 - Taking over a run state may write fields (a seek of a clip writes its targets), so after the run states the dumped values of the matched nodes are written once more: where the two differ, the field of the dump wins.
 
-**What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state outside reflected fields that its component has no run state for, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A node a C++ component makes after it is attached (in an update, in a handler) is made a second time unless its run state takes it back: the live component has made none when it is matched, so the dumped one is inserted. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
+**What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene` (its origin does), state outside reflected fields that its component has no run state for, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A node a C++ component makes after it is attached (in an update, in a handler) is made a second time unless its run state takes it back: the live component has made none when it is matched, so the dumped one is inserted. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
 
 ## Run state
 

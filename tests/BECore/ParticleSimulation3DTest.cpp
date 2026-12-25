@@ -222,6 +222,31 @@ namespace BECore::Tests {
         ExpectBytesEqual(coarse, run(16));
     }
 
+    TEST(ParticleSimulation3DTest, AShiftMovesEveryLiveParticleAndLeavesItsFlightAsItWas) {
+        const ParticleEffect effect = MakeRandomEffect();
+        ParticleSimulation still;
+        ParticleSimulation shifted;
+        still.Play();
+        shifted.Play();
+        for (int i = 0; i < 20; ++i) {
+            still.Update(effect, TurnedEmitter(), kStep);
+            shifted.Update(effect, TurnedEmitter(), kStep);
+        }
+        const Vec3 offset{512.0f, 0.0f, -256.0f};
+        shifted.Shift(offset);
+        // Older ones die and new ones are born where the emitter is after the shift
+        for (int i = 0; i < 20; ++i) {
+            still.Update(effect, TurnedEmitter(), kStep);
+            shifted.Update(effect, Mat4::Translation(-offset) * TurnedEmitter(), kStep);
+        }
+
+        ASSERT_EQ(shifted.GetLiveCount(), still.GetLiveCount());
+        ASSERT_GT(still.GetLiveCount(), 0u);
+        for (size_t i = 0; i < still.GetLiveCount(); ++i) {
+            ExpectNear(shifted.Position3DOf(shifted.GetParticles()[i], effect), still.Position3DOf(still.GetParticles()[i], effect) - offset);
+        }
+    }
+
     TEST(ParticleSimulation3DTest, ABillboardCarriesTheCurvesTheTintAndTheFlipbookCell) {
         ParticleEffect effect = MakeEffect();
         effect.size = ParticleCurve(2.0f, 6.0f);

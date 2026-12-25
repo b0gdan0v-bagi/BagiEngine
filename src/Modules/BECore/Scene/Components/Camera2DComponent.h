@@ -26,6 +26,9 @@ namespace BECore {
         bool HasOnDraw() const override {
             return false;
         }
+        bool KeepsPlaceOnOriginShift() const override {
+            return true;
+        }
         void OnAttached() override;
         void OnDetached() override;
 

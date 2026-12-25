@@ -63,6 +63,9 @@ namespace BECore {
         /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
         void Draw();
 
+        /// Drops the kept pick. All else is read from the components at each Fill() and pick, which the shift has moved
+        void OnOriginShift(const OriginShift& shift) override;
+
         /// Renderer3D::SetCullingEnabled() of the renderer of these passes
         void SetCullingEnabled(bool enabled) {
             _renderer3D.SetCullingEnabled(enabled);

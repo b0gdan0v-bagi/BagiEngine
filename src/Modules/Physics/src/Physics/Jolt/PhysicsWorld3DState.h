@@ -53,6 +53,7 @@ namespace BECore {
         bool wake = false;                                      // moved or reshaped from outside: what touches it wakes after the step
         bool reported = false;                                  // a value out of range was logged
         bool noRoom = false;                                    // Jolt has no room for another body, and that was logged
+        bool current = false;                                   // scratch of an origin shift: the node said `seen` before anything moved
     };
 
     /// What the debug draw and the pick made of a collider while there is no world (`PhysicsColliderShapes3D`); a step reads none of it
@@ -136,7 +137,7 @@ namespace BECore {
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
         bool jointFilterStale = false;     // a joint was made, removed or rewritten: the pairs that do not collide are gathered again
-        bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made
+        bool broadPhaseStale = false;      // a world just built or shifted: the broad phase is put in order at the next step, once the bodies are made
         bool structureStale = true;        // bodies or colliders came, left or changed their type, a joint came, left or was repathed: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged
         bool updateErrorReported = false;  // Jolt dropped contacts of a step, and that was logged

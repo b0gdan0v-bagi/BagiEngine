@@ -16,6 +16,9 @@ namespace BECore {
     public:
         explicit SceneCamera2DSystem(Scene& /*scene*/) {}
 
+        /// Keeps no positions: a camera reads its node when the view is made
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
         void AddCamera(const Camera2DComponent& camera, PassKey<Camera2DComponent>);
         void RemoveCamera(const Camera2DComponent& camera, PassKey<Camera2DComponent>);
 

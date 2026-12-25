@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Math/Vec4.h>
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,9 @@ namespace BECore {
         float gustSpeed = 4.0f;      ///< metres a second the gusts travel downwind
         float swayFrequency = 0.8f;  ///< swings a second of each plant
         double time = 0.0;           ///< seconds
+        /// The place of the zero the world positions are counted from (Scene::GetOrigin()): the gusts travel over places, so they do not jump when
+        /// that zero moves
+        Vec3d origin;
     };
 
     /// Wind3D as the shaders read it (`config/shaders/Wind.slangh`); all zero is no wind
@@ -35,19 +39,21 @@ namespace BECore {
         return {std::cos(yawRadians), 0.0f, -std::sin(yawRadians)};
     }
 
-    /// The turns are taken from the time in double, so that a long run moves as smoothly as a new one. A value that is not finite, or a
+    /// The turns are taken from the time and the origin in double, so that a long run moves as smoothly as a new one. A value that is not finite, or a
     /// strength not above 0, is no wind
     [[nodiscard]] inline WindConstants MakeWindConstants(const Wind3D& wind) {
         const bool gusty = wind.gustSize > 0.0f;
-        const double gustTurns = gusty ? wind.time * wind.gustSpeed / wind.gustSize : 0.0;
-        const double swayTurns = wind.time * wind.swayFrequency;
         const float perMetre = gusty ? 1.0f / wind.gustSize : 0.0f;
+        const Vec3 direction = WindDirection(wind.yawRadians);
+        // How far downwind the zero of the positions is: the shader measures from there, so the turns of that way are taken off
+        const double originAlong = direction.x * wind.origin.x + direction.z * wind.origin.z;
+        const double gustTurns = gusty ? wind.time * wind.gustSpeed / wind.gustSize - originAlong * perMetre : 0.0;
+        const double swayTurns = wind.time * wind.swayFrequency;
         const bool finite = std::isfinite(wind.yawRadians) && std::isfinite(wind.strength) && std::isfinite(wind.gusts) && std::isfinite(wind.gustSize) && std::isfinite(perMetre) &&
                             std::isfinite(gustTurns) && std::isfinite(swayTurns);
         if (!finite || !(wind.strength > 0.0f)) {
             return {};
         }
-        const Vec3 direction = WindDirection(wind.yawRadians);
         const float gusts = gusty ? std::clamp(wind.gusts, 0.0f, 1.0f) : 0.0f;
         return {Vec4{direction.x, direction.z, wind.strength, gusts},
                 Vec4{static_cast<float>(gustTurns - std::floor(gustTurns)), static_cast<float>(swayTurns - std::floor(swayTurns)), perMetre, 0.0f}};

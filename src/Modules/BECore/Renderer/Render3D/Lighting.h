@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <numbers>
@@ -35,6 +36,9 @@ namespace BECore {
         uint32_t cascades = 0;  ///< 0: the box of `center` and `radius`; more than kMaxShadowCascades counts as that
         /// With cascades, how far from the camera shadows reach, world units of view depth; cut to the camera's far plane, above its near one
         float distance = kDefaultDistance;
+        /// With cascades, the place of the zero the world positions are counted from (Scene::GetOrigin()): their texels are fixed against places,
+        /// so a shadow edge does not move when that zero does
+        Vec3d origin;
     };
 
     /// A light that is far away: every point is lit from the same side
