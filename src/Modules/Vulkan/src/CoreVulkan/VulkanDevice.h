@@ -73,6 +73,9 @@ namespace BECore {
         [[nodiscard]] bool SamplesHdrFormat() const;
         /// The largest side of a 2D image the device makes (`maxImageDimension2D`); 0 before there is a device
         [[nodiscard]] uint32_t GetMaxImageDimension2D() const;
+        /// The usage an image of @p format that is only filled and sampled needs on this device besides those two (CLAUDE.md of the module,
+        /// "Textures"); 0 for most
+        [[nodiscard]] VkImageUsageFlags GetSampledImageExtraUsage(VkFormat format) const;
         /// The Vulkan format of @p format: sRGB, as every block texture is colour
         [[nodiscard]] static VkFormat ToBlockVkFormat(TextureBlockFormat format);
 

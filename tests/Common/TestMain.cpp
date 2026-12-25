@@ -1,3 +1,4 @@
+#include <Common/CrashReport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 
@@ -13,6 +14,7 @@ namespace {
 }  // namespace
 
 int main(int argc, char** argv) {
+    BECore::Tests::InstallCrashReport();
     ::testing::InitGoogleTest(&argc, argv);
 
     // gtest takes ownership of the environment and the listener, so these are the places a raw new is required.

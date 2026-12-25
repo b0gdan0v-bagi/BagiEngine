@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/MipChain.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
+#include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <CoreSdlGpu/SdlGpuUpload.h>
 
 namespace BECore {
@@ -100,12 +101,20 @@ namespace BECore {
                 });
         }
 
+        // A colour target too where the driver is Vulkan and the format allows it: without that Intel's driver shows some mip levels wrong
+        // (VulkanDevice::GetSampledImageExtraUsage()). SDL 3.2 does not say whose device it is, so every Vulkan device gets it
+        SDL_GPUTextureUsageFlags SampledTextureUsage(SDL_GPUDevice& device, SDL_GPUTextureFormat format) {
+            constexpr SDL_GPUTextureUsageFlags kWithTarget = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+            const bool isVulkan = StringView{SDL_GetGPUDeviceDriver(&device)} == SdlGpuRendererBackend::DriverName(SdlGpuDriver::Vulkan);
+            return isVulkan && SDL_GPUTextureSupportsFormat(&device, format, SDL_GPU_TEXTURETYPE_2D, kWithTarget) ? kWithTarget : SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        }
+
         // A sampled texture whose levels @p upload puts in; without a texture (logged) when SDL fails
         SdlGpuHandles MakeSampledTexture(SDL_GPUDevice& device, SDL_GPUTextureFormat format, uint32_t width, uint32_t height, uint32_t mipLevels, FunctionRef<bool(SDL_GPUTexture&)> upload) {
             SDL_GPUTextureCreateInfo info{};
             info.type = SDL_GPU_TEXTURETYPE_2D;
             info.format = format;
-            info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.usage = SampledTextureUsage(device, format);
             info.width = width;
             info.height = height;
             info.layer_count_or_depth = 1;
