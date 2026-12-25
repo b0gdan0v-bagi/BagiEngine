@@ -10,6 +10,7 @@
 #include <Common/GlbBuilder.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
+#include <EASTL/sort.h>
 
 namespace BECore::Tests {
 
@@ -136,14 +137,23 @@ namespace BECore::Tests {
             }));
         }
 
-        /// The names of the pieces in the scene, in tree order
+        /// The names of the pieces in the scene, sorted: the order of going in is not promised
         String Pieces() {
-            String names;
+            Vector<String> names;
             for (const auto& child : Node("World").GetChildren()) {
-                names += names.empty() ? "" : ", ";
-                names += child->GetName().CStr();
+                names.push_back(child->GetName().CStr());
             }
-            return names;
+            return SortedList(eastl::move(names));
+        }
+
+        static String SortedList(Vector<String> items) {
+            eastl::sort(items.begin(), items.end());
+            String text;
+            for (const String& item : items) {
+                text += text.empty() ? "" : ", ";
+                text += item;
+            }
+            return text;
         }
 
         float XOf(StringView piece) {

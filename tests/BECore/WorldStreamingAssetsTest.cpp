@@ -249,4 +249,20 @@ namespace BECore::Tests {
         EXPECT_EQ(_loadsInScene, 0u);
     }
 
+    TEST_F(WorldStreamingAssetsTest, APieceThatIsReadyDoesNotWaitForANearerOne) {
+        LoadWorld();
+        Add(0.0, "nodes/world_a");
+        Add(4.0, "nodes/world_bare");
+
+        // No delivery of resources, so the clip of the nearer piece stays on the way
+        ASSERT_TRUE(WaitUntil([&] {
+            ScriptSceneTest::Frame();
+            return FindNodeBelow(Root(), "Cell 1") != nullptr;
+        }));
+        ASSERT_EQ(Pieces(), "Cell 1");
+
+        Settle();
+        EXPECT_EQ(Pieces(), "Cell 0, Cell 1");
+    }
+
 }  // namespace BECore::Tests

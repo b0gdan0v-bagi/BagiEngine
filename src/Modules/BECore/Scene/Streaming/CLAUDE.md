@@ -26,6 +26,7 @@ One update makes, attaches or removes at most `nodesPerFrame` nodes, counted tog
 - **So a component of a piece may look up as it attaches only its own subtree and the piece's node,** and one of the piece's node finds no children of the file then. A piece that needs more waits for its first update. The hidden children already update and collide.
 - **References between the parts** are checked once, after the last: the component holds `Scene::ReferenceCheckHold` while a piece is partly in (one goes in at a time), which holds the check of every other insert of the scene too.
 - **Out:** the node is hidden, its children leave within the bound, the node last. A piece dropped half way in leaves the same way.
+- **The order of going in is not promised.** A piece does not wait for a nearer one that is still read, downloaded or preparing, so the children of the component's node stand in the order the pieces got ready (on one layer that is also their draw order). Of the pieces ready at once the nearest goes first.
 
 ## Assets
 
