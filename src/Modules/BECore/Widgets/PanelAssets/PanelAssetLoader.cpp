@@ -267,6 +267,9 @@ namespace BECore {
                     CheckPopup(*popup, where);
                 } else if (const auto* dropdown = element.Cast<PanelDropdown>()) {
                     CheckDropdown(*dropdown, where);
+                    if (dropdown->overflow) {
+                        CheckOverflow(*dropdown, where, parent);
+                    }
                 } else if (const auto* tabs = element.Cast<PanelTabs>()) {
                     CheckTabs(*tabs, where);
                 } else if (const auto* tab = element.Cast<PanelTab>()) {
@@ -466,6 +469,20 @@ namespace BECore {
                 }
                 if (++_dropdownCount == PanelAssetLimits::kMaxDropdowns + 1) {
                     _issues.Add(where, Format("more than {} dropdowns", PanelAssetLimits::kMaxDropdowns));
+                }
+            }
+
+            /// The row measures its elements one after another and moves the tail into the dropdown, so the dropdown ends it and nothing in it may share the free width or be a modal
+            void CheckOverflow(const PanelDropdown& dropdown, StringView where, const PanelElement* parent) {
+                if (parent == nullptr || !parent->Is<PanelRow>() || parent->elements.back().Get() != &dropdown) {
+                    _issues.Add(where, "overflow is for the last element of a row");
+                    return;
+                }
+                for (const IntrusivePtr<PanelElement>& sibling : parent->elements) {
+                    if (sibling != nullptr && (sibling->Is<PanelSpacer>() || sibling->Is<PanelPopup>())) {
+                        _issues.Add(where, "a row with an overflow dropdown holds no spacer and no popup");
+                        return;
+                    }
                 }
             }
 

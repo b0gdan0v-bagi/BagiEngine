@@ -71,6 +71,11 @@ namespace BECore {
      * no model state says it is open (`openRequestBind` asks for the opening once, as a tab's `selectRequestBind` asks for the selection). The popup is a window of its own, so the ids of its controls
      * start from that window's id.
      *
+     * **An overflow row** (its last child a dropdown with `overflow`) draws its visible children while they fit the width left after the room of that dropdown, by the width each took
+     * when it was last drawn in the row; the first that does not fit and all after it go to the top of the dropdown's popup, a separator, then the dropdown's own elements. A child with no
+     * width yet is drawn in the row once to take it, and a change of the font size or the frame height takes all of them again. The split is held while a popup opened from the window is
+     * open, so a label that grows under its own popup does not close it. In a paged layout a dropdown's popup is kept inside the work area.
+     *
      * **A tab bar** (`PanelTabs`) is `BeginTabBar` labelled `##<id>`; each `PanelTab` is a `BeginTabItem` labelled `<title>###<id>` whose children are drawn only while it is the
      * selected one. ImGui pushes the tab's own id inside it, so a control in a tab has the bar's, the tab's and then its own ids in its chain. A tab outside a bar draws `?`, and a
      * child of a bar that is no tab is not drawn (the loader reports both).
@@ -137,10 +142,13 @@ namespace BECore {
         void PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out);
         static void PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out);
 
-        void DrawElements(const Vector<PreparedElement>& elements);
+        void DrawElements(Span<const PreparedElement> elements);
         void DrawElement(const PreparedElement& prepared);
         void DrawSection(const PreparedElement& prepared);
         void DrawRow(const PreparedElement& prepared);
+        void DrawOverflowRow(const PreparedElement& prepared);
+        /// How many of the children of an overflow row before its dropdown fit the width that is free
+        [[nodiscard]] size_t CountFitting(const PreparedElement& row);
         void DrawTextLine(const PreparedElement& prepared);
         void DrawLines(bool wrap, StringView shown) const;
         void DrawButton(const PreparedElement& prepared);
@@ -177,7 +185,8 @@ namespace BECore {
         void DrawPopup(const PreparedElement& prepared);
         /// Takes the popups this frame's walk did not reach off ImGui's stack
         void CloseUnreachedPopups();
-        void DrawDropdown(const PreparedElement& prepared);
+        /// @p overflowed are the children of an overflow row that did not fit it, drawn above the dropdown's own
+        void DrawDropdown(const PreparedElement& prepared, Span<const PreparedElement> overflowed);
         void DrawProgress(const PreparedElement& prepared);
         void DrawTabs(const PreparedElement& prepared);
         void DrawTab(const PreparedElement& prepared);
@@ -200,8 +209,8 @@ namespace BECore {
         /// Shows @p current in a text field under @p label, @p widthPixels wide (0: ImGui's default item width); true when the user changed it (with @p enterOnly: pressed
         /// Enter), the new text being in `_inputBuffer`
         [[nodiscard]] bool DrawTextBox(const char* label, StringView current, const char* hint, float widthPixels, bool enterOnly = false);
-        /// The tooltip of the last item, while it is hovered (also disabled): the text of the element's `tooltipBind` when it reads, else its `tooltip`
-        void ElementTooltip(const PreparedElement& prepared);
+        /// The tooltip of the last item, while it is hovered (also disabled): the text of the element's `tooltipBind` when it reads, else its `tooltip`; @p note on a line after it
+        void ElementTooltip(const PreparedElement& prepared, StringView note = {});
         /// The tooltip of the last item drawn for a row of @p list (a table's cell, a combo's row): the text at @p path of the row when it reads, else @p literal
         void RowTooltip(StringView literal, const PanelBinding& list, size_t row, StringView path);
         /// What a combo shows closed: the text of its `previewBind` when it reads, else @p chosen
@@ -233,6 +242,8 @@ namespace BECore {
         String _boundPreview;
         /// The bound text of the tooltip being shown; apart from the others, which the hovered control may still view
         String _tooltipScratch;
+        /// A tooltip and its note as one text
+        String _tooltipWithNote;
         /// What the text field being drawn edits; one field is drawn at a time
         char _inputBuffer[kInputBufferSize] = {};
         /// The binds written from outside since the last Draw, each once

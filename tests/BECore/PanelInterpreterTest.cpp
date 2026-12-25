@@ -753,7 +753,7 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(kHostSize);
+            ImGui::SetNextWindowSize(ImVec2(hostWidth, kHostSize.y));
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             ImGui::Begin(kHostName, nullptr, menuBar ? (hostFlags | ImGuiWindowFlags_MenuBar) : hostFlags);
             // The caller of a `Bar` asset provides the menu bar, as the editor's host does
@@ -1066,6 +1066,12 @@ namespace BECore::Tests {
 
         /// The width of the text of the tooltip that shows after the mouse rests at @p point; none when no tooltip shows
         Optional<float> TooltipWidthAt(ImVec2 point) {
+            const Optional<ImVec2> size = TooltipSizeAt(point);
+            return size ? Optional<float>(size->x) : std::nullopt;
+        }
+
+        /// The size of the text of that tooltip
+        Optional<ImVec2> TooltipSizeAt(ImVec2 point) {
             ImGui::GetIO().AddMousePosEvent(point.x, point.y);
             for (int i = 0; i < kTooltipFrames; ++i) {
                 Frame();
@@ -1074,7 +1080,7 @@ namespace BECore::Tests {
             if (tooltip == nullptr || !tooltip->WasActive) {
                 return std::nullopt;
             }
-            return tooltip->ContentSize.x;
+            return tooltip->ContentSize;
         }
 
         /// How many vertices of the host drawn in the text colour lie inside @p record: four per glyph that is drawn (a space draws none)
@@ -1089,6 +1095,7 @@ namespace BECore::Tests {
         }
 
         bool menuBar = false;
+        float hostWidth = kHostSize.x;
         ImGuiFontBuffers buffers;
         ImGuiFonts fonts;
         InterpreterProbe probe;
@@ -3370,6 +3377,191 @@ namespace BECore::Tests {
         ClickAt(Locate(DropdownButtonId("bar", "saveAs", "Save as##saveAs")));
         Settle();
         ASSERT_NE(DropdownPopup("bar", "saveAs"), nullptr);
+        for (int i = 0; i < kInputWarmUpFrames; ++i) {
+            Frame();
+        }
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+    namespace {
+
+        constexpr const char* kOverflowRow = R"(
+<PanelAsset id="Overflow" title="Overflow">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelButton" id="a" text="Alpha" command="probe.a" tooltip="A" disabledTooltip="Off while the flag is not set: set it first" enableWhen="probe.flag"/>
+        <element type="PanelButton" id="b" text="Bravo" command="probe.b"/>
+        <element type="PanelDropdown" id="sub" text="Sub" textBind="probe.title">
+          <elements>
+            <element type="PanelButton" id="inner" text="Inner" command="probe.inner"/>
+          </elements>
+        </element>
+        <element type="PanelButton" id="c" text="Charlie" command="probe.c"/>
+        <element type="PanelDropdown" id="more" icon="ellipsis" overflow="true">
+          <elements>
+            <element type="PanelButton" id="own" text="Own" command="probe.own"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+    }  // namespace
+
+    /// The controls of `kOverflowRow`, in the row or in the popup of its menu
+    class PanelOverflowRowTest : public PanelInterpreterTest {
+    protected:
+        void SetUp() override {
+            PanelInterpreterTest::SetUp();
+            probe.flag = true;
+            probe.title = "Sub";
+        }
+
+        static ImGuiID InRow(const char* elementId, const char* label) {
+            return Chain(HostId(), {"bar", elementId, label});
+        }
+
+        static ImGuiID MoreButton() {
+            return InRow("more", ICON_LC_ELLIPSIS "##more");
+        }
+
+        bool IsInRow(const char* elementId, const char* label) {
+            return RecordOf(InRow(elementId, label)).has_value();
+        }
+
+        const ImGuiWindow* OpenMore() {
+            ClickAt(Locate(MoreButton()));
+            Settle();
+            return DropdownPopup("bar", "more");
+        }
+
+        Optional<ImGuiItemRecord> InMenu(const ImGuiWindow& popup, const char* elementId, const char* label) {
+            return RecordOf(Chain(popup.ID, {elementId, label}));
+        }
+
+        /// Narrows the host, after a frame with room for everything, to what holds the row up to @p elementId and the menu button
+        void FitUpTo(const char* elementId, const char* label) {
+            const Optional<ImGuiItemRecord> last = RecordOf(InRow(elementId, label));
+            const Optional<ImGuiItemRecord> more = RecordOf(MoreButton());
+            ASSERT_TRUE(last && more);
+            const ImGuiStyle& style = ImGui::GetStyle();
+            hostWidth = last->maxX + style.ItemSpacing.x + (more->maxX - more->minX) + style.WindowPadding.x + 1.0f;
+            Settle();
+        }
+    };
+
+    TEST_F(PanelOverflowRowTest, AWideRowHoldsEveryElementAndItsMenuOnlyItsOwn) {
+        Load(kOverflowRow);
+        EXPECT_TRUE(IsInRow("a", "Alpha"));
+        EXPECT_TRUE(IsInRow("sub", "Sub###sub"));
+        EXPECT_TRUE(IsInRow("c", "Charlie"));
+
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+        EXPECT_TRUE(InMenu(*popup, "own", "Own"));
+        EXPECT_FALSE(InMenu(*popup, "c", "Charlie"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ANarrowRowHandsItsTailToTheMenuInOrderAndAWiderOneTakesItBack) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        EXPECT_TRUE(IsInRow("a", "Alpha"));
+        EXPECT_TRUE(IsInRow("b", "Bravo"));
+        EXPECT_FALSE(IsInRow("sub", "Sub###sub"));
+        EXPECT_FALSE(IsInRow("c", "Charlie"));
+
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+        EXPECT_FALSE(InMenu(*popup, "b", "Bravo"));
+        const Optional<ImGuiItemRecord> sub = InMenu(*popup, "sub", "Sub###sub");
+        const Optional<ImGuiItemRecord> c = InMenu(*popup, "c", "Charlie");
+        const Optional<ImGuiItemRecord> own = InMenu(*popup, "own", "Own");
+        ASSERT_TRUE(sub && c && own);
+        EXPECT_LT(sub->minY, c->minY);
+        EXPECT_LT(c->minY, own->minY);
+        ClickAt(LocateInWindow(Chain(popup->ID, {"c", "Charlie"}), *popup));
+        EXPECT_EQ(lastCommand, "probe.c");
+
+        ClickAt(ImVec2(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f));
+        hostWidth = kHostSize.x;
+        Settle();
+        EXPECT_EQ(DropdownPopup("bar", "more"), nullptr);
+        EXPECT_TRUE(IsInRow("c", "Charlie"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ADropdownMovedIntoTheMenuOpensOverIt) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+
+        ClickAt(LocateInWindow(Chain(popup->ID, {"sub", "Sub###sub"}), *popup));
+        Settle();
+        const ImGuiID nestedId = Chain(popup->ID, {"sub", "##dropdown"});
+        const ImGuiWindow* nested = ImGui::FindWindowByName(Format("##Popup_{:08x}", nestedId).c_str());
+        ASSERT_TRUE(nested != nullptr && nested->Active);
+        ClickAt(LocateInWindow(Chain(nested->ID, {"inner", "Inner"}), *nested));
+        EXPECT_EQ(lastCommand, "probe.inner");
+        EXPECT_NE(DropdownPopup("bar", "more"), nullptr);
+    }
+
+    TEST_F(PanelOverflowRowTest, TheRowKeepsItsSplitWhileAPopupOfItIsOpen) {
+        Load(kOverflowRow);
+        FitUpTo("sub", "Sub###sub");
+        ClickAt(Locate(InRow("sub", "Sub###sub")));
+        Settle();
+        ASSERT_NE(DropdownPopup("bar", "sub"), nullptr);
+
+        // As a label that grows with what is checked in its own popup
+        probe.title = "A label far too long for the room that is left";
+        Settle();
+        Settle();
+        EXPECT_NE(DropdownPopup("bar", "sub"), nullptr);
+
+        ClickAt(ImVec2(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f));
+        Settle();
+        EXPECT_FALSE(RecordOf(InRow("sub", "A label far too long for the room that is left###sub")).has_value());
+        EXPECT_TRUE(IsInRow("b", "Bravo"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ALargerFontTakesTheWidthsAgain) {
+        Load(kOverflowRow);
+        FitUpTo("c", "Charlie");
+        ASSERT_TRUE(IsInRow("c", "Charlie"));
+
+        ImGui::GetStyle().FontScaleMain = 1.5f;
+        Settle();
+        Settle();
+        EXPECT_FALSE(IsInRow("c", "Charlie"));
+        EXPECT_TRUE(IsInRow("more", ICON_LC_ELLIPSIS "##more"));
+    }
+
+    TEST_F(PanelOverflowRowTest, AButtonSaysWhyItIsOffOnlyWhileItIs) {
+        Load(kOverflowRow);
+        const ImVec2 point = Locate(InRow("a", "Alpha"));
+        const Optional<ImVec2> enabled = TooltipSizeAt(point);
+        ASSERT_TRUE(enabled);
+        EXPECT_LT(enabled->y, ImGui::GetTextLineHeight() * 1.5f);
+
+        probe.flag = false;
+        ImGui::GetIO().AddMousePosEvent(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f);
+        Settle();
+        const Optional<ImVec2> disabled = TooltipSizeAt(point);
+        ASSERT_TRUE(disabled);
+        EXPECT_GT(disabled->y, ImGui::GetTextLineHeight() * 1.5f) << "the tooltip and its reason are two lines";
+        EXPECT_GT(disabled->x, enabled->x);
+    }
+
+    TEST_F(PanelOverflowRowTest, ASteadyNarrowFrameWithTheMenuOpenAllocatesNothing) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        ASSERT_NE(OpenMore(), nullptr);
         for (int i = 0; i < kInputWarmUpFrames; ++i) {
             Frame();
         }

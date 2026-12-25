@@ -34,7 +34,8 @@ namespace BECore {
         BE_REFLECT_FIELD PanelSectionLook look = PanelSectionLook::Header;
     };
 
-    /// Its `elements` on one line; with `align` `Center` the children are centred as one group on the width that is free, unless the row holds a visible `PanelSpacer`
+    /// Its `elements` on one line; with `align` `Center` the children are centred as one group on the width that is free, unless the row holds a visible `PanelSpacer`.
+    /// A row whose last element is a `PanelDropdown` with `overflow` shows what fits and hands the rest to that dropdown: it starts at the left whatever `align` says
     class PanelRow : public PanelElement {
         BE_CLASS(PanelRow)
     public:
@@ -86,7 +87,9 @@ namespace BECore {
     /// says it is open. `enableWhen` is a condition that disables the button while false. Never inside another dropdown or a `PanelPopup`, and it holds no `PanelPopup`.
     /// `openCommand` is the editor command that runs, with no argument, once on the frame the popup opens (a model fills the popup's fields there).
     /// `textBind` is a text binding that, when it reads, replaces `text`; the button keeps the element's id. `openRequestBind` is a bool field that is the request, never the state:
-    /// while it reads true and the dropdown is drawn, its popup opens (once) and the bool is written false
+    /// while it reads true and the dropdown is drawn, its popup opens (once) and the bool is written false. `disabledTooltip` is added to the tooltip on a line of its own while
+    /// `enableWhen` reads false. `overflow` (only the last element of a `PanelRow` with no `PanelSpacer` and no `PanelPopup`) makes it the row's menu: the elements before it that
+    /// do not fit the row, the first such one and all after it, are drawn at the top of its popup
     class PanelDropdown : public PanelElement {
         BE_CLASS(PanelDropdown)
     public:
@@ -96,6 +99,8 @@ namespace BECore {
         BE_REFLECT_FIELD String openCommand;
         BE_REFLECT_FIELD String textBind;
         BE_REFLECT_FIELD String openRequestBind;
+        BE_REFLECT_FIELD String disabledTooltip;
+        BE_REFLECT_FIELD bool overflow = false;
     };
 
     /// A menu of a `Bar` asset: `title` is its label. Its `elements` are menus (submenus), `PanelMenuItem`s, `PanelMenuItems`, separators and texts, and the loader reports any other
@@ -270,7 +275,8 @@ namespace BECore {
     /// `width` is in em, 0 is the label's own width, `kPanelFillLineWidth` the rest of the line. `navigable` false keeps the button out of the keyboard navigation: a dialog that reads Space or Enter
     /// itself (a key capture) must not have them press its focused Cancel. `fill` paints the button with the accent while the condition `fillWhen` reads true (empty: always; it needs a `fill`);
     /// `repeat` makes a held button click again on every frame. A button with an `icon` and no `text` is a square icon button. `closePopup` (only inside a `PanelDropdown`) also closes
-    /// the dropdown after a click. `textBind` is a text binding that, when it reads, replaces `text`; the button keeps the element's id
+    /// the dropdown after a click. `textBind` is a text binding that, when it reads, replaces `text`; the button keeps the element's id. `disabledTooltip` is added to the tooltip on
+    /// a line of its own while `enableWhen` reads false: why it is off and how to switch it on
     class PanelButton : public PanelElement {
         BE_CLASS(PanelButton)
     public:
@@ -286,6 +292,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool repeat = false;
         BE_REFLECT_FIELD bool closePopup = false;
         BE_REFLECT_FIELD String textBind;
+        BE_REFLECT_FIELD String disabledTooltip;
     };
 
     /// The rows of the list `source` names, one cell per column; `maxRows` 0 shows every row; `scrollRows` > 0 shows that many rows and scrolls (0: no scroll region)

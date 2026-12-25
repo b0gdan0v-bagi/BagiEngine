@@ -45,6 +45,8 @@ namespace BECore {
         PreparedKind kind = PreparedKind::Unknown;
         /// False for a button or a menu item whose command the editor's host does not offer (`IsEditorCommandAvailable`): it is never drawn
         bool offered = true;
+        /// A row whose last child is its overflow dropdown, with nothing in it the split cannot move
+        bool overflows = false;
         PreparedCondition visible;
         /// The `enableWhen` of a button, a dropdown, a menu, a menu item, an input, a checkbox, a combo, a number or a radio
         PreparedCondition enableWhen;
@@ -93,6 +95,12 @@ namespace BECore {
         /// The width the children of a centred row or of a row with spacers took last frame, spacers left out; none before the first frame, so such a row starts at
         /// the left with its spacers empty once
         mutable Optional<float> rowWidth;
+        /// The width this child of an overflow row took when it was last drawn in the row; none until then, and again after the metrics of the row moved
+        mutable Optional<float> takenWidth;
+        /// An overflow row: how many of the children before its dropdown are drawn in the row, and the font size and frame height its widths were taken at
+        mutable size_t fitting = 0;
+        mutable float measuredFontSize = 0.0f;
+        mutable float measuredFrameHeight = 0.0f;
     };
 
 }  // namespace BECore
