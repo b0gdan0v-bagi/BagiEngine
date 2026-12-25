@@ -24,6 +24,26 @@ namespace BECore {
         constexpr StringView kOpenKey = "open";
         constexpr StringView kPlaceKey = "place";
         constexpr StringView kPinKey = "pin";
+        constexpr StringView kFrontKey = "front";  // of a layout's state alone
+
+        /// The section of a saved layout, after ImGui's own, and the one line it holds: compact JSON has no line break
+        constexpr StringView kLayoutSection = "[PanelShell][State]";
+        constexpr StringView kLayoutStateKey = "State=";
+
+        /// The text of the state of the last section; nothing when there is none
+        Optional<StringView> FindLayoutState(StringView layoutText) {
+            const size_t section = layoutText.rfind(kLayoutSection);
+            if (section == StringView::npos) {
+                return std::nullopt;
+            }
+            const size_t key = layoutText.find(kLayoutStateKey, section + kLayoutSection.size());
+            if (key == StringView::npos) {
+                return std::nullopt;
+            }
+            const size_t start = key + kLayoutStateKey.size();
+            const size_t end = layoutText.find('\n', start);
+            return layoutText.substr(start, end == StringView::npos ? StringView::npos : end - start);
+        }
 
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
@@ -61,7 +81,67 @@ namespace BECore {
         }
         const JsonView content(tape, 0);
         _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey});
+        ReadContent(content, false);
+        return true;
+    }
 
+    String PanelShellModel::AppendLayoutState(StringView layoutText) const {
+        String text(layoutText.data(), layoutText.size());
+        text.append(kLayoutSection.data(), kLayoutSection.size());
+        text.push_back('\n');
+        text.append(kLayoutStateKey.data(), kLayoutStateKey.size());
+        String state;
+        JsonWriter writer(state);
+        JsonMemberMap content = BuildContent();
+        content.SetWith(kFrontKey, [&](JsonWriter& list) {
+            list.BeginArray();
+            for (const Record& record : _records) {
+                if (record.listed && record.shown && record.front) {
+                    list.Value(record.id);
+                }
+            }
+            list.EndArray();
+        });
+        content.Write(writer);
+        text += state;
+        text += "\n\n";
+        return text;
+    }
+
+    bool PanelShellModel::HasLayoutState(StringView layoutText) {
+        return FindLayoutState(layoutText).has_value();
+    }
+
+    bool PanelShellModel::TakeLayoutState(StringView layoutText) {
+        const Optional<StringView> state = FindLayoutState(layoutText);
+        if (!state) {
+            return false;
+        }
+        JsonTape tape;
+        if (const auto parsed = tape.Parse(*state); !parsed || !JsonView(tape, 0).IsObject()) {
+            LOG_WARNING("Editor: the panel state of the layout does not parse; the panels stay as they are");
+            return false;
+        }
+        _preset = PoolString();
+        ReadContent(JsonView(tape, 0), true);
+        for (Record& record : _records) {
+            record.frontDue = false;
+        }
+        if (const Optional<JsonView> front = FindParam(JsonView(tape, 0), kFrontKey); front && front->IsArray()) {
+            String text;
+            for (const JsonView item : front->Items()) {
+                if (item.IsString()) {
+                    item.ReadText(text);
+                    Obtain(PoolString::Intern(StringView(text))).frontDue = true;
+                }
+            }
+        }
+        _changed = true;
+        RebuildRail();
+        return true;
+    }
+
+    void PanelShellModel::ReadContent(JsonView content, bool fromLayout) {
         String text;
         if (const Optional<JsonView> chat = FindParam(content, kChatKey)) {
             if (const Optional<bool> shown = chat->AsBool()) {
@@ -93,6 +173,17 @@ namespace BECore {
                         continue;
                     }
                     Record& record = Obtain(PoolString::Intern(StringView(text)));
+                    if (fromLayout) {
+                        record.place.reset();
+                        record.pin.reset();
+                        // As after a restart: the screen is set by the flag, and neither a move nor an opening of a tab is seen in it
+                        record.sighted = false;
+                        record.follows = false;
+                        record.seenPlace.reset();
+                        if (const auto found = eastl::find(_order.begin(), _order.end(), record.id); found != _order.end()) {
+                            _order.erase(found);
+                        }
+                    }
                     record.extra.Assign(member.value, {kOpenKey, kPlaceKey, kPinKey});
                     if (const Optional<JsonView> open = FindParam(member.value, kOpenKey)) {
                         record.open = open->AsBool();
@@ -139,13 +230,23 @@ namespace BECore {
                 }
             }
         }
-        return true;
     }
 
     bool PanelShellModel::Save() {
         if (_directory.Empty()) {
             return false;
         }
+        // A write that fails is not tried again until something else moves: the caller saves whenever IsChanged(), which would be every frame
+        _changed = false;
+        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kPanelsFileName, BuildContent(), _unreadable, &_copyDue);
+        if (!written) {
+            LOG_ERROR("Editor settings: {}", written.error());
+            return false;
+        }
+        return true;
+    }
+
+    JsonMemberMap PanelShellModel::BuildContent() const {
         JsonMemberMap panels;
         for (const Record& record : _records) {
             JsonMemberMap entry = record.extra;
@@ -179,15 +280,7 @@ namespace BECore {
             writer.EndArray();
         });
         content.SetWith(kPanelsKey, [&](JsonWriter& writer) { panels.Write(writer); });
-
-        // A write that fails is not tried again until something else moves: the caller saves whenever IsChanged(), which would be every frame
-        _changed = false;
-        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kPanelsFileName, content, _unreadable, &_copyDue);
-        if (!written) {
-            LOG_ERROR("Editor settings: {}", written.error());
-            return false;
-        }
-        return true;
+        return content;
     }
 
     void PanelShellModel::SetPanels(Span<const PanelCatalogEntry> panels) {
@@ -251,6 +344,11 @@ namespace BECore {
             StoreOpen(record, open);
             record.shown = open;
             record.front = sighting.open && sighting.front;
+            // Not in the frame that opens it: a window that appears takes the tab itself
+            if (record.frontDue && sighting.open) {
+                record.frontDue = false;
+                _orders.front.push_back(record.id);
+            }
             // A window that has no place for a frame, as in the middle of a move, still counts from the one it had
             if (!sighting.open || sighting.place) {
                 record.seenPlace = sighting.open ? sighting.place : std::nullopt;

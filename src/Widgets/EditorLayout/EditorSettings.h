@@ -110,7 +110,7 @@ namespace BECore {
         bool SavePreferences();
         bool SaveHotkeys();
 
-        /// True once after a Load that read the layout `"chat"` of an older build (read as Auto, no warning); the caller shows the Chat workspace instead. Not a
+        /// True once after a Load that read the layout `"chat"` of an older build (read as Auto, no warning); the caller saves the preferences. Not a
         /// preference: it is never written back
         [[nodiscard]] bool TakeLegacyChatLayout();
 

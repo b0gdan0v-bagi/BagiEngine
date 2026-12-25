@@ -56,6 +56,8 @@ namespace BECore {
         // A name of its own: the dock tree an older build left in imgui.ini under another name is never applied to the skeleton
         constexpr const char* kDockSpaceName = "PanelDock";
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
+        /// What an older build kept the arrangement of its workspaces in; this one reads nothing of it and leaves it where it is
+        constexpr StringView kOldWorkspacesFileName = "workspaces.json";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
         constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
@@ -181,9 +183,8 @@ namespace BECore {
         _gameCommands.Sync(ActiveAppTools());
         _settings.emplace(userDirectory);
         _settings->Load();
-        // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
-        if (_settings->TakeLegacyChatLayout() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceChat).ToStringView())) {
-            _dock->ApplyPreset(EditorWorkspace::Chat);
+        // A `chat` layout of an older build reads as `auto`; saved at once, so that the old word is gone from the file
+        if (_settings->TakeLegacyChatLayout()) {
             _settings->SavePreferences();
         }
         _autoLayout = config.layout;
@@ -221,6 +222,7 @@ namespace BECore {
 
         _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*this);
         _toasts.Connect(CoreManager::GetControlService().Activity());
+        SayWorkspacesAreTabs(userDirectory);
         TouchHighlights::GetInstance().Connect(CoreManager::GetControlService().Touches());
 
         Subscribe<EditorCommandEvent, &EditorLayoutWidget::OnCommand>(this);
@@ -239,6 +241,16 @@ namespace BECore {
         _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
         _leaveGuard = CoreManager::GetLifecycle().SetLeaveGuard([this](LeaveKind kind) { return OnLeaveRequest(kind); });
         return true;
+    }
+
+    void EditorLayoutWidget::SayWorkspacesAreTabs(const Path& userDirectory) {
+        if (userDirectory.Empty() || !GetFileInfo((userDirectory / kOldWorkspacesFileName).View()) || GetFileInfo((userDirectory / kPanelsFileName).View())) {
+            return;
+        }
+        constexpr StringView kWord = "Workspaces are now tabs on the left; the old arrangement was not carried over, the file is kept";
+        LOG_INFO("Editor: {}", kWord);
+        EditorToastEvent::Emit(ToastLevel::Info, kWord);
+        _dock->StoreModel();
     }
 
     void EditorLayoutWidget::ApplyPreferences(const EditorPreferences& preferences) {
@@ -744,6 +756,12 @@ namespace BECore {
             LOG_WARNING("Editor: layout '{}' has no dock tree; the current layout stays", name);
             return;
         }
+        if (!PanelShellModel::HasLayoutState(*text)) {
+            constexpr StringView kRefused = "was saved before panels moved to tabs; nothing was applied";
+            LOG_WARNING("Editor: layout '{}' {}", name, kRefused);
+            EditorToastEvent::Emit(ToastLevel::Warning, Format("The layout '{}' {}", name, kRefused));
+            return;
+        }
         // a layout saved before a window was renamed would float the window
         _dock->LoadLayout(MigrateLegacyWindowNames(*text));
     }
@@ -763,7 +781,7 @@ namespace BECore {
             ImGui::MarkIniSettingsDirty();
             layout = StringView(text, size);
         }
-        const auto result = _layouts->Save(name, layout);
+        const auto result = _layouts->Save(name, _dock->GetModel().AppendLayoutState(layout));
         if (!result) {
             LOG_ERROR("Editor: cannot save layout '{}': {}", name, result.error().detail);
             return std::unexpected(result.error().detail);

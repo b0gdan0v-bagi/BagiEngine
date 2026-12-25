@@ -64,8 +64,13 @@ namespace BECore {
         /// `IEditorLayoutHost::FindPlacedPanelOpen` of this editor
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
 
-        /// Shows the layout text @p text, which has a dock tree
+        /// Shows the layout text @p text, which has a dock tree; the state of the panels it holds, if any, is taken with it
         void LoadLayout(String text);
+
+        /// Writes `panels.json` as it stands, so the next start is no first one
+        void StoreModel() {
+            _model.Save();
+        }
 
         /// In a paged layout, what Desktop left, the one thing a saved layout may hold then; empty when nothing was on screen
         [[nodiscard]] StringView GetDesktopLayout() const {

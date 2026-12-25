@@ -51,5 +51,12 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 - **Chats** of `EditorChatWindows` dock into the column, those made later too; one of an earlier run stays where it was left, a preset or reset takes them all back.
 - **A first start** (no `panels.json`) applies the configured workspace once; `Scene` and `Chat` give the start layout.
 - **A paged layout** (Phone): nothing is noted or built and ImGui gets no file name, because the pages' windows leave their nodes and neither file may keep that tree. On the way back the desktop layout text and the Viewport's flag return and the panels take their stored flags.
-- **A saved layout** is ImGui's text: loading one moves windows, and the model takes their places from the screen. A panel it does not mention stays at its place.
 - **A declared workspace's panel** that is not in the catalogue is one warning; a document's panel is no error, and `FindPlacedPanelOpen` answers for it from the model.
+
+## Saved layouts
+
+A named layout is ImGui's text followed by a section ImGui skips, which holds what `panels.json` holds and the tabs in front (`AppendLayoutState`).
+
+- **Loading** moves the windows and takes that state; a panel it does not mention keeps its own. A tab in front is put there a frame after its window appears, which takes the tab itself.
+- **A layout without the section** is from before the tabs, and `EditorLayoutWidget` refuses it with one toast: its windows would land in a tree that does not mean what they were saved in.
+- **The old workspaces.** A folder with `workspaces.json` and no `panels.json` is told once that the arrangement was not carried over; `panels.json` is written and the old file is left.

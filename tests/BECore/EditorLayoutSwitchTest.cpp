@@ -246,14 +246,14 @@ namespace BECore::Tests {
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
     }
 
-    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutTheChatWorkspaceOnceAndALayoutChoiceAfterItWorks) {
+    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutWithNoWorkspaceAppliedAndALayoutChoiceAfterItWorks) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_EQ(_widget->GetSettings()->GetPreferences().layout, EditorLayoutChoice::Auto);
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
+        EXPECT_EQ(_widget->GetActiveWorkspace(), Optional<WorkspaceId>(WorkspaceId(PoolString()))) << "no workspace was applied";
         const String saved = ReadFile(_directory / kPreferencesFileName);
         EXPECT_EQ(saved.find("chat"), String::npos) << saved.c_str();
         EXPECT_NE(saved.find("auto"), String::npos) << saved.c_str();
@@ -268,32 +268,6 @@ namespace BECore::Tests {
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_TRUE(HasDockSpace());
         EXPECT_TRUE(HasMenuBar());
-    }
-
-    TEST_F(EditorLayoutSwitchTest, TheNextStartAfterTheOldChatChoiceKeepsTheWorkspaceTheUserLeftAndSwitchesNothing) {
-        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-        EditorCommandEvent::Emit(EditorCommandIds::kWorkspaceUI);
-        Frame();
-        Frame();
-        ASSERT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
-
-        _widget.Reset();
-        ImGui::DestroyContext();
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
-    }
-
-    TEST_F(EditorLayoutSwitchTest, ABrowserHasNoChatWorkspaceSoTheOldChatChoiceSwitchesNothing) {
-        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
-        const ScopedEditorHost host(EditorHostKind::Browser);
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-
-        EXPECT_EQ(_widget->GetActiveWorkspace(), Optional<WorkspaceId>(WorkspaceId(PoolString()))) << "no workspace was applied";
     }
 
     TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheWorkspaceOfTheProductsEditorConfigWithItsPanels) {
@@ -524,8 +498,9 @@ namespace BECore::Tests {
         const auto second = _widget->GetLayouts()->Load("again");
         ASSERT_TRUE(first);
         ASSERT_TRUE(second);
-        EXPECT_EQ(*first, desktop);
-        EXPECT_EQ(*second, desktop) << "the pages that came and went in Phone are not part of it";
+        EXPECT_EQ(StringView(*first).substr(0, desktop.size()), StringView(desktop));
+        EXPECT_TRUE(PanelShellModel::HasLayoutState(StringView(*first)));
+        EXPECT_EQ(*second, *first) << "the pages that came and went in Phone are not part of it";
     }
 
     TEST_F(EditorLayoutSwitchTest, InPhoneWithNoDesktopLayoutStoredASaveFailsAndWritesNoFile) {

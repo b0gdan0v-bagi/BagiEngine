@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/JsonMemberMap.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
@@ -51,6 +52,17 @@ namespace BECore {
 
         /// False when nothing was written: no folder, or a failed write (logged)
         bool Save();
+
+        /// ImGui's @p layoutText followed by the section of a saved layout that holds what `panels.json` holds and which tabs are in front; ImGui skips a
+        /// section it has no handler for
+        [[nodiscard]] String AppendLayoutState(StringView layoutText) const;
+
+        /// Whether a layout text holds that section; one saved by an older build does not
+        [[nodiscard]] static bool HasLayoutState(StringView layoutText);
+
+        /// Takes the state of a loaded layout: a panel it does not mention keeps its own, and the next Note sets the screen by what was taken. False when the
+        /// text holds none or it does not parse, and then nothing changes
+        bool TakeLayoutState(StringView layoutText);
 
         /// Something a Save would keep moved since the last one
         [[nodiscard]] bool IsChanged() const {
@@ -141,6 +153,7 @@ namespace BECore {
             bool follows = false;  // the screen has been set by the stored flag
             bool shown = false;
             bool front = false;
+            bool frontDue = false;  // a loaded layout had it in front, which is put so once its window has appeared
             Optional<PanelPlace> seenPlace;
         };
 
@@ -148,6 +161,11 @@ namespace BECore {
         [[nodiscard]] const Record* Find(PoolString id) const;
         /// The record of @p id, made when there is none; a new one moves the others
         [[nodiscard]] Record& Obtain(PoolString id);
+
+        /// The members of `panels.json`, the unknown ones included
+        [[nodiscard]] JsonMemberMap BuildContent() const;
+        /// Puts those members into the model; @p fromLayout: a mentioned panel forgets what the content leaves out
+        void ReadContent(JsonView content, bool fromLayout);
 
         [[nodiscard]] static PanelPlace PlaceOf(const Record& record);
         [[nodiscard]] static uint32_t PinOf(const Record& record);

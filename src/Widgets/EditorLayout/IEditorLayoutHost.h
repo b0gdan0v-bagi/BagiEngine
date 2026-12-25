@@ -57,11 +57,11 @@ namespace BECore {
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 
-        /// Writes the current dock layout under @p name. The error is a sentence for the dialog
+        /// Writes the current dock layout and the state of the panels under @p name. The error is a sentence for the dialog
         virtual std::expected<void, String> SaveCurrentLayoutAs(StringView name) = 0;
 
         /// Reads the saved layout @p name and applies it at the start of the next ImGui frame (a loaded ini cannot be swapped in the middle of one). A name that
-        /// cannot be read, or a text with no dock tree, is a warning and the current layout stays
+        /// cannot be read, or a text with no dock tree or no state of the panels, is a warning and the current layout stays
         virtual void LoadLayout(StringView name) = 0;
 
         /// The preferences of `GetSettings()` were changed by the caller: the host applies them (the font scale) and tells the panels, in its next

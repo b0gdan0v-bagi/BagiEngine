@@ -11,9 +11,9 @@ session's and `tools/qa/bagi_qa_scene_file.py`'s):
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
 - **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the command palette opens, filters and closes, the
-  `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, switch through the four workspaces (a panel of one that is not open is the finding
-  `editor.workspace_panel_missing`), then `Scene` and "Reset to Defaults", which gives the start layout back (a panel it leaves open is the finding
-  `editor.reset_panel_left`); a picture of each.
+  `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, each pinned panel of the rail is opened and closed by its tab (a panel a press does
+  not show is the finding `editor.rail_panel_missing`, one the next press leaves `editor.rail_panel_left`), then "Reset to Defaults", which gives the start
+  layout back (a panel it leaves open is the finding `editor.reset_panel_left`); a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
   The `ui` scene's `ui_tree` is not checked: the canvas of the `Screen` space takes the shape of the viewport panel while the stress grid
   fills a view of its own size, so the labels of the second column are `OutsideCanvas`: a property of the scene, not of the editor.
@@ -93,9 +93,10 @@ NAME_RELOAD_NODE_MISSING = "editor.reload_node_missing"
 NAME_PANEL_MISSING = "editor.panel_missing"
 NAME_CHORD_NO_EFFECT = "editor.chord_no_effect"
 NAME_PALETTE_FILTER = "editor.palette_filter_wrong"
-NAME_WORKSPACE_PANEL = "editor.workspace_panel_missing"
+NAME_RAIL_PANEL = "editor.rail_panel_missing"
+NAME_RAIL_PANEL_LEFT = "editor.rail_panel_left"
 NAME_RESET_PANEL = "editor.reset_panel_left"
-HOME_WORKSPACE = "Scene"  # the last one the charter switches to, so the reset after it has panels to close
+RESET_TABS = ("Scene", "Console")  # opened last, one of each place, so the reset after it has panels to close
 
 
 @dataclass
@@ -208,7 +209,7 @@ def play_reload(exe: Path, out: Path, overlay: Path) -> Played:
 
 
 def play_panels(exe: Path, out: Path) -> Played:
-    """Every known panel from the menu of its category, a chord, the palette and its filter, the workspaces: a picture of each, and the content file never written."""
+    """Every known panel from the menu of its category, a chord, the palette and its filter, the rail: a picture of each, and the content file never written."""
     session = QaSession(out / SESSION_PANELS, PANELS_TEXT, INVARIANTS, ui_every=0)
     launch(session, exe, EDIT_FLAGS)
     try:
@@ -222,7 +223,7 @@ def play_panels(exe: Path, out: Path) -> Played:
         chord(session)
         palette(session)
         ui_scene(session)
-        workspaces(session)
+        rail(session)
     except SessionError as error:
         move_failed(session, error)
     except BaseException:
@@ -252,25 +253,26 @@ def chord(session: QaSession) -> None:
     session.shot("chord-game-panel", EDITOR_SHOT_SIZE)
 
 
-def workspaces(session: QaSession) -> None:
-    """Every workspace shows its panels; the reset then leaves the Viewport alone."""
-    for name in (*editor.WORKSPACE_PANELS, HOME_WORKSPACE):
-        editor.switch_workspace(session, name)
-        check_workspace(session, name)
-        session.shot(f"workspace-{name}", EDITOR_SHOT_SIZE)
+def rail(session: QaSession) -> None:
+    """Each pinned panel opens by its tab and closes by the next press; the reset then leaves the Viewport alone."""
+    for label, title in editor.RAIL_TABS.items():
+        editor.close_panel(session, title)  # one behind another tab draws no window and stays open: its first press brings it forward
+        editor.press_tab(session, label)
+        if not editor.panel_open(session, title):
+            session.flag(NAME_RAIL_PANEL, f"a press of the tab {label} does not show the panel {title}")
+        session.shot(f"rail-{label}", EDITOR_SHOT_SIZE)
+        editor.press_tab(session, label)
+        if editor.panel_open(session, title):
+            session.flag(NAME_RAIL_PANEL_LEFT, f"a second press of the tab {label} leaves the panel {title} open")
+    for label in RESET_TABS:
+        editor.press_tab(session, label)
     editor.reset_layout(session)
     session.step(editor.PANEL_CLOSE_FRAMES)
-    left = [title for title in editor.WORKSPACE_PANELS[HOME_WORKSPACE] if title != "Viewport" and editor.panel_open(session, title)]
+    left = [title for title in editor.RAIL_TABS.values() if editor.panel_open(session, title)]
     if left:
         session.flag(NAME_RESET_PANEL, f"after Reset to Defaults the panels {left} are still open")
-    session.shot("workspace-reset", EDITOR_SHOT_SIZE)
-    session.note(f"switched through the workspaces {list(editor.WORKSPACE_PANELS)} and reset {HOME_WORKSPACE}")
-
-
-def check_workspace(session: QaSession, name: str) -> None:
-    closed = editor.closed_workspace_panels(session, name)
-    if closed:
-        session.flag(NAME_WORKSPACE_PANEL, f"the workspace {name} does not show the panels {closed}")
+    session.shot("rail-reset", EDITOR_SHOT_SIZE)
+    session.note(f"opened and closed the panels of the tabs {list(editor.RAIL_TABS)} and reset the layout")
 
 
 def palette(session: QaSession) -> None:

@@ -30,7 +30,7 @@ MENUS = {
     "Build": ["Export"],
     "Tools": ["Console", "Profiler", "Field Help"],
 }
-TOOLBAR = "##EditorRoot/##MainToolbar_1A2B3C4D"
+RAIL = "##EditorRoot/##PanelRail_1A2B3C4D"
 PALETTE_COMMANDS = ["App Panel", "Switch Play and Editor", "Console", "Save Scene"]
 TRANSFORM_FIELDS = 7
 CARD_ICON = "\ue194"  # any glyph of the Lucide range
@@ -60,8 +60,6 @@ class FakeEditor:
         self.menus = menus or MENUS
         self.save_clears = save_clears
         self.menu_open = None  # the title of the open menu
-        self.workspace = "Scene"
-        self.stays_closed = set()  # panels a switch fails to open
         self.root_open = False
         self.search = ""
         self.names = {"Field": "Field", "Run": "Run"}
@@ -94,8 +92,8 @@ class FakeEditor:
         found = [item(menu, "##EditorRoot", 20.0 + index * MENU_BAR_STEP, MENU_BAR_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
         if "Config Editor" in self.open_panels:
             found.append(item("ConsolePanel##select", "Config Editor###ConfigEditor/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
-        for index, name in enumerate(editor.WORKSPACE_PANELS):
-            found.append(item(name, TOOLBAR, 600.0 + index * 110.0, 28.0, 100.0, 24.0))
+        for index, label in enumerate(editor.RAIL_TABS):
+            found.append(item(label, RAIL, 0.0, 60.0 + index * 30.0, 18.0, 24.0))
         if self.palette:
             found.append(item("##query", "##Popup_c0f026a4", 730.0, 224.0, 459.0, 24.0))
             commands = [command for command in PALETTE_COMMANDS if self.query in command.lower()]
@@ -231,12 +229,11 @@ class FakeEditor:
         if window.startswith(tuple(f"{menu}###Menu_" for menu in self.menus)):
             self.menu_open = None
             if part_before_hashes(label) == "Reset to Defaults":
-                self.workspace, self.open_panels = "", {"Viewport"}
+                self.open_panels = {"Viewport"}
             else:
                 self.toggle_panel(part_before_hashes(label))
-        elif window == TOOLBAR:
-            if label != self.workspace:
-                self.show_workspace(label)
+        elif window == RAIL:
+            self.toggle_panel(editor.RAIL_TABS[label])
         elif window == "##EditorRoot" and label in self.menus:
             self.menu_open = None if self.menu_open == label else label
         elif label == "####clear_search":
@@ -255,10 +252,6 @@ class FakeEditor:
 
     def toggle_panel(self, label):
         self.open_panels ^= {label}
-
-    def show_workspace(self, name):
-        self.workspace = name
-        self.open_panels = set(editor.WORKSPACE_PANELS[name]) - self.stays_closed
 
     def key(self, event):
         if event["key"] == "P" and "ctrl" in event.get("mods", []) and not self.palette:
@@ -441,7 +434,7 @@ def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     assert unknown == ["Attach to a Running App", "Todo", "Export", "Timeline"]
 
 
-def test_a_menu_whose_title_is_a_workspace_button_is_opened_by_its_bar_item():
+def test_a_menu_whose_title_is_a_tab_of_the_rail_is_opened_by_its_bar_item():
     ed = FakeEditor()
     assert editor.menu_items(ed, "Scene") == ["Save Scene", "Viewport", "Scene Editor"]
     editor.open_panel(ed, "Viewport")
@@ -454,25 +447,19 @@ def test_a_panel_the_menu_of_its_category_does_not_list_is_an_error():
         editor.open_panel(ed, "Profiler")
 
 
-def test_a_workspace_button_switches_to_the_panels_of_its_ready_layout(ed):
-    editor.switch_workspace(ed, "Profiling")
-    assert ed.workspace == "Profiling"
-    assert editor.closed_workspace_panels(ed, "Profiling") == []
-    assert editor.closed_workspace_panels(ed, "UI") == ["Asset Browser", "Sprite Library", "Config Editor"]
-    with pytest.raises(SessionError, match="not a workspace"):
-        editor.switch_workspace(ed, "Debugging")
-
-
-def test_a_panel_a_workspace_does_not_show_is_named(ed):
-    ed.stays_closed = {"Asset Browser"}
-    editor.switch_workspace(ed, "Animation")
-    assert editor.closed_workspace_panels(ed, "Animation") == ["Asset Browser"]
+def test_a_tab_of_the_rail_opens_its_panel_and_closes_it(ed):
+    editor.press_tab(ed, "Console")
+    assert editor.panel_open(ed, "Console")
+    editor.press_tab(ed, "Console")
+    assert not editor.panel_open(ed, "Console")
+    with pytest.raises(SessionError, match="0 visible items match .*'Debugging'"):
+        editor.press_tab(ed, "Debugging")
 
 
 def test_reset_layout_gives_the_start_layout_back(ed):
-    editor.switch_workspace(ed, "UI")
+    editor.press_tab(ed, "Console")
     editor.reset_layout(ed)
-    assert not ed.menu_open and editor.closed_workspace_panels(ed, "UI") == ["Scene Editor", "Asset Browser", "Sprite Library", "Config Editor"]
+    assert not ed.menu_open and ed.open_panels == {"Viewport"}
 
 
 def test_an_item_that_is_not_there_names_the_labels_the_window_shows(ed):

@@ -17,7 +17,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool canStep = false;
         BE_REFLECT_FIELD bool canSetSpeed = false;
         BE_REFLECT_FIELD double speed = 1.0;         // game seconds per real second; a double, as the numbers of an asset's condition are
-        BE_REFLECT_FIELD bool hasWorkspace = false;  // false disables the workspace buttons
+        BE_REFLECT_FIELD bool hasWorkspace = false;  // false with no host; no button of the engine reads the workspace fields, an app's copy of the asset may
         BE_REFLECT_FIELD PoolString workspace = EnumUtils<EditorWorkspace>::ToPoolString(EditorWorkspace::Scene);
         BE_REFLECT_FIELD bool hasAppWorkspaces = false;  // the app declares some, so the slot with their buttons shows
     };
@@ -26,7 +26,7 @@ namespace BECore {
      * @brief The model of the main toolbar (an asset of the window kind `Bar`): a copy of the host's `EditorPlayModel` and last applied workspace in `Update`
      *
      * The buttons run `workspace.*` and `play.*`, which `EditorLayoutWidget` owns, so the model runs no command. With no host the
-     * view is a stopped game, and every workspace button and every button that needs the game is disabled.
+     * view is a stopped game, and every button that needs the game is disabled.
      */
     class MainToolbarModel : public IPanelModel {
         BE_CLASS(MainToolbarModel)

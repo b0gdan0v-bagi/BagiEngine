@@ -13,7 +13,8 @@ label) is a constant here, the one place to fix when the editor renames it. What
 - **The dirty state is not an item** ("(unsaved changes)" is text): `dirty` reads the scene document of `editor_state`, which is what the marker shows.
 - **A first start shows the Viewport alone**, so a panel is opened by its menu (`open_panel`) before anything is done in it. One panel stands on the
   left at a time.
-- **A workspace is a button of the main toolbar** and opens its panels a few frames after the click; "Reset to Defaults" brings back the start layout.
+- **A panel also has a tab on the rail** at the left edge (`press_tab`): the pinned ones always, others while open. A press opens a closed panel, brings
+  one behind another tab to the front and closes the one in front. "Reset to Defaults" brings back the start layout.
 - **A panel is as wide as the dock gave it.** The left column starts too narrow for the Scene Editor's inspector, which is then clipped and has no
   items; `widen_left_dock` drags the splitter, as a person would.
 
@@ -65,16 +66,11 @@ LEFT_DOCK_DRAG_TO = (500.0, 700.0)
 ROW_CLICK_OFFSET = 60.0  # a hierarchy row also holds hide and lock toggles at its right end: click near its left
 ITEM_LIMIT = 500
 MENU_RESET_LAYOUT = "Reset to Defaults"
-TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; a workspace's button there is labelled with the workspace's name alone
+TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; an app's workspace button there is labelled with the workspace's name alone
 RAIL_CHILD = "##PanelRail"  # the child window of the rail; a tab there is a button labelled with the panel's tab label
-WORKSPACE_FRAMES = 6  # the editor loads or builds the layout in the frames after the click, then docks the windows
-# the panels the ready layout of each workspace opens (`WorkspaceCatalog.cpp`), by menu item
-WORKSPACE_PANELS = {
-    "Scene": ("Viewport", "Scene Editor", "Config Editor", "Sprite Library"),
-    "UI": ("Viewport", "Scene Editor", "Asset Browser", "Sprite Library", "Config Editor"),
-    "Animation": ("Viewport", "Scene Editor", "Asset Browser", "Sprite Library"),
-    "Profiling": ("Viewport", "Scene Editor", "Console", "Profiler"),
-}
+LAYOUT_FRAMES = 6  # the editor builds the layout in the frames after the click, then docks the windows
+# the pinned panels of the rail that `PANELS` knows (Todo has a tab too), tab label to menu item
+RAIL_TABS = {"Scene": "Scene Editor", "Files": "Asset Browser", "App": "App Panel", "Generate": "Generate Art", "Console": "Console", "Profiler": "Profiler"}
 PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closing panel, whose window is drawn until it ends
 
 
@@ -202,7 +198,7 @@ def _toggle_from_menu(session: Any, title: str) -> None:
 
 
 def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
-    """The menu's title in the menu bar. A button of the toolbar or a tab of the rail can carry the same text (Scene, App), so their items are left out."""
+    """The menu's title in the menu bar. A tab of the rail (Scene, App) or a toolbar button of an app's workspace can carry the same text, so the items of both are left out."""
     found = [item for item in find_items(session, label=menu) if item["visible"] and not any(child in item.get("window", "") for child in (TOOLBAR_CHILD, RAIL_CHILD))]
     if len(found) != 1:
         raise SessionError(f"{len(found)} visible menu bar items are called '{menu}'")
@@ -223,23 +219,16 @@ def _click_menu_item(session: Any, menu: str, menu_item: str) -> None:
     click_item(session, found[0])
 
 
-def switch_workspace(session: Any, name: str) -> None:
-    """Clicks the workspace's button in the main toolbar and lets the layout settle; the active one's button changes nothing."""
-    if name not in WORKSPACE_PANELS:
-        raise SessionError(f"'{name}' is not a workspace this module knows: {list(WORKSPACE_PANELS)}")
-    click_item(session, find_item(session, child=TOOLBAR_CHILD, label=name))
-    session.step(WORKSPACE_FRAMES)
-
-
-def closed_workspace_panels(session: Any, name: str) -> list[str]:
-    """The panels of the workspace's ready layout whose window was not drawn in the last frame."""
-    return [title for title in WORKSPACE_PANELS[name] if not panel_open(session, title)]
+def press_tab(session: Any, label: str) -> None:
+    """Presses the tab of the rail called `label` and waits until a panel it closes has faded."""
+    click_item(session, find_item(session, child=RAIL_CHILD, label=label))
+    session.step(PANEL_CLOSE_FRAMES)
 
 
 def reset_layout(session: Any) -> None:
     """View, "Reset to Defaults": the start layout, with the Viewport alone and default places and widths."""
     _click_menu_item(session, MENU_VIEW, MENU_RESET_LAYOUT)
-    session.step(WORKSPACE_FRAMES)
+    session.step(LAYOUT_FRAMES)
 
 
 def widen_left_dock(session: Any) -> None:

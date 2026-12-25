@@ -176,6 +176,8 @@ namespace BECore {
             return;
         }
         ImGui::LoadIniSettingsFromMemory(_pendingLayout->c_str(), _pendingLayout->size());
+        // False for the text kept aside from a paged layout, which holds windows alone
+        static_cast<void>(_model.TakeLayoutState(StringView(*_pendingLayout)));
         // imgui.ini follows the loaded layout
         ImGui::MarkIniSettingsDirty();
         _pendingLayout.reset();
