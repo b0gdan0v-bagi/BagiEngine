@@ -66,6 +66,11 @@ namespace BECore {
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
+        // The depth of field passes (DepthOfFieldChain): config/shaders/DepthOfField.slang compiled with DOF_PREFILTER, DOF_GATHER, DOF_FILL or DOF_COMPOSITE
+        static constexpr auto depthOfFieldPrefilter = "DepthOfFieldPrefilter"_intern;
+        static constexpr auto depthOfFieldGather = "DepthOfFieldGather"_intern;
+        static constexpr auto depthOfFieldFill = "DepthOfFieldFill"_intern;
+        static constexpr auto depthOfFieldComposite = "DepthOfFieldComposite"_intern;
     };
 
     /// The type of one vertex attribute

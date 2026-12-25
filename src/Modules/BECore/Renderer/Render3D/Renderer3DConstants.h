@@ -90,6 +90,21 @@ namespace BECore {
                       std::is_trivially_copyable_v<BloomSampleConstants>,
                   "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the four depth of field pipelines (`config/shaders/DepthOfField.slang`), one block for all of them
+    struct DepthOfFieldConstants {
+        SceneDepthConstants camera;  ///< its texelSize is one texel of the HDR target and of the depth, which have one size
+        float farBlur = 0.0f;        ///< DepthOfFieldLens::farBlur
+        float focusDistance = 1.0f;  ///< DepthOfFieldLens::focusDistance
+        float maxBlur = 1.0f;        ///< DepthOfFieldLens::maxBlur, above 0
+        float padding = 0.0f;
+        Vec2 halfTexelSize;  ///< one texel of the half size targets in UV
+        Array<float, 2> halfPadding{};
+    };
+
+    static_assert(sizeof(DepthOfFieldConstants) == 64 && offsetof(DepthOfFieldConstants, farBlur) == 32 && offsetof(DepthOfFieldConstants, halfTexelSize) == 48,
+                  "the layout of the depth of field shader's Frame block");
+    static_assert(std::is_standard_layout_v<DepthOfFieldConstants> && std::is_trivially_copyable_v<DepthOfFieldConstants>, "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the pipeline `Sky`, drawn first in the lit pass: the camera as `SkyDirection` of `EnvironmentShading.h` takes it
     struct SkyConstants {
         Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`

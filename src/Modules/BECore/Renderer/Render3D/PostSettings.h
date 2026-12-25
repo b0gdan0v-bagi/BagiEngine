@@ -23,6 +23,16 @@ namespace BECore {
         uint32_t levels = 5;     ///< 1 to kMaxBloomLevels: each level doubles the radius of the halo
     };
 
+    constexpr float kMaxDepthOfFieldBlur = 0.05f;  ///< the largest DepthOfFieldSettings::maxBlur; more is cut to it
+
+    /// The depth of field of a picture (DepthOfFieldChain): what is before and behind the focus is blurred in the HDR target, before the bloom and
+    /// the tonemap. Off when any of the three is not above 0 or is not a number
+    struct DepthOfFieldSettings {
+        float aperture = 0.0f;        ///< the diameter of the lens in world units, above 0; 0 or less is off
+        float focusDistance = 10.0f;  ///< the view depth of the plane that is sharp, in world units
+        float maxBlur = 0.02f;        ///< the largest radius of the blur, as a share of the picture's height, at most kMaxDepthOfFieldBlur
+    };
+
     /// The colour grading by a lookup table (LdrChain)
     struct GradeSettings {
         IntrusivePtr<ITexture> lut;  ///< a strip of N x N x N colours (`IsLutStrip()`), a data texture; empty or another shape is no grading
@@ -54,7 +64,8 @@ namespace BECore {
         float exposure = 1.0f;              ///< a factor of the linear colour before the curve, above 0
         BloomSettings bloom;                ///< read only with a tonemap, and only when bloom.strength is above 0
         LdrSettings ldr;                    ///< read only with a tonemap, and each step only when it asks for something
-        PostView view = PostView::Picture;  ///< read only with a tonemap; another view replaces the tonemap, the bloom and the LDR steps
+        PostView view = PostView::Picture;  ///< read only with a tonemap; another view replaces the tonemap and every step of the chain
+        DepthOfFieldSettings depthOfField;  ///< read only with a tonemap, and only when it is on
     };
 
 }  // namespace BECore

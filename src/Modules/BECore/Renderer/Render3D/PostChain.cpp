@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/PipelineRemake.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/DepthOfField.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
@@ -92,6 +93,26 @@ namespace BECore {
         }
     }
 
+    void PostChain::PrepareDepthOfField(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const DepthOfFieldSettings& settings) {
+        _depthOfFieldActive = false;
+        if (!IsDepthOfFieldOn(settings)) {
+            _depthOfField.Reset();
+            _depthOfFieldFailureReported = false;
+            return;
+        }
+        const std::expected<void, String> prepared = _depthOfField.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _depthOfFieldActive = true;
+            _depthOfFieldFailureReported = false;
+            return;
+        }
+        _depthOfField.Release();
+        if (!_depthOfFieldFailureReported) {
+            _depthOfFieldFailureReported = true;
+            LOG_WARNING("PostChain: the depth of field is not drawn, the picture is sharp: {}", prepared.error());
+        }
+    }
+
     std::expected<void, String> PostChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
         if (settings.tonemap == Tonemap::None) {
             return std::unexpected(String("PostChain: no tonemap to draw"));
@@ -126,6 +147,7 @@ namespace BECore {
         const PostSettings& steps = _view == PostView::Picture ? settings : off;
         PrepareBloom(renderer, device, width, height, steps.bloom);
         PrepareLdr(renderer, device, width, height, steps.ldr);
+        PrepareDepthOfField(renderer, device, width, height, steps.depthOfField);
         return {};
     }
 
@@ -150,6 +172,9 @@ namespace BECore {
             DrawView(device, outputPass, *depth);
             return;
         }
+        if (_depthOfFieldActive && depth != nullptr) {
+            _depthOfField.Record(device, *_target, *depth);
+        }
         if (_bloomActive) {
             _bloom.Record(device, *_target);
         }
@@ -167,6 +192,7 @@ namespace BECore {
     void PostChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         _bloom.FollowShaderReplacements(device, library, seenRevision);
         _ldr.FollowShaderReplacements(device, library, seenRevision);
+        _depthOfField.FollowShaderReplacements(device, library, seenRevision);
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
         }
@@ -187,6 +213,9 @@ namespace BECore {
         _ldr.Reset();
         _ldrActive = false;
         _ldrFailureReported = false;
+        _depthOfField.Reset();
+        _depthOfFieldActive = false;
+        _depthOfFieldFailureReported = false;
         _tonemap = Tonemap::None;
     }
 

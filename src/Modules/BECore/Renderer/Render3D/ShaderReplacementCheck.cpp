@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
@@ -38,6 +39,18 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::particle3D)) {
                 return Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldPrefilter)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Prefilter);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldGather)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldFill)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldComposite)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite);
             }
             if (id == PoolString(ShaderIds::bloomThreshold)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Threshold);
