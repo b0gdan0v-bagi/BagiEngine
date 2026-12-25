@@ -219,6 +219,7 @@ namespace BECore {
     }
 
     void SDLRendererBackend::RemakeTextures() {
+        CoreManager::GetResourceManager().FreeReleased();  // while no new texture exists
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         const bool imgui = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().BackendRendererUserData != nullptr;

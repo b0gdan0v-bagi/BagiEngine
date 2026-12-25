@@ -22,8 +22,10 @@ namespace BECore {
         if (!_watch.IsActive() || !PathIsUnder(path, PoolString(MountPoints::assets).ToStringView())) {
             return false;
         }
-        const IntrusivePtr<IResource> cached = _resources.GetCache().Get(PoolString::Intern(path));
-        return dynamic_cast<const ITexture*>(cached.Get()) != nullptr && _fileSystem.Exists(path);
+        const PoolString key = PoolString::Intern(path);
+        const IntrusivePtr<IResource> cached = _resources.GetCache().Get(key);
+        const bool texture = cached ? dynamic_cast<const ITexture*>(cached.Get()) != nullptr : _resources.IsTexturePending(key);
+        return texture && _fileSystem.Exists(path);
     }
 
     bool TextureHotReload::Reload(StringView path) {
@@ -55,6 +57,7 @@ namespace BECore {
                 TakeInTexture(path, change);
             }
         }
+        _resources.RereadPending(changed);
     }
 
     void TextureHotReload::TakeInTexture(PoolString path, FileChange& change) {

@@ -33,6 +33,11 @@ namespace BECore {
         /** @return The loaded resource, or nullptr on failure. */
         virtual IntrusivePtr<IResource> LoadSync(PoolString path) = 0;
 
+        /// Whether what it loads is a texture of an image file: a pending load of one is reloaded in place like a cached texture
+        [[nodiscard]] virtual bool MakesTextures() const {
+            return false;
+        }
+
         /// Whether LoadSync is safe on a pool thread, several calls at once (no GPU call, no main-thread service)
         [[nodiscard]] virtual bool LoadsOnAnyThread() const {
             return false;
