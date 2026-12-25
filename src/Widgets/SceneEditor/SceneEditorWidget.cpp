@@ -149,6 +149,8 @@ namespace BECore {
         entry.place = PanelPlace::Left;
         entry.pin = 1;
         entry.panel = &panel;
+        entry.description = "The nodes of the scene and the fields of the selected one";
+        entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
         return entry;
     }
 

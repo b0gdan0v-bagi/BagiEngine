@@ -102,6 +102,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(PanelCatalogTest, EveryShippedPanelThatACommandOpensSaysWhatItDoes) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(true);
+        const ShippedCatalog catalog;
+
+        ASSERT_FALSE(catalog.Get().GetEntries().empty());
+        for (const PanelCatalogEntry& entry : catalog.Get().GetEntries()) {
+            EXPECT_FALSE(entry.description.empty()) << entry.id.CStr();
+        }
+    }
+
     TEST(PanelCatalogTest, APanelTheBrowserHostDoesNotOfferIsAbsent) {
         const ScopedEditorHost host(EditorHostKind::Browser);
         const ShippedCatalog catalog;

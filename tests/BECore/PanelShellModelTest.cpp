@@ -434,4 +434,98 @@ namespace BECore::Tests {
         EXPECT_EQ(model.FindOpen(kOwn), Optional<bool>(true));
     }
 
+    TEST_F(PanelShellModelTest, ANewPinGoesAfterTheLastOneAndAPinOfTheAssetTakesItsOwnOrderBack) {
+        {
+            PanelShellModel model = MakeModel(_directory);
+            EXPECT_TRUE(model.Unpin(kScene));
+            EXPECT_TRUE(model.Pin(kProfiler));
+            EXPECT_TRUE(model.Pin(kOwn));
+            EXPECT_EQ(Rail(model), (Vector<PoolString>{kFiles, kConsole, kTodo, kProfiler, kOwn}));
+
+            EXPECT_TRUE(model.Pin(kScene));
+            EXPECT_EQ(Rail(model), (Vector<PoolString>{kScene, kFiles, kConsole, kTodo, kProfiler, kOwn}));
+            EXPECT_TRUE(model.Unpin(kFiles));
+            EXPECT_FALSE(model.IsPinned(kFiles));
+            EXPECT_FALSE(model.Pin("Gone"_intern));
+            EXPECT_FALSE(model.Unpin("Gone"_intern));
+            EXPECT_TRUE(model.Save());
+        }
+
+        const PanelShellModel model = MakeModel(_directory);
+        EXPECT_EQ(Rail(model), (Vector<PoolString>{kScene, kConsole, kTodo, kProfiler, kOwn}));
+        EXPECT_EQ(model.GetPinnedCount(), 5u);
+    }
+
+    TEST_F(PanelShellModelTest, AnUnpinnedPanelThatIsOpenKeepsItsTabUntilItCloses) {
+        PanelShellModel model = MakeModel();
+        Screen screen;
+        (void)screen.Step(model);
+        screen.Open(model, kScene);
+
+        EXPECT_TRUE(model.Unpin(kScene));
+        EXPECT_EQ(Rail(model).back(), kScene);
+
+        screen.At(kScene).open = false;
+        (void)screen.Step(model);
+        EXPECT_EQ(eastl::count(model.GetRail().begin(), model.GetRail().end(), kScene), 0);
+    }
+
+    TEST_F(PanelShellModelTest, AMoveStoresThePlaceOpensThePanelAndOnTheLeftClosesTheOtherOne) {
+        PanelShellModel model = MakeModel();
+        Screen screen;
+        (void)screen.Step(model);
+        screen.Open(model, kFiles);
+        screen.Open(model, kConsole);
+
+        // Open under the viewport; the window is put on the left by the dock before the next Note
+        ASSERT_TRUE(model.Move(kConsole, PanelPlace::Left));
+        screen.At(kConsole).place = PanelPlace::Left;
+        (void)screen.Step(model);
+        EXPECT_EQ(model.GetPlace(kConsole), PanelPlace::Left);
+        EXPECT_FALSE(screen.IsOpen(kFiles));
+        EXPECT_TRUE(screen.IsOpen(kConsole));
+
+        // A closed one opens, and the dock has not moved it yet: that is no move of the person back
+        ASSERT_TRUE(model.Move(kFiles, PanelPlace::Window));
+        (void)screen.Step(model);
+        EXPECT_EQ(model.GetPlace(kFiles), PanelPlace::Window);
+        EXPECT_TRUE(screen.IsOpen(kFiles));
+        EXPECT_TRUE(screen.IsOpen(kConsole));
+
+        ASSERT_TRUE(model.Move(kConsole, PanelPlace::Bottom));
+        EXPECT_EQ(screen.At(kConsole).place, PanelPlace::Left);
+        const PanelOrders orders = screen.Step(model);
+        EXPECT_EQ(model.GetPlace(kConsole), PanelPlace::Bottom);
+        EXPECT_EQ(eastl::count(orders.front.begin(), orders.front.end(), kConsole), 1);
+        EXPECT_FALSE(model.Move("Gone"_intern, PanelPlace::Left));
+    }
+
+    TEST_F(PanelShellModelTest, AMoveOpensAPanelThatKeepsItsOwnOpenFlagAndItTakesTheLeftColumnToo) {
+        PanelShellModel model = MakeModel();
+        Screen screen;
+        screen.At(kOwn).kept = false;
+        (void)screen.Step(model);
+        screen.Open(model, kScene);
+
+        ASSERT_TRUE(model.Move(kOwn, PanelPlace::Left));
+        (void)screen.Step(model);
+
+        EXPECT_TRUE(screen.IsOpen(kOwn));
+        EXPECT_FALSE(screen.IsOpen(kScene));
+    }
+
+    TEST_F(PanelShellModelTest, TheStartLayoutDropsThePinsAndThePlacesOfThePerson) {
+        PanelShellModel model = MakeModel();
+        const WorkspaceCatalog catalog;
+        ASSERT_TRUE(model.Pin(kProfiler));
+        ASSERT_TRUE(model.Unpin(kScene));
+        ASSERT_TRUE(model.Move(kConsole, PanelPlace::Window));
+
+        model.ResetToStart(catalog);
+
+        EXPECT_FALSE(model.IsPinned(kProfiler));
+        EXPECT_TRUE(model.IsPinned(kScene));
+        EXPECT_EQ(model.GetPlace(kConsole), PanelPlace::Bottom);
+    }
+
 }  // namespace BECore::Tests

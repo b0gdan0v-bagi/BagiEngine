@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="History" title="History" command="view.history" category="Edit" icon="history" place="Left" open="false" window="Floating" width="480" height="360">
+<PanelAsset id="History" title="History" command="view.history" description="The steps of undo, to go back to any of them" category="Edit" icon="history" place="Left" open="false" window="Floating" width="480" height="360">
   <sources>
     <item name="history" model="HistoryPanelModel"/>
   </sources>

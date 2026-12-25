@@ -98,6 +98,23 @@ namespace BECore {
         /// Where the panel stands or will open, never `Default`
         [[nodiscard]] PanelPlace GetPlace(PoolString id) const;
 
+        /// Keeps a tab of the panel: its asset's own order when the asset pins it, else after the last pin. False for a panel this run does not have
+        bool Pin(PoolString id);
+
+        /// Takes the tab of the pin away; an open panel keeps its tab until it closes. False for a panel this run does not have
+        bool Unpin(PoolString id);
+
+        [[nodiscard]] bool IsPinned(PoolString id) const;
+
+        /// Its window was seen at the last Note, not behind another tab
+        [[nodiscard]] bool IsFront(PoolString id) const;
+
+        /**
+         * @brief A command of the person or an agent sends the panel to @p place (never `Default`): the place is stored, the panel opens and comes to the front, and
+         * on the left it closes the other left one. The next Note puts it on the screen, whatever that shows it at. False for a panel this run does not have
+         */
+        bool Move(PoolString id, PanelPlace place);
+
         /// The tabs: the pinned panels of this run by their pin, then the other open ones in the order they opened. Valid until a call that changes them
         [[nodiscard]] Span<const PoolString> GetRail() const {
             return {_rail.data(), _rail.size()};
@@ -161,7 +178,8 @@ namespace BECore {
             bool follows = false;    // the screen has been set by the stored flag
             bool shown = false;
             bool front = false;
-            bool frontDue = false;  // a loaded layout had it in front, which is put so once its window has appeared
+            bool frontDue = false;  // a loaded layout or a move had it in front, which is put so once its window has appeared
+            bool moved = false;     // by a command: the next Note opens it, whoever keeps its open flag
             Optional<PanelPlace> seenPlace;
         };
 

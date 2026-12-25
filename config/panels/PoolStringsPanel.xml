@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="PoolStrings" title="Pool Strings" command="view.poolStrings" category="Tools" icon="database" open="false" width="720" height="560">
+<PanelAsset id="PoolStrings" title="Pool Strings" command="view.poolStrings" description="The strings the engine has interned, and where from" category="Tools" icon="database" open="false" width="720" height="560">
   <sources>
     <item name="pool" model="PoolStringsPanelModel"/>
   </sources>

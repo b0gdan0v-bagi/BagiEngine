@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Scenes" title="Scenes" command="view.scenes" category="Scene" icon="layers" open="false" window="Floating" width="420" height="380">
+<PanelAsset id="Scenes" title="Scenes" command="view.scenes" description="The scenes of the app: open, make or delete one" category="Scene" icon="layers" open="false" window="Floating" width="420" height="380">
   <sources>
     <item name="scenes" model="ScenesPanelModel"/>
   </sources>

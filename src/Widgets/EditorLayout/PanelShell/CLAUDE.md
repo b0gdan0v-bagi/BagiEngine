@@ -4,7 +4,7 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 ## The catalogue
 
-`PanelCatalog` lists every panel a person can open, and the panels list themselves, so a new panel file needs no second table. What a tab shows of a panel asset are its attributes `tab`, `icon`, `place` and `pin` (`BECore/Widgets/PanelAssets/CLAUDE.md`); `MakePanelCatalogEntry` turns an asset into an entry.
+`PanelCatalog` lists every panel a person can open, and the panels list themselves, so a new panel file needs no second table. What a tab shows of a panel asset are its attributes `description`, `tab`, `icon`, `place` and `pin` (`BECore/Widgets/PanelAssets/CLAUDE.md`); `MakePanelCatalogEntry` turns an asset into an entry.
 
 - **Listed:** an `AssetPanelWidget` of a `Docked` or `Floating` asset whose `command` the host offers, the Scene Editor (`MakeSceneEditorCatalogEntry`, a C++ window), and a document's panel, which has no command and is listed only while it lives.
 - **Not listed:** dialog hosts, bars, chat windows, asset inspector windows and the Viewport, which is the middle of the editor and no panel beside it.
@@ -16,11 +16,17 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 - **One on the left.** A panel that turns open on the left, or whose window is moved there, closes the other left one. Under the viewport panels are tabs, and one that opens there comes to the front; a window of its own is just a window.
 - **A move by the person** is a change of the place a window stands at between two frames, and becomes the panel's place. A window that merely stands elsewhere than the model says is no move, so a preset does not lose to a window not yet moved.
+- **A pin** of the person goes after the last one, so an asset's own order stays free: a panel its asset pins takes that order back. An unpinned panel that is open keeps its tab until it closes.
+- **A move by a command** (`PanelShellModel::Move`) stores the place as the person's, opens the panel and brings it to the front; on the left it closes the other left one, and the next `Note` sets the screen. Where the window stands until then is no move of the person.
 - **Press** (a tab or the panel's command): a closed panel opens at its place, a covered one comes to the front, one in front closes; a window of its own that is open closes.
 - **Stored against shown.** The first word about a panel, and the one after a preset or reset, sets the screen by the stored flag; after that the screen is stored. A panel nothing is stored of stays as its asset says. A panel that comes and goes by itself (`PanelSighting::kept` false) keeps its own open flag.
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
 - **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, and every panel with a command closed, floating ones too; a panel with none (a document's) stays as it is.
+
+## The list of all panels
+
+`PanelList` answers what a person or an agent can open, with no ImGui: every catalogued panel, the Viewport and the debug panels of the active app (`AppEditorTools`). A row of the last two has no pin and no place; a debug panel has its open flag alone and goes with the app. It is made again only when the catalogue, the app's tools or the query moved, and reads the state of its rows at every `Update`.
 
 ## The rail
 

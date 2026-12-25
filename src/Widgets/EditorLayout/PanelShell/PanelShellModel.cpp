@@ -189,6 +189,7 @@ namespace BECore {
                         // As after a restart: the screen is set by the flag, and neither a move nor an opening of a tab is seen in it
                         record.sighted = false;
                         record.follows = false;
+                        record.moved = false;
                         record.seenPlace.reset();
                         if (const auto found = eastl::find(_order.begin(), _order.end(), record.id); found != _order.end()) {
                             _order.erase(found);
@@ -313,6 +314,7 @@ namespace BECore {
                 record.follows = false;
                 record.shown = false;
                 record.front = false;
+                record.moved = false;
                 record.seenPlace.reset();
             }
         }
@@ -329,7 +331,8 @@ namespace BECore {
         _orders.open.clear();
         _orders.close.clear();
         _orders.front.clear();
-        Optional<size_t> keeper;  // the panel that takes the left column: of those that came there, the one opened last
+        Optional<size_t> keeper;   // the panel that takes the left column: of those that came there, the one opened last
+        bool keeperMoved = false;  // a command's move wins over the order of opening
         for (const PanelSighting& sighting : sightings) {
             const Optional<size_t> index = FindIndex(sighting.id);
             if (!index || !_records[*index].listed) {
@@ -343,11 +346,13 @@ namespace BECore {
                     open = *record.open;
                 }
             }
+            const bool moved = std::exchange(record.moved, false);
+            open = open || moved;
             const bool turned = open && !record.shown;
             // The first word about a panel is not an opening: the tab ImGui kept selected stays
             const bool reopened = turned && record.sighted;
             record.sighted = true;
-            bool arrived = turned;
+            bool arrived = turned || moved;
             if (sighting.open && record.shown && record.seenPlace && sighting.place && *sighting.place != *record.seenPlace) {
                 if (PlaceOf(record) != *sighting.place) {
                     record.place = *sighting.place;
@@ -371,9 +376,10 @@ namespace BECore {
             if (reopened && PlaceOf(record) == PanelPlace::Bottom) {
                 _orders.front.push_back(record.id);
             }
-            if (open && arrived && PlaceOf(record) == PanelPlace::Left) {
-                if (!keeper || eastl::find(_order.begin(), _order.end(), _records[*keeper].id) < eastl::find(_order.begin(), _order.end(), record.id)) {
+            if (open && arrived && PlaceOf(record) == PanelPlace::Left && !keeperMoved) {
+                if (moved || !keeper || eastl::find(_order.begin(), _order.end(), _records[*keeper].id) < eastl::find(_order.begin(), _order.end(), record.id)) {
                     keeper = *index;
+                    keeperMoved = moved;
                 }
             }
         }
@@ -408,6 +414,78 @@ namespace BECore {
         return PanelPress::Close;
     }
 
+    bool PanelShellModel::Pin(PoolString id) {
+        const Optional<size_t> index = FindIndex(id);
+        if (!index || !_records[*index].listed) {
+            return false;
+        }
+        if (PinOf(_records[*index]) != 0) {
+            return true;
+        }
+        Optional<uint32_t> pin;  // nothing: the asset's own order
+        if (_records[*index].defaultPin == 0) {
+            // An unpinned panel of an asset keeps its order free to come back to
+            uint32_t last = 0;
+            for (const Record& record : _records) {
+                last = eastl::max(last, eastl::max(PinOf(record), record.defaultPin));
+            }
+            pin = last + 1;
+        }
+        _records[*index].pin = pin;
+        _changed = true;
+        RebuildRail();
+        return true;
+    }
+
+    bool PanelShellModel::Unpin(PoolString id) {
+        const Optional<size_t> index = FindIndex(id);
+        if (!index || !_records[*index].listed) {
+            return false;
+        }
+        Record& record = _records[*index];
+        if (PinOf(record) == 0) {
+            return true;
+        }
+        record.pin = record.defaultPin != 0 ? Optional<uint32_t>(0) : std::nullopt;
+        _changed = true;
+        RebuildRail();
+        return true;
+    }
+
+    bool PanelShellModel::IsPinned(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr && PinOf(*record) != 0;
+    }
+
+    bool PanelShellModel::IsFront(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr && record->front;
+    }
+
+    bool PanelShellModel::Move(PoolString id, PanelPlace place) {
+        ASSERT(place != PanelPlace::Default);
+        const Optional<size_t> index = FindIndex(id);
+        if (!index || !_records[*index].listed) {
+            return false;
+        }
+        Record& record = _records[*index];
+        record.place = place;
+        StoreOpen(record, true);
+        record.follows = false;
+        record.moved = true;
+        record.frontDue = true;
+        // Where the window stands until the screen follows is no move of the person
+        record.seenPlace.reset();
+        _changed = true;
+        if (place == PanelPlace::Left) {
+            TakeLeft(*index, false);
+        }
+        if (_railDue) {
+            RebuildRail();
+        }
+        return true;
+    }
+
     Optional<bool> PanelShellModel::FindOpen(PoolString id) const {
         const Record* const record = Find(id);
         return record != nullptr ? record->open : std::nullopt;
@@ -421,6 +499,9 @@ namespace BECore {
     void PanelShellModel::ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset) {
         const WorkspaceState ready = catalog.MakeReadyState(preset);
         ReopenDocumentPanels(catalog, preset);
+        for (Record& record : _records) {
+            record.moved = false;
+        }
         for (const auto& [panel, open] : ready.open) {
             // The viewport is the middle of the editor, no panel beside it
             if (!open && panel != EditorPanelIds::kViewport) {

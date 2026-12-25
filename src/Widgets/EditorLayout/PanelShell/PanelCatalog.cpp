@@ -74,6 +74,8 @@ namespace BECore {
         }
         entry.pin = asset.pin;
         entry.panel = &panel;
+        entry.description = asset.description;
+        entry.category = asset.category;
         return entry;
     }
 
