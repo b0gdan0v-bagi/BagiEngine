@@ -67,6 +67,9 @@ namespace BECore {
             if (!limits._vignette) {
                 post.ldr.vignette.strength = 0.0f;
             }
+            if (!limits._depthOfField) {
+                post.depthOfField.aperture = 0.0f;
+            }
         }
 
         void LimitInstanceSet(const RenderQualityLimits& limits, InstanceSet& set) {

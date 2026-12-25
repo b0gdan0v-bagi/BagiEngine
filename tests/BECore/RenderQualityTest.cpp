@@ -38,6 +38,7 @@ namespace BECore::Tests {
         constexpr float kSceneSetShadowDistance = 500.0f;
         constexpr float kSceneRenderScale = 0.9f;
         constexpr uint32_t kSceneAnisotropy = 16;
+        constexpr float kSceneAperture = 0.5f;
 
         // Asks for more than the shipped `low` allows; the {} is the model of the field
         constexpr const char* kAskingSceneXml = R"(
@@ -45,7 +46,7 @@ namespace BECore::Tests {
   <scene type="Scene" name="Space"><nodes>
     <node name="Eye"><components>
       <component type="TransformComponent" y="1" z="6"/>
-      <component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomLevels="8" fxaa="true" anisotropy="8"/>
+      <component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomLevels="8" fxaa="true" anisotropy="8" dofAperture="0.5"/>
     </components></node>
     <node name="Sun"><components>
       <component type="TransformComponent"/>
@@ -74,6 +75,7 @@ namespace BECore::Tests {
             scene.instanceSets.push_back({.density = 0.8f, .shadowDistance = kSceneSetShadowDistance});
             scene.renderScale = kSceneRenderScale;
             scene.anisotropy = kSceneAnisotropy;
+            scene.post.depthOfField.aperture = kSceneAperture;
             return scene;
         }
 
@@ -94,6 +96,7 @@ namespace BECore::Tests {
             EXPECT_EQ(scene.instanceSets[0].shadowDistance, kSceneSetShadowDistance);
             EXPECT_EQ(scene.renderScale, kSceneRenderScale);
             EXPECT_EQ(scene.anisotropy, kSceneAnisotropy);
+            EXPECT_EQ(scene.post.depthOfField.aperture, kSceneAperture);
         }
 
         /// Limits below everything AskingScene() asks for
@@ -109,6 +112,7 @@ namespace BECore::Tests {
             limits._instanceDensity = 0.5f;
             limits._renderScale = 0.5f;
             limits._anisotropy = 4;
+            limits._depthOfField = false;
             return limits;
         }
 
@@ -160,6 +164,7 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.instanceSets[0].shadowDistance, 25.0f);
         EXPECT_EQ(scene.renderScale, 0.5f);
         EXPECT_EQ(scene.anisotropy, 4u);
+        EXPECT_EQ(scene.post.depthOfField.aperture, 0.0f);
 
         RenderQualityLimits off;
         off._shadows = false;
@@ -298,6 +303,7 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.light.shadow->cascades, 1u);
         EXPECT_FALSE(scene.post.ldr.fxaa);
         EXPECT_LT(scene.renderScale, kSceneRenderScale);
+        EXPECT_EQ(scene.post.depthOfField.aperture, 0.0f);
     }
 
     TEST_F(RenderQualityTest, AChangeOfTheLevelAsksForAFrame) {
@@ -425,6 +431,7 @@ namespace BECore::Tests {
         EXPECT_LT(low.renderScale, 1.0f);
         EXPECT_EQ(low.renderScale, limits._renderScale);
         EXPECT_EQ(low.anisotropy, limits._anisotropy);
+        EXPECT_EQ(low.post.depthOfField.aperture, 0.0f);
 
         const DirectionalLightComponent& sun = Component<DirectionalLightComponent>("Sun");
         EXPECT_EQ(sun._shadowCascades, 4u);
@@ -448,6 +455,7 @@ namespace BECore::Tests {
         EXPECT_EQ(high.instanceSets[0].shadowDistance, 500.0f);
         EXPECT_EQ(high.renderScale, 1.0f);
         EXPECT_EQ(high.anisotropy, 8u);
+        EXPECT_EQ(high.post.depthOfField.aperture, 0.5f);
     }
 
 }  // namespace BECore::Tests

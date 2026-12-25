@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Angles.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
@@ -31,13 +32,14 @@ namespace BECore {
         /// At the node's place in the world, looking along its -Z with its +Y up. Needs a node
         [[nodiscard]] Camera3D MakeCamera() const;
 
-        /// What follows the 3D pass of this camera (`Scene3D::post`), but for `ldr.grade.lut`: the camera holds only the path of the strip, the
-        /// texture is the system's (it needs the renderer and is lost with the device)
+        /// What follows the 3D pass of this camera (`Scene3D::post`), but for what the system fills in: `ldr.grade.lut` (the camera holds only the
+        /// path of the strip, the texture needs the renderer and is lost with the device) and the focus distance that `_dofFocusNode` gives
         [[nodiscard]] PostSettings MakePostSettings() const {
             PostSettings settings{_tonemap, _exposure, BloomSettings{_bloomStrength, _bloomThreshold, _bloomKnee, _bloomLevels}};
             settings.ldr.fxaa = _fxaa;
             settings.ldr.grade.strength = _lutStrength;
             settings.ldr.vignette = VignetteSettings{_vignetteStrength, _vignetteRadius};
+            settings.depthOfField = DepthOfFieldSettings{_dofAperture, _dofFocusDistance, _dofMaxBlur};
             return settings;
         }
 
@@ -72,6 +74,14 @@ namespace BECore {
         /// Anisotropic filtering of the textures of meshes, for a surface seen at a low angle such as a road; 1 is off. The device and the
         /// quality level may allow less (`Scene3D::anisotropy`)
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 16)) uint32_t _anisotropy = 1;
+        /// Depth of field: the diameter of the lens in world units, a wider one blurs more; 0 is off (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _dofAperture = 0.0f;
+        /// The view depth of the plane that is sharp, in world units, above 0; read while `dofFocusNode` gives none
+        BE_REFLECT_FIELD float _dofFocusDistance = 10.0f;
+        /// The node the focus follows: its depth along the view is the focus distance. Empty, or a node that is not in front of the camera, leaves `dofFocusDistance`
+        BE_REFLECT_FIELD NodeRef _dofFocusNode;
+        /// The largest radius of the blur, as a share of the picture's height; more than `kMaxDepthOfFieldBlur` is cut to it
+        BE_REFLECT_FIELD float _dofMaxBlur = 0.02f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered
