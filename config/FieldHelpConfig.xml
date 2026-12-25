@@ -166,6 +166,13 @@
     <item component="SpriteRendererComponent" field="spriteId" text="A sprite of the Sprite Library. While it names one, the library gives the texture and the source rect." />
     <item component="SpriteRendererComponent" field="srcRect" text="The part of the texture that is drawn, in texture pixels; an empty rect draws the whole texture." />
     <item component="SpriteRendererComponent" field="texturePath" text="The image file to draw, used when no sprite of the library is chosen." />
+    <item component="TerrainComponent" field="chunkCells" text="Cells along a side of a chunk, the unit that is culled and takes its own level of detail: a power of two, rounded down to one and kept at 4 or more." />
+    <item component="TerrainComponent" field="heightMap" text="A .r16 file: a square of raw little-endian 16-bit samples, 2^m + 1 a side. Its first row is the -Z edge, each row runs from -X to +X." />
+    <item component="TerrainComponent" field="lodDistance" text="How far from the camera a chunk is still drawn in full; each doubling of it halves the detail. 0: always full." />
+    <item component="TerrainComponent" field="material" text="The tint and the texture of the ground, as a mesh renderer takes them; a material file gives the rest. The texture runs once over the whole tile." />
+    <item component="TerrainComponent" field="maxHeight" text="The height of a sample of 65535 in the height map, above the node." />
+    <item component="TerrainComponent" field="minHeight" text="The height of a sample of 0 in the height map, above the node." />
+    <item component="TerrainComponent" field="size" text="Metres the tile covers along X and Z (y here), centred on the node. Only the position of the node places it: a turn or a scale is not read." />
     <item component="TextComponent" field="align" text="Where each line stands horizontally in the node's rect." />
     <item component="TextComponent" field="color" text="The colour of the glyphs, alpha included." />
     <item component="TextComponent" field="fontFamily" text="A family of the families table of TextConfig.xml; empty is its default family. A font path wins over it." />

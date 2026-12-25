@@ -1,0 +1,20 @@
+# Terrain (BECore)
+
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`).
+
+## A tile
+
+- **One node, one tile:** its own height map, size and material, loaded and dropped with the node. Land larger than a tile is several nodes side by side; their border samples have to agree, nothing stitches them.
+- **Placement:** the node's world position is the middle of the tile and the height 0 of its samples. A turn or a scale is not read (a `ReportProblems()` warning): queries stay a subtraction.
+- **Height map** (`heightMap`): raw little-endian 16-bit samples, no header, square, 2^m + 1 a side (`.r16`; git has to treat it as binary). A sample of 0 is `minHeight`, 65535 is `maxHeight`. The first row is the -Z edge, each row runs from -X to +X, so an image with its top toward -Z lines up with it.
+- **Generated ground:** `SetHeights()` takes metres instead of a file, not saved, over the same `size`.
+
+## The surface
+
+A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), as Jolt's `HeightFieldShape` splits it. Drawing, height queries and the collider read one `HeightField`, so they are one surface; arithmetic that another platform must repeat bit for bit stays in `HeightField.cpp` (no floating-point contraction).
+
+`FindTerrainHeight(scene, x, z)` and `FindTerrainNormal` answer from the first enabled tile that covers the point; a hidden one answers too. `GetRevision()` moves when what is built from the samples is stale; a move of the node is no revision.
+
+## Levels of detail
+
+A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line.

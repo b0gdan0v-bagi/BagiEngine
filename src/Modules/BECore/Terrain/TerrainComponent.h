@@ -1,0 +1,115 @@
+#pragma once
+
+#include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Memory/Pooled.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Terrain/HeightField.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    class FileSystem;
+    class Scene;
+    class SceneSpatialSystem;
+
+    /**
+     * @brief One tile of ground: a height map over a rectangle centred on the node in X and Z (`Terrain/CLAUDE.md`)
+     *
+     * The node's world position places the tile; a turn or a scale of the node is not read. The heights come from `_heightMap`, or from SetHeights().
+     */
+    class TerrainComponent : public IComponent {
+        BE_CLASS(TerrainComponent, ICON = mountain, CATEGORY = render)
+    public:
+        BE_POOLED_SINGLE_THREAD(TerrainComponent)
+
+        TerrainComponent() = default;
+        ~TerrainComponent() override = default;
+
+        bool HasOnDraw() const override {
+            return false;
+        }
+        bool IsSpatial() const override {
+            return true;
+        }
+        void OnAttached() override;
+        void OnDetached() override;
+        void OnPropertyWritten(StringView field) override;
+        bool WantsInspectorWrites() const override {
+            return true;
+        }
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
+
+        /**
+         * @brief Takes generated ground: @p side x @p side heights in metres above the node, laid out as HeightField's, over `_size`
+         *
+         * They are not saved, and they stay until `_heightMap` is written. A refusal changes nothing.
+         */
+        [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
+
+        /// The height in the world of the ground of this tile under (@p x, @p z) of the world; nothing off the tile
+        BE_FUNCTION [[nodiscard]] Optional<float> GetHeightAt(float x, float z) const;
+        /// The normal of the ground where GetHeightAt() answers
+        BE_FUNCTION [[nodiscard]] Optional<Vec3> GetNormalAt(float x, float z) const;
+
+        /// Where the node puts the middle of the tile, at height 0 of the samples
+        [[nodiscard]] Vec3 GetPlacement() const;
+
+        /// The samples as they are drawn and collided, around the placement; empty without any
+        [[nodiscard]] const HeightField& GetHeightField() const {
+            return _field;
+        }
+
+        /// Moves when the height field or the size of the chunks changes, not when the node moves: what was built for another number is stale
+        [[nodiscard]] uint32_t GetRevision() const {
+            return _revision;
+        }
+
+        BE_REFLECT_FIELD PoolString _heightMap;       ///< a `.r16` file of raw 16-bit samples
+        BE_REFLECT_FIELD Vec2 _size{64.0f, 64.0f};    ///< metres along X and (`y` here) Z
+        BE_REFLECT_FIELD float _minHeight = 0.0f;     ///< of a sample of 0 in the file, above the node
+        BE_REFLECT_FIELD float _maxHeight = 10.0f;    ///< of a sample of 65535
+        BE_REFLECT_FIELD uint32_t _chunkCells = 64;   ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
+        BE_REFLECT_FIELD float _lodDistance = 64.0f;  ///< from the camera to a chunk, below which it is drawn in full; 0: always
+        BE_REFLECT_FIELD MeshRendererMaterial _material;
+
+    private:
+        /// The fields the height field is made from, as it was last made
+        struct Inputs {
+            PoolString heightMap;
+            Vec2 size;
+            float minHeight = 0.0f;
+            float maxHeight = 0.0f;
+            uint32_t chunkCells = 0;
+
+            [[nodiscard]] bool operator==(const Inputs&) const = default;
+        };
+
+        [[nodiscard]] Inputs MakeInputs() const;
+        /// Makes the height field again when the fields it is made from differ from the last time
+        void Refresh();
+        /// Makes `_field` of the samples held, empty when they or `_size` make none
+        void BuildField();
+        [[nodiscard]] std::expected<HeightField, String> LoadHeightMap(const FileSystem& files) const;
+
+        Vector<float> _samples;  // of the height map, or of SetHeights()
+        uint32_t _side = 0;
+        HeightField _field;
+        Inputs _inputs;
+        SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _revision = 0;
+        bool _isGenerated = false;  // `_samples` are those of SetHeights()
+    };
+
+    /// The height of the ground of @p scene under (@p x, @p z): that of the first enabled tile that covers the point, in the order they were attached
+    [[nodiscard]] Optional<float> FindTerrainHeight(const Scene& scene, float x, float z);
+
+    /// The normal of the ground where FindTerrainHeight() answers
+    [[nodiscard]] Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z);
+
+}  // namespace BECore

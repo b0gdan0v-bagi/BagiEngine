@@ -1,0 +1,186 @@
+#include "TerrainComponent.h"
+
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <Generated/TerrainComponent.gen.hpp>
+#include <cmath>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr size_t kMaxHeightMapBytes = size_t{kMaxHeightFieldSide} * kMaxHeightFieldSide * sizeof(uint16_t);
+
+        /// By which the rounding of a node's parents may leave the linear part of its world matrix off the identity
+        constexpr float kTurnTolerance = 1e-4f;
+
+        bool IsOnlyMoved(const Mat4& world) {
+            for (size_t row = 0; row < 3; ++row) {
+                for (size_t column = 0; column < 3; ++column) {
+                    if (std::abs(world(row, column) - (row == column ? 1.0f : 0.0f)) > kTurnTolerance) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        const TerrainComponent* FindTile(const Scene& scene, float x, float z) {
+            const SceneSpatialSystem* const system = scene.FindSystem<SceneSpatialSystem>();
+            if (system == nullptr) {
+                return nullptr;
+            }
+            for (const TerrainComponent* tile : system->GetTerrains()) {
+                if (tile->IsEnabled() && tile->GetHeightAt(x, z)) {
+                    return tile;
+                }
+            }
+            return nullptr;
+        }
+
+    }  // namespace
+
+    void TerrainComponent::OnAttached() {
+        Refresh();
+        if (Scene* const scene = GetNode().TryGetScene()) {
+            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
+            _system->AddTerrain(*this, {});
+        }
+    }
+
+    void TerrainComponent::OnDetached() {
+        if (_system != nullptr) {
+            _system->RemoveTerrain(*this, {});
+            _system = nullptr;
+        }
+    }
+
+    void TerrainComponent::OnPropertyWritten(StringView /*field*/) {
+        // By what the fields hold and not by the name: the inspector gives none
+        Refresh();
+    }
+
+    TerrainComponent::Inputs TerrainComponent::MakeInputs() const {
+        return {_heightMap, _size, _minHeight, _maxHeight, _chunkCells};
+    }
+
+    void TerrainComponent::Refresh() {
+        const Inputs inputs = MakeInputs();
+        if (_revision != 0 && inputs == _inputs) {
+            return;
+        }
+        const bool isNewFile = inputs.heightMap != _inputs.heightMap;
+        const bool isFileStale = isNewFile || _samples.empty() || inputs.minHeight != _inputs.minHeight || inputs.maxHeight != _inputs.maxHeight;
+        _inputs = inputs;
+        if (isNewFile || (!_isGenerated && isFileStale)) {
+            _isGenerated = false;
+            _samples.clear();
+            _side = 0;
+            if (!_heightMap.Empty()) {
+                if (const std::expected<HeightField, String> loaded = LoadHeightMap(CoreManager::GetFileSystem())) {
+                    _samples.assign(loaded->Samples().begin(), loaded->Samples().end());
+                    _side = loaded->Side();
+                } else {
+                    LOG_ERROR("TerrainComponent: {}", loaded.error());
+                }
+            }
+        }
+        BuildField();
+        ++_revision;
+    }
+
+    void TerrainComponent::BuildField() {
+        _field = {};
+        if (_samples.empty()) {
+            return;
+        }
+        if (std::expected<HeightField, String> field = HeightField::FromSamples(_samples, _side, _size)) {
+            _field = std::move(*field);
+        } else {
+            LOG_ERROR("TerrainComponent: {}", field.error());
+        }
+    }
+
+    std::expected<HeightField, String> TerrainComponent::LoadHeightMap(const FileSystem& files) const {
+        const Path path = files.ResolvePath(_heightMap.ToStringView());
+        if (path.Empty()) {
+            return std::unexpected(Format("the height map '{}' is not a file", _heightMap.ToStringView()));
+        }
+        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(path, kMaxHeightMapBytes);
+        if (!bytes) {
+            return std::unexpected(Format("the height map '{}' cannot be read: {}", _heightMap.ToStringView(), bytes.error()));
+        }
+        std::expected<HeightField, String> field = HeightField::FromR16({bytes->data(), bytes->size()}, _size, _minHeight, _maxHeight);
+        if (!field) {
+            return std::unexpected(Format("the height map '{}': {}", _heightMap.ToStringView(), field.error()));
+        }
+        return field;
+    }
+
+    std::expected<void, String> TerrainComponent::SetHeights(Vector<float> samples, uint32_t side) {
+        std::expected<HeightField, String> field = HeightField::FromSamples(samples, side, _size);
+        if (!field) {
+            return std::unexpected(std::move(field.error()));
+        }
+        _samples = std::move(samples);
+        _side = side;
+        _isGenerated = true;
+        _inputs = MakeInputs();  // so an attach that follows does not read the file over them
+        _field = std::move(*field);
+        ++_revision;
+        return {};
+    }
+
+    Vec3 TerrainComponent::GetPlacement() const {
+        const SceneNode* const node = TryGetNode();
+        if (node == nullptr) {
+            return {};
+        }
+        const Mat4 world = GetSpatialWorld(*node);
+        return {world(0, 3), world(1, 3), world(2, 3)};
+    }
+
+    Optional<float> TerrainComponent::GetHeightAt(float x, float z) const {
+        const Vec3 origin = GetPlacement();
+        const Optional<float> height = _field.HeightAt(x - origin.x, z - origin.z);
+        return height ? Optional<float>(origin.y + *height) : std::nullopt;
+    }
+
+    Optional<Vec3> TerrainComponent::GetNormalAt(float x, float z) const {
+        const Vec3 origin = GetPlacement();
+        return _field.NormalAt(x - origin.x, z - origin.z);
+    }
+
+    void TerrainComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        if (!(_size.IsFinite() && _size.x > 0.0f && _size.y > 0.0f)) {
+            problems.Add(ContentSeverity::Error, "size", "both sides of the size must be above 0: there is no ground");
+        } else if (_heightMap.Empty()) {
+            if (!_isGenerated) {
+                problems.Add(ContentSeverity::Error, "heightMap", "no height map is named: there is no ground");
+            }
+        } else if (const FileSystem* const files = problems.GetFiles()) {
+            if (const std::expected<HeightField, String> loaded = LoadHeightMap(*files); !loaded) {
+                problems.Add(ContentSeverity::Error, "heightMap", loaded.error());
+            }
+        }
+        if (!IsOnlyMoved(GetSpatialWorld(node))) {
+            problems.Add(ContentSeverity::Warning, "", "the node is turned or scaled: only its position places a terrain");
+        }
+    }
+
+    Optional<float> FindTerrainHeight(const Scene& scene, float x, float z) {
+        const TerrainComponent* const tile = FindTile(scene, x, z);
+        return tile != nullptr ? tile->GetHeightAt(x, z) : std::nullopt;
+    }
+
+    Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z) {
+        const TerrainComponent* const tile = FindTile(scene, x, z);
+        return tile != nullptr ? tile->GetNormalAt(x, z) : std::nullopt;
+    }
+
+}  // namespace BECore

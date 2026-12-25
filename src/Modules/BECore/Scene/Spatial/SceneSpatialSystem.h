@@ -36,6 +36,7 @@ namespace BECore {
     class PointerTarget3DComponent;
     class Scene;
     class SceneNode;
+    class TerrainComponent;
     class WindComponent;
     struct Ray3;
 
@@ -113,6 +114,11 @@ namespace BECore {
             return _modelRenderers;
         }
 
+        /// The terrain tiles of the scene, shown or not, in the order they registered
+        [[nodiscard]] const Vector<const TerrainComponent*>& GetTerrains() const {
+            return _terrains;
+        }
+
         /// The target that takes the pointer on what @p drawn shows: the first enabled one on its node, else on the nearest node above that has one
         [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const IComponent& drawn) const;
 
@@ -155,6 +161,8 @@ namespace BECore {
         void RemoveWind(const WindComponent& component, PassKey<WindComponent>);
         void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
+        void AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
+        void RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
         void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
@@ -219,6 +227,7 @@ namespace BECore {
         Vector<const WindComponent*> _winds;
         Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
+        Vector<const TerrainComponent*> _terrains;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;

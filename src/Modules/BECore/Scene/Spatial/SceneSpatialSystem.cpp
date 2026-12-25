@@ -23,6 +23,7 @@
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
@@ -614,6 +615,14 @@ namespace BECore {
     void SceneSpatialSystem::RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
         _scatter.Remove(component);
         _scene3D.instanceSets.clear();  // the sets of the field are gone with it
+    }
+
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        _terrains.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        RemoveFrom(_terrains, component);
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
