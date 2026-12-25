@@ -72,6 +72,7 @@ namespace BECore {
 
         void OnAttached() override;
         void OnDetached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         void OnDraw() override;
         void OnPropertyWritten(StringView field) override;
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;

@@ -42,6 +42,7 @@ namespace BECore {
         /// Of a sprite id the library knows it gives the path and the rect at every attach: a copy in a file would have no effect and go stale. Of an id it lacks
         /// the fields are all there is, and are kept
         bool IsFieldSaved(StringView field) const override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /**
          * @brief Reload the texture from the sprite id or _texturePath

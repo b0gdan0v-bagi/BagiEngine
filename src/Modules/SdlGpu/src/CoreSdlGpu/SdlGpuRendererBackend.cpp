@@ -704,6 +704,10 @@ namespace BECore {
         return DecodePngOrJpegImage(encoded, maxSide);
     }
 
+    ImageDecodeFunction SdlGpuRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
+    }
+
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         if (!_device) {
             return {};

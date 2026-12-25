@@ -22,6 +22,15 @@ namespace BECore {
         bool keepFilePosition = false;
     };
 
+    /**
+     * @brief Adds an authored instance of the node file @p ref under @p parent (the root when null), where the file puts it, so a Save writes `<node ref>`
+     *
+     * A node file is read only through @p loader.
+     *
+     * @return the new node, which @p scene holds; else why nothing was added
+     */
+    [[nodiscard]] std::expected<SceneNode*, String> AddNodeFileInstance(Scene& scene, StringView ref, SceneNode* parent, NodeFileLoaderRef loader);
+
     /// The kinds a scene makes a node of: `Texture`, `Font`, `Sound`, `Node`
     [[nodiscard]] bool MakesSceneNode(AssetKind kind);
 

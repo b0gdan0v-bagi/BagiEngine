@@ -22,6 +22,9 @@ build has none. A file of
 an earlier run that this run does not make (another app's, a .data the app no longer has) is deleted from the output folder, so the
 folder holds what the manifest lists and nothing else of the kinds named here; other files in it are left alone.
 
+The files a page fetches by itself (<app>.streamed/ of the build folder, tools/web/streamed_split.py) are published in streamed/, which is
+this tool's own: emptied on each run, absent when the build has none. Its XML and .glb files get the compressed copies too.
+
 The web app manifest is written too: manifest.webmanifest (never manifest.json, which is the package manifest above), with `display:
 fullscreen`, and the folder icons/ with the PNGs it lists plus icons/apple-touch-icon.png (the largest of them; iOS scales it, and the page
 links it as the picture of its browser tab too). They come
@@ -59,6 +62,11 @@ NOTICES_BUILD_SUFFIX = ".notices.txt"
 NOTICES_NAME = "third-party-notices.txt"
 # What is worth compressing: the text of the page and the script, and the two large binaries (the wasm and the content package)
 COMPRESSED_SUFFIXES = (".html", ".js", ".wasm", ".data")
+# The files a page fetches when it needs them (cmake/BagiWeb.cmake writes <game>.streamed/); of those only the text and the models are
+# worth compressing, pictures and sounds are compressed already
+STREAMED_BUILD_SUFFIX = ".streamed"
+STREAMED_FOLDER = "streamed"
+STREAMED_COMPRESSED_SUFFIXES = (".xml", ".glb")
 GZIP_LEVEL = 9
 BROTLI_QUALITY = 11
 HASH_CHUNK = 1 << 20
@@ -156,6 +164,13 @@ def remove_stale_files(out_dir: Path, kept: set) -> None:
         original = path.name.removesuffix(".gz").removesuffix(".br")
         if path.is_file() and original not in kept and Path(original).suffix in owned:
             path.unlink()
+
+
+def streamed_sources(build_dir: Path, stem: str) -> list[tuple[Path, str]]:
+    """(source, name in the output folder) of every file of <stem>.streamed/ in the build folder; none when there is no such folder."""
+    folder = build_dir / f"{stem}{STREAMED_BUILD_SUFFIX}"
+    return [(source, f"{STREAMED_FOLDER}/{source.relative_to(folder).as_posix()}")
+            for source in sorted(folder.rglob("*")) if source.is_file()]
 
 
 def png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -375,12 +390,17 @@ def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_modul
         # Before the first file of the page: a run that stops halfway must not leave a folder serve.py takes for an open page
         write_manifest(out_dir, {"game": stem, "editor": True})
     remove_stale_files(out_dir, {name for _, name in sources})
+    if (out_dir / STREAMED_FOLDER).is_dir():
+        shutil.rmtree(out_dir / STREAMED_FOLDER)
     files = {}
-    for source, name in sources:
+    streamed = streamed_sources(build_dir, stem)
+    for source, name in sources + streamed:
         target = out_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         entry = {"size": target.stat().st_size, "sha256": sha256_of(target)}
-        if target.suffix in COMPRESSED_SUFFIXES:
+        compressed = STREAMED_COMPRESSED_SUFFIXES if name.startswith(f"{STREAMED_FOLDER}/") else COMPRESSED_SUFFIXES
+        if target.suffix in compressed:
             entry.update(write_compressed_copies(target, brotli_module))
         files[name] = entry
     for name in write_web_app(out_dir, settings):

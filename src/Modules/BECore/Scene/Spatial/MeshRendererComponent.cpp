@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/SurfacePicture.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -59,6 +60,18 @@ namespace BECore {
         const bool isPlane = key.shape == MeshShape::Plane;
         if (!key.HasGeometry()) {
             problems.Add(ContentSeverity::Error, "size", isPlane ? "x and z of the size must be above 0: nothing is drawn" : "every side of the size must be above 0: nothing is drawn");
+        }
+    }
+
+    void MeshRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        const auto append = [&assets, &library](const MeshRendererMaterial& material) {
+            assets.push_back(library.FindTexturePath(material.spriteId, material.texturePath));
+            assets.push_back(material.materialPath);
+        };
+        append(_material);
+        if (_faceMaterial) {
+            append(*_faceMaterial);
         }
     }
 

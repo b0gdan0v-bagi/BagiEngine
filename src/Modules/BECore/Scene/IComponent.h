@@ -1,8 +1,10 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneUpdateList.h>
+#include <BECore/Types/Types.h>
 #include <Events/SubscriptionHolder.h>
 #include <type_traits>
 
@@ -74,6 +76,14 @@ namespace BECore {
         virtual bool WantsInspectorWrites() const {
             return false;
         }
+
+        /**
+         * @brief Appends the paths of the assets this component loads once it is attached, for who makes a node at run time and loads them first
+         *
+         * Asked of a deserialized component that is attached to nothing (TryGetNode() is null), so it reads its fields alone. An empty path and one
+         * appended twice are ignored. The assets of `AssetRef` fields are found without it (CollectHardAssets, SceneReferences.h).
+         */
+        virtual void CollectAssets(Vector<PoolString>& /*assets*/) const {}
 
         /**
          * @brief Adds to @p problems what is wrong with where this component stands, for a check of content (`content_validate`)

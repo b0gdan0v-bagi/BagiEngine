@@ -41,21 +41,13 @@ namespace BECore {
             if (ref.empty()) {
                 return std::unexpected(Format("'{}' is not a node file under config", drop.path.CStr()));
             }
-            pugi::xml_document reference;
-            reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
-            // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
-            pugi::xml_document expanded;
-            String error;
-            if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {
-                return std::unexpected(Format("'{}': {}", drop.path.CStr(), error));
+            const std::expected<SceneNode*, String> added = AddNodeFileInstance(scene, ref, nullptr, loader);
+            if (!added) {
+                return added;
             }
-            const IntrusivePtr<SceneNode> node = scene.InstantiateNode(reference.document_element(), loader);
-            if (!node) {
-                return std::unexpected(Format("'{}' cannot be instantiated", drop.path.CStr()));
-            }
-            node->SetGenerated(false);
+            SceneNode* const node = *added;
             if (drop.keepFilePosition) {
-                return node.Get();
+                return node;
             }
             if (const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>()) {
                 // Where the middle of the box is seen from a position of (0, 0): the file's scale and turn move it about the pivot. The node is at the top of
@@ -64,10 +56,27 @@ namespace BECore {
                 const Vec2 middle = transform->GetWorld2D().TransformPoint(GetNodeSize(*node).value_or(Vec2{}) * 0.5f);
                 transform->SetPosition2D(drop.position - middle);
             }
-            return node.Get();
+            return node;
         }
 
     }  // namespace
+
+    std::expected<SceneNode*, String> AddNodeFileInstance(Scene& scene, StringView ref, SceneNode* parent, NodeFileLoaderRef loader) {
+        pugi::xml_document reference;
+        reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
+        // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
+        pugi::xml_document expanded;
+        String error;
+        if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {
+            return std::unexpected(Format("'{}': {}", ref, error));
+        }
+        const IntrusivePtr<SceneNode> node = scene.InstantiateNode(reference.document_element(), loader, parent);
+        if (!node) {
+            return std::unexpected(Format("'{}' cannot be instantiated", ref));
+        }
+        node->SetGenerated(false);
+        return node.Get();
+    }
 
     bool MakesSceneNode(AssetKind kind) {
         switch (kind) {

@@ -37,6 +37,9 @@ namespace BECore {
         Vector<uint8_t> rgba;
     };
 
+    /// IRenderer::DecodeImage() without the renderer
+    using ImageDecodeFunction = std::expected<PixelBuffer, String> (*)(Span<const uint8_t> encoded, uint32_t maxSide);
+
     /// The image, or why it could not be taken
     using CaptureResult = std::expected<PixelBuffer, String>;
     using CaptureCallback = MoveOnlyFunction<void(CaptureResult)>;
@@ -153,6 +156,12 @@ namespace BECore {
         // The pixels of a PNG or JPEG held in memory (a model's image), straight alpha; a side above @p maxSide is refused before the pixels
         // are allocated. Decoded by the renderer because BECore links no decoder: the default, for a renderer without one, is an error.
         [[nodiscard]] virtual std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide);
+
+        // DecodeImage() for a pool thread: a function that reads nothing of the renderer, so it may run whatever becomes of this one. Null for a
+        // renderer that decodes on no other thread.
+        [[nodiscard]] virtual ImageDecodeFunction GetPoolImageDecoder() const {
+            return nullptr;
+        }
 
         // A texture whose bytes are numbers and not colours (a normal map): the layout of CreateTexture(), sampled as it is, with the whole
         // mip chain averaged as numbers (TexelContent::Data). Empty as there, and from the default: only a renderer with 3D reads such data.

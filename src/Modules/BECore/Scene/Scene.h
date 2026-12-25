@@ -457,7 +457,7 @@ namespace BECore {
          * are attached, and only then is it among the children. Its ids are found from the first of those steps
          */
         void AttachChild(const IntrusivePtr<SceneNode>& node, SceneNode& parent, size_t index);
-        /// What the end of the last ReferenceCheckHold does: checks what was inserted meanwhile and is still in the tree
+        /// What the end of the last ReferenceCheckHold does: checks what was inserted meanwhile, is still in the tree and is not on its way out of it
         void CheckHeldReferences();
         /// Logs what FindReferenceProblems() finds after a load in @p subtree, which has its parents, and takes in its hard assets
         void CheckReferences(SceneNode& subtree) const;

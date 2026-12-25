@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Events/RenderEvents.h>
 #include <Generated/MaterialResource.gen.hpp>
 
@@ -36,6 +37,13 @@ namespace BECore {
 
     PoolString MaterialResource::GetTypeName() const {
         return "MaterialResource"_intern;
+    }
+
+    void MaterialResource::CollectAssets(Vector<PoolString>& assets) const {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        for (const MaterialTexture& texture : _asset.textures) {
+            assets.push_back(library.FindTexturePath(texture.spriteId, texture.texturePath));
+        }
     }
 
     IntrusivePtr<MaterialResource> MaterialResource::Create(PoolString path, MaterialAsset asset) {

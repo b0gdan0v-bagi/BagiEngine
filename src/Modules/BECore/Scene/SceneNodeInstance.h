@@ -8,6 +8,8 @@
 
 namespace BECore {
 
+    class BinaryDeserializer;
+
     /**
      * @brief Reads one `<node>` element into a new SceneNode, as the scene loader reads a node of a scene file
      *
@@ -22,6 +24,15 @@ namespace BECore {
 
     /// The same from any deserializer positioned at the root scope of a node (a cooked node file): the one place that builds a SceneNode from a reader
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
+
+    /**
+     * @brief The node of a cooked node file that @p reader holds, once it passed the content stamp of a node
+     *
+     * @param loaded What the load of @p reader answered
+     * @param label Names the file in the reason
+     * @return Null, with the reason in @p error, for bytes that are no document, another stamp or none
+     */
+    IntrusivePtr<SceneNode> ReadCookedNode(BinaryDeserializer& reader, bool loaded, StringView label, String& error);
 
     /**
      * @brief Reads @p fileNode, a `<node>` element of a text whose chain is @p chain (NodeFileChain), as a load of that text does: the references at and

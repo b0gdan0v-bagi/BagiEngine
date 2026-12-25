@@ -16,6 +16,10 @@ namespace BECore {
         LoadClip();
     }
 
+    void AudioSourceComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_clip);
+    }
+
     void AudioSourceComponent::OnPropertyWritten(StringView field) {
         if (field == "clip") {
             ReloadClip();

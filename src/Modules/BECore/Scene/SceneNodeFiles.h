@@ -242,6 +242,19 @@ namespace BECore {
      */
     NodeFileLoader MakeDirectoryNodeLoader(Path baseDirectory);
 
+    /// The file that stands for a node reference
+    struct NodeFileLocation {
+        Path file;            // empty when there is none
+        bool cooked = false;  // a `.bin`
+    };
+
+    /**
+     * @brief The file MakeFileSystemNodeLoader reads for @p ref, or why none can be read: a bad reference, both forms in one layer
+     *
+     * Reads nothing of the file. Safe on any thread while nothing mounts or unmounts.
+     */
+    std::expected<NodeFileLocation, String> FindNodeFile(const FileSystem& fs, StringView ref);
+
     /**
      * @brief Loader that finds `config/<ref>.xml` or `config/<ref>.bin` through the content layers
      *

@@ -25,6 +25,14 @@ namespace BECore {
         return nullptr;
     }
 
+    size_t CountSubtreeNodes(const SceneNode& root) {
+        size_t count = 1;
+        for (const auto& child : root.GetChildren()) {
+            count += CountSubtreeNodes(*child);
+        }
+        return count;
+    }
+
     SceneNode::~SceneNode() {
         // Only a node with a scene has a cached place, and then _transform is current
         if (_scene != nullptr && _transform != nullptr) {
@@ -168,6 +176,18 @@ namespace BECore {
         }
         _components.push_back(eastl::move(component));
         return true;
+    }
+
+    SceneNode::ChildList SceneNode::TakeLoadedChildren() {
+        if (_scene != nullptr) {
+            return {};
+        }
+        ChildList taken = eastl::move(_children);
+        _children.clear();
+        for (const auto& child : taken) {
+            child->_parent = nullptr;
+        }
+        return taken;
     }
 
     void SceneNode::RemoveComponent(PoolString typeName) {

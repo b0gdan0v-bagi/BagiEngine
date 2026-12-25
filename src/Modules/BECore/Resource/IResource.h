@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
@@ -35,6 +36,13 @@ namespace BECore {
         virtual uint64_t GetMemoryUsage() const = 0;
 
         virtual PoolString GetTypeName() const = 0;
+
+        /**
+         * @brief Appends the paths of the assets that whoever draws or plays this one loads after it, for who loads them ahead. Main thread
+         *
+         * An empty path and one appended twice are ignored.
+         */
+        virtual void CollectAssets(Vector<PoolString>& /*assets*/) const {}
     };
 
 }  // namespace BECore

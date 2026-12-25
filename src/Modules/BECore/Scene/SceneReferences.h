@@ -127,4 +127,10 @@ namespace BECore {
      */
     void FindReferenceProblems(SceneNode& subtree, ReferenceCheck check, Vector<ReferenceProblem>& problems);
 
+    /**
+     * @brief Appends the paths that the hard asset references of @p subtree and of the nodes below it name: the assets FindReferenceProblems() loads
+     * on the calling thread unless they are cached. Loads nothing; a path may come twice
+     */
+    void CollectHardAssets(SceneNode& subtree, Vector<PoolString>& assets);
+
 }  // namespace BECore

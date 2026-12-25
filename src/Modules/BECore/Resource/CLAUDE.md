@@ -88,7 +88,7 @@ A `SpriteRendererComponent` with `loadInBackground` requests its texture and fil
 
 ## Asset groups
 
-`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed. `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds; a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
+`GetGroup(name)` preloads a named list through `Request`'s queue (`AssetGroup`: progress, counts, memory) and holds what it loaded; a preload lists its textures itself, because what a document or a material loads lazily is not followed (`IResource::CollectAssets()` names them for who does). `ReleaseGroup` empties it, and the next `Update` waits for the GPU once and then drops from the cache what no handle and no other group holds (what released resources hold of each other goes with them); a pending load that only released groups asked for is cancelled (a direct `Request` of the path keeps it).
 
 ## Memory budget
 

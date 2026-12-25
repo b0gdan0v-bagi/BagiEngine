@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scene/Spatial/ModelPreparation.h>
 #include <BECore/Scene/Spatial/ScatterSets.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
 #include <BECore/Scene/Spatial/WindClock.h>
@@ -84,6 +85,18 @@ namespace BECore {
          * @return false when there is nothing to draw, or nothing to draw it with
          */
         bool Fill(IRenderer& renderer);
+
+        /**
+         * @brief Gets @p resource ready ahead of the first draw that shows it, which then decodes no image: the images are decoded on the
+         * pool and the model is uploaded to the renderer, at most one model a frame. Main thread; asked every update until true.
+         *
+         * @p preparation keeps what was made: hold it until the renderer components of the model are attached; dropping it gives up.
+         * True at once, with nothing made, when there is nothing to do it for: no renderer with a GPU device, or one that decodes on no
+         * other thread (IRenderer::GetPoolImageDecoder()).
+         */
+        [[nodiscard]] bool PrepareModel(const IntrusivePtr<ModelResource>& resource, IntrusivePtr<ModelPreparation>& preparation);
+        /// Lets go of a preparation whose model will not be drawn, at once: when nobody else holds it, what was made ahead for it goes too
+        void GiveUp(IntrusivePtr<ModelPreparation>& preparation);
 
         /// What the last Fill() left; emptied by a renderer that leaves or takes another model or material, whose joints and material the instances
         /// point into. The billboard groups point into the emitters and are good until the next update of the scene only
@@ -189,7 +202,13 @@ namespace BECore {
         [[nodiscard]] SharedMesh* FindMesh(const SpatialMeshKey& key);
         SharedMesh& MakeMesh(IGpuDevice& device, const SpatialMeshKey& key);
         [[nodiscard]] SharedModel* FindModel(const ModelResource& resource);
-        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource);
+        /// @p ahead is what was decoded ahead of a draw; without it the images are decoded here
+        SharedModel& MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource, Optional<ModelPixels> ahead = {});
+        /// Release() for a renderer that is not the one everything was made on
+        void TakeRenderer(IRenderer& renderer);
+        void DropGivenUpPreparations();
+        /// Uploads the first preparation whose images are decoded, unless one was uploaded this frame
+        void UploadPrepared(IRenderer& renderer);
         [[nodiscard]] IGpuDevice* FindDevice(IRenderer& renderer);
         void DropUnused(IRenderer& renderer);
         void Report(const String& reason);
@@ -222,6 +241,8 @@ namespace BECore {
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;
+        Vector<IntrusivePtr<ModelPreparation>> _preparations;  // one a model; only this holds one that was given up
+        Optional<uint64_t> _uploadFrame;                       // of the last UploadPrepared() that uploaded
         ScatterSets _scatter;
         Renderer3D _renderer3D;
         Scene3D _scene3D;

@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
@@ -87,6 +88,14 @@ namespace BECore::Tests {
 
         Vec3 MoveOf(const Mat4& matrix) {
             return (matrix * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).XYZ();
+        }
+
+        /// DecodeImage() of the fixture as the pool has it: no renderer
+        std::expected<PixelBuffer, String> DecodeAhead(Span<const uint8_t> encoded, uint32_t /*maxSide*/) {
+            if (encoded[0] == kBrokenImage) {
+                return std::unexpected(String("broken"));
+            }
+            return PixelBuffer{kImageSide, kImageSide, Vector<uint8_t>(kImageSide * kImageSide * 4, kFileAlpha)};
         }
 
     }  // namespace
@@ -366,6 +375,28 @@ namespace BECore::Tests {
         }
         // Past the budget nothing more is decoded
         EXPECT_EQ(_decodes, 3);
+    }
+
+    TEST_F(ModelRenderDataTest, ImagesDecodedAheadAreUploadedWithNoDecodeAndTheirWarningsAreLoggedThen) {
+        ModelData model;
+        ModelMaterial shown;
+        shown.baseColorImage = AddImage(model, kPlainImage);
+        AddTriangle(model, shown);
+        ModelMaterial broken;
+        broken.baseColorImage = AddImage(model, kBrokenImage);
+        AddTriangle(model, broken);
+        const LogRecorder log;
+
+        ModelPixels pixels = DecodeModelImages({model.images.data(), model.images.size()}, &DecodeAhead);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"image 1", "broken"}), 0u) << "the decode may run on any thread and logs nothing";
+        const auto made = ModelRenderData::Create(_renderer, model, std::move(pixels));
+        LogEvent::Flush();
+
+        ASSERT_TRUE(made);
+        EXPECT_EQ(_decodes, 0);
+        EXPECT_EQ(_renderer.texturesCreated, 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"image 1", "broken"}), 1u);
     }
 
     TEST_F(ModelRenderDataTest, ARendererWithoutADeviceGetsTheError) {

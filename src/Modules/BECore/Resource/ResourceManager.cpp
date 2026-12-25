@@ -121,12 +121,19 @@ namespace BECore {
         if (_released.empty()) {
             return;
         }
-        for (IntrusivePtr<ResourceRequest>& request : _released) {
-            const PoolString path = request->GetPath();
-            request.Reset();
-            _cache.RemoveIfUnused(path);
+        Vector<PoolString> paths;
+        paths.reserve(_released.size());
+        for (const IntrusivePtr<ResourceRequest>& request : _released) {
+            paths.push_back(request->GetPath());
         }
         _released.clear();
+        // What one of them holds (a material its textures) is free only once that one is gone, in whatever order they were released
+        for (bool removed = true; removed;) {
+            removed = false;
+            for (const PoolString path : paths) {
+                removed = _cache.RemoveIfUnused(path) || removed;
+            }
+        }
         _trimWanted = true;
     }
 

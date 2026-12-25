@@ -12,7 +12,7 @@ The browser is not a desktop, and the page differs from the program of [Run the 
 
 - The app draws into a canvas of the page with WebGPU, or with WebGL 2 where the browser has no WebGPU, 3D included. It has no window of its own.
 - It has no control port: a page cannot listen on one.
-- It does not watch files. The `config/` and `assets/` are packed into the `.data` file when the page is built, so a file you changed on disk reaches the page with the next build.
+- It does not watch files. The `config/` and `assets/` are packed into the `.data` file when the page is built, so a file you changed on disk reaches the page with the next build. Only the folders named `streamed` stay out of it (section 9).
 - Its workers need two headers from the server (section 5), or the page does not start.
 - Its saves live in the browser (section 7).
 
@@ -171,6 +171,20 @@ There are two renderers because not every browser has WebGPU. The page asks for 
 So a value you wrote in your app's `config/ApplicationConfig.xml` does not reach the page. To set it there, copy the engine's file into a folder `web/config/` of your app and change the copy, for example `clearColor`, the colour around the app when the window has another shape than it. Keep the other lines: your file replaces the engine's as a whole, and the page needs them.
 
 Build the page again as in section 3. The build notices a new, changed or deleted file of that folder by itself. Only `web/config/` goes into the page, nothing else of the `web/` folder.
+
+## 9. Files the page fetches later
+
+A large world does not have to be downloaded before the page starts. A world that is loaded in pieces (the component `WorldStreamingComponent`, which loads what is around a point and drops what is behind it) can keep its files in a folder named `streamed` inside `config/` or `assets/` of your app. The build leaves them out of the `.data` file and puts them into a folder `streamed/` beside the page, and the page downloads the files of a piece when the piece is wanted. Upload all of `dist/`, that folder included.
+
+Put there only what a piece of such a world needs: the node files of the piece, and the models, materials, pictures and sounds that only pieces use. A piece appears when its files have arrived, and until then its place is empty, so give the world a load distance that leaves time for the download. When a download fails, the piece stays missing, the console has one error that names it, and the page tries again after the point has left the piece and come back.
+
+Keep these out of the two folders:
+
+- What the first scene needs as it loads. The build stops and names the file when `SceneConfig.xml`, or a node file it nests, asks for a streamed one.
+- What the code or a script of your app loads by name. The page downloads for the pieces of a world only, so the name would find nothing.
+- The pictures of a UI screen and the density map of a scatter, which the engine does not fetch ahead.
+
+Only a web page without the editor does this. The desktop, a phone app and the editor page have every file, so a file in the wrong place shows on the web page alone: try your world there.
 
 ## What you did
 
