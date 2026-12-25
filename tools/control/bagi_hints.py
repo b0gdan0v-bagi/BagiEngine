@@ -132,7 +132,7 @@ _QUALIFIER = re.compile(f" \\((?:{re.escape(PLAYING_ONLY)}|{re.escape(NATIVE_ONL
 
 
 def hints_for(native: bool) -> dict[str, str]:
-    """The sentence of each code for a server: `HINTS` for the local server, the chat and the gateway, and for the editor's own server (`native`) the
+    """The sentence of each code for a server: `HINTS` for the local server and the gateway, and for the editor's own server (`native`) the
     shared sentences without the qualifiers that say where a tool exists, since all of its tools are there, with `NATIVE_HINTS` laid over them."""
     if not native:
         return HINTS
