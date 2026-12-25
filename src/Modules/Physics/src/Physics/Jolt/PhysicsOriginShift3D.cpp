@@ -4,10 +4,12 @@
 // clang-format off
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 // clang-format on
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -47,11 +49,41 @@ namespace BECore {
             }
         }
 
+        /// Ground, normal and velocity stay as the last step left them: Jolt takes the contacts anew before it reads a place of one
+        void ShiftCharacters(PhysicsWorld3DState& state, const Vec3& offset, const JPH::Vec3& metres) {
+            for (PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
+                if (record.character == nullptr) {
+                    continue;
+                }
+                record.character->SetPosition(record.character->GetPosition() - metres);
+                MoveSeen(record.component->GetNode(), record.seen, record.current, offset);
+            }
+        }
+
+        /// The chain and what it remembers of its ends move together, so it keeps its speed and no pin is taken to have jumped
+        void ShiftRopes(PhysicsWorld3DState& state, const Vec3& offset, const JPH::Vec3& metres) {
+            for (PhysicsRopeRecord3D& record : state.ropes.GetAll()) {
+                record.solver.Translate(-metres);
+                for (Vec3& particle : record.particles) {
+                    particle = particle - offset;
+                }
+                for (PhysicsRopeEnd3D& end : record.ends) {
+                    end.held.position -= metres;
+                    end.from.position -= metres;
+                }
+            }
+        }
+
     }  // namespace
 
     void NotePhysicsOriginShift3D(PhysicsWorld3DState& state) {
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
             if (!record.body.IsInvalid()) {
+                record.current = SaysSeen(record.component->GetNode(), record.seen);
+            }
+        }
+        for (PhysicsCharacterRecord3D& record : state.characters.GetAll()) {
+            if (record.character != nullptr) {
                 record.current = SaysSeen(record.component->GetNode(), record.seen);
             }
         }
@@ -70,6 +102,8 @@ namespace BECore {
             record.pose.position = bodies.GetPosition(record.body);
             MoveSeen(record.component->GetNode(), record.seen, record.current, offset);
         }
+        ShiftCharacters(state, offset, metres);
+        ShiftRopes(state, offset, metres);
         for (PhysicsTouch3D& touch : state.touching) {
             touch.point = touch.point - offset;
         }

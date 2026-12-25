@@ -23,6 +23,10 @@ namespace BECore {
         }
     }
 
+    bool RopeComponent::IsSpatial() const {
+        return FindWorldKind(TryGetScene()) == PhysicsWorldKind::ThreeD;
+    }
+
     void RopeComponent::OnPropertyWritten(StringView /*field*/) {
         if (_world3D != nullptr) {
             _world3D->ApplyChange(*this, {});

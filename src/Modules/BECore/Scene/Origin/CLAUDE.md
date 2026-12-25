@@ -33,6 +33,8 @@ The renderer has no effect that keeps a history and the engine no positional sou
 
 A built `PhysicsWorld3D` moves its bodies with their nodes without waking one, so velocities, sleep, contacts with their warm start and joints go on, and nothing begins or ends. It notes before the move which nodes say what it last took from them, so only a write that was pending then is taken as one. A body refused as too far is made once the shift brings it in reach. Jolt starts the sleep timer of an awake body anew.
 
+A character keeps its ground state and velocity, and is found at its new place before the next step. A rope moves with what it remembers of itself and its ends, so it keeps swinging and is not laid anew.
+
 ## What is not moved
 
 - A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it (a rigid body and a collider of a 3D scene are spatial). A focus on such a node shifts nothing.

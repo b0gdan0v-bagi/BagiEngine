@@ -1,13 +1,16 @@
 // A 3D physics world through an origin shift (BECore/Scene/Origin): what it simulates goes on as without one
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Physics/PhysicsRopeTestSupport.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Scene/Origin/OriginShiftComponent.h>
 #include <Common/LogRecorder.h>
 #include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/DistanceJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 
 namespace BECore::Tests {
 
@@ -37,6 +40,16 @@ namespace BECore::Tests {
             return At(name, x, y, Format(R"(<component type="RigidBodyComponent" {}>{}</component><component type="SphereColliderComponent" radius="0.5"/>)", body, fields));
         }
 
+        /// A character whose capsule stands with its position 0.9 over what it stands on, with the attributes @p controller and @p fields under them
+        String Hero(float x, float y, StringView controller = {}, StringView fields = {}) {
+            return At("Hero", x, y,
+                      Format(R"(<component type="CharacterControllerComponent" {}>{}</component><component type="CapsuleColliderComponent" radius="0.3" height="1.8"/>)", controller, fields));
+        }
+
+        String NamedRope(StringView name, StringView start, StringView end, float length) {
+            return Format(R"(<node name="{}"><components><component type="RopeComponent" length="{}"><start node="{}"/><end node="{}"/></component></components></node>)", name, length, start, end);
+        }
+
         struct BodyState {
             Vec3d place;
             Quat rotation;
@@ -60,9 +73,9 @@ namespace BECore::Tests {
 
         class PhysicsOriginShift3DTest : public PhysicsContactScene3DTest {
         protected:
-            void LoadScene(StringView nodes) {
+            void LoadScene(StringView nodes, StringView focus = kFocus) {
                 _manager.Reset();
-                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, kFocus, nodes)));
+                ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, focus, nodes)));
             }
 
             /// The next frame shifts the origin by @p x
@@ -83,6 +96,12 @@ namespace BECore::Tests {
             Vec3 JoltPositionOf(StringView node) const {
                 const JPH::Vec3 position = JPH::Vec3(JoltSystem().GetBodyInterface().GetPosition(BodyOf(node)));
                 return {position.GetX(), position.GetY(), position.GetZ()};
+            }
+
+            /// Where Jolt has the body the rest of the world meets in place of the character Hero
+            float HeroBodyX() const {
+                const PhysicsCharacterRecord3D& record = const_cast<PhysicsWorld3DState&>(Physics3D().GetState()).characters.Get(Component<CharacterControllerComponent>("Hero"));
+                return JoltSystem().GetBodyInterface().GetPosition(record.character->GetInnerBodyID()).GetX();
             }
 
             BodyState StateOf(StringView node) const {
@@ -258,6 +277,97 @@ namespace BECore::Tests {
         ExpectSame(with, without);
     }
 
+    TEST_F(PhysicsOriginShift3DTest, AWalkingCharacterGoesOnAsWithoutTheShift) {
+        // It walks through the zone from before the shift to the end of the run
+        const String zone = Box("Zone", 0.0f, 1.0f, R"(<size x="12" y="2" z="4"/>)", R"(bodyType="Static")", R"(sensor="true")");
+        const String scene = Format("{}{}{}", Floor(), zone, Hero(-4.0f, 0.9f, {}, R"(<moveVelocity x="2" y="0" z="0"/>)"));
+        struct Walk {
+            Vec3d place;
+            Vec3 velocity;
+        };
+        const auto run = [this, &scene](bool shift, Walk& walk) {
+            ASSERT_NO_FATAL_FAILURE(LoadScene(scene));
+            Step(kStepsPerSecond);
+            const CharacterControllerComponent& hero = Component<CharacterControllerComponent>("Hero");
+            ASSERT_EQ(hero.GetGroundState(), CharacterGroundState::OnGround);
+            CharacterGroundState state = CharacterGroundState::InAir;
+            const SceneNode* ground = nullptr;
+            const float before = HeroBodyX();
+            float shifted = 0.0f;
+            const ShiftHandler handler([this, &hero, &state, &ground, &shifted] {
+                state = hero.GetGroundState();
+                ground = hero.GetGroundNode();
+                shifted = HeroBodyX();
+            });
+            if (shift) {
+                AskForShift();
+            }
+            for (int i = 0; i < kStepsPerSecond; ++i) {
+                Step();
+                EXPECT_EQ(CountContacts(), 0u);
+                EXPECT_EQ(hero.GetGroundState(), CharacterGroundState::OnGround);
+            }
+            if (shift) {
+                EXPECT_EQ(state, CharacterGroundState::OnGround) << "as the shift left it";
+                EXPECT_EQ(ground, &Node("Floor"));
+                EXPECT_NEAR(shifted, before - kFar, 0.001f) << "a query before the next step finds it";
+            }
+            walk = {PlaceOf("Hero"), hero.GetVelocity()};
+        };
+        Walk without;
+        Walk with;
+        ASSERT_NO_FATAL_FAILURE(run(false, without));
+        ASSERT_NO_FATAL_FAILURE(run(true, with));
+
+        ASSERT_EQ(Main().GetOrigin().x, static_cast<double>(kFar));
+        ASSERT_GT(without.velocity.x, 1.0f);
+        ExpectNear(with.place, without.place);
+        ExpectNear(with.velocity, without.velocity);
+    }
+
+    TEST_F(PhysicsOriginShift3DTest, ASwingingRopeGoesOnAsWithoutTheShift) {
+        // Near zero with a short shift: far out, the velocity a rope takes from two places of a substep is noise in the run without one
+        constexpr StringView kNearFocus = R"(<node name="Focus"><components><component type="TransformComponent"/><component type="OriginShiftComponent" shiftDistance="10"/></components></node>)";
+        constexpr float kNearShift = 16.0f;
+        // One hangs slack between two pins, one from a pin with its end free
+        const String scene =
+            Format("{}{}{}{}{}", Peg("Left", -2.0f, 5.0f), Peg("Right", 2.0f, 5.0f), Peg("Hook", 8.0f, 5.0f), NamedRope("Slack", "Left", "Right", 6.0f), NamedRope("Tail", "Hook", "", 3.0f));
+        constexpr int kBefore = 16;
+        // Not longer: a slack rope is chaotic, and what rounding leaves between two runs grows without bound
+        constexpr int kAfter = 8;
+        const auto run = [&](bool shift, Vector<Vec3d>& places) {
+            ASSERT_NO_FATAL_FAILURE(LoadScene(scene, kNearFocus));
+            Step(kBefore);
+            // Pins that move set the ropes swinging
+            Component<TransformComponent>("Right").SetPosition({1.0f, 5.5f, 0.0f});
+            Component<TransformComponent>("Hook").SetPosition({9.0f, 5.0f, 0.0f});
+            Step(kBefore);
+            if (shift) {
+                AskForShift(kNearShift);
+            }
+            for (int i = 0; i < kAfter; ++i) {
+                Step();
+                for (const StringView rope : {StringView("Slack"), StringView("Tail")}) {
+                    for (const Vec3& particle : Component<RopeComponent>(rope).GetParticles()) {
+                        places.push_back(Main().ToPlace(particle));
+                    }
+                }
+            }
+        };
+        Vector<Vec3d> without;
+        Vector<Vec3d> with;
+        ASSERT_NO_FATAL_FAILURE(run(false, without));
+        ASSERT_NO_FATAL_FAILURE(run(true, with));
+
+        ASSERT_EQ(Main().GetOrigin().x, static_cast<double>(kNearShift));
+        ASSERT_EQ(with.size(), without.size());
+        ASSERT_FALSE(with.empty());
+        for (size_t i = 0; i < with.size(); ++i) {
+            ExpectNear(with[i], without[i]);
+            ASSERT_FALSE(HasFailure()) << "particle record " << i;
+        }
+    }
+
     TEST_F(PhysicsOriginShift3DTest, AKinematicBodyUnderAMovedParentIsNotDriven) {
         const String plate = R"(<node name="Plate"><components><component type="TransformComponent" x="2"/><component type="RigidBodyComponent" bodyType="Kinematic"/>
             <component type="BoxColliderComponent"><size x="4" y="1" z="4"/></component></components></node>)";
@@ -279,12 +389,13 @@ namespace BECore::Tests {
         constexpr StringView kCube = R"(<size x="1" y="1" z="1"/>)";
         const String plate = R"(<node name="Plate"><components><component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Kinematic"/>
             <component type="BoxColliderComponent"><size x="1" y="1" z="1"/></component></components></node>)";
-        ASSERT_NO_FATAL_FAILURE(
-            LoadScene(Format("{}{}{}", Box("Crate", 0.0f, 0.0f, kCube, R"(bodyType="Static")"), Ball("Ball", 0.0f, 5.0f, R"(gravityScale="0")"), At("Lift", 0.0f, 20.0f, {}, plate))));
+        const String bodies = Format("{}{}{}", Box("Crate", 0.0f, 0.0f, kCube, R"(bodyType="Static")"), Ball("Ball", 0.0f, 5.0f, R"(gravityScale="0")"), At("Lift", 0.0f, 20.0f, {}, plate));
+        ASSERT_NO_FATAL_FAILURE(LoadScene(Format("{}{}", bodies, Hero(0.0f, 10.0f, R"(gravityScale="0")"))));
         Step(4);
 
         Component<TransformComponent>("Crate").SetPosition({kFar + 5.0f, 0.0f, 0.0f});
         Component<TransformComponent>("Ball").SetPosition({kFar + 6.0f, 5.0f, 0.0f});
+        Component<TransformComponent>("Hero").SetPosition({kFar + 7.0f, 10.0f, 0.0f});
         // The parent alone: the kinematic body below is driven there
         Component<TransformComponent>("Lift").SetPosition({kFar + 0.25f, 20.0f, 0.0f});
         AskForShift();
@@ -293,6 +404,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Main().GetOrigin().x, static_cast<double>(kFar));
         EXPECT_EQ(PlaceOf("Crate").x, kFar + 5.0);
         EXPECT_EQ(PlaceOf("Ball").x, kFar + 6.0);
+        EXPECT_EQ(PlaceOf("Hero").x, kFar + 7.0);
         ExpectNear(JoltPositionOf("Crate"), {5.0f, 0.0f, 0.0f}, 0.001f);
         ExpectNear(JoltPositionOf("Ball"), {6.0f, 5.0f, 0.0f}, 0.001f);
         ExpectNear(JoltPositionOf("Plate"), {0.25f, 20.0f, 0.0f}, 0.001f);
