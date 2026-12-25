@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Streaming/WorldStreamingComponent.h>
@@ -93,6 +94,7 @@ namespace BECore::Tests {
         /// A frame as the app runs it: what was loaded in the background is delivered before the scene updates
         void Frame() {
             CoreManager::GetResourceManager().Update();
+            CoreManager::GetRemoteContent().Update(CoreManager::GetResourceManager().GetPendingCount() == 0);
             const uint64_t loads = CountLoads();
             ScriptSceneTest::Frame();
             _loadsInScene += CountLoads() - loads;

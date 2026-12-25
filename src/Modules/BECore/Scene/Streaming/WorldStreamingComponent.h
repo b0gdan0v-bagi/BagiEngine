@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Math/Vec3d.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/PoolString/PoolStringMap.h>
@@ -21,18 +22,19 @@ namespace BECore {
 
     /// Where a piece of a streamed world is
     CORE_ENUM(WorldPieceState, uint8_t,
-              Absent,     ///< not wanted
-              Waiting,    ///< wanted, nothing started yet
-              Reading,    ///< its node file is on the way
-              Making,     ///< its nodes are being made, in no scene
-              Preparing,  ///< its nodes are made and in no scene, its assets are on the way
-              Uploading,  ///< its assets are there, its models are on their way to the renderer
-              Ready,      ///< it can go into the scene
-              Adding,     ///< its node is in the scene, hidden, and its children are going in
-              Shown,      ///< its node and children are in the scene
-              Removing,   ///< dropped, its node not out of the tree yet
-              Failed,     ///< its node file gives no node; not tried again
-              Opened      ///< an authored instance of its node file stands at its place: nothing is read and nothing is removed
+              Absent,       ///< not wanted
+              Waiting,      ///< wanted, nothing started yet
+              Downloading,  ///< a web page is bringing its node files
+              Reading,      ///< its node file is on the way
+              Making,       ///< its nodes are being made, in no scene
+              Preparing,    ///< its nodes are made and in no scene, its assets are on the way
+              Uploading,    ///< its assets are there, its models are on their way to the renderer
+              Ready,        ///< it can go into the scene
+              Adding,       ///< its node is in the scene, hidden, and its children are going in
+              Shown,        ///< its node and children are in the scene
+              Removing,     ///< dropped, its node not out of the tree yet
+              Failed,       ///< its node file gives no node, not tried again; or a file did not come, tried again once the piece is wanted anew
+              Opened        ///< an authored instance of its node file stands at its place: nothing is read and nothing is removed
     )
 
     /**
@@ -42,6 +44,9 @@ namespace BECore {
      * after it left. It streams while the scene updates, and one update makes, attaches or removes a bounded number of nodes. A piece goes in as its
      * node, hidden, and then the children of that node one at a time, so **a component of a piece may look up as it attaches only its
      * own subtree and the piece's node**, and one of the piece's node finds no children of the file then.
+     *
+     * A web page downloads the files of a piece that it does not carry before the piece is read and shown (`FileSystem/CLAUDE.md`). Nothing waits
+     * for a download, so there `LoadNow()` and the manual clock show such a piece in a later update, and IsSettled() is false until then.
      */
     class WorldStreamingComponent : public IComponent {
         BE_CLASS(WorldStreamingComponent, ICON = layers, CATEGORY = logic)
@@ -87,11 +92,12 @@ namespace BECore {
         BE_FUNCTION void ClearPath();
 
         /// Reads, loads the assets of and shows every wanted piece before it returns, without the bound of nodes, for a start or a teleport that may not
-        /// show holes. Nothing on a detached component, nor from what a piece runs as this component attaches it
+        /// show holes. Nothing on a detached component, nor from what a piece runs as this component attaches it. A piece of a web page whose files are
+        /// not there is only asked for: a later update shows it
         BE_FUNCTION void LoadNow();
 
         BE_FUNCTION [[nodiscard]] int32_t GetLoadedCount() const;
-        /// Wanted pieces that are not shown yet and dropped ones that have not left; a broken piece, an opened one and one the budget leaves out are none
+        /// Wanted pieces that are not shown yet and dropped ones that have not left; a failed piece, an opened one and one the budget leaves out are none
         /// of them
         BE_FUNCTION [[nodiscard]] int32_t GetPendingCount() const;
         /// True once an update has taken in the pieces as they are now and nothing is pending
@@ -114,6 +120,9 @@ namespace BECore {
             Vector<uint32_t> assets;                              // what it held when last its assets were there, by number: what a budget weighs
             Vector<PoolString> drawn;                             // what its model components name: the models to upload before it goes in
             Vector<IntrusivePtr<ModelPreparation>> preparations;  // parallel to drawn, held until it is shown
+            IntrusivePtr<RemoteFiles> files;                      // what a web page downloads for it, released with the group
+            size_t requested = 0;                                 // the paths before it went to the group
+            bool lost = false;                                    // Failed because a file did not come
             bool warnedLate = false;
         };
 
@@ -131,6 +140,7 @@ namespace BECore {
         struct Leaving {
             IntrusivePtr<SceneNode> node;
             PoolString group;
+            IntrusivePtr<RemoteFiles> files;
         };
 
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
@@ -145,13 +155,22 @@ namespace BECore {
         void Select(const Vec3d& focus);
         /// Takes every wanted piece as far towards Ready as it can; true when one got there, so that what it weighs is known
         bool Advance(bool now, NodeBudget& budget);
+        /// Whether the node files of a waiting or downloading piece are there; keeps it Downloading while they are on their way, @p downloads of them
+        bool FetchNodeFiles(size_t piece, bool now, size_t& downloads);
+        /// Asks for the files of the paths the group does not have yet; whether they are there
+        bool FetchAssetFiles(size_t piece);
+        /// Whether what the piece holds of the downloads is there; a download that failed makes it a hole
+        bool AreFilesThere(size_t piece);
+        /// Gives up everything of a piece whose file did not come
+        void MakeHole(size_t piece);
         /// Makes the nodes of a finished read as far as the budget goes, and once all are made asks for their assets
         void Make(size_t piece, NodeBudget& budget);
-        /// Asks the group of the piece for what its nodes load as they attach
+        /// Takes note of what the nodes of the piece load as they attach
         void AskAssets(PieceRun& run);
-        /// Whether the assets of the piece and what they name are there, a failed one included; @p now loads them on this thread
-        bool LoadAssets(PieceRun& run, bool now);
-        void LoadAssetsNow(PieceRun& run);
+        /// Whether the assets of the piece and what they name are there, a failed one included; @p now loads them on this thread. Never while a file
+        /// of them is not: the group is asked only for what is there
+        bool LoadAssets(size_t piece, bool now);
+        bool LoadAssetsNow(size_t piece);
         /// Whether the renderer has the models of the piece, or never will ahead of the draw
         [[nodiscard]] bool PrepareModels(PieceRun& run);
         /// Lets go of the models of a piece that will not be shown

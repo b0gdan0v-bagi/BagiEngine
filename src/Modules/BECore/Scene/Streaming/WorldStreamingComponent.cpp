@@ -30,6 +30,9 @@ namespace BECore {
         // More reads would only queue on the pool, ahead of pieces that turn out nearer a moment later
         constexpr size_t kMaxReads = 4;
 
+        // The same of the pieces whose node files a web page downloads
+        constexpr size_t kMaxDownloads = 4;
+
         // Of the unload margin: how far the focus moves before the pieces are selected again, so a piece is selected at most that much late
         constexpr double kReselectShare = 0.25;
 
@@ -255,6 +258,7 @@ namespace BECore {
                 run.state = WorldPieceState::Absent;
                 _reselect = true;
                 Release(run.group);
+                run.files.Reset();
             } else if (run.state == WorldPieceState::Opened && run.node->TryGetScene() == nullptr) {
                 // The author closed it: from here on it streams
                 run.node.Reset();
@@ -266,6 +270,7 @@ namespace BECore {
             if (leaving.node->TryGetScene() == nullptr) {
                 leaving.node.Reset();
                 Release(leaving.group);
+                leaving.files.Reset();
             }
         }
         eastl::erase_if(_leaving, [](const Leaving& leaving) { return !leaving.node; });
@@ -287,7 +292,8 @@ namespace BECore {
         const StreamingDistances distances{.loadDistance = _loadDistance, .unloadMargin = _unloadMargin, .pathAhead = _pathAhead, .pathBehind = _pathBehind};
         const auto isHeld = [this](size_t piece) {
             const WorldPieceState state = _runs[piece].state;
-            return state != WorldPieceState::Absent && state != WorldPieceState::Removing && state != WorldPieceState::Failed;
+            // A lost one too: it is tried again only after it was dropped, so not while the focus moves to and fro at the load distance
+            return _runs[piece].lost || (state != WorldPieceState::Absent && state != WorldPieceState::Removing && state != WorldPieceState::Failed);
         };
         _plan.Select(_pieces, focus, distances, isHeld, _selection);
         // A negative value and one that is no number are no limit
@@ -310,11 +316,15 @@ namespace BECore {
 
     bool WorldStreamingComponent::Advance(bool now, NodeBudget& budget) {
         auto reads = static_cast<size_t>(eastl::count_if(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Reading; }));
+        auto downloads = static_cast<size_t>(eastl::count_if(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Downloading; }));
         const FileSystem& files = CoreManager::GetFileSystem();
 
         bool weighed = false;
         for (const StreamingWanted& wanted : _selection.wanted) {
             PieceRun& run = _runs[wanted.piece];
+            if ((run.state == WorldPieceState::Waiting || run.state == WorldPieceState::Downloading) && !FetchNodeFiles(wanted.piece, now, downloads)) {
+                continue;
+            }
             if (run.state == WorldPieceState::Waiting && (now || reads < kMaxReads)) {
                 run.read = now ? NodeFileRead::ReadNow(files, run.source.node.ToStringView()) : NodeFileRead::Start(files, run.source.node.ToStringView());
                 run.state = WorldPieceState::Reading;
@@ -328,7 +338,7 @@ namespace BECore {
             } else if (run.state == WorldPieceState::Making) {
                 Make(wanted.piece, budget);
             }
-            if (run.state == WorldPieceState::Preparing && LoadAssets(run, now)) {
+            if (run.state == WorldPieceState::Preparing && LoadAssets(wanted.piece, now)) {
                 run.state = WorldPieceState::Uploading;
                 weighed = true;
             }
@@ -385,40 +395,116 @@ namespace BECore {
         }
         run.paths.clear();
         AppendNamed(run);
+        run.requested = 0;
         run.state = WorldPieceState::Preparing;
         if (!run.paths.empty()) {
             run.group = TakeGroup();
-            CoreManager::GetResourceManager().GetGroup(run.group).Add(Span<const PoolString>(run.paths.data(), run.paths.size()));
         }
     }
 
-    bool WorldStreamingComponent::LoadAssets(PieceRun& run, bool now) {
+    bool WorldStreamingComponent::FetchNodeFiles(size_t piece, bool now, size_t& downloads) {
+        PieceRun& run = _runs[piece];
+        if (!run.files) {
+            RemoteContent& remote = CoreManager::GetRemoteContent();
+            if (!remote.ListsNode(run.source.node)) {
+                return true;
+            }
+            // LoadNow() asks for every wanted piece at once
+            if (!now && downloads >= kMaxDownloads && !remote.IsNodeThere(run.source.node)) {
+                return false;
+            }
+            run.files = remote.MakeHold();
+            run.files->AddNode(run.source.node);
+        }
+        if (run.state == WorldPieceState::Downloading) {
+            --downloads;
+        }
+        const RemoteState state = run.files->GetState();
+        if (state == RemoteState::Failed) {
+            MakeHole(piece);
+            return false;
+        }
+        if (state == RemoteState::Coming) {
+            run.state = WorldPieceState::Downloading;
+            ++downloads;
+            return false;
+        }
+        run.state = WorldPieceState::Waiting;
+        return true;
+    }
+
+    bool WorldStreamingComponent::FetchAssetFiles(size_t piece) {
+        PieceRun& run = _runs[piece];
+        RemoteContent& remote = CoreManager::GetRemoteContent();
+        if (!remote.HasIndex()) {
+            return true;
+        }
+        if (!run.files) {
+            run.files = remote.MakeHold();
+        }
+        for (size_t i = run.requested; i < run.paths.size(); ++i) {
+            run.files->Add(run.paths[i]);
+        }
+        return AreFilesThere(piece);
+    }
+
+    bool WorldStreamingComponent::AreFilesThere(size_t piece) {
+        const RemoteState state = _runs[piece].files->GetState();
+        if (state == RemoteState::Failed) {
+            MakeHole(piece);
+        }
+        return state == RemoteState::Ready;
+    }
+
+    void WorldStreamingComponent::MakeHole(size_t piece) {
+        PieceRun& run = _runs[piece];
+        LOG_ERROR("World '{}': piece {} ('{}') is a hole, since '{}' was not downloaded", GetNode().GetName().ToStringView(), piece, run.source.node.ToStringView(),
+                  run.files->FindFailed().ToStringView());
+        // It has no node in the scene, so nothing of it stays; its files are let go, so that they can be asked for again
+        Drop(run);
+        run.state = WorldPieceState::Failed;
+        run.lost = true;
+    }
+
+    bool WorldStreamingComponent::LoadAssets(size_t piece, bool now) {
+        PieceRun& run = _runs[piece];
         if (run.group.Empty()) {
             run.assets.clear();
             return true;
         }
+        // Nothing moves while a file of the piece is on the way
+        if (run.files && !AreFilesThere(piece)) {
+            return false;
+        }
         if (now) {
-            LoadAssetsNow(run);
-            return true;
+            return LoadAssetsNow(piece);
         }
         AssetGroup& group = CoreManager::GetResourceManager().GetGroup(run.group);
         // One round, and one more for every level of what a loaded resource names (the textures of a material)
-        while (group.IsDone()) {
-            const size_t asked = run.paths.size();
+        while (true) {
+            if (run.requested < run.paths.size()) {
+                if (!FetchAssetFiles(piece)) {
+                    return false;
+                }
+                group.Add(Span<const PoolString>(run.paths.data() + run.requested, run.paths.size() - run.requested));
+                run.requested = run.paths.size();
+            }
+            if (!group.IsDone()) {
+                return false;
+            }
             _named.clear();
             group.ForEachLoaded([this](PoolString /*path*/, const IResource& resource) { resource.CollectAssets(_named); });
             AppendNamed(run);
-            if (run.paths.size() == asked) {
+            if (run.paths.size() == run.requested) {
                 run.assets.clear();
                 group.ForEachLoaded([this, &run](PoolString path, const IResource& resource) { Weigh(run, path, resource); });
                 return true;
             }
-            group.Add(Span<const PoolString>(run.paths.data() + asked, run.paths.size() - asked));
         }
-        return false;
     }
 
-    void WorldStreamingComponent::LoadAssetsNow(PieceRun& run) {
+    bool WorldStreamingComponent::LoadAssetsNow(size_t piece) {
+        PieceRun& run = _runs[piece];
         ResourceManager& resources = CoreManager::GetResourceManager();
         // What is on the way is not waited for: the group lets go of it and takes what the blocking load has cached
         resources.ReleaseGroup(run.group);
@@ -426,6 +512,12 @@ namespace BECore {
         run.assets.clear();
         // By index: the list grows with what the loaded resources name
         for (size_t i = 0; i < run.paths.size(); ++i) {
+            if (i == run.requested) {
+                if (!FetchAssetFiles(piece)) {
+                    return false;
+                }
+                run.requested = run.paths.size();
+            }
             const PoolString path = run.paths[i];
             const ResourceHandle<IResource> resource = resources.Load<IResource>(path.ToStringView());
             if (resource && resource->GetState() == ResourceState::Loaded) {
@@ -436,6 +528,7 @@ namespace BECore {
                 AppendNamed(run);
             }
         }
+        return true;
     }
 
     bool WorldStreamingComponent::PrepareModels(PieceRun& run) {
@@ -617,6 +710,7 @@ namespace BECore {
 
     void WorldStreamingComponent::Drop(PieceRun& run) {
         run.warnedLate = false;
+        run.lost = false;
         if (run.state == WorldPieceState::Adding) {
             _halfRemoved.push_back(run.node);
         }
@@ -632,6 +726,7 @@ namespace BECore {
         run.read.Reset();
         run.node.Reset();
         Release(run.group);
+        run.files.Reset();
         run.state = WorldPieceState::Absent;
     }
 
@@ -642,7 +737,7 @@ namespace BECore {
                 _halfRemoved.push_back(run.node);
             }
             if (run.state == WorldPieceState::Shown || run.state == WorldPieceState::Adding || run.state == WorldPieceState::Removing) {
-                _leaving.push_back({eastl::move(run.node), run.group});
+                _leaving.push_back({eastl::move(run.node), run.group, eastl::move(run.files)});
             } else {
                 Release(run.group);
             }
@@ -821,6 +916,7 @@ namespace BECore {
             if (run.state == WorldPieceState::Shown && run.node->TryGetScene() == nullptr) {
                 run.node.Reset();
                 Release(run.group);
+                run.files.Reset();
                 run.state = WorldPieceState::Absent;
                 _reselect = true;
             }
@@ -841,7 +937,8 @@ namespace BECore {
             const WorldPiece& piece = _pieces[i];
             if (piece.node.Empty()) {
                 problems.Add(ContentSeverity::Error, "pieces", Format("piece {} names no node file", i));
-            } else if (files != nullptr) {
+            } else if (files != nullptr && !CoreManager::GetRemoteContent().ListsNode(piece.node)) {
+                // What a web page has not downloaded yet is not looked for
                 const std::expected<NodeFileLocation, String> found = FindNodeFile(*files, piece.node.ToStringView());
                 if (!found || found->file.Empty()) {
                     const StringView reason = found ? StringView("the node file does not exist") : StringView(found.error());
