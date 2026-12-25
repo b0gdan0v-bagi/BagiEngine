@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The streamed folders of a web page, end to end in a browser: the probe piece of BagiStress is downloaded and shown, leaves, is
-downloaded again, and is a hole once its clip is gone from the served folder.
+downloaded again, and is a hole once its clip is gone from the served folder, and again with the clip back once the height map of
+its terrain is gone.
 
     python tools/web/package.py build/web-debug/bin <dist> --app BagiStress
     $(python CI/scripts/setup_web_venv.py --python) tools/web/tests/web_stream_smoke.py --dist <dist>
@@ -30,9 +31,10 @@ from web_smoke import PAGE_NAME  # noqa: E402
 EXIT_PASSED = 0
 EXIT_FAILED = 1
 
-# The fixtures of tools/stress: a node file that nests a second one, which names a clip
+# The fixtures of tools/stress: a node file that nests two, of which one names a clip and one the height map of a terrain
 PIECE = "streamed/web_probe"
 CLIP = "streamed/app/assets/streamed/web_probe.wav"  # as the dist holds it (tools/web/CLAUDE.md, "Streamed folders")
+HEIGHT_MAP = "streamed/app/assets/streamed/web_probe.r16"
 
 WORLD = "WorldStreamingComponent"
 TRANSFORM = "TransformComponent"
@@ -50,10 +52,10 @@ STATE_TIMEOUT_SECONDS = 30.0
 POLL_SECONDS = 0.05
 RELEASE_SECONDS = 1.0  # the files of a released piece leave the page in a later frame, once no load is pending
 
-HOLE_MARKS = ("is a hole", CLIP.rsplit("/", 1)[1])
-# What a healthy page logs here: the focus stands in the piece while it is downloaded, and a headless browser without a WebGPU
-# adapter draws with the fallback renderer
-ALLOWED_PROBLEMS = ("which is not shown yet", "no WebGPU device", "drawing with the fallback")
+HOLE_MARK = "is a hole"
+# What a healthy page logs here: the focus stands in the piece while it is downloaded, a headless browser without a WebGPU
+# adapter draws with the fallback renderer, and the probe's terrain stands in a scene without a 3D camera
+ALLOWED_PROBLEMS = ("which is not shown yet", "no WebGPU device", "drawing with the fallback", "no Camera3DComponent")
 
 
 class Failed(Exception):
@@ -80,7 +82,7 @@ def wait_for(client: BagiControlClient, world: int, expected: dict, what: str) -
         time.sleep(POLL_SECONDS)
 
 
-def play(client: BagiControlClient, served: Path) -> None:
+def play(client: BagiControlClient, dist: Path, served: Path) -> None:
     # A page plays, so its nodes take names the program knows already (those of the stress scenes)
     focus = client.call("scene_add_node", {"name": "Field", "components": [{"type": TRANSFORM}]})["id"]
     component = {"type": WORLD, "pieces": [{"node": PIECE, "place": {"x": 0, "y": 0, "z": 0}, "radius": PIECE_RADIUS}],
@@ -111,13 +113,24 @@ def play(client: BagiControlClient, served: Path) -> None:
     renew(streamed)
     move(0.0)
     wait_for(client, world, HOLE, "without its clip on the server the piece is a hole, so the page had let the clip go")
+    leave("the hole leaves")
+
+    shutil.copy2(dist / CLIP, served / CLIP)
+    (served / HEIGHT_MAP).unlink()
+    renew(streamed)
+    move(0.0)
+    wait_for(client, world, HOLE, "without its height map on the server the piece is a hole, so the page had let the height map go")
 
 
 def check_log(app: AppProcess) -> None:
     problems = app.log_problems()
-    holes = [line for line in problems if all(mark in line for mark in HOLE_MARKS)]
-    if len(holes) != 1:
-        raise Failed(f"one error names the hole and its file, the log has {len(holes)}: {holes}")
+    holes = []
+    for file in (CLIP, HEIGHT_MAP):
+        name = file.rsplit("/", 1)[1]
+        named = [line for line in problems if HOLE_MARK in line and name in line]
+        if len(named) != 1:
+            raise Failed(f"one error names the hole and {name}, the log has {len(named)}: {named}")
+        holes += named
     other = [line for line in problems if line not in holes and not any(allowed in line for allowed in ALLOWED_PROBLEMS)]
     if other:
         raise Failed("the page logged: " + " | ".join(other))
@@ -126,9 +139,10 @@ def check_log(app: AppProcess) -> None:
 def run(dist: Path, work: Path) -> int:
     served = work / "dist"
     shutil.copytree(dist, served)
-    if not (served / CLIP).is_file():
-        print(f"FAIL: {dist} has no {CLIP}: not a packaged BagiStress page with its streamed folders", flush=True)
-        return EXIT_FAILED
+    for file in (CLIP, HEIGHT_MAP):
+        if not (served / file).is_file():
+            print(f"FAIL: {dist} has no {file}: not a packaged BagiStress page with its streamed folders", flush=True)
+            return EXIT_FAILED
 
     port = free_port()
     command = [sys.executable, *build_app_command(WEB_DIR / "web_app.py", port, headless=True, manual_clock=False)]
@@ -141,7 +155,7 @@ def run(dist: Path, work: Path) -> int:
             app.stop(0)
             return EXIT_SKIPPED if skipped else EXIT_FAILED
         try:
-            play(client, served)
+            play(client, dist, served)
             client.call("quit")
             code = app.stop()
             if code != EXIT_PASSED:
