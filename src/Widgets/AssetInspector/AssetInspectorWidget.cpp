@@ -68,6 +68,7 @@ namespace BECore {
         }
         RegisterAssetInspectorControl(*_control, *this);
         _registered = true;
+        _detailView = AssetDetailViewRegistry::GetInstance().Register(*this);
         return true;
     }
 
@@ -108,12 +109,15 @@ namespace BECore {
             _host.CheckFiles();
             return;
         }
-        // The window that is the undo target takes the commands of its document; by index, as a command may open another asset
+        // The inspector that is the undo target takes the commands of its document; by index, as a command may open another asset
         for (size_t i = 0; i < _host.GetWindows().size(); ++i) {
             const AssetInspectorWindow& window = *_host.GetWindows()[i];
             if (!window.closing && window.inspector && window.inspector->RunCommand(event.commandId.ToStringView())) {
-                break;
+                return;
             }
+        }
+        if (const AssetInspectorDetail* const detail = _host.GetDetail(); detail != nullptr && detail->inspector) {
+            detail->inspector->RunCommand(event.commandId.ToStringView());
         }
     }
 
@@ -206,6 +210,11 @@ namespace BECore {
         DrawProperty("File", window.file.View());
 
         SectionTitle("Used by");
+        DrawReferences(window);
+        ImGui::Separator();
+    }
+
+    void AssetInspectorWidget::DrawReferences(AssetInspectorWindow& window) const {
         if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files for users of this file again")) {
             _host.CheckReferences(window);
         }
@@ -222,7 +231,44 @@ namespace BECore {
         } else if (references.uses.empty()) {
             ImGui::TextDisabled("No saved content file names it");
         }
-        ImGui::Separator();
+    }
+
+    void AssetInspectorWidget::DrawDetail(PoolString path, AssetKind kind) {
+        AssetInspectorDetail& detail = _host.ShowDetail(path, kind);
+        // A window of the same asset draws the same inspector type, and the two share no widget id
+        ImGui::PushID("assetDetail");
+        ImGui::PushID(path.CStr());
+        const bool unsaved = detail.inspector && detail.inspector->HasUnsavedEdits();
+        if (detail.missing) {
+            DrawAssetWarning(unsaved ? "The file is gone. It is still shown because of its unsaved edits" : "The file is gone");
+        }
+        if (detail.inspector && (!detail.missing || unsaved)) {
+            const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+            if (focused && !detail.focused) {
+                detail.inspector->OnFocusGained();
+            }
+            detail.focused = focused;
+            ImGui::SetNextItemOpen(detail.usesOpen);
+            detail.usesOpen = SectionHeader("Used by");
+            if (detail.usesOpen) {
+                // Every content source is read, so never for a file that was only chosen
+                if (!detail.referencesRead) {
+                    _host.CheckReferences(detail);
+                    detail.referencesRead = true;
+                }
+                DrawReferences(detail);
+                ImGui::Separator();
+            }
+            detail.inspector->Draw();
+        } else if (detail.inspector) {
+            // Nothing of a gone file is drawn, so it holds no undo target either
+            detail.focused = false;
+            detail.inspector->OnHidden();
+        } else if (!detail.missing && kind != AssetKind::Scene) {
+            DrawProperty("File", detail.file.View());
+        }
+        ImGui::PopID();
+        ImGui::PopID();
     }
 
     void AssetInspectorWidget::ShowSceneEditor() {

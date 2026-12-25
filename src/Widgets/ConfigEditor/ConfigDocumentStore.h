@@ -64,12 +64,12 @@ namespace BECore {
         /// `Hold` for a config that opens as objects; one edited as text is not held, and the error is the note of its session
         [[nodiscard]] std::expected<ConfigDocumentSession*, String> HoldTyped(PoolString name);
 
-        /// Marks the config @p name as shown in a window and opens its session when there is none. May be asked every frame: a mark that is set costs a lookup.
-        /// A shown session is not held: no client sees it as open
-        ConfigDocumentSession& Show(PoolString name);
+        /// Marks the config @p name as shown by @p viewer and opens its session when there is none. May be asked every frame: a mark that is set costs a
+        /// lookup. A shown session is not held: no client sees it as open
+        ConfigDocumentSession& Show(PoolString name, const void* viewer = nullptr);
 
-        /// Takes the mark of `Show` back; the session goes when it is clean and neither selected nor held
-        void Unshow(PoolString name);
+        /// Takes the mark of @p viewer back; with the last one gone the session goes when it is clean and neither selected nor held
+        void Unshow(PoolString name, const void* viewer = nullptr);
 
         [[nodiscard]] bool IsShown(PoolString name) const;
 
@@ -110,7 +110,12 @@ namespace BECore {
         struct Entry {
             UniquePtr<ConfigDocumentSession> session;
             bool held = false;
-            bool shown = false;
+            /// Who shows it: a window and a panel may show one config, and one of them going leaves the other's mark
+            Vector<const void*> viewers;
+
+            [[nodiscard]] bool IsShown() const {
+                return !viewers.empty();
+            }
         };
 
         Entry& FindOrOpen(PoolString name);

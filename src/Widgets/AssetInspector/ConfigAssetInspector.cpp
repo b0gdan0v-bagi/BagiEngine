@@ -27,7 +27,7 @@ namespace BECore {
         : _path(context.path), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
         // Marked at once, so the window has its session before it is drawn
         if (ConfigDocumentStore* const store = FindStore()) {
-            store->Show(_config);
+            store->Show(_config, this);
         }
     }
 
@@ -36,7 +36,7 @@ namespace BECore {
         if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
             store->ReleaseSave(*this);
             if (!_config.Empty()) {
-                store->Unshow(_config);
+                store->Unshow(_config, this);
             }
         }
     }
@@ -209,7 +209,7 @@ namespace BECore {
             return;
         }
         // Every frame: a store that is new since the window opened has to hear of it
-        ConfigDocumentSession& session = store->Show(_config);
+        ConfigDocumentSession& session = store->Show(_config, this);
         if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {
             store->ClaimSave(*this);
         }

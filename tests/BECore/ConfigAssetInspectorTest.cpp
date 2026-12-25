@@ -314,6 +314,68 @@ namespace BECore::Tests {
         EXPECT_NE(OnDisk(kTextFile).find("two"), String::npos);
     }
 
+    TEST_F(ConfigAssetInspectorTest, AConfigEditedInTheDetailIsTheConfigEditorsSessionAndAnotherFileKeepsTheEdit) {
+        constexpr const char* kFilesWindow = "files";
+        const auto detail = [this](const char* file) {
+            Frame([this, file] {
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(kPanelSize);
+                if (ImGui::Begin(kFilesWindow)) {
+                    _widget->DrawDetail(PoolString::Intern(file), AssetKind::Config);
+                }
+                ImGui::End();
+            });
+        };
+        const auto settle = [&detail](const char* file) {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                detail(file);
+            }
+        };
+        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
+        registry.FocusScene();
+        settle(kTypedFile);
+        const ImGuiItemRecord* const box = FindAnywhere("colorEnabled##");
+        ASSERT_NE(box, nullptr);
+        const ImVec2 at(box->CenterX(), box->CenterY());
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(at.x, at.y);
+        detail(kTypedFile);
+        io.AddMouseButtonEvent(0, true);
+        detail(kTypedFile);
+        io.AddMouseButtonEvent(0, false);
+        settle(kTypedFile);
+
+        EXPECT_TRUE(IsReportedDirty(kTyped));
+        EXPECT_FALSE(registry.IsSceneTarget());
+        // Frames that draw no detail: a hidden one gives the target back and takes no step
+        Settle();
+        EXPECT_TRUE(registry.IsSceneTarget());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_TRUE(IsReportedDirty(kTyped));
+        settle(kTypedFile);
+
+        settle(kTextFile);
+
+        EXPECT_TRUE(IsReportedDirty(kTyped));
+        ASSERT_NE(Store().Find(kTyped), nullptr);
+        EXPECT_EQ(Store().Find(kTyped)->GetHistory().GetStepCount(), 1u);
+    }
+
+    TEST_F(ConfigAssetInspectorTest, ADetailThatGoesLeavesTheSessionTheWindowStillShows) {
+        const AssetInspectorWindow& window = Open(kTypedFile);
+        Click(kTypedFile, "colorEnabled##");
+        Click(kTypedFile, "Save");
+        ASSERT_EQ(Inspector(kTypedFile).GetHistory().GetStepCount(), 1u);
+        _widget->GetHost().ShowDetail(PoolString::Intern(kTypedFile), AssetKind::Config);
+        _widget->GetHost().CloseDetail();
+        // Collapsed, so the window does not mark the session anew before the detail's inspector dies
+        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
+        Settle();
+
+        EXPECT_TRUE(Store().IsShown(kTyped));
+        EXPECT_EQ(Inspector(kTypedFile).GetHistory().GetStepCount(), 1u) << "a session that went would have lost its steps";
+    }
+
     TEST_F(ConfigAssetInspectorTest, ClosingAWindowDropsNoEditAndAReopenShowsThemWithTheirSteps) {
         Open(kTypedFile);
         Click(kTypedFile, "colorEnabled##");

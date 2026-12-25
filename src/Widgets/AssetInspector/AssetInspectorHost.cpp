@@ -101,12 +101,38 @@ namespace BECore {
         window->ordinal = _made++;
         window->title = Format("{}###AssetInspector/{}", PathFilename(path), path);
         ReadCommonPart(*window);
-        if (AssetInspectorType* const type = Registry().Find(path, file->kind)) {
-            window->inspectorId = type->id;
-            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files(), Documents()});
-        }
+        MakeInspector(*window);
         _windows.push_back(std::move(window));
         return {AssetOpenOutcome::Opened, _windows.back().get(), {}};
+    }
+
+    void AssetInspectorHost::MakeInspector(AssetInspectorWindow& window) const {
+        if (AssetInspectorType* const type = Registry().Find(window.path.ToStringView(), window.kind)) {
+            window.inspectorId = type->id;
+            window.inspector = type->create(AssetInspectorContext{window.path, window.kind, Files(), Documents()});
+        }
+    }
+
+    AssetInspectorDetail& AssetInspectorHost::ShowDetail(PoolString path, AssetKind kind) {
+        AssetInspectorDetail* detail = _detail.Get();
+        if (detail == nullptr || detail->path != path) {
+            UniquePtr<AssetInspectorDetail> made = MakeUnique<AssetInspectorDetail>();
+            made->path = path;
+            made->kind = kind;
+            made->file = Files().ResolvePath(path.ToStringView());
+            made->missing = !Files().Exists(path.ToStringView());
+            if (kind != AssetKind::Scene) {
+                MakeInspector(*made);
+            }
+            detail = &_detail.Replace(std::move(made));
+        } else if (TakeChange(*detail)) {
+            if (ApplyChange(*detail)) {
+                detail->file = Files().ResolvePath(path.ToStringView());
+            }
+            detail->referencesRead = false;
+        }
+        detail->drawn = true;
+        return *detail;
     }
 
     AssetInspectorWindow* AssetInspectorHost::Find(StringView path) const {
@@ -147,15 +173,26 @@ namespace BECore {
                 window->changed = true;
             }
         }
+        if (AssetInspectorDetail* const detail = _detail.Get()) {
+            const StringView own = detail->path.ToStringView();
+            detail->changed = detail->changed || PathIsUnder(own, virtualPath) || (style && AsciiText::EndsWithIgnoreCase(own, ".ui.html"));
+        }
     }
 
     void AssetInspectorHost::CheckFiles() {
         for (const UniquePtr<AssetInspectorWindow>& window : _windows) {
             window->changed = true;
         }
+        if (AssetInspectorDetail* const detail = _detail.Get()) {
+            detail->changed = true;
+        }
     }
 
     void AssetInspectorHost::Move(StringView oldPath, StringView newPath) {
+        // The panel chooses another file for the detail by itself
+        if (AssetInspectorDetail* const detail = _detail.Get(); detail != nullptr && detail->path.ToStringView() == oldPath) {
+            detail->changed = true;
+        }
         AssetInspectorWindow* const old = Find(oldPath);
         if (old == nullptr || old->closing) {
             return;
@@ -172,7 +209,14 @@ namespace BECore {
         Close(*old);
     }
 
-    void AssetInspectorHost::ApplyChange(AssetInspectorWindow& window) {
+    bool AssetInspectorHost::TakeChange(AssetInspectorWindow& window) {
+        if (window.inspector && window.inspector->TakeFileWritten()) {
+            window.changed = true;
+        }
+        return eastl::exchange(window.changed, false);
+    }
+
+    bool AssetInspectorHost::ApplyChange(AssetInspectorWindow& window) {
         // A material's resource is updated in place (MaterialDocumentSource): an eviction would leave the components on the old object. A model is
         // replaced only by a file that imports, and an evicted one would be left out of that
         if (window.path.ToStringView().ends_with(kModelFileSuffix)) {
@@ -181,14 +225,10 @@ namespace BECore {
             Evict(window.path.ToStringView());
         }
         window.missing = !Files().Exists(window.path.ToStringView());
-        if (!window.missing) {
-            if (window.inspector) {
-                window.inspector->OnFileChanged();
-            }
-            ReadCommonPart(window);
-        } else if (!window.inspector || !window.inspector->HasUnsavedEdits()) {
-            Close(window);
+        if (!window.missing && window.inspector) {
+            window.inspector->OnFileChanged();
         }
+        return !window.missing;
     }
 
     void AssetInspectorHost::Evict(StringView virtualPath) {
@@ -214,15 +254,16 @@ namespace BECore {
         // By index: an inspector told of its file may open another asset, which adds a window
         for (size_t i = 0; i < _windows.size(); ++i) {
             AssetInspectorWindow& window = *_windows[i];
-            if (window.inspector && window.inspector->TakeFileWritten()) {
-                window.changed = true;
-            }
-            if (window.changed && !window.closing) {
-                window.changed = false;
-                ApplyChange(window);
+            if (!window.closing && TakeChange(window)) {
+                if (ApplyChange(window)) {
+                    ReadCommonPart(window);
+                } else if (!window.inspector || !window.inspector->HasUnsavedEdits()) {
+                    Close(window);
+                }
             }
         }
         eastl::erase_if(_windows, [](const UniquePtr<AssetInspectorWindow>& window) { return window->closing; });
+        _detail.ApplyPending();
     }
 
 }  // namespace BECore

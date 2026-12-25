@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/IWidget.h>
+#include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 
 namespace BECore {
@@ -19,11 +20,13 @@ namespace BECore {
     /**
      * @brief Draws the windows of the asset inspectors, one dockable window per asset, and opens one on `AssetOpenRequestEvent`
      *
+     * It is the `IAssetDetailView` of the editor for as long as it lives, so another panel draws an asset's inspector inside its own window.
+     *
      * The inspectors die with the widget, so it stands in `WidgetsConfig.xml` after `ImGuiWidget` and the panels whose state an inspector uses. The
      * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows". While it lives, the control API has `asset_open`, `asset_inspectors`
      * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`).
      */
-    class AssetInspectorWidget : public IWidget {
+    class AssetInspectorWidget : public IWidget, public IAssetDetailView {
         BE_CLASS(AssetInspectorWidget)
     public:
         /// The window the Scene Editor begins, which a scene file shows
@@ -48,6 +51,12 @@ namespace BECore {
         bool Initialize(IDeserializer& deserializer) override;
         void Update() override;
         void Draw() override {}
+
+        /// Under the panel's own name and folder of the file: "Used by", read only once the person opens it, and the inspector
+        void DrawDetail(PoolString path, AssetKind kind) override;
+        void CloseDetail() override {
+            _host.CloseDetail();
+        }
 
         /// `AssetInspectorHost::Open`; for a scene file the next `Update` shows the Scene Editor. Needs no ImGui frame
         AssetOpenResult Open(StringView path);
@@ -75,10 +84,13 @@ namespace BECore {
         /// @p focused is set to the path of @p window when it has the focus
         void DrawWindow(AssetInspectorWindow& window, PoolString& focused);
         void DrawCommonPart(AssetInspectorWindow& window) const;
+        /// The body of "Used by": the button that reads again and what the last read found
+        void DrawReferences(AssetInspectorWindow& window) const;
         static void ShowSceneEditor();
 
         AssetInspectorHost _host;
-        PoolString _focusedPath;  ///< the window that had the focus in the frame before, empty with none
+        AssetDetailViewHandle _detailView;  // after the host: taken back before the host dies
+        PoolString _focusedPath;            ///< the window that had the focus in the frame before, empty with none
         TextureLibrary* _library = nullptr;
         MoveOnlyFunction<bool()> _saveLibrary;
         ControlService* _control = nullptr;  ///< where the control methods are registered; set by `Initialize` at the latest

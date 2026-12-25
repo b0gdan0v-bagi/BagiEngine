@@ -58,6 +58,10 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 - **Commands:** `assetBrowser.rescan` is the widget's; any other goes to the inspectors until one takes it.
 - **A scene file** shows and focuses the Scene Editor (`EditorPanelRegistry`, the window `Scene Editor`). No scene is switched and nothing is saved or discarded.
 
+## The detail view
+
+Another panel draws one asset's inspector inside its own window, through `IAssetDetailView` (`AssetBrowser/AssetDetail.h`), which `AssetInspectorWidget` implements: `Detail/CLAUDE.md`.
+
 ## The config window
 
 `ConfigAssetInspector`, the built-in type of the kind `Config`, is another editor of the Config Editor's sessions (`ConfigEditor/CLAUDE.md`, "Sessions"): the objects or the XML tree through its own `ConfigSessionView`, Save, Reload (asks first when there are unsaved edits), the "changed on disk" line and the note of text mode.
