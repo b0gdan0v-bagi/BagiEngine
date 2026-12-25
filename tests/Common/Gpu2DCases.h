@@ -6,6 +6,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -123,6 +124,44 @@ namespace BECore::Tests::Gpu2D {
         ExpectPixel(image, 9, 9, average);
         ExpectPixel(image, 12, 12, average);
         ExpectPixel(image, 14, 10, average);
+    }
+
+    /// Every level of the chain of a texture of @p width x @p height, drawn at its own size, shows the four colours of the picture where they
+    /// belong. The levels whose quarters are too small to sample, and those larger than the frame, are left out.
+    inline void ExpectEveryLevelOfATextureToShowItsPicture(IRenderer& backend, uint32_t width, uint32_t height) {
+        SCOPED_TRACE(::testing::Message() << "a texture of " << width << " x " << height);
+        constexpr uint32_t kSmallestSide = 16;
+        const Array<Color, 4> quarters{Color{255, 0, 0, 255}, Color{0, 255, 0, 255}, Color{0, 0, 255, 255}, Color{255, 255, 255, 255}};
+        Vector<uint8_t> pixels;
+        pixels.reserve(size_t{width} * height * kPixelChannels);
+        for (uint32_t row = 0; row < height; ++row) {
+            for (uint32_t column = 0; column < width; ++column) {
+                const Color& color = quarters[(row * 2 < height ? 0 : 2) + (column * 2 < width ? 0 : 1)];
+                pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
+            }
+        }
+        const IntrusivePtr<ITexture> texture = backend.CreateTexture(pixels.data(), width, height);
+        ASSERT_TRUE(texture);
+        for (uint32_t level = 0; level < texture->GetMipLevelCount(); ++level) {
+            const uint32_t shownWidth = MipChain::LevelSide(width, level);
+            const uint32_t shownHeight = MipChain::LevelSide(height, level);
+            if (shownWidth > kWidth || shownHeight > kHeight || shownWidth < kSmallestSide || shownHeight < kSmallestSide) {
+                continue;
+            }
+            SCOPED_TRACE(::testing::Message() << "level " << level);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] { backend.DrawTexture(*texture, nullptr, 0.0f, 0.0f, static_cast<float>(shownWidth), static_cast<float>(shownHeight)); });
+            for (uint32_t quarter = 0; quarter < quarters.size(); ++quarter) {
+                ExpectPixel(image, shownWidth * (1 + quarter % 2 * 2) / 4, shownHeight * (1 + quarter / 2 * 2) / 4, quarters[quarter]);
+            }
+        }
+    }
+
+    /// Widths a little over a power of two and its sums among them: Intel's driver lays the levels of those out wrong (VulkanDevice::GetSampledImageExtraUsage())
+    inline void ExpectEveryLevelOfTexturesOfOddSizesToShowItsPicture(IRenderer& backend) {
+        constexpr uint32_t kTextureHeight = 256;
+        for (const uint32_t width : {256u, 260u, 323u, 388u, 1028u}) {
+            ExpectEveryLevelOfATextureToShowItsPicture(backend, width, kTextureHeight);
+        }
     }
 
     inline void ExpectAShrunkCheckerOfTransparentTexelsNotToBeDarkened(IRenderer& backend) {

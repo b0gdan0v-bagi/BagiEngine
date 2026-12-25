@@ -31,6 +31,10 @@ namespace BECore::Tests {
         With2DBackend([](WebGpuRendererBackend& backend) { ExpectAShrunkTextureToShowTheAverageOfItsTexels(backend); });
     }
 
+    TEST(WebGpu2DPixelTest, EveryLevelOfATextureOfAnOddSizeShowsItsPicture) {
+        With2DBackend([](WebGpuRendererBackend& backend) { ExpectEveryLevelOfTexturesOfOddSizesToShowItsPicture(backend); });
+    }
+
     TEST(WebGpu2DPixelTest, AShrunkCheckerOfTransparentTexelsIsNotDarkened) {
         With2DBackend([](WebGpuRendererBackend& backend) { ExpectAShrunkCheckerOfTransparentTexelsNotToBeDarkened(backend); });
     }

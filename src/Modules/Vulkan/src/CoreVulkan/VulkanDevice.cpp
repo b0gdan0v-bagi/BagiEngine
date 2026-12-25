@@ -318,6 +318,21 @@ namespace BECore {
         return props.limits.maxImageDimension2D;
     }
 
+    VkImageUsageFlags VulkanDevice::GetSampledImageExtraUsage(VkFormat format) const {
+        constexpr uint32_t kIntelVendorId = 0x8086;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        if (props.vendorID != kIntelVendorId) {
+            return 0;
+        }
+        // Intel's Windows driver (UHD 770, 101.7082) reads the smaller mip levels of a plain sampled image of some widths (258 to 263, 386 to
+        // 391, 1026 to 1031 of RGBA8) from the wrong place; as an attachment the image gets a layout without the fault. No block format can
+        // be one, and none showed it
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(_physicalDevice, format, &properties);
+        return (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) != 0 ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
+    }
+
     uint32_t VulkanDevice::GetTimestampValidBits() const {
         uint32_t count = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &count, nullptr);
