@@ -29,8 +29,9 @@ if(ENGINE_BUILD_TESTS)
     )
     be_add_app_control_tests(BagiPlayer SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/player_smoke.py)
     be_add_app_cook_test(BagiPlayer)
-    # The packages of the editor, made from this build and run as on a friend's machine (tools/export/CLAUDE.md): the macOS app, and
-    # the flat folder of the Windows package, which a Mac can make too. Not for a sanitizer build, whose runtime library no package carries
+    # The packages made from this build and run as on a friend's machine (tools/export/CLAUDE.md): the editor's macOS app, the flat
+    # folder of its Windows package, which a Mac can make too, and the macOS app of a project folder. Not for a sanitizer build, whose
+    # runtime library no package carries
     if((CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR WIN32) AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE
        AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES AND BE_EDITOR_ENABLED)
         set(APP_SMOKE ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/app_smoke.py --exe $<TARGET_FILE:BagiPlayer>)
@@ -40,7 +41,9 @@ if(ENGINE_BUILD_TESTS)
             add_test(NAME BagiEditorAppSmoke COMMAND ${APP_SMOKE})
             # The app the pipeline `macos` makes: the Chat workspace, nothing connected (tools/export/CLAUDE.md, "The macOS app")
             add_test(NAME BagiEditorChatAppSmoke COMMAND ${APP_SMOKE} --chat)
-            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke)
+            # The app of a project folder of data, made from a copy of the sample (tools/export/CLAUDE.md, "A project's app")
+            add_test(NAME BagiPlayerProjectAppSmoke COMMAND ${APP_SMOKE} --project-app)
+            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke BagiPlayerProjectAppSmoke)
         endif()
         # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(${APP_SMOKES} PROPERTIES

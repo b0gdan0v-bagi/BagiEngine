@@ -88,6 +88,8 @@ ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows
 
 ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor workspace: Chat` and `Editor layout: Desktop` and no `MCP: listening` line. The other smokes make the app without `--chat`, because their menu clicks need the Scene workspace.
 
-The three are registered only in a build with the editor, so not in `macos-profile`: an app smoke has nothing to check without one, and a skipped smoke test reddens a full run (`tools/alltests`).
+ctest `BagiPlayerProjectAppSmoke` (the same script with `--project-app`, macOS, label `extended`) makes the app of a project folder ("An app from a project") from an older copy of the sample and plays it as a friend's Mac would, started with no flag that names a project.
+
+The four are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.
