@@ -1,5 +1,7 @@
 #include "AssetBrowserPanelModel.h"
 
+#include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -61,6 +63,19 @@ namespace BECore {
         return _watcher != nullptr ? *_watcher : CoreManager::GetFileWatcher();
     }
 
+    const ControlFileTouches& AssetBrowserPanelModel::FileTouches() const {
+        return _fileTouches != nullptr ? *_fileTouches : CoreManager::GetControlService().FileTouches();
+    }
+
+    void AssetBrowserPanelModel::SetFileTouches(const ControlFileTouches& touches) {
+        _fileTouches = &touches;
+        _readTouches = 0;
+    }
+
+    bool AssetBrowserPanelModel::IsChanged(PoolString path) const {
+        return eastl::find(_changed.begin(), _changed.end(), path) != _changed.end();
+    }
+
     void AssetBrowserPanelModel::SetFileSystem(const FileSystem& fileSystem) {
         _fileSystem = &fileSystem;
         _catalogStale = true;
@@ -91,8 +106,11 @@ namespace BECore {
         if (_catalogStale) {
             RebuildCatalog();
         }
+        if (_readTouches != FileTouches().GetVersion() || _readCatalog != _catalogRevision) {
+            ReadChanged();
+        }
         if (_treeKey.catalogRevision != _catalogRevision || _treeKey.openRevision != _tree.GetOpenRevision() || _treeKey.search != _view.search || _treeKey.filter != _view.typeFilter ||
-            _treeKey.recentRevision != _recentRevision) {
+            _treeKey.recentRevision != _recentRevision || _treeKey.changedRevision != _changedRevision) {
             RebuildTree();
         }
         if (_view.change.renameOpen && _view.change.newName != _checkedName) {
@@ -367,8 +385,26 @@ namespace BECore {
         }
     }
 
+    void AssetBrowserPanelModel::ReadChanged() {
+        const ControlFileTouches& touches = FileTouches();
+        _readTouches = touches.GetVersion();
+        _readCatalog = _catalogRevision;
+        _changedRead.clear();
+        for (size_t i = touches.Size(); i-- > 0;) {
+            // A record may name a file this content does not list, such as a script; its text is compared and never interned
+            if (const AssetFile* file = _catalog.Find(touches.At(i).path)) {
+                _changedRead.push_back(file->path);
+            }
+        }
+        if (_changedRead != _changed) {
+            _changed.swap(_changedRead);
+            ++_changedRevision;
+        }
+    }
+
     void AssetBrowserPanelModel::RebuildTree() {
-        _tree.Rebuild(_catalog, {_view.search, _view.typeFilter, {}, {_recent.data(), _recent.size()}});
+        const Span<const PoolString> changed{_changed.data(), eastl::min(_changed.size(), kShownChanged)};
+        _tree.Rebuild(_catalog, {_view.search, _view.typeFilter, changed, {_recent.data(), _recent.size()}});
         _view.showEmpty = _tree.GetRows().empty();
         ++_rowsRevision;
 
@@ -377,6 +413,7 @@ namespace BECore {
         _treeKey.search = _view.search;
         _treeKey.filter = _view.typeFilter;
         _treeKey.recentRevision = _recentRevision;
+        _treeKey.changedRevision = _changedRevision;
     }
 
     void AssetBrowserPanelModel::SetSelection(const AssetFile* file) {

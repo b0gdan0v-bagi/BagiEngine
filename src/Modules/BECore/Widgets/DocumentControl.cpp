@@ -25,8 +25,10 @@ namespace BECore {
         constexpr StringView kAllScopes = "all";
 
         struct DocumentContext : RefCounted {
-            DocumentContext(ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider) : documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
+            DocumentContext(ControlService& control, ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider)
+                : service(control), documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
 
+            ControlService& service;
             ContentDocuments& documents;
             const EditorDocuments& panels;
             EditorRunsProvider editorRuns;
@@ -240,6 +242,7 @@ namespace BECore {
                 return;
             }
             const EditorDocumentState state = (*made)->GetInfo();
+            context.service.ReportFileTouch(state.path);
             call.ReplyObject(MakeRow(state, /*open=*/true));
         }
 
@@ -348,7 +351,9 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            const bool dirty = target->document->GetInfo().dirty;
+            const EditorDocumentState state = target->document->GetInfo();
+            context.service.ReportFileTouch(state.path);
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("dirty", dirty);
@@ -396,7 +401,11 @@ namespace BECore {
                 return;
             }
             StampAuthor(call, *target->document, versionBefore);
-            const bool dirty = target->document->GetInfo().dirty;
+            const EditorDocumentState state = target->document->GetInfo();
+            if (*changed) {
+                context.service.ReportFileTouch(state.path);
+            }
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("changed", *changed);
@@ -407,9 +416,11 @@ namespace BECore {
             });
         }
 
-        /// The answer of both list methods: where the element went in or came out and how many the list holds
-        void ReplyListEdit(ControlCall& call, const RequestedDocument& target, const ContentAddress& address, const ListEditResult& edit) {
-            const bool dirty = target.document->GetInfo().dirty;
+        /// The end of both list methods: the write is recorded and answered with where the element went in or came out and how many the list holds
+        void ReplyListEdit(ControlCall& call, ControlService& service, const RequestedDocument& target, const ContentAddress& address, const ListEditResult& edit) {
+            const EditorDocumentState state = target.document->GetInfo();
+            service.ReportFileTouch(state.path);
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("at", static_cast<uint64_t>(edit.at));
@@ -458,7 +469,7 @@ namespace BECore {
                 return;
             }
             StampAuthor(call, *target->document, versionBefore);
-            ReplyListEdit(call, *target, *address, *edit);
+            ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
         void HandleListRemove(ControlCall& call, DocumentContext& context) {
@@ -488,7 +499,7 @@ namespace BECore {
                 return;
             }
             StampAuthor(call, *target->document, versionBefore);
-            ReplyListEdit(call, *target, *address, *edit);
+            ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
         void HandleSnapshot(ControlCall& call, DocumentContext& context) {
@@ -527,6 +538,7 @@ namespace BECore {
             }
             // Asked after the save: with a content overlay the file has moved to the copy
             const EditorDocumentState state = target->document->GetInfo();
+            context.service.ReportFileTouch(state.path);
             DocumentSaveAnswer answer;
             answer.document = TextView(target->id);
             answer.file = TextView(state.file);
@@ -574,7 +586,7 @@ namespace BECore {
     }
 
     void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
-        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(documents, panels, std::move(editorRuns));
+        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(service, documents, panels, std::move(editorRuns));
         Register(service, "doc_list", context, &HandleList);
         Register(service, "doc_open", context, &HandleOpen);
         Register(service, "doc_get", context, &HandleGet);

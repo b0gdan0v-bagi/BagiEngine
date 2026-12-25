@@ -7,7 +7,7 @@
 - **A folder** is a row only when a file below it passes the search and the filter, and its count is the number of those files at any depth. A closed folder's rows are left out, its count stays.
 - **Order.** Folders before files, siblings in path order. The mounts are the top rows; there is no root above them.
 - **Search.** The text is split at spaces and every word must occur in the file's whole virtual path, ASCII case ignored, so a folder's name narrows the matches too. A text of spaces searches for nothing. While there is a word every listed folder is open and the open set is neither read nor written, so clearing the search gives the tree back as it was.
-- **Sections** stand above the tree only with no search and the filter `All`: the files an agent changed (every listed one) and the recent ones (at most `kShownRecent`), each under its header, then a header for the tree. A section that would list nothing has no header. A path the catalog does not list is skipped, never forgotten: the lists belong to the caller.
+- **Sections** stand above the tree only with no search and the filter `All`: the files an agent changed (every one of the query) and the recent ones (at most `kShownRecent`), each under its header, then a header for the tree. A section that would list nothing has no header. A path the catalog does not list is skipped, never forgotten: the lists belong to the caller.
 - **Counts by kind** (`GetKindCount`) are of the whole catalog, whatever is searched or filtered.
 
 ## Open folders
@@ -17,6 +17,10 @@ The mounts start open. `Reveal` opens what is above a listed path, and a folder 
 ## Rows
 
 A row holds indices into the catalog of the last `Rebuild`: after `AssetCatalog::Rebuild` they are stale until the tree is rebuilt. A file of a section is also a row of the tree when its folders are open, so a row is told apart by its section and its path together. A `Rebuild` whose catalog and result are no larger than before allocates nothing.
+
+## Files an agent changed
+
+The model lists those of `ControlService::FileTouches()` (`.claude/rules/control-activity.md`) that the catalog has, the newest first, at most `kShownChanged` of them in the section, and every one of them carries the agent's mark on its rows. It reads again when the record or the catalog moved, so a file a client made shows once it is listed. Not in it: a file written on disk past the control API, a script (the catalog lists none) and a write made by a panel's own button, also one an agent presses with `editor_command`.
 
 ## Recent files
 

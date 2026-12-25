@@ -38,6 +38,8 @@ namespace BECore {
         constexpr float kTilePaddingEm = 0.25f;
         constexpr float kIconEm = 2.5f;
         constexpr float kCheckerCellEm = 0.6f;
+        /// Of the mark on a file a client changed
+        constexpr float kMarkRadiusEm = 0.25f;
         constexpr float kHalf = 0.5f;
         /// A longer name is cut in the ImGui label only; a row and a tile are told apart by their paths
         constexpr size_t kLabelSize = 256;
@@ -441,6 +443,12 @@ namespace BECore {
             drawList->AddText(ImVec2(right, textTop), ImGui::GetColorU32(ImGuiCol_TextDisabled), count);
             right -= padding;
         } else {
+            if (_model.IsChanged(path)) {
+                const float radius = em * kMarkRadiusEm;
+                right -= radius;
+                drawList->AddCircleFilled(ImVec2(right, (min.y + max.y) * kHalf), radius, ImGui::GetColorU32(GetImGuiPalette().agent));
+                right -= radius + padding;
+            }
             const float side = eastl::min(iconBox, max.y - min.y);
             DrawPicture(_model.GetCatalog().GetFiles()[row.index], ImVec2(x, min.y + (max.y - min.y - side) * kHalf), side, em);
         }

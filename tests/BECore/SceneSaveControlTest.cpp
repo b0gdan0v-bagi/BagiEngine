@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
@@ -192,6 +193,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(box.GetComponent<TransformComponent>()).GetPosition2D().x, kEditedX);
         SceneNode& reloadedPanel = Require(FindNodeBelow(main.GetRootNode(), "Panel"));
         EXPECT_EQ(Require(Require(reloadedPanel.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Title"_intern)).style.rect.x, UILength::Px(kEditedTitleX));
+    }
+
+    TEST_F(SceneSaveControlTest, ASaveByAClientIsRecordedAsAWriteOfTheSceneFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+
+        _service.Post(MakeRequestText(1, "scene_save", {}), [](const String&) {}, agent);
+        _service.Drain();
+
+        ASSERT_EQ(_service.FileTouches().Size(), 1u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "config/SceneConfig.xml");
     }
 
     TEST_F(SceneSaveControlTest, ANodeElementUnderAnotherNameIsSavedAsOneNodeHoweverOftenItIsSaved) {

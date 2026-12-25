@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
@@ -233,6 +234,34 @@ namespace BECore::Tests {
 
         EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","notes":["a line the writer could not keep"],"persistent":true})");
         EXPECT_FALSE(document.info.dirty);
+    }
+
+    TEST_F(DocumentControlTest, AWriteByAClientIsRecordedUnderTheFileOfTheDocumentAndARefusedOneIsNot) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        document.info.path = "config/App.xml";
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        const auto written = [&] { return _service.FileTouches().GetVersion(); };
+        uint64_t version = written();
+
+        CallAs(agent, "doc_get", R"({"document":"config:App","path":"i32"})");
+        CallAs(agent, "doc_set", R"({"document":"config:App","path":"missing","value":2})");
+        CallAs(agent, "doc_list_remove", R"({"document":"config:App","path":"leaves","at":900})");
+        CallAs(agent, "doc_put", Format(R"({{"document":"config:App","path":"i32","value":{}}})", _state.i32));
+        EXPECT_EQ(written(), version);
+
+        constexpr Array<Array<StringView, 2>, 5> kWrites = {{{"doc_set", R"({"document":"config:App","path":"leaves[0].weight","value":2})"},
+                                                             {"doc_put", R"({"document":"config:App","path":"i32","value":41})"},
+                                                             {"doc_list_insert", R"({"document":"config:App","path":"leaves"})"},
+                                                             {"doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})"},
+                                                             {"doc_save", R"({"document":"config:App"})"}}};
+        for (const auto& [method, params] : kWrites) {
+            ASSERT_TRUE(CallAs(agent, method, params).IsOk()) << method.data();
+            EXPECT_NE(written(), version) << method.data();
+            version = written();
+        }
+        ASSERT_EQ(_service.FileTouches().Size(), 1u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "config/App.xml");
     }
 
     TEST_F(DocumentControlTest, ASnapshotTakesTheWholeDocumentOrWhatThePathNames) {

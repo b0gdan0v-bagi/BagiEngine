@@ -1,10 +1,15 @@
 #include <BECore/AssetInspectorProbe.h>
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -60,11 +65,33 @@ namespace BECore::Tests {
                 out.push_back(std::move(scene));
             });
             _model.SetDocuments(_documents);
+            _service.RegisterHandler("write", [this](ControlCall& call) {
+                _service.ReportFileTouch(GetParamString(call.Params(), "path").value_or(String{}));
+                call.ReplyEmpty();
+            });
+            _model.SetFileTouches(_service.FileTouches());
             _model.SetTextureLibrary(_library, []() { return true; });
         }
 
         void TearDown() override {
             RemoveDirectory(_dir);
+        }
+
+        /// A write of @p path by a client of the control API, as a method that writes a content file reports it
+        void WriteByClient(StringView path) {
+            _service.Post(MakeRequestText(1, "write", Format(R"({{"path":"{}"}})", path)), [](const String&) {}, _agent);
+            _service.Drain();
+        }
+
+        /// The files of one section of the tree's rows
+        [[nodiscard]] Vector<String> ListedIn(AssetTreeSection section) const {
+            Vector<String> paths;
+            for (const AssetTreeRow& row : _model.GetTree().GetRows()) {
+                if (row.kind == AssetTreeRowKind::File && row.section == section) {
+                    paths.push_back(String(AssetTree::GetPath(_model.GetCatalog(), row).ToStringView()));
+                }
+            }
+            return paths;
         }
 
         /// What the widget does with a model it has made: `Initialize`, then the first frame
@@ -137,6 +164,8 @@ namespace BECore::Tests {
         IntrusivePtr<FakeFileWatchBackend> _backend;
         Vector<String> _evicted;
         TextureLibrary _library;
+        ControlService _service;
+        IntrusivePtr<ControlClient> _agent = _service.OpenLocalClient("agent");
         AssetBrowserPanelModel _model;
         double _now = 1.0;
     };
@@ -324,6 +353,43 @@ namespace BECore::Tests {
 
         ClickFile("assets/board.png"_intern);
         EXPECT_EQ(recent.paths, (Vector<String>{"assets/board.png", "assets/gone.png", "assets/pieces/rook.png"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheListedFilesAClientWroteStandFirstAndAreMarked) {
+        WriteByClient("assets/click.wav");
+        Open();
+        EXPECT_EQ(ListedIn(AssetTreeSection::Changed), Vector<String>{"assets/click.wav"});
+
+        WriteByClient("assets/board.png");
+        WriteByClient("scripts/unlisted.luau");
+        WriteByClient("assets/added.png");
+        _model.Update();
+        EXPECT_EQ(ListedIn(AssetTreeSection::Changed), (Vector<String>{"assets/board.png", "assets/click.wav"}));
+        EXPECT_TRUE(_model.IsChanged("assets/board.png"_intern));
+        EXPECT_FALSE(_model.IsChanged("config/GameConfig.xml"_intern));
+
+        // The file a client made is listed once the catalog has it
+        Write("assets/added.png");
+        Notify({"assets/added.png"});
+        _model.Update();
+        EXPECT_EQ(ListedIn(AssetTreeSection::Changed), (Vector<String>{"assets/added.png", "assets/board.png", "assets/click.wav"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheSectionOfChangedFilesShowsTheNewestAndEveryOneIsMarked) {
+        for (size_t i = 0; i <= AssetBrowserPanelModel::kShownChanged; ++i) {
+            Write("assets/many_{:02}.png"_format(i));
+        }
+        Open();
+
+        for (size_t i = 0; i <= AssetBrowserPanelModel::kShownChanged; ++i) {
+            WriteByClient("assets/many_{:02}.png"_format(i));
+        }
+        _model.Update();
+
+        const Vector<String> shown = ListedIn(AssetTreeSection::Changed);
+        ASSERT_EQ(shown.size(), AssetBrowserPanelModel::kShownChanged);
+        EXPECT_EQ(shown.front(), "assets/many_16.png");
+        EXPECT_TRUE(_model.IsChanged("assets/many_00.png"_intern));
     }
 
     TEST_F(AssetBrowserPanelModelTest, OnlyAListedFileCanBeSelected) {

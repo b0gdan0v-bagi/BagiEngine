@@ -19,6 +19,7 @@
 
 namespace BECore {
 
+    class ControlFileTouches;
     class EditorDocuments;
     class TextureLibrary;
     struct AssetFileTarget;
@@ -126,6 +127,8 @@ namespace BECore {
      * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
      * nothing and the panel says so.
      *
+     * The files a client of the control API changed (`ControlService::FileTouches`) are read again when that record or the catalog moved.
+     *
      * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
      *
      * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
@@ -136,6 +139,9 @@ namespace BECore {
         /// Drops the texture of a virtual path from whatever caches it
         using Eviction = MoveOnlyFunction<void(StringView)>;
         using SaveLibrary = MoveOnlyFunction<bool()>;
+
+        /// The most files of the section of those a client changed
+        static constexpr size_t kShownChanged = 16;
 
         AssetBrowserPanelModel() = default;
 
@@ -157,6 +163,12 @@ namespace BECore {
         void SetDocuments(const EditorDocuments& documents);
         /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
         void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
+
+        /// Reads the files clients changed from @p touches instead of CoreManager's control service; it must outlive the model
+        void SetFileTouches(const ControlFileTouches& touches);
+
+        /// Whether a client of the control API changed the listed file @p path in this run: its rows carry a mark
+        [[nodiscard]] bool IsChanged(PoolString path) const;
 
         /// Selects a listed file, without counting it as chosen by the person; any other text selects nothing
         void SelectAsset(StringView path);
@@ -253,10 +265,14 @@ namespace BECore {
             String search;
             AssetTypeFilter filter = AssetTypeFilter::All;
             uint32_t recentRevision = 0;
+            uint32_t changedRevision = 0;
         };
 
         [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] FileWatcher& Watcher() const;
+        [[nodiscard]] const ControlFileTouches& FileTouches() const;
+        /// The listed files of the record, newest first
+        void ReadChanged();
         void OnFileChanged(StringView virtualPath);
         void Evict(StringView virtualPath);
         /// After the panel's own write or removal of @p virtualPath, which the watch may report late or never
@@ -318,6 +334,14 @@ namespace BECore {
         /// The files chosen last, newest first, listed by this content or not
         Vector<PoolString> _recent;
         uint32_t _recentRevision = 0;
+        const ControlFileTouches* _fileTouches = nullptr;
+        /// The listed files a client changed, newest first, and the buffer they are read into
+        Vector<PoolString> _changed;
+        Vector<PoolString> _changedRead;
+        /// The record and the catalog `_changed` was read from; 0: never
+        uint64_t _readTouches = 0;
+        uint32_t _readCatalog = 0;
+        uint32_t _changedRevision = 0;
         Optional<PoolString> _clickedFolder;
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;
