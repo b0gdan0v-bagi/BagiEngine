@@ -305,6 +305,7 @@ namespace BECore::ScriptTestData {
         BE_CLASS(ScriptSwatch)
 
         BE_REFLECT_FIELD UIColor color;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) UIColor frame;
     };
 
     /// UI colours held by value and behind a list, with a plain `Color` beside them

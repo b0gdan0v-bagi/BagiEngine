@@ -216,6 +216,12 @@ namespace BECore::Tests {
         EXPECT_EQ(CodeOf(_host.Set(palette, "plain", whole)), "not_a_value");
         EXPECT_EQ(CodeOf(_host.Set(palette, "fill.r", whole)), "type_mismatch");
         EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[3].color", whole)), "not_found");
+
+        // Read-only below a list element: only the walk to the value itself sees it
+        const UIColor frame = _palette.swatches[0].frame;
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", Text("#000000"))), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", whole)), "read_only");
+        EXPECT_TRUE(_palette.swatches[0].frame == frame);
     }
 
     TEST_F(ScriptColorHostTest, ANewTokenNameIsInternedOnlyWhereInterningIsAllowedAndWithinTheBudget) {
@@ -524,6 +530,16 @@ namespace BECore::Tests {
         // What the pool has already, and what no pool gets, cost nothing
         EXPECT_TRUE(host.Set(box, "name", known).has_value());
         EXPECT_TRUE(host.Set(box, "text", refused).has_value());
+
+        // By id, as `obj.name = text` of a script writes
+        const auto type = host.TypeOf(box);
+        ASSERT_TRUE(type.has_value());
+        const auto name = host.ResolveProperty(**type, "name");
+        ASSERT_TRUE(name.has_value());
+        EXPECT_EQ(CodeOf(host.Set(box, *name, refused)), "limit_exceeded");
+        EXPECT_EQ(_box.name.ToStringView(), StringView(taken));
+        EXPECT_FALSE(PoolString::Find(StringView(over)).has_value());
+        EXPECT_TRUE(host.Set(box, *name, known).has_value());
     }
 
     TEST_F(ScriptHostTest, ThePropertiesItKeepsAreLimited) {
