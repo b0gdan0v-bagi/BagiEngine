@@ -68,6 +68,19 @@ namespace BECore {
             return found;
         }
 
+        /// The element of @p root's subtree that shows @p searched as its own child (`GetShownChildren`); null for @p root itself and for one that is not below it
+        UIElement* FindShownParent(UIElement& root, const UIElement& searched) {
+            for (const auto& child : root.GetShownChildren()) {
+                if (child.Get() == &searched) {
+                    return &root;
+                }
+                if (UIElement* found = FindShownParent(*child, searched)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        }
+
     }  // namespace
 
     UICanvasComponent::~UICanvasComponent() {
@@ -613,14 +626,12 @@ namespace BECore {
     }
 
     bool UICanvasComponent::ClickTreeRow(UIElement& clicked, const SDL_MouseButtonEvent& event) {
-        Vector<IntrusivePtr<UIElement>> path;  // holds the tree through the handlers of the click
-        if (!_layout.root->FindPathTo(clicked, path) || path.size() < 2) {
-            return false;
-        }
-        UITreeView* tree = path[path.size() - 2]->AsTreeView();
+        UIElement* parent = FindShownParent(*_layout.root, clicked);
+        UITreeView* tree = parent ? parent->AsTreeView() : nullptr;
         if (!tree) {
             return false;
         }
+        const IntrusivePtr<UIElement> keep(tree);  // the handlers of the click may destroy the screen
         tree->ClickRow(clicked, _layout.OutputToCanvas(event.x, event.y).first, SDL_GetModState(), event.clicks, {});
         return true;
     }
