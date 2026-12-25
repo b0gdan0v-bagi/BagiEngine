@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
+#include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -29,6 +30,14 @@ namespace BECore {
 
         constexpr const char* kTreeId = "##tree";
         constexpr const char* kGridId = "##grid";
+
+        /// Of the height under the path line, what the list takes until its border is dragged
+        constexpr float kListShare = 0.55f;
+        // Neither the list nor the chosen file is dragged or squeezed below these many widget rows; a panel too low for both scrolls
+        constexpr float kMinListRows = 4.0f;
+        constexpr float kMinDetailRows = 6.0f;
+        /// Of what the detail view draws, under the header of the file
+        constexpr float kMinDetailBodyRows = 3.0f;
 
         // Sizes in em, so a row and a tile follow the font scale
         constexpr float kIndentEm = 1.0f;
@@ -154,7 +163,12 @@ namespace BECore {
 
     void AssetBrowserSlots::Draw() {
         // The slot is drawn whenever the panel is, so it is the one to say where the pointer is
-        _model.NotePointerOver(ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows));
+        const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+        _model.NotePointerOver(hovered);
+        // Over the whole panel: what appears under a double click must not take its second press from the file
+        if (hovered) {
+            NotePress();
+        }
         if (_catalogRevision != _model.GetCatalogRevision()) {
             _catalogRevision = _model.GetCatalogRevision();
             _thumbnails.ForgetFailed();
@@ -164,23 +178,105 @@ namespace BECore {
         const bool grid = view.grid && view.typeFilter == AssetTypeFilter::Texture;
         const float rowHeight = ImGui::GetFrameHeight();
         DrawPathLine(rowHeight, grid);
+        if (IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get(); detail != nullptr && (!view.hasSelection || view.selectedKind == AssetKind::Scene)) {
+            detail->CloseDetail();
+        }
         // With nothing to list the empty state of the asset follows the line
         if (view.showEmpty) {
             return;
         }
+        const bool split = view.hasSelection;
+        const bool moved = split != _split;
+        _split = split;
+        if (split) {
+            BeginListAboveDetail();
+        }
+        DrawList(rowHeight, grid, moved);
+        if (split) {
+            ImGui::EndChild();
+            DrawDetail();
+        }
+    }
+
+    void AssetBrowserSlots::BeginListAboveDetail() {
+        const float free = ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y;
+        const float least = ImGui::GetFrameHeightWithSpacing() * kMinListRows;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, least), ImVec2(FLT_MAX, eastl::max(least, free - ImGui::GetFrameHeightWithSpacing() * kMinDetailRows)));
+        // ImGui keeps the dragged height in its ini file
+        ImGui::BeginChild("##listAboveDetail", ImVec2(0.0f, free * kListShare), ImGuiChildFlags_ResizeY | ImGuiChildFlags_NavFlattened);
+    }
+
+    void AssetBrowserSlots::DrawList(float rowHeight, bool grid, bool moved) {
         if (!grid) {
-            PlaceTree(rowHeight);
+            PlaceTree(rowHeight, moved);
         }
         // The two views are two windows, so each keeps its own scroll
         if (ImGui::BeginChild(grid ? kGridId : kTreeId, ImVec2(0.0f, 0.0f), ImGuiChildFlags_NavFlattened)) {
             if (grid) {
-                DrawGrid();
+                DrawGrid(moved);
+                if (!moved) {
+                    _gridScroll = ImGui::GetScrollY();
+                }
             } else {
-                NotePress();
                 DrawRows(rowHeight);
             }
         }
         ImGui::EndChild();
+    }
+
+    void AssetBrowserSlots::DrawDetail() {
+        const AssetBrowserView& view = _model.GetView();
+        const PoolString path = _model.GetSelectedFile();
+        IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get();
+        ImGui::Separator();
+        // The second press of a double click may land on what just appeared here: it opens the file and does nothing else
+        const bool waiting = !_pressedFile.Empty() && ImGui::GetTime() - _chosenTime < static_cast<double>(ImGui::GetIO().MouseDoubleClickTime);
+        // Disabled without the look of it, and only then: the alpha would hide what the inspector itself disables
+        if (waiting) {
+            ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
+            ImGui::BeginDisabled();
+        }
+        DrawDetailHeader(path, detail != nullptr);
+        if (detail != nullptr && view.selectedKind != AssetKind::Scene) {
+            const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFrameHeightWithSpacing() * kMinDetailBodyRows);
+            // No horizontal scroll: with one, ImGui wraps text at the widest item instead of at the edge of the panel
+            if (ImGui::BeginChild("##detail", ImVec2(0.0f, height), ImGuiChildFlags_NavFlattened)) {
+                detail->DrawDetail(path, view.selectedKind);
+            }
+            ImGui::EndChild();
+        }
+        if (waiting) {
+            ImGui::EndDisabled();
+            ImGui::PopStyleVar();
+        }
+    }
+
+    void AssetBrowserSlots::DrawDetailHeader(PoolString path, bool canOpen) {
+        const StringView name = PathFilename(path.ToStringView());
+        const StringView folder = PathParent(path.ToStringView());
+        const float side = ImGui::GetFrameHeight();
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::SetCursorScreenPos(ImVec2(start.x + width - side, start.y));
+        if (IconButton(ICON_LC_X, "Close: no file is chosen then", "closeFile")) {
+            _model.NoteCloseFile();
+        }
+        ImGui::SetCursorScreenPos(start);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - side - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::TextUnformatted(name.data(), name.data() + name.size());
+        ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().textDisabled);
+        ImGui::TextUnformatted(folder.data(), folder.data() + folder.size());
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+
+        // Whoever draws the details opens the windows too
+        if (!canOpen) {
+            return;
+        }
+        const bool scene = _model.GetView().selectedKind == AssetKind::Scene;
+        if (scene ? IconTextButton(IconOfAssetKind(AssetKind::Scene), "Show in the Scene Editor") : IconTextButton(ICON_LC_APP_WINDOW, "Open in window", "The same window a double click opens")) {
+            _model.NoteAssetOpen(path);
+        }
     }
 
     void AssetBrowserSlots::DrawPathLine(float rowHeight, bool grid) {
@@ -215,8 +311,12 @@ namespace BECore {
         const Span<const AssetTreeRow> rows = _model.GetTree().GetRows();
         const AssetCatalog& catalog = _model.GetCatalog();
         // Of the frame before: the list is placed after the line is drawn
-        const size_t top = static_cast<size_t>(_scroll / rowHeight);
-        if (top >= rows.size() || rows[top].kind == AssetTreeRowKind::Header || width <= 0.0f) {
+        size_t top = static_cast<size_t>(_scroll / rowHeight);
+        // Under the title of a section the line is about its first file
+        while (top < rows.size() && rows[top].kind == AssetTreeRowKind::Header) {
+            ++top;
+        }
+        if (top >= rows.size() || width <= 0.0f) {
             return;
         }
         AssetTree::GetParentFolders(catalog, rows[top], _pathFolders);
@@ -283,17 +383,17 @@ namespace BECore {
         ImGui::PopID();
     }
 
-    void AssetBrowserSlots::PlaceTree(float rowHeight) {
+    void AssetBrowserSlots::PlaceTree(float rowHeight, bool moved) {
         const AssetTree& tree = _model.GetTree();
         const AssetCatalog& catalog = _model.GetCatalog();
         const Span<const AssetTreeRow> rows = tree.GetRows();
-        float scroll = -1.0f;  // ImGui's "leave it"
+        float scroll = moved ? _scroll : -1.0f;  // -1: ImGui's "leave it"
+        const float height = ImGui::GetContentRegionAvail().y;
 
         const bool toTop = _model.TakeScrollTopRequest();
         if (const Optional<PoolString> reveal = _model.TakeRevealRequest()) {
             if (const Optional<uint32_t> row = tree.FindRow(catalog, *reveal)) {
                 const float top = static_cast<float>(*row) * rowHeight;
-                const float height = ImGui::GetContentRegionAvail().y;
                 if (rows[*row].kind == AssetTreeRowKind::Folder) {
                     // A folder goes to the top, so what is in it is seen
                     scroll = top;
@@ -303,7 +403,7 @@ namespace BECore {
             }
         } else if (toTop) {
             scroll = 0.0f;
-        } else if (_anchor && _rowsRevision != _model.GetRowsRevision()) {
+        } else if (_anchor && (moved || _rowsRevision != _model.GetRowsRevision())) {
             // A file clicked in a section may have left it, so its row in the tree stands for it then
             Optional<uint32_t> found = tree.FindRow(catalog, _anchor->path);
             for (size_t i = 0; i < rows.size(); ++i) {
@@ -313,7 +413,12 @@ namespace BECore {
                 }
             }
             if (found) {
-                scroll = eastl::max(0.0f, static_cast<float>(*found) * rowHeight - _anchor->offset);
+                const float top = static_cast<float>(*found) * rowHeight;
+                scroll = eastl::max(0.0f, top - _anchor->offset);
+                // The clicked row stays in view of a list that got lower
+                if (moved) {
+                    scroll = eastl::max(scroll, top + rowHeight - height);
+                }
             }
         }
         _rowsRevision = _model.GetRowsRevision();
@@ -325,8 +430,15 @@ namespace BECore {
         ImGui::SetNextWindowContentSize(ImVec2(0.0f, static_cast<float>(rows.size()) * rowHeight));
     }
 
+    void AssetBrowserSlots::NoteChosen(PoolString path, bool onRecentRow) {
+        _pressedFile = path;
+        _pressedRecentRow = onRecentRow;
+        _chosenTime = ImGui::GetTime();
+        _model.NoteAssetClick(path, onRecentRow);
+    }
+
     void AssetBrowserSlots::NotePress() {
-        if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !ImGui::IsWindowHovered()) {
+        if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             return;
         }
         if (!ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -393,8 +505,10 @@ namespace BECore {
         ImGui::PushID(path.CStr());
         const bool selected = !folder && path.ToStringView() == _model.GetView().selectedPath;
         const bool pressed = ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, ImVec2(0.0f, height));
+        // A mouse chooses a file when the press is let go, and not after a drag: a file dragged onto a field under the list leaves the chosen one there.
         // Without a released button the press was the keyboard's
-        const bool chosen = IsTreeRowChosen() || (pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left));
+        const bool onRelease = !folder && ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen;
+        const bool chosen = onRelease ? pressed : IsTreeRowChosen() || (pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left));
         const ImVec2 min = ImGui::GetItemRectMin();
         const ImVec2 max = ImGui::GetItemRectMax();
         const bool visible = ImGui::IsItemVisible();
@@ -418,9 +532,7 @@ namespace BECore {
         if (folder) {
             _model.NoteFolderClick(path);
         } else {
-            _pressedFile = path;
-            _pressedRecentRow = row.section == AssetTreeSection::Recent;
-            _model.NoteAssetClick(path, _pressedRecentRow);
+            NoteChosen(path, row.section == AssetTreeSection::Recent);
         }
         return true;
     }
@@ -459,7 +571,22 @@ namespace BECore {
         ImGui::RenderTextEllipsis(drawList, ImVec2(x, textTop), nameMax, nameMax.x, name.data(), name.data() + name.size(), nullptr);
     }
 
-    void AssetBrowserSlots::DrawGrid() {
+    void AssetBrowserSlots::PlaceGrid(float rowHeight, size_t columns) {
+        const Span<const AssetFile> files = _model.GetCatalog().GetFiles();
+        const Span<const uint32_t> shown = _model.GetTree().GetMatches();
+        const StringView selected = _model.GetView().selectedPath;
+        float scroll = _gridScroll;
+        for (size_t i = 0; i < shown.size(); ++i) {
+            if (files[shown[i]].path.ToStringView() == selected) {
+                const size_t row = i / columns;
+                scroll = eastl::max(scroll, static_cast<float>(row + 1) * rowHeight - ImGui::GetWindowHeight());
+                break;
+            }
+        }
+        ImGui::SetScrollY(scroll);
+    }
+
+    void AssetBrowserSlots::DrawGrid(bool moved) {
         const Span<const AssetFile> files = _model.GetCatalog().GetFiles();
         const Span<const uint32_t> shown = _model.GetTree().GetMatches();
         const ImGuiStyle& style = ImGui::GetStyle();
@@ -470,6 +597,9 @@ namespace BECore {
         const size_t columns = static_cast<size_t>(eastl::max(1.0f, fitting));
         const size_t rows = (shown.size() + columns - 1) / columns;
 
+        if (moved) {
+            PlaceGrid(tile.y + style.ItemSpacing.y, columns);
+        }
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(rows), tile.y + style.ItemSpacing.y);
         while (clipper.Step()) {
@@ -494,12 +624,8 @@ namespace BECore {
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ImGui::PushID(file.path.CStr());
-        // The first click of a double click selects, the second opens
-        if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_AllowDoubleClick, size)) {
-            _model.NoteAssetClick(file.path);
-            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                _model.NoteAssetOpen(file.path);
-            }
+        if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, size) && !_openedByPress) {
+            NoteChosen(file.path, false);
         }
         ImGui::PopID();
         // The clipper submits whole rows: a tile that does not show draws and loads nothing

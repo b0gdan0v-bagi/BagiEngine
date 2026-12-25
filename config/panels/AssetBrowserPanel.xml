@@ -14,13 +14,6 @@
         <element type="PanelButton" id="delete" icon="trash-2" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
       </elements>
     </element>
-    <element type="PanelRow" id="selection">
-      <elements>
-        <element type="PanelText" id="noSelection" text="No file selected" style="Disabled" visible="!browser.hasSelection"/>
-        <element type="PanelText" id="selectedKind" bind="browser.selectedKind" style="Disabled" visible="browser.hasSelection"/>
-        <element type="PanelText" id="selectedPath" bind="browser.selectedPath" visible="browser.hasSelection"/>
-      </elements>
-    </element>
     <element type="PanelText" id="message" bind="browser.message" style="Warning" wrap="true" visible="browser.hasMessage"/>
     <element type="PanelSeparator" id="selectionLine"/>
     <element type="PanelSlot" id="tree" name="assetTree"/>

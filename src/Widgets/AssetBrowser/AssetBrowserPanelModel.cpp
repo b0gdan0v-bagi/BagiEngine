@@ -11,6 +11,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
+#include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
@@ -123,6 +124,9 @@ namespace BECore {
 
     void AssetBrowserPanelModel::EndUpdate() {
         ApplyTreeClicks();
+        if (std::exchange(_closeClicked, false)) {
+            SelectAsset({});
+        }
         if (const Optional<PoolString> clicked = std::exchange(_clickedAsset, {})) {
             SelectAsset(clicked->ToStringView());
             if (_view.hasSelection && !_clickedRecentRow) {
@@ -145,6 +149,10 @@ namespace BECore {
     void AssetBrowserPanelModel::OnOpenChanged(bool open) {
         if (!open) {
             _slots.ReleaseThumbnails();
+            // Nothing under the list shows, so what draws it gives it back
+            if (IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get()) {
+                detail->CloseDetail();
+            }
             // A question nobody sees must not be confirmed later
             _view.change = AssetChangeView{};
             _view.make.open = false;
@@ -232,6 +240,8 @@ namespace BECore {
             CollapseAll();
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserToggleGrid)) {
             ToggleGrid();
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserCloseFile)) {
+            SelectAsset({});
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserDelete)) {
             OpenChange(false);
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserRename)) {
@@ -419,7 +429,8 @@ namespace BECore {
     void AssetBrowserPanelModel::SetSelection(const AssetFile* file) {
         _view.hasSelection = file != nullptr;
         _view.selectedKind = file != nullptr ? file->kind : AssetKind::None;
-        const StringView path = file != nullptr ? file->path.ToStringView() : StringView{};
+        _selectedFile = file != nullptr ? file->path : PoolString{};
+        const StringView path = _selectedFile.ToStringView();
         _view.selectedPath.assign(path.data(), path.size());
         _actionsStale = true;
     }

@@ -318,11 +318,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserConfirm, "assetBrowser.confirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserCancel, "assetBrowser.cancel", CATEGORY = Assets);
         /// The Asset Browser's tree (AssetBrowserPanelModel, only while its panel is open). reveal takes the virtual path of a listed file or folder, filter the
-        /// name of an AssetTypeFilter; anything else changes nothing and the panel says so. toggleGrid does nothing unless the filter is Texture
+        /// name of an AssetTypeFilter; anything else changes nothing and the panel says so. toggleGrid does nothing unless the filter is Texture. closeFile deselects, as the
+        /// close button of the chosen file does
         BE_EDITOR_COMMAND(kAssetBrowserReveal, "assetBrowser.reveal", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserFilter, "assetBrowser.filter", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserCollapseAll, "assetBrowser.collapseAll", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserToggleGrid, "assetBrowser.toggleGrid", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
         /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do

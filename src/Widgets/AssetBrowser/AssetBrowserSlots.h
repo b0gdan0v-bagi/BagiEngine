@@ -15,8 +15,8 @@ namespace BECore {
     struct AssetFolder;
 
     /**
-     * @brief The drawers of `AssetBrowserPanel.xml` that the format cannot say: the chips of the kinds, and the path line over the tree of files or
-     * the grid of the pictures
+     * @brief The drawers of `AssetBrowserPanel.xml` that the format cannot say: the chips of the kinds, the path line over the tree of files or the
+     * grid of the pictures, and under the list the chosen file
      *
      * Owned by `AssetBrowserPanelModel`, which registers them as the slots `assetKinds` and `assetTree` in its `Initialize` and takes them back when
      * it dies. **A slot notes, the model applies**: a click is handed to the model (`Note...`) and applied in its `EndUpdate`, because applying it
@@ -48,20 +48,31 @@ namespace BECore {
         /// The labels of the chips, with the counts of the catalog
         void MakeChipLabels();
         void Draw();
+        /// The window of the list above the chosen file, its lower border dragged; ended with `ImGui::EndChild()`
+        static void BeginListAboveDetail();
+        /// The tree or the grid in a window of its own; @p moved: the list is another window than in the frame before
+        void DrawList(float rowHeight, bool grid, bool moved);
+        /// The chosen file: its name, its folder, the button that opens its window and what the editor's detail view draws of it
+        void DrawDetail();
+        void DrawDetailHeader(PoolString path, bool canOpen);
         /// The line over the list: where the topmost row is, or how much a search found, and the buttons of the list
         void DrawPathLine(float rowHeight, bool grid);
         /// The folders of the topmost row, the deepest ones that fit @p width
         void DrawPath(float rowHeight, float width);
         void DrawPathPart(const AssetFolder& folder, const char* label, float width);
         /// Sets the scroll of the list begun next: to what the model asked to reveal, else to what keeps the anchor where it was
-        void PlaceTree(float rowHeight);
+        void PlaceTree(float rowHeight, bool moved);
+        /// In the grid's window, after it moved: its scroll as it was, lower when that keeps the selected tile in view
+        void PlaceGrid(float rowHeight, size_t columns);
+        /// A file was clicked: the second press of a double click opens it
+        void NoteChosen(PoolString path, bool onRecentRow);
         /// A second press of a double click opens the file the first one chose: the rows may have moved under the pointer in between
         void NotePress();
         void DrawRows(float rowHeight);
         /// Returns true on the frame the row is chosen
         bool DrawRow(const AssetTreeRow& row, float height);
         void DrawRowContent(const AssetTreeRow& row, PoolString path, const ImVec2& min, const ImVec2& max);
-        void DrawGrid();
+        void DrawGrid(bool moved);
         void DrawTile(const AssetFile& file, const ImVec2& size);
         void DrawDragPreview(const AssetFile& file);
         void DrawPicture(const AssetFile& file, const ImVec2& min, float side, float iconSize);
@@ -74,7 +85,10 @@ namespace BECore {
         float _scroll = 0.0f;  ///< of the tree, as last drawn
         PoolString _pressedFile;
         bool _pressedRecentRow = false;
+        double _chosenTime = 0.0;     ///< when `_pressedFile` was chosen, in ImGui's time
         bool _openedByPress = false;  ///< the press in progress has opened a file, so it chooses no row
+        bool _split = false;          ///< the list of the frame before stood above the chosen file
+        float _gridScroll = 0.0f;     ///< of the grid, as last drawn
 
         Array<Array<char, kChipLabelSize>, EnumUtils<AssetTypeFilter>::Count()> _chipLabels{};
         uint32_t _chipRevision = 0;  ///< the catalog the labels of the chips count

@@ -13,6 +13,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/AssetBrowserTestModel.gen.hpp>
+#include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -21,12 +22,14 @@
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        constexpr float kPanelHeight = 820.0f;
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
@@ -77,6 +80,32 @@ namespace BECore::Tests {
             return false;
         }
 
+        /// Stands where the inspector of the chosen file is drawn: one button over the whole of its room, so a test sees where it is and what reaches it
+        class FakeDetailView : public IAssetDetailView {
+        public:
+            FakeDetailView() : _handle(AssetDetailViewRegistry::GetInstance().Register(*this)) {}
+
+            void DrawDetail(PoolString shownPath, AssetKind shownKind) override {
+                path = shownPath;
+                kind = shownKind;
+                ++draws;
+                presses += ImGui::Button("detailProbe", ImVec2(-FLT_MIN, -FLT_MIN)) ? 1 : 0;
+            }
+
+            void CloseDetail() override {
+                ++closes;
+            }
+
+            PoolString path;
+            AssetKind kind = AssetKind::None;
+            int draws = 0;
+            int closes = 0;
+            int presses = 0;
+
+        private:
+            AssetDetailViewHandle _handle;
+        };
+
     }  // namespace
 
     /// The shipped `AssetBrowserPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a content root of its own, driven
@@ -102,6 +131,7 @@ namespace BECore::Tests {
             WriteFile(content / kBoard, "x");
             WriteFile(content / "assets/browser_probe_click.wav", "x");
             WriteFile(content / "assets/pieces/browser_probe_rook.wav", "x");
+            MakeDirectory(content / "config");
             _content.AddContentRoot(content);
             _content.Initialize();
             AssetBrowserTestModel::fileSystem = &_content;
@@ -110,7 +140,8 @@ namespace BECore::Tests {
             ImGuiIO& io = ImGui::GetIO();
             io.DisplaySize = kDisplaySize;
             io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            // The second flag lets a window's border be dragged
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_HasMouseCursors;
             _fonts = LoadImGuiFonts(io, _buffers);
             SetActiveImGuiFonts(_fonts);
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
@@ -149,6 +180,9 @@ namespace BECore::Tests {
             ASSERT_TRUE(_widget->Initialize(*deserializer));
             Toggle();
             ASSERT_NE(AssetBrowserTestModel::instance, nullptr);
+            // As tall as the column it is docked in: with a file chosen the list takes a part of the height
+            ImGui::SetWindowSize("Asset Browser###AssetBrowser", ImVec2(720.0f, kPanelHeight));
+            Settle();
         }
 
         void Toggle() {
@@ -194,6 +228,41 @@ namespace BECore::Tests {
             const ImGuiItemRecord* item = Find(part);
             ASSERT_NE(item, nullptr) << String(part).c_str();
             ClickAt(ImVec2(item->CenterX(), item->CenterY()));
+        }
+
+        /// Longer than ImGui's double click time, so the next click is one of its own and reaches what stands under the list
+        void Wait() {
+            for (int i = 0; i < kApartFrames; ++i) {
+                Frame();
+            }
+        }
+
+        /// The lowest row of a `browser_probe_` file that the tree shows whole
+        const ImGuiItemRecord* LowestFileRow() {
+            float bottom = 0.0f;
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (window->WasActive && Contains(StringView(window->Name), "##tree")) {
+                    bottom = window->InnerClipRect.Max.y - ImGui::GetFrameHeight();
+                }
+            }
+            const ImGuiItemRecord* lowest = nullptr;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.CenterY() < bottom && Contains(item.label, "##browser_probe_") && (lowest == nullptr || item.CenterY() > lowest->CenterY())) {
+                    lowest = &item;
+                }
+            }
+            return lowest;
+        }
+
+        /// The window of the list while a chosen file stands under it; null without one
+        static const ImGuiWindow* ListAboveDetail() {
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                const StringView name = window->Name;
+                if (window->WasActive && Contains(name, "##listAboveDetail") && !Contains(name, "##tree") && !Contains(name, "##grid")) {
+                    return window;
+                }
+            }
+            return nullptr;
         }
 
         void ClickAt(const ImVec2& point) {
@@ -453,6 +522,7 @@ namespace BECore::Tests {
         EXPECT_STREQ(dragged.path, "assets/browser_probe_click.wav");
         io.AddMouseButtonEvent(0, false);
         Settle();
+        EXPECT_FALSE(View().hasSelection) << "a drag chooses nothing, so what stands under the list stays";
     }
 
     TEST_F(AssetBrowserAssetTest, TheDeleteButtonOpensTheQuestionAndEscClosesIt) {
@@ -496,7 +566,138 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsFile(_dir / "content/assets/textures/browser_probe_made.png"));
     }
 
+    TEST_F(AssetBrowserAssetTest, TheChosenFileStandsUnderTheTreeAndCloseDeselectsWithoutMovingIt) {
+        const FakeDetailView detail;
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const OpenRequestProbe requests;
+        EXPECT_EQ(detail.draws, 0);
+        const ImGuiItemRecord* row = Find("##browser_probe_click.wav");
+        ASSERT_NE(row, nullptr);
+        const float rowY = row->CenterY();
+
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
+
+        EXPECT_EQ(detail.path.ToStringView(), "assets/browser_probe_click.wav");
+        EXPECT_EQ(detail.kind, AssetKind::Sound);
+        EXPECT_NE(Find("detailProbe"), nullptr);
+        EXPECT_NE(Find("##closeFile"), nullptr);
+
+        Wait();
+        ASSERT_NO_FATAL_FAILURE(Click("Open in window"));
+        ASSERT_EQ(requests.paths.size(), 1u);
+        EXPECT_EQ(At(requests.paths, 0).ToStringView(), "assets/browser_probe_click.wav");
+
+        ASSERT_NO_FATAL_FAILURE(Click("##closeFile"));
+
+        EXPECT_FALSE(View().hasSelection);
+        EXPECT_GT(detail.closes, 0);
+        const int draws = detail.draws;
+        Settle();
+        EXPECT_EQ(detail.draws, draws);
+        EXPECT_EQ(Find("Open in window"), nullptr);
+        // The list stays where it was; the row of the recent files now stands above the one that was clicked
+        float lowest = 0.0f;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            if (item.visible && Contains(item.label, "##browser_probe_click.wav")) {
+                lowest = eastl::max(lowest, item.CenterY());
+            }
+        }
+        EXPECT_GE(lowest, rowY);
+    }
+
+    TEST_F(AssetBrowserAssetTest, TheClickedRowStaysAboveTheBorderAndASecondPressUnderItOpensTheFileAlone) {
+        for (int i = 0; i < kManyFiles; ++i) {
+            WriteFile(_dir / "content/assets/browser_probe_{:04}.wav"_format(i), "x");
+        }
+        const FakeDetailView detail;
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const OpenRequestProbe requests;
+        const ImGuiItemRecord* row = LowestFileRow();
+        ASSERT_NE(row, nullptr);
+        const String label = row->label;
+        const ImVec2 point(row->CenterX(), row->CenterY());
+
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+
+        const ImGuiWindow* const list = ListAboveDetail();
+        ASSERT_NE(list, nullptr);
+        ASSERT_GT(point.y, list->Pos.y + list->Size.y) << "the case needs a row that the border covers";
+        const String chosen = View().selectedPath;
+        bool shown = false;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            shown = shown || (item.visible && item.label == label && item.CenterY() < list->Pos.y + list->Size.y);
+        }
+        EXPECT_TRUE(shown);
+
+        // The second press of the double click lands on what appeared under the pointer
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+
+        ASSERT_EQ(requests.paths.size(), 1u);
+        EXPECT_EQ(At(requests.paths, 0).ToStringView(), StringView(chosen));
+        EXPECT_EQ(detail.presses, 0);
+
+        Wait();
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+        EXPECT_EQ(detail.presses, 1) << "a click of its own reaches it";
+    }
+
+    TEST_F(AssetBrowserAssetTest, TheBorderBetweenTheTreeAndTheChosenFileIsDragged) {
+        const FakeDetailView detail;
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
+        Wait();
+        const ImGuiWindow* const list = ListAboveDetail();
+        ASSERT_NE(list, nullptr);
+        const float height = list->Size.y;
+        const ImVec2 border(list->Pos.x + list->Size.x * 0.5f, list->Pos.y + list->Size.y - 1.0f);
+
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(border.x, border.y);
+        Settle();
+        io.AddMouseButtonEvent(0, true);
+        Settle();
+        io.AddMousePosEvent(border.x, border.y - 30.0f);
+        Settle();
+        io.AddMouseButtonEvent(0, false);
+        Settle();
+
+        EXPECT_NEAR(list->Size.y, height - 30.0f, 4.0f);
+    }
+
+    TEST_F(AssetBrowserAssetTest, ASceneFileOffersTheSceneEditorAndAsksForNoInspector) {
+        WriteFile(_dir / "content/config/SceneConfig.xml", "<root/>");
+        const FakeDetailView detail;
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const OpenRequestProbe requests;
+        ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("config/SceneConfig.xml"));
+        Wait();
+
+        EXPECT_EQ(detail.draws, 0);
+        EXPECT_EQ(Find("Open in window"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("Show in the Scene Editor"));
+
+        ASSERT_EQ(requests.paths.size(), 1u);
+        EXPECT_EQ(At(requests.paths, 0).ToStringView(), "config/SceneConfig.xml");
+    }
+
+    TEST_F(AssetBrowserAssetTest, ClosingThePanelGivesTheDetailBack) {
+        const FakeDetailView detail;
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
+        const int closes = detail.closes;
+
+        Toggle();
+
+        EXPECT_GT(detail.closes, closes);
+    }
+
     TEST_F(AssetBrowserAssetTest, ASteadyFrameAllocatesNothing) {
+        const FakeDetailView detail;
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
         ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));

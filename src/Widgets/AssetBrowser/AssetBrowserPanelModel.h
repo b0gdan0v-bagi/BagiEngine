@@ -125,7 +125,7 @@ namespace BECore {
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
      *
      * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
-     * nothing and the panel says so.
+     * nothing and the panel says so. `assetBrowser.closeFile` deselects, as the close button under the list does.
      *
      * The files a client of the control API changed (`ControlService::FileTouches`) are read again when that record or the catalog moved.
      *
@@ -173,6 +173,11 @@ namespace BECore {
         /// Selects a listed file, without counting it as chosen by the person; any other text selects nothing
         void SelectAsset(StringView path);
 
+        /// The selected file, empty with none
+        [[nodiscard]] PoolString GetSelectedFile() const {
+            return _selectedFile;
+        }
+
         /**
          * @brief Brings a file or a folder into sight: clears the search and the filter, opens the folders above it, selects a file and asks the slot
          * to scroll to it. A file counts as chosen
@@ -211,6 +216,11 @@ namespace BECore {
         /// A click of this frame on Collapse all, applied in `EndUpdate`
         void NoteCollapseAll() {
             _collapseClicked = true;
+        }
+
+        /// A click of this frame on the close button of the chosen file, applied in `EndUpdate`
+        void NoteCloseFile() {
+            _closeClicked = true;
         }
 
         /// A click of this frame on the tree / grid button, applied in `EndUpdate`
@@ -319,6 +329,7 @@ namespace BECore {
 
         AssetCatalog _catalog;
         AssetBrowserView _view;
+        PoolString _selectedFile;  ///< `_view.selectedPath`, empty with none
         AssetTree _tree;
         TreeKey _treeKey;
         uint32_t _rowsRevision = 0;
@@ -349,6 +360,7 @@ namespace BECore {
         Optional<PoolString> _clickedPathFolder;
         Optional<AssetTypeFilter> _clickedFilter;
         bool _clickedRecentRow = false;
+        bool _closeClicked = false;
         bool _collapseClicked = false;
         bool _gridClicked = false;
         bool _scrollTopRequest = false;

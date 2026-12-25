@@ -31,7 +31,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `AssetBrowserSlots` (ImGui, a member of the model; `AssetBrowserAssetTest` draws the shipped asset over a content root of its own).
 
-- **A slot notes, the model applies.** A click on a row or a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the rows never change while they are walked. A row is chosen by `IsTreeRowChosen` (a finger's on release) or by the keyboard; a folder's click opens or closes it.
+- **A slot notes, the model applies.** A click on a row or a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the rows never change while they are walked. A file is chosen by a released press, a folder's click (`IsTreeRowChosen`) opens or closes it, and the chosen file's detail stands under the list (`Tree/CLAUDE.md`, "The chosen file").
 - **A double click on a file** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **The selection is told:** `EndUpdate` sends `AssetSelectedEvent` (`AssetEvents.h`, the asset's virtual path, empty for none) when the selected path differs from the one last told, so a click, a rename that moves the selection and a delete that clears it are one event each and a steady frame sends none. The Todo tab reads it (`src/Widgets/Todo/CLAUDE.md`, "The context").
 - **The grid** (`grid` of the view, only while the filter is `Texture`) shows the pictures of every folder that pass the search, as tiles.

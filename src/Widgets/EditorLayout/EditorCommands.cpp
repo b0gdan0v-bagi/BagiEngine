@@ -208,6 +208,7 @@ namespace BECore {
                 {kAssetBrowserFilter, "Asset Browser: Show One Kind Of File", std::nullopt, false},
                 {kAssetBrowserCollapseAll, "Asset Browser: Collapse All Folders", std::nullopt, false},
                 {kAssetBrowserToggleGrid, "Asset Browser: Switch Tree And Grid", std::nullopt, false},
+                {kAssetBrowserCloseFile, "Asset Browser: Close The Chosen File", std::nullopt, false},
                 InMenu({kViewExport, "Export", std::nullopt, true}),
                 {kExportStart, "Export: Start", std::nullopt, false},
                 {kExportCancel, "Export: Cancel", std::nullopt, false},

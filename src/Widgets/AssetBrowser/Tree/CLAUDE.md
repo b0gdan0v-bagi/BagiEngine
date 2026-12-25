@@ -34,7 +34,16 @@ The model keeps the files chosen last: a choice is a click or a reveal, not `Sel
 - **Rows made again must not jump under the pointer.** The clicked file or folder row, else the topmost one, keeps its place on screen; without a click a list at its very top stays there, so a section that appears above is seen. The scroll and the content height are set before the child begins, so no frame shows the rows elsewhere.
 - **A double click opens the file of its first press,** not the row under the pointer at the second: the first press may move the rows.
 - **Chips** (`assetKinds`) stand for the filter; their counts are of the whole catalog, and their labels are made only when it is listed again. The first five kinds stand even with no file, so the usual ones do not move as content changes.
-- **The path line** says where the topmost row is, a part of it scrolls the list there and keeps the search and the filter. It is one line of a fixed height, so the list never moves under a scroll: a long path loses its outer folders. During a search it says how many files were found, and a click on a folder row leaves the search for that folder.
+- **The path line** says where the topmost file or folder is (under a section's title, its first file), a part of it scrolls the list there and keeps the search and the filter. It is one line of a fixed height, so the list never moves under a scroll: a long path loses its outer folders. During a search it says how many files were found, and a click on a folder row leaves the search for that folder.
+
+## The chosen file
+
+With a file chosen the slot stacks the list over its detail: name, folder, the button that opens its window and what `IAssetDetailView` draws (`../AssetDetail.h`; with none registered the name and folder alone; a scene file offers the Scene Editor instead). `AssetBrowserAssetTest`.
+
+- **The border is dragged,** and ImGui keeps the height in `imgui.ini`. The split list is a window of its own, so the frame it appears or goes carries the scroll over and keeps the chosen row in view.
+- **A mouse chooses a file when the press is let go,** never after a drag: a press that chose would rebuild the list under the drag and lose it, and would swap the detail a file is being dragged to.
+- **A double click stays the list's.** The second press is read over the whole panel, and the detail takes no press until the double click time has passed, because it may have appeared under the pointer.
+- **Closing** (the button or `assetBrowser.closeFile`) deselects. A closed panel, or no chosen file, gives the detail view back (`CloseDetail`); a search with nothing to show only hides it.
 
 ## Commands
 
