@@ -64,15 +64,15 @@ namespace BECore {
     }
 
     void MeshRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
-        const TextureLibrary& library = CoreManager::GetTextureLibrary();
-        const auto append = [&assets, &library](const MeshRendererMaterial& material) {
-            assets.push_back(library.FindTexturePath(material.spriteId, material.texturePath));
-            assets.push_back(material.materialPath);
-        };
-        append(_material);
+        CollectMaterialAssets(_material, assets);
         if (_faceMaterial) {
-            append(*_faceMaterial);
+            CollectMaterialAssets(*_faceMaterial, assets);
         }
+    }
+
+    void MeshRendererComponent::CollectMaterialAssets(const MeshRendererMaterial& material, Vector<PoolString>& assets) {
+        assets.push_back(CoreManager::GetTextureLibrary().FindTexturePath(material.spriteId, material.texturePath));
+        assets.push_back(material.materialPath);
     }
 
     void MeshRendererComponent::ReloadTextures() {

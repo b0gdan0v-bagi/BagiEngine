@@ -85,6 +85,8 @@ namespace BECore {
             ResourceHandle<MaterialResource> material;
         };
 
+        /// Appends the texture and the material file that Load() of @p material takes, for a CollectAssets()
+        static void CollectMaterialAssets(const MeshRendererMaterial& material, Vector<PoolString>& assets);
         /// Loads what @p loaded does not hold already, so a failure is logged once, under @p owner, and not at every write of another field
         static void Load(const MeshRendererMaterial& material, LoadedPart& loaded, StringView owner);
         /// @p loaded is what Load() filled from @p material. Prepares a material file at its first use
