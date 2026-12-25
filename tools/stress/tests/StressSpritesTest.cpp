@@ -5,6 +5,7 @@
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Text/TextComponent.h>
 #include <Common/AllocCheck.h>
+#include <Common/Require.h>
 #include <Stress/Components/StressLifeComponent.h>
 #include <Stress/Components/StressShapeComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
@@ -15,7 +16,9 @@
 
 namespace BECore::Stress::Tests {
 
+    using BECore::Tests::At;
     using BECore::Tests::DrawCall;
+    using BECore::Tests::Require;
 
     namespace {
 
@@ -44,14 +47,12 @@ namespace BECore::Stress::Tests {
         }
 
         StressSpritesComponent& Component() const {
-            auto component = Field().GetComponent<StressSpritesComponent>();
-            EXPECT_TRUE(component);
-            return *component;
+            return Require(Field().GetComponent<StressSpritesComponent>());
         }
 
         Vec2 PositionOf(size_t i) const {
-            const auto transform = Field().GetChildren()[i]->GetComponent<TransformComponent>();
-            return transform->GetPosition2D();
+            SceneNode& node = Require(At(Field().GetChildren(), i));
+            return Require(node.GetComponent<TransformComponent>()).GetPosition2D();
         }
 
         Vector<IntrusivePtr<SceneNode>> Nodes() const {
@@ -99,7 +100,7 @@ namespace BECore::Stress::Tests {
 
         /// The age of the life of the sprite node @p i; negative when it has none
         float AgeOf(size_t i) const {
-            const SceneNode& node = *Field().GetChildren()[i];
+            const SceneNode& node = Require(At(Field().GetChildren(), i));
             if (node.GetChildren().size() != 1) {
                 return -1.0f;
             }

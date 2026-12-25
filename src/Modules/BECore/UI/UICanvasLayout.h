@@ -26,7 +26,7 @@ namespace BECore {
      * Update() works in this order: resolve the scale and bounds (UICanvasScaler), choose the variants of the bounds (UIVariants::Apply, only when
      * the bounds changed or after Invalidate()), lay the tree out in the content bounds (UITreeLayout), an element that names a published region in that
      * region. It does nothing when neither the context, the params, the `regions` nor the tree changed. A change of `regions` lays the tree out again and
-     * does not choose the variants again: they depend on the bounds only.
+     * does not choose the variants again: they depend on the bounds and the named states only.
      *
      * **Lists.** Update() asks each `UIListView` of the last layout whether its items are others now (`UIListView::Poll`): another count or source lays the canvas out again, another
      * version binds the shown items in place. Each `UITable` is asked too (`UITable::Poll`): a column of another width places its header row and rows again, with no layout of the canvas.

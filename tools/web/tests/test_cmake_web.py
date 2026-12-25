@@ -287,7 +287,7 @@ class WebThreadsTextTest(unittest.TestCase):
 
     def test_the_slang_sources_are_left_out_of_every_page_package(self):
         text = self.cmake_text("BagiWeb.cmake")
-        self.assertRegex(text, r'be_web_exclude_args\(OUT _excludes\)\s+foreach\(_entry IN LISTS _excludes\)')
+        self.assertRegex(text, r'be_web_exclude_args\(OUT _excludes STREAMED \$\{_streamed\}\)\s+foreach\(_entry IN LISTS _excludes\)')
         self.assertIn('"SHELL:--exclude-file \\"${_pattern}\\""', text)
 
     def test_an_edit_of_a_pre_js_script_relinks(self):

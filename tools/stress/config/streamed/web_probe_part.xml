@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- The part of streamed/web_probe that names an asset of assets/streamed/. -->
+<node contentVersion="9" name="WebProbePart">
+  <components>
+    <component type="AudioSourceComponent" clip="assets/streamed/web_probe.wav" />
+  </components>
+</node>

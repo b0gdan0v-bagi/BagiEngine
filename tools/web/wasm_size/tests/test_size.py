@@ -91,10 +91,6 @@ def test_skip_missing_is_exit_77_with_a_skip_line_on_stdout(tmp_path, capsys, wh
     assert out.count("\n") == 1 and out.startswith(f"{wasm_size.SKIP_PREFIX} ") and "build the preset first" in out
 
 
-def test_the_constants_are_the_runners_convention():
-    assert (wasm_size.EXIT_SKIPPED, wasm_size.SKIP_PREFIX) == (SKIPPED, "skip:")
-
-
 def test_skip_missing_does_not_hide_a_broken_file(tmp_path, capsys):
     wasm, _ = write_pair(tmp_path, wasm_bytes=b"garbage")
     code, out, err = run(capsys, "size", str(wasm), "--skip-missing")

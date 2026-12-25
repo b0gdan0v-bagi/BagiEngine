@@ -116,7 +116,7 @@ namespace BECore::Tests {
         const ControlReply reply = CallControlText(_service, 1, "scene_tree", {});
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const size_t nodes = MemberOf(reply.Result(), "nodes").Size();
-        ASSERT_GE(nodes, 50U);
+        ASSERT_GE(nodes, kGroups * kCellsPerGroup);
         const size_t perNode = (reply.Result().Raw().size() + nodes - 1) / nodes;
         EXPECT_LE(perNode, kTreeBytesPerNode) << "scene_tree costs " << perNode << " bytes a node (" << nodes << " nodes), ceiling " << kTreeBytesPerNode << "; a scene of "
                                               << SceneControlLimits::kDefaultTreeNodes << " nodes, the default limit, is then at most " << kTreeBytesPerNode * SceneControlLimits::kDefaultTreeNodes

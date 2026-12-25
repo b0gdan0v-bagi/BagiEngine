@@ -8,6 +8,7 @@
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -71,18 +72,6 @@ namespace BECore::Tests {
                 ids.push_back(event.commandId);
             }
         };
-
-        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (StringView(element->id.data(), element->id.size()) == id) {
-                    return element.Get();
-                }
-                if (const PanelElement* found = FindElement(element->elements, id)) {
-                    return found;
-                }
-            }
-            return nullptr;
-        }
 
         Path ShippedFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ViewportToolbarPanel.xml";

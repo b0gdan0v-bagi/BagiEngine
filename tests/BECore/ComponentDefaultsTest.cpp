@@ -6,6 +6,7 @@
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -178,6 +179,19 @@ namespace BECore::Tests {
         EXPECT_EQ(Differing(*rect), "height");
         EXPECT_FLOAT_EQ(rect->GetSize().y, 50.0f);
         EXPECT_EQ(Differing(*sprite), "");
+    }
+
+    // A reset would delete the elements, so they are no field of the comparison
+    TEST_F(ComponentDefaultsTest, TheElementsOfACanvasAreNeitherComparedNorReset) {
+        const IntrusivePtr<UICanvasComponent> canvas = New<UICanvasComponent>();
+        canvas->_elements.push_back(New<UIElement>());
+        EXPECT_EQ(Differing(*canvas), "");
+
+        canvas->_modal = true;
+        EXPECT_TRUE(_defaults.ResetAll(*canvas));
+
+        EXPECT_FALSE(canvas->_modal);
+        EXPECT_EQ(canvas->_elements.size(), 1u);
     }
 
     TEST_F(ComponentDefaultsTest, ASecondComparisonAllocatesNothing) {

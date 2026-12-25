@@ -61,6 +61,12 @@ BALL_ORANGE, BALL_CREAM, BALL_SEAM, BALL_POLE = (240, 128, 40), (248, 234, 205),
 BALL_SEAM_WIDTH, BALL_POLE_CAP = 0.012, 0.07
 
 TERRAIN_TEXTURE = 512
+# A fine grain over the mottle (its strength, then radians per metre along x and z), how much the grass lightens per metre of height, the
+# grain of the earth and how far the ramp's edge band goes toward its colour
+TERRAIN_GRAIN_STRENGTH, TERRAIN_GRAIN_X, TERRAIN_GRAIN_Z = 0.25, 7.1, 5.3
+GRASS_HEIGHT_LIGHT = 0.35
+EARTH_GRAIN_STRENGTH = 0.05
+EDGE_BAND_STRENGTH = 0.6
 GRASS, GRASS_DARK = (98, 142, 72), (70, 112, 54)
 EARTH, EARTH_DARK, EARTH_EDGE = (152, 114, 78), (122, 90, 60), (200, 172, 130)
 
@@ -68,12 +74,24 @@ CRATE_TEXTURE = 128
 CRATE_PLANKS = 4
 CRATE_FRAME = 14
 CRATE_WOOD, CRATE_WOOD_DARK, CRATE_FRAME_WOOD, CRATE_GAP = (176, 128, 78), (150, 106, 62), (128, 88, 52), (82, 54, 30)
+CRATE_GAP_WIDTH = 1.5
+# The planks take their tones from this row of block_tone(), spread this far between the two woods
+CRATE_TONE_ROW, CRATE_TONE_SPREAD = 7, 0.35
+# Wood grain: a wave along the board (radians per pixel) that a slower wave across bends (radians per pixel, then by how many radians). Each
+# plank shifts its bend and has a second, finer ripple of its own
+CRATE_FRAME_GRAIN, CRATE_FRAME_BEND, CRATE_FRAME_BEND_BY = 0.45, 0.15, 2.0
+CRATE_PLANK_GRAIN, CRATE_PLANK_BEND, CRATE_PLANK_BEND_BY = 0.35, 0.11, 2.5
+CRATE_PLANK_SHIFT = 2.0
+CRATE_PLANK_RIPPLE, CRATE_PLANK_RIPPLE_STRENGTH = 0.9, 0.5
+CRATE_FRAME_CONTRAST, CRATE_PLANK_CONTRAST = 0.05, 0.04
 
 # One face of a wall is 13 by 4 m, so a block of 64 by 20 pixels is 3.25 by 1 m
 WALL_TEXTURE = (256, 80)
 WALL_BLOCK = (64, 20)
 WALL_SLATE, WALL_JOINT = (92, 102, 136), (72, 80, 110)
 WALL_TONE_SPREAD = 0.07
+# Uneven stone inside a block: how strong, and how much mottle() is stretched over the pixels
+WALL_MOTTLE_STRENGTH, WALL_MOTTLE_SCALE = 0.03, 0.1
 
 # Below this squared cross product a triangle has no area
 DEGENERATE_AREA = 1e-18
@@ -157,7 +175,7 @@ def block_tone(column: int, row: int) -> float:
 ACCESSOR_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 
 
-def glb(primitives: list, name: str) -> bytes:
+def glb(primitives: list, name: str, script: str = "make_physics_models.py") -> bytes:
     """One mesh on one node, one primitive per material."""
     binary = bytearray()
     views, accessors, materials, meshes, textures, images, samplers = [], [], [], [], [], [], []
@@ -207,7 +225,7 @@ def glb(primitives: list, name: str) -> bytes:
             material["emissiveFactor"] = list(primitive.emissive)
         materials.append(material)
     document = {
-        "asset": {"version": "2.0", "generator": "BagiEngine make_physics_models.py"},
+        "asset": {"version": "2.0", "generator": f"BagiEngine {script}"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"name": name, "mesh": 0}],
@@ -376,12 +394,12 @@ def terrain_texture() -> bytes:
     def pixel(column: int, row: int) -> tuple:
         x = -HALF_EXTENT + 2.0 * HALF_EXTENT * (column + 0.5) / TERRAIN_TEXTURE
         z = -HALF_EXTENT + 2.0 * HALF_EXTENT * (row + 0.5) / TERRAIN_TEXTURE
-        pattern = mottle(x, z) + 0.25 * math.sin(x * 7.1 + z * 5.3)
-        grass = scale(mix(GRASS_DARK, GRASS, 0.5 + 0.5 * pattern), 1.0 + 0.35 * (height(x, z) - 0.5 * HILL_HEIGHT))
-        earth = scale(mix(EARTH_DARK, EARTH, 0.5 + 0.5 * pattern), 1.0 + 0.05 * pattern)
+        pattern = mottle(x, z) + TERRAIN_GRAIN_STRENGTH * math.sin(x * TERRAIN_GRAIN_X + z * TERRAIN_GRAIN_Z)
+        grass = scale(mix(GRASS_DARK, GRASS, 0.5 + 0.5 * pattern), 1.0 + GRASS_HEIGHT_LIGHT * (height(x, z) - 0.5 * HILL_HEIGHT))
+        earth = scale(mix(EARTH_DARK, EARTH, 0.5 + 0.5 * pattern), 1.0 + EARTH_GRAIN_STRENGTH * pattern)
         ground = mix(grass, earth, smoothstep(EARTH_FROM, EARTH_TO, z))
         band = math.exp(-(((z - RAMP_START) / EDGE_BAND) ** 2)) + math.exp(-(((z - RAMP_END) / EDGE_BAND) ** 2))
-        return mix(ground, EARTH_EDGE, 0.6 * min(band, 1.0))
+        return mix(ground, EARTH_EDGE, EDGE_BAND_STRENGTH * min(band, 1.0))
 
     return png(TERRAIN_TEXTURE, TERRAIN_TEXTURE, pixel)
 
@@ -413,14 +431,17 @@ def crate_texture() -> bytes:
 
     def pixel(x: int, y: int) -> tuple:
         if min(x, y, size - 1 - x, size - 1 - y) < CRATE_FRAME:
-            grain = math.sin(y * 0.45 + math.sin(x * 0.15) * 2.0) if min(x, size - 1 - x) < CRATE_FRAME else math.sin(x * 0.45 + math.sin(y * 0.15) * 2.0)
-            return scale(CRATE_FRAME_WOOD, 1.0 + 0.05 * grain)
+            along, across = (y, x) if min(x, size - 1 - x) < CRATE_FRAME else (x, y)
+            grain = math.sin(along * CRATE_FRAME_GRAIN + math.sin(across * CRATE_FRAME_BEND) * CRATE_FRAME_BEND_BY)
+            return scale(CRATE_FRAME_WOOD, 1.0 + CRATE_FRAME_CONTRAST * grain)
         inside = y - CRATE_FRAME
-        if inside % plank < 1.5:
+        if inside % plank < CRATE_GAP_WIDTH:
             return CRATE_GAP
         index = int(inside // plank)
-        grain = math.sin(y * 0.35 + math.sin(x * 0.11 + index * 2.0) * 2.5) + 0.5 * math.sin(y * 0.9 + index)
-        return scale(mix(CRATE_WOOD_DARK, CRATE_WOOD, 0.5 + 0.35 * block_tone(index, 7)), 1.0 + 0.04 * grain)
+        bend = math.sin(x * CRATE_PLANK_BEND + index * CRATE_PLANK_SHIFT) * CRATE_PLANK_BEND_BY
+        grain = math.sin(y * CRATE_PLANK_GRAIN + bend) + CRATE_PLANK_RIPPLE_STRENGTH * math.sin(y * CRATE_PLANK_RIPPLE + index)
+        tone = 0.5 + CRATE_TONE_SPREAD * block_tone(index, CRATE_TONE_ROW)
+        return scale(mix(CRATE_WOOD_DARK, CRATE_WOOD, tone), 1.0 + CRATE_PLANK_CONTRAST * grain)
 
     return png(size, size, pixel)
 
@@ -436,7 +457,7 @@ def wall_texture() -> bytes:
         column = shifted // block_width
         if y % block_height == 0 or shifted % block_width == 0:
             return WALL_JOINT
-        tone = 1.0 + WALL_TONE_SPREAD * block_tone(column, course) + 0.03 * mottle(x * 0.1, y * 0.1)
+        tone = 1.0 + WALL_TONE_SPREAD * block_tone(column, course) + WALL_MOTTLE_STRENGTH * mottle(x * WALL_MOTTLE_SCALE, y * WALL_MOTTLE_SCALE)
         return scale(WALL_SLATE, tone)
 
     return png(width, height, pixel)

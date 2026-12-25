@@ -9,7 +9,7 @@ import pytest
 
 import arena
 import arena_project
-from conftest import ARENA_DIR, compare_task
+from conftest import ARENA_DIR, compare_task, task_file
 
 
 def run(game, *arguments, **environment) -> subprocess.CompletedProcess:
@@ -75,13 +75,6 @@ def test_a_task_comes_from_the_folder_or_from_one_file_and_a_name_goes_with_a_fi
     done = run(game, *arguments)
     assert done.returncode == arena.EXIT_REFUSED and done.stdout == b"", done.stderr
     assert not (arena_project.arena_home() / "invented").exists()  # nothing was started
-
-
-def task_file(tmp_path, task, name: str = "from-entry"):
-    path = tmp_path / "elsewhere" / f"{name}.json"
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(task if isinstance(task, str) else json.dumps(task), encoding="utf-8")
-    return path
 
 
 def test_check_reads_a_task_file_from_outside_the_checkout(game, tmp_path):

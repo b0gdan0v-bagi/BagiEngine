@@ -67,6 +67,7 @@ namespace BECore {
         void WaitIdle() override;
 
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
+        [[nodiscard]] ImageDecodeFunction GetPoolImageDecoder() const override;
         using IRenderer::CreateTexture;
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;

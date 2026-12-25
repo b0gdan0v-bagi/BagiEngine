@@ -16,6 +16,12 @@ class Refused(ArenaError):
     """Wrong arguments, an invalid task or a refused command, with nothing changed: exit code 2."""
 
 
+def described(error: BaseException) -> str:
+    """The words of the runner for a caught error: an `ArenaError` is written for a person and stands as it is, anything else is
+    named by its type too."""
+    return str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
+
+
 @dataclass(frozen=True)
 class Case:
     """A deterministic case a run plays instead of seeds: its name, unique in the task, and its parameters."""

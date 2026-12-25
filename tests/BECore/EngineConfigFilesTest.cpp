@@ -141,6 +141,23 @@ namespace BECore::Tests {
         EXPECT_NE(messages[0].find("SceneConfig.xml: scenes[0].nodes[0].layerr: Unknown attribute 'layerr'"), String::npos) << messages[0];
     }
 
+    TEST_F(EngineConfigFilesTest, TheFinderNamesAPatchWhoseTargetTheNodeFileLacks) {
+        const Path dir = SeededFolder();
+        WriteFile(dir / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"><scenes><scene type=\"Scene\" name=\"Main\"><nodes><node ref=\"nodes/A\">"
+                                                  "<patch-remove at-path=\"components[type=TransformComponent]\"/></node></nodes></scene></scenes></SceneManager>",
+                                                  kContentVersion)
+                                               .c_str());
+        WriteFile(dir / "nodes" / "A.xml", Format("<node name=\"A\" contentVersion=\"{}\"/>", kContentVersion).c_str());
+
+        const Vector<ConfigReader> readers{SceneConfigReader()};
+        const Vector<String> messages = FindConfigFindings(dir, readers, {});
+        RemoveDirectory(dir);
+
+        ASSERT_EQ(messages.size(), 1u) << ::testing::PrintToString(messages);
+        EXPECT_NE(messages[0].find("SceneConfig.xml: "), String::npos) << messages[0];
+        EXPECT_NE(messages[0].find("components[type=TransformComponent]"), String::npos) << messages[0];
+    }
+
     TEST_F(EngineConfigFilesTest, TheFinderNamesTheLayoutFaultsWithTheirLine) {
         const Path dir = SeededFolder();
         WriteFile(dir / "ApplicationConfig.xml", "<root type=\"A\"/>\n<extra/>\n");

@@ -255,6 +255,30 @@ namespace BECore::Tests {
         EXPECT_EQ(command.back(), String(_world.app.View()));
     }
 
+    TEST_F(AppUpdaterTest, AnOldAppThatCannotBePutBackIsOpenedInTheStagingFolderWhichStays) {
+        const Path staging = _root / "apps" / ".Editor.update-1";
+        const PendingAppInstall install{.app = _world.app, .candidate = staging / "unpacked" / "BagiEngine.app", .staging = staging, .projectFolder = {}};
+        Vector<String> command;
+        const auto launch = [&](Span<const String> argv) -> std::expected<void, String> {
+            command.assign(argv.begin(), argv.end());
+            return {};
+        };
+        // The app leaves its place, and then nothing moves: neither the new one in nor the old one back
+        int renames = 0;
+        const auto onlyTheFirst = [&renames](StringView from, StringView to) -> std::expected<void, String> {
+            return renames++ == 0 ? RenameFile(from, to) : std::unexpected(String("the disk is gone"));
+        };
+        MakeDirectory(staging);
+
+        InstallAppUpdate(install, launch, onlyTheFirst);
+
+        const Path retired = MakeRetiredAppPath(staging);
+        EXPECT_EQ(ReadFile(retired / "build.txt"), String("old"));
+        ASSERT_EQ(command.size(), 7u);
+        EXPECT_EQ(command[5], "") << "nothing for the script to remove";
+        EXPECT_EQ(command.back(), String(retired.View()));
+    }
+
     TEST(AppRelaunchTest, ThePathsAreArgumentsOfTheirOwnAndAProjectIsOpenedAgain) {
         const Vector<String> alone = MakeRelaunchCommand(7, Path("/Apps/My Editor.app"), Path("/Apps/.st'aging"), "");
         const Vector<String> project = MakeRelaunchCommand(7, Path("/Apps/My Editor.app"), Path(), "/games/My Game");

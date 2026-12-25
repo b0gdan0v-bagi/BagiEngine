@@ -982,6 +982,10 @@ namespace BECore {
         return DecodePngOrJpegImage(encoded, maxSide);
     }
 
+    ImageDecodeFunction VulkanRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
+    }
+
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         return MakeMemoryTexture(rgba, width, height, mips, TexelContent::Color);
     }

@@ -189,10 +189,10 @@ def _schema_descriptions(schema: Any) -> Iterator[tuple[str, str]]:
 def tools_of_other_servers() -> set[str]:
     """The tools that the local server and the gateway serve and the editor's own server does not."""
     import bagi_mcp
-    from bagi_mcp_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
+    from bagi_mcp_tools import APP_TOOLS
 
     local = {tool.name for tool in asyncio.run(bagi_mcp.server.list_tools())}
-    return (local | set(SIDECAR_ONLY_TOOLS)) - set(APP_TOOLS)
+    return local - set(APP_TOOLS)
 
 
 def check_names(content: dict[str, Any]) -> None:

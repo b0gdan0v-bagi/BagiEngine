@@ -8,7 +8,6 @@ editor has (its content, the cooked shaders, the platform layer) is here too, fo
 from __future__ import annotations
 
 import html
-import re
 import shutil
 import subprocess
 import sys
@@ -57,8 +56,8 @@ PLAY_MODE = "Play"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
-# The product's switch of the editor's layout and of the agent (src/Widgets/EditorLayout/CLAUDE.md, "The choice"); the platform layer
-# replaces the engine's file of this name
+# The product's switch of the editor's layout and first workspace (src/Widgets/EditorLayout/CLAUDE.md); the platform layer replaces
+# the engine's file of this name
 EDITOR_CONFIG_NAME = "EditorConfig.xml"
 EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
 # What every Mac has; every other library of the program travels in the bundle
@@ -130,12 +129,7 @@ def play_zip_name(name: str) -> str:
 
 
 def play_bundle_id(name: str) -> str:
-    """The rule of the default name of an Android package (tools/mobile/android_apk.py)."""
-    slug = re.sub(r"[^a-z0-9]", "", name.lower())
-    slug = slug.removeprefix("bagi") or slug
-    if not slug or not slug[0].isalpha():
-        slug = "game" + slug
-    return APP_ID_PREFIX + slug
+    return APP_ID_PREFIX + package_desktop.app_slug(name)
 
 
 def editor_bundle_id(target: str) -> str:

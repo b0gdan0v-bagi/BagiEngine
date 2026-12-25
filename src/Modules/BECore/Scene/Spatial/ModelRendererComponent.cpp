@@ -23,6 +23,11 @@ namespace BECore {
         }
     }
 
+    void ModelRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_model);
+        assets.push_back(_materialPath);
+    }
+
     void ModelRendererComponent::OnPropertyWritten(StringView field) {
         // An empty name is the inspector's: any field may have changed
         if ((field.empty() || field == "model") && _model != _loadedPath) {

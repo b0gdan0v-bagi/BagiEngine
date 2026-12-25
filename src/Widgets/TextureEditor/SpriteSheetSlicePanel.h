@@ -78,7 +78,7 @@ namespace BECore {
         /**
          * @brief Takes the fields of @p view for the sheet @p texturePath of @p sheetWidth x @p sheetHeight pixels.
          *
-         * The numbers are clamped and the prefix and the names cut to the old field sizes, in the view too. A change of the mode, of an island field, of
+         * The numbers are clamped and the prefix and the names cut to fit `kPrefixSize` and `kNamesSize`, in the view too. A change of the mode, of an island field, of
          * the texture or of its size clears the islands found. The plan is made again only when a field, the texture or the names in the library changed,
          * and only then are `summary`, `hasError` and `canAdd` written, so a steady call allocates nothing.
          */

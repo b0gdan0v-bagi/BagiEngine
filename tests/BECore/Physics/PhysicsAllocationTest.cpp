@@ -1,5 +1,6 @@
 // A steady frame of a physics scene: no allocation, and no block of Box2D from the heap
 
+#include <BECore/Physics/PhysicsDebugDrawTestSupport.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
@@ -117,6 +118,11 @@ namespace BECore::Tests {
 
         class PhysicsAllocationTest : public PhysicsSceneTest {
         protected:
+            void TearDown() override {
+                PhysicsSceneTest::TearDown();
+                CoreManager::GetRendererManager().SetRenderer({});
+            }
+
             /// A scene whose steady step holds every kind of work: bodies awake and asleep, a kinematic body, a body under a parent, a teleport,
             /// a sensor entered and left, a ball that hits as it bounces, both reporting and sending actions, and a joint of each kind
             void LoadSteadyScene() {
@@ -237,11 +243,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(LoadSteadyScene());
         IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
         CoreManager::GetRendererManager().SetRenderer(renderer);
-        PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
-        const PhysicsDebugDrawOptions before = options;
-        options = {};
-        options.enabled = true;
-        options.bounds = true;  // the one layer that is off by default
+        const ScopedDebugDraw debug;
+        debug->bounds = true;  // the one layer that is off by default
         Step();
         b2DistanceJointDef joint = b2DefaultDistanceJointDef();
         joint.base.bodyIdA = Physics().GetState().bodies.Get(Component<RigidBodyComponent>("Floor")).body;
@@ -269,8 +272,6 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Box2dRuntime::GetMemoryStats().allocatedBlocks, blocks.allocatedBlocks);
         EXPECT_EQ(renderer->calls.size(), 1u);
-        options = before;
-        CoreManager::GetRendererManager().SetRenderer({});
     }
 
     TEST_F(PhysicsAllocationTest, ASteadyDebugDrawWithoutAWorldAllocatesNothing) {
@@ -284,9 +285,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kRefusingWorld, kGround, kBall, refused)));
         IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
         CoreManager::GetRendererManager().SetRenderer(renderer);
-        PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
-        const PhysicsDebugDrawOptions before = options;
-        options.enabled = true;
+        const ScopedDebugDraw debug;
         const auto frame = [this, &renderer] {
             renderer->ClearCalls();
             Main().Draw();
@@ -298,8 +297,6 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(Physics().IsBuilt());
         EXPECT_EQ(renderer->calls.size(), 1u);
-        options = before;
-        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

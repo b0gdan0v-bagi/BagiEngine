@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -53,6 +54,9 @@ namespace BECore {
         [[nodiscard]] bool IsDone() const {
             return Count(ResourceState::Loading) == 0;
         }
+
+        /// Calls @p visit for every loaded item, in no order; @p visit must not add to the group or release it
+        void ForEachLoaded(FunctionRef<void(PoolString path, const IResource& resource)> visit) const;
 
         /// The sum of GetMemoryUsage() over the loaded items; an item two groups share counts in both
         [[nodiscard]] uint64_t GetMemoryUsage() const;

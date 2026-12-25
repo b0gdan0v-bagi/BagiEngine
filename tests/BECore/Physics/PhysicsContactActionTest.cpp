@@ -78,7 +78,7 @@ namespace BECore::Tests {
         class PhysicsContactActionTest : public PhysicsSceneTest {
         protected:
             void TearDown() override {
-                // What a case with bindings installed
+                // Gives back what a case with bindings installed: the UI variables and the scene manager
                 CoreManager::GetUIVars().Clear();
                 EngineEnvironment::UseSceneManager({});
                 PhysicsSceneTest::TearDown();

@@ -20,16 +20,6 @@ namespace BECore::Tests::GpuPbr {
         return {a.x * b.x, a.y * b.y, a.z * b.z};
     }
 
-    /// What one light of radiance 1 gives
-    inline Vec3 LightResponse(const PbrSurface& surface, const Vec3& normal, const Vec3& toViewer, const Vec3& toLight) {
-        return PbrLightResponse(surface, normal, toViewer, toLight);
-    }
-
-    /// What the ambient light of radiance 1 gives
-    inline Vec3 AmbientResponse(const PbrSurface& surface, const Vec3& normal, const Vec3& toViewer) {
-        return PbrAmbientResponse(surface, normal, toViewer);
-    }
-
     inline Vec3 Radiance(const Color& color, float intensity) {
         return ColorToLinear(color).XYZ() * intensity;
     }
@@ -90,12 +80,12 @@ namespace BECore::Tests::GpuPbr {
         const Vec3 toViewer = (scene.camera.position - point).Normalized();
         const Vec3 toSun = -scene.light.direction.Normalized();
         // The occlusion dims the ambient light alone
-        Vec3 total = surface.emissive + Product(Radiance(scene.ambient.color, scene.ambient.intensity) * occlusion, AmbientResponse(surface, normal, toViewer)) +
-                     Product(Radiance(scene.light.color, scene.light.intensity) * sunShare, LightResponse(surface, normal, toViewer, toSun));
+        Vec3 total = surface.emissive + Product(Radiance(scene.ambient.color, scene.ambient.intensity) * occlusion, PbrAmbientResponse(surface, normal, toViewer)) +
+                     Product(Radiance(scene.light.color, scene.light.intensity) * sunShare, PbrLightResponse(surface, normal, toViewer, toSun));
         for (const LocalLight& lamp : scene.localLights) {
             const Vec3 toLamp = lamp.position - point;
             const float falloff = LocalLightFalloff(toLamp.LengthSquared(), 1.0f / (lamp.range * lamp.range));
-            total = total + Product(Radiance(lamp.color, lamp.intensity) * (falloff * GpuLight::ConeShare(lamp, point)), LightResponse(surface, normal, toViewer, toLamp.Normalized()));
+            total = total + Product(Radiance(lamp.color, lamp.intensity) * (falloff * GpuLight::ConeShare(lamp, point)), PbrLightResponse(surface, normal, toViewer, toLamp.Normalized()));
         }
         return total;
     }

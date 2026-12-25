@@ -131,6 +131,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(_store.Find(kOtherConfig)->HasUnsavedEdits());
     }
 
+    TEST_F(ConfigDocumentStoreTest, AStoreThatEndsWithUnsavedEditsWarnsOnceAndNamesTheConfig) {
+        const LogRecorder log;
+        {
+            ConfigDocumentStore store;
+            store.Initialize();
+            store.UseConfigManager(&_manager);
+            store.Hold(kTextConfig).StageText(kValue, "two");
+            store.Hold(kOtherConfig);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"ConfigDocumentStore"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"ConfigDocumentStore", "StoreTextConfig"}), 1u);
+    }
+
     TEST_F(ConfigDocumentStoreTest, AChangeOnDiskDropsTheEditsOfHeldAndSelectedSessions) {
         ConfigDocumentSession& held = _store.Hold(kTextConfig);
         held.StageText(kValue, "two");

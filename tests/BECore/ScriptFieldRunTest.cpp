@@ -2,11 +2,14 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
@@ -127,6 +130,34 @@ end)");
         EXPECT_EQ(TakeNotes(), "1/plain");
         // Only a value that was written is saved, never what the script gave itself
         EXPECT_TRUE(Script("Actor")._values.GetEntries().empty());
+    }
+
+    TEST_F(ScriptFieldComponentRunTest, AStartedInstanceFollowsSceneSetItsUndoAndItsRedo) {
+        WriteFieldScript("echo.luau", "speed = 1", "function S:update() self:note(tostring(self.speed)) end");
+        Load(FieldNode("Actor", "echo.luau"));
+        Frame();
+        ASSERT_EQ(TakeNotes(), "1") << Script("Actor")._error.c_str();
+
+        ControlService service;
+        SceneEditHistory history;
+        const auto scene = [this] { return Require(_manager).GetSceneByName("Main"_intern); };
+        RegisterSceneControl(service, scene, {}, &history);
+        RegisterSceneUndoControl(service, scene, history);
+
+        const ControlReply set = CallControlText(service, 1, "scene_set", R"({"node":"Actor","component":"ScriptComponent","path":"values.speed","value":7})");
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        Frame();
+        EXPECT_EQ(TakeNotes(), "7");
+
+        const ControlReply undone = CallControlText(service, 1, "undo");
+        ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
+        Frame();
+        EXPECT_EQ(TakeNotes(), "1");
+
+        const ControlReply redone = CallControlText(service, 1, "redo");
+        ASSERT_TRUE(redone.IsOk()) << redone.ErrorMessage().c_str();
+        Frame();
+        EXPECT_EQ(TakeNotes(), "7") << Script("Actor")._error.c_str();
     }
 
     TEST_F(ScriptFieldComponentRunTest, AReloadGivesTheNewDeclarationsAndWarnsOfWhatItNoLongerReads) {

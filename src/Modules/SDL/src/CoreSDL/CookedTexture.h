@@ -14,7 +14,8 @@
  */
 namespace BECore {
 
-    /// A part of the source key: raise it when the cook changes what it writes, and every cooked file is stale
+    /// A part of the source key: raise it when the cook changes what it writes, and every cooked file is stale. That includes the committed
+    /// `.ktx2` of tests/WebGl/CookedSample, which no desktop test reads: cook them again (`BagiTextureCook tests/WebGl/CookedSample`)
     inline constexpr uint32_t kTextureCookVersion = 1;
 
     /// The KTX2 keys of a cooked file: what it was made from, and the digest of the file

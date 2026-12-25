@@ -50,6 +50,9 @@ SECTION_NAMES = {
 }
 ONCE_SECTION_IDS = (IMPORT_SECTION_ID, CODE_SECTION_ID, DATA_SECTION_ID)
 NAME_SECTION = "name"
+# How the name of a function starts while it is mangled, and when the file gives it none (`func[<index>]`)
+MANGLED_PREFIX = "_Z"
+UNNAMED_PREFIX = "func["
 FUNCTION_NAMES_SUBSECTION = 1
 
 IMPORT_FUNCTION = 0

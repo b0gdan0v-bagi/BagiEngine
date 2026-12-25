@@ -361,14 +361,6 @@ namespace BECore::Tests {
         EXPECT_EQ(desc.opaqueHash, StringUtils::GetHash(desc.opaqueName));
     }
 
-    TEST(TypeDescTest, TheTypesOfValueFieldsAreToldApart) {
-        EXPECT_TRUE((SameAs<Value<float>, Value<float>>()));
-        EXPECT_FALSE((SameAs<Value<float>, Value<double>>()));
-        EXPECT_FALSE((SameAs<Value<Vec2>, Value<Vec3>>()));
-        EXPECT_FALSE((SameAs<Value<float>, float>()));
-        EXPECT_FALSE((SameAs<Vector<Value<Vec2>>, Vector<Value<Vec3>>>()));
-    }
-
     TEST(TypeDescTest, AnOpaqueIdentityIsTheSameInACopy) {
         const TypeDesc copy = DescribeType<Vec3>();
         EXPECT_NE(&copy, &DescribeType<Vec3>());

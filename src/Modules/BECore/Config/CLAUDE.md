@@ -70,7 +70,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 A **content file** is a `config/` file whose root is `SceneManager` or `node` (`IsContentRoot`, `ContentVersion.h`). Its root carries `contentVersion="N"`; no attribute is version 1. The engine reads exactly one number, `kContentVersion`: a format change old files cannot satisfy adds a step to `Migrate/Steps/` and bumps it (`Migrate/CLAUDE.md`). Other files carry no version; a step that rewrites some takes them as documents (`Migrate/CLAUDE.md`, "Steps").
 
-- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, an app's together with the engine's.
+- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, an app's together with the engine's. The refusal names the file, both versions and what to do: `python3 engine/tools/migrate/migrate.py <your app folder>` for an older file, "update the engine" for a newer one.
 - `LoadSceneManagerFromConfig()` gives an older, newer or malformed `SceneConfig` one `LOG_ERROR` and an empty `SceneManager`; `MakeFileSystemNodeLoader` drops such a node file. `LoadSceneManager(XmlNode, ...)` and `MakeDirectoryNodeLoader` do not check, so inline XML of tests needs no stamp; `CheckContentVersion` is the pure check.
 - The stamp is not part of the scene: node expansion removes it from the inserted copy, and the editor's save keeps the `SceneConfig` root as it is.
 - An app's own steps use `contentVersion.<track>`, which no engine loader reads; its test runs the tool with `--check`, and `ExpectContentFilesAtCurrentVersion` (`tests/Common/ContentFilesCheck.h`) checks a folder.

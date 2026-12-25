@@ -26,13 +26,12 @@ from typing import Callable, Mapping
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "CI" / "scripts"))
 
 import setup_emsdk  # noqa: E402
-from wasm_reader import WasmError, WasmModule  # noqa: E402
+from wasm_reader import MANGLED_PREFIX, UNNAMED_PREFIX, WasmError, WasmModule  # noqa: E402
 
 # Beside the .wasm, in the order tried: the name emcc's link gives it (the page's name plus .symbols), then the two older forms
 SYMBOL_MAP_SUFFIXES = (".html.symbols", ".symbols", ".js.symbols")
 DEMANGLER_NAMES = ("llvm-cxxfilt", "c++filt")
 SDK_DEMANGLER = Path("upstream") / "bin" / "llvm-cxxfilt"
-MANGLED_PREFIX = "_Z"
 DEMANGLER_TIMEOUT_SECONDS = 600
 
 
@@ -69,7 +68,7 @@ def function_names(module: WasmModule, symbol_map: Mapping[int, str]) -> dict[in
     """{index: name} of every function that has a body (an import has no bytes to count)."""
     names = {}
     for body in module.bodies:
-        names[body.index] = symbol_map.get(body.index) or module.function_names.get(body.index) or f"func[{body.index}]"
+        names[body.index] = symbol_map.get(body.index) or module.function_names.get(body.index) or f"{UNNAMED_PREFIX}{body.index}]"
     return names
 
 

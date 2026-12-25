@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneManager.h>
@@ -45,6 +46,10 @@ namespace BECore::Tests {
 
     UniquePtr<ScriptStore> EngineEnvironment::UseScriptStore(UniquePtr<ScriptStore> store) {
         return CoreManager::GetInstance().SwapScriptStoreForTest(std::move(store), PassKey<EngineEnvironment>{});
+    }
+
+    UniquePtr<RemoteContent> EngineEnvironment::UseRemoteContent(UniquePtr<RemoteContent> content) {
+        return CoreManager::GetInstance().SwapRemoteContentForTest(std::move(content), PassKey<EngineEnvironment>{});
     }
 
     void EngineEnvironment::UpdateGame(FrameKind kind) {

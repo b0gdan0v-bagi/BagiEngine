@@ -61,7 +61,7 @@ namespace BECore::Tests {
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
                 _active = _scene;
-                RegisterSceneControl(_service, [this] { return _active; }, [] { return true; });
+                RegisterSceneControl(_service, [this] { return _active; }, [] { return true; }, &_history);
                 RegisterSceneListsControl(_service, [this] { return _active; }, _history, [this] { return _authoring; });
                 _client = _service.OpenLocalClient("tool");
             }
@@ -109,6 +109,7 @@ namespace BECore::Tests {
 
         ExpectList(Call("scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","type":"UIElement"})"), "elements", 1, 2);
         ASSERT_EQ(Canvas().GetRoot().children.size(), 2u);
+        const String inserted = Written();
         const ControlReply set = Call("scene_set", Format(R"({{"node":"Hud","component":"UICanvasComponent","path":"elements[1].name","value":"{}"}})", name));
         ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
         const String named = Written();
@@ -119,10 +120,13 @@ namespace BECore::Tests {
         EXPECT_EQ(Written(), named);
         ASSERT_EQ(Canvas().GetRoot().children.size(), 2u);
         EXPECT_EQ(Canvas().GetRoot().children[1]->name.ToStringView(), StringView(name));
-        // `scene_set` is no step, so the insert is the one before
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), inserted);
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
         EXPECT_EQ(Written(), loaded);
         // The element comes back as the undo took it out
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), inserted);
         ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
         EXPECT_EQ(Written(), named);
         EXPECT_TRUE(_history.IsDirty());

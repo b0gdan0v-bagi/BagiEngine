@@ -60,6 +60,13 @@ namespace BECore::Tests {
         EXPECT_NE(ReadOf("[1,2]"), ReadOf("[2,1]"));
     }
 
+    TEST(ArtGenInputValueTest, TheStoredComparisonOfOtherValuesIsOfTheirKeptTextAndOfTheRestAsEquality) {
+        EXPECT_EQ(ReadOf("[1]"), ReadOf("[1.0]"));
+        EXPECT_FALSE(ReadOf("[1]").SameStored(ReadOf("[1.0]")));
+        EXPECT_TRUE(ReadOf(R"({"a":1,"b":2})").SameStored(ReadOf(R"({"b":2,"a":1})"))) << "the keys are kept in byte order";
+        EXPECT_TRUE(ArtGenInputValue::FromInteger(1).SameStored(ArtGenInputValue::FromNumber(1.0)));
+    }
+
     TEST(ArtGenInputValueTest, TheFormShowsAStringBareAndANumberShortAndNothingForTheRest) {
         EXPECT_EQ(Shown(ArtGenInputValue::FromText("euler")), "euler");
         EXPECT_EQ(Shown(ArtGenInputValue::FromInteger(-12)), "-12");

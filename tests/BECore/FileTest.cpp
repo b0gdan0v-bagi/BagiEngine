@@ -306,6 +306,23 @@ namespace BECore::Tests {
         EXPECT_EQ(GetFile(other), "x");
     }
 
+    TEST_F(FileTest, AFileHeldForReadingCanBeRenamedAndRemovedAndStillReadsItsContent) {
+        const String from = _folder.Write("held.txt", "content");
+        const String to = _folder.PathOf("moved.txt");
+        auto reader = File::Open(from, FileMode::Read);
+        ASSERT_TRUE(reader.has_value()) << reader.error();
+
+        const auto renamed = RenameFile(from, to);
+        ASSERT_TRUE(renamed.has_value()) << renamed.error();
+        const auto removed = RemoveFile(to);
+        ASSERT_TRUE(removed.has_value()) << removed.error();
+
+        char piece[16];
+        const auto count = reader->Read(piece, sizeof(piece));
+        ASSERT_TRUE(count.has_value()) << count.error();
+        EXPECT_EQ(StringView(piece, *count), "content");
+    }
+
 #ifndef _WIN32
     TEST_F(FileTest, APrivateFileIsReadByItsOwnerAloneWhateverWasThere) {
         const String path = _folder.Write("secret", "old");

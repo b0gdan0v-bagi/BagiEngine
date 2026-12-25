@@ -80,7 +80,7 @@ The order of the steps matters:
 
 ## An app's macOS app
 
-`export.py build --project . --target <T> --config debug|release --app --play` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. macOS only, no `--release-url`. It is made as the editor's app, with these differences:
+`export.py build --project . --target <T> --config debug|release --app --play` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. The `.app` is the macOS form of `--app --play` (Windows: "An app's Windows package"); no `--release-url`. It is made as the editor's app, with these differences:
 
 - The build takes the plain preset (`macos-release` / `macos-debug`), so a release has no editor. The bundle is named after the target, its id is `dev.bagiengine.<target>` (lower case, letters and digits, a leading `bagi` cut).
 - The marker's second line is `app`: the writes go to a per-user folder under the executable's name, so two apps share no saves.

@@ -529,7 +529,7 @@ namespace BECore::Tests {
         CoreManager::GetTime().Advance(0.1);
         _manager->UpdateAll();
         ParticleEmitterComponent& emitter = Emitter("Auto");
-        const uint32_t live = emitter.GetLiveCount();
+        const size_t live = emitter.GetLiveCount();
         const bool emitting = emitter.IsEmitting();
         ASSERT_GT(live, 0u) << "the game's own update made particles";
 

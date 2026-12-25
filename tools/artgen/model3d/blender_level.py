@@ -119,6 +119,9 @@ def _pieces(objects, problems):
     taken = {}
     for piece in pieces:
         name = piece.source.name
+        if piece.collection:
+            problems.extend(f"'{obj.name}' is a {obj.type.lower()} in the collection '{name}', which is in neither its model nor the layout"
+                            for obj in piece.collection.all_objects if obj.type in ("LIGHT", "CAMERA"))
         problem = level_layout.name_problem(name)
         # Some file systems take two letter cases for one name
         if problem is None and (other := taken.setdefault(name.casefold(), piece)) is not piece:

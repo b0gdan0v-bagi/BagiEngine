@@ -76,12 +76,14 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 `PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each app template, played, and one made through the "New app" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each app template, played, and one made through the "New app" dialog. A build without the editor (`macos-profile`) leaves out what needs an editor session, each named as SKIPPED in `ctest -V`, and checks the migration in the Play run mode. `BagiPlayerCookVerify` cooks the player's own content, with no project.
 
 ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay (it runs with no Vulkan driver visible), the writes outside the sealed bundle. It needs a window session and `slangc`.
 
 ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows) does so for the flat folder of the Windows package, made from the host's build: on a Mac it runs the C++ rules a Windows PC will, with the package folder as the working folder, and says nothing about Windows itself (its libraries, its imports, a window).
 
 ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor workspace: Chat` and `Editor layout: Desktop` and no `MCP: listening` line. The other smokes make the app without `--chat`.
+
+The three are registered only in a build with the editor, so not in `macos-profile`: an app smoke has nothing to check without one, and a skipped smoke test reddens a full run (`tools/alltests`).
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.

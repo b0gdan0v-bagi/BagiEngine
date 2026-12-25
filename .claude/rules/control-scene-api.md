@@ -241,7 +241,7 @@ A client's writes between `edit_begin` and `edit_commit` are **one step** of the
 | `scene_click` that pressed | the named one | none; also when something else took the press |
 | `artgen_accept` with `useOnSelected` that succeeded | the selected one | the sprite renderer's `spriteId`, or the audio source's `clip` |
 
-The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `wheel_at`, `imgui_input` and an app's `set_property` / `call_method` report none.
+The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `drag_at`, `wheel_at`, `imgui_input` and an app's `set_property` / `call_method` report none.
 
 ## Picking a node on the screen (`scene_pick`)
 

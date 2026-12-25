@@ -7,6 +7,7 @@
 #include <BECore/TestAppDocument.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -59,21 +60,6 @@ namespace BECore::Tests {
                 ids.push_back(event.commandId);
                 lastArgument = event.argument;
             }
-        };
-
-        class FakePanel : public IEditorPanel {
-        public:
-            explicit FakePanel(bool open) : isOpen(open) {}
-
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen;
         };
 
         Path ShippedFile() {
@@ -242,9 +228,9 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _hostHandle;
-        FakePanel _viewport{true};
-        FakePanel _console{false};
-        FakePanel _sceneEditor{false};
+        FakeEditorPanel _viewport{true};
+        FakeEditorPanel _console{false};
+        FakeEditorPanel _sceneEditor{false};
         EditorPanelHandle _viewportHandle;
         EditorPanelHandle _consoleHandle;
         EditorPanelHandle _sceneEditorHandle;

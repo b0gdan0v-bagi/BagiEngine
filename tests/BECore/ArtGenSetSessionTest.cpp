@@ -276,14 +276,14 @@ namespace BECore::Tests {
         }
 
         /// What the service does for the request it got: an image per seed, then the end
-        void Finish(JsonView request, StringView status, StringView error = {}, StringView kind = "image") {
+        void Finish(JsonView request, StringView status, StringView error = {}, StringView kind = "image", Optional<int64_t> images = {}) {
             const uint32_t id = static_cast<uint32_t>(Require(IntOf(request, "id")));
             const int64_t seed = Require(IntOf(request, "seed"));
             const String outDir = StringOf(request, "outDir");
             const String name = StringOf(request, "name");
             const StringView extension = kind == "audio" ? "flac" : (kind == "model" ? "glb" : "png");
             if (status == "ok") {
-                const int64_t count = Require(IntOf(request, "count"));
+                const int64_t count = images ? *images : Require(IntOf(request, "count"));
                 for (int64_t i = 0; i < count; ++i) {
                     const String path = Format("{}/artgen/out/{}/{}_{}.{}", _root.View(), outDir, name, seed + i, extension);
                     const String provenance = Format("{}/artgen/out/{}/{}_{}.artgen.json", _root.View(), outDir, name, seed + i);
@@ -295,20 +295,6 @@ namespace BECore::Tests {
                 done = JsonWith(done, "/error", Str(error));
             }
             Call("artgen_done", done);
-        }
-
-        /// What the service does when it makes @p images images for a request that asked for fewer (extra images of a regenerating run): seeds from the request's, then the end
-        void FinishWithImages(JsonView request, int64_t images) {
-            const uint32_t id = static_cast<uint32_t>(Require(IntOf(request, "id")));
-            const int64_t seed = Require(IntOf(request, "seed"));
-            const String outDir = StringOf(request, "outDir");
-            const String name = StringOf(request, "name");
-            for (int64_t i = 0; i < images; ++i) {
-                const String path = Format("{}/artgen/out/{}/{}_{}.png", _root.View(), outDir, name, seed + i);
-                const String provenance = Format("{}/artgen/out/{}/{}_{}.artgen.json", _root.View(), outDir, name, seed + i);
-                Call("artgen_image", Report(id, Format(R"("path":{},"provenance":{},"seed":{})", Str(path), Str(provenance), seed + i)));
-            }
-            Call("artgen_done", Report(id, R"("status":"ok")"));
         }
 
         /// Runs every job of the set to its end (the service made all the images) and picks the second variant of each
@@ -3327,7 +3313,7 @@ namespace BECore::Tests {
         const JsonView request = RequestOf(pollReply = Poll());
         ASSERT_TRUE(request.IsValid());
         ASSERT_EQ(IntOf(request, "count"), Optional<int64_t>(2));
-        FinishWithImages(request, 4);
+        Finish(request, "ok", {}, "image", 4);
 
         EXPECT_FALSE(session.IsBusy());
         for (const ArtGenSet& set : {*session.FindSet("m"), OnDisk("m")}) {
@@ -3344,7 +3330,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenSetSessionTest, MoreAfterExtraImagesKeepsOffTheirSeeds) {
         ASSERT_TRUE(Enqueue("m", "a", 2).has_value());
-        FinishWithImages(RequestOf(pollReply = Poll()), 4);  // seeds 40..43, the last two are extras
+        Finish(RequestOf(pollReply = Poll()), "ok", {}, "image", 4);  // seeds 40..43, the last two are extras
         const ArtGenSetJob& job = session.FindSet("m")->jobs[0];
         ASSERT_EQ(job.variants.size(), 4u);
 

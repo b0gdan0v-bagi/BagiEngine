@@ -27,6 +27,14 @@ namespace BECore::Tests {
 
         static constexpr StringView kLogNode = R"(<node name="Log"><components><component type="ScriptProbeComponent"/></components></node>)";
 
+        /// `code(f)` for a script: `ok`, or the status name of what @p f raised
+        static constexpr StringView kCode = R"(
+local function code(f)
+    local ok, message = pcall(f)
+    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
+end
+)";
+
         explicit ScriptSceneTest(const char* mountPoint) : MountedFolderTest(mountPoint) {}
 
         void SetUp() override {
@@ -51,6 +59,11 @@ namespace BECore::Tests {
             WriteFile(_dir / name, Format("{}{}\nreturn S\n", kPrelude, body));
         }
 
+        /// WriteScript() whose chunk also has kCode
+        void WriteScriptWithCode(const char* name, StringView body) {
+            WriteScript(name, Format("{}{}", kCode, body));
+        }
+
         /// A node of the name with a ScriptComponent of the file @p script, a transform at @p x and whatever else is given
         String ScriptNode(StringView name, const char* script, StringView more = {}, float x = 0.0f) {
             return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}"/><component type="ScriptComponent" script="{}"/>{}</components></node>)", name, x,
@@ -69,11 +82,11 @@ namespace BECore::Tests {
 
         void Frame() {
             CoreManager::GetTime().Advance(kStep);
-            _manager->UpdateAll();
+            Require(_manager).UpdateAll();
         }
 
         SceneNode& Root() {
-            return Require(_manager->GetSceneByName("Main"_intern)).GetRootNode();
+            return Require(Require(_manager).GetSceneByName("Main"_intern)).GetRootNode();
         }
 
         SceneNode& Node(StringView name) {

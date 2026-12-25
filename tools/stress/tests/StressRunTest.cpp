@@ -167,6 +167,10 @@ namespace BECore::Stress::Tests {
         ExpectRunRefused(Format("--stress-frames={}", kFrames), "vegetation");
     }
 
+    TEST_F(StressRunTest, AFixedRunOfTerrainWithoutThreeDEndsWithoutANumber) {
+        ExpectRunRefused(Format("--stress-frames={}", kFrames), "terrain");
+    }
+
     TEST_F(StressRunTest, ACrowdRunWithoutThreeDEndsWithoutANumber) {
         BECore::Tests::LogRecorder log;
         StartGame({"--stress-scene=crowd", Format("--stress-count={}", kCount), Format("--stress-frames={}", kFrames)});

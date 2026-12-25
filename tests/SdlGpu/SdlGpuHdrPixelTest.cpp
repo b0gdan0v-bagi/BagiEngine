@@ -31,8 +31,12 @@ namespace BECore::Tests {
         ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAPipelineOfTheOtherFormatToBeRefused(backend); });
     }
 
-    TEST(SdlGpuHdrPixelTest, ATargetNothingWroteOrThePassOwnIsNotSampled) {
-        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
+    TEST(SdlGpuHdrPixelTest, ATargetNothingWroteIsNotSampled) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteNotToBeSampled(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, TheTargetOfTheOpenPassIsNotSampled) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectTheTargetOfTheOpenPassNotToBeSampled(backend); });
     }
 
     TEST(SdlGpuHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {

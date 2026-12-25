@@ -44,7 +44,7 @@ import wasm_diff
 import wasm_names
 import wasm_tree
 from wasm_diff import INDENT, shorten
-from wasm_reader import MAGIC, WasmError, read_module
+from wasm_reader import MAGIC, MANGLED_PREFIX, WasmError, read_module
 from wasm_tree import Node
 
 DEFAULT_DEPTH = 3
@@ -81,7 +81,7 @@ def load_tree(wasm_path: Path, symbols_path: Path | None) -> Node:
     indexes = list(names)
     mangled = [names[index] for index in indexes]
     demangler = wasm_names.find_demangler()
-    if demangler is None and any(name.startswith(wasm_names.MANGLED_PREFIX) for name in mangled):
+    if demangler is None and any(name.startswith(MANGLED_PREFIX) for name in mangled):
         warn(f"{wasm_path}: {NO_DEMANGLER_WARNING}")
     demangled = wasm_names.demangle(mangled, demangler, warn)
     return wasm_tree.build_tree(module, dict(zip(indexes, demangled)), wasm_path.name)

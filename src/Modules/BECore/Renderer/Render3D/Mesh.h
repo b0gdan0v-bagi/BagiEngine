@@ -38,7 +38,7 @@ namespace BECore {
             return mesh;
         }
 
-        /// As Create(), for vertices that joints move
+        /// As Create(), for vertices that joints move. The culling box of a posed mesh assumes that the weights of each vertex sum to 1
         [[nodiscard]] static IntrusivePtr<Mesh> CreateSkinned(IGpuDevice& device, Span<const SkinnedVertex3D> vertices, Span<const uint32_t> indices, PoolString debugName = {}) {
             // A shader reads the matrix of every joint a vertex names, whatever its weight; only a weight above 0 moves the vertex
             uint32_t jointCount = 0;

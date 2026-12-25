@@ -17,7 +17,7 @@ namespace BECore {
      * - **No destructors.** Reset() runs none: only trivially destructible objects belong here (Allocate<T> checks it). An owner of a resource
      *   (a Vector on the default allocator, a String past its small buffer) must be destroyed before the arena forgets it.
      * - **Not thread-safe.** One arena belongs to one thread at a time; the counters are read from any thread (ArenaStats.h).
-     * - **Marks.** Mark() / Rewind(mark) give back what was allocated after the mark (ScratchScope). Rewind in reverse order; a mark taken before a
+     * - **Marks.** GetMark() / Rewind(mark) give back what was allocated after the mark (ScratchScope). Rewind in reverse order; a mark taken before a
      *   Reset() or Release() is invalid, and Debug asserts it.
      * - **Poisoning.** Freed memory is filled (Debug) or poisoned (ASan), `Memory/ArenaPoison.h`.
      *

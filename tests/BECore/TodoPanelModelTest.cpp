@@ -9,6 +9,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -55,19 +56,6 @@ namespace BECore::Tests {
             gOpened.push_back(String(url));
             return gOpenFailure;
         }
-
-        class FakePanel : public IEditorPanel {
-        public:
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen = false;
-        };
 
         PixelBuffer Image() {
             PixelBuffer image{2, 2, {}};
@@ -498,7 +486,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TodoPanelModelTest, ANewEntryRequestNeverOpensThePanelButAsksForItsTabAndSeedsTheBodyWhetherThePanelWasOpenOrNot) {
-        FakePanel panel;
+        FakeEditorPanel panel;
         panel.isOpen = true;
         const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
         Open();
@@ -520,7 +508,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TodoPanelModelTest, ANewEntryRequestNeverReplacesWhatThePersonTyped) {
-        FakePanel panel;
+        FakeEditorPanel panel;
         const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
         Open();
         View().title = "My title";
@@ -535,7 +523,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TodoPanelModelTest, AClosingPanelTakesTheRequestToSelectTheTabBack) {
-        FakePanel panel;
+        FakeEditorPanel panel;
         const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
         Open();
         TodoNewEntryRequestEvent::Emit("claude-1", "Claude");

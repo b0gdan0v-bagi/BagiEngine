@@ -35,6 +35,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import artgen_reference
 import comfyui_check
 
 ARTGEN_DIR = comfyui_check.ARTGEN_DIR
@@ -181,8 +182,8 @@ def model_path(root, model):
 
 KIND_IMAGE = "image"
 KIND_AUDIO = "audio"
-KIND_STYLE = "style"
-KIND_STRUCTURE = "structure"
+KIND_STYLE = artgen_reference.KIND_STYLE
+KIND_STRUCTURE = artgen_reference.KIND_STRUCTURE
 KIND_MODEL = "model"
 # The kinds an install adds to the image ones, each by the flag of its own name (`--audio`, `--style`, `--structure`, `--model`; all may be given).
 OPTIONAL_KINDS = {
@@ -195,11 +196,6 @@ LICENCE_SUFFIX = ".LICENSE.md"
 HF_API = "https://huggingface.co/api/models"
 CUSTOM_NODES_DIR = "custom_nodes"
 RESTART_NOTE = "restart ComfyUI after the install: it loads a custom node only when it starts"
-
-
-def model_kind(model):
-    """What a model or a custom node of the manifest is for: `image` (the default), `audio`, `style`, `structure` or `model`."""
-    return model.get("kind", KIND_IMAGE)
 
 
 def licence_path(dest):
@@ -270,7 +266,7 @@ def make_plan(manifest, key, root, skip_models=False, kinds=(KIND_IMAGE,), git_h
     comfy = manifest["comfyui"]
     var = variant(manifest, key)
     for kind in kinds:
-        only = sorted({p for m in manifest["models"] if model_kind(m) == kind for p in m.get("platforms", [key])})
+        only = sorted({p for m in manifest["models"] if comfyui_check.model_kind(m) == kind for p in m.get("platforms", [key])})
         if only and key not in only:
             raise SetupError(f"the kind '{kind}' is installed only on {', '.join(only)}: run it on that PC, which this machine reaches "
                              "through the todo service (entry comfyui-remote-via-todo)")
@@ -290,11 +286,11 @@ def make_plan(manifest, key, root, skip_models=False, kinds=(KIND_IMAGE,), git_h
         steps.append(Step("comfyui", f"{what}: git {comfy['commit'][:12]}, a venv, PyTorch and the requirements from PyPI", str(root),
                           "present" if done else "install", 0, comfy["licence"], comfy["repo"]))
     for node in manifest.get("customNodes", []):
-        if model_kind(node) in kinds:
+        if comfyui_check.model_kind(node) in kinds:
             steps.append(_custom_node_step(node, custom_node_path(root, node), git_head))
     if not skip_models:
         for model in manifest["models"]:
-            if model_kind(model) not in kinds:
+            if comfyui_check.model_kind(model) not in kinds:
                 continue
             dest = model_path(root, model)
             if dest.is_file():

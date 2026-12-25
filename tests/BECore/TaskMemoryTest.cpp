@@ -9,6 +9,7 @@
 #include <TaskSystem/TaskMemory.h>
 #include <TaskSystem/TaskScheduler.h>
 #include <TaskSystem/ThreadPool.h>
+#include <chrono>
 #include <coroutine>
 #include <gtest/gtest.h>
 #include <thread>
@@ -25,9 +26,41 @@ namespace BECore::Tests {
         /// Larger than the last class: the frame of a coroutine that keeps this much across a suspension lives on the heap
         constexpr size_t kHeapFrameBytes = 4 * kBiggestPooled;
 
+        /// What the jobs of WaitForWorkers share. Ref-counted: a job still queued when the wait gives up runs later
+        struct Rendezvous : RefCountedAtomic {
+            std::atomic<size_t> arrived{0};
+            std::atomic<size_t> left{0};
+            std::atomic<bool> open{false};
+        };
+
+        /// Returns when every worker of the global task system has finished the job it had on entry. A coroutine that has run its body still has its
+        /// handle and frame until its worker returns from the job, which can be after the case that started it has ended
+        void WaitForWorkers() {
+            TaskManager& tasks = TaskManager::GetInstance();
+            const size_t workers = tasks.GetWorkerCount();
+            if (workers == 0) {
+                return;
+            }
+            auto state = New<Rendezvous>();
+            // A worker that runs one of these takes no other, so all have arrived only when every worker has one
+            for (size_t i = 0; i < workers; ++i) {
+                tasks.GetThreadPool()->Submit([state] {
+                    state->arrived.fetch_add(1, std::memory_order_release);
+                    while (!state->open.load(std::memory_order_acquire)) {
+                        std::this_thread::yield();
+                    }
+                    state->left.fetch_add(1, std::memory_order_release);
+                });
+            }
+            EXPECT_TRUE(WaitUntil([&] { return state->arrived.load(std::memory_order_acquire) == workers; })) << "a worker never became free";
+            state->open.store(true, std::memory_order_release);
+            EXPECT_TRUE(WaitUntil([&] { return state->left.load(std::memory_order_acquire) == workers; })) << "a worker never left the wait";
+        }
+
         /// Live blocks of every class together. Tasks other tests left parked stay in the count and a task made or ended on another thread changes it,
-        /// so only two readings of one test compare, and only when nothing made before the first one is freed between them: a test that calls
-        /// LiveTasks::AbandonAll calls it before the first reading too
+        /// so only two readings of one test compare, and only when nothing made before the first one is freed between them. So the first reading
+        /// follows WaitForWorkers, and a test that calls LiveTasks::AbandonAll does so after WaitForWorkers and before that first reading: AbandonAll
+        /// needs that nothing resumes a coroutine any more
         size_t LiveBlocks() {
             size_t total = 0;
             for (size_t i = 0; i < TaskMemory::kClassCount; ++i) {
@@ -35,6 +68,18 @@ namespace BECore::Tests {
             }
             return total;
         }
+
+        /// The first reading of a comparison
+        size_t SettledLiveBlocks() {
+            WaitForWorkers();
+            return LiveBlocks();
+        }
+
+        /// What the job that frees a task late shares with its case
+        struct LateFree : RefCountedAtomic {
+            std::atomic<bool> holding{false};
+            std::atomic<bool> freed{false};
+        };
 
         class CountedGuard {
         public:
@@ -140,7 +185,7 @@ namespace BECore::Tests {
     }
 
     TEST(TaskMemoryTest, ABlockAboveTheLastClassIsAHeapBlockFreedWithTheSameSize) {
-        const size_t before = LiveBlocks();
+        const size_t before = SettledLiveBlocks();
         void* block = TaskMemory::Allocate(kBiggestPooled + 1);
         ASSERT_NE(block, nullptr);
         EXPECT_EQ(LiveBlocks(), before);
@@ -161,6 +206,7 @@ namespace BECore::Tests {
                 TaskMemory::Deallocate(block, kSize);
             }
         };
+        WaitForWorkers();
         const size_t liveBefore = pool.GetLiveCount();
         round();
         const size_t pages = pool.GetPageCount();
@@ -172,6 +218,7 @@ namespace BECore::Tests {
     TEST(TaskMemoryTest, ABlockFreedOnAnotherThreadFlowsBack) {
         constexpr size_t kSize = 200;
         ConcurrentBlockPool& pool = TaskMemory::GetPool(TaskMemory::GetClassIndex(kSize));
+        WaitForWorkers();
         const size_t liveBefore = pool.GetLiveCount();
         Vector<void*> blocks;
         for (size_t i = 0; i < kBlocks; ++i) {
@@ -196,7 +243,7 @@ namespace BECore::Tests {
     }
 
     TEST(TaskMemoryTest, AHandleAndItsFrameComeFromTheClassesAndGoBackWhenTheTasksFinish) {
-        const size_t before = LiveBlocks();
+        const size_t before = SettledLiveBlocks();
         {
             Vector<IntrusivePtr<TaskHandle<int>>> handles;
             for (size_t i = 0; i < kTasks; ++i) {
@@ -213,6 +260,7 @@ namespace BECore::Tests {
     }
 
     TEST(TaskMemoryTest, TasksAbandonedWhileParkedAreGivenBackWithTheirHandles) {
+        WaitForWorkers();
         Detail::LiveTasks::GetInstance().AbandonAll();
         const size_t before = LiveBlocks();
         {
@@ -230,7 +278,7 @@ namespace BECore::Tests {
 
     TEST(TaskMemoryTest, AFrameIsDestroyedOnceWhenItsHandleDropsBeforeTheTaskRan) {
         std::atomic<int> destroyed{0};
-        const size_t before = LiveBlocks();
+        const size_t before = SettledLiveBlocks();
         {
             auto handle = New<TaskHandle<void>>(GuardedTask(CountedGuard(destroyed)));
             EXPECT_EQ(destroyed.load(), 0);
@@ -242,7 +290,7 @@ namespace BECore::Tests {
     TEST(TaskMemoryTest, ATaskRunByTheManagerDestroysItsMoveOnlyParameterOnceAndGivesBackItsBlocks) {
         EngineEnvironment::EnsureCoreServices();
         std::atomic<int> destroyed{0};
-        const size_t before = LiveBlocks();
+        const size_t before = SettledLiveBlocks();
         {
             auto handle = CoreManager::GetTaskManager().Run(GuardedTask(CountedGuard(destroyed)));
             handle->Wait();
@@ -254,7 +302,7 @@ namespace BECore::Tests {
 
     TEST(TaskMemoryTest, ATaskThatNeverRanIsDroppedByTheSchedulerShutdownWithItsFrameAndHandle) {
         std::atomic<int> destroyed{0};
-        const size_t before = LiveBlocks();
+        const size_t before = SettledLiveBlocks();
         ThreadPool pool(1);
         TaskScheduler scheduler;
         scheduler.Initialize(&pool);
@@ -270,7 +318,30 @@ namespace BECore::Tests {
         EXPECT_EQ(LiveBlocks(), before);
     }
 
+    TEST(TaskMemoryTest, TheCountAtTheStartWaitsForWhatAWorkerStillHolds) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#else
+        static constexpr std::chrono::milliseconds kLateFree{50};  // how long the worker keeps the task it frees late
+        EngineEnvironment::EnsureCoreServices();
+        auto state = New<LateFree>();
+        auto handle = New<TaskHandle<void>>(Parks());
+        CoreManager::GetTaskManager().GetThreadPool()->Submit([state, handle = std::move(handle)]() mutable {
+            state->holding.store(true, std::memory_order_release);
+            std::this_thread::sleep_for(kLateFree);
+            handle.Reset();
+            state->freed.store(true, std::memory_order_release);
+        });
+        // A job still queued is not one a worker has, and the wait is for those only
+        ASSERT_TRUE(WaitUntil([&] { return state->holding.load(std::memory_order_acquire); }));
+        const size_t before = SettledLiveBlocks();
+        ASSERT_TRUE(WaitUntil([&] { return state->freed.load(std::memory_order_acquire); }));
+        EXPECT_EQ(LiveBlocks(), before);
+#endif
+    }
+
     TEST(TaskMemoryTest, AFrameAboveTheLastClassWorksAndTakesNoBlockOfAClass) {
+        WaitForWorkers();
         Detail::LiveTasks::GetInstance().AbandonAll();
         const size_t before = LiveBlocks();
         {

@@ -23,7 +23,7 @@ build/macos-profile/bin/BagiStress --trace=trace.json
 
 The file is written when the app ends (relative to the working folder). Open it in https://ui.perfetto.dev (drag the file in) or `chrome://tracing`. Each thread is a track; frame marks are the vertical lines; counters are graphs; a zone's `args` hold its file, line and (with allocation tracking) the allocations it made.
 
-A headless run with the manual clock gives a trace of exactly N frames: `--headless --control --manual-clock --trace=trace.json`, then a `step` of N frames and `quit` through the control API (`tools/control/`).
+A headless run with the manual clock gives a trace of exactly N frames: `--headless --control --manual-clock --trace=trace.json`, then a `step` of N frames and `quit` through the control API (`tools/control/`). The stepped frames of such a run are not rasterised or presented: add `--draw-steps` when the drawing is measured (`.claude/rules/control-startup.md`, `tools/perf/CLAUDE.md`).
 
 `--profiler=chrome` without `--trace` records without writing at the end. Flags in a build without the profiler stop the start-up with a message.
 
@@ -71,13 +71,13 @@ Open the page, press Ctrl+Shift+P for the overlay and Ctrl+Shift+T to save the l
 
 ## Who allocates in a steady frame
 
-In `macos-profile`, with the app running (`--headless --control --manual-clock`), call `zone_allocs` with `reset: true`, `step` some frames, then `zone_allocs` again. `zones` says which zone allocates; `names` says through which container (`zone`, `name`, `allocs`, `bytes`, innermost zone, most bytes first). The default names split by kind (`"EASTL vector"`, `"EASTL basic_string"`); when one zone holds several vectors, name the suspect:
+In `macos-profile`, with the app running (`--headless --control --manual-clock`), call `zone_allocs` with `reset: true`, `step` some frames, then `zone_allocs` again (add `--draw-steps` when the drawing is measured: without it the stepped frames are not rasterised or presented, `.claude/rules/control-startup.md`, `tools/perf/CLAUDE.md`). `zones` says which zone allocates; `names` says through which container (`zone`, `name`, `allocs`, `bytes`, innermost zone, most bytes first). The default names split by kind (`"EASTL vector"`, `"EASTL basic_string"`); when one zone holds several vectors, name the suspect:
 
 ```cpp
 _cells.get_allocator().set_name("Board cells");  // a literal: the table keys the name by its address
 ```
 
-The name has to be a string literal (or live as long as the program). An allocation with an empty `name` came through a plain `operator new`, not an EASTL container; a block of a vendored library that EASTL did not name carries the library's own name (`pugixml`, `ImGui`, `SDL`, `stb`, `dr_libs`). A trace written during the run (`--trace`) carries the same table in `otherData.allocNames`.
+The name has to be a string literal (or live as long as the program). An allocation with an empty `name` came through a plain `operator new`, not an EASTL container; a block of a vendored library that EASTL did not name carries the library's own name (`pugixml`, `ImGui`, `SDL`, `stb`, `dr_libs`). A trace written during the run (`--trace`) carries this table in `otherData.allocNames`; like `allocSizes` it covers the window since the last reset of the zone statistics (`reset` of `zone_allocs` or `memory_stats`), not since the trace start.
 
 `sizes` (`otherData.allocSizes` in a trace) is the histogram of what each zone allocates by size: per zone the non-empty power-of-two buckets, `upTo` the largest size of the bucket in bytes (`0`: the open last bucket, above 16 MiB). Read it when judging a pool: a zone whose allocations all sit in one or two small buckets (many 32-byte nodes) is a candidate for a block pool or an arena of that size; a few large buckets are buffers a pool does not help. Like `names` it counts the innermost zone only.
 
@@ -87,7 +87,7 @@ The name has to be a string literal (or live as long as the program). An allocat
 
 Three line kinds per zone, each with `case=<c> zone="<name>"`: `AssetLoadZone` (`calls`, `allocs`, `bytes` inclusive of the zones inside, `selfAllocs`), `AssetLoadZoneSizes` (`sizes=<upTo>:<n>,...`, `upTo` the largest size of the bucket, `inf` the open one) and `AssetLoadZoneNames` (the first allocation names of the zone: `pugixml` for the parser's blocks, `(unnamed)` for a plain `operator new`). Sizes and names are self, as in `zone_allocs`. The phase zones of a case hold the load's allocations, so their `bytes` come near the `AssetLoad*` totals of the case, not to the byte: the file of the pass has fresh names, but the pool and the allocator are in another state than in the median run. `(no zone)` is what the case allocates outside a zone (the scratch of the report itself included).
 
-The numbers ranked `xml-load-scratch` (done): what `pugixml` and the global `new` allocate during an XML load, and in which sizes; what stays is the DOM's own pages and one block per scene node. `AssetLoadParticlesRun` is the particle scene (looping and burst emitters) after its warm-up frames: per frame the allocations and bytes of the update and of the draw, each in a zone, and the report `case=particles-run`; the draw figure includes the test double `RecordingRenderer` when it shows any.
+The XML cases show what `pugixml` and the global `new` allocate during a load, and in which sizes: what stays is the DOM's own pages and one block per scene node. `AssetLoadParticlesRun` is the particle scene (looping and burst emitters) after its warm-up frames: per frame the allocations and bytes of the update and of the draw, each in a zone, and the report `case=particles-run`; the draw figure includes the test double `RecordingRenderer` when it shows any.
 
 ## The room server and its probe
 
@@ -103,7 +103,7 @@ cmake --build --preset macos-profile-tracy --target BagiStress
 build/macos-profile-tracy/bin/BagiStress        # Tracy is the default backend of this build
 ```
 
-Then open the Tracy viewer of the **same version** as the vendored client (v0.15.0; `src/Modules/tracy/README.md` says where to get it) and connect to `127.0.0.1`. Nothing is sent until a viewer connects. `--trace=<file>` in this build records the Chrome trace instead.
+Then open the Tracy viewer of the **same version** as the vendored client (v0.15.0; `src/Modules/tracy/README.md` says where to get it) and connect to `127.0.0.1`. Nothing is sent until a viewer connects. Blocks allocated before Tracy started show as frees of unknown memory. `--trace=<file>` in this build records the Chrome trace instead.
 
 In Tracy every `Mutex` and `SharedMutex` is a lockable named after its `BE_LOCK_SITE` (`Task queue`, `Pool busy report`, ...): open the viewer's **Locks** window (or the lock rows of a thread's timeline) to see who held it, who waited and for how long. A lock shows once it has been used while the viewer is connected; Tracy's `lock wait` zones of the Chrome trace are not duplicated there.
 

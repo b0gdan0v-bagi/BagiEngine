@@ -207,6 +207,14 @@ namespace BECore::Tests {
             return _imageDecoder ? _imageDecoder(encoded, maxSide) : IRenderer::DecodeImage(encoded, maxSide);
         }
 
+        /// What GetPoolImageDecoder() answers with: none unless a test gives one
+        void SetPoolImageDecoder(ImageDecodeFunction decoder) {
+            _poolImageDecoder = decoder;
+        }
+        ImageDecodeFunction GetPoolImageDecoder() const override {
+            return _poolImageDecoder;
+        }
+
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
             return {};
         }
@@ -374,6 +382,7 @@ namespace BECore::Tests {
 
         IntrusivePtr<IGpuDevice> _gpuDevice;
         ImageDecoder _imageDecoder;
+        ImageDecodeFunction _poolImageDecoder = nullptr;
         Vector<GeometryStorage> _spareGeometry;
         RenderBatch _turned;  // the quad of a turned or mirrored draw made at once
     };

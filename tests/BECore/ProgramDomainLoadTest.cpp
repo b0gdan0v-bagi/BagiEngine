@@ -38,14 +38,6 @@ namespace BECore::Tests {
             return text;
         }
 
-        [[nodiscard]] DomainBits256 PatternMask(uint64_t seed) {
-            DomainBits256 mask;
-            for (size_t i = 0; i < mask.words.size(); ++i) {
-                mask.words[i] = (seed + i) * 0x9E3779B97F4A7C15ULL;
-            }
-            return mask;
-        }
-
         template <typename Reader>
         String ReportsOf(const Reader& reader) {
             String out;

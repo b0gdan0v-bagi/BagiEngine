@@ -199,6 +199,23 @@ namespace BECore::Tests {
         ExpectHeaderOverTheColumns();
     }
 
+    // No rows can take the turn there, so the table gets it
+    TEST_F(UITableInputTest, AVerticalWheelTurnsTheColumnsOverTheHeaderAndOverRowsThatAllFit) {
+        Input().DispatchMouseWheel(WheelTurn(100.0f, kHeader * 0.5f, 0.0f, -1.0f));
+        Settle();
+        EXPECT_FLOAT_EQ(Table().GetOffset(), UIScrollModel::kWheelStep);
+        EXPECT_FLOAT_EQ(Body().GetOffset(), 0.0f);
+        ExpectHeaderOverTheColumns();
+
+        CoreManager::GetUIVars().Set("tableRows"_intern, 2);
+        Frame();
+        Input().DispatchMouseWheel(WheelTurn(100.0f, kHeader + kRow * 0.5f, 0.0f, -1.0f));
+        Settle();
+        EXPECT_FLOAT_EQ(Table().GetOffset(), 2.0f * UIScrollModel::kWheelStep);
+        EXPECT_FLOAT_EQ(Body().GetOffset(), 0.0f);
+        ExpectHeaderOverTheColumns();
+    }
+
     TEST_F(UITableInputTest, TheBarOfTheRowsStaysAtTheVisibleEdgeAndIsDragged) {
         const float edge = kWidth - UIScrollView::kThumbMargin - UIScrollView::kThumbThickness;
         for (const float offset : {0.0f, 100.0f, kMaxAcross}) {

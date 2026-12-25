@@ -12,6 +12,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -115,18 +116,6 @@ namespace BECore::Tests {
                 }
                 Collect(element->elements, uses);
             }
-        }
-
-        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (element->id == id) {
-                    return element.Get();
-                }
-                if (const PanelElement* inner = FindElement(element->elements, id)) {
-                    return inner;
-                }
-            }
-            return nullptr;
         }
 
         /// A panel whose view the shipped asset reads: signed in, areas known and one entry waiting, so every row field exists

@@ -42,6 +42,8 @@ def source_root():
 def set_source_root(folder):
     """Writes `folder` into local.json as `blendRoot` and returns it. A link in it is kept: it is how the person names the
     folder. Raises blender_publish.PublishError."""
+    if not folder:
+        raise blender_publish.PublishError("the folder is empty, which would stand for the current one")
     folder = Path(os.path.abspath(folder))
     if not folder.is_dir():
         raise blender_publish.PublishError(f"{folder} is not a folder")

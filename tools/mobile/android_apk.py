@@ -34,7 +34,7 @@ from typing import Callable, Iterable, Sequence
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "export"))
 import app_permissions  # noqa: E402
-from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError  # noqa: E402  (the skip rules of the desktop export, one list for both)
+from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError, app_slug  # noqa: E402  (the skip and id rules of the desktop export, one for both)
 
 # The names src/main.cpp and BECore read: BundleLayout (BundledContent.h) and PackageLayout (PackagedContent.h)
 BUNDLE_FOLDER = "bagi"
@@ -64,7 +64,7 @@ JAVA_RELEASE = "11"
 # Android 15 and later run on 16 KB pages: the uncompressed libraries of the APK are aligned to that (zipalign -P), and NDK r28+
 # links them so
 PAGE_ALIGN_KB = "16"
-# The store of the todo service takes an APK of at most this size (BagiTodo docs/reference/machines.md, "Builds")
+# The engine's site takes an APK of at most this size per app page (BagiEngineSite service/settings.py, DEFAULT_APP_MAX_MB)
 MAX_APK_BYTES = 64 * 1024 * 1024
 
 EXIT_OK = 0
@@ -337,12 +337,7 @@ def named_signing(keystore: str, alias: str, store_env: str, key_env: str | None
 
 
 def default_package(target: str) -> str:
-    name = re.sub(r"[^a-z0-9]", "", target.lower())
-    if name.startswith("bagi"):
-        name = name[len("bagi"):] or name
-    if not name or not name[0].isalpha():
-        name = "game" + name
-    return f"dev.bagi.{name}"
+    return f"dev.bagi.{app_slug(target)}"
 
 
 @dataclass(frozen=True)
@@ -518,7 +513,7 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
         f"({options.version_code}))")
     if size > MAX_APK_BYTES:
-        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the todo store takes; a release build with --strip is smaller")
+        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the site takes; a release build with --strip is smaller")
     print(f"BUILD_VERSION={options.version_code}")
     return options.out
 

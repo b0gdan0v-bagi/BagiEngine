@@ -37,6 +37,7 @@ namespace BECore {
         }
         void OnAttached() override;
         void OnDetached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         /// Rebuild(), when the write changed what the copies are placed from
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {

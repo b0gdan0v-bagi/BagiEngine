@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore::Tests {
@@ -17,6 +18,16 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD int32_t count = 0;
 
         void OnAttached() override;
+    };
+
+    /// A list that a new component does not have empty: a cleared one differs from the default and must not be left out as such
+    class ListDefaultTestComponent : public IComponent {
+        BE_CLASS(ListDefaultTestComponent)
+    public:
+        ListDefaultTestComponent() = default;
+        ~ListDefaultTestComponent() override = default;
+
+        BE_REFLECT_FIELD Vector<int32_t> steps = {1, 2, 3};
     };
 
 }  // namespace BECore::Tests

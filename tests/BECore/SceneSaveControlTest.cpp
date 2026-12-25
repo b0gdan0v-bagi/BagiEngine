@@ -5,7 +5,9 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -92,6 +94,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
                 _manager.Reset();
                 RemoveDirectory(_folder);
             }

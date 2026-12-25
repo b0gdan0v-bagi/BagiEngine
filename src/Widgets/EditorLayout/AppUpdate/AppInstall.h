@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/File/File.h>
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 #include <expected>
 
@@ -42,10 +44,13 @@ namespace BECore {
     /// Where SwapApp moves the installed app, inside @p staging
     [[nodiscard]] Path MakeRetiredAppPath(const Path& staging);
 
+    /// How SwapApp moves a folder: RenameFile, or in a test one that fails where a file system cannot be made to
+    using AppRename = FunctionRef<std::expected<void, String>(StringView from, StringView to)>;
+
     /**
      * Puts @p candidate where @p app is and moves @p app to `<staging>/old.app`, by two renames; when the second fails the old app goes back.
      * The running program loads files of its bundle as it goes, so call it only when nothing reads the bundle any more.
      */
-    [[nodiscard]] std::expected<void, AppSwapFailure> SwapApp(const Path& app, const Path& candidate, const Path& staging);
+    [[nodiscard]] std::expected<void, AppSwapFailure> SwapApp(const Path& app, const Path& candidate, const Path& staging, AppRename rename = &RenameFile);
 
 }  // namespace BECore

@@ -55,8 +55,7 @@ CONTENT_TOOLS = (
 )
 
 # The tools that write the scene (or a document the scenes read): the editor's call gate gives them to the owner of an open edit group alone, so the
-# tool server opens the turn's group before the first of them (bagi_mcp_group.py). `accept_image` is not one: it writes assets and the library, no scene command.
-# A test compares this list with `kWriteMethods` of SceneControlGroup.cpp.
+# table of the editor's own server marks them `writes`. A test compares this list with `kWriteMethods` of SceneControlGroup.cpp.
 SCENE_WRITE_TOOLS = (
     "scene_set",
     "scene_set_node",
@@ -78,19 +77,12 @@ SCENE_WRITE_TOOLS = (
     "doc_list_remove",
 )
 
-# The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: a server that opens the turn's group
-# commits it before them
-GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
+# The tools the editor refuses while a group is open, its owner included: a server that holds a group commits it before them
+GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
 
-# The tools of bagi_mcp_artgen.py over the editor's art session
-ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
+# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py)
+SCRIPT_TOOLS = ("script_guide",)
 
-# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py, bagi_mcp_scripts.py)
-SCRIPT_TOOLS = ("script_guide", "script_run")
-
-# What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
-# a picture of a variant of the current art run and the app's docs (bagi_mcp_files.py)
-CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "app_docs")
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
@@ -137,7 +129,8 @@ EDITOR_RUN_TOOLS = (
     "log_since",
 )
 
-# What ends an open edit group of the editor's own chat: a Play commits it, a load of a dump drops the edits of the run, and a command may do either
+# What else ends an open edit group of a client of the editor's own server: a Play commits it, a load of a dump drops the edits of the run, and a
+# command may do either
 NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command")
 
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
@@ -154,11 +147,11 @@ HOWTO_TOOLS = ("howto",)
 # gateway keeps `schema`
 NATIVE_OMITTED_TOOLS = ("schema",)
 
-# What the editor's own MCP server gets, for a program on the editor's machine: the scripts too, and the commands and the play of the editor itself (no
-# `script_run`), but no art or file tool
+# What the editor's own MCP server gets, for a program on the editor's machine: the scripts and content files too, and the commands and the play of the
+# editor itself
 APP_TOOLS = (
     tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
-    + ("script_guide",)
+    + SCRIPT_TOOLS
     + ASSET_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
@@ -167,10 +160,6 @@ APP_TOOLS = (
     + GUIDE_TOOLS
     + HOWTO_TOOLS
 )
-
-# The tools the editor's own server does not serve (the art run, the script runner, the file tools of bagi_mcp_artgen.py, _scripts.py and _files.py): with the
-# tools of the local server and APP_TOOLS they are every tool a text of the editor's own server could name wrongly (test_export_mcp.py)
-SIDECAR_ONLY_TOOLS = ("script_run", "app_docs", "view_variant", "generate_image", "generate_status", "accept_image")
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

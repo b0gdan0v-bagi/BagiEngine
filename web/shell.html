@@ -579,7 +579,8 @@
                 };
             });
 
-            // The main script shows these two in its panel and does not log them
+            // The main script shows these two in its panel and does not log them; once the app runs, it logs a rejection with
+            // console.error, so that one is kept twice
             window.addEventListener("error", function (event) {
                 keep("uncaught error: ", [event && (event.error || event.message)]);
             });

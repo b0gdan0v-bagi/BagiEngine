@@ -31,6 +31,7 @@ namespace BECore::Tests {
         constexpr int kManyLive = 300;
         constexpr int kCancelledLive = 20;
         constexpr int kSteadyCount = 1000;
+        constexpr float kOutlastsTheFrames = 1024.0f;
 
         TweenSettings Settings(float duration, float delay = 0.0f) {
             return {.duration = duration, .delay = delay};
@@ -139,10 +140,12 @@ namespace BECore::Tests {
 
         const auto victim = handles[kEnding + 5];
         victim->Cancel();
-        // A new tween takes an id that is free; the finished handle that once held it must not reach it
+        // A new tween takes a free id: no finished handle, whichever of them held that id before, must reach it
         const auto fresh = StartNumbered(tweens, events, kEnding + kRunning + 1, kOneSecond);
-        handles[0]->Cancel();
         events.clear();
+        for (int number = 0; number < kEnding; ++number) {
+            handles[static_cast<size_t>(number)]->Cancel();
+        }
         tweens.Advance(kQuarterSecond);
 
         EXPECT_EQ(victim->GetState(), TweenState::Cancelled);
@@ -201,7 +204,7 @@ namespace BECore::Tests {
                 ++probe.calls;
                 probe.self->Cancel();
                 probe.endedAtCancel = probe.ended;  // the capture is still alive: the setter is mid-call
-                // started in the setter that just freed its own id: the new tween must not be taken for it
+                // started in the setter of a tween that has just cancelled itself (its id stays reserved until the tombstone is compacted): the new tween must not be taken for it
                 probe.successor = StartNumbered(*probe.tweens, probe.events, 7, kHalfSecond);
             },
             {}, [&probe] { ++probe.cancels; });
@@ -522,22 +525,26 @@ namespace BECore::Tests {
         float sink = 0.0f;
         Vector<IntrusivePtr<TweenHandle>> handles;
         for (int i = 0; i < kSteadyCount; ++i) {
-            handles.push_back(tweens.Start<float>(0.0f, 1.0f, Settings(64.0f), [&sink](const float& value) { sink = value; }));
+            handles.push_back(tweens.Start<float>(0.0f, 1.0f, Settings(kOutlastsTheFrames), [&sink](const float& value) { sink = value; }));
         }
         Restarter restarter{.tweens = &tweens};
         restarter.Start();
-        constexpr int kWarmFrames = 4;
+        // The warm-up reaches a compaction, which gives the ids of the ended tweens back. The measured frames are more than the ids in use, so
+        // ids that were not reused would outgrow their list
+        constexpr int kWarmFrames = 200;
+        constexpr int kMeasuredFrames = 2 * kSteadyCount;
         for (int frame = 0; frame < kWarmFrames; ++frame) {
             tweens.Advance(kSixteenthSecond);
         }
         const int restartsBefore = restarter.restarts;
 
         ExpectNoAllocations([&] {
-            for (int frame = 0; frame < kWarmFrames; ++frame) {
+            for (int frame = 0; frame < kMeasuredFrames; ++frame) {
                 tweens.Advance(kSixteenthSecond);
             }
         });
-        EXPECT_EQ(restarter.restarts, restartsBefore + kWarmFrames);
+        EXPECT_EQ(restarter.restarts, restartsBefore + kMeasuredFrames);
+        EXPECT_EQ(tweens.GetActiveCount(), static_cast<size_t>(kSteadyCount + 1));
     }
 
 }  // namespace BECore::Tests

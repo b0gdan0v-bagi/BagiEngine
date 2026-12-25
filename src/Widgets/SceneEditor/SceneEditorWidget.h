@@ -27,6 +27,7 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
 #include <Widgets/SceneEditor/UINodeFileSession.h>
+#include <Widgets/SceneEditor/WorldPiecesSection.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 
 namespace pugi {
@@ -313,6 +314,8 @@ namespace BECore {
         /// inspectors in it, disabled for a locked node; in remote mode the list of `RemoteSceneView`. Drawn directly when no inspector bar is registered, so a game
         /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
+        /// Opens or closes the piece as its world's card asked
+        void ApplyWorldPieceRequest(const WorldStreamingComponent& world, const WorldPieceRequest& request);
 
         /// Does what was clicked in the overrides section, on a reset arrow of a prefab field or in a card's menu of @p node, the inspected one (a revert, or an apply to
         /// the prefab with a toast of what it did), and lets go of what a change of the tree removed or made anew: the nodes that are left stay selected, and the

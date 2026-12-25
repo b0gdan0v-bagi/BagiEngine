@@ -35,6 +35,8 @@ namespace BECore {
         PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
+        /// The files of the textures, which Prepare() loads
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /// A loaded material of @p asset that no file holds
         [[nodiscard]] static IntrusivePtr<MaterialResource> Create(PoolString path, MaterialAsset asset);

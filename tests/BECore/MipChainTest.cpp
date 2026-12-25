@@ -3,6 +3,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
+#include <numbers>
 
 namespace BECore::Tests {
 
@@ -46,10 +47,15 @@ namespace BECore::Tests {
             return MipChain::TexelsPerPixel(topLeft, topRight, bottomLeft, kPicture, kPicture);
         }
 
+        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
+        // Where the turned quad's first corner sits
+        constexpr float kQuadLeft = 50.0f;
+        constexpr float kQuadTop = 20.0f;
+
         // The corners of a picture of @p side texels shown as a quad of @p scale pixels per texel turned by @p degrees, as the batcher lays its two
         // triangles out (top-left, top-right, bottom-left and bottom-left, top-right, bottom-right)
         Array<GeometryVertex, 4> TurnedQuad(float side, float scale, float degrees, bool flip) {
-            const float radians = degrees * 3.14159265f / 180.0f;
+            const float radians = degrees * kDegreesToRadians;
             const float cosine = std::cos(radians);
             const float sine = std::sin(radians);
             const float extent = side * scale;
@@ -57,7 +63,7 @@ namespace BECore::Tests {
             Array<GeometryVertex, 4> quad{};
             for (size_t i = 0; i < quad.size(); ++i) {
                 const float u = i % 2 == 0 ? 0.0f : 1.0f;
-                quad[i] = {50.0f + corners[i].x * cosine - corners[i].y * sine, 20.0f + corners[i].x * sine + corners[i].y * cosine, kWhite, flip ? 1.0f - u : u, i < 2 ? 0.0f : 1.0f};
+                quad[i] = {kQuadLeft + corners[i].x * cosine - corners[i].y * sine, kQuadTop + corners[i].x * sine + corners[i].y * cosine, kWhite, flip ? 1.0f - u : u, i < 2 ? 0.0f : 1.0f};
             }
             return quad;
         }

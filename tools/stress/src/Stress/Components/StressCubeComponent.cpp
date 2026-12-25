@@ -7,9 +7,9 @@
 #include <BECore/Time/Time.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCubeComponent.gen.hpp>
+#include <Stress/CubeField.h>
 #include <Stress/StressContext.h>
 #include <cmath>
-#include <numbers>
 
 namespace BECore::Stress {
 
@@ -17,7 +17,6 @@ namespace BECore::Stress {
 
         constexpr float kTiltRadians = 0.5f;  // towards the camera, so that the top shows too
         constexpr double kTurnRadiansPerSecond = 0.8;
-        constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
 
         /// The cube @p seconds of game time after the start
         Quat CubeRotation(double seconds) {

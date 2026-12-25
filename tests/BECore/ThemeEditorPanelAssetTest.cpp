@@ -140,6 +140,35 @@ namespace BECore::Tests {
                 }
             }
 
+            /// The lines of text the next frame of the panel draws, taken by ImGui's own log
+            Vector<String> FrameLines() {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                ImGui::LogToBuffer();
+                _widget->Update();
+                const String text(ImGui::GetCurrentContext()->LogBuffer.c_str());
+                ImGui::LogFinish();
+                ImGui::Render();
+                Vector<String> lines;
+                for (size_t begin = 0; begin < text.size();) {
+                    const size_t end = eastl::min(text.find('\n', begin), text.size());
+                    lines.push_back(text.substr(begin, end - begin));
+                    begin = end + 1;
+                }
+                return lines;
+            }
+
+            /// The drawn lines that carry the mark of a colour the shown theme does not define
+            Vector<String> DefaultMarkedLines() {
+                Vector<String> marked;
+                for (const String& line : FrameLines()) {
+                    if (line.find("(default)") != String::npos) {
+                        marked.push_back(line);
+                    }
+                }
+                return marked;
+            }
+
             const ImGuiItemRecord* Find(StringView part) {
                 for (const ImGuiItemRecord& item : _index.Items()) {
                     if (item.visible && StringView(item.label).find(part) != StringView::npos) {
@@ -256,10 +285,14 @@ namespace BECore::Tests {
 
         ASSERT_EQ(Model().GetShownTheme(), "day"_intern);
         EXPECT_FALSE(Model().GetDocument().GetOwnColor("day"_intern, "accent"));
+        const Vector<String> marked = DefaultMarkedLines();
+        ASSERT_EQ(marked.size(), 1u) << "the other two tokens are the theme's own";
+        EXPECT_NE(marked[0].find("accent"), String::npos) << marked[0].c_str();
         EXPECT_TRUE(Model().SetColor("accent", kRed));
         Settle();
 
         EXPECT_TRUE(Model().GetDocument().GetOwnColor("day"_intern, "accent"));
+        EXPECT_TRUE(DefaultMarkedLines().empty());
     }
 
     TEST_F(ThemeEditorAssetTest, ADragOnAChannelSetsTheColourInTheDocumentAndTheRunningTable) {

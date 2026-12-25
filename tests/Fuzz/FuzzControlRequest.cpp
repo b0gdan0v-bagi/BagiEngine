@@ -143,8 +143,8 @@ namespace BECore::Fuzz {
             }
             return scenes->GetActiveScene();
         };
-        RegisterSceneControl(service, activeScene);
-        RegisterSceneNodeControl(service, activeScene);
+        RegisterSceneControl(service, activeScene, {}, &history);
+        RegisterSceneNodeControl(service, activeScene, &history);
         RegisterSceneSnapshotControl(service, activeScene);
         // Never authoring, here and for scene_set: a request must not grow the pool
         RegisterSceneStructureControl(service, activeScene, [] { return false; }, history);

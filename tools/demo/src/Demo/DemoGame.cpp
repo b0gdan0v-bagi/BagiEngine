@@ -34,6 +34,9 @@ namespace BECore::Demo {
         if (commandLine.HasFlag(DemoMeadowNames::flag)) {
             return DemoMeadowNames::scene;
         }
+        if (commandLine.HasFlag(DemoTerrainNames::flag)) {
+            return DemoTerrainNames::scene;
+        }
         if (commandLine.HasFlag(DemoPhysics3DNames::flag)) {
             return DemoPhysics3DNames::scene;
         }

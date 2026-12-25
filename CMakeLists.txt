@@ -23,7 +23,7 @@ if(ENGINE_WEB_GPU_TESTS)
     add_subdirectory(tests/WebGpu)
 endif()
 
-# The engine's own 2D stress app (BagiStress): perf and control-smoke target
+# The engine's own stress app (BagiStress): perf and control-smoke target
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/stress/CMakeLists.txt)
     add_subdirectory(tools/stress)
 endif()

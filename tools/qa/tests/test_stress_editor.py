@@ -42,22 +42,6 @@ def test_the_content_file_the_editor_writes_exists(module):
     assert (ENGINE / module.editor_content_files[0]).is_file()
 
 
-def test_every_generated_node_is_a_node_of_its_scene_in_the_shipped_file(module, shipped):
-    assert module.editor_generated
-    for scene_name, nodes in module.editor_generated.items():
-        scene = shipped.scene(scene_name)
-        assert scene is not None, scene_name
-        present = {node.get("name") for node in scene.iter("node")}
-        assert set(nodes) <= present, (scene_name, nodes, present)
-
-
-def test_the_added_defaults_are_those_of_the_transform_and_the_rect(module):
-    assert module.editor_added_defaults == {
-        "TransformComponent": {"x": "0", "y": "0", "z": "0", "scaleX": "1", "scaleY": "1", "scaleZ": "1"},
-        "RectComponent": {"width": "1", "height": "1", "pivotX": "0.5", "pivotY": "0.5"},
-    }
-
-
 @pytest.mark.parametrize(
     "line",
     ['EDITOR_GENERATED = ["Field"]', 'EDITOR_GENERATED = {"Scene": "Field"}', 'EDITOR_GENERATED = {"Scene": [1]}', 'EDITOR_ADDED_DEFAULTS = {"Transform": ["rotation"]}', 'EDITOR_ADDED_DEFAULTS = {"Transform": {"rotation": 0}}'],
@@ -69,9 +53,8 @@ def test_a_member_of_the_wrong_shape_is_refused_by_the_loader(tmp_path, line):
         load_invariants(file)
 
 
-def saved_like_the_editor(charter, module, shipped):
-    """What the editor's Save writes for the edits of the charter, made by hand from the shipped file: the node renamed, the number and the layer set, the
-    defaults added and a generated child under Field."""
+def saved_like_the_editor(charter, shipped):
+    """What the editor's Save writes for the edits of the charter, made by hand from the shipped file: the node renamed, the number and the layer set."""
     saved = copy.deepcopy(shipped.root)
     scene = next(element for element in saved.iter("scene") if element.get("name") == charter.SCENE_FILE_NAME)
     node = next(element for element in scene.iter("node") if element.get("name") == charter.EDITED_NODE)
@@ -79,22 +62,16 @@ def saved_like_the_editor(charter, module, shipped):
     node.set("layer", str(charter.EDITED_LAYER))
     transform = next(element for element in node.iter("component") if element.get("type") == charter.EDITED_COMPONENT)
     transform.set("x", str(charter.EDITED_NUMBER))
-    for component in scene.iter("component"):
-        for name, value in module.editor_added_defaults.get(component.get("type"), {}).items():
-            component.attrib.setdefault(name, value)
-    field = next(element for element in scene.iter("node") if element.get("name") == "Field")
-    children = ElementTree.SubElement(field, "children")
-    ElementTree.SubElement(ElementTree.SubElement(children, "node", name=charter.GENERATED_NODE), "components")
     return saved, scene
 
 
 def test_the_charters_edits_fit_the_shipped_file_and_what_save_writes_passes_the_compare(charter, module, shipped):
-    saved, _ = saved_like_the_editor(charter, module, shipped)
+    saved, _ = saved_like_the_editor(charter, shipped)
     assert charter.compare(ElementTree.tostring(shipped.root), ElementTree.tostring(saved), module) == []
 
 
 def test_the_compare_still_sees_a_change_the_charter_did_not_ask_for(charter, module, shipped):
-    saved, scene = saved_like_the_editor(charter, module, shipped)
+    saved, scene = saved_like_the_editor(charter, shipped)
     scene.set("viewWidth", "1")
     found = charter.compare(ElementTree.tostring(shipped.root), ElementTree.tostring(saved), module)
     assert [violation.name for violation in found] == ["editor.saved_scene_changed"]

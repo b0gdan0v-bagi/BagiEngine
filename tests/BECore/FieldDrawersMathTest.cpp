@@ -118,9 +118,10 @@ namespace BECore::Tests {
                 _changed |= PropVisit::VisitField(visitor, attributes, [&] { return PropVisit::Visit(visitor, value, name); });
             }
 
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
+            /// The visible item whose label holds @p part, the one @p skip of them below the first
+            [[nodiscard]] const ImGuiItemRecord* Find(StringView part, size_t skip = 0) const {
                 for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
+                    if (item.visible && StringView(item.label).find(part) != StringView::npos && skip-- == 0) {
                         return &item;
                     }
                 }
@@ -353,6 +354,15 @@ namespace BECore::Tests {
         EXPECT_EQ(vector.z, vectorBefore.z);
         EXPECT_EQ(vector.w, vectorBefore.w);
         EXPECT_EQ(rotation.y, rotationBefore.y);
+
+        const Vec4d vectorAfter = vector;
+        const ImGuiItemRecord& second = Require(Find("y##label_", 1));
+        Drag({second.CenterX(), second.CenterY()}, kDragPixels);
+        EXPECT_GT(rotation.y, rotationBefore.y);
+        EXPECT_EQ(rotation.x, rotationBefore.x);
+        EXPECT_EQ(rotation.z, rotationBefore.z);
+        EXPECT_EQ(rotation.w, rotationBefore.w);
+        EXPECT_EQ(vector, vectorAfter);
     }
 
     TEST_F(FieldDrawersMathTest, ADoubleKeepsItsPrecisionThroughFramesThatEditNothing) {

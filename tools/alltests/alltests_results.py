@@ -4,10 +4,12 @@ The deploy scripts (`tools/web/build_and_deploy.py`, `tools/rooms/build_and_depl
 standard library only and knows nothing of the run itself. The file is JSON, one per repository:
 
     {"format": 1, "repo": "<name>", "results": {"<sha>": {"status": "green" | "red", "preset": ..., "base": ..., "finished": ...,
-     "failed": [...], "flaky": [...], "skipped": [...], "entries": [...]}}, "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}},
+     "presets": [...], "failed": [...], "failedIn": {"<test>": [...]}, "flaky": [...], "skipped": [...], "entries": [...]}},
+     "failing": {"<test>": {"since": "<sha>", "entry": "alltests-..."}},
      "suites": {"<suite>": {"results": {...}, "failing": {...}}}}
 
-The top level `results` and `failing` are the ledger of the full run. A run of a smaller suite (`--suite`) keeps its own pair under
+The top level `results` and `failing` are the ledger of the full run. `presets` lists the test presets a full run ran, `preset`
+being the main one; a record without it does not count as a full run (`answering`). A run of a smaller suite (`--suite`) keeps its own pair under
 `suites`, its records naming it in `"suite"`: a checkout of an older engine reads the same file and must never find a suite's green
 among the full ones, and a raised format would make it refuse the file.
 """
@@ -95,11 +97,14 @@ def ledger(data: dict, suite: str = "") -> dict:
 
 
 def answering(data: dict, commit: str, suite: str = "") -> dict | None:
-    """The record that answers for `commit` and `suite`. A green full record holds every suite's tests, so it answers for each; a
-    red one answers for none, since it may be red only in tests a suite leaves out. A suite's record never answers for the full
-    run."""
+    """The record that answers for `commit` and `suite`. For the full run only a record that names its `presets`: one without may
+    have left the profile preset out. A green full record holds every suite's tests, so it answers for each, with or without
+    `presets`; a red one answers for none, since it may be red only in tests a suite leaves out. A suite's record never answers for
+    the full run."""
     full = data.get("results", {}).get(commit)
-    if not suite or (full is not None and full.get("status") == GREEN):
+    if not suite:
+        return full if full is not None and "presets" in full else None
+    if full is not None and full.get("status") == GREEN:
         return full
     return data.get("suites", {}).get(suite, {}).get("results", {}).get(commit)
 
@@ -167,9 +172,13 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
     option = f" --suite {suite}" if suite else ""
     how = f"run {wanted} first: {skill}, or python3 <engine>/{SCRIPT.as_posix()} --repo {source_dir} --commit {short}{option}"
     try:
-        result = answering(load(results_file), commit, suite)
+        data = load(results_file)
     except (OSError, ValueError) as error:
         return Verdict(False, commit, f"cannot read the alltests results {results_file}: {error}; {how}")
+    result = answering(data, commit, suite)
+    if result is None and not suite and commit in data["results"]:
+        return Verdict(False, commit, f"the alltests result of commit {short} in {results_file} is not taken: it does not say which presets ran "
+                                      f"(recorded before the full run covered the profile preset, or by an older engine, which has to be updated first); {how}")
     if result is None:
         return Verdict(False, commit, f"commit {short} has no alltests result in {results_file}; {how}")
     if result.get("status") != GREEN:
@@ -184,7 +193,8 @@ def check(source_dir: Path, results_file: Path | None = None, ignored: Sequence[
         more = f" and {len(changed) - CHANGES_SHOWN} more" if len(changed) > CHANGES_SHOWN else ""
         return Verdict(False, commit, f"alltests is green for commit {short}, but {source_dir} has uncommitted changes ({'; '.join(changed[:CHANGES_SHOWN])}{more}), "
                                       f"and the deploy builds the working tree: commit them, then run {wanted} on that commit")
-    return Verdict(True, commit, f"alltests is green for commit {short} ({result.get('preset', '?')}, {result.get('finished', '?')})")
+    presets = ", ".join(result.get("presets") or [result.get("preset", "?")])
+    return Verdict(True, commit, f"alltests is green for commit {short} ({presets}, {result.get('finished', '?')})")
 
 
 def allows_deploy(verdict: Verdict, skip: bool, dry_run: bool) -> bool:

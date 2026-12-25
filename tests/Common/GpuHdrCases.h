@@ -278,27 +278,42 @@ float4 fsMain(VertexOutput input) : SV_Target {
         ExpectPixel(image, kWidth / 2, kHeight / 2, Color{0, 0, 0, 255});
     }
 
-    /// What no pass wrote and the target the open pass draws into are not sampled: the call is dropped and logged. It needs no shader, so a
-    /// backend that cannot compile one (a page) runs it too
-    inline void ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(IRenderer& backend) {
+    /// A target no pass wrote is not sampled: the call is dropped and logged. It needs no shader, so a backend that cannot compile one (a page)
+    /// runs it too
+    inline void ExpectATargetNothingWroteNotToBeSampled(IRenderer& backend) {
         IGpuDevice* gpu = backend.GetGpuDevice();
         ASSERT_NE(gpu, nullptr);
         ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
         const IntrusivePtr<IRenderTarget> unwritten = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
-        const IntrusivePtr<IRenderTarget> drawnInto = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
-        ASSERT_TRUE(unwritten && drawnInto);
+        ASSERT_TRUE(unwritten);
 
         const LogRecorder log;
         const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             gpu->BeginPass(PassOn(nullptr, PassLoadOp::Load));
             gpu->SetTargetTexture(0, *unwritten);
             gpu->EndPass();
+        });
+        LogEvent::Flush();
+        EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture", "no earlier pass"}), nullptr);
+        ExpectPixel(image, kWidth / 2, kHeight / 2, kBackground);
+    }
+
+    /// The target the open pass draws into is not sampled. A backend logs one fault of a kind, so this needs a backend that has logged none
+    inline void ExpectTheTargetOfTheOpenPassNotToBeSampled(IRenderer& backend) {
+        IGpuDevice* gpu = backend.GetGpuDevice();
+        ASSERT_NE(gpu, nullptr);
+        ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
+        const IntrusivePtr<IRenderTarget> drawnInto = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        ASSERT_TRUE(drawnInto);
+
+        const LogRecorder log;
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             gpu->BeginPass(PassOn(drawnInto.Get(), PassLoadOp::Clear));
             gpu->SetTargetTexture(0, *drawnInto);
             gpu->EndPass();
         });
         LogEvent::Flush();
-        EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture", "no earlier pass"}), nullptr);
+        EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture", "the target of the open pass"}), nullptr);
         ExpectPixel(image, kWidth / 2, kHeight / 2, kBackground);
     }
 

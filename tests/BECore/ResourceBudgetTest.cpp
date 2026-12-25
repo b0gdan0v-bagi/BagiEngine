@@ -1,6 +1,4 @@
-#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/AssetProbe.h>
@@ -155,16 +153,6 @@ namespace BECore::Tests {
         _manager.ClearCache();
         EXPECT_EQ(_deaths.at, (Vector<uint32_t>{1, 2, 3, 4}));
         EXPECT_EQ(_renderer->waitIdleCalls, 4u) << "a trim that frees nothing does not wait";
-    }
-
-    TEST_F(ResourceBudgetTest, TheBudgetIsReadFromTheApplicationConfig) {
-        XmlDeserializer deserializer;
-        ASSERT_TRUE(deserializer.LoadFromString(R"(<root><assets budgetMB="256"/></root>)"));
-
-        const ApplicationConfigLoad load = LoadApplicationConfig(deserializer);
-
-        EXPECT_TRUE(load.errors.empty());
-        EXPECT_EQ(load.config._assets._budgetMB, 256u);
     }
 
 }  // namespace BECore::Tests

@@ -3,6 +3,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec3.h>
 #include <cstdint>
+#include <numbers>
 
 namespace BECore::Stress {
 
@@ -13,6 +14,7 @@ namespace BECore::Stress {
     /// The turn of a cube about its upright axis, in radians per second, either way round
     inline constexpr float kCubeMinRate = 0.4f;
     inline constexpr float kCubeMaxRate = 2.0f;
+    inline constexpr double kFullTurnRadians = 2.0 * std::numbers::pi;
 
     /// Where one cube is and how it turns
     struct CubePlacement {

@@ -1,6 +1,6 @@
 """The short texts of the editor's own MCP server: what `tools/list` of `assets/mcp/editor.json` says of a tool.
 
-Only `export_mcp.py` reads this file. The docstrings of `bagi_mcp.py` stay the text of the local server, the gateway and the sidecar; what a model of
+Only `export_mcp.py` reads this file. The docstrings of `bagi_mcp.py` stay the text of the local server and the gateway; what a model of
 the editor's own server needs beyond one line (answer shapes, rules, error codes) is the guide topic `tools` (`guide/tools.md`, a `## <tool>` section per
 tool). The budget of both texts is a ctest (`tools/control/CLAUDE.md`, "The editor's own MCP server"). Standard library only.
 """

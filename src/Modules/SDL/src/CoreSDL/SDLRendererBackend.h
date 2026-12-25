@@ -88,7 +88,8 @@ namespace BECore {
         /// Only an SDLTexture with a live handle
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
 
-        /// The gate of SetBatchOnlyExactDraws()
+        /// The gate of SetBatchOnlyExactDraws(). A new class of quad is proved equal to its immediate form with `DifferingPixels()`
+        /// (tests/BECore/SDLCaptureTest.cpp) before this lets it through
         [[nodiscard]] bool MayGather(const RenderQuad& quad) const override;
 
         /// Geometry is gathered only where everything is: no class of it was proved exact on the software renderer
