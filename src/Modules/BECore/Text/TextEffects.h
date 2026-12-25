@@ -5,7 +5,7 @@
 namespace BECore {
 
     /**
-     * @brief The paint of a text besides its fill: an outline and a hard drop shadow, in output pixels (all zero: no effect).
+     * @brief The paint of a text besides its fill: an outline and a hard drop shadow, in pixels of the layout, which Draw stretches (all zero: no effect).
      *
      * Paint, not layout: neither enters the measure of a text or the layout cache key, the same rule as the shadow and the
      * glow of a box. The outline is as wide as the outline atlas the caller draws with (FontAtlasLibrary::QuantizeOutline()).
