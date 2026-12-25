@@ -7,6 +7,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetBrowserSlots.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetMake.h>
@@ -21,6 +22,7 @@ namespace BECore {
     class EditorDocuments;
     class TextureLibrary;
     struct AssetFileTarget;
+    struct EditorPreferencesChangedEvent;
 
     /// A line of a dialog's list of what uses an asset
     struct AssetUseRow {
@@ -124,9 +126,11 @@ namespace BECore {
      * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
      * nothing and the panel says so.
      *
+     * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
+     *
      * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
      */
-    class AssetBrowserPanelModel : public IPanelModel {
+    class AssetBrowserPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(AssetBrowserPanelModel)
     public:
         /// Drops the texture of a virtual path from whatever caches it
@@ -154,12 +158,12 @@ namespace BECore {
         /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
         void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
 
-        /// Selects a listed file; any other text selects nothing
+        /// Selects a listed file, without counting it as chosen by the person; any other text selects nothing
         void SelectAsset(StringView path);
 
         /**
          * @brief Brings a file or a folder into sight: clears the search and the filter, opens the folders above it, selects a file and asks the slot
-         * to scroll to it
+         * to scroll to it. A file counts as chosen
          *
          * False for a path the catalog does not list, with nothing changed.
          */
@@ -170,9 +174,11 @@ namespace BECore {
             _clickedFolder = folder;
         }
 
-        /// A click of this frame on a file, applied in `EndUpdate`
-        void NoteAssetClick(PoolString path) {
+        /// A click of this frame on a file, applied in `EndUpdate`. One on a row of the recent files leaves their order: the second press of a double
+        /// click would otherwise meet another file
+        void NoteAssetClick(PoolString path, bool onRecentRow = false) {
             _clickedAsset = path;
+            _clickedRecentRow = onRecentRow;
         }
 
         /// A double click of this frame on a file: `EndUpdate` asks for the window of the asset (`AssetOpenRequestEvent`)
@@ -246,6 +252,7 @@ namespace BECore {
             uint32_t openRevision = 0;
             String search;
             AssetTypeFilter filter = AssetTypeFilter::All;
+            uint32_t recentRevision = 0;
         };
 
         [[nodiscard]] const FileSystem& Files() const;
@@ -254,6 +261,14 @@ namespace BECore {
         void Evict(StringView virtualPath);
         /// After the panel's own write or removal of @p virtualPath, which the watch may report late or never
         void EvictOwnChange(StringView virtualPath);
+        /// `Reveal` without the choice
+        bool Show(StringView path);
+        /// Puts @p path first among the recent files
+        void ChooseFile(PoolString path);
+        void RenameRecent(StringView oldPath, StringView newPath);
+        /// The rows are to be made again, and the new list is to be stored
+        void RecentChanged();
+        void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);
         void OpenMake();
         /// The fields of the picked kind's sort
         void ShowMakeKind();
@@ -300,12 +315,16 @@ namespace BECore {
         Optional<AssetMakeKind> _shownMakeKind;
         Vector<FileWatchHandle> _watches;
         AssetBrowserSlots _slots{*this};
+        /// The files chosen last, newest first, listed by this content or not
+        Vector<PoolString> _recent;
+        uint32_t _recentRevision = 0;
         Optional<PoolString> _clickedFolder;
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;
         Optional<PoolString> _revealRequest;
         Optional<PoolString> _clickedPathFolder;
         Optional<AssetTypeFilter> _clickedFilter;
+        bool _clickedRecentRow = false;
         bool _collapseClicked = false;
         bool _gridClicked = false;
         bool _scrollTopRequest = false;

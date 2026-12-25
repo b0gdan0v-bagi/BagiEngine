@@ -183,6 +183,12 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// The visible items whose label holds @p part
+        int CountOf(StringView part) const {
+            const auto holds = [part](const ImGuiItemRecord& item) { return item.visible && Contains(item.label, part); };
+            return static_cast<int>(eastl::count_if(_index.Items().begin(), _index.Items().end(), holds));
+        }
+
         /// A click on the centre of the item, which must be there
         void Click(StringView part) {
             const ImGuiItemRecord* item = Find(part);
@@ -241,7 +247,7 @@ namespace BECore::Tests {
             Frame();
         }
         ASSERT_NO_FATAL_FAILURE(Click("##pieces"));
-        EXPECT_EQ(Find("##browser_probe_rook.wav"), nullptr);
+        EXPECT_EQ(CountOf("##browser_probe_rook.wav"), 1) << "only its row among the recent files";
         EXPECT_EQ(View().selectedPath, "assets/pieces/browser_probe_rook.wav") << "a closed folder keeps the selection";
     }
 
@@ -274,10 +280,13 @@ namespace BECore::Tests {
         for (int i = 0; i < kApartFrames; ++i) {
             Frame();
         }
-        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));
+        const ImGuiItemRecord* row = Find("##browser_probe_board.png");
+        ASSERT_NE(row, nullptr);
+        const ImVec2 point(row->CenterX(), row->CenterY());
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
         EXPECT_TRUE(requests.paths.empty());
 
-        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
 
         ASSERT_EQ(requests.paths.size(), 1u);
         EXPECT_EQ(At(requests.paths, 0).ToStringView(), kBoard);

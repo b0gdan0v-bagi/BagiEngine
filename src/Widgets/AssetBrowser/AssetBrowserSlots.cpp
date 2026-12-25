@@ -331,7 +331,7 @@ namespace BECore {
             _pressedFile = PoolString{};
             _openedByPress = false;
         } else if (!_pressedFile.Empty()) {
-            _model.NoteAssetClick(_pressedFile);
+            _model.NoteAssetClick(_pressedFile, _pressedRecentRow);
             _model.NoteAssetOpen(_pressedFile);
             _openedByPress = true;
         }
@@ -417,7 +417,8 @@ namespace BECore {
             _model.NoteFolderClick(path);
         } else {
             _pressedFile = path;
-            _model.NoteAssetClick(path);
+            _pressedRecentRow = row.section == AssetTreeSection::Recent;
+            _model.NoteAssetClick(path, _pressedRecentRow);
         }
         return true;
     }

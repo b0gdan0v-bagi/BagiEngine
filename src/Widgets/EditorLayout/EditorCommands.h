@@ -491,10 +491,12 @@ namespace BECore {
         BE_REFLECT_FIELD ViewportInputMode viewportInputMode = ViewportInputMode::Play;
         BE_REFLECT_FIELD String externalEditor;
         BE_REFLECT_FIELD Vector<String> consoleHistory;
+        BE_REFLECT_FIELD Vector<String> recentFiles;
 
         EditorPreferencesChangedEvent() = default;
-        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history)
-            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)) {}
+        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history, Vector<String> recent = {})
+            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)),
+              recentFiles(std::move(recent)) {}
 
         /// The viewport preview choice carried by the event
         [[nodiscard]] PreviewSettings GetPreview() const {
@@ -536,6 +538,16 @@ namespace BECore {
 
         ConsoleCommandSubmittedEvent() = default;
         explicit ConsoleCommandSubmittedEvent(String text) : command(std::move(text)) {}
+    };
+
+    /// The files chosen last in the Asset Browser changed, newest first: sent by AssetBrowserPanelModel. EditorLayoutWidget keeps them in the preferences
+    /// and does not answer with an EditorPreferencesChangedEvent (the model already holds them).
+    struct RecentFilesChangedEvent : public EventBase<RecentFilesChangedEvent> {
+        BE_EVENT(RecentFilesChangedEvent)
+        BE_REFLECT_FIELD Vector<String> paths;
+
+        RecentFilesChangedEvent() = default;
+        explicit RecentFilesChangedEvent(Vector<String> files) : paths(std::move(files)) {}
     };
 
 }  // namespace BECore

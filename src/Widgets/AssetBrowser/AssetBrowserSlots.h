@@ -73,6 +73,7 @@ namespace BECore {
         Optional<Anchor> _anchor;
         float _scroll = 0.0f;  ///< of the tree, as last drawn
         PoolString _pressedFile;
+        bool _pressedRecentRow = false;
         bool _openedByPress = false;  ///< the press in progress has opened a file, so it chooses no row
 
         Array<Array<char, kChipLabelSize>, EnumUtils<AssetTypeFilter>::Count()> _chipLabels{};

@@ -13,6 +13,7 @@
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
 
 namespace BECore {
 
@@ -45,6 +46,7 @@ namespace BECore {
             _watches.push_back(Watcher().WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnFileChanged(change.virtualPath.ToStringView()); }, kWatchConsumer));
         }
         _slots.Register();
+        Subscribe<EditorPreferencesChangedEvent, &AssetBrowserPanelModel::OnPreferencesChanged>(this);
     }
 
     TypedRef AssetBrowserPanelModel::GetObject() {
@@ -89,7 +91,8 @@ namespace BECore {
         if (_catalogStale) {
             RebuildCatalog();
         }
-        if (_treeKey.catalogRevision != _catalogRevision || _treeKey.openRevision != _tree.GetOpenRevision() || _treeKey.search != _view.search || _treeKey.filter != _view.typeFilter) {
+        if (_treeKey.catalogRevision != _catalogRevision || _treeKey.openRevision != _tree.GetOpenRevision() || _treeKey.search != _view.search || _treeKey.filter != _view.typeFilter ||
+            _treeKey.recentRevision != _recentRevision) {
             RebuildTree();
         }
         if (_view.change.renameOpen && _view.change.newName != _checkedName) {
@@ -102,9 +105,12 @@ namespace BECore {
 
     void AssetBrowserPanelModel::EndUpdate() {
         ApplyTreeClicks();
-        if (_clickedAsset) {
-            SelectAsset(_clickedAsset->ToStringView());
-            _clickedAsset.reset();
+        if (const Optional<PoolString> clicked = std::exchange(_clickedAsset, {})) {
+            SelectAsset(clicked->ToStringView());
+            if (_view.hasSelection && !_clickedRecentRow) {
+                ChooseFile(*clicked);
+                Update();
+            }
         }
         // Told here and not in SetSelection: a rename clears the selection and sets it again inside one call, which is one change
         if (_view.selectedPath != _announcedSelection) {
@@ -238,6 +244,17 @@ namespace BECore {
     }
 
     bool AssetBrowserPanelModel::Reveal(StringView path) {
+        if (!Show(path)) {
+            return false;
+        }
+        if (const AssetFile* file = _catalog.Find(path)) {
+            ChooseFile(file->path);
+            Update();
+        }
+        return true;
+    }
+
+    bool AssetBrowserPanelModel::Show(StringView path) {
         Update();
         const Optional<PoolString> listed = _tree.Reveal(_catalog, path);
         if (!listed) {
@@ -251,6 +268,58 @@ namespace BECore {
         _revealRequest = listed;
         Update();
         return true;
+    }
+
+    void AssetBrowserPanelModel::ChooseFile(PoolString path) {
+        if (!_recent.empty() && _recent.front() == path) {
+            return;
+        }
+        _recent.erase(eastl::remove(_recent.begin(), _recent.end(), path), _recent.end());
+        _recent.insert(_recent.begin(), path);
+        if (_recent.size() > kStoredRecentFiles) {
+            _recent.pop_back();
+        }
+        RecentChanged();
+    }
+
+    void AssetBrowserPanelModel::RenameRecent(StringView oldPath, StringView newPath) {
+        const auto* const found = eastl::find_if(_recent.begin(), _recent.end(), [oldPath](PoolString path) { return path.ToStringView() == oldPath; });
+        if (found == _recent.end()) {
+            return;
+        }
+        const size_t index = static_cast<size_t>(found - _recent.begin());
+        const PoolString renamed = PoolString::Intern(newPath);
+        _recent[index] = renamed;
+        // An entry of a file that had the new name and is gone
+        for (size_t i = _recent.size(); i-- > 0;) {
+            if (i != index && _recent[i] == renamed) {
+                _recent.erase(_recent.begin() + i);
+            }
+        }
+        RecentChanged();
+    }
+
+    void AssetBrowserPanelModel::RecentChanged() {
+        ++_recentRevision;
+        Vector<String> paths;
+        paths.reserve(_recent.size());
+        for (const PoolString path : _recent) {
+            paths.push_back(String(path.ToStringView()));
+        }
+        RecentFilesChangedEvent::Emit(std::move(paths));
+    }
+
+    void AssetBrowserPanelModel::OnPreferencesChanged(const EditorPreferencesChangedEvent& event) {
+        const bool same = event.recentFiles.size() == _recent.size() &&
+                          eastl::equal(_recent.begin(), _recent.end(), event.recentFiles.begin(), [](PoolString held, const String& stored) { return held.ToStringView() == StringView(stored); });
+        if (same) {
+            return;
+        }
+        _recent.clear();
+        for (const String& path : event.recentFiles) {
+            _recent.push_back(PoolString::Intern(path));
+        }
+        ++_recentRevision;
     }
 
     void AssetBrowserPanelModel::OnFileChanged(StringView virtualPath) {
@@ -299,7 +368,7 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::RebuildTree() {
-        _tree.Rebuild(_catalog, {_view.search, _view.typeFilter, {}, {}});
+        _tree.Rebuild(_catalog, {_view.search, _view.typeFilter, {}, {_recent.data(), _recent.size()}});
         _view.showEmpty = _tree.GetRows().empty();
         ++_rowsRevision;
 
@@ -307,6 +376,7 @@ namespace BECore {
         _treeKey.openRevision = _tree.GetOpenRevision();
         _treeKey.search = _view.search;
         _treeKey.filter = _view.typeFilter;
+        _treeKey.recentRevision = _recentRevision;
     }
 
     void AssetBrowserPanelModel::SetSelection(const AssetFile* file) {
@@ -453,7 +523,8 @@ namespace BECore {
         _catalogStale = true;
         Update();
         if (rename) {
-            Reveal(done->newPath);
+            RenameRecent(oldPath, done->newPath);
+            Show(done->newPath);
         }
         if (done->cookedFormStays) {
             ShowMessage(Format("'{}' still leads to the cooked form of the file", oldPath));

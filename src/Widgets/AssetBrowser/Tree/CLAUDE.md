@@ -18,6 +18,10 @@ The mounts start open. `Reveal` opens what is above a listed path, and a folder 
 
 A row holds indices into the catalog of the last `Rebuild`: after `AssetCatalog::Rebuild` they are stale until the tree is rebuilt. A file of a section is also a row of the tree when its folders are open, so a row is told apart by its section and its path together. A `Rebuild` whose catalog and result are no larger than before allocates nothing.
 
+## Recent files
+
+The model keeps the files chosen last: a choice is a click or a reveal, not `SelectAsset`. **A choice made on a row of the Recent section does not reorder it:** the second press of a double click would meet another file. A rename in the panel renames the entry where it stands, and a path this content does not list is kept, so a file that comes back, or one of another project, is not forgotten. The list is stored with the editor's preferences (`RecentFilesChangedEvent` out, `EditorPreferencesChangedEvent` back); with no layout widget it lasts as long as the model.
+
 ## On screen
 
 `AssetBrowserSlots` draws the rows in one child window, all of one height and clipped, so a frame submits only those in view (`AssetBrowserAssetTest`).

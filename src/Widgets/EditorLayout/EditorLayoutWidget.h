@@ -109,6 +109,7 @@ namespace BECore {
         void OnViewportInputModeChanged(const ViewportInputModeChangedEvent& event);
         /// Appends the command to the saved Console history and saves the preferences
         void OnConsoleCommandSubmitted(const ConsoleCommandSubmittedEvent& event);
+        void OnRecentFilesChanged(const RecentFilesChangedEvent& event);
         /// The Back handler and guard: decides only, because Back arrives with the system events, outside an ImGui frame. True when @p stage is what the
         /// press does, and so was taken
         bool OnBack(EditorBackAction stage);

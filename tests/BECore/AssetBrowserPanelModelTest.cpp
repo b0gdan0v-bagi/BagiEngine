@@ -10,11 +10,27 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
+
+    /// The last list of recent files the model told
+    class RecentFilesProbe : public SubscriptionHolder {
+    public:
+        RecentFilesProbe() {
+            Subscribe<RecentFilesChangedEvent, &RecentFilesProbe::OnChanged>(this);
+        }
+
+        Vector<String> paths;
+
+    private:
+        void OnChanged(const RecentFilesChangedEvent& event) {
+            paths = event.paths;
+        }
+    };
 
     /// The Asset Browser's model over a content root on disk and a watcher on a fake backend, whose clock the test moves
     class AssetBrowserPanelModelTest : public ::testing::Test {
@@ -88,6 +104,11 @@ namespace BECore::Tests {
 
         void ClickFolder(PoolString folder) {
             _model.NoteFolderClick(folder);
+            _model.EndUpdate();
+        }
+
+        void ClickFile(PoolString path, bool onRecentRow = false) {
+            _model.NoteAssetClick(path, onRecentRow);
             _model.EndUpdate();
         }
 
@@ -256,6 +277,53 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().grid);
         Command(EditorCommandIds::kAssetBrowserToggleGrid);
         EXPECT_FALSE(View().grid);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, AChosenFileIsFirstAmongTheRecentAndAChoiceOnARecentRowKeepsTheirOrder) {
+        Open();
+        const RecentFilesProbe recent;
+
+        ClickFile("assets/board.png"_intern);
+        ClickFile("assets/click.wav"_intern);
+        EXPECT_EQ(recent.paths, (Vector<String>{"assets/click.wav", "assets/board.png"}));
+        EXPECT_EQ(At(Listed(), 0), "assets/click.wav");
+        EXPECT_EQ(At(Listed(), 1), "assets/board.png");
+
+        ClickFile("assets/board.png"_intern, true);
+        EXPECT_EQ(View().selectedPath, "assets/board.png");
+        EXPECT_EQ(At(Listed(), 0), "assets/click.wav");
+
+        _model.Reveal("assets/board.png");
+        EXPECT_EQ(recent.paths, (Vector<String>{"assets/board.png", "assets/click.wav"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARenamedRecentFileKeepsItsPlaceUnderItsNewName) {
+        Open();
+        const RecentFilesProbe recent;
+        ClickFile("assets/board.png"_intern);
+        ClickFile("assets/click.wav"_intern);
+        _model.SelectAsset("assets/board.png");
+
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "table";
+        _model.Update();
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_EQ(recent.paths, (Vector<String>{"assets/click.wav", "assets/table.png"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheStoredRecentFilesComeBackAndOneNotListedIsKeptUnseen) {
+        Open();
+        EditorPreferencesChangedEvent stored;
+        stored.recentFiles = {"assets/gone.png", "assets/pieces/rook.png"};
+        const RecentFilesProbe recent;
+
+        EditorPreferencesChangedEvent::Emit(stored);
+        _model.Update();
+        EXPECT_EQ(At(Listed(), 0), "assets/pieces/rook.png");
+
+        ClickFile("assets/board.png"_intern);
+        EXPECT_EQ(recent.paths, (Vector<String>{"assets/board.png", "assets/gone.png", "assets/pieces/rook.png"}));
     }
 
     TEST_F(AssetBrowserPanelModelTest, OnlyAListedFileCanBeSelected) {
