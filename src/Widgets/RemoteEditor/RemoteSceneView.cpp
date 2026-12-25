@@ -1,6 +1,7 @@
 #include "RemoteSceneView.h"
 
 #include <EASTL/algorithm.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
@@ -131,6 +132,7 @@ namespace BECore {
     void RemoteSceneView::DrawComponents(RemoteSession& session) {
         if (const RemoteTreeNode* const node = SelectedNode(session)) {
             RemoteComponentList list(session, *node);
+            const ScopedNamesOnLeft namesOnLeft;
             // Nothing is removable, so no removal is asked for
             static_cast<void>(DrawComponentList(list));
         }

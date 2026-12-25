@@ -479,7 +479,8 @@ def _field(session: Any, label: str, component: str | None) -> dict[str, Any]:
     if component is None:
         return find_item(session, CHILD_WINDOWS, INSPECTOR_CHILD, label_contains=label)
     open_component(session, component)
-    found = [item for item in _section_items(session, _component_header(session, component)) if item["label"] == label]
+    # A field whose name stands on the left of its value is labelled `##<name>##<index>`
+    found = [item for item in _section_items(session, _component_header(session, component)) if item["label"] in (label, f"##{label}")]
     if len(found) != 1:
         raise SessionError(f"{len(found)} controls called '{label}' in '{component}'; the section shows {[item['label'] for item in _section_items(session, _component_header(session, component))]}")
     return found[0]

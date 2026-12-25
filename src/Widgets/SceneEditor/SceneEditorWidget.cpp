@@ -37,6 +37,7 @@
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
@@ -1321,6 +1322,7 @@ namespace BECore {
         // What a card asked to remove or to move, held while the list it is in changes
         IntrusivePtr<IComponent> asked;
         Optional<size_t> moveTo;
+        const ScopedNamesOnLeft namesOnLeft;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();

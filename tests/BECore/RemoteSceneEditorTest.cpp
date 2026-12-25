@@ -197,10 +197,11 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// The visible item whose label, or its part before `##`, is @p label
+        /// The visible item whose label, or its part before `##`, is @p label; a field named on the left is `##<label>##<id>`
         const ImGuiItemRecord* Find(StringView label) {
+            const String named = Format("##{}##", label);
             for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesLabel(label)) {
+                if (item.visible && (item.MatchesLabel(label) || StringView(item.label).starts_with(named))) {
                     return &item;
                 }
             }
