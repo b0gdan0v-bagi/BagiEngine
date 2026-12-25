@@ -365,6 +365,23 @@ namespace BECore::Tests {
             EXPECT_EQ(Script("A")._values.GetEntries().size(), 1u);
         }
 
+        TEST_F(ScriptFieldComponentTest, AValueOfAScriptThatWasNeverReadIsNotBlamedOnItsDeclarations) {
+            WriteFile(_dir / "torn.luau", "local S = {");
+            ASSERT_NO_FATAL_FAILURE(Start(Format(R"(<node name="Gone"><components>{}</components></node><node name="Torn"><components>{}</components></node>)",
+                                                 ScriptXml(Entry("speed", "number", "5"), "gone.luau"), ScriptXml(Entry("speed", "number", "5"), "torn.luau"))));
+
+            for (const StringView node : {StringView("Gone"), StringView("Torn")}) {
+                const String warning = Get(node, "warning");
+                EXPECT_TRUE(Has(warning, "field 'speed' is kept and not used: the declarations of the script could not be read")) << warning.c_str();
+            }
+
+            _manager.Reset();
+            WriteScript("torn.luau", "other = 1,");
+            ASSERT_NO_FATAL_FAILURE(Load());
+            const String mended = Get("Torn", "warning");
+            EXPECT_TRUE(Has(mended, "the script declares no such field")) << mended.c_str();
+        }
+
         /// The names of what an inspector draws: hidden fields are not shown to it
         class NameVisitor final : public NullPropertyVisitor {
         public:
@@ -428,6 +445,17 @@ namespace BECore::Tests {
             EXPECT_EQ(BriefsOf(answer), expected);
             EXPECT_TRUE(MessageOf(answer, "Warning Component A|ScriptComponent|script").find("line 1") != String::npos);
             EXPECT_TRUE(MessageOf(answer, "Warning Component A|ScriptComponent|values").find("'gone'") != String::npos);
+        }
+
+        TEST_F(ScriptFieldComponentValidateTest, AValueOfAComponentWithNoScriptIsAWarning) {
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="A"><components><component type="ScriptComponent">
+  <values><item name="speed" type="number" value="2"/></values>
+</component></components></node>)"));
+
+            const ContentValidateAnswer answer = Validate();
+
+            const Vector<String> expected{String("Warning Component A|ScriptComponent|values")};
+            EXPECT_EQ(BriefsOf(answer), expected);
         }
 
         TEST_F(ScriptFieldComponentValidateTest, AFindingOfOneOfSeveralScriptsSaysWhichItIsOf) {

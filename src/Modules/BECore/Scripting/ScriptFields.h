@@ -84,10 +84,20 @@ namespace BECore {
         /// Replaces the declarations; fields past `kMaxScriptFields` are left out
         void Assign(Vector<ScriptFieldDecl> fields, Vector<ScriptFieldProblem> problems = {});
 
+        /// No read has given the declarations: what an owner stores is unused for that reason, not because the script lacks the field. Assign() ends it
+        void MarkUnread() {
+            _unread = true;
+        }
+
+        [[nodiscard]] bool IsUnread() const {
+            return _unread;
+        }
+
     private:
         Vector<ScriptFieldDecl> _fields;
         Vector<ScriptFieldProblem> _problems;
         uint32_t _revision = 0;
+        bool _unread = false;
     };
 
     /// A value somebody wrote, as text: `80`, `true`, any string, `x,y,z`, `#RRGGBB[AA]`, a reference text, an option; a node list in `items`

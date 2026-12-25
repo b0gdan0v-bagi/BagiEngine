@@ -185,6 +185,7 @@ namespace BECore {
         }
         _fields = eastl::move(fields);
         _problems = eastl::move(problems);
+        _unread = false;
         ++_revision;
     }
 
@@ -347,7 +348,9 @@ namespace BECore {
             const ScriptFieldEntry& entry = _entries[i];
             const ScriptFieldDecl* const field = _schema ? _schema->Find(StringView(entry.name)) : nullptr;
             String reason;
-            if (field == nullptr) {
+            if (_schema && _schema->IsUnread()) {
+                reason = "the declarations of the script could not be read";
+            } else if (field == nullptr) {
                 reason = "the script declares no such field";
             } else if (!entry.type.empty() && StringView(entry.type) != ScriptFieldTypeName(field->type)) {
                 reason = "the field is a {} now"_format(ScriptFieldTypeName(field->type));

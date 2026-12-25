@@ -54,7 +54,7 @@ namespace BECore {
         struct ReloadedScript {
             StringView path;
             StringView error;
-            /// The stored values on the nodes of this script that its declarations leave unused
+            /// The declaration problems of the file, then the stored values on the nodes of this script that its declarations leave unused
             Vector<String> warnings;
             size_t omittedWarnings = 0;
             bool swapped = false;
@@ -110,6 +110,21 @@ namespace BECore {
             }
         }
 
+        void AddWarning(ReloadedScript& script, String warning) {
+            if (script.warnings.size() < kMaxScriptWarnings) {
+                script.warnings.push_back(std::move(warning));
+            } else {
+                ++script.omittedWarnings;
+            }
+        }
+
+        /// A bad declaration has no stored value to be told by
+        void AddDeclarationProblems(ReloadedScript& script, const Vector<ScriptFieldProblem>& problems) {
+            for (const ScriptFieldProblem& problem : problems) {
+                AddWarning(script, FormatScriptFieldProblem(problem));
+            }
+        }
+
         /// Gives the row of the file of @p script the values of its own that no declared field reads
         void CollectWarningsOf(const ScriptComponent& script, const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
             const StringView path(script._script);
@@ -119,13 +134,7 @@ namespace BECore {
             }
             String nodePath;
             AppendSceneNodePath(nodePath, node);
-            script._values.ForEachUnused([&](StringView line) {
-                if (row->warnings.size() < kMaxScriptWarnings) {
-                    row->warnings.push_back("scene '{}', node '{}': {}"_format(scene, nodePath, line));
-                } else {
-                    ++row->omittedWarnings;
-                }
-            });
+            script._values.ForEachUnused([&](StringView line) { AddWarning(*row, "scene '{}', node '{}': {}"_format(scene, nodePath, line)); });
         }
 
         /// Gives the rows their warnings from @p node and what is below it; @p scripts is sorted by path. A row with an error gets none: its text is not in force
@@ -187,6 +196,11 @@ namespace BECore {
                 reloaded.scripts.push_back({.path = script.path, .error = script.error});
             }
             eastl::sort(reloaded.scripts.begin(), reloaded.scripts.end(), [](const ReloadedScript& a, const ReloadedScript& b) { return a.path < b.path; });
+            for (ReloadedScript& script : reloaded.scripts) {
+                if (script.error.empty()) {
+                    AddDeclarationProblems(script, ScriptDeclarations::GetInstance().Get(script.path)->GetProblems());
+                }
+            }
             // Asked again: a chunk that ran may have unloaded a scene
             if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
                 for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
@@ -360,7 +374,11 @@ namespace BECore {
 
             const Optional<String> syntaxError = LuauVm::CheckSyntax(*path, *text);
             const ReloadedScripts reloaded = ReloadScripts(StringView(*path));
-            const ReloadedScript script = reloaded.scripts.empty() ? ReloadedScript{} : reloaded.scripts.front();
+            ReloadedScript script = reloaded.scripts.empty() ? ReloadedScript{} : reloaded.scripts.front();
+            // A file no node names has no row, and its declarations are checked all the same
+            if (reloaded.scripts.empty() && !syntaxError) {
+                AddDeclarationProblems(script, ParseScriptDeclarations(StringView(*text)).problems);
+            }
             // A text that compiles may still fail when the chunk of a held class runs
             const StringView error = syntaxError ? StringView(*syntaxError) : script.error;
 

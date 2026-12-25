@@ -227,6 +227,14 @@ namespace BECore {
         bool IsGenerated() const;
         void SetGenerated(bool generated);
 
+        /**
+         * @brief True for a node a script spawned or cloned, and for what was below it then: it counts against the spawned nodes its scene may hold
+         *
+         * A plain member like IsGenerated(): no file and no copy sees it, a state dump keeps it.
+         */
+        bool IsSpawned() const;
+        void SetSpawned(bool spawned);
+
         const ComponentList& GetComponents() const;
 
     private:
@@ -282,6 +290,7 @@ namespace BECore {
         // The members that are not reflected sit where the alignment of their neighbours would leave padding: nodes are many
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
+        bool _spawned = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
         bool _indexedById = false;     // the id index of a scene has pointed here

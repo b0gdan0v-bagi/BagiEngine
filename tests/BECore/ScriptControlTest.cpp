@@ -434,6 +434,19 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(restored.Result(), "warnings"), "");
     }
 
+    TEST_F(ScriptControlTest, AWriteAnswersADeclarationThatIsNotUnderstoodWhetherANodeNamesTheFileOrNot) {
+        constexpr StringView kTypo = "local S = { fields = { speed = { type = 'number', mim = 0 } } } return S";
+        WriteScript("walk.luau", "");
+        Load(ScriptNode("Actor", "walk.luau"));
+        EngineEnvironment::UseSceneManager(_manager);
+
+        for (const StringView path : {StringView("assets/walk.luau"), StringView("assets/nobody.luau")}) {
+            const ControlReply written = Call("script_write", Params(path, kTypo));
+            const String warnings = RawOf(written.Result(), "warnings");
+            EXPECT_TRUE(Has(warnings, "line 1: field 'speed': a declaration takes")) << String(path).c_str() << ": " << warnings.c_str();
+        }
+    }
+
     TEST_F(ScriptControlTest, AReloadSeesEveryScriptOfANode) {
         WriteScript("walk.luau", "");
         WriteScript("broken.luau", "function S:start() end end");

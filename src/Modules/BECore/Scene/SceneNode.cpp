@@ -498,6 +498,14 @@ namespace BECore {
         _generated = generated;
     }
 
+    bool SceneNode::IsSpawned() const {
+        return _spawned;
+    }
+
+    void SceneNode::SetSpawned(bool spawned) {
+        _spawned = spawned;
+    }
+
     const SceneNode::ComponentList& SceneNode::GetComponents() const {
         return _components;
     }
