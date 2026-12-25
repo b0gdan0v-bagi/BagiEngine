@@ -429,6 +429,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(JsonWriteReflectTest, AnEventWithAReflectedParentWritesBothAndTheParentsWriteOfASharedKeyWins) {
+        JsonWriteTestData::JsonWriteChildEvent event;
+        JsonWriteTestData::JsonWriteInner& parent = event;
+        parent.name = "parent";
+        parent.count = 1;
+        event.aaa = "own";
+        event.count = 2;
+
+        ExpectWrites(event, R"({"aaa":"own","count":1,"name":"parent"})");
+    }
+
     TEST(JsonWriteReflectTest, TheBridgeWritesNestedValuesInByteOrderWithoutADom) {
         // Written in reverse order on purpose: the stream serializer keeps the order of the writes, the bridge sorts every object
         const Inner inner{7, "in"};

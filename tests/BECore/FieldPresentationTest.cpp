@@ -48,6 +48,14 @@ namespace BECore::Tests {
         EXPECT_DOUBLE_EQ(presentation.rangeMax, 2.5);
     }
 
+    TEST(FieldPresentationTest, ARangeLeftOpenOnASideGivesADrag) {
+        constexpr double kOpenBelow = std::numeric_limits<double>::lowest();
+        constexpr double kOpenAbove = std::numeric_limits<double>::max();
+        for (const FieldAttributes& attributes : {WithRange(kOpenBelow, 1.0), WithRange(0.0, kOpenAbove), WithRange(kOpenBelow, kOpenAbove)}) {
+            EXPECT_EQ(Describe(attributes, NumberKind::Float).widget, NumberWidget::Drag) << attributes.rangeMin << " " << attributes.rangeMax;
+        }
+    }
+
     TEST(FieldPresentationTest, AStepWithoutARangeGivesADragWithThatSpeed) {
         const Presentation presentation = Describe(WithStep(0.05), NumberKind::Float);
         EXPECT_EQ(presentation.widget, NumberWidget::Drag);

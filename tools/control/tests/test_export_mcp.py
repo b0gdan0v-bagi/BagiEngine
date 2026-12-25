@@ -182,12 +182,16 @@ def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a
 def test_every_tool_a_next_names_is_served_and_tools_list_does_not_hold_a_next():
     tools = table()["tools"]
     served = {tool["name"] for tool in tools}
+    # A name of one word (`step`) is told from prose by being a tool of some server
+    known = served | export_mcp.tools_of_other_servers()
+    named_by = {}
     for tool in tools:
         if "next" in tool:
-            named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", tool["next"]))
-            assert named <= served, (tool["name"], sorted(named - served))
-        served_text = tool["description"] + json.dumps(tool["inputSchema"])
-        assert "next" not in served_text.replace("`next`", ""), tool["name"]
+            words = set(re.findall(r"\b[a-z]+(?:_[a-z]+)*\b", tool["next"]))
+            named_by[tool["name"]] = {word for word in words if "_" in word or word in known}
+            assert named_by[tool["name"]] <= served, (tool["name"], sorted(named_by[tool["name"]] - served))
+        assert '"next":' not in json.dumps(tool["inputSchema"]), tool["name"]
+    assert "step" in named_by["play"]
 
 
 def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():

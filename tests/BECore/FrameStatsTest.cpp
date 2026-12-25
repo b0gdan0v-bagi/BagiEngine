@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
 
@@ -188,6 +189,46 @@ namespace BECore::Tests {
         EXPECT_DOUBLE_EQ(collector.GetLast()->cpuMs, 6.0);
         EXPECT_DOUBLE_EQ(collector.GetLast()->frameMs, 16.0);
         EXPECT_TRUE(collector.GetLast()->counters.empty());
+    }
+
+    TEST(FrameStatsCollectorTest, TheTraceGetsTheRenderCountersUnderTheNamesItsReadersKnow) {
+#if BE_PROFILER
+        RenderCounters draws{.drawCalls = 1, .primitives = 2, .triangles = 3, .textureSwitches = 4, .geometryUploadBytes = 5, .textureUploadBytes = 6};
+        const Array<Pair<BatchBreak, const char*>, kBatchBreakCount> breaks = {{{BatchBreak::Texture, "Batch breaks: texture"},
+                                                                                {BatchBreak::Blend, "Batch breaks: blend"},
+                                                                                {BatchBreak::Full, "Batch breaks: full"},
+                                                                                {BatchBreak::Clip, "Batch breaks: clip"},
+                                                                                {BatchBreak::Unbatched, "Batch breaks: unbatched"},
+                                                                                {BatchBreak::Boundary, "Batch breaks: boundary"},
+                                                                                {BatchBreak::Material, "Batch breaks: material"}}};
+        constexpr uint32_t kFirstBreakCount = 10;
+        for (size_t i = 0; i < breaks.size(); ++i) {
+            draws.batchBreaks[+breaks[i].first] = kFirstBreakCount + static_cast<uint32_t>(i);
+        }
+        FrameStatsCollector collector;
+        RecordingBackend& backend = FreshBackend();
+        const ScopedBackend installed(backend);
+
+        collector.BeginFrame();
+        collector.EndFrame(draws, AllocTotals{});
+
+        const auto expectValue = [&backend](const char* name, double value) {
+            const Vector<double> values = backend.Values(name);
+            ASSERT_EQ(values.size(), 1u) << name;
+            EXPECT_EQ(values[0], value) << name;
+        };
+        expectValue("Draw calls", 1.0);
+        expectValue("Primitives", 2.0);
+        expectValue("Triangles", 3.0);
+        expectValue("Texture switches", 4.0);
+        expectValue("Geometry upload bytes", 5.0);
+        expectValue("Texture upload bytes", 6.0);
+        for (const auto& [reason, name] : breaks) {
+            expectValue(name, draws.GetBatchBreaks(reason));
+        }
+#else
+        GTEST_SKIP() << "the counters are recorded only with BE_PROFILER";
+#endif
     }
 
     TEST(FrameStatsCollectorTest, AWaitOfTheLoopIsNoPartOfTheNextFrameTime) {

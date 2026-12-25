@@ -21,8 +21,6 @@ namespace BECore::Demo::Tests {
         constexpr int kShowcaseFrames = 24;
         /// The scenes whose components are held to the changed-fields write and the patch: the first scene of the file and the catalog
         const PoolString kShippedScenes[] = {DemoShowcaseNames::scene, DemoNames::scene};
-        constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
-        constexpr float kStressViewHeight = 1080.0f;
 
         /// One step of a replay: a click on an element of the panel, @p at of its width from the left (no click without an element), and the frames after it
         struct Step {

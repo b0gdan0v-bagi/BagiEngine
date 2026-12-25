@@ -18,8 +18,10 @@
 #include <Widgets/AppPanel/AppCommandRunner.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
@@ -441,6 +443,39 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsFormOpen());
         EXPECT_TRUE(_arguments.empty());
         EXPECT_TRUE(_toasts.toasts.empty());
+    }
+
+    TEST_F(AppCommandRunnerFormTest, AnOpenPaletteListsNoRowOfTheGameThatWasSwitchedAway) {
+        int runs = 0;
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        CommandPalette palette;
+        const HotkeyMap hotkeys;
+        const auto frames = [&] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                _commands.Sync(&Tools());
+                static_cast<void>(palette.Draw(hotkeys, _commands.GetCommands(), _commands.GetVersion()));
+                ImGui::Render();
+            }
+        };
+        const auto isListed = [this](StringView title) {
+            return eastl::any_of(_index.Items().begin(), _index.Items().end(), [title](const ImGuiItemRecord& item) { return item.visible && StringView(item.label).find(title) != StringView::npos; });
+        };
+        palette.Open();
+        frames();
+        // The old game's row answers this and the new game's does not
+        ImGui::GetIO().AddInputCharactersUTF8("deal");
+        frames();
+        ASSERT_TRUE(isListed("FakeControllable: deal"));
+        const Span<const EditorCommand> before = _commands.GetCommands();
+
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("wave", "waved", runs)); });
+        frames();
+
+        ASSERT_EQ(_commands.GetCommands().data(), before.data()) << "only the version tells the two lists apart";
+        ASSERT_EQ(_commands.GetCommands().size(), before.size());
+        EXPECT_FALSE(isListed("FakeControllable: "));
     }
 
     TEST_F(AppEditorCommandsTest, ADocumentsCommandsAreRowsWhileNoAppRuns) {

@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Reflection/StrictText.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TestFiles.h>
 #include <Demo/DemoNames.h>
@@ -76,17 +77,6 @@ namespace BECore::Demo::Tests {
             return elements;
         }
 
-        String Trimmed(const char* text) {
-            StringView view = text;
-            while (!view.empty() && (view.front() == ' ' || view.front() == '\t' || view.front() == '\r' || view.front() == '\n')) {
-                view.remove_prefix(1);
-            }
-            while (!view.empty() && (view.back() == ' ' || view.back() == '\t' || view.back() == '\r' || view.back() == '\n')) {
-                view.remove_suffix(1);
-            }
-            return String(view);
-        }
-
         String Join(const String& path, const String& label) {
             if (label.empty() || path.empty()) {
                 return path.empty() ? label : path;
@@ -117,7 +107,7 @@ namespace BECore::Demo::Tests {
                     return Format("{}@{}: no such attribute in {}, \"{}\" in the demo's copy", path, attribute.name(), kStressSource, attribute.value());
                 }
             }
-            if (Trimmed(stress.child_value()) != Trimmed(copy.child_value())) {
+            if (StrictText::TrimAsciiSpaces(stress.child_value()) != StrictText::TrimAsciiSpaces(copy.child_value())) {
                 return Format("{}: the text differs", path);
             }
             const Vector<pugi::xml_node> stressChildren = Elements(stress, false);

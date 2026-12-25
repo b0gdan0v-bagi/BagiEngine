@@ -31,21 +31,9 @@ namespace BECore::Tests {
         protected:
             ScriptElementTest() : ScriptSceneTest("script_element") {}
 
-            /// The script file @p name whose chunk also has `code(f)`: `ok`, or the status name of what @p f raised
-            void WriteElementScript(const char* name, StringView body) {
-                WriteScript(name, Format("{}{}", kCode, body));
-            }
-
-            static constexpr StringView kCode = R"(
-local function code(f)
-    local ok, message = pcall(f)
-    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
-end
-)";
-
             /// Holds `Total` and its text from `start`, and on each action says what a read of each gives
             void WriteHolder(const char* name) {
-                WriteElementScript(name, R"(
+                WriteScriptWithCode(name, R"(
 function S:start()
     self.total = self:node('Hud'):element('Total')
     self.text = self.total:component('UITextComponent')
@@ -131,7 +119,7 @@ end)");
     }
 
     TEST_F(ScriptElementTest, NoCanvasNoElementAndNoComponentAreNilAndAWrongUseSaysItsStatus) {
-        WriteElementScript("hud.luau", R"(
+        WriteScriptWithCode("hud.luau", R"(
 function S:start()
     local absent = `an-element-nobody-has-{1}`
     self:note(`{self:element(absent)} {self:element('')} {self:node('Log'):element('Total')}`)
@@ -196,7 +184,7 @@ end)");
     }
 
     TEST_F(ScriptElementTest, AnElementOfARemovedNodeIsStaleAndSoIsWhatWasTakenFromIt) {
-        WriteElementScript("holder.luau", R"(
+        WriteScriptWithCode("holder.luau", R"(
 function S:start()
     local hud = self:node('Hud')
     local total = hud:element('Total')
@@ -252,7 +240,7 @@ end)");
         watcher.Start(New<FakeFileWatchBackend>());
         CoreManager::GetUIDocumentHotReload().StartWatching(watcher);
 
-        WriteElementScript("holder.luau", R"(
+        WriteScriptWithCode("holder.luau", R"(
 function S:start()
     self.total = self:node('Hud'):element('Total')
     self:on('ActionEvent', self.look)

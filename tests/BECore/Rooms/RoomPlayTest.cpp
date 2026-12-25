@@ -451,38 +451,38 @@ namespace BECore::Tests {
 
     namespace {
 
+        CORE_ENUM(WriterFault, uint8_t, Nothing, TwoValues, HalfAnObject, NotAnObject)
+
         /// A game whose computer reports success with a document that is not one complete object, as a game with a bug would
         class BrokenWriterGame : public DocumentRecorder {
         public:
-            enum class Fault { Nothing, TwoValues, HalfAnObject, NotAnObject };
-
             bool ChooseComputerAction(int, JsonWriter& action) const override {
                 ++proposals;
                 switch (fault) {
-                    case Fault::Nothing:
+                    case WriterFault::Nothing:
                         break;
-                    case Fault::TwoValues:
+                    case WriterFault::TwoValues:
                         action.Value(1);
                         action.Value(2);
                         break;
-                    case Fault::HalfAnObject:
+                    case WriterFault::HalfAnObject:
                         action.BeginObject();
                         break;
-                    case Fault::NotAnObject:
+                    case WriterFault::NotAnObject:
                         action.Value(5);
                         break;
                 }
                 return true;
             }
 
-            Fault fault = Fault::Nothing;
+            WriterFault fault = WriterFault::Nothing;
             mutable int proposals = 0;
         };
 
     }  // namespace
 
     TEST(RoomPlayTest, AComputerActionThatIsNotOneCompleteObjectIsSkippedLoggedAndMovesNothing) {
-        for (const auto fault : {BrokenWriterGame::Fault::Nothing, BrokenWriterGame::Fault::TwoValues, BrokenWriterGame::Fault::HalfAnObject, BrokenWriterGame::Fault::NotAnObject}) {
+        for (const auto fault : {WriterFault::Nothing, WriterFault::TwoValues, WriterFault::HalfAnObject, WriterFault::NotAnObject}) {
             auto game = MakeShared<BrokenWriterGame*>(nullptr);
             SeatedGameFactory factory = [game, fault]() -> UniquePtr<ISeatedGame> {
                 auto made = MakeUnique<BrokenWriterGame>();

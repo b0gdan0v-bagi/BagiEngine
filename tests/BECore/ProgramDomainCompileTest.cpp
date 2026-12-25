@@ -17,14 +17,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        [[nodiscard]] DomainBits256 PatternMask(uint64_t seed) {
-            DomainBits256 mask;
-            for (size_t i = 0; i < mask.words.size(); ++i) {
-                mask.words[i] = (seed + i) * 0x9E3779B97F4A7C15ULL;
-            }
-            return mask;
-        }
-
         /// A context with a `DomainBoard` at level 0, named `board`
         struct CompileWorld {
             ContextDecl declaration;

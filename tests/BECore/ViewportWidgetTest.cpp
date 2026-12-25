@@ -11,9 +11,10 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
 #include <Events/SDLEvents.h>
-#include <Events/SubscriptionHolder.h>
+#include <Widgets/Viewport/ViewportToolbarState.h>
 #include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -26,6 +27,8 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr const char* kViewport = "Viewport";
+        constexpr uint32_t kTargetWidth = 320;
+        constexpr uint32_t kTargetHeight = 240;
 
         class ImageTarget final : public IRenderTarget {
         public:
@@ -60,6 +63,20 @@ namespace BECore::Tests {
 
             bool failing = false;
             int requests = 0;
+        };
+
+        /// A toolbar that chooses the size of the target, which is what a resize is
+        class CustomSizeToolbar final : public DefaultViewportToolbar {
+        public:
+            [[nodiscard]] PreviewSettings GetPreview() const override {
+                PreviewSettings preview;
+                preview.shape.custom = true;
+                preview.shape.customWidth = width;
+                preview.shape.customHeight = kTargetHeight;
+                return preview;
+            }
+
+            uint32_t width = kTargetWidth;
         };
 
         /// What reached the game
@@ -167,17 +184,32 @@ namespace BECore::Tests {
         IntrusivePtr<ViewportWidget> _viewport;
     };
 
-    TEST_F(ViewportWidgetTest, ATargetThatCannotBeMadeIsAskedForAgainUntilItIs) {
+    TEST_F(ViewportWidgetTest, ATargetThatCannotBeMadeIsAskedForAgainUntilItIsAndLoggedOncePerSize) {
+        CustomSizeToolbar toolbar;
+        const ViewportToolbarHandle handle = ViewportToolbarRegistry::GetInstance().Register(toolbar);
+        const LogRecorder log;
+        const auto errors = [&log] {
+            LogEvent::Flush();
+            return log.Count(LogLevel::Error, {"no render target"});
+        };
         _renderer->failing = true;
         Frame();
         Frame();
         Frame();
         EXPECT_EQ(_renderer->requests, 3);
+        EXPECT_EQ(errors(), 1u);
+
+        toolbar.width = 2 * kTargetWidth;
+        Frame();
+        Frame();
+        EXPECT_EQ(_renderer->requests, 5);
+        EXPECT_EQ(errors(), 2u);
 
         _renderer->failing = false;
         Frame();
         Frame();
-        EXPECT_EQ(_renderer->requests, 4);
+        EXPECT_EQ(_renderer->requests, 6);
+        EXPECT_EQ(errors(), 2u);
     }
 
     TEST_F(ViewportWidgetTest, AGamePressHeldWhileThePanelIsClosedIsForgotten) {

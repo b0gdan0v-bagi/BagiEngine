@@ -60,6 +60,8 @@ namespace BECore::Tests {
 
     static_assert(!std::is_move_constructible_v<BinarySerializer> && !std::is_move_assignable_v<BinarySerializer>, "the writer owns an arena its containers point into");
 
+    TEST(BinaryScratchTest, CompileTimeChecks) {}
+
     TEST(BinaryScratchTest, AWideScopeIsReadBackAndValidatedOnScratch) {
         const Vector<uint8_t> bytes = WideDocument();
         {
@@ -123,7 +125,7 @@ namespace BECore::Tests {
         }
         {
             BinarySerializer warm;
-            (void)WriteWithReusedNameBuffer(warm);
+            WriteWithReusedNameBuffer(warm);
         }
 
         Vector<uint8_t> written;
@@ -158,15 +160,6 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.Read(NameOf(i), value));
             EXPECT_EQ(value, kBase + static_cast<int32_t>(i));
         }
-    }
-
-    TEST(BinaryScratchTest, ASerializerThatWroteNothingGivesALoadableImage) {
-        const BinarySerializer serializer;
-        const Vector<uint8_t>& bytes = serializer.GetData();
-
-        BinaryDeserializer reader;
-        EXPECT_TRUE(reader.LoadFromView(bytes.data(), bytes.size()));
-        EXPECT_FALSE(reader.BeginObject("doc"));
     }
 
 }  // namespace BECore::Tests

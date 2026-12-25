@@ -179,6 +179,8 @@ class DoorTest(SignInTestCase):
         session = next(header for header in self.request("/auth/guest").set_cookies if header.startswith(serve.SESSION_COOKIE))
         for flag in ("HttpOnly", "SameSite=Lax", "Secure", "Path=/", f"Max-Age={30 * 24 * 3600}"):
             self.assertIn(flag, session)
+        # Host-only: a Domain would send the session to every subdomain
+        self.assertNotIn("Domain", session)
 
     def test_an_unknown_provider_is_404(self):
         self.assertEqual(self.request("/auth/apple/start").status, 404)

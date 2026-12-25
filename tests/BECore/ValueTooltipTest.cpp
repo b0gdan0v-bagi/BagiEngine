@@ -138,6 +138,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Tooltip("{damage}", world.Explain("shl_sat(caster.attack, ability.level)"), kPlainWords), "24 (shl_sat(caster.attack, ability.level))");
     }
 
+    TEST(ValueTooltipTest, APartThatReadsAComponentKeepsItBehindWhatItIsReadFrom) {
+        const Abilities world;
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("int((caster.position + caster.position).y) + ability.level"), kPlainWords), "7 (int((caster.position + caster.position).y) + ability.level)");
+    }
+
     TEST(ValueTooltipTest, ALongFormulaShowsItsValueOnly) {
         const Abilities world;
         // 32 terms, a balanced tree: a chain this long is refused for its height

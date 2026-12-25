@@ -24,8 +24,12 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectAPipelineOfTheOtherFormatToBeRefused(backend); });
     }
 
-    TEST(VulkanGpuHdrPixelTest, ATargetNothingWroteOrThePassOwnIsNotSampled) {
-        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
+    TEST(VulkanGpuHdrPixelTest, ATargetNothingWroteIsNotSampled) {
+        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteNotToBeSampled(backend); });
+    }
+
+    TEST(VulkanGpuHdrPixelTest, TheTargetOfTheOpenPassIsNotSampled) {
+        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectTheTargetOfTheOpenPassNotToBeSampled(backend); });
     }
 
     TEST(VulkanGpuHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {

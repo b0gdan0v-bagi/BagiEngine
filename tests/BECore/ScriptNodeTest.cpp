@@ -15,17 +15,6 @@ namespace BECore::Tests {
         protected:
             ScriptNodeTest() : ScriptSceneTest("script_node") {}
 
-            /// The script file @p name whose chunk also has `code(f)`: `ok`, or the status name of what @p f raised
-            void WriteNodeScript(const char* name, StringView body) {
-                WriteScript(name, Format("{}{}", kCode, body));
-            }
-
-            static constexpr StringView kCode = R"(
-local function code(f)
-    local ok, message = pcall(f)
-    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
-end)";
-
             /// A node with a transform and a child, which scripts act on
             static constexpr StringView kTarget =
                 R"(<node name="Target" layer="2"><components><component type="TransformComponent" x="1"/></components><children><node name="Kid"/></children></node>)";
@@ -34,7 +23,7 @@ end)";
     }  // namespace
 
     TEST_F(ScriptNodeTest, TheMembersReadAndWriteTheNodeAndOneNodeIsOneValue) {
-        WriteNodeScript("members.luau", R"(
+        WriteScriptWithCode("members.luau", R"(
 function S:start()
     local me = self:node()
     local target = self:node("Target")
@@ -62,7 +51,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, WhatANodeValueDoesNotTakeIsAnError) {
-        WriteNodeScript("wrong.luau", R"(
+        WriteScriptWithCode("wrong.luau", R"(
 function S:start()
     local target = self:node("Target")
     self:note(code(function() target.name = "x" end))
@@ -92,7 +81,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, ARemovedNodeAndItsComponentsAreStaleFromTheCallOn) {
-        WriteNodeScript("remove.luau", R"(
+        WriteScriptWithCode("remove.luau", R"(
 function S:start()
     self.target = self:node("Target")
     self.kid = self.target:node("Kid")
@@ -127,7 +116,7 @@ function S:update() self:report() end)");
     }
 
     TEST_F(ScriptNodeTest, AValueOfANodeThatCodeRemovedIsStale) {
-        WriteNodeScript("held.luau", R"(
+        WriteScriptWithCode("held.luau", R"(
 function S:start() self.target = self:node("Target") end
 function S:update() self:note(tostring(self.target:exists()) .. ":" .. code(function() return self.target.name end)) end)");
         Load(Format("{}{}", ScriptNode("Actor", "held.luau"), kTarget));
@@ -155,7 +144,7 @@ function S:stop() self:note("stop") end)";
         for (const auto& [where, notes] : cases) {
             SCOPED_TRACE(where);
             const String file = Format("leave_{}.luau", where);
-            WriteNodeScript(file.c_str(), Format("\nlocal WHERE = \"{}\"{}", where, kBody));
+            WriteScriptWithCode(file.c_str(), Format("\nlocal WHERE = \"{}\"{}", where, kBody));
             Load(ScriptNode("Actor", file.c_str()));
 
             Frame();
@@ -167,7 +156,7 @@ function S:stop() self:note("stop") end)";
     }
 
     TEST_F(ScriptNodeTest, AHandlerOfARemovedNodeHearsNoMoreEvents) {
-        WriteNodeScript("event.luau", R"(
+        WriteScriptWithCode("event.luau", R"(
 function S:start() self:on("ActionEvent", self.onAction) end
 function S:onAction() self:note("poked") self:node():remove() end
 function S:stop() self:note("stop") end)");
@@ -184,11 +173,11 @@ function S:stop() self:note("stop") end)");
     }
 
     TEST_F(ScriptNodeTest, AScriptBelowARemovedNodeRunsNoMoreAndStopsOnce) {
-        WriteNodeScript("victim.luau", R"(
+        WriteScriptWithCode("victim.luau", R"(
 function S:fixedUpdate() self:note("fixed") end
 function S:update() self:note("update") end
 function S:stop() self:note("stop") end)");
-        WriteNodeScript("killer.luau", R"(
+        WriteScriptWithCode("killer.luau", R"(
 function S:update() if self.ran then self:node("Holder"):remove() end self.ran = true end)");
         // The script of the node defined last runs first
         Load(Format(R"(<node name="Holder"><children>{}</children></node>{})", ScriptNode("Victim", "victim.luau"), ScriptNode("Killer", "killer.luau")));
@@ -204,13 +193,13 @@ function S:update() if self.ran then self:node("Holder"):remove() end self.ran =
     }
 
     TEST_F(ScriptNodeTest, RemoveFromStopOrFromAnEndedInstanceIsRefused) {
-        WriteNodeScript("stop.luau", R"(
+        WriteScriptWithCode("stop.luau", R"(
 function S:stop()
     self:note(code(function() self:node("Target"):remove() end))
     self:note(code(function() self:node():remove() end))
 end
 function S:update() end)");
-        WriteNodeScript("ended.luau", R"(
+        WriteScriptWithCode("ended.luau", R"(
 function S:update()
     local log = self:find("Log", "ScriptProbeComponent")
     local target = self:node("Target")
@@ -230,7 +219,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, ParentAndChildrenWalkTheTreeAndLeaveOutWhatIsBeingRemoved) {
-        WriteNodeScript("walk.luau", R"(
+        WriteScriptWithCode("walk.luau", R"(
 local function names(list)
     local held = {}
     for place, node in list do held[place] = node.name end
@@ -258,7 +247,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, AWorldPositionComposesTheTransformsAbove) {
-        WriteNodeScript("place.luau", R"(
+        WriteScriptWithCode("place.luau", R"(
 local function place(node, point)
     local at = node:worldPosition(point)
     return at == nil and "nil" or string.format("%d,%d,%d", math.round(at.x), math.round(at.y), math.round(at.z))
@@ -286,7 +275,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, TheNodeOfAnActionIsANodeValueAndNoneIsNil) {
-        WriteNodeScript("action.luau", R"(
+        WriteScriptWithCode("action.luau", R"(
 function S:start() self:on("ActionEvent", self.heard) end
 function S:heard(event)
     local node = event.node
@@ -312,7 +301,7 @@ end)");
     }
 
     TEST_F(ScriptNodeTest, ASteadyFrameThatReadsNodeValuesAllocatesNothing) {
-        WriteNodeScript("steady.luau", R"(
+        WriteScriptWithCode("steady.luau", R"(
 function S:update()
     local target = self:node("Target")
     local me = self:node()

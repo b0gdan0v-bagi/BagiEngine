@@ -1,3 +1,4 @@
+#include <BECore/TerminalViewText.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -30,18 +31,6 @@ namespace BECore::Tests {
         /// A program that turns the mouse on (presses, SGR) and shows what it reads, ESC as `E`
         constexpr StringView kShowsItsMouse = "stty raw -echo; printf '\\033[?1000h\\033[?1006h'; echo ready; esc=$(printf '\\033'); "
                                               "while :; do c=$(dd bs=1 count=1 2>/dev/null); if [ \"$c\" = \"$esc\" ]; then c=E; fi; printf %s \"$c\"; done";
-
-        String ScreenText(const TerminalView& view) {
-            String text;
-            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
-                const TerminalRowView line = view.GetRow(row);
-                for (const TerminalRun& run : line.runs) {
-                    text.append(line.text.data() + run.textOffset, run.textBytes);
-                    text.push_back(' ');
-                }
-            }
-            return text;
-        }
 
     }  // namespace
 
@@ -112,7 +101,7 @@ namespace BECore::Tests {
         bool FramesUntilText(StringView needle) {
             return WaitUntil([&] {
                 Frame();
-                return ScreenText(_session.GetView()).find(needle.data(), 0, needle.size()) != String::npos;
+                return RunsText(_session.GetView()).find(needle.data(), 0, needle.size()) != String::npos;
             });
         }
 
@@ -340,9 +329,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(WaitUntil([&] {
             Frame();
             other.Update();
-            return ScreenText(other.GetView()).find("other:x") != String::npos;
+            return RunsText(other.GetView()).find("other:x") != String::npos;
         }));
-        EXPECT_EQ(ScreenText(_session.GetView()).find("got:"), String::npos);
+        EXPECT_EQ(RunsText(_session.GetView()).find("got:"), String::npos);
     }
 
     TEST_F(TerminalSlotsTest, TheGridFollowsTheRegionOfTheSlot) {

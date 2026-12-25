@@ -750,6 +750,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(SameType(DescribeType<Value<float>>(), DescribeType<Value<Vec3>>()));
         EXPECT_FALSE(SameType(DescribeType<Value<Vec2>>(), DescribeType<Value<Vec3>>()));
         EXPECT_FALSE(SameType(DescribeType<Value<float>>(), DescribeType<float>()));
+        EXPECT_FALSE(SameType(DescribeType<Vector<Value<Vec2>>>(), DescribeType<Vector<Value<Vec3>>>()));
     }
 
 }  // namespace BECore::Tests

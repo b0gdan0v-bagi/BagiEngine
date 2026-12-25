@@ -156,6 +156,11 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(text, read), "id:007|(1,2)");
     }
 
+    TEST(FormatTest, AByteIsWrittenAsAnUnsignedNumberAndTakesASpec) {
+        EXPECT_EQ(Format("{}", std::byte{7}), "7");       //-NoStd: the layer's own formatter of the standard type
+        EXPECT_EQ(Format("{:x}", std::byte{255}), "ff");  //-NoStd: the same
+    }
+
     TEST(FormatTest, UserDefinedLiteral) {
         using namespace BECore::Literals;
 

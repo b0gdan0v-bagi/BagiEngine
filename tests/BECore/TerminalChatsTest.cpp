@@ -1,5 +1,6 @@
 // The Terminal's chat list: one session and one MCP client per chat, the MCP gate on a start, and every way a client's token ends.
 
+#include <BECore/TerminalViewText.h>
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -21,18 +22,6 @@ namespace BECore::Tests {
 
         Vector<String> Script(StringView script) {
             return {"/bin/sh", "-c", String(script)};
-        }
-
-        String ViewText(const TerminalView& view) {
-            String text;
-            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
-                const TerminalRowView line = view.GetRow(row);
-                for (const TerminalRun& run : line.runs) {
-                    text.append(line.text.data() + run.textOffset, run.textBytes);
-                    text.push_back(' ');
-                }
-            }
-            return text;
         }
 
         bool Contains(StringView text, StringView part) {
@@ -71,7 +60,7 @@ namespace BECore::Tests {
             bool WaitForText(TerminalChatId id, StringView needle) {
                 return WaitUntil([&] {
                     _chats.Update();
-                    return Contains(ViewText(_chats.GetSession(id)->GetView()), needle);
+                    return Contains(RunsText(_chats.GetSession(id)->GetView()), needle);
                 });
             }
 
@@ -152,8 +141,8 @@ namespace BECore::Tests {
             EXPECT_EQ(_chats.Find(first)->clientName, "terminal-1");
             EXPECT_EQ(_chats.Find(second)->clientName, "terminal-2");
             EXPECT_EQ(_chats.Find(first)->serverGeneration, 1u);
-            EXPECT_TRUE(Contains(ViewText(_chats.GetSession(first)->GetView()), "URL=http://127.0.0.1:1234/mcp"));
-            EXPECT_FALSE(Contains(ViewText(_chats.GetSession(second)->GetView()), "token-1"));
+            EXPECT_TRUE(Contains(RunsText(_chats.GetSession(first)->GetView()), "URL=http://127.0.0.1:1234/mcp"));
+            EXPECT_FALSE(Contains(RunsText(_chats.GetSession(second)->GetView()), "token-1"));
             EXPECT_TRUE(_revoked.empty());
         }
 
@@ -363,7 +352,7 @@ namespace BECore::Tests {
             EXPECT_EQ(_chats.Find(first)->exitCode, 0);
             EXPECT_EQ(_chats.Find(second)->phase, TerminalSessionPhase::Running);
             EXPECT_EQ(_revoked, Vector<String>{String("terminal-1")});
-            EXPECT_TRUE(Contains(ViewText(_chats.GetSession(first)->GetView()), "gone"));
+            EXPECT_TRUE(Contains(RunsText(_chats.GetSession(first)->GetView()), "gone"));
         }
 
         TEST_F(TerminalChatsTest, ACloseRequestOfARunningChatWaitsForAnAnswerAndOneThatIsNotRunningClosesAtOnce) {

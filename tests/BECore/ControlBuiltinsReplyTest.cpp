@@ -69,7 +69,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask(1, "ping"), String(R"({"id":1,"ok":true,"result":{"pong":true,"protocol":2}})"));
     }
 
-    TEST_F(ControlBuiltinsReplyTest, StatusIsX) {
+    TEST_F(ControlBuiltinsReplyTest, StatusTextFollowsThePauseAndTheManualClock) {
         if (CoreManager::GetMainWindow()) {
             GTEST_SKIP() << "the reference describes a service with no main window";
         }

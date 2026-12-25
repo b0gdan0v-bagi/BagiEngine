@@ -304,8 +304,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(SessionRecorderTest, AStartWithAViewOfALongerStringOpensTheNamedFile) {
-        const String longer = PathText() + ".extra";
-        const StringView shortName = StringView(longer).substr(0, longer.size() - 6);
+        constexpr StringView kSuffix = ".extra";
+        const String longer = "{}{}"_format(PathText(), kSuffix);
+        const StringView shortName = StringView(longer).substr(0, longer.size() - kSuffix.size());
 
         ASSERT_TRUE(SessionRecorder::GetInstance().Start(shortName, *AppManager::GetInstance().GetActive(), {}).has_value());
         SessionRecorder::GetInstance().Stop();

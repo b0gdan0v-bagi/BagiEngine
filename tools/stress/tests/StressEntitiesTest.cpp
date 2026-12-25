@@ -1,6 +1,7 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <Common/AllocCheck.h>
 #include <Common/PoolCounters.h>
 #include <Stress/Components/StressEntitiesComponent.h>
@@ -134,10 +135,11 @@ namespace BECore::Stress::Tests {
         const FieldView view{GetScene("StressEntities").GetViewWidth(), GetScene("StressEntities").GetViewHeight()};
         for (uint32_t i = 0; i < 20; ++i) {
             const EntityOrbit orbit = OrbitOf(i, view);
-            const Vec2 size = Field().GetChildren()[i]->GetComponent<RectComponent>()->GetSize();
-            const Vec2 position = Transform(i).GetPosition2D();
-            const float dx = position.x + 0.5f * size.x - orbit.centerX;
-            const float dy = position.y + 0.5f * size.y - orbit.centerY;
+            const Optional<NodeBox> box = FindNodeBox(*Field().GetChildren()[i]);
+            ASSERT_TRUE(box) << i;
+            const Rect bounds = box->GetBounds();
+            const float dx = bounds.x + 0.5f * bounds.w - orbit.centerX;
+            const float dy = bounds.y + 0.5f * bounds.h - orbit.centerY;
             EXPECT_NEAR(std::sqrt(dx * dx + dy * dy), orbit.radius, 0.01f) << i;
         }
     }

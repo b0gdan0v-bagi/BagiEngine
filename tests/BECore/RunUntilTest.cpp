@@ -284,12 +284,13 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, TheDocumentIsWrittenOncePerVersion) {
+        SetCounterAtFrame(2, 1);
 
         const JsonView result = RunUntil(RunUntilParams(ConditionPointer("/state/counter", "9"), 3));
 
         ASSERT_TRUE(result.IsObject());
         EXPECT_FALSE(BoolOf(result, "met").value_or(true));
-        EXPECT_EQ(Fake()->writeStateCalls, 1);
+        EXPECT_EQ(Fake()->writeStateCalls, 3);  // the document of each of the two versions, and the `state_changed` push of the move
     }
 
     TEST_P(RunUntilTest, AStateThatFailsToWriteFailsThePointerWait) {

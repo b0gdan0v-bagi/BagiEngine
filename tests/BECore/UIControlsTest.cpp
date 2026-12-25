@@ -419,6 +419,9 @@ namespace BECore::Tests {
                 layer->preview = "busyWindow"_intern;
             } else if (auto* table = element.Cast<UITable>()) {
                 table->bind = "busyRows"_intern;
+                table->sortBind = "busySort"_intern;
+                table->sortAction = "BusySortAction"_intern;
+                table->selectionBind = "busyRow"_intern;
                 table->scrollBar = UIScrollBarMode::Always;
                 table->thumbColor = Paint(tokens, Color{71, 72, 73, 74});
             } else if (auto* tree = element.Cast<UITreeView>()) {

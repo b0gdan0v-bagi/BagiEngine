@@ -80,7 +80,7 @@ The table holds neither: **it asks and shows, the app sorts and writes the varia
 
 ## Scrolling
 
-- **Two views, one in the other.** The table is a horizontal view over the header row and the body, the body a vertical view over the rows. So a sideways drag, wheel or thumb moves header and rows together, a vertical one the rows alone, and the header stays on top with nothing that pins it (`ui-scroll.md`, "Pointer and wheel", picks the view; on the header, which only the table holds, a vertical wheel turns the columns).
+- **Two views, one in the other.** The table is a horizontal view over the header row and the body, the body a vertical view over the rows. So a sideways drag, wheel or thumb moves header and rows together, a vertical one the rows alone, and the header stays on top with nothing that pins it (`ui-scroll.md`, "Pointer and wheel", picks the view). A vertical wheel turns the columns where no rows can take it: on the header, which only the table holds, and over rows that all fit.
 - The content across is the columns. `ScrollToItem` brings a row up; `GetOffset` and `ScrollTo` of the table are the sideways ones.
 - `scrollAxis` and `snap` of a table are not read; `scrollBar` and `thumbColor` are those of both bars. The bar of the rows sits at the edge the table shows, not at the end of the columns.
 - The validator sees a table as views: a cell is checked across its nearest one (`ui-layout.md`, `OutsideScrollView`), not against the canvas.

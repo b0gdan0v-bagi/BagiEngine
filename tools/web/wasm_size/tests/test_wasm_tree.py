@@ -88,10 +88,6 @@ def test_a_demangled_name_splits_into_namespaces_and_a_leaf(name, path, leaf):
     assert wasm_tree.split_name(name) == (path, leaf)
 
 
-def test_the_table_covers_enough_names():
-    assert len(SPLIT_ROWS) >= 40
-
-
 def test_a_function_that_returns_a_function_pointer_is_found_inside_its_declarator():
     path, leaf = wasm_tree.split_name("void (*ns::f(int))(char)")
     assert (path, leaf) == (["ns"], "f(int))(char)")

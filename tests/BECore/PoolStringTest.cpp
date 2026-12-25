@@ -260,8 +260,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartFreshBlock());
         const PoolStringStats before = PoolString::GetStats();
         // Fits a standard block but not what is left of the current one: a new standard block, not one of its own. The margin
-        // is the smallest entry: the length of the fill name that opened the current block depends on the cases that ran before
-        static_cast<void>(PoolString::Intern(StringView{FreshBlockText(PoolString::kBlockBytes - kEntryHeaderBytes - 1 - 8, 'k')}));
+        // keeps the entry larger than what is left after the one entry that opened the current block, however long its fill
+        // name was (which depends on the cases that ran before)
+        constexpr size_t kMargin = kEntryHeaderBytes + 1;
+        static_cast<void>(PoolString::Intern(StringView{FreshBlockText(PoolString::kBlockBytes - kEntryHeaderBytes - 1 - kMargin, 'k')}));
         const PoolStringStats afterBig = PoolString::GetStats();
         EXPECT_EQ(afterBig.blockCount, before.blockCount + 1);
         EXPECT_EQ(afterBig.blockBytes, before.blockBytes + PoolString::kBlockBytes);
