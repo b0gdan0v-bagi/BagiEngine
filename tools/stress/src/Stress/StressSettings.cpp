@@ -8,9 +8,9 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
@@ -252,7 +252,7 @@ namespace BECore::Stress {
     }
 
     bool IsLoadIn3D(StressScene scene) {
-        return scene == StressScene::Cubes || scene == StressScene::Crowd || scene == StressScene::Vegetation;
+        return scene == StressScene::Cubes || scene == StressScene::Crowd || scene == StressScene::Vegetation || scene == StressScene::Terrain;
     }
 
     StringView ToFlagValue(StressPhysicsMode mode) {

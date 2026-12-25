@@ -4,9 +4,10 @@ The live link of a `.blend` to a model of an app (tools/artgen/model3d/CLAUDE.md
     blender --background --python blender_live.py -- --install      # every later Blender loads this file from this checkout
     blender --background --python blender_live.py -- --uninstall
 
-Installed, it gives the "Bagi" panel of the 3D view and export on save. A Blender MCP session loads this file by its path and calls
-`link()` and `publish()`, installed or not. The export has the `gltf` settings of export_settings.json and nothing else of the
-cleanup; blender_publish.py has the engine judge it and replaces the app's file, and blend_source.py records the `.blend` beside it.
+Installed, it gives the "Bagi" panel of the 3D view and export on save. A Blender MCP session calls `link()` and `publish()` of the
+installed module (`sys.modules["bagi_blender_live"]`, tools/control/guide/blender.md). A load by path makes a second module with its
+own results, so it is only for a Blender without the install and for the tests. The export has the `gltf` settings of
+export_settings.json and nothing else of the cleanup; blender_publish.py has the engine judge it and replaces the app's file, and blend_source.py records the `.blend` beside it.
 """
 
 import sys

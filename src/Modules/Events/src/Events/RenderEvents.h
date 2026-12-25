@@ -11,7 +11,9 @@ namespace BECore {
 
         /// Phase 1 of a device reset, sent by the renderer backend before it destroys its own handles: the GPU lost what it held (every
         /// texture, or with @c targetsOnly only the pictures of the render targets). Drop every handle of IRenderer::CreateTexture() you
-        /// keep, make none and draw nothing; the order among listeners does not matter
+        /// keep, make none and draw nothing; the order among listeners does not matter.
+        /// Where the backend has an IGpuDevice, a whole-device reset also takes the device and everything made on it (buffers, pipelines,
+        /// depth textures, an app's own Renderer3D): a holder calls Reset() or lets go of them here
         struct DeviceResetEvent : public EventBase<DeviceResetEvent> {
             bool targetsOnly = false;
 

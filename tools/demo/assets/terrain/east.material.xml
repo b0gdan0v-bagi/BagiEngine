@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- The ground of the east tile of the scene DemoTerrain: grass, dirt along the road, rock on the steep and the high, sand by the water and where the balls lie (tools/demo/assets/make_terrain.py) -->
+<Material shader="Terrain">
+  <parameters>
+    <item name="repeats" x="16" y="20" z="10" w="20"/>
+    <item name="roughness" x="1" y="0.95" z="0.8" w="0.9"/>
+  </parameters>
+  <textures>
+    <item name="weightMap" texturePath="assets/terrain/east_weights.png"/>
+    <item name="layer0" texturePath="assets/terrain/grass.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer1" texturePath="assets/terrain/dirt.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer2" texturePath="assets/terrain/rock.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer3" texturePath="assets/terrain/sand.png" wrapU="Repeat" wrapV="Repeat"/>
+  </textures>
+</Material>

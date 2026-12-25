@@ -230,7 +230,7 @@ namespace BECore {
             return word->value_or(0) == 0 ? ImGuiInputSpace::Output : ImGuiInputSpace::Window;
         }
 
-        /// ImGui's frame is not ended when this runs between frames, so the flags are those of the last frame that ran
+        /// This runs between frames, so the flags are those of the frame that just ended
         template <typename TAnswer>
         void FillWants(const ImGuiIO& io, TAnswer& answer) {
             answer.wantCaptureKeyboard = io.WantCaptureKeyboard;

@@ -100,7 +100,8 @@ namespace BECore {
         [[nodiscard]] const FileSystem& NodeFileSystem() const;
         /// Reads the node files of the file system the model was given, else the program's images of them
         [[nodiscard]] NodeFileLoader MakeNodeFileLoader() const;
-        /// Sets the line and the OK flag for the typed reference and the node, when either changed since the last call
+        /// Sets the line and the OK flag for the typed reference and the node, when the reference changed since the last call. A node locked or a
+        /// file that appears while the dialog is open leaves OK as it was; MakeNodeFile() still refuses
         void CheckNodeFile(const Scene& scene);
         void Close();
 

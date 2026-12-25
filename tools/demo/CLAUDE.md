@@ -1,6 +1,6 @@
 # BagiDemo: the engine's demo scene
 
-`BagiDemo` is an executable of the engine repository with an `IApp` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`, `--meadow` on `DemoMeadow`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
+`BagiDemo` is an executable of the engine repository with an `IApp` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`, `--meadow` on `DemoMeadow`, `--terrain` on `DemoTerrain`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
 
 ## Running it
 
@@ -9,7 +9,7 @@ cmake --build --preset macos-debug --target BagiDemo DemoTests
 build/macos-debug/bin/BagiDemo            # Play mode, on the showcase (a GPU window)
 build/macos-debug/bin/BagiDemo --catalog  # the components; --editor edits it (Ctrl+Shift+E switches)
 build/macos-debug/bin/BagiDemo --tutorial # the tour of the catalog starts at once
-build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d, --meadow (a GPU window)
+build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d, --meadow, --terrain (a GPU window)
 ```
 
 The macOS app of the editor: `export.py build --project . --target BagiDemo --config release --app --chat` (`tools/export/CLAUDE.md`). The editor in a browser: preset `web-editor` (`tools/web/CLAUDE.md`).
@@ -47,6 +47,13 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 - **The panel drives what is below the node `Meadow`** (`DemoMeadowComponent`): grass and flowers. The `Trees` are a field beside it, outside the camera's circle and with no draw limit, so they stay on the horizon whatever the sliders say.
 - **It is made to be looked at, not measured:** what a field costs is the stress scene `vegetation`.
+
+## The terrain scene
+
+`DemoTerrain` (`src/Modules/BECore/Terrain/CLAUDE.md`): two tiles side by side with a road across their border, balls resting on the collider and a camera that circles.
+
+- **`assets/make_terrain.py` writes the land**: height maps, weight maps, layers, the road's model and the tile node files `nodes/DemoTerrain*.xml`, so the road and the `strips` come from one line. Change the script, not its output; the two `.material.xml` are by hand.
+- **The balls are dropped on a flat place** the script levels for them, so that they stay there.
 
 ## The showcase scene
 

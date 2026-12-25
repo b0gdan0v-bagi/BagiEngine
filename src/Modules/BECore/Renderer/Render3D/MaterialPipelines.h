@@ -16,6 +16,11 @@ namespace BECore {
         static constexpr auto shadowMap = "shadowMap"_intern;
     };
 
+    /// As ShadowTextureNames: the radiance of the scene's environment, white without one
+    struct EnvironmentTextureNames {
+        static constexpr auto environmentMap = "environmentMap"_intern;
+    };
+
     /// The same for the frame's ambient occlusion: a shader of a material takes it by declaring a texture of this name
     struct AmbientOcclusionTextureNames {
         static constexpr auto ambientOcclusionMap = "ambientOcclusionMap"_intern;

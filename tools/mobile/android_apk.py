@@ -64,7 +64,7 @@ JAVA_RELEASE = "11"
 # Android 15 and later run on 16 KB pages: the uncompressed libraries of the APK are aligned to that (zipalign -P), and NDK r28+
 # links them so
 PAGE_ALIGN_KB = "16"
-# The store of the todo service takes an APK of at most this size (BagiTodo docs/reference/machines.md, "Builds")
+# The engine's site takes an APK of at most this size per app page (BagiEngineSite service/settings.py, DEFAULT_APP_MAX_MB)
 MAX_APK_BYTES = 64 * 1024 * 1024
 
 EXIT_OK = 0
@@ -513,7 +513,7 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
         f"({options.version_code}))")
     if size > MAX_APK_BYTES:
-        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the todo store takes; a release build with --strip is smaller")
+        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the site takes; a release build with --strip is smaller")
     print(f"BUILD_VERSION={options.version_code}")
     return options.out
 

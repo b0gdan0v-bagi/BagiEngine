@@ -408,7 +408,7 @@ namespace BECore {
             }
             held[i] = std::move(*read);
         }
-        // The kind of each member is what ProbeShape told the shape by
+        // The kind of each member is what ProbeShape (ProbeVector for a vector) told the shape by
         const auto number = [&held](size_t i) { return static_cast<float>(std::get<double>(held[i])); };
         const auto channel = [&held](size_t i) { return static_cast<unsigned char>(std::get<uint64_t>(held[i])); };
         String text;

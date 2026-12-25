@@ -83,6 +83,9 @@ namespace BECore::Fuzz {
     /// A request to the editor's MCP server, whole or the body of one that carries the token (it opens with `{`): the parser, the local policy and
     /// the protocol over a service with scene methods. Only tools of the table are called, every answer is whole HTTP and JSON-RPC, none tells the token
     void FuzzMcpRequest(const uint8_t* data, size_t size);
+
+    /// HttpResponseReader over a byte stream (the first two bytes pick the body limit and the piece size): whole, byte by byte and in pieces give one answer,
+    /// an accepted one keeps the limit and has no line break or NUL in its header values, a refusal says why in a tidy line
     void FuzzHttpResponse(const uint8_t* data, size_t size);
 
     /// The web-style UI front end: `html, NUL, css` through UIWebCompiler::Compile (twice), the report judged, the compiled XML read by XmlDeserializer and UIScreenContent

@@ -38,6 +38,15 @@
 - Leaves: cards of glTF alpha mode `MASK`, double-sided; `translucency` (0 to 1) of the field lets the sun through them.
 - Far copies: the model's `MSFT_lod` levels are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
 
+## Terrain
+<!-- keywords: terrain, ground, height map, hills, landscape, road, land -->
+
+- `TerrainComponent` is a tile of ground centred on its node: `size` (metres, x by z), `heightMap` (a `.r16` file: raw little-endian 16-bit, square, 2^m + 1 samples a side, first row the -Z edge) and `minHeight` / `maxHeight` for its 0 and 65535. Only the node's position places it: turn and scale are not read.
+- Larger land is several nodes side by side, whose border samples agree.
+- `material.materialPath` names a `.material.xml` of the shader `Terrain`: `weightMap` (red, green, blue: layers 1 to 3 over the tile) and `layer0` to `layer3` (tiled, with `wrapU` and `wrapV` `Repeat`).
+- Roads: `strips` cuts and fills a bed along `points` (node space, y the height of the road), `width`, `depth` below the line, `shoulder`. Lay the road's own mesh along the same points.
+- Heights: a script calls `GetHeightAt(x, z)` of the component with world numbers, nil off the tile. To make things rest on it: `TerrainColliderComponent` and a `Static` `RigidBodyComponent` on the node, in a scene with `PhysicsWorld3DComponent`.
+
 ## Clicks on a 3D node
 <!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
 

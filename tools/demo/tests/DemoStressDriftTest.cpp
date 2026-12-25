@@ -141,7 +141,7 @@ namespace BECore::Demo::Tests {
             return {};
         }
 
-        /// A scene of two XML strings, the demo's copy first
+        /// A scene parsed from one XML string
         class SceneOfText {
         public:
             explicit SceneOfText(StringView text) {

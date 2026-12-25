@@ -1,6 +1,6 @@
 """The extra frame time of the post steps and the ambient occlusion on a 3D scene of BagiStress, a markdown table per backend. Standard library only.
 
-    python3 tools/perf/stress_post.py --exe build/macos-release/bin/BagiStress [--scene cubes|crowd|vegetation] [--backends vulkan,sdl-gpu-api]
+    python3 tools/perf/stress_post.py --exe build/macos-release/bin/BagiStress [--scene cubes|crowd|vegetation|terrain] [--backends vulkan,sdl-gpu-api]
         [--count N] [--frames N] [--warmup N] [--repetitions N] [--out table.md]
 
 Each row is a fixed run of `stress_frames.py` with `--post <steps>` and, on the `ao-` rows, `--ao <quality>` (the first row has no flag), at a

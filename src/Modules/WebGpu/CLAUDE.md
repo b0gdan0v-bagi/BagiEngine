@@ -1,6 +1,6 @@
 # WebGpu Module
 
-`WebGpuModule` (`src/CoreWebGpu/`, included as `<CoreWebGpu/...>`) is the browser's second renderer, on **WebGPU**. It exists in a web build only (`ENGINE_WITH_WEBGPU`, ON there), so a desktop build and `ctest` compile none of it.
+`WebGpuModule` (`src/CoreWebGpu/`, included as `<CoreWebGpu/...>`) is the browser's renderer on **WebGPU**, the one the engine's web overlay names first (WebGL 2 is the fallback). It exists in a web build only (`ENGINE_WITH_WEBGPU`, ON there), so a desktop build and `ctest` compile none of it.
 
 ## The port
 

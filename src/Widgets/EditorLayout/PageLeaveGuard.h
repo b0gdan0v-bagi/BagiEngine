@@ -22,7 +22,8 @@ namespace BECore {
      * @brief Makes the browser ask before the page is left (close, Back, reload) while ShouldAskBeforeLeaving().
      *
      * Once per page load, later calls do nothing; nothing off the web. The handler belongs to no widget and stays when the editor's widgets are
-     * gone. Call it after the main window is made: SDL registers its own handler of the event there, and this one has to run after it.
+     * gone. But SDL clears every callback of the event when it destroys the window (`Emscripten_UnregisterEventHandlers`), this one included, and
+     * a later call does not register it again.
      */
     void InstallPageLeaveGuard();
 

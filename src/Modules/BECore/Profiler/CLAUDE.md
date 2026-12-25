@@ -30,7 +30,7 @@ The light profiler for a shipped build, the web page included: a Release build w
 - Each thread records into its own buffer, taken with `std::malloc`, never `new`, so recording does not enter the operator new it may count. A buffer is freed only with its recorder, so a thread may end at any time.
 - Writing is safe at any moment from the main thread: zones still open are closed at their thread's last event, so the file always nests. `MarkTraceStart` starts a session: what was recorded before is left out and time restarts at 0.
 - Events: `B` / `E` per zone (`args`: `file`, `line`; with `ENGINE_PROFILER_ALLOC` the `E` carries `allocs` and `bytes`, inclusive of inner zones), `C` counters, `i` frame marks, `M` thread names. Time in microseconds.
-- A full thread buffer or too many threads drop events; `otherData.dropped` counts them. With `ENGINE_PROFILER_ALLOC`, `otherData.allocNames` and `otherData.allocSizes` hold the allocations per zone x name and per zone x size (`Alloc/CLAUDE.md`, "Names" and "Sizes").
+- A full thread buffer or too many threads drop events; `otherData.dropped` counts them. With `ENGINE_PROFILER_ALLOC`, `otherData.allocNames` and `otherData.allocSizes` hold the allocations per zone x name and per zone x size (`Alloc/CLAUDE.md`, "Names" and "Sizes") since the last reset of the zone statistics (`reset` of `zone_allocs` or `memory_stats`), not since the trace start.
 
 ## The ring
 

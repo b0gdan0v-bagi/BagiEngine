@@ -36,14 +36,13 @@ namespace BECore::Tests {
                 ASSERT_TRUE(loaded.has_value()) << loaded.error().detail.c_str();
             }
 
-            /// Every child of the world node, as "name" or "name (hidden)" with the number of its own children
+            /// Every child of the world node, as "name" or "name (hidden)" with the number of its own children, sorted
             String Tree() {
-                String text;
+                Vector<String> pieces;
                 for (const auto& child : Node("World").GetChildren()) {
-                    text += text.empty() ? "" : ", ";
-                    text += Format("{}{} {}", child->GetName().ToStringView(), child->IsVisible() ? "" : " (hidden)", child->GetChildren().size());
+                    pieces.push_back(Format("{}{} {}", child->GetName().ToStringView(), child->IsVisible() ? "" : " (hidden)", child->GetChildren().size()));
                 }
-                return text;
+                return SortedList(eastl::move(pieces));
             }
 
             PlaySession _session;

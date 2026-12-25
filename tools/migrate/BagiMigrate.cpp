@@ -1,4 +1,4 @@
-// The content migration as a program of its own, for a checkout (tools/migrate/CLAUDE.md). A game's own steps are sources added to
+// The content migration as a program of its own, for a checkout (tools/migrate/CLAUDE.md). An app's own steps are sources added to
 // its target (BECore/Migrate/CLAUDE.md)
 
 #include <BECore/Migrate/MigrationCommand.h>

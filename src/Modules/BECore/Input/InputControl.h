@@ -59,7 +59,7 @@ namespace BECore {
      * | click_at | {"x", "y": numbers; "space"?: "output" (default) or "scene"; "button"?: "left" (default), "right" or "middle"; "which"?: pointer id, default `kControlPointerId`} | {"x", "y",
      * "outputX", "outputY", "consumed"}; errors `invalid_params`, `no_active_app` (`FailClickWhileEditing`), `no_scene` |
      *
-     * "output" is render output pixels, the pixels of a `screenshot`; "scene" is scene units of the active scene, mapped by the fit of its last draw
+     * "output" is render output pixels, the pixels of a `screenshot`; "scene" is scene units of the active scene, mapped by the transform of its last draw (the 2D camera and then the fit)
      * (`step` a frame first; `no_scene` when there is none). A number that is not finite, or outside +-kMaxClickCoordinate, is `invalid_params`, checked before
      * anything is pressed. "consumed" says whether a handler took the press: a scene target (`ClickableComponent`, a game's `PointerTargetComponent`) or a
      * canvas. A press that nobody takes reaches game code as the raw mouse events. The answer comes after the click.

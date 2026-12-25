@@ -1088,7 +1088,7 @@ namespace BECore {
         }
     }
 
-    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, bool occluded) {
+    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture, bool occluded) {
         const MaterialResource& material = *draw.material;
         if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
             device.SetConstants(ConstantsSlot::Draw, BytesOfAll(block));
@@ -1097,6 +1097,10 @@ namespace BECore {
             const PoolString name = binding.textureNames[slot];
             if (shadowed && name == ShadowTextureNames::shadowMap) {
                 device.SetDepthTexture(slot, *_shadowMap);
+                continue;
+            }
+            if (name == EnvironmentTextureNames::environmentMap) {
+                device.SetTexture(slot, environmentTexture);
                 continue;
             }
             if (name == AmbientOcclusionTextureNames::ambientOcclusionMap) {
@@ -1314,7 +1318,7 @@ namespace BECore {
             pipeline.Use(*binding.pipeline);
             const bool takesOcclusion = occluded && inDepth;
             if (binding.ownShader) {
-                BindMaterial(gpu, draw, binding, shadow.has_value(), takesOcclusion);
+                BindMaterial(gpu, draw, binding, shadow.has_value(), environmentTexture, takesOcclusion);
                 shadowSlotTaken = true;
                 return;
             }

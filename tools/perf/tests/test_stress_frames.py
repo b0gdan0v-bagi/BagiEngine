@@ -65,7 +65,7 @@ def test_the_physics3d_scene_needs_no_gpu_backend():
     assert stress_frames.parse_args(["--exe", "BagiStress", "--scene", "physics3d"]).backend == stress_frames.DEFAULT_BACKEND
 
 
-@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation"])
+@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain"])
 def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(scene):
     for backend in stress_frames.BACKENDS_3D:
         flags = stress_frames.stress_flags(make_args(f"--scene={scene}", f"--backend={backend}", "--no-shadow"))
@@ -83,7 +83,7 @@ def test_the_levels_of_detail_of_the_crowd_are_asked_for():
     assert "--stress-lod" not in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan"))
 
 
-@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation"])
+@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain"])
 @pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
 def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):
     with pytest.raises(SystemExit):

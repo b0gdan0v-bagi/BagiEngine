@@ -66,7 +66,7 @@ namespace BECore {
         Array<IntrusivePtr<IGpuPipeline>, kStepCount> _pipelines;  ///< by BloomStep
         Array<IntrusivePtr<IRenderTarget>, kMaxBloomLevels> _levels;
         uint32_t _levelCount = 0;
-        uint32_t _width = 0;  ///< the output's size the levels were made for
+        uint32_t _width = 0;  ///< the picture's size the levels were made for (scaled under Scene3D::renderScale)
         uint32_t _height = 0;
         float _strength = 0.0f;  ///< the clamped settings of the last Prepare()
         float _threshold = 1.0f;

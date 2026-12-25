@@ -18,6 +18,7 @@ namespace BECore::Stress {
         static constexpr auto crowd = "StressCrowd"_intern;
         static constexpr auto physics3d = "StressPhysics3D"_intern;
         static constexpr auto vegetation = "StressVegetation"_intern;
+        static constexpr auto terrain = "StressTerrain"_intern;
         static constexpr auto rmlui = "StressRmlUi"_intern;
         static constexpr auto game = "Stress"_intern;
         static constexpr auto objectsCounter = "Stress objects"_intern;
@@ -52,6 +53,8 @@ namespace BECore::Stress {
                 return StressNames::physics3d;
             case StressScene::Vegetation:
                 return StressNames::vegetation;
+            case StressScene::Terrain:
+                return StressNames::terrain;
 #ifdef STRESS_WITH_RMLUI
             case StressScene::RmlUi:
                 return StressNames::rmlui;

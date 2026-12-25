@@ -59,10 +59,10 @@ Use it for heavy formulas (`Vec3` and up, tables, long expressions, list loops) 
 
 `tests/BECore/ValueBenchTest.cpp` times `Get`, a formula as C++ (`formula_plain`), as a tree of virtual nodes, in the interpreter (`formula_program`) and as generated code, an app's registered type, list loops and scripts; `BE_VALUE_BENCH=<n>` prints. The numbers of a machine are the `value-get` set of `.claude/rules/perf-project.md`. What holds, as rough Release ratios:
 
-- **The interpreter is slower than a tree of virtual nodes** on a formula of five operations (about 2 times the tree, about 15 times plain C++). Even one instruction costs several ns: the cost is in entering `Run` and in the copies through the registers, not in the instructions, and fusion helps only the shapes it knows (`slot * k + b`).
-- Generated code (`Programs/Native/CLAUDE.md`) is about 3.5 to 7 times faster than the interpreter and costs about 2 to 4 times plain C++. The look for a bound function in `Evaluate` is not free: 1 to 3 ns on the interpreter's path.
+- **The interpreter is slower than a tree of virtual nodes** on a formula of five operations (about 2 times the tree, about 15 times plain C++). Even one instruction is dear: the cost is in entering `Run` and in the copies through the registers, not in the instructions, and fusion helps only the shapes it knows (`slot * k + b`).
+- Generated code (`Programs/Native/CLAUDE.md`) is about 3.5 to 7 times faster than the interpreter and costs about 2 to 4 times plain C++. The look for a bound function in `Evaluate` is not free on the interpreter's path.
 - **A formula over a registered type is not as fast as hand-written C++, not even as generated code**: each operation is an indirect call over register images, which the compiler cannot inline because the app registers at run time. A toy mask formula is about 22 times plain C++ in the interpreter and 10 times as generated code.
-- In a list loop the interpreter takes about 3.4 ns per element (about 40 times a vectorised plain loop), generated code about 0.7 ns (5 to 9 times). A script costs about 10 times the same C++.
+- In a list loop the interpreter is about 40 times a vectorised plain loop per element, generated code 5 to 9 times. A script costs about 10 times the same C++.
 
 Use a program for data that is content and a formula the app cannot compile in; do not put one in a loop that runs per cell: a rule applied to every cell is an operation written in C++ and called once.
 

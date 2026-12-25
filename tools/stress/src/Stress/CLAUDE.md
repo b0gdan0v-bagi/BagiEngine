@@ -67,7 +67,7 @@ The 3D load: `count` cubes over a floor, instances of one mesh, in three instanc
 - `--stress-no-shadow` leaves the shadow map out; `--stress-no-culling` (the crowd's too; key `culling`) draws what is out of view.
 - **The quality level** limits this scene as it does a component's (`rendering-module.md`, "Quality levels"): the scene is its own, so the component calls `ApplyRenderQuality()` and builds again when the level changes.
 - **Post chain** (`--stress-post=<steps>`, key `post`; the crowd's too): a comma list of `tonemap`, `bloom`, `fxaa`, `lut`, `vignette` or `all` puts those steps on the 3D camera with fixed settings (`StressPost.h`), and any step turns the tonemap on. `depth` or `normals`, one at a time and not part of `all`, shows that view of the lit pass's depth in the picture's place. The line of a fixed run says `post` and `outputWidth` / `outputHeight` (a step costs per pixel). Cost: `tools/perf/stress_post.py`, `rendering-module.md` "What the steps cost".
-- **Ambient occlusion** (`--stress-ao=<quality>`, key `ao`; the crowd's and the vegetation's too, on their cameras): a flag apart from the post steps, needing no tonemap, with a fixed strength and radius (`StressPost.h`). The quality level limits it as it does the steps.
+- **Ambient occlusion** (`--stress-ao=<quality>`, key `ao`; the crowd's, the vegetation's and the terrain's too, on their cameras): a flag apart from the post steps, needing no tonemap, with a fixed strength and radius (`StressPost.h`). The quality level limits it as it does the steps.
 - **Two stages of a run:** the model matrices are `updateMs`, the recording of the passes `drawMs`. A steady update allocates nothing.
 - **No 3D** (as `cube`): one `LOG_ERROR` per renderer and nothing drawn.
 - **Lifetimes** are `StressStage3D`'s: what was made belongs to one renderer and goes, after `WaitIdle()`, for another, with the component and on `ApplicationCleanUpEvent`, before the renderer's `Destroy()`; the instances go too, so the component fills an empty scene again.
@@ -89,6 +89,16 @@ The load of the engine's scattered models and its wind, made of real `ModelScatt
 - **A run counts draws of what is in view:** the groups of a field are culled, so `primitives` is below what the count alone would give. `--stress-no-culling`, `--stress-no-shadow` and `--stress-post` act as in `cubes`.
 - **The wind** is the scene file's `WindComponent` and moves in the shaders: the picture changes with the game clock while a steady frame does nothing in the component.
 - **The models** (`assets/models/vegetation_*.glb`, written by `assets/make_vegetation_models.py`) are copied into BagiDemo.
+- **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
+
+## The `terrain` scene
+
+The load of the engine's terrain (`src/Modules/BECore/Terrain/CLAUDE.md`): real `TerrainComponent`s over `SetHeights()`, so chunk selection, culling and the chunk meshes are what an app pays. `TerrainField` derives the ground of a tile from its place alone, as one seeded function over the scene, so neighbours agree along their borders and a road goes on from tile to tile.
+
+- **The field grows away from the camera and sideways** with the count, which therefore changes how much is far off (coarse levels, culled chunks, beyond the shadows) more than what is near.
+- **The component builds at most `kMaxTerrainTiles`** and the state still says the asked count, so a ramp's number past it measures no more load.
+- **The camera stands still**, so `drawCalls` and `primitives` of a run repeat: a chunk in view is one draw in each pass. A chunk's mesh is made the first time it is seen, within the warm-up.
+- **Plain tint, no material file:** the layered `Terrain` shader's fill is not part of this load.
 - **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
 
 ## In a browser's page

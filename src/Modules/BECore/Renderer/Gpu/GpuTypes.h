@@ -28,7 +28,7 @@ namespace BECore {
         static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
         static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
         static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
-        // ShadowDepth3D.slang compiled with CUTOUT and INSTANCED: depth-only, with a fragment stage that discards below the alpha cutoff
+        // ShadowDepth3D.slang compiled with CUTOUT, INSTANCED and WIND: depth-only, with a fragment stage that discards below the alpha cutoff; bends its casters too
         static constexpr auto shadowDepth3DCutoutInstanced = "ShadowDepth3DCutoutInstanced"_intern;
         // The same compiled with WIND and INSTANCED: the casters the wind bends
         static constexpr auto shadowDepth3DWindInstanced = "ShadowDepth3DWindInstanced"_intern;
