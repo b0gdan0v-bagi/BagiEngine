@@ -90,7 +90,7 @@ A model that connects to a server has no file of this repository: the instructio
 
 ### The tool profiles
 
-`bagi_mcp_profiles.build_server` makes an MCP server of a `Profile`. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are, but for those `Profile.replaces` names, which the profile defines itself. No profile serves the logic of `bagi_mcp_artgen.py`, `_files.py`, `_scripts.py` and `_group.py` now.
+`bagi_mcp_profiles.build_server` makes an MCP server of a `Profile`. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are, but for those `Profile.replaces` names, which the profile defines itself.
 
 **`REMOTE`** (`tools/agentremote/`): `REMOTE_TOOLS`, no script tool (a network client writes no code), no `host:port` in its errors.
 
@@ -98,8 +98,8 @@ A model that connects to a server has no file of this repository: the instructio
 
 It is the `APP` profile and runs no Python: the C++ server serves `assets/mcp/editor.json`, which `export_mcp.py` writes. The file is committed and never edited by hand.
 
-- Run the script after any change of what is served: ctest `BagiMcpExport` fails on a stale file, and `export_mcp.py` refuses (exit 3) a text that names a tool of another server this one lacks (`SIDECAR_ONLY_TOOLS`: tools no profile serves).
-- Its tools are `APP_TOOLS`: the gateway's less `NATIVE_OMITTED_TOOLS`, the script tools without `script_run`, the command, job and run tools.
+- Run the script after any change of what is served: ctest `BagiMcpExport` fails on a stale file, and `export_mcp.py` refuses (exit 3) a text that names a tool of the local server that this one lacks.
+- Its tools are `APP_TOOLS`: the gateway's less `NATIVE_OMITTED_TOOLS`, the script tools, the command, job and run tools.
 - A tool's text is its row of `bagi_native_texts.py`, not its docstring: one short description and notes for the arguments that need them. Its prose is a section of the guide topic `tools`. A `Text` may carry `next` (the call that likely follows) and `next_when`, which the C++ server adds to a successful object answer, never to `tools/list`.
 - The server runs a tool by its row (`run`, `renames`, `writes`, `endsGroup`; `play`, `stop`, `state_load` and `editor_command` end the open group): a tool that does more needs a new kind of `run` there and in C++. A test holds `SCENE_WRITE_TOOLS` to `kWriteMethods` of `SceneControlGroup.cpp`.
 - `prompts` and `recipes` are in the file too: `bagi_native_prompts.py` is the source of an intro and the `(topic, recipe)` it reads, which the C++ server joins from `recipes` (a missing recipe is exit 3).

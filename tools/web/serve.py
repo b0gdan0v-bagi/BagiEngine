@@ -43,7 +43,8 @@ MATCH_LOG_VERSIONS and MATCH_FORWARDED_FOR; without MATCH_STORE the server is as
 Sign-in instead of the password (tools/web/ACCESS.md): with PUBLIC_URL, SESSION_SECRET and the client of at least one provider of
 PROVIDERS (Google: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET) a visitor signs in on /signin with an account of any provider configured
 (the OpenID Connect authorization-code flow), or goes on as a guest (unless SIGNIN_GUESTS=0), and gets a session cookie signed by the
-server. SIGNIN_ALLOW (emails) closes the door: only those accounts get a session, guests are off, and the list is checked on every request; every other path but /healthz needs it (a page is redirected to /signin, the rest is 401). A match posted by a signed-in visitor
+server; every other path but /healthz needs it (a page is redirected to /signin, the rest is 401). SIGNIN_ALLOW (emails) closes the
+door: only those accounts get a session, guests are off, and the list is checked on every request. A match posted by a signed-in visitor
 is stamped with the provider and the email (<id>/tester.json, listed as `tester`), and only the same account may add to it; a guest's
 match has no stamp. Listing, reading and deleting matches then needs MATCH_COLLECT_TOKEN as `Authorization: Bearer`, never a session.
 SIGNIN_FAKE_EMAIL adds a provider `fake` that signs in as that address at once, for local tests only: refused unless --host is a loopback

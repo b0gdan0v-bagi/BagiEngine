@@ -6,6 +6,7 @@ import math
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -266,8 +267,16 @@ def test_a_failed_run_leaves_no_half_file_and_keeps_the_earlier_scene(batch, run
     out.parent.mkdir()
     out.write_bytes(OLD_SCENE)
     answer, _, _ = run(batch, FakeBlender(lines, code=code, write=write), out)
-    assert answer["ok"] is False and said in answer["error"]
+    assert answer["ok"] is False and said in answer["error"] and answer["placed"] == []
     assert out.read_bytes() == OLD_SCENE and [path.name for path in out.parent.iterdir()] == ["scene.blend"]
+
+
+def test_a_progress_line_is_flushed_when_no_tell_is_given(batch, run, tmp_path, monkeypatch):
+    flushed = []
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(write=lambda text: len(text), flush=lambda: flushed.append(True)))
+    monkeypatch.setattr(model_scene.subprocess, "Popen", FakeBlender([model_line(0), final_line(ok=True)]))
+    assert model_scene.build_scene(batch, tmp_path / "out" / "scene.blend")["ok"] is True
+    assert flushed
 
 
 def test_a_run_over_its_time_limit_is_killed(batch, run, monkeypatch):

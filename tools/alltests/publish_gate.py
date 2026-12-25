@@ -160,6 +160,12 @@ def branch_refusal(branch: str) -> str:
     return ""
 
 
+def ignored_folders(root: Path) -> list[Path]:
+    """What a build and a publish leave in a tree that no commit holds. Both judge "clean" without the same folders, or a package
+    recorded with commits would be refused at its publish."""
+    return [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
+
+
 def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
                   tests: Callable[[str], str] | None = None, recorded: Callable[[Path, str], dict | None] = recorded_result,
                   suite: str = "") -> str:
@@ -169,7 +175,7 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
     refused = branch_refusal(current_branch(root, environ))
     if refused:
         return refused
-    ignored = [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
+    ignored = ignored_folders(root)
     gate, recorded = with_suite(gate, suite), with_suite(recorded, suite)
     verdict = gate(root, ignored=ignored)
     if verdict.green or tests is None or not verdict.commit or recorded(root, verdict.commit) is not None:

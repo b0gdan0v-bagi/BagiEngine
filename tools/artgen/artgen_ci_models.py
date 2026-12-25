@@ -46,7 +46,7 @@ def write_none(folder, reason):
 
 
 def provenance_of(model):
-    """Where the provenance of a model is, whether there is one or not."""
+    """Where the provenance of a model (or of its picture) is, whether there is one or not."""
     return model.with_name(model.stem + artgen_service.PROVENANCE_SUFFIX)
 
 
@@ -63,7 +63,7 @@ def copy_models(selection, folder):
 
 def _record_path(picture, pictures, run_folder):
     """Adds `modelFile.path` to the sidecar of a picture: where an Accept finds the model of it on this machine."""
-    sidecar = picture.with_name(picture.stem + artgen_service.PROVENANCE_SUFFIX)
+    sidecar = provenance_of(picture)
     record = json.loads(sidecar.read_text(encoding="utf-8"))
     model = run_folder / picture.parent.relative_to(pictures) / record["modelFile"]["file"]
     record["modelFile"]["path"] = artgen_store.path_in_store(model, run_folder)

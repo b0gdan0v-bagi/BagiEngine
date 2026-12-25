@@ -231,6 +231,14 @@ def test_a_name_that_does_not_fit_is_a_refusal_before_the_editor(cli, capsys):
     assert cli.launched == [] and "error:" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("extra", [(), ("--dry-run",)], ids=["accept", "dry-run"])
+def test_picks_that_cannot_share_a_run_are_refused_before_the_editor(cli, tmp_path, monkeypatch, capsys, extra):
+    clash = fake_bagi_ci.make_source(tmp_path / "clash", [("sprite", "alpha", 1, 5), ("sprite", "beta", 1, 5)])
+    monkeypatch.setenv(fake_bagi_ci.SOURCE_VARIABLE, str(clash))
+    assert cli(*extra) == artgen.EXIT_USAGE
+    assert cli.launched == [] and "have the same seed 5" in capsys.readouterr().err
+
+
 def test_a_name_the_game_has_needs_replace(cli, game, editor):
     (game / "config").mkdir()
     (game / "config" / "TextureLibrary.xml").write_text('<TextureLibrary><sprites><sprite name="b"/></sprites></TextureLibrary>', encoding="utf-8")

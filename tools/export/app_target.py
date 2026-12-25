@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Publishes a macOS app, a zip that `export.py build --app` made and signed, to an app page of the engine's site for
-the accounts the owner approved there. The CI runs it as the job `publish` of pipeline `macos` of `pipelines.toml`.
+the accounts the owner approved there. The CI runs it as the job `publish` of the pipelines `macos` and `editor` of `pipelines.toml`.
 
-    python3 <engine>/tools/export/app_target.py --publish demo-macos [--file ZIP]       # no --file: the file of TODO_PUBLISH_FILE
+    python3 <engine>/tools/export/app_target.py --publish demo-macos|editor-macos [--file ZIP]  # no --file: the file of TODO_PUBLISH_FILE
 
 Nothing is built or signed here: the build job made the zip, so the people who try it get the bytes that were tried. The gate is the
 one of the APK (`tools/alltests/publish_gate.py`): no `todo/` branch (`TODO_BUILD_BRANCH`), the worktree at the commit the zip was

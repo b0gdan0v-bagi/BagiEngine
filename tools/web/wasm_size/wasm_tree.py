@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
-from wasm_reader import CODE_SECTION_ID, HEADER_SIZE, WasmError, WasmModule
+from wasm_reader import CODE_SECTION_ID, HEADER_SIZE, MANGLED_PREFIX, UNNAMED_PREFIX, WasmError, WasmModule
 
 JSON_FORMAT = 1
 
@@ -43,8 +43,6 @@ UNNAMED_NODE = "(unnamed)"
 NOT_DEMANGLED_NODE = "(not demangled)"
 DEFAULT_FILE_NAME = "module.wasm"
 
-MANGLED_PREFIX = "_Z"
-UNNAMED_PREFIX = "func["
 STATIC_INIT_PREFIXES = ("__cxx_global_var_init", "__cxx_global_array_dtor", "_GLOBAL__sub_I_")
 
 # The demangler's words for what belongs to a class; after these the whole name is the path

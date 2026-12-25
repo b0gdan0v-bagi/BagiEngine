@@ -1,5 +1,3 @@
-# Editing content
-
 ## In this session
 <!-- keywords: this session, editor state, unsaved, editor running -->
 

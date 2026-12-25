@@ -9,7 +9,6 @@ Exit 0: every model has its picture; 1: at least one failed, the others are made
 """
 
 import argparse
-import hashlib
 import json
 import os
 import queue
@@ -29,6 +28,7 @@ import artgen_blender  # noqa: E402
 import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_service  # noqa: E402
+import artgen_store  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().with_name("blender_views.py")
 # The line blender_views.py reports on
@@ -40,7 +40,6 @@ MODEL_TIMEOUT_S = 300.0
 EXIT_TIMEOUT_S = 30.0
 # What is kept of Blender's other output, for the sentence of a failure
 NOISE_LINES = 8
-HASH_BLOCK = 1 << 20
 
 
 class Refused(Exception):
@@ -96,14 +95,6 @@ def _discard(path):
         path.unlink(missing_ok=True)
     except OSError:
         pass
-
-
-def _sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        while block := file.read(HASH_BLOCK):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _provenance(model, tell):
@@ -189,7 +180,7 @@ class _Run:
                 self.fail(model, "Blender reported it done but wrote no picture")
                 return
             sidecar = _provenance(model, self.tell)
-            sidecar["modelFile"] = {"file": model.source.name, "sha256": _sha256(model.source),
+            sidecar["modelFile"] = {"file": model.source.name, "sha256": artgen_store.file_sha256(model.source),
                                     "triangles": event.get("triangles"), "bounds": event.get("bounds")}
             os.replace(model.part, model.picture)
             model.sidecar.write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")

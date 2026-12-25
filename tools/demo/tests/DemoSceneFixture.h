@@ -198,6 +198,12 @@ namespace BECore::Demo::Tests {
             _manager->UpdateAll();
         }
 
+        void Run(int frames) {
+            for (int i = 0; i < frames; ++i) {
+                Update();
+            }
+        }
+
         void Draw() {
             _renderer->ClearCalls();
             _manager->DrawAll();

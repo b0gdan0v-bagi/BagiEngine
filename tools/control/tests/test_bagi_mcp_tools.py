@@ -10,9 +10,7 @@ import pytest
 import bagi_mcp_tools
 from bagi_mcp_tools import (
     APP_TOOLS,
-    ARTGEN_TOOLS,
     CONTENT_TOOLS,
-    CONTEXT_TOOLS,
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
     GUIDE_TOOLS,
@@ -88,9 +86,8 @@ def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these(
         "scene_remove_component scene_move_component scene_list_insert scene_list_remove scene_put scene_import_layout doc_set doc_put doc_list_insert doc_list_remove"
     ).split()
     assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS + SCRIPT_TOOLS)
-    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save", "script_run")
+    assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save")
     assert not set(SCENE_WRITE_TOOLS) & set(GROUP_ENDING_TOOLS)
-    assert "accept_image" not in SCENE_WRITE_TOOLS, "it writes assets and the library, no scene command"
 
 
 def test_every_method_of_the_editors_write_gate_that_is_a_content_tool_is_a_scene_write_tool():
@@ -108,30 +105,22 @@ def test_a_script_file_is_no_scene_write_and_ends_no_group():
     assert scripts and not scripts & set(SCENE_WRITE_TOOLS + GROUP_ENDING_TOOLS)
 
 
-def test_the_artgen_tools_are_these():
-    assert ARTGEN_TOOLS == ("generate_image", "generate_status", "accept_image")
-
-
 def test_the_script_tools_are_these():
-    assert SCRIPT_TOOLS == ("script_guide", "script_run")
-
-
-def test_the_context_tools_are_these():
-    assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "app_docs")
+    assert SCRIPT_TOOLS == ("script_guide",)
 
 
 def test_the_guide_tool_is_this_one():
     assert GUIDE_TOOLS == ("guide",)
 
 
-def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_with_no_art_file_script_or_group_tool():
+def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_with_no_script_or_group_tool():
     assert EDITOR_CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot")
     assert REMOTE_TOOLS == tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + EDITOR_CONTEXT_TOOLS + GUIDE_TOOLS
-    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "app_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
+    assert not set(REMOTE_TOOLS) & {*SCRIPT_TOOLS, "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
     assert not [name for name in REMOTE_TOOLS if name.startswith("script_")], "a client over a network writes no code into the editor's game"
 
 
-def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_neither_script_run_nor_art_file_or_group_tools():
+def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_no_group_tool():
     commands = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
     jobs = ("job_status", "job_cancel", "job_list")
     assets = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check")
@@ -141,19 +130,18 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     )  # fmt: skip
     assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + EDITOR_CONTEXT_TOOLS + commands + jobs + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
-    assert not set(APP_TOOLS) & {*ARTGEN_TOOLS, "script_run", "view_variant", "app_docs", "edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
+    assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
 
 
 def test_no_tool_that_runs_or_drives_a_game_is_allowed():
     for name in FORBIDDEN:
         assert name not in CONTENT_TOOLS
-        assert name not in ARTGEN_TOOLS
-        assert name not in CONTEXT_TOOLS
+        assert name not in EDITOR_CONTEXT_TOOLS
         assert name not in SCRIPT_TOOLS
 
 
 def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_out():
-    assert "viewport_screenshot" in CONTEXT_TOOLS and "screenshot" not in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS
+    assert "viewport_screenshot" in EDITOR_CONTEXT_TOOLS and "screenshot" not in CONTENT_TOOLS + EDITOR_CONTEXT_TOOLS
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

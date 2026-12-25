@@ -346,14 +346,16 @@ add("Path", bpy.data.curves.new("Path", "CURVE"))
 add("Panel", bpy.data.lights.new("Panel", "AREA"))
 cube("Ghost").hide_set(True)
 cube("UCX_Loose", location=(20, 0, 0))
+wall.objects.link(bpy.data.objects.new("Glow", bpy.data.lights.new("Glow", "POINT")))
+wall.objects.link(bpy.data.objects.new("Eye", bpy.data.cameras.new("Eye")))
 """
     result, before, after = export_hall(tmp_path, root, more)
     assert result["ok"] is True and after == before, result
     assert sorted(Path(path).name for path in result["written"]) == ["Crate.glb", "Wall.glb"]
     problems = " / ".join(result["problems"])
-    for said in ("'wall' is not exported", "'a/b' is not exported", "'Crate' have different modifiers", "'Path'", "'Panel'", "'UCX_Loose'"):
+    for said in ("'wall' is not exported", "'a/b' is not exported", "'Crate' have different modifiers", "'Path'", "'Panel'", "'UCX_Loose'", "'Glow'", "'Eye'"):
         assert said in problems, problems
-    assert len(result["problems"]) == 6, problems
+    assert len(result["problems"]) == 8, problems
     nodes = {node["name"]: node for node in Glb(root / "assets/layouts/Hall.glb").json["nodes"]}
     assert "Ghost" not in nodes and "UCX_Loose" not in nodes
     # A place of a piece without a model never takes the model of another piece

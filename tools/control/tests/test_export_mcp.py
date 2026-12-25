@@ -17,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_mcp_profiles  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
+from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -157,7 +157,7 @@ def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():
 
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
-    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "app_log", "log_subscribe", "script_run"}
+    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "app_log", "log_subscribe"}
     assert not [name for name in names if name.startswith("record_")]
 
 
@@ -265,11 +265,6 @@ def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_
     assert "`launch_app`" in str(refused.value) and "launch_app(editor=True)" in str(refused.value)
 
 
-def test_a_tool_that_only_the_local_servers_script_runner_serves_is_refused_too():
-    with pytest.raises(export_mcp.ExportError, match="script_run"):
-        export_mcp.check_names(planted("topic", "\n\nRun it with script_run."))
-
-
 def test_a_name_that_is_an_ordinary_word_is_a_tool_only_as_a_call_in_backticks_or_after_tool():
     export_mcp.check_names(planted("topic", " In a batch of nodes, reset the connection and quit when the schema allows."))
     for text in (" batch([])", " Use `batch`.", " The tool batch runs many."):
@@ -295,7 +290,6 @@ def test_every_tool_the_gateway_serves_is_one_of_the_names_the_check_knows():
     known = export_mcp.tools_of_other_servers() | set(APP_TOOLS)
     served = {tool.name for tool in asyncio.run(bagi_mcp_profiles.build_server(bagi_mcp_profiles.REMOTE, lambda: None).list_tools())}
     assert served <= known, sorted(served - known)
-    assert not set(SIDECAR_ONLY_TOOLS) & set(APP_TOOLS)
 
 
 def test_the_file_has_the_prompts_of_the_python_list_with_their_one_optional_argument():

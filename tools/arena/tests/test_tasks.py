@@ -9,7 +9,7 @@ import pytest
 import arena_schema
 import arena_tasks
 from arena_api import ArenaError
-from conftest import compare_task
+from conftest import compare_task, task_file
 
 MAIN = {"name": "main", "first": 1000, "seeds": 100, "judged": True}
 SIDE = {"name": "side", "first": 5000, "seeds": 40}
@@ -205,14 +205,6 @@ def test_the_schema_file_holds_the_schema_of_every_kind(game):
 def test_the_validator_reads_a_keyword_as_json_schema_does(value, schema, valid):
     arena_schema.check_schema(schema, "schema")
     assert (arena_schema.validate(value, schema) == []) == valid
-
-
-def task_file(tmp_path, task, name: str = "from-entry") -> Path:
-    """A task file in a folder that is no part of the game's checkout."""
-    path = tmp_path / "elsewhere" / f"{name}.json"
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(task if isinstance(task, str) else json.dumps(task), encoding="utf-8")
-    return path
 
 
 def test_a_task_file_outside_the_root_is_read_like_a_folder_task(game, tmp_path):

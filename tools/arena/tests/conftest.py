@@ -102,6 +102,14 @@ def sweep_task(**changes) -> dict:
 WAIT_SECONDS = 60
 
 
+def task_file(tmp_path, task, name: str = "from-entry") -> Path:
+    """A task file in a folder that is no part of the game's checkout."""
+    path = tmp_path / "elsewhere" / f"{name}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(task if isinstance(task, str) else json.dumps(task), encoding="utf-8")
+    return path
+
+
 def wait_until(condition, what: str, seconds: float = WAIT_SECONDS):
     """The first true value of `condition`, which is asked again and again; fails the test after `seconds`."""
     deadline = time.monotonic() + seconds

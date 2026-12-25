@@ -1,11 +1,13 @@
 // The same scene stepped for the same number of steps gives the same bits on every thread count and platform: the file DeterminismReference.txt is the proof
 
 #include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Physics/PhysicsReferenceFile.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Scene/SceneLoader.h>
+#include <Common/ReferenceLines.h>
 #include <Common/TestFiles.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <bit>
@@ -21,35 +23,10 @@ namespace BECore::Tests {
             "The numbers differ from tests/BECore/Physics/data/DeterminismReference.txt. A build or a piece of math changed (a fused multiply-add, a libm call, the order of creation, "
             "Box2D's SIMD choice) until shown otherwise; replace the file by hand only after that, with the lines below.";
 
-        Path DataFile(StringView name) {
-            return Path(__FILE__).Parent() / "data" / name;
-        }
-
-        /// The lines of the reference file without its comments
-        String ReferenceLines() {
-            const String text = ReadFile(DataFile("DeterminismReference.txt"));
-            String lines;
-            StringView rest = text;
-            while (!rest.empty()) {
-                const size_t end = rest.find('\n');
-                const StringView line = rest.substr(0, end);
-                rest.remove_prefix(end == StringView::npos ? rest.size() : end + 1);
-                if (!line.empty() && line.front() != '#') {
-                    lines.append(line.data(), line.size());
-                    lines.push_back('\n');
-                }
-            }
-            return lines;
-        }
-
         /// The bits of the positions and of the turns about Z that the steps wrote, a line per body in tree order
         void AppendBodies(const SceneNode& node, String& lines) {
             if (node.GetComponent<RigidBodyComponent>() != nullptr) {
-                const TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
-                const Vec2 position = transform.GetPosition2D();
-                const Quat& rotation = transform.GetRotation();
-                lines += Format("{} {:08x} {:08x} {:08x} {:08x}\n", node.GetName().CStr(), std::bit_cast<uint32_t>(position.x), std::bit_cast<uint32_t>(position.y),
-                                std::bit_cast<uint32_t>(rotation.z), std::bit_cast<uint32_t>(rotation.w));
+                AppendBodyLine2D(node, lines);
             }
             for (const auto& child : node.GetChildren()) {
                 AppendBodies(*child, lines);
@@ -59,7 +36,7 @@ namespace BECore::Tests {
         class PhysicsDeterminismTest : public PhysicsSceneTest {
         protected:
             void LoadReferenceScene() {
-                ASSERT_NO_FATAL_FAILURE(LoadXml(ReadFile(DataFile("DeterminismScene.xml"))));
+                ASSERT_NO_FATAL_FAILURE(LoadXml(ReadFile(PhysicsDataFile("DeterminismScene.xml"))));
             }
 
             /// The scene from its file stepped on @p threads
@@ -85,7 +62,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(PhysicsDeterminismTest, TheSceneGivesTheReferenceAtOneThreadAndAtEight) {
-        const String reference = ReferenceLines();
+        const String reference = ReadReferenceLines("DeterminismReference.txt");
         ASSERT_FALSE(reference.empty());
 
         const String one = RunWith(1);
@@ -107,7 +84,7 @@ namespace BECore::Tests {
         Step(kDeterminismSteps);
 
         const String restored = Bodies();
-        EXPECT_EQ(restored, ReferenceLines()) << kMissAdvice.data() << "\n" << restored.c_str();
+        EXPECT_EQ(restored, ReadReferenceLines("DeterminismReference.txt")) << kMissAdvice.data() << "\n" << restored.c_str();
     }
 
     TEST_F(PhysicsDeterminismTest, ASceneReadFromItsBinaryFormGivesTheReference) {
@@ -125,7 +102,7 @@ namespace BECore::Tests {
         Step(kDeterminismSteps);
 
         const String read = Bodies();
-        EXPECT_EQ(read, ReferenceLines()) << kMissAdvice.data() << "\n" << read.c_str();
+        EXPECT_EQ(read, ReadReferenceLines("DeterminismReference.txt")) << kMissAdvice.data() << "\n" << read.c_str();
     }
 
     TEST_F(PhysicsDeterminismTest, AStartOneUlpApartLeavesTheReference) {
@@ -136,7 +113,7 @@ namespace BECore::Tests {
 
         Step(kDeterminismSteps);
 
-        EXPECT_NE(Bodies(), ReferenceLines());
+        EXPECT_NE(Bodies(), ReadReferenceLines("DeterminismReference.txt"));
     }
 
 }  // namespace BECore::Tests

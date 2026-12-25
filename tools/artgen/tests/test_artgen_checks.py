@@ -482,10 +482,9 @@ def test_checks_the_silhouettes_are_told_apart_with_a_margin_on_both_sides():
     assert min(floors["accept"]) >= minimum * 1.15
 
 
-def test_checks_the_names_of_the_thresholds_and_of_the_checks():
+def test_checks_the_names_of_the_thresholds():
     assert set(DEFAULTS) == {"cut", "maxEdgeRun", "maxPieces", "minPieceArea", "maxValley", "minBodyWidth", "minFloor", "maxHalo",
                              "maxFill", "minCover", "maxOffset"}
-    assert set(artgen_checks.CHECK_NAMES) == {"empty", "edge", "pieces", "bodies", "halo", "background", "small", "offCentre"}
 
 
 def png_of(alpha):

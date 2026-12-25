@@ -227,8 +227,6 @@ def served_tools(monkeypatch):
 def test_no_served_description_sends_the_model_to_a_file_of_the_repository(served):
     for server, tools in served.items():
         for name, tool in tools.items():
-            if name == "app_docs":
-                continue  # it reads the game's own docs, which this server gives
             found = REPOSITORY_REFERENCE.search(tool.description or "")
             assert not found, f"{name} on the {server} server: {found[0]}"
 

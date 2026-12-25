@@ -92,7 +92,6 @@ What is not a bug. The module's `KNOWN_DEVIATIONS` holds the names; the reason f
 Engine, `BagiStress`: none today. These are not names but properties the editor charters meet, so they are no findings:
 
 - The `ui` scene in the editor: its `Screen` canvas takes the shape of the viewport panel (not the stress grid's view size), while the stress grid fills a view of its own size, so its labels are `OutsideCanvas` there. The panels charter shows the scene and leaves its `ui_tree` unchecked; a name in `KNOWN_DEVIATIONS` would hide the same finding in Play mode.
-- The compare of a saved stress scene skips the children of the nodes a component fills (`EDITOR_GENERATED`; an editing editor makes none) and takes the defaults the writer adds to or leaves out of a transform (`EDITOR_ADDED_DEFAULTS`).
 
 ## The editor
 
