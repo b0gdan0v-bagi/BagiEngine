@@ -13,6 +13,7 @@
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -38,6 +39,9 @@ namespace BECore::Tests {
         void Draw() {
             if (open) {
                 ImGui::Begin(_id.CStr(), &open);
+                if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+                    host->DrawPanelHeader(_id);
+                }
                 ImGui::End();
             }
         }

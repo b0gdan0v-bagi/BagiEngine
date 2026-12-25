@@ -220,7 +220,10 @@ namespace BECore::Tests {
         void Click(StringView label) {
             const ImGuiItemRecord* const tab = FindTab(label);
             ASSERT_NE(tab, nullptr) << String(label).c_str();
-            const ImVec2 center(tab->CenterX(), tab->CenterY());
+            ClickAt(ImVec2(tab->CenterX(), tab->CenterY()));
+        }
+
+        void ClickAt(ImVec2 center) {
             ImGuiIO& io = ImGui::GetIO();
             io.AddMousePosEvent(center.x, center.y);
             Frame();
@@ -326,6 +329,21 @@ namespace BECore::Tests {
             EditorCommandEvent::Emit(PoolString::Intern(command));
             Settle();
         });
+    }
+
+    TEST_F(PanelRailTest, TheHeaderOfAnAssetPanelSendsItToTheLeft) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
+        Settle();
+        const float below = ImGui::FindWindowByName("Console###Console")->Pos.y;
+        const auto left = eastl::find_if(_index.Items().begin(), _index.Items().end(), [](const ImGuiItemRecord& item) { return item.visible && item.label == "##panelLeft"; });
+        ASSERT_NE(left, _index.Items().end());
+
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(left->CenterX(), left->CenterY())));
+
+        EXPECT_TRUE(IsInFront("Console###Console"));
+        EXPECT_LT(ImGui::FindWindowByName("Console###Console")->Pos.y, below) << "the column on the left is the whole height of the dock";
     }
 
     TEST_F(PanelRailTest, APanelWithNoCommandIsOpenedBroughtForwardAndClosedByItsTab) {

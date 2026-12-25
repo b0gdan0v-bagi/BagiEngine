@@ -1,6 +1,6 @@
 # PanelShell: the panels and their places
 
-The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here only `PanelDock` and `PanelRail` call ImGui.
+The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here `PanelDock`, `PanelRail` and `PanelHeader` call ImGui.
 
 ## The catalogue
 
@@ -35,6 +35,14 @@ The editor's panels as a person finds them: which panels there are, where each o
 - **One path for a person and an agent.** A tab emits the panel's own `command`, which a menu item, a hotkey and `editor_command` emit too. A panel with no command (a document's) is pressed on the dock (`PanelDock::Press`).
 - **A covered panel is not closed by its command.** The command toggles the panel, so an open panel first asks `IEditorLayoutHost::BringCoveredPanelToFront`, which answers true behind another tab and brings it forward. A new C++ panel with a `view.*` row asks too.
 - **A tab's button text is the panel's label**, which the control API finds it by; the icon is drawn over it. An asset without an icon of `IconTable` gets a stand-in.
+
+## The header of a panel
+
+`PanelHeader` draws a button for each place a panel is not at and, while it is not pinned, a pin. A catalogued panel gets them by calling `IEditorLayoutHost::DrawPanelHeader` between the `Begin` and `End` of its window, as the asset panels and the Scene Editor do.
+
+- **Where:** at the right end of the tab bar of a docked panel that is seen, or in the title bar of a window of its own. Closing stays ImGui's own button. None in a paged layout, on a node with a hidden tab bar or on a window `PanelCatalog` does not list.
+- **A press** emits the command of the place or `view.pinPanel` with the panel's id.
+- **Buttons, not tab items:** the item index of the control API gets no label of an ImGui tab item, so the tab bar only keeps the room with an empty trailing item.
 
 ## Workspaces of an app
 

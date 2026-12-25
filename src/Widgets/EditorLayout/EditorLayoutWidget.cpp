@@ -30,6 +30,7 @@
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
+#include <Widgets/EditorLayout/PanelShell/PanelHeader.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -622,6 +623,12 @@ namespace BECore {
 
     bool EditorLayoutWidget::BringCoveredPanelToFront(PoolString panel) {
         return _dock && _dock->BringCoveredToFront(panel);
+    }
+
+    void EditorLayoutWidget::DrawPanelHeader(PoolString panel) {
+        if (_dock && !IsPagedLayout(GetActiveEditorLayout())) {
+            PanelHeader::Draw(_dock->GetModel(), panel);
+        }
     }
 
     Span<const PanelListRow> EditorLayoutWidget::GetPanelPlaces() {

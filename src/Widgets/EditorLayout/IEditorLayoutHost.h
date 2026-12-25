@@ -55,6 +55,9 @@ namespace BECore {
             return false;
         }
 
+        /// Between the Begin and the End of a panel's window: the buttons of its header (PanelShell/PanelHeader.h). Nothing in a paged layout
+        virtual void DrawPanelHeader(PoolString /*panel*/) {}
+
         /// Every row of the list of all panels as it stands now; empty when the host has none. Valid until the next call
         [[nodiscard]] virtual Span<const PanelListRow> GetPanelPlaces() {
             return {};

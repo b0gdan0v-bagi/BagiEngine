@@ -1109,6 +1109,9 @@ namespace BECore {
             _focusRequested = false;
         }
         const bool shown = ImGui::Begin(kSceneEditorWindowName, &_open, flags);
+        if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+            host->DrawPanelHeader(EditorPanelIds::kSceneEditor);
+        }
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
