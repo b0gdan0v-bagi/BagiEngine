@@ -2,6 +2,7 @@
 
 #include <BECore/FakeRemoteBackend.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/WorldStreamingFixture.h>
 #include <Common/EvictProbe.h>
 #include <Common/HeldWorkers.h>
@@ -17,6 +18,8 @@ namespace BECore::Tests {
         constexpr StringView kProbe = "config/streamed/probe.xml";
         constexpr StringView kPart = "config/streamed/part.xml";
         constexpr StringView kSkinned = "config/streamed/skinned.xml";
+        constexpr StringView kLand = "config/streamed/land.xml";
+        constexpr StringView kHeightMap = "assets/streamed/land.r16";
         constexpr StringView kClip = "assets/streamed/a.wav";
         constexpr StringView kModel = "assets/streamed/cell.glb";
         constexpr StringView kMaterial = "assets/streamed/skin.material.xml";
@@ -24,8 +27,8 @@ namespace BECore::Tests {
 
         constexpr int kSmallPieces = 6;
 
-        /// The piece `probe` nests `part`, which holds a clip; `skinned` draws a model with a material that names a texture. All of them are files of
-        /// the server, which the backend delivers when the case says so
+        /// The piece `probe` nests `part`, which holds a clip; `skinned` draws a model with a material that names a texture; `land` is a terrain with a
+        /// height map. All of them are files of the server, which the backend delivers when the case says so
         class WorldStreamingDownloadTest : public WorldStreamingFixture {
         protected:
             void SetUp() override {
@@ -39,14 +42,15 @@ namespace BECore::Tests {
 
                 const Path page = _dir / "page";
                 String nodes = R"(<node ref="streamed/probe"><file path="config/streamed/probe.xml"/><file path="config/streamed/part.xml"/></node>)"
-                               R"(<node ref="streamed/skinned"><file path="config/streamed/skinned.xml"/></node>)";
+                               R"(<node ref="streamed/skinned"><file path="config/streamed/skinned.xml"/></node>)"
+                               R"(<node ref="streamed/land"><file path="config/streamed/land.xml"/></node>)";
                 String files;
                 for (int i = 0; i < kSmallPieces; ++i) {
                     const String path = Format("config/streamed/p{}.xml", i);
                     files += Format(R"(<file path="{}" root="{}" url="u" size="1"/>)", path, page.View());
                     nodes += Format(R"(<node ref="streamed/p{}"><file path="{}"/></node>)", i, path);
                 }
-                const String index = MakeStreamedIndex(page, {kProbe, kPart, kSkinned, kClip, kModel, kMaterial, kTexture}, Format("{}{}", files, nodes));
+                const String index = MakeStreamedIndex(page, {kProbe, kPart, kSkinned, kLand, kHeightMap, kClip, kModel, kMaterial, kTexture}, Format("{}{}", files, nodes));
 
                 auto content = MakeUnique<RemoteContent>();
                 const auto loaded = content->LoadIndex(StringView(index.data(), index.size()));
@@ -61,6 +65,9 @@ namespace BECore::Tests {
                 Serve(kProbe, NodeText("Probe", R"(<component type="TransformComponent"/>)", R"(<node ref="streamed/part"/>)"));
                 Serve(kPart, NodeText("Part", Format(R"(<component type="AudioSourceComponent" clip="{}"/>)", kClip)));
                 Serve(kSkinned, NodeText("Skinned", Format(R"(<component type="TransformComponent"/><component type="ModelRendererComponent" model="{}" materialPath="{}"/>)", kModel, kMaterial)));
+                Serve(kLand, NodeText("Land",
+                                      Format(R"(<component type="TransformComponent"/><component type="TerrainComponent" heightMap="{}" maxHeight="10"><size x="4" y="4"/></component>)", kHeightMap)));
+                _backend->Serve(kHeightMap, MakeFlatHeightMap(3, 0.4f));
                 for (int i = 0; i < kSmallPieces; ++i) {
                     Serve(Format("config/streamed/p{}.xml", i), NodeText("Small", ""));
                 }
@@ -210,6 +217,43 @@ namespace BECore::Tests {
         EXPECT_EQ(Pieces(), "");
         EXPECT_TRUE(World().IsSettled());
         EXPECT_EQ(log.Count(LogLevel::Error, {"streamed/probe", kClip}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 1u);
+    }
+
+    TEST_F(WorldStreamingDownloadTest, ATerrainIsShownWithItsGroundOnceItsHeightMapArrived) {
+        LoadWorld();
+        Add(0.0, "streamed/land");
+        LogRecorder log;
+        Frame();
+        _backend->Deliver(kLand);
+        WaitForStart(kHeightMap);
+        Frames(3);
+        EXPECT_EQ(Pieces(), "");
+
+        _backend->Deliver(kHeightMap);
+        Settle();
+        LogEvent::Flush();
+
+        ASSERT_EQ(Pieces(), "Land 0");
+        EXPECT_NEAR(Require(FindTerrainHeight(Require(Root().TryGetScene()), 0.0f, 0.0f)), 4.0f, 0.01f);
+        EXPECT_EQ(_loadsInScene, 0u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
+    TEST_F(WorldStreamingDownloadTest, AHeightMapThatDoesNotComeMakesAHoleThatNamesIt) {
+        LoadWorld();
+        Add(0.0, "streamed/land");
+        LogRecorder log;
+        Frame();
+        _backend->DeliverAll();
+        WaitForStart(kHeightMap);
+        _backend->Fail(kHeightMap);
+        Frames(3);
+        LogEvent::Flush();
+
+        EXPECT_EQ(Pieces(), "");
+        EXPECT_TRUE(World().IsSettled());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"streamed/land", kHeightMap}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {}), 1u);
     }
 

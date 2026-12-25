@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- The part of streamed/web_probe that names a height map of assets/streamed/. -->
+<node contentVersion="9" name="WebProbeGround">
+  <components>
+    <component type="TransformComponent" />
+    <component type="TerrainComponent" heightMap="assets/streamed/web_probe.r16" />
+  </components>
+</node>

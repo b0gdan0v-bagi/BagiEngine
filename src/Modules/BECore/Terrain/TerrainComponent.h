@@ -23,7 +23,8 @@ namespace BECore {
      * @brief One tile of ground: a height map over a rectangle centred on the node in X and Z (`Terrain/CLAUDE.md`)
      *
      * The node's world position places the tile; a turn or a scale of the node is not read. The heights come from `_heightMap`, or from SetHeights().
-     * The texture and material file of `_material` are loaded at the attach and on OnPropertyWritten(), which code that writes a name in it calls.
+     * The height map and the texture and material file of `_material` are loaded at the attach and on OnPropertyWritten(), which code that writes
+     * a name in them calls. CollectAssets() names them for who loads them ahead: a height map in the resource cache is taken from there.
      */
     class TerrainComponent : public IComponent {
         BE_CLASS(TerrainComponent, ICON = mountain, CATEGORY = render)
@@ -41,6 +42,7 @@ namespace BECore {
         }
         void OnAttached() override;
         void OnDetached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {
             return true;
@@ -103,7 +105,12 @@ namespace BECore {
         void LoadMaterial();
         /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
+        /// The field of the height map as the resource cache has it, else of its file
+        [[nodiscard]] std::expected<HeightField, String> TakeHeightMap() const;
+        /// The field of the file of the height map, whatever the cache has
         [[nodiscard]] std::expected<HeightField, String> LoadHeightMap(const FileSystem& files) const;
+        /// @p bytes are those of the height map
+        [[nodiscard]] std::expected<HeightField, String> MakeHeightField(Span<const uint8_t> bytes) const;
 
         Vector<float> _samples;  // of the height map, or of SetHeights()
         uint32_t _side = 0;

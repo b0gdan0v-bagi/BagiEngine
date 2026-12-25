@@ -45,6 +45,16 @@ namespace BECore::Tests {
         return file;
     }
 
+    /// A `.r16` of @p side x @p side samples, all at @p share of the way from the lowest height to the highest
+    inline Vector<uint8_t> MakeFlatHeightMap(uint32_t side, float share) {
+        const auto raw = static_cast<uint32_t>(share * 65535.0f + 0.5f);
+        Vector<uint8_t> file;
+        for (size_t i = 0; i < size_t{side} * side; ++i) {
+            AppendNumber(file, raw, 2);
+        }
+        return file;
+    }
+
     /// The smallest model a renderer and a hull take
     inline Vector<uint8_t> MakeTetrahedronGlb() {
         GlbBuilder builder;
