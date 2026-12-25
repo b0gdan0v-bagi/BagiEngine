@@ -382,10 +382,11 @@ def merge(outcomes: dict[str, Outcome]) -> Merged:
 
 
 def last_green(repo: Path, data: dict, commit: str, suite: str = "") -> str | None:
-    """The newest green commit that is an ancestor of `commit`: of the full runs, and for a suite of its own runs too."""
+    """The newest green commit that is an ancestor of `commit`: of the full runs, and for a suite of its own runs too. For the full
+    run a record without `presets` is no green: it may not have run the profile preset."""
     ledgers = [data, results.ledger(data, suite)] if suite else [data]
     greens = sorted(((r.get("finished", ""), sha) for held in ledgers for sha, r in held["results"].items()
-                     if r.get("status") == results.GREEN and sha != commit), reverse=True)
+                     if r.get("status") == results.GREEN and sha != commit and (suite or "presets" in r)), reverse=True)
     for _, sha in greens:
         try:
             git(repo, "merge-base", "--is-ancestor", sha, commit)

@@ -420,7 +420,7 @@ def test_a_run_with_wait_waits_for_the_live_lock_then_takes_the_result_it_record
 
     def first_run_ends(seconds):
         data = alltests_results.empty_results("Game")
-        data["results"][rig.first] = {"status": "green", "finished": "then"}
+        data["results"][rig.first] = {"status": "green", "presets": BOTH, "finished": "then"}
         alltests_results.save(rig.work / alltests_results.RESULTS_FILE_NAME, data)
         lock.unlink()
 
@@ -447,6 +447,32 @@ def test_a_red_result_is_taken_as_red_by_a_run_with_wait(rig, monkeypatch):
     runs = len(rig.calls("ctest"))
     assert rig.run("--wait") == alltests.EXIT_RED
     assert len(rig.calls("ctest")) == runs
+
+
+def forget_presets(rig: Rig) -> None:
+    """Every full record of the results file as a run that did not name its presets wrote it."""
+    data = rig.results()
+    for record in data["results"].values():
+        del record["presets"]
+    alltests_results.save(rig.work / alltests_results.RESULTS_FILE_NAME, data)
+
+
+def test_a_run_with_wait_runs_again_over_a_record_that_does_not_name_its_presets(rig):
+    rig.run()
+    forget_presets(rig)
+    runs = len(rig.calls("ctest"))
+    assert rig.run("--wait") == alltests.EXIT_GREEN
+    assert len(rig.calls("ctest")) == runs + len(BOTH)
+    assert rig.results()["results"][rig.first]["presets"] == BOTH
+
+
+def test_a_green_record_that_does_not_name_its_presets_does_not_start_the_range(rig, monkeypatch):
+    rig.run()
+    forget_presets(rig)
+    commit(rig.repo, "second")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    rig.run()
+    assert "the range is unknown" in rig.store()["alltests-Core-Sorts"]["body"]
 
 
 def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
@@ -717,7 +743,8 @@ def test_a_skipped_test_labelled_smoke_is_read_from_the_labels_ctest_writes(tmp_
 class TestGate:
     def write(self, path: Path, commit: str, status: str) -> Path:
         data = alltests_results.empty_results("Game")
-        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "finished": "now", "failed": ["X.Y"] if status == "red" else []}
+        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "presets": BOTH, "finished": "now",
+                                   "failed": ["X.Y"] if status == "red" else []}
         alltests_results.save(path, data)
         return path
 
@@ -749,6 +776,16 @@ class TestGate:
         state = self.write(tmp_path / "r.json", "a" * 40, "green")
         verdict = alltests_results.check(tmp_path, state, head=lambda _: "b" * 40)
         assert not verdict.green and "alltests.py" in verdict.message and "--commit bbbbbbbbbbbb" in verdict.message
+
+    def test_a_green_record_that_does_not_name_its_presets_passes_a_suite_but_not_the_full_run(self, tmp_path):
+        data = alltests_results.empty_results("Game")
+        data["results"]["a" * 40] = {"status": "green", "preset": "macos-debug-all", "finished": "then", "failed": []}
+        alltests_results.save(tmp_path / "r.json", data)
+        gate = functools.partial(alltests_results.check, tmp_path, tmp_path / "r.json", head=lambda _: "a" * 40, changes=lambda *_: [])
+        refused = gate()
+        assert not refused.green and "does not say which presets ran" in refused.message and "older engine" in refused.message
+        assert "--commit aaaaaaaaaaaa" in refused.message
+        assert gate(suite="apk").green
 
     def test_red_refuses_and_names_the_failures(self, tmp_path):
         state = self.write(tmp_path / "r.json", "a" * 40, "red")
