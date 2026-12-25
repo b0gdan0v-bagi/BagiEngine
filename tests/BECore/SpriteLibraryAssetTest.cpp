@@ -33,7 +33,10 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        /// Tall enough that no control of the form with its sections open is scrolled away
+        constexpr ImVec2 kDisplaySize{1280.0f, 2400.0f};
+        /// The default left column of the editor in a window 1280 wide
+        constexpr float kColumnWidth = 280.0f;
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
@@ -162,7 +165,7 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
-            ImGui::SetWindowSize(kWindowName, kDisplaySize);
+            ImGui::SetWindowSize(kWindowName, _windowSize);
             if (!_sheet.Empty()) {
                 Model().NoteSheet(_sheet, kSheetWidth, kSheetHeight);
             }
@@ -208,6 +211,14 @@ namespace BECore::Tests {
                 }
             }
             return nullptr;
+        }
+
+        size_t Count(StringView part) const {
+            size_t count = 0;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                count += item.visible && Contains(item.label, part) ? 1u : 0u;
+            }
+            return count;
         }
 
         void ClickAt(ImVec2 point) {
@@ -271,6 +282,7 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         PoolString _sheet;
+        ImVec2 _windowSize = kDisplaySize;
     };
 
     TEST_F(SpriteLibraryAssetTest, WithNoSelectionTheWindowHoldsTheListAndAddOnly) {
@@ -280,6 +292,37 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##name"), nullptr);
         EXPECT_EQ(Find("##rescan"), nullptr);
         EXPECT_EQ(Find(ICON_LC_TRASH_2 " Delete Entry"), nullptr);
+    }
+
+    TEST_F(SpriteLibraryAssetTest, InAColumnOfTheDefaultWidthNoControlOfTheFormReachesPastIt) {
+        _windowSize.x = kColumnWidth;
+        ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
+        UseSheet("rook");
+        ASSERT_NO_FATAL_FAILURE(Click("###slice"));
+        ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
+
+        for (const StringView mode : {"###grid", "###islands"}) {
+            ASSERT_NO_FATAL_FAILURE(Click(mode));
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kWindowName);
+            ASSERT_NE(window, nullptr);
+            EXPECT_LE(window->ContentSize.x, window->InnerRect.GetWidth() - window->WindowPadding.x * 2.0f) << String(mode).c_str();
+        }
+    }
+
+    TEST_F(SpriteLibraryAssetTest, InAPictureTheListHoldsItsSpritesAloneWithNoAtlasFilterAboveThem) {
+        const ImGuiItemRecord* first = Find("##row");
+        ASSERT_NE(first, nullptr);
+        const float underTheFilter = first->minY;
+        ASSERT_EQ(Count("##row"), 2u);
+
+        Model().SetPicture("assets/rook.png"_intern);
+        Settle();
+
+        EXPECT_EQ(Count("##row"), 1u);
+        first = Find("##row");
+        ASSERT_NE(first, nullptr);
+        EXPECT_LT(first->minY, underTheFilter);
     }
 
     TEST_F(SpriteLibraryAssetTest, AddAddsASpriteSelectsItAndShowsItsForm) {

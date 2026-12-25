@@ -42,6 +42,8 @@ The section "Atlas" (`SpriteAtlasPanel`) packs the sprites of one **atlas group*
 
 - **The rules are pure** (`SpriteLibraryView`, tested alone; `SpriteLibraryPanel` draws). The filter works on the group name (`No atlas` is an empty name whatever the state); the state (none, in a group, packed) is a separate badge, because a group member that is not packed is neither.
 - **The list is made again on a key** of names, texture paths, group names and packed flags, never of rects, so a dragged rect rebuilds nothing; a filter whose group vanished falls back to All. The drawer owns the filter; the selection is the model's, and a selected sprite the filter hides is still the selected one.
+- **A picture narrows it** (`SetPicture`, `SpriteUsesPicture`: drawn from it, or packed and unpacking back onto it): there is no atlas filter, Add makes a sprite of that picture, and Delete goes on to the next sprite of it or to none. The selected sprite is listed even when it is not of the picture, so that changing its texture does not take the form away; another picture drops it.
+- **The asset is one column**, for a narrow side of the editor: rows hold one labelled field or a few short choices, texts wrap, the preview shrinks to the width, and the list has a height of its own.
 - **Only visible rows load a texture** (a clipper over fixed-height rows). `SpriteTextureCache` loads a path once, loads it again when the resource cache no longer holds the handle (Pack, Unpack and Accept evict), and **remembers a failed load** so a missing file logs once, until `ForgetFailed` (Rescan, Pack, Unpack).
 
 ## Drop of a generated variant

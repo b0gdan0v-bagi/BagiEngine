@@ -360,6 +360,62 @@ namespace BECore::Tests {
         _model->UseLibrary(&_library, [](TextureLibrary&) { return true; });
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, InAPictureAddMakesASpriteOfItAndAnotherPictureDropsTheSelection) {
+        _model->SetPicture("assets/rook.png"_intern);
+        Run(EditorCommandIds::kSpriteLibraryAdd);
+        _model->Update();
+
+        EXPECT_EQ(Entry("new_sprite").texturePath, "assets/rook.png"_intern);
+        EXPECT_EQ(View().name, "new_sprite");
+
+        _model->SetPicture("assets/queen.png"_intern);
+        _model->Update();
+
+        EXPECT_EQ(_model->GetSelected(), nullptr);
+        EXPECT_FALSE(View().hasSelection);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, ASpritePackedFromThePictureStaysSelectedInItAndInTheWholeLibrary) {
+        SpriteEntry rook = Entry("rook");
+        rook.atlas = SpriteAtlasLink{};
+        rook.atlas->name = "pieces"_intern;
+        rook.atlas->source = SpriteSource{};
+        rook.atlas->source->texturePath = rook.texturePath;
+        rook.texturePath = "assets/atlases/pieces.png"_intern;
+        _library.AddOrUpdate(std::move(rook));
+        SelectAndUpdate("rook");
+
+        _model->SetPicture("assets/rook.png"_intern);
+        EXPECT_EQ(_model->GetSelectedIndex(), 1);
+        _model->SetPicture({});
+        EXPECT_EQ(_model->GetSelectedIndex(), 1);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, InAPictureDeleteSelectsItsNextSpriteOrNone) {
+        _library.AddOrUpdate(EntryOf("pawn", "assets/queen.png", Rect()));
+        _model->SetPicture("assets/queen.png"_intern);
+        SelectAndUpdate("queen");
+
+        Run(EditorCommandIds::kSpriteLibraryDelete);
+        _model->Update();
+        EXPECT_EQ(View().name, "pawn") << "the rook between them is of another picture";
+
+        Run(EditorCommandIds::kSpriteLibraryDelete);
+        _model->Update();
+        EXPECT_EQ(_model->GetSelected(), nullptr);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, TheSelectCommandSelectsByNameAndANameTheLibraryLacksChangesNothing) {
+        EXPECT_TRUE(_model->RunCommand("spriteLibrary.select", "rook"));
+        _model->Update();
+        EXPECT_EQ(View().name, "rook");
+
+        EXPECT_TRUE(_model->RunCommand("spriteLibrary.select", "no such sprite"));
+        _model->Update();
+        EXPECT_EQ(View().name, "rook");
+        EXPECT_FALSE(View().dirty);
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, TextureSaveSavesOnlyWithUnsavedChanges) {
         EditorCommandEvent::Emit(EditorCommandIds::kTextureSave);
         EXPECT_EQ(_saves, 0);

@@ -11,6 +11,7 @@
 #include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteLibraryDocumentAccess.h>
+#include <Widgets/TextureEditor/SpriteLibraryView.h>
 
 namespace BECore {
 
@@ -163,7 +164,42 @@ namespace BECore {
         if (at < selected) {
             Select(_selectedIndex - 1);
         } else if (at == selected) {
-            Select(std::min(_selectedIndex, static_cast<int>(Library().GetAll().size()) - 1));
+            Select(SelectionAfterRemoval(at));
+        }
+    }
+
+    int SpriteLibraryPanelModel::SelectionAfterRemoval(size_t at) const {
+        const Vector<SpriteEntry>& entries = Library().GetAll();
+        if (_picture.Empty()) {
+            return std::min(static_cast<int>(at), static_cast<int>(entries.size()) - 1);
+        }
+        for (size_t i = at; i < entries.size(); ++i) {
+            if (SpriteUsesPicture(entries[i], _picture)) {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
+    void SpriteLibraryPanelModel::SetPicture(PoolString path) {
+        if (path == _picture) {
+            return;
+        }
+        _picture = path;
+        const SpriteEntry* entry = GetSelected();
+        if (entry != nullptr && !_picture.Empty() && !SpriteUsesPicture(*entry, _picture)) {
+            Select(-1);
+        }
+    }
+
+    void SpriteLibraryPanelModel::SelectNamed(StringView name) {
+        const Vector<SpriteEntry>& entries = Library().GetAll();
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (entries[i].name.ToStringView() == name) {
+                _libraryPanel.ResetFilter();
+                Select(static_cast<int>(i));
+                return;
+            }
         }
     }
 
@@ -490,6 +526,7 @@ namespace BECore {
         TextureLibrary& library = Library();
         SpriteEntry entry;
         entry.name = library.MakeUniqueName(kNewSpriteName);
+        entry.texturePath = _picture;
         const PoolString added = entry.name;
         library.AddOrUpdate(std::move(entry));
         _libraryPanel.ResetFilter();
@@ -502,13 +539,12 @@ namespace BECore {
         if (entry == nullptr) {
             return;
         }
-        TextureLibrary& library = Library();
-        library.Remove(entry->name);
-        Select(std::min(_selectedIndex, static_cast<int>(library.GetAll().size()) - 1));
+        Library().Remove(entry->name);
+        Select(SelectionAfterRemoval(static_cast<size_t>(_selectedIndex)));
         MarkDirty();
     }
 
-    bool SpriteLibraryPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    bool SpriteLibraryPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kEditUndo) || is(EditorCommandIds::kEditRedo)) {
             if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {
@@ -523,6 +559,10 @@ namespace BECore {
         }
         if (is(EditorCommandIds::kSpriteLibraryRename)) {
             Rename();
+            return true;
+        }
+        if (is(EditorCommandIds::kSpriteLibrarySelect)) {
+            SelectNamed(argument);
             return true;
         }
         if (is(EditorCommandIds::kSpriteLibraryRescan)) {

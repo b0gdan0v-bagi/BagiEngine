@@ -92,6 +92,7 @@ namespace BECore {
             {"stringTable.select", Text("a string key")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"spriteLibrary.select", Text("the name of a sprite of the library")},
             {"sceneEditor.addNodeFile", Text("the ref of a node file (`doc_list` kind nodeFile)")},
             {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
             {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},

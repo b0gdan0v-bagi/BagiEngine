@@ -91,7 +91,8 @@ namespace BECore {
      *
      * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while its panel is open, and the
      * library is saved by the command while the panel is closed too. Commands (`EditorCommandIds`, run only while the panel is open):
-     * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.rescan`, `spriteLibrary.add`, `spriteLibrary.delete`,
+     * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.select` (argument: a sprite's name), `spriteLibrary.rescan`,
+     * `spriteLibrary.add`, `spriteLibrary.delete`,
      * `spriteLibrary.dropAccept` and `spriteLibrary.dropCancel` (the "Add sprite" dialog), `spriteLibrary.sliceFindIslands` and
      * `spriteLibrary.sliceAdd` (the "Slice sheet" section, whose fields `SpriteSheetSlicePanel::Sync` takes while the section can slice),
      * `spriteLibrary.atlasName` (the group field's `commitCommand`), `spriteLibrary.pack` and `spriteLibrary.unpack` (the "Atlas" section, whose fields
@@ -155,6 +156,14 @@ namespace BECore {
         /// The one place that changes the selection: the name field follows it and a refused rename is forgotten. An index outside the list selects nothing
         void Select(int index);
         void SelectByName(PoolString name);
+
+        /// Narrows the list to the sprites of the picture @p path (empty: the whole library), so that Add makes a sprite of it. A selected sprite of
+        /// another picture is dropped
+        void SetPicture(PoolString path);
+
+        [[nodiscard]] PoolString GetPicture() const {
+            return _picture;
+        }
 
         /// A sprite came to or left the list at @p at (a client's add, remove, undo or redo; the library is changed already): the selection stays on its sprite, and
         /// when the selected one left it moves to the one that took its place
@@ -249,6 +258,11 @@ namespace BECore {
         void Rename();
         void AddEntry();
         void DeleteEntry();
+        /// What is selected when the selected sprite left the list at @p at: the one in its place or the one before it, in a picture only the next of
+        /// that picture; -1 for none
+        [[nodiscard]] int SelectionAfterRemoval(size_t at) const;
+        /// Selects the sprite named @p name, which is a client's text: it is compared and never interned
+        void SelectNamed(StringView name);
         void ApplyDraggedRect(const Rect& rect);
         void ApplyTexture(PoolString texturePath);
         void ApplyDrop(const SpriteLibraryDrop& drop);
@@ -270,6 +284,7 @@ namespace BECore {
         LibrarySave _save;
         const ConfigManager* _configManager = nullptr;  // null: CoreManager's
         int _selectedIndex = -1;
+        PoolString _picture;           // empty: the whole library
         bool _panelDirty = false;      // the panel changed the library past the history since the last save
         bool _wasDrawn = false;        // a frame of the panel ended
         PoolString _textureMount;      // empty: `assets`

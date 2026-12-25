@@ -262,6 +262,7 @@ namespace BECore {
                 {kConfigEditorReloadDiscard, "Config: Discard And Reload", std::nullopt, false},
                 {kConfigEditorReloadCancel, "Config: Cancel Reload", std::nullopt, false},
                 {kSpriteLibraryRename, "Sprite Library: Rename", std::nullopt, false},
+                {kSpriteLibrarySelect, "Sprite Library: Select Sprite", std::nullopt, false},
                 {kSpriteLibraryRescan, "Sprite Library: Rescan Textures", std::nullopt, false},
                 {kSpriteLibraryAdd, "Sprite Library: Add Sprite", std::nullopt, false},
                 {kSpriteLibraryDelete, "Sprite Library: Delete Sprite", std::nullopt, false},

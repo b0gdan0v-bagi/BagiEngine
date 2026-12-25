@@ -406,6 +406,7 @@ namespace BECore {
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
         /// Atlas section; `texture.save` is not one of them (the model takes it while closed too)
         BE_EDITOR_COMMAND(kSpriteLibraryRename, "spriteLibrary.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibrarySelect, "spriteLibrary.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryRescan, "spriteLibrary.rescan", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryAdd, "spriteLibrary.add", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryDelete, "spriteLibrary.delete", CATEGORY = Assets);

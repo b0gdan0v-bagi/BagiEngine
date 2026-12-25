@@ -20,7 +20,7 @@ namespace BECore {
 
         /// The room of the texture's picker and path in em
         constexpr float kTextureWidthEm = 21.4f;
-        /// The longer side of the preview in screen pixels; a smaller texture is drawn at its own size
+        /// The longest side of the preview in screen pixels; a smaller texture is drawn at its own size and a narrower window shrinks it to its width
         constexpr float kPreviewMaxSize = 400.0f;
         constexpr float kRectThickness = 2.0f;
         constexpr float kDragFillAlpha = 0.3f;
@@ -38,7 +38,7 @@ namespace BECore {
 
     void SpriteLibrarySlots::DrawList() {
         SpriteLibraryPanel& list = _model.GetLibraryPanel();
-        const int clicked = list.Render(_model.GetLibrary(), _model.GetSelectedIndex(), _model.GetTextureCache());
+        const int clicked = list.Render(_model.GetLibrary(), _model.GetPicture(), _model.GetSelectedIndex(), _model.GetTextureCache());
         if (clicked >= 0) {
             _model.NoteListClick(clicked);
         }
@@ -52,12 +52,13 @@ namespace BECore {
         if (entry == nullptr) {
             return;
         }
+        const float width = eastl::min(ImGui::GetFontSize() * kTextureWidthEm, ImGui::GetContentRegionAvail().x);
         // A packed sprite's texture is its atlas: it waits for Unpack
         ImGui::BeginDisabled(IsPackedSprite(*entry));
         if (const Optional<PoolString> picked = DrawAssetPicker("sprite_library_texture_pick", AssetKind::Texture, entry->texturePath.ToStringView())) {
             _model.NoteTexture(*picked);
         }
-        ContinueFieldAfterPicker(ImGui::GetFontSize() * kTextureWidthEm);
+        ContinueFieldAfterPicker(width);
         DrawPickedValue("##sprite_library_texture", entry->texturePath.ToStringView());
         ImGui::EndDisabled();
     }
@@ -83,18 +84,14 @@ namespace BECore {
 
         const float textureWidth = _previewTexture->GetWidth();
         const float textureHeight = _previewTexture->GetHeight();
-        float displayWidth = textureWidth;
-        float displayHeight = textureHeight;
-        if (displayWidth > kPreviewMaxSize || displayHeight > kPreviewMaxSize) {
-            const float aspectRatio = textureWidth / textureHeight;
-            if (textureWidth > textureHeight) {
-                displayWidth = kPreviewMaxSize;
-                displayHeight = kPreviewMaxSize / aspectRatio;
-            } else {
-                displayHeight = kPreviewMaxSize;
-                displayWidth = kPreviewMaxSize * aspectRatio;
-            }
+        const float room = eastl::max(1.0f, eastl::min(kPreviewMaxSize, ImGui::GetContentRegionAvail().x));
+        const FitSize fit = FitInside(textureWidth, textureHeight, room, kPreviewMaxSize, false);
+        if (fit.w <= 0.0f || fit.h <= 0.0f) {
+            _model.NoteSheet({}, 0, 0);
+            return;
         }
+        const float displayWidth = fit.w;
+        const float displayHeight = fit.h;
         _model.NoteSheet(entry->texturePath, static_cast<int>(textureWidth), static_cast<int>(textureHeight));
         _imageScaleX = textureWidth / displayWidth;
         _imageScaleY = textureHeight / displayHeight;
@@ -126,7 +123,7 @@ namespace BECore {
             return;
         }
         DrawDrag(*drawList, textureWidth, textureHeight);
-        ImGui::TextUnformatted("Click and drag on the texture to select the sprite area.");
+        ImGui::TextWrapped("Click and drag on the texture to select the sprite area.");
     }
 
     void SpriteLibrarySlots::DrawAtlasPreview() {
