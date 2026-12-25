@@ -1,8 +1,10 @@
 #include "SceneNodeInstance.h"
 
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -320,6 +322,24 @@ namespace BECore {
             LogDeserializeErrors(what, deserializer);
         }
         return node;
+    }
+
+    IntrusivePtr<SceneNode> ReadCookedNode(BinaryDeserializer& reader, bool loaded, StringView label, String& error) {
+        if (!loaded) {
+            const auto& errors = reader.GetErrors();
+            error = Format("the node file '{}' is not a valid binary document: {}", label, errors.empty() ? StringView{"it cannot be read"} : StringView{errors.front().errorMessage});
+            return {};
+        }
+        const auto stamp = CheckContentStamp(reader, label);
+        if (!stamp) {
+            error = stamp.error();
+            return {};
+        }
+        if (stamp->rootType != kNodeRootType) {
+            error = Format("the node file '{}' holds a '{}', not a '{}'", label, stamp->rootType, kNodeRootType);
+            return {};
+        }
+        return DeserializeNode(reader, label);
     }
 
     IntrusivePtr<SceneNode> DeserializeNode(pugi::xml_node nodeEl, StringView what) {

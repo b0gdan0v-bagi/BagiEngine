@@ -14,3 +14,13 @@ A `WorldPiece` is a node file (the reference of `<node ref>`), the place it stan
 - **Hysteresis:** loaded at `loadDistance`, dropped only beyond `loadDistance + unloadMargin`, so a focus at a border does not load and drop in turns.
 - **Order:** nearest first, ties by index. Pieces the window covers are all about equally near, so among them the radius and the index decide, not the way to the focus.
 - **Where the focus stands on the path** is kept and searched only near the last answer, so a path that crosses itself or comes back does not make it jump. The whole path is searched at the start, after a path that is not the old one grown, and after a teleport (a move further than both `loadDistance` and `pathAhead`). A focus that leaves the path and walks to another stretch of it by small steps keeps the old stretch; the pieces around it are still loaded by the first rule.
+
+## Threads
+
+`NodeFileRead` takes one node file from disk to a node, in two halves, because nodes and pooled components are made on the main thread only (`Memory/CLAUDE.md`, "Pools").
+
+- **On the pool:** the file is found through the content layers (`FindNodeFile`), then an XML one is parsed and expanded with its nested references, and of a cooked one only the bytes are read. No node is made and nothing is logged there: findings are kept as text. A single-thread build runs it in the cooperative queue of the frame.
+- **On the main thread:** `MakeNode` makes the node from that and logs the findings, reading no file.
+- **An XML file that nests a cooked one** (a project over a cooked package) is expanded again in `MakeNode`: the elements of a cooked file come from its node. The task keeps every file it met for that.
+- The file system is read on the worker without a lock, so nothing may mount or unmount on it; the engine's is mounted at start.
+- Dropping the request abandons it: the task holds its own reference and writes only into the request.
