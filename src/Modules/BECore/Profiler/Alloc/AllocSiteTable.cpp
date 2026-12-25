@@ -40,10 +40,6 @@ namespace BECore {
             return index == kNullIndex ? nullptr : table[index - 1].load(std::memory_order_acquire);
         }
 
-        const char* TextOf(const char* name) {
-            return name != nullptr ? name : "";
-        }
-
     }  // namespace
 
     void AllocSiteTable::Add(const ProfileSite* zone, const char* name, uint64_t bytes) {
@@ -89,12 +85,11 @@ namespace BECore {
         }
 
         // Equal text under two pointers (a literal in two translation units) is one row
-        std::sort(rows.begin(), rows.end(), [](const AllocSiteStats& a, const AllocSiteStats& b) {
-            return a.zone != b.zone ? std::less<const ProfileSite*>{}(a.zone, b.zone) : std::strcmp(TextOf(a.name), TextOf(b.name)) < 0;
-        });
+        std::sort(rows.begin(), rows.end(),
+                  [](const AllocSiteStats& a, const AllocSiteStats& b) { return a.zone != b.zone ? std::less<const ProfileSite*>{}(a.zone, b.zone) : std::strcmp(a.NameLabel(), b.NameLabel()) < 0; });
         Vector<AllocSiteStats> merged;
         for (const AllocSiteStats& row : rows) {
-            if (!merged.empty() && merged.back().zone == row.zone && std::strcmp(TextOf(merged.back().name), TextOf(row.name)) == 0) {
+            if (!merged.empty() && merged.back().zone == row.zone && std::strcmp(merged.back().NameLabel(), row.NameLabel()) == 0) {
                 merged.back().count += row.count;
                 merged.back().bytes += row.bytes;
             } else {
