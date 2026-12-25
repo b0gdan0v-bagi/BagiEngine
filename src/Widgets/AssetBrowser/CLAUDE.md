@@ -83,7 +83,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView`, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is selected in its folder, with the search and the type filter cleared so that nothing hides it (`AssetBrowserPanelModelTest`).
 
 - **The kinds** are the shapes and sounds, then the rows of `ContentDocuments::AppendNewKinds`, so a new content kind needs no change here. Left out: a file that is there, and the reason rows of kinds that are no document. A document nothing makes is disabled, its reason the tooltip.
-- **A content kind** takes a path (fixed for a kind of one file) and, when it has choices, one of them, and is made by `ContentDocuments::Create` as an agent's `doc_open` is. The document is closed again, since nobody edits it yet, and the file's window is asked for.
+- **A content kind** takes a path (fixed for a kind of one file) and, when it has choices, one of them, and is made by `ContentDocuments::Create` as an agent's `doc_open` is. A screen, material or node file is closed again, since nobody edits it yet; a config, bindings or strings document stays open, its source having no `Close`. Then the file's window is asked for.
 
 ## Delete and rename
 

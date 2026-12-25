@@ -537,7 +537,7 @@ namespace BECore {
             return;
         }
         const EditorDocumentState state = (*made)->GetInfo();
-        // It was opened only to be made: nobody else holds it, and the window of the asset reads the file itself
+        // Opened only to be made. A source without Close() (configs, XML shapes) refuses and keeps its document open
         static_cast<void>(Contents().Close(state.id));
         ShowMadeFile(state.path);
         _openedAsset = PoolString::Intern(state.path);
