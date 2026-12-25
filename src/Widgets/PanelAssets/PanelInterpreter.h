@@ -81,7 +81,8 @@ namespace BECore {
      * **Menus** (`PanelMenu`, `PanelMenuItem`, `PanelMenuItems`) are `BeginMenu` / `MenuItem` and need a window the caller gave a menu bar (`BeginMenuBar` around `Draw`) or a popup; anywhere else
      * they draw `?`. A menu is `<title>###<id>` and its children are drawn only while it is open; its `openCommand` is noted on the first frame of the opening, not on every open frame (a menu is not
      * drawn while it is closed, so a gap in the frame numbers is the edge). An item is `<icon> <text>###<id>` with the chord of its command (`SetChordText`) right-aligned; `PanelMenuItems` is one
-     * item per row of its list under `PushID(row)`, the row's text being the label and the argument. A click is noted like a button's.
+     * item per row of its list under `PushID(row)`, the row's text being the label and the argument. A row of a category has a check mark while the provider of `SetChordText` says its panel is open.
+     * A click is noted like a button's.
      *
      * **A row with `align` `Center`** centres its children as one group on the free width, by the width they took the frame before (a `mutable` float of the prepared row): the first frame draws at
      * the start and a changed width is followed one frame later. **A button** with a `fill` is painted with the palette's accent or muted accent while its `fillWhen` reads true (hover and active as
@@ -118,7 +119,7 @@ namespace BECore {
         /// Draws the prepared asset. @p slots is where a `PanelSlot` finds its drawer (null: the global `PanelSlots`, when it exists). Clears @p result first
         void Draw(const PanelDataSources& sources, PanelDrawResult& result, PanelSlots* slots = nullptr);
 
-        /// Where the chord of an item's command comes from; null (the default) shows none. Not owned: the caller keeps it alive while it draws
+        /// Where the chord of an item's command and the check marks of category rows come from; null (the default) shows neither. Not owned: the caller keeps it alive while it draws
         void SetChordText(PanelChordText* chords) {
             _chords = chords;
         }

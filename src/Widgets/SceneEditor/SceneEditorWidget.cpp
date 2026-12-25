@@ -149,6 +149,10 @@ namespace BECore {
         entry.place = PanelPlace::Left;
         entry.pin = 1;
         entry.panel = &panel;
+        entry.description = "The nodes of the scene and the fields of the selected one";
+        entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
+        entry.width = kDefaultWindowWidth;
+        entry.height = kDefaultWindowHeight;
         return entry;
     }
 
@@ -1105,6 +1109,9 @@ namespace BECore {
             _focusRequested = false;
         }
         const bool shown = ImGui::Begin(kSceneEditorWindowName, &_open, flags);
+        if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+            host->DrawPanelHeader(EditorPanelIds::kSceneEditor);
+        }
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }

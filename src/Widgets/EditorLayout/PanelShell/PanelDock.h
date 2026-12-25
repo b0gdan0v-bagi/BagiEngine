@@ -36,6 +36,12 @@ namespace BECore {
             return _model;
         }
 
+        /// The model with the panels of the catalogue as they are now, for a reader between two Draws or in a paged layout, which has none
+        [[nodiscard]] const PanelShellModel& SyncModel() {
+            CollectPanels();
+            return _model;
+        }
+
         [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
             return _catalog;
         }
@@ -57,6 +63,13 @@ namespace BECore {
 
         /// What a press of the tab of @p id does, for a panel with no command of its own to run (a document's): opens or closes it, or brings it to the front
         void Press(PoolString id);
+
+        /// `view.movePanelLeft`, `view.movePanelBottom` and `view.movePanelWindow`: PanelShellModel::Move, carried out by the next Draw. False for a panel that has no
+        /// place, and then nothing changes
+        [[nodiscard]] bool Move(PoolString id, PanelPlace place);
+
+        /// `view.pinPanel` and `view.unpinPanel`; false for a panel that takes no pin
+        [[nodiscard]] bool SetPinned(PoolString id, bool pinned);
 
         /// `IEditorLayoutHost::BringCoveredPanelToFront` of this editor; the window comes to the front in the next Draw
         [[nodiscard]] bool BringCoveredToFront(PoolString id);
@@ -118,6 +131,7 @@ namespace BECore {
             ImGuiID windowId = 0;
             IEditorPanel* panel = nullptr;
             bool placed = false;  // its window has been put at the model's place
+            ImVec2 floatSize;     // of a window of its own, as the catalogue says; a side of 0: the default
         };
 
         /// Takes the panels of the catalogue again when it moved
@@ -133,6 +147,10 @@ namespace BECore {
         void SyncChats();
         /// The window that holds the place of the chats while there is none; after the DockSpace() of the frame
         void DrawChatPlaceholder();
+        /// Re-docks the windows that a command moved, open ones too, and makes the skeleton anew when a window took its node away
+        void PlaceMoved(ImVec2 size);
+        /// Gives a window that leaves the dock a place of the cascade and a size of its own
+        void FloatWindow(const Shown& panel);
         /// Keeps a window that the person cannot be moving, a closed or a new one, at the place of the model
         void PlacePanels();
         void PlaceWindow(const Shown& panel);
@@ -151,6 +169,7 @@ namespace BECore {
         Vector<Shown> _panels;
         Vector<PanelSighting> _sightings;
         Vector<PoolString> _pendingFront;  // pressed while covered, brought to the front by the next Draw
+        Vector<PoolString> _moved;         // by a command, re-docked by the next Draw
         Vector<String> _knownChats;        // the registered chat windows the skeleton has seen
         Nodes _nodes;
         ImGuiID _dockspace = 0;

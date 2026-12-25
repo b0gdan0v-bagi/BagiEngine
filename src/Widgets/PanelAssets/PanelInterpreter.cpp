@@ -871,7 +871,8 @@ namespace BECore {
             const EditorCommand& command = commands[index];
             const ScopedId rowId(static_cast<int>(index));
             BuildStableLabel(nullptr, command.title, menu.id);
-            if (ImGui::MenuItem(_label.c_str(), ChordOf(command.id.ToStringView()))) {
+            const bool open = _chords != nullptr && _chords->IsPanelOpen(command.id.ToStringView());
+            if (ImGui::MenuItem(_label.c_str(), ChordOf(command.id.ToStringView()), open)) {
                 NoteClick(command.id.ToStringView(), StringView{});
             }
         }

@@ -1,10 +1,10 @@
 # PanelShell: the panels and their places
 
-The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here only `PanelDock` and `PanelRail` call ImGui.
+The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here `PanelDock`, `PanelRail`, `PanelHeader` and `PanelAll` call ImGui.
 
 ## The catalogue
 
-`PanelCatalog` lists every panel a person can open, and the panels list themselves, so a new panel file needs no second table. What a tab shows of a panel asset are its attributes `tab`, `icon`, `place` and `pin` (`BECore/Widgets/PanelAssets/CLAUDE.md`); `MakePanelCatalogEntry` turns an asset into an entry.
+`PanelCatalog` lists every panel a person can open, and the panels list themselves, so a new panel file needs no second table. What a tab shows of a panel asset are its attributes `description`, `tab`, `icon`, `place` and `pin` (`BECore/Widgets/PanelAssets/CLAUDE.md`); `MakePanelCatalogEntry` turns an asset into an entry.
 
 - **Listed:** an `AssetPanelWidget` of a `Docked` or `Floating` asset whose `command` the host offers, the Scene Editor (`MakeSceneEditorCatalogEntry`, a C++ window), and a document's panel, which has no command and is listed only while it lives.
 - **Not listed:** dialog hosts, bars, chat windows, asset inspector windows and the Viewport, which is the middle of the editor and no panel beside it.
@@ -16,11 +16,17 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 - **One on the left.** A panel that turns open on the left, or whose window is moved there, closes the other left one. Under the viewport panels are tabs, and one that opens there comes to the front; a window of its own is just a window.
 - **A move by the person** is a change of the place a window stands at between two frames, and becomes the panel's place. A window that merely stands elsewhere than the model says is no move, so a preset does not lose to a window not yet moved.
+- **A pin** of the person goes after the last one, so an asset's own order stays free: a panel its asset pins takes that order back. An unpinned panel that is open keeps its tab until it closes.
+- **A move by a command** (`PanelShellModel::Move`) stores the place as the person's, opens the panel and brings it to the front; on the left it closes the other left one, and the next `Note` sets the screen. Where the window stands until then is no move of the person.
 - **Press** (a tab or the panel's command): a closed panel opens at its place, a covered one comes to the front, one in front closes; a window of its own that is open closes.
 - **Stored against shown.** The first word about a panel, and the one after a preset or reset, sets the screen by the stored flag; after that the screen is stored. A panel nothing is stored of stays as its asset says. A panel that comes and goes by itself (`PanelSighting::kept` false) keeps its own open flag.
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
 - **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, and every panel with a command closed, floating ones too; a panel with none (a document's) stays as it is.
+
+## The list of all panels
+
+`PanelList` answers what a person or an agent can open, with no ImGui: every catalogued panel, the Viewport and the debug panels of the active app (`AppEditorTools`). A row of the last two has no pin and no place; a debug panel has its open flag alone and goes with the app. It is made again only when the catalogue, the app's tools or the query moved, and reads the state of its rows at every `Update`.
 
 ## The rail
 
@@ -29,6 +35,23 @@ The editor's panels as a person finds them: which panels there are, where each o
 - **One path for a person and an agent.** A tab emits the panel's own `command`, which a menu item, a hotkey and `editor_command` emit too. A panel with no command (a document's) is pressed on the dock (`PanelDock::Press`).
 - **A covered panel is not closed by its command.** The command toggles the panel, so an open panel first asks `IEditorLayoutHost::BringCoveredPanelToFront`, which answers true behind another tab and brings it forward. A new C++ panel with a `view.*` row asks too.
 - **A tab's button text is the panel's label**, which the control API finds it by; the icon is drawn over it. An asset without an icon of `IconTable` gets a stand-in.
+
+## All
+
+`PanelAll` is the popup of the rail's last button and of `view.allPanels`: the rows of a `PanelList` of its own, in two columns of groups. A paged layout has none and the row is a toast.
+
+- **A press on a row never closes a panel:** a closed one is opened by its command (a document's on the dock), an open one is focused by its window name, which brings it forward from behind a tab.
+- **A pin** emits `view.pinPanel` / `view.unpinPanel` and keeps the popup. The Viewport and a debug panel have none.
+- **A row is a `Selectable` labelled `<title>##all`** and a pin a button `##pin.<id>`, which the control API finds them by; the icon, the line and the open mark are drawn over them.
+- **Escape is read by the popup:** ImGui would only leave the search field with it.
+
+## The header of a panel
+
+`PanelHeader` draws a button for each place a panel is not at and, while it is not pinned, a pin. A catalogued panel gets them by calling `IEditorLayoutHost::DrawPanelHeader` between the `Begin` and `End` of its window, as the asset panels and the Scene Editor do.
+
+- **Where:** at the right end of the tab bar of a docked panel that is seen, or in the title bar of a window of its own. Closing stays ImGui's own button. None in a paged layout, on a node with a hidden tab bar or on a window `PanelCatalog` does not list.
+- **A press** emits the command of the place or `view.pinPanel` with the panel's id.
+- **Buttons, not tab items:** the item index of the control API gets no label of an ImGui tab item, so the tab bar only keeps the room with an empty trailing item.
 
 ## Workspaces of an app
 
@@ -47,7 +70,8 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 - **Built** at a preset or reset, over a tree of a run or a loaded text that is not the skeleton, and after a move of the person took a node away (ImGui drops a node whose last window leaves): then only once the move is noted and the drag is over. Never in a steady frame.
 - **Sizes** are the person's: a share of the dock space, stored when a splitter moves it or a loaded layout brings it, so a rebuild, an empty column and a restart keep it. The width fields of an app's workspace are not read.
 - **Docking:** no window splits a node or lies over the Viewport or the chat column (the guard is lifted while the Viewport or a chat is dragged back). A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
-- **A column no panel stands in** takes no room and no drop: a panel gets there by a preset or a loaded layout.
+- **A column no panel stands in** takes no room and no drop: a panel gets there by a preset, a loaded layout or a move by a command.
+- **A command's move** (`view.movePanel*`) re-docks an open window too, and makes the skeleton anew when the window took its node away. A panel that leaves the dock takes a step of the cascade and the size its asset asks for. The pins (`view.pinPanel`, `view.unpinPanel`) touch the model alone. A paged layout, an unknown id and a panel with no place (the Viewport, a debug panel, a chat) are a toast.
 - **Chats** of `EditorChatWindows` dock into the column, those made later too; one of an earlier run stays where it was left, a preset or reset takes them all back.
 - **A first start** applies the configured workspace once; `Scene` and `Chat` give the start layout. It stays due until a preset, a reset or a loaded layout has set the panels: a `panels.json` written before that (a run of a paged layout) says `startDue`.
 - **A paged layout** (Phone): nothing is noted or built and ImGui gets no file name, because the pages' windows leave their nodes and neither file may keep that tree. On the way back the desktop layout text and the Viewport's flag return and the panels take their stored flags.

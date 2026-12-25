@@ -32,7 +32,7 @@ namespace BECore {
      * Read by `LoadPanelAsset`, which reports every problem as data; an asset that has issues is still safe to hold, but a panel
      * shows the issues and not the asset. `command` is the editor command that toggles the panel, `open` its state at start. `category` is the menu folder of the
      * panel (a name of the editor's command categories, empty for none); it is optional so a game's assets load as they are, and only a `Docked` or `Floating` asset may name one.
-     * `tab`, `icon`, `place` and `pin` are what the editor's tabs show of a `Docked` or `Floating` panel, all optional
+     * `description`, `tab`, `icon`, `place` and `pin` are what the editor's tabs and list of panels show of a `Docked` or `Floating` panel, all optional
      */
     class PanelAsset : public RefCounted {
         BE_CLASS(PanelAsset)
@@ -42,8 +42,9 @@ namespace BECore {
         BE_REFLECT_FIELD String titleBind;  ///< a text field whose value replaces `title` in the window title; the window keeps its id
         BE_REFLECT_FIELD String command;
         BE_REFLECT_FIELD String category;
-        BE_REFLECT_FIELD String tab;   ///< the short label of its tab; empty: `title`
-        BE_REFLECT_FIELD String icon;  ///< a Lucide name of the editor's icon table
+        BE_REFLECT_FIELD String description;  ///< one sentence on what the panel does, for a person choosing among them
+        BE_REFLECT_FIELD String tab;          ///< the short label of its tab; empty: `title`
+        BE_REFLECT_FIELD String icon;         ///< a Lucide name of the editor's icon table
         BE_REFLECT_FIELD PanelPlace place = PanelPlace::Default;
         BE_REFLECT_FIELD uint32_t pin = 0;  ///< its order among the tabs that are always there; 0: not pinned
         BE_REFLECT_FIELD bool open = false;

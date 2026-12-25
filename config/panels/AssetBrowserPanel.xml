@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="AssetBrowser" title="Asset Browser" command="view.assetBrowser" category="Assets" tab="Files" icon="folder-tree" place="Left" pin="2" open="false" width="720" height="420">
+<PanelAsset id="AssetBrowser" title="Asset Browser" command="view.assetBrowser" description="Every content file of the project: configs, sprites, sounds and models" category="Assets" tab="Files" icon="folder-tree" place="Left" pin="2" open="false" width="720" height="420">
   <sources>
     <item name="browser" model="AssetBrowserPanelModel"/>
   </sources>

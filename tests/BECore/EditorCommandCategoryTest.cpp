@@ -26,7 +26,8 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
                 {EditorCommandCategory::Tools, {"view.console", "console.*", "view.profiler", "profiler.*", "view.poolStrings", "poolStrings.*", "view.fieldHelp", "fieldHelp.*"}},
                 {EditorCommandCategory::View,
-                 {"view.commandPalette", "view.preferences", "preferences.*", "view.resetLayout", "view.saveLayout", "view.layout*", "layouts.*", "phone.open", "workspace.*", "mode.toggle"}},
+                 {"view.commandPalette", "view.preferences", "preferences.*", "view.resetLayout", "view.allPanels", "view.saveLayout", "view.layout*", "layouts.*", "phone.open", "view.movePanel*",
+                  "view.pinPanel", "view.unpinPanel", "workspace.*", "mode.toggle"}},
             };
             return rules;
         }
@@ -57,10 +58,10 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kInMenu[] = {
-            "scene.save",         "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor",
-            "view.spriteLibrary", "view.fileChanges", "view.shaders",     "view.stringTable", "view.themeEditor",    "view.generate",     "view.app",
-            "view.physics",       "view.attach",      "terminal.newChat", "view.todo",        "view.mcpConnect",     "view.activity",     "view.export",
-            "view.console",       "view.profiler",    "view.poolStrings", "view.fieldHelp",   "play.saveState",      "play.loadState",    "view.agent",
+            "scene.save",       "view.scenes",    "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor", "view.spriteLibrary",
+            "view.fileChanges", "view.shaders",   "view.stringTable", "view.themeEditor", "view.generate",       "view.app",          "view.physics",      "view.attach",
+            "terminal.newChat", "view.todo",      "view.mcpConnect",  "view.activity",    "view.export",         "view.console",      "view.profiler",     "view.poolStrings",
+            "view.fieldHelp",   "play.saveState", "play.loadState",   "view.agent",       "view.allPanels",
         };
 
     }  // namespace

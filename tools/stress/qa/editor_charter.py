@@ -13,7 +13,9 @@ session's and `tools/qa/bagi_qa_scene_file.py`'s):
 - **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the command palette opens, filters and closes, the
   `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, each pinned panel of the rail is opened and closed by its tab (a panel a press does
   not show is the finding `editor.rail_panel_missing`, one the next press leaves `editor.rail_panel_left`), then "Reset to Defaults", which gives the start
-  layout back (a panel it leaves open is the finding `editor.reset_panel_left`); a picture of each.
+  layout back (a panel it leaves open is the finding `editor.reset_panel_left`). Last, a panel is opened from "All" (`editor.all_panel_missing`) and
+  pinned there (`editor.pin_missing`), then sent to each place by the buttons of its header (a panel that `places` of `editor_panels` or the screen does
+  not show where it was sent is `editor.panel_place_wrong`), and a reset drops the pin and the place (`editor.reset_place_left`); a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
   The `ui` scene's `ui_tree` is not checked: the canvas of the `Screen` space takes the shape of the viewport panel while the stress grid
   fills a view of its own size, so the labels of the second column are `OutsideCanvas`: a property of the scene, not of the editor.
@@ -96,7 +98,14 @@ NAME_PALETTE_FILTER = "editor.palette_filter_wrong"
 NAME_RAIL_PANEL = "editor.rail_panel_missing"
 NAME_RAIL_PANEL_LEFT = "editor.rail_panel_left"
 NAME_RESET_PANEL = "editor.reset_panel_left"
+NAME_ALL_PANEL = "editor.all_panel_missing"
+NAME_PIN = "editor.pin_missing"
+NAME_PANEL_PLACE = "editor.panel_place_wrong"
+NAME_RESET_PLACE = "editor.reset_place_left"
 RESET_TABS = ("Scene", "Console")  # opened last, one of each place, so the reset after it has panels to close
+MOVED_PANEL = "Field Help"  # its asset pins it not and puts it on the left, so each move and the pin change something
+HEADER_MOVES = ((editor.PLACE_BOTTOM, editor.HEADER_BOTTOM), (editor.PLACE_WINDOW, editor.HEADER_WINDOW), (editor.PLACE_LEFT, editor.HEADER_LEFT))
+RESET_MEMBERS = ("open", "place", "pinned")  # of a row of `places`: what a reset gives back
 
 
 @dataclass
@@ -224,6 +233,7 @@ def play_panels(exe: Path, out: Path) -> Played:
         palette(session)
         ui_scene(session)
         rail(session)
+        all_and_places(session)
     except SessionError as error:
         move_failed(session, error)
     except BaseException:
@@ -273,6 +283,34 @@ def rail(session: QaSession) -> None:
         session.flag(NAME_RESET_PANEL, f"after Reset to Defaults the panels {left} are still open")
     session.shot("rail-reset", EDITOR_SHOT_SIZE)
     session.note(f"opened and closed the panels of the tabs {list(editor.RAIL_TABS)} and reset the layout")
+
+
+def all_and_places(session: QaSession) -> None:
+    """From the start layout: a panel opened and pinned from "All", sent to each place by its header, and a reset that forgets both."""
+    editor.reset_layout(session)
+    start = editor.panel_row(session, MOVED_PANEL)
+    editor.open_all(session)
+    session.shot("all", EDITOR_SHOT_SIZE)
+    editor.close_all(session)
+    editor.open_from_all(session, MOVED_PANEL)
+    if not editor.panel_open(session, MOVED_PANEL):
+        session.flag(NAME_ALL_PANEL, f"a press on its row in \"All\" does not show the panel {MOVED_PANEL}")
+    editor.pin_from_all(session, MOVED_PANEL)
+    if not (editor.panel_row(session, MOVED_PANEL).get("pinned") and editor.has_tab(session, MOVED_PANEL)):
+        session.flag(NAME_PIN, f"after its pin in \"All\" the panel {MOVED_PANEL} is not pinned or has no tab on the rail")
+    for place, button in HEADER_MOVES:
+        editor.press_header(session, MOVED_PANEL, button)
+        told, shown = editor.panel_row(session, MOVED_PANEL).get("place"), editor.shown_place(session, MOVED_PANEL)
+        if (told, shown) != (place, place):
+            session.flag(NAME_PANEL_PLACE, f"{MOVED_PANEL} was sent to {place}: `places` says {told} and the screen shows {shown}")
+        session.shot(f"moved-{place}", EDITOR_SHOT_SIZE)
+    editor.reset_layout(session)
+    session.step(editor.PANEL_CLOSE_FRAMES)
+    after = editor.panel_row(session, MOVED_PANEL)
+    left = {member: after.get(member) for member in RESET_MEMBERS if after.get(member) != start.get(member)}
+    if left or editor.has_tab(session, MOVED_PANEL):
+        session.flag(NAME_RESET_PLACE, f"after Reset to Defaults {MOVED_PANEL} keeps {left or 'its tab on the rail'}")
+    session.note(f"opened and pinned {MOVED_PANEL} from All, moved it by its header to {[place for place, _ in HEADER_MOVES]} and reset the layout")
 
 
 def palette(session: QaSession) -> None:

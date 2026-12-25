@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="ConfigEditor" title="Config Editor" command="view.configEditor" category="Assets" icon="file-cog" open="true" width="900" height="550">
+<PanelAsset id="ConfigEditor" title="Config Editor" command="view.configEditor" description="The config files of the project, edited field by field" category="Assets" icon="file-cog" open="true" width="900" height="550">
   <sources>
     <item name="editor" model="ConfigEditorPanelModel"/>
   </sources>

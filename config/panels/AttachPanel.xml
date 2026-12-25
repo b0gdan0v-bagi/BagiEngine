@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Attach" title="Attach to a Running App" command="view.attach" category="App" icon="plug" open="false" window="Floating" width="520" height="170">
+<PanelAsset id="Attach" title="Attach to a Running App" command="view.attach" description="Connects the editor to an app that is already running" category="App" icon="plug" open="false" window="Floating" width="520" height="170">
   <sources>
     <item name="remote" model="AttachPanelModel"/>
   </sources>

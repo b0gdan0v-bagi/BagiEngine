@@ -149,13 +149,17 @@ namespace BECore {
     /// The ids of the documents with unsaved edits, collected when a row would end the editor
     using EditorUnsavedProvider = MoveOnlyFunction<Vector<String>()>;
 
+    /// Whether the editor has drawn its first frame, which sets its panels; empty: from the start
+    using EditorReadyProvider = MoveOnlyFunction<bool()>;
+
     /**
      * @brief Registers `editor_commands` and `editor_command` on @p service (`.claude/rules/control-editor-api.md`)
      *
      * They are the agent's door to the command table: a row the access list denies (`EditorCommandAccess.h`) is not listed and not run. @p provider is called on the
-     * main thread at each call, so a row the game registers later shows with no change here. `UnregisterEditorCommandControl` ends the registration.
+     * main thread at each call, so a row the game registers later shows with no change here. An `editor_command` waits while @p ready says no.
+     * `UnregisterEditorCommandControl` ends the registration.
      */
-    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved);
+    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved, EditorReadyProvider ready = {});
 
     /// Ends the registration and leaves an `editor_command` that runs `mode.toggle` alone (any other id is `not_editor`): the widget that answers the commands dies
     /// at a switch to the Play run mode, and this is an agent's way back

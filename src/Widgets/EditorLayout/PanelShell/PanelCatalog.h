@@ -19,6 +19,10 @@ namespace BECore {
         PanelPlace place = PanelPlace::Bottom;  ///< where it stands until the person moves it; never `Default`
         uint32_t pin = 0;                       ///< its order among the tabs that are always there; 0: not pinned
         IEditorPanel* panel = nullptr;
+        String description;  ///< one sentence on what it does
+        String category;     ///< the menu folder, by which the list of panels groups it; empty for none
+        float width = 0.0f;  ///< of its window when it is moved out of the dock; 0: the editor's default
+        float height = 0.0f;
     };
 
     class PanelCatalog;

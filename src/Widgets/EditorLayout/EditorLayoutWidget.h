@@ -20,6 +20,7 @@
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
+#include <Widgets/EditorLayout/PanelShell/PanelAll.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/EditorLayout/PanelShell/PanelRail.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
@@ -79,6 +80,8 @@ namespace BECore {
         [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
         [[nodiscard]] bool BringCoveredPanelToFront(PoolString panel) override;
+        void DrawPanelHeader(PoolString panel) override;
+        [[nodiscard]] Span<const PanelListRow> GetPanelPlaces() override;
         [[nodiscard]] bool HasChatColumn() const override;
         [[nodiscard]] bool IsChatColumnShown() const override;
         void ShowChatColumn() override;
@@ -94,8 +97,12 @@ namespace BECore {
 
     private:
         void OnCommand(const EditorCommandEvent& event);
+        /// `view.allPanels`: opens "All"; a toast in a paged layout
+        void OpenAllPanels();
         /// `view.agent`: shows or hides the chat column; a toast where there is none
         void ToggleChatColumn();
+        /// A move or pin command on the panel @p panel: @p change answers false for one that takes neither. That, an unknown id and a paged layout are a toast
+        void RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change);
         /// Keeps the preview choice of the viewport in the preferences and saves them
         void OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event);
         /// Keeps the viewport's input mode (Play or Edit) in the preferences and saves them
@@ -171,6 +178,8 @@ namespace BECore {
 
         Optional<PanelDock> _dock;
         PanelRail _rail;
+        PanelAll _allPanels;
+        PanelList _places;  // every panel, for GetPanelPlaces
         PanelSlotHandle _appWorkspacesSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages

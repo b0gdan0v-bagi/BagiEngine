@@ -552,6 +552,119 @@ namespace BECore::Tests {
         EXPECT_TRUE(Panel("Document"_intern).open);
     }
 
+    TEST_F(PanelDockTest, ACommandMovesAnOpenPanelBetweenTheColumnsAndTheOtherLeftOneCloses) {
+        Settle();
+        Open(kSceneEditor);
+        Open(kConsole);
+
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Left));
+        Settle();
+
+        EXPECT_TRUE(IsOnTheLeft(kConsole));
+        EXPECT_FALSE(Panel(kSceneEditor).open);
+        EXPECT_EQ(_dock->GetModel().GetPlace(kConsole), PanelPlace::Left);
+
+        // The column the last window left goes with it, and the next move makes it again
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Bottom));
+        Settle();
+        EXPECT_TRUE(IsUnderTheViewport(kConsole));
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Left));
+        Settle();
+        EXPECT_TRUE(IsOnTheLeft(kConsole));
+        EXPECT_EQ(_dock->GetModel().GetPlace(kConsole), PanelPlace::Left);
+    }
+
+    TEST_F(PanelDockTest, ACommandOpensAClosedPanelAtThePlaceAlsoWhereNoPanelStands) {
+        Settle();
+
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Left));
+        ASSERT_TRUE(_dock->Move(kTodo, PanelPlace::Bottom));
+        Settle();
+
+        EXPECT_TRUE(Panel(kConsole).open);
+        EXPECT_TRUE(IsOnTheLeft(kConsole));
+        EXPECT_TRUE(Panel(kTodo).open);
+        EXPECT_TRUE(IsUnderTheViewport(kTodo));
+    }
+
+    TEST_F(PanelDockTest, AMovedPanelStandsInFrontOfTheTabsItJoins) {
+        Settle();
+        Open(kSceneEditor);
+        Open(kConsole);
+        Open(kConfigEditor);
+        ASSERT_NE(NodeOf(kConfigEditor), nullptr);
+
+        ASSERT_TRUE(_dock->Move(kSceneEditor, PanelPlace::Bottom));
+        Settle();
+
+        ASSERT_TRUE(IsUnderTheViewport(kSceneEditor));
+        EXPECT_EQ(NodeOf(kSceneEditor)->VisibleWindow, ImGui::FindWindowByName(Panel(kSceneEditor).window.c_str()));
+
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Bottom));
+        Settle();
+        EXPECT_EQ(NodeOf(kConsole)->VisibleWindow, ImGui::FindWindowByName(Panel(kConsole).window.c_str()));
+    }
+
+    TEST_F(PanelDockTest, ACommandPutsADockedPanelIntoAWindowOfTheWorkAreaOnNoOtherOneAndBack) {
+        Settle();
+        Open(kHistory);
+        Open(kConsole);
+        Open(kSceneEditor);
+
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Window));
+        ASSERT_TRUE(_dock->Move(kTodo, PanelPlace::Window));
+        Settle();
+
+        const ImGuiWindow* const history = ImGui::FindWindowByName("History###History");
+        const ImGuiWindow* const console = ImGui::FindWindowByName("Console###Console");
+        const ImGuiWindow* const todo = ImGui::FindWindowByName("Todo###Todo");
+        ASSERT_TRUE(history != nullptr && console != nullptr && todo != nullptr);
+        for (const ImGuiWindow* const window : {console, todo}) {
+            EXPECT_EQ(window->DockNode, nullptr);
+            EXPECT_GE(window->Pos.x, 0.0f);
+            EXPECT_GE(window->Pos.y, 0.0f);
+            EXPECT_LE(window->Pos.x + window->Size.x, kDisplaySize.x);
+            EXPECT_LE(window->Pos.y + window->Size.y, kDisplaySize.y);
+            EXPECT_LT(window->Size.x, kDisplaySize.x / 2.0f) << "not the width of the node it left";
+        }
+        EXPECT_TRUE(console->Pos.x != history->Pos.x || console->Pos.y != history->Pos.y);
+        EXPECT_TRUE(todo->Pos.x != history->Pos.x || todo->Pos.y != history->Pos.y);
+        EXPECT_TRUE(todo->Pos.x != console->Pos.x || todo->Pos.y != console->Pos.y);
+        EXPECT_EQ(_dock->GetModel().GetPlace(kConsole), PanelPlace::Window);
+        EXPECT_TRUE(IsOnTheLeft(kSceneEditor)) << "the column of the others stays";
+
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Bottom));
+        Settle();
+        EXPECT_TRUE(IsUnderTheViewport(kConsole));
+        EXPECT_EQ(_dock->GetModel().GetPlace(kConsole), PanelPlace::Bottom);
+    }
+
+    TEST_F(PanelDockTest, MovesAndPinsOfTheCommandsComeBackAfterARestart) {
+        Settle();
+        Open(kSceneEditor);
+        ASSERT_TRUE(_dock->Move(kSceneEditor, PanelPlace::Window));
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Left));
+        ASSERT_TRUE(_dock->SetPinned(kConsole, true));
+        Settle();
+
+        Restart();
+
+        EXPECT_TRUE(Panel(kSceneEditor).open);
+        EXPECT_EQ(NodeOf(kSceneEditor), nullptr);
+        EXPECT_TRUE(IsOnTheLeft(kConsole));
+        EXPECT_TRUE(_dock->GetModel().IsPinned(kConsole));
+    }
+
+    TEST_F(PanelDockTest, TheViewportAndAnUnknownIdTakeNoMoveAndNoPin) {
+        Settle();
+
+        EXPECT_FALSE(_dock->Move(kViewport, PanelPlace::Left));
+        EXPECT_FALSE(_dock->SetPinned(kViewport, true));
+        EXPECT_FALSE(_dock->Move("Gone"_intern, PanelPlace::Window));
+        Settle();
+        EXPECT_EQ(NodeNamed("Viewport")->Size.x, ImGui::DockBuilderGetNode(_dockspace)->Size.x);
+    }
+
     TEST_F(PanelDockTest, ASettledFrameAllocatesNothing) {
         const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
         Settle();

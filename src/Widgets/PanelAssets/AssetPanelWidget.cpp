@@ -413,6 +413,10 @@ namespace BECore {
                 _contentWidth = content.x;
                 _contentHeight = content.y;
             }
+            // Outside `shown`: a collapsed window keeps its title bar
+            if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+                host->DrawPanelHeader(_pageId);
+            }
             ImGui::End();
         }
         // The close button wrote `_open` inside `Begin`

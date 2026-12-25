@@ -18,6 +18,8 @@ namespace BECore {
         constexpr float kCascadeStartShare = 0.25f;
         /// Places of the cascade looked at before a window takes one that another window holds
         constexpr int kCascadeSlots = 32;
+        /// Of a window of its own whose panel asks for no size
+        constexpr ImVec2 kFloatingSize{640.0f, 420.0f};
         constexpr const char* kChatPlaceholderName = "Agent###AgentColumn";
         constexpr const char* kNewChatButton = ICON_LC_PLUS " New chat...";
 
@@ -64,9 +66,10 @@ namespace BECore {
             return root->ID == dockspace || !root->IsDockSpace();
         }
 
-        bool IsAtPosition(const ImVec2& position) {
+        bool IsAtPosition(const ImVec2& position, const ImGuiWindow* except) {
             for (const ImGuiWindow* window : GImGui->Windows) {
-                if ((window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) == 0 && window->Pos.x == position.x && window->Pos.y == position.y) {
+                if (window != except && (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) == 0 && window->Pos.x == position.x &&
+                    window->Pos.y == position.y) {
                     return true;
                 }
             }
@@ -80,6 +83,23 @@ namespace BECore {
             }
         }
 
+        /// The next step of the cascade inside the work area for a window of @p size, on which no window but @p except lies exactly
+        ImVec2 FindCascadePosition(ImVec2 size, const ImGuiWindow* except) {
+            const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+            const float step = ImGui::GetFrameHeight() * kCascadeStepInFrames;
+            const ImVec2 room(ImMax(viewport->WorkSize.x - size.x, 0.0f), ImMax(viewport->WorkSize.y - size.y, 0.0f));
+            ImVec2 position;
+            for (int slot = 1; slot <= kCascadeSlots; ++slot) {
+                const float offset = step * static_cast<float>(slot);
+                position = ImTrunc(
+                    ImVec2(viewport->WorkPos.x + ImFmod(room.x * kCascadeStartShare + offset, room.x + 1.0f), viewport->WorkPos.y + ImFmod(room.y * kCascadeStartShare + offset, room.y + 1.0f)));
+                if (!IsAtPosition(position, except)) {
+                    break;
+                }
+            }
+            return position;
+        }
+
     }  // namespace
 
     void SetNextPanelWindowPos(const char* window, ImVec2 size) {
@@ -87,19 +107,7 @@ namespace BECore {
         if (ImGui::FindWindowByID(id) != nullptr || ImGui::FindWindowSettingsByID(id) != nullptr) {
             return;
         }
-        const ImGuiViewport* const viewport = ImGui::GetMainViewport();
-        const float step = ImGui::GetFrameHeight() * kCascadeStepInFrames;
-        const ImVec2 room(ImMax(viewport->WorkSize.x - size.x, 0.0f), ImMax(viewport->WorkSize.y - size.y, 0.0f));
-        ImVec2 position;
-        for (int slot = 1; slot <= kCascadeSlots; ++slot) {
-            const float offset = step * static_cast<float>(slot);
-            position =
-                ImTrunc(ImVec2(viewport->WorkPos.x + ImFmod(room.x * kCascadeStartShare + offset, room.x + 1.0f), viewport->WorkPos.y + ImFmod(room.y * kCascadeStartShare + offset, room.y + 1.0f)));
-            if (!IsAtPosition(position)) {
-                break;
-            }
-        }
-        ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(FindCascadePosition(size, nullptr), ImGuiCond_FirstUseEver);
     }
 
     PanelDock::PanelDock(Path userDirectory, WorkspaceCatalog catalog, WorkspaceId firstStart) : _model(std::move(userDirectory)), _catalog(std::move(catalog)), _start(firstStart) {
@@ -126,6 +134,20 @@ namespace BECore {
         }
         _rebuild = true;
         _pendingLayout.reset();
+    }
+
+    bool PanelDock::Move(PoolString id, PanelPlace place) {
+        CollectPanels();
+        if (!_model.Move(id, place)) {
+            return false;
+        }
+        _moved.push_back(id);
+        return true;
+    }
+
+    bool PanelDock::SetPinned(PoolString id, bool pinned) {
+        CollectPanels();
+        return pinned ? _model.Pin(id) : _model.Unpin(id);
     }
 
     void PanelDock::Press(PoolString id) {
@@ -226,6 +248,8 @@ namespace BECore {
             }
             _viewportOpen.reset();
         }
+        // Before the closed ones are placed, which would leave nothing to tell a window that was docked
+        PlaceMoved(size);
         PlacePanels();
         SyncChats();
         const PanelOrders& orders = NoteScreen();
@@ -259,6 +283,7 @@ namespace BECore {
         const bool hasContext = ImGui::GetCurrentContext() != nullptr;
         if (paged) {
             _pendingFront.clear();
+            _moved.clear();
             _desktopLayout.clear();
             if (const IEditorPanel* const viewport = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kViewport)) {
                 _viewportBeforePaged = viewport->IsOpen();
@@ -330,7 +355,7 @@ namespace BECore {
             }
             const Shown* const before = FindShown(entry.id);
             const bool placed = before != nullptr && before->panel == entry.panel && before->placed;
-            panels.push_back(Shown{entry.id, entry.window, ImHashStr(entry.window.c_str()), entry.panel, placed});
+            panels.push_back(Shown{entry.id, entry.window, ImHashStr(entry.window.c_str()), entry.panel, placed, ImVec2(entry.width, entry.height)});
         }
         _panels = std::move(panels);
         _model.SetPanels(catalog.GetEntries());
@@ -473,6 +498,53 @@ namespace BECore {
             }
         }
         ImGui::End();
+    }
+
+    void PanelDock::PlaceMoved(ImVec2 size) {
+        if (_moved.empty()) {
+            return;
+        }
+        bool gone = false;
+        for (const PoolString& id : _moved) {
+            const Shown* const shown = FindShown(id);
+            if (shown == nullptr) {
+                continue;
+            }
+            const PanelPlace place = _model.GetPlace(id);
+            const bool made = ImGui::FindWindowByID(shown->windowId) != nullptr || ImGui::FindWindowSettingsByID(shown->windowId) != nullptr;
+            const bool floats = place == PanelPlace::Window && (!made || RoleOf(DockOfWindow(shown->windowId)) != PanelNodeRole::Outside);
+            PlaceWindow(*shown);
+            if (floats) {
+                FloatWindow(*shown);
+            }
+            gone = gone || (place != PanelPlace::Window && ImGui::DockBuilderGetNode(GetNodeId(place)) == nullptr);
+        }
+        _moved.clear();
+        if ((gone || !ReadSkeleton()) && GImGui->MovingWindow == nullptr) {
+            Build(size, false);
+        }
+    }
+
+    void PanelDock::FloatWindow(const Shown& panel) {
+        const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+        const ImVec2 wanted(panel.floatSize.x > 0.0f ? panel.floatSize.x : kFloatingSize.x, panel.floatSize.y > 0.0f ? panel.floatSize.y : kFloatingSize.y);
+        const ImVec2 size = ImMin(wanted, viewport->WorkSize);
+        ImGuiWindow* const window = ImGui::FindWindowByID(panel.windowId);
+        const ImVec2 position = FindCascadePosition(size, window);
+        if (window != nullptr) {
+            ImGui::SetWindowPos(window, position);
+            ImGui::SetWindowSize(window, size);
+            ImGui::MarkIniSettingsDirty(window);
+            return;
+        }
+        ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(panel.windowId);
+        if (settings == nullptr) {
+            settings = ImGui::CreateNewWindowSettings(panel.window.c_str());
+        }
+        settings->Pos = ImVec2ih(ImVec2(position.x - viewport->Pos.x, position.y - viewport->Pos.y));
+        settings->Size = ImVec2ih(size);
+        settings->DockId = 0;
+        ImGui::MarkIniSettingsDirty();
     }
 
     void PanelDock::PlacePanels() {

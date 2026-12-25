@@ -38,7 +38,7 @@ The meaning of each element's and column's fields is its class comment in `Panel
 ### The root and the sources
 
 - The root's attributes are the fields of `PanelAsset.h`, which also says what each `window` kind (`Docked|Floating|Dialogs|Bar`) is. A `width` / `height` of 0 is the editor's default.
-- `tab`, `icon`, `place` (`PanelPlace`) and `pin` are optional and say how the editor's tabs show a `Docked` or `Floating` panel (`src/Widgets/EditorLayout/PanelShell/CLAUDE.md`). The loader checks no `icon` name: the icon table is the editor's.
+- `description` (one sentence on what the panel does), `tab`, `icon`, `place` (`PanelPlace`) and `pin` are optional and say how the editor's tabs and list of panels show a `Docked` or `Floating` panel (`src/Widgets/EditorLayout/PanelShell/CLAUDE.md`). The loader checks no `icon` name: the icon table is the editor's.
 - The loader does not check the name of the root element. The schema tool finds the type of a file by it, and the `Panel` suffix of the file stem keeps a panel from colliding with a real config (`ConfigManager` keys configs by the stem).
 - A `source` has a `name` (`[A-Za-z_][A-Za-z0-9_]*`, unique in the asset) and a `model`, a class the editor resolves. A binding may also name a source registered in `PanelDataSources` that the asset does not list.
 - The reflection writer names the items of `sources` and `columns` `<item>`, and the reader takes any tag name, so a hand-written `<source>` / `<column>` loads while the schema says `item`.

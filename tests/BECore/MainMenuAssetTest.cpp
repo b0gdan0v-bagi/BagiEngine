@@ -466,7 +466,7 @@ namespace BECore::Tests {
             previous = item->minY;
         }
         for (const EditorCommand& command : GetEditorCommands()) {
-            if (command.inMenu) {
+            if (command.inMenu && command.category != EditorCommandCategory::View) {
                 EXPECT_EQ(FindRow(command.title), nullptr) << String(command.title).c_str() << " is not a View item";
             }
         }
@@ -678,6 +678,29 @@ namespace BECore::Tests {
 
         _handle.Reset();
         EXPECT_TRUE(chords.ChordOf(kPauseId).empty());
+    }
+
+    TEST_F(EditorChordTextTest, APanelIsOpenAsTheHostsListSaysAndTheAgentByTheShownChatColumn) {
+        PanelListRow console;
+        console.command = EditorCommandIds::kViewConsole.View();
+        console.open = true;
+        PanelListRow profiler;
+        profiler.command = EditorCommandIds::kViewProfiler.View();
+        _host->places = {console, profiler};
+        EditorChordText chords;
+
+        EXPECT_TRUE(chords.IsPanelOpen(EditorCommandIds::kViewConsole.View()));
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewProfiler.View()));
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kPlayPause.View())) << "a command that shows no panel";
+
+        _host->hasChatColumn = true;
+        _host->chatColumnShown = true;
+        EXPECT_TRUE(chords.IsPanelOpen(EditorCommandIds::kViewAgent.View()));
+        _host->chatColumnShown = false;
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewAgent.View()));
+
+        _handle.Reset();
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewConsole.View()));
     }
 
     TEST_F(EditorChordTextTest, InstallsItselfForThePanelsAndUninstallsWhenItEnds) {
