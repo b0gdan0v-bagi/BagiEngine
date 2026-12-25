@@ -1,0 +1,456 @@
+#include "PanelShellModel.h"
+
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonWriter.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/EditorUserFile.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr int kFileVersion = 1;
+
+        constexpr StringView kVersionKey = "version";
+        constexpr StringView kChatKey = "chat";
+        constexpr StringView kPresetKey = "preset";
+        constexpr StringView kLeftWidthKey = "leftWidth";
+        constexpr StringView kBottomHeightKey = "bottomHeight";
+        constexpr StringView kChatWidthKey = "chatWidth";
+        constexpr StringView kOrderKey = "order";
+        constexpr StringView kPanelsKey = "panels";
+        constexpr StringView kOpenKey = "open";
+        constexpr StringView kPlaceKey = "place";
+        constexpr StringView kPinKey = "pin";
+
+        template <typename T>
+        void SetValue(JsonMemberMap& map, StringView key, T value) {
+            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
+        }
+
+        void WarnWrongType(StringView key, StringView expected) {
+            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, kPanelsFileName, expected);
+        }
+
+        void ReadShare(JsonView content, StringView key, float& share) {
+            const Optional<JsonView> value = FindParam(content, key);
+            if (!value) {
+                return;
+            }
+            if (const Optional<double> number = value->AsDouble()) {
+                share = eastl::clamp(static_cast<float>(*number), kMinDockShare, kMaxDockShare);
+            } else {
+                WarnWrongType(key, "a number");
+            }
+        }
+
+    }  // namespace
+
+    PanelShellModel::PanelShellModel(Path userDirectory) : _directory(std::move(userDirectory)) {}
+
+    bool PanelShellModel::Load() {
+        if (_directory.Empty()) {
+            return false;
+        }
+        String fileText;
+        JsonTape tape;
+        if (!ReadEditorJsonFile(_directory / kPanelsFileName, fileText, tape, _unreadable)) {
+            return false;
+        }
+        const JsonView content(tape, 0);
+        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey});
+
+        String text;
+        if (const Optional<JsonView> chat = FindParam(content, kChatKey)) {
+            if (const Optional<bool> shown = chat->AsBool()) {
+                _chatShown = *shown;
+            } else {
+                WarnWrongType(kChatKey, "true or false");
+            }
+        }
+        if (const Optional<JsonView> preset = FindParam(content, kPresetKey)) {
+            if (preset->IsString()) {
+                preset->ReadText(text);
+                _preset = PoolString::Intern(StringView(text));
+            } else {
+                WarnWrongType(kPresetKey, "a text");
+            }
+        }
+        ReadShare(content, kLeftWidthKey, _leftWidth);
+        ReadShare(content, kBottomHeightKey, _bottomHeight);
+        ReadShare(content, kChatWidthKey, _chatWidth);
+
+        if (const Optional<JsonView> panels = FindParam(content, kPanelsKey)) {
+            if (!panels->IsObject()) {
+                WarnWrongType(kPanelsKey, "an object");
+            } else {
+                for (const JsonMember member : panels->Members()) {
+                    member.key.ReadText(text);
+                    if (!member.value.IsObject()) {
+                        WarnWrongType(StringView(text), "an object");
+                        continue;
+                    }
+                    Record& record = Obtain(PoolString::Intern(StringView(text)));
+                    record.extra.Assign(member.value, {kOpenKey, kPlaceKey, kPinKey});
+                    if (const Optional<JsonView> open = FindParam(member.value, kOpenKey)) {
+                        record.open = open->AsBool();
+                        if (!record.open) {
+                            WarnWrongType(kOpenKey, "true or false");
+                        }
+                    }
+                    if (const Optional<JsonView> place = FindParam(member.value, kPlaceKey)) {
+                        String name;
+                        place->ReadText(name);
+                        const Optional<PanelPlace> read = EnumUtils<PanelPlace>::Cast(StringView(name));
+                        if (place->IsString() && read && *read != PanelPlace::Default) {
+                            record.place = read;
+                        } else {
+                            WarnWrongType(kPlaceKey, "Left, Bottom or Window");
+                        }
+                    }
+                    if (const Optional<JsonView> pin = FindParam(member.value, kPinKey)) {
+                        if (const Optional<uint64_t> number = pin->AsUint64()) {
+                            record.pin = static_cast<uint32_t>(*number);
+                        } else {
+                            WarnWrongType(kPinKey, "a number from 0");
+                        }
+                    }
+                }
+            }
+        }
+
+        if (const Optional<JsonView> order = FindParam(content, kOrderKey)) {
+            if (!order->IsArray()) {
+                WarnWrongType(kOrderKey, "a list");
+            } else {
+                for (const JsonView item : order->Items()) {
+                    if (!item.IsString()) {
+                        WarnWrongType(kOrderKey, "a list of panel ids");
+                        continue;
+                    }
+                    item.ReadText(text);
+                    const PoolString id = PoolString::Intern(StringView(text));
+                    const Record* const record = Find(id);
+                    if (record != nullptr && record->open.value_or(false) && eastl::find(_order.begin(), _order.end(), id) == _order.end()) {
+                        _order.push_back(id);
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    bool PanelShellModel::Save() {
+        if (_directory.Empty()) {
+            return false;
+        }
+        JsonMemberMap panels;
+        for (const Record& record : _records) {
+            JsonMemberMap entry = record.extra;
+            if (record.open) {
+                SetValue(entry, kOpenKey, *record.open);
+            }
+            if (record.place) {
+                SetValue(entry, kPlaceKey, EnumUtils<PanelPlace>::ToPoolString(*record.place).ToStringView());
+            }
+            if (record.pin) {
+                SetValue(entry, kPinKey, *record.pin);
+            }
+            if (!entry.Empty()) {
+                panels.SetWith(record.id.ToStringView(), [&](JsonWriter& writer) { entry.Write(writer); });
+            }
+        }
+        JsonMemberMap content = _extra;
+        SetValue(content, kVersionKey, kFileVersion);
+        SetValue(content, kChatKey, _chatShown);
+        if (!_preset.Empty()) {
+            SetValue(content, kPresetKey, _preset.ToStringView());
+        }
+        SetValue(content, kLeftWidthKey, _leftWidth);
+        SetValue(content, kBottomHeightKey, _bottomHeight);
+        SetValue(content, kChatWidthKey, _chatWidth);
+        content.SetWith(kOrderKey, [&](JsonWriter& writer) {
+            writer.BeginArray();
+            for (const PoolString& id : _order) {
+                writer.Value(id);
+            }
+            writer.EndArray();
+        });
+        content.SetWith(kPanelsKey, [&](JsonWriter& writer) { panels.Write(writer); });
+
+        const std::expected<void, String> written = WriteEditorJsonFile(_directory / kPanelsFileName, content, _unreadable, &_copyDue);
+        if (!written) {
+            LOG_ERROR("Editor settings: {}", written.error());
+            return false;
+        }
+        _changed = false;
+        return true;
+    }
+
+    void PanelShellModel::SetPanels(Span<const PanelCatalogEntry> panels) {
+        for (Record& record : _records) {
+            record.listed = false;
+        }
+        for (const PanelCatalogEntry& entry : panels) {
+            Record& record = Obtain(entry.id);
+            record.listed = true;
+            record.defaultPlace = entry.place;
+            record.defaultPin = entry.pin;
+        }
+        for (Record& record : _records) {
+            if (!record.listed) {
+                record.sighted = false;
+                record.follows = false;
+                record.shown = false;
+                record.front = false;
+                record.seenPlace.reset();
+            }
+        }
+        RebuildRail();
+    }
+
+    const PanelOrders& PanelShellModel::Note(Span<const PanelSighting> sightings) {
+        _orders.open.clear();
+        _orders.close.clear();
+        _orders.front.clear();
+        Optional<size_t> keeper;  // the panel that takes the left column: of those that came there, the one opened last
+        for (const PanelSighting& sighting : sightings) {
+            const Optional<size_t> index = FindIndex(sighting.id);
+            if (!index || !_records[*index].listed) {
+                continue;
+            }
+            Record& record = _records[*index];
+            bool open = sighting.open;
+            if (!record.follows) {
+                record.follows = true;
+                if (sighting.kept && record.open) {
+                    open = *record.open;
+                }
+            }
+            const bool turned = open && !record.shown;
+            // The first word about a panel is not an opening: the tab ImGui kept selected stays
+            const bool reopened = turned && record.sighted;
+            record.sighted = true;
+            bool arrived = turned;
+            if (sighting.open && record.shown && record.seenPlace && sighting.place && *sighting.place != *record.seenPlace) {
+                if (PlaceOf(record) != *sighting.place) {
+                    record.place = *sighting.place;
+                    _changed = true;
+                }
+                arrived = true;
+            }
+            StoreOpen(record, open);
+            record.shown = open;
+            record.front = sighting.open && sighting.front;
+            // A window that has no place for a frame, as in the middle of a move, still counts from the one it had
+            if (!sighting.open || sighting.place) {
+                record.seenPlace = sighting.open ? sighting.place : std::nullopt;
+            }
+
+            if (reopened && PlaceOf(record) == PanelPlace::Bottom) {
+                _orders.front.push_back(record.id);
+            }
+            if (open && arrived && PlaceOf(record) == PanelPlace::Left) {
+                if (!keeper || eastl::find(_order.begin(), _order.end(), _records[*keeper].id) < eastl::find(_order.begin(), _order.end(), record.id)) {
+                    keeper = *index;
+                }
+            }
+        }
+        if (keeper) {
+            TakeLeft(*keeper, true);
+        }
+
+        for (const PanelSighting& sighting : sightings) {
+            const Record* const record = Find(sighting.id);
+            if (record != nullptr && record->listed && record->shown != sighting.open) {
+                (record->shown ? _orders.open : _orders.close).push_back(record->id);
+            }
+        }
+        if (_railDue) {
+            RebuildRail();
+        }
+        return _orders;
+    }
+
+    Optional<PanelPress> PanelShellModel::Press(PoolString id) const {
+        const Record* const record = Find(id);
+        if (record == nullptr || !record->listed) {
+            return std::nullopt;
+        }
+        if (!record->shown) {
+            return PanelPress::Open;
+        }
+        // A window of its own has no tabs over it
+        if (PlaceOf(*record) != PanelPlace::Window && !record->front) {
+            return PanelPress::Front;
+        }
+        return PanelPress::Close;
+    }
+
+    Optional<bool> PanelShellModel::FindOpen(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr ? record->open : std::nullopt;
+    }
+
+    PanelPlace PanelShellModel::GetPlace(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr ? PlaceOf(*record) : PanelPlace::Bottom;
+    }
+
+    void PanelShellModel::ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset) {
+        const WorkspaceState ready = catalog.MakeReadyState(preset);
+        for (const auto& [panel, open] : ready.open) {
+            // The viewport is the middle of the editor, no panel beside it
+            if (!open && panel != EditorPanelIds::kViewport) {
+                Record& record = Obtain(panel);
+                StoreOpen(record, false);
+                record.follows = false;
+            }
+        }
+        Optional<PoolString> left;
+        for (const WorkspaceDock& dock : catalog.GetReady(preset).docks) {
+            if (dock.panel == EditorPanelIds::kViewport) {
+                continue;
+            }
+            Record& record = Obtain(dock.panel);
+            const bool takesLeft = dock.slot == WorkspaceSlot::Left && !left;
+            if (takesLeft) {
+                left = dock.panel;
+            }
+            record.place = takesLeft ? PanelPlace::Left : PanelPlace::Bottom;
+            StoreOpen(record, false);
+            StoreOpen(record, true);
+            record.follows = false;
+        }
+        if (left) {
+            const size_t keeper = *FindIndex(*left);
+            if (_records[keeper].listed) {
+                TakeLeft(keeper, false);
+            }
+        }
+        _preset = preset.name;
+        _changed = true;
+        RebuildRail();
+    }
+
+    void PanelShellModel::ResetToStart(const WorkspaceCatalog& catalog) {
+        for (Record& record : _records) {
+            record.place.reset();
+            record.pin.reset();
+        }
+        _leftWidth = kDockLeftWidth;
+        _bottomHeight = kDockBottomHeight;
+        _chatWidth = kDockSideWidth;
+        _chatShown = true;
+        ApplyPreset(catalog, EditorWorkspace::Chat);
+        _preset = PoolString();
+    }
+
+    void PanelShellModel::SetChatShown(bool shown) {
+        _changed = _changed || _chatShown != shown;
+        _chatShown = shown;
+    }
+
+    void PanelShellModel::SetLeftWidth(float share) {
+        SetSize(_leftWidth, share);
+    }
+
+    void PanelShellModel::SetBottomHeight(float share) {
+        SetSize(_bottomHeight, share);
+    }
+
+    void PanelShellModel::SetChatWidth(float share) {
+        SetSize(_chatWidth, share);
+    }
+
+    Optional<size_t> PanelShellModel::FindIndex(PoolString id) const {
+        for (size_t i = 0; i < _records.size(); ++i) {
+            if (_records[i].id == id) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+
+    const PanelShellModel::Record* PanelShellModel::Find(PoolString id) const {
+        const Optional<size_t> index = FindIndex(id);
+        return index ? &_records[*index] : nullptr;
+    }
+
+    PanelShellModel::Record& PanelShellModel::Obtain(PoolString id) {
+        if (const Optional<size_t> index = FindIndex(id)) {
+            return _records[*index];
+        }
+        Record& record = _records.emplace_back();
+        record.id = id;
+        return record;
+    }
+
+    PanelPlace PanelShellModel::PlaceOf(const Record& record) {
+        return record.place.value_or(record.defaultPlace);
+    }
+
+    uint32_t PanelShellModel::PinOf(const Record& record) {
+        return record.pin.value_or(record.defaultPin);
+    }
+
+    void PanelShellModel::StoreOpen(Record& record, bool open) {
+        const auto found = eastl::find(_order.begin(), _order.end(), record.id);
+        if (open && found == _order.end()) {
+            _order.push_back(record.id);
+            _railDue = true;
+        } else if (!open && found != _order.end()) {
+            _order.erase(found);
+            _railDue = true;
+        }
+        if (record.open != open) {
+            _changed = _changed || record.open.has_value();
+            record.open = open;
+        }
+    }
+
+    void PanelShellModel::TakeLeft(size_t keeper, bool onScreen) {
+        for (size_t i = 0; i < _records.size(); ++i) {
+            Record& record = _records[i];
+            if (i == keeper || !record.listed || !record.open.value_or(false) || PlaceOf(record) != PanelPlace::Left) {
+                continue;
+            }
+            StoreOpen(record, false);
+            if (onScreen) {
+                record.shown = false;
+            } else {
+                record.follows = false;
+            }
+        }
+    }
+
+    void PanelShellModel::SetSize(float& size, float share) {
+        const float clamped = eastl::clamp(share, kMinDockShare, kMaxDockShare);
+        _changed = _changed || size != clamped;
+        size = clamped;
+    }
+
+    void PanelShellModel::RebuildRail() {
+        _railDue = false;
+        _rail.clear();
+        for (const Record& record : _records) {
+            if (record.listed && PinOf(record) != 0) {
+                // Two panels of one pin go by their ids, which no run changes
+                const auto after = eastl::find_if(_rail.begin(), _rail.end(), [this, &record](PoolString id) {
+                    const uint32_t pin = PinOf(*Find(id));
+                    return pin > PinOf(record) || (pin == PinOf(record) && id.ToStringView() > record.id.ToStringView());
+                });
+                _rail.insert(after, record.id);
+            }
+        }
+        for (const PoolString& id : _order) {
+            const Record* const record = Find(id);
+            if (record != nullptr && record->listed && PinOf(*record) == 0) {
+                _rail.push_back(id);
+            }
+        }
+    }
+
+}  // namespace BECore

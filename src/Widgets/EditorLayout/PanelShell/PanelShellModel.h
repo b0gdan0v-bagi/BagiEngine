@@ -1,0 +1,171 @@
+#pragma once
+
+#include <BECore/Control/JsonMemberMap.h>
+#include <BECore/File/Path.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
+#include <cstddef>
+#include <cstdint>
+
+namespace BECore {
+
+    /// Name of the user file in the editor folder (EditorUserDirectory())
+    inline constexpr StringView kPanelsFileName = "panels.json";
+
+    /// What a press of a panel's tab, or of its command, has to do
+    CORE_ENUM(PanelPress, uint8_t, Open, Close, Front)
+
+    /// What the screen shows of one panel of the catalogue in a frame
+    struct PanelSighting {
+        PoolString id;
+        bool open = false;
+        Optional<PanelPlace> place;  ///< where its window stands, never `Default`; nothing while it has no window yet
+        bool front = false;          ///< its window is seen, not behind another tab
+        bool kept = true;            ///< IEditorPanel::IsKeptByWorkspaces: false leaves the open flag to the panel itself
+    };
+
+    /// What the screen has to change, by panel id
+    struct PanelOrders {
+        Vector<PoolString> open;
+        Vector<PoolString> close;
+        Vector<PoolString> front;  ///< to be brought in front of the tabs that cover it
+    };
+
+    /**
+     * @brief Where every panel stands, which are open and what the tabs show, stored per user in `panels.json`. No ImGui
+     *
+     * The contract of its rules is in `PanelShell/CLAUDE.md`. The file follows the rules of the other per-user files (EditorSettings): atomic writes, unknown
+     * keys kept and written back, a value of a wrong type gives the default with a warning, a file that does not parse gives the defaults with one warning and
+     * is moved to `.bad` by the first Save, the text the first Save replaces is kept in `panels.json.bak`, Load never writes. Without a folder (an empty path)
+     * the model works in memory.
+     */
+    class PanelShellModel {
+    public:
+        explicit PanelShellModel(Path userDirectory);
+
+        /// Reads the file, before any other call. False when nothing was read (no folder, no file, an unreadable one): a first start
+        [[nodiscard]] bool Load();
+
+        /// False when nothing was written: no folder, or a failed write (logged)
+        bool Save();
+
+        /// Something a Save would keep moved since the last one
+        [[nodiscard]] bool IsChanged() const {
+            return _changed;
+        }
+
+        /// The panels this run has, with their default places and pins; call it again when PanelCatalog's version moves. A panel left out keeps its stored state
+        void SetPanels(Span<const PanelCatalogEntry> panels);
+
+        /**
+         * @brief Takes what the screen shows and answers what to change there, which the caller does before the next call
+         *
+         * The first word about a panel, and the one after a preset, sets the screen by the stored flag instead of storing what is shown. Valid until the next
+         * call. A call that changes nothing allocates nothing.
+         */
+        [[nodiscard]] const PanelOrders& Note(Span<const PanelSighting> sightings);
+
+        /// What a press of @p id does, by what the last Note saw; nothing for a panel this run does not have
+        [[nodiscard]] Optional<PanelPress> Press(PoolString id) const;
+
+        /// The stored open flag; nothing for a panel nobody has said anything of, which stays as its asset says
+        [[nodiscard]] Optional<bool> FindOpen(PoolString id) const;
+
+        /// Where the panel stands or will open, never `Default`
+        [[nodiscard]] PanelPlace GetPlace(PoolString id) const;
+
+        /// The tabs: the pinned panels of this run by their pin, then the other open ones in the order they opened. Valid until a call that changes them
+        [[nodiscard]] Span<const PoolString> GetRail() const {
+            return {_rail.data(), _rail.size()};
+        }
+
+        /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed
+        void ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset);
+
+        /// The start layout: the `Chat` ready state with the default places, pins, sizes and the chat column; no preset is named after it
+        void ResetToStart(const WorkspaceCatalog& catalog);
+
+        /// The last preset applied; empty at a start layout
+        [[nodiscard]] PoolString GetPreset() const {
+            return _preset;
+        }
+
+        [[nodiscard]] bool IsChatShown() const {
+            return _chatShown;
+        }
+
+        void SetChatShown(bool shown);
+
+        /// The sizes are shares of the dock space: of the column on the left, of the part under the viewport and of the chat column
+        [[nodiscard]] float GetLeftWidth() const {
+            return _leftWidth;
+        }
+
+        [[nodiscard]] float GetBottomHeight() const {
+            return _bottomHeight;
+        }
+
+        [[nodiscard]] float GetChatWidth() const {
+            return _chatWidth;
+        }
+
+        /// A share out of kMinDockShare..kMaxDockShare is clamped
+        void SetLeftWidth(float share);
+        void SetBottomHeight(float share);
+        void SetChatWidth(float share);
+
+    private:
+        struct Record {
+            PoolString id;
+            // Stored
+            Optional<bool> open;
+            Optional<PanelPlace> place;  // the person's; nothing: the default
+            Optional<uint32_t> pin;      // the person's; nothing: the default
+            JsonMemberMap extra;         // members of the panel's object that this build does not read
+            // Of this run
+            PanelPlace defaultPlace = PanelPlace::Bottom;
+            uint32_t defaultPin = 0;
+            bool listed = false;   // this run has the panel
+            bool sighted = false;  // a Note has seen it
+            bool follows = false;  // the screen has been set by the stored flag
+            bool shown = false;
+            bool front = false;
+            Optional<PanelPlace> seenPlace;
+        };
+
+        [[nodiscard]] Optional<size_t> FindIndex(PoolString id) const;
+        [[nodiscard]] const Record* Find(PoolString id) const;
+        /// The record of @p id, made when there is none; a new one moves the others
+        [[nodiscard]] Record& Obtain(PoolString id);
+
+        [[nodiscard]] static PanelPlace PlaceOf(const Record& record);
+        [[nodiscard]] static uint32_t PinOf(const Record& record);
+
+        /// Sets the stored flag and the order of the open panels; a first value of a flag is no change to save
+        void StoreOpen(Record& record, bool open);
+        /// Closes every other panel open on the left; @p onScreen: the orders of this Note close it, else the next Note does
+        void TakeLeft(size_t keeper, bool onScreen);
+        void SetSize(float& size, float share);
+        void RebuildRail();
+
+        Path _directory;
+        Vector<Record> _records;
+        Vector<PoolString> _order;  // the open panels, the one opened last at the end
+        Vector<PoolString> _rail;
+        PanelOrders _orders;
+        JsonMemberMap _extra;  // unknown members of the root
+        PoolString _preset;
+        float _leftWidth = kDockLeftWidth;
+        float _bottomHeight = kDockBottomHeight;
+        float _chatWidth = kDockSideWidth;
+        bool _chatShown = true;
+        bool _railDue = false;
+        bool _changed = false;
+        bool _unreadable = false;
+        bool _copyDue = true;  // no Save has changed the file yet, so what is there is what this instance found
+    };
+
+}  // namespace BECore
