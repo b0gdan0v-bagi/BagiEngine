@@ -10,6 +10,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/DestroyTally.h>
 #include <Common/EngineEnvironment.h>
@@ -2024,19 +2025,20 @@ namespace BECore::Tests {
         sprite.name = "SDLCaptureOptOut"_intern;
         sprite.texturePath = PoolString::Intern(file.CStr());
         sprite.mipmaps = false;
-        CoreManager::GetTextureLibrary().AddOrUpdate(sprite);
         ResourceManager& resources = CoreManager::GetResourceManager();
+        const ScopeGuard giveBack([&] {
+            CoreManager::GetTextureLibrary().Remove(sprite.name);
+            resources.Evict(file.CStr());
+            CoreManager::GetRendererManager().SetRenderer({});
+            RemoveDirectory(file.Parent());
+        });
+        CoreManager::GetTextureLibrary().AddOrUpdate(sprite);
         const ResourceHandle<ITexture> texture = resources.Load<ITexture>(file.CStr());
         ASSERT_TRUE(texture);
 
         EXPECT_EQ(texture->GetMipLevelCount(), 1u);
         SDLEvents::RenderDeviceResetEvent::Emit(false);
         EXPECT_EQ(texture->GetMipLevelCount(), 1u);
-
-        CoreManager::GetTextureLibrary().Remove(sprite.name);
-        resources.Evict(file.CStr());
-        CoreManager::GetRendererManager().SetRenderer({});
-        RemoveDirectory(file.Parent());
     }
 
     namespace {

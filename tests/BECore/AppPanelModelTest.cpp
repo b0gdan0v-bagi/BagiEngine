@@ -185,12 +185,16 @@ namespace BECore::Tests {
         AppPanelModel model;
         model.Sync(&game);
         const Vector<AppPanelMethod>& methods = model.GetMethods();
+        size_t index = methods.size();
         for (size_t i = 0; i < methods.size(); ++i) {
             if (methods[i].name == "AddToCounter") {
-                model.Call(i, "amount=1");
-                EXPECT_EQ(ViewOf(model.GetLastResult()), "ok");
+                index = i;
             }
         }
+        ASSERT_LT(index, methods.size());
+
+        model.Call(index, "amount=1");
+        EXPECT_EQ(ViewOf(model.GetLastResult()), "ok");
     }
 
 }  // namespace BECore::Tests

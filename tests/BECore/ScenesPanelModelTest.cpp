@@ -123,6 +123,7 @@ namespace BECore::Tests {
             CoreManager::GetPlaySession().Reset();
             _handle.Reset();
             _model.Reset();
+            AppManager::GetInstance().Shutdown();
             History().Clear();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
@@ -639,7 +640,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().hasError);
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
-        games.Shutdown();
     }
 
     TEST_F(ScenesPanelModelTest, WithoutAProjectAnAppWithoutASceneProtectsNoScene) {
@@ -650,7 +650,6 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
-        games.Shutdown();
     }
 
     TEST_F(ScenesPanelModelTest, NothingIsDeletedDuringAPlayInRemoteModeOrWithoutASceneEditor) {

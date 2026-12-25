@@ -58,32 +58,44 @@ namespace BECore::Demo::Tests {
     namespace {
 
         /// The test environment has no picture decoder, so a `texturePath` of the scene's boxes would be a logged error: this stands in for it with a white
-        /// texture, as the scene's pictures are not what the cases look at
+        /// texture, as the scene's pictures are not what the cases look at. A path with no file gives nothing, so that a wrong one stays an error
         class PictureStandIn : public IResourceLoader {
         public:
             static constexpr uint32_t kSide = 4;
             static constexpr size_t kBytesPerPixel = 4;
 
             [[nodiscard]] bool CanLoad(StringView extension) const override {
-                return extension == ".png";
+                return _answers && extension == ".png";
             }
 
             Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override {
                 co_return LoadSync(path);
             }
 
-            IntrusivePtr<IResource> LoadSync(PoolString) override {
+            IntrusivePtr<IResource> LoadSync(PoolString path) override {
+                const StringView name = path.ToStringView();
+                if (!name.starts_with("assets/textures/") || !CoreManager::GetFileSystem().Exists(name)) {
+                    return {};
+                }
                 return New<BECore::Tests::RecordedTexture>(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * kBytesPerPixel, 255), kSide, kSide);
             }
+
+            void SetAnswers(bool answers) {
+                _answers = answers;
+            }
+
+        private:
+            bool _answers = false;
         };
 
-        /// The loader is registered once per process: the resource manager has no way to take one back
-        void UsePictureStandIn() {
-            static const bool registered = [] {
-                CoreManager::GetResourceManager().RegisterLoader(New<PictureStandIn>());
-                return true;
+        /// Registered once per process, as the resource manager has no way to take a loader back, so it answers only while a case switches it on
+        PictureStandIn& GetPictureStandIn() {
+            static PictureStandIn* const standIn = [] {
+                const IntrusivePtr<PictureStandIn> loader = New<PictureStandIn>();
+                CoreManager::GetResourceManager().RegisterLoader(loader);
+                return loader.Get();
             }();
-            static_cast<void>(registered);
+            return *standIn;
         }
 
         constexpr const char* kField = "PhysicsField3D";
@@ -180,7 +192,7 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
             ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
 
-            UsePictureStandIn();
+            GetPictureStandIn().SetAnswers(true);
             ASSERT_NO_FATAL_FAILURE(LoadScene());
             ASSERT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
             GiveDevice();
@@ -195,6 +207,7 @@ namespace BECore::Demo::Tests {
             _log.reset();
             _field.Reset();
             DemoSceneFixture::TearDown();
+            GetPictureStandIn().SetAnswers(false);
             CoreManager::GetUIStrings().Clear();
             CoreManager::GetCommandLine().Set({_arguments.data(), _arguments.size()});
         }

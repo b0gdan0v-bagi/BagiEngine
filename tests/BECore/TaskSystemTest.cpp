@@ -315,6 +315,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, PoolRunsATaskWithAMoveOnlyCaptureAndDestroysItOnce) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<int> ran{0};
         std::atomic<int> destroyed{0};
         {
@@ -344,6 +347,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, SchedulerMovesTasksWithAMoveOnlyCaptureOnEveryRoute) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<int> ran{0};
         std::atomic<int> destroyed{0};
         ThreadPool pool(1);
@@ -368,6 +374,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, SchedulerShutdownDestroysUnrunTasksOnce) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<int> ran{0};
         std::atomic<int> destroyed{0};
         ThreadPool pool(1);
@@ -387,6 +396,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, ThreadPoolExecutesTasks) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         ThreadPool pool(2);
         std::atomic<int> counter{0};
 
@@ -401,6 +413,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, ThreadPoolThreadCount) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         ThreadPool pool(4);
         EXPECT_EQ(pool.GetThreadCount(), 4u);
     }
@@ -450,6 +465,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, WaitBlocksUntilTaskFinishes) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<bool> gate{false};
         std::atomic<bool> finished{false};
         IntrusivePtr<TaskHandle<void>> handle;
@@ -468,6 +486,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, WaitWakesAllWaiters) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<bool> gate{false};
         std::atomic<bool> finished{false};
         IntrusivePtr<TaskHandle<void>> handle;
@@ -545,6 +566,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, StatusFollowsATaskRunningOnThePool) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         std::atomic<bool> gate{false};
         std::atomic<bool> finished{false};
         IntrusivePtr<TaskHandle<void>> handle;
@@ -894,6 +918,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, AnIdleWorkerTakesAJobQueuedBehindABusyWorker) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         constexpr auto kSettle = std::chrono::milliseconds(50);  // both workers reach their idle wait; load only makes the check weaker
         // Declared before the pool: its workers read them until the pool is gone
         std::atomic<bool> release{false};
@@ -920,6 +947,9 @@ namespace BECore::Tests {
     }
 
     TEST(TaskSystemTest, ShutdownWakesEveryIdleWorker) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
         ThreadPool pool(4);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
 

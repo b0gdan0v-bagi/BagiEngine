@@ -6,6 +6,7 @@
 #include <BECore/Reflection/Diff/ReflectedPatch.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <bit>
@@ -272,7 +273,6 @@ namespace BECore::Tests {
             {PatchErrorCode::BadPath, PatchOpKind::Insert, "inner.note", kSeven},
             {PatchErrorCode::BadPath, PatchOpKind::Insert, "labels[\"not a number\"]", kSeven},
             {PatchErrorCode::NotFound, PatchOpKind::Set, "nothing", kSeven},
-            {PatchErrorCode::NotFound, PatchOpKind::Set, "scores[\"never a key\"]", kSeven},
             {PatchErrorCode::NotFound, PatchOpKind::Remove, "labels[9]", ""},
             {PatchErrorCode::NotFound, PatchOpKind::Set, "tree.next.next.value", kSeven},
             {PatchErrorCode::OutOfRange, PatchOpKind::Set, "numbers[3]", kSeven},
@@ -371,7 +371,12 @@ namespace BECore::Tests {
 
     TEST(ReflectedPatchTest, ARefusedOpLeavesTheObjectAsItWas) {
         const PatchFixture asBefore = MakeFilledPatchFixture();
-        for (const Refused& refused : kRefused) {
+        const String freshKey = FreshText("never a key");
+        const String freshPath = Format("scores[\"{}\"]", freshKey);
+        Vector<Refused> refusals(std::begin(kRefused), std::end(kRefused));
+        refusals.push_back({PatchErrorCode::NotFound, PatchOpKind::Set, freshPath, kSeven});
+
+        for (const Refused& refused : refusals) {
             SCOPED_TRACE(String(refused.path).c_str());
             PatchFixture object = MakeFilledPatchFixture();
             ReflectedPatch patch;
@@ -387,7 +392,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(ReflectedEquals(object, asBefore));
         }
         // A key that only a refused patch named never reaches the pool
-        EXPECT_FALSE(PoolString::Find(StringView{"never a key"}).has_value());
+        EXPECT_FALSE(PoolString::Find(StringView(freshKey)).has_value());
     }
 
     TEST(ReflectedPatchTest, AnObjectThePatchIsNotForIsRefused) {

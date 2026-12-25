@@ -1,9 +1,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/FrameArena.h>
-#include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIThemes.h>
+#include <Common/AllocCheck.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
@@ -303,7 +303,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(Texts().empty()) << "nothing fits in a few units";
     }
 
-    // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile); elsewhere the counts are 0 and the case passes with no meaning
     TEST_F(UIChartComponentTest, ASteadyFrameAndAFrameThatAppendsToAFullSeriesAllocateNothing) {
         constexpr size_t kLineLimit = 150;
         constexpr size_t kMarkLimit = 60;
@@ -336,13 +335,13 @@ namespace BECore::Tests {
             draw();
         }
 
-        const uint64_t before = AllocTracker::GetThreadCounters().count;
-        for (int frame = 0; frame < kMeasuredFrames; ++frame) {
-            draw();  // steady
-            append();
-            draw();
-        }
-        EXPECT_EQ(AllocTracker::GetThreadCounters().count - before, 0u);
+        ExpectNoAllocations([&] {
+            for (int frame = 0; frame < kMeasuredFrames; ++frame) {
+                draw();  // steady
+                append();
+                draw();
+            }
+        });
     }
 
 }  // namespace BECore::Tests

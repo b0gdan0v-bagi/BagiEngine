@@ -1,6 +1,7 @@
 // The physics world of a scene: when its Box2D world lives, what a step does to the transforms, and what the components keep in a file.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
@@ -39,7 +40,13 @@ namespace BECore::Tests {
 
     namespace {
 
-        class PhysicsWorld2DTest : public PhysicsSceneTest {};
+        class PhysicsWorld2DTest : public PhysicsSceneTest {
+        protected:
+            void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
+                PhysicsSceneTest::TearDown();
+            }
+        };
 
     }  // namespace
 
