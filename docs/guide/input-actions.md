@@ -73,7 +73,7 @@ Your file replaces the engine's whole. The engine's own has `Jump` (Space, gamep
 
 A press is one `ActionEvent`, at the moment the action goes down. To know whether it is still held, or how far a stick is pushed, a script asks: `input:down("Pop")` is true while the key or the button is held, and `input:axis` gives a number from -1 to 1 for an axis, such as `MoveX` of the engine's file. An axis has its own rows, in `<axes>`: a pair of keys or buttons, or a `gamepadAxis`. In C++ the same two questions are `IsDown` and `GetAxis` of `CoreManager::GetInputMap()`.
 
-A Python script presses a key with `key_down` and lets go with `key_up`. Both answer what the map holds, so you can check a binding with no hands:
+A Python script presses a key with `key_down` and lets go with `key_up`. Each answers the actions and axes the key is bound to, with whatever else is held at that moment, so you can check a binding with no hands. `input_state` answers the whole map:
 
 <!-- source: docs/guide/scripts/input_actions.py -->
 ```python

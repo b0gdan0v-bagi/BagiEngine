@@ -55,6 +55,9 @@
 # by its version, misses every object once). A Windows host has no web ccache: emcc cannot start a `.sh` as its wrapper, and a
 # wrapper is one path, so the Python launcher would need an interpreter in front of it.
 #
+# Web objects are not shared between checkouts at different depths when the SDK sits inside base_dir: emcc passes the SDK's
+# --sysroot as an absolute path, ccache rewrites it relative to the build folder, and the two differ.
+#
 # Windows: base_dir may be spelled with either slash and either case of the drive letter (it is written with forward slashes here), but
 # a source path is made relative only when its own drive letter has the case Windows gives the folder: configure from a path that
 # does (D:, not d:). Keep the scratch and checkout paths short: SDL's tree is deep.

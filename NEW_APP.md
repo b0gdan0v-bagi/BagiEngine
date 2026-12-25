@@ -67,7 +67,7 @@ What an app needs beyond the engine's own it declares in `permissions.json` of i
                     {"name": "android.permission.BLUETOOTH_SCAN", "neverForLocation": true}],
     "features": [{"name": "android.hardware.bluetooth_le", "required": false}]
   },
-  "apple": {"usage": {"NSBluetoothAlwaysUsageDescription": "BagiBike connects to your sensors."}}
+  "apple": {"usage": {"NSBluetoothAlwaysUsageDescription": "Bagi<Name> connects to your sensors."}}
 }
 ```
 
