@@ -17,7 +17,8 @@ The steps, in order (each command is printed before it runs; its output goes to 
   2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all (<p>-<suite> with --suite), and once
      more with --rerun-failed: a test that passes the second time is reported as flaky and is not a failure. A full run does the
      same again with the profile preset of the OS (PROFILE_PRESETS; on macOS macos-profile, which counts the allocations) when
-     the commit declares its test preset; its logs go to <work>/logs/<preset>/, and a name that fails in either preset is failed;
+     the commit declares its test preset (with the profile preset as <p>, again with the default one of the OS); the second
+     preset's logs go to <work>/logs/<preset>/, and a name that fails in either preset is failed;
   3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
      is kept apart from the full run's and passes no gate that asks for the full run;
   4. each failure adds or updates the todo entry alltests-<test> (alltests-<area>-<test> for an area other than engine; actor alltests): the range of commits since the last green run
@@ -120,6 +121,8 @@ class Outcome(NamedTuple):
     tests: int
     texts: dict[str, str]
     skipped: list[str]
+    # The names that passed at the first go
+    passed: list[str]
 
 
 class Merged(NamedTuple):
@@ -132,7 +135,7 @@ class Merged(NamedTuple):
     # Each failed name: the output of every preset it failed in
     failures: dict[str, dict[str, str]]
     skipped: list[str]
-    presets: list[str]
+    outcomes: dict[str, Outcome]
 
 
 class Junit(NamedTuple):
@@ -142,6 +145,7 @@ class Junit(NamedTuple):
     skipped: list[str]
     # The skipped tests labelled `smoke`, with their output
     smoke_skipped: dict[str, str]
+    passed: list[str]
 
 
 def now() -> str:
@@ -183,9 +187,10 @@ def declares_test_preset(root: Path, name: str) -> bool:
 def run_presets(worktree: Path, preset: str, suite: str) -> list[str]:
     """The configure presets of a run of the commit that `worktree` is at, the main one first."""
     profile = PROFILE_PRESETS.get(platform.system())
-    if suite or not profile or profile == preset or not declares_test_preset(worktree, ctest_preset(profile)):
+    if suite or not profile or not declares_test_preset(worktree, ctest_preset(profile)):
         return [preset]
-    return [preset, profile]
+    # The gate asks for both builds, so a run that names the profile preset adds the default one
+    return [preset, DEFAULT_PRESETS[platform.system()] if preset == profile else profile]
 
 
 def entry_prefix(area: str) -> str:
@@ -320,7 +325,7 @@ def read_junit(path: Path) -> Junit:
     if not path.is_file():
         raise RunError(f"ctest wrote no {path.name}: see the log beside it")
     cases = list(JUNIT_CASE.finditer(path.read_text(encoding="utf-8", errors="replace")))
-    junit = Junit([], len(cases), {}, [], {})
+    junit = Junit([], len(cases), {}, [], {}, [])
     for match in cases:
         attributes = {key: html.unescape(value) for key, value in JUNIT_ATTRIBUTE.findall(match["attributes"])}
         content = match["content"] or ""
@@ -335,6 +340,8 @@ def read_junit(path: Path) -> Junit:
             labels = JUNIT_LABELS.search(content)
             if labels and SMOKE_LABEL in html.unescape(labels[1]).split(";"):
                 junit.smoke_skipped[name] = text
+        else:
+            junit.passed.append(name)
     return junit
 
 
@@ -344,7 +351,7 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     for step, command in (("configure", [*tools.cmake, "--preset", preset]), ("build", [*tools.cmake, "--build", "--preset", preset])):
         if run_logged(command, worktree, logs / f"{step}.log", show):
             text = (logs / f"{step}.log").read_text(encoding="utf-8", errors="replace")
-            return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [])
+            return Outcome(results.RED, [BUILD_FAILURE], [], 0, {BUILD_FAILURE: f"$ {shlex.join(command)}\n{tail(text)}"}, [], [])
     test_preset = ctest_preset(preset, suite)
     code = run_logged([*tools.ctest, "--preset", test_preset, "--output-junit", str(logs / "ctest.xml")], worktree, logs / "ctest.log", show)
     first = read_junit(logs / "ctest.xml")
@@ -356,13 +363,13 @@ def build_and_test(tools: Tools, worktree: Path, preset: str, logs: Path, suite:
     # A skipped smoke test is a failure of its own: it is not run again, as nothing on the machine changes between the two runs
     smoke = {name: f"{SMOKE_SKIPPED}\n{text}" for name, text in first.smoke_skipped.items()}
     if not first.failed:
-        return Outcome(results.RED if smoke else results.GREEN, list(smoke), [], first.tests, smoke, first.skipped)
+        return Outcome(results.RED if smoke else results.GREEN, list(smoke), [], first.tests, smoke, first.skipped, first.passed)
     # Once more alone: a case that is only slow under the load of a full run passes here, and the second output is the one filed
     run_logged([*tools.ctest, "--preset", test_preset, "--rerun-failed", "--output-junit", str(logs / "rerun.xml")], worktree, logs / "rerun.log", show)
     again = read_junit(logs / "rerun.xml")
     still = [name for name in first.failed if name in again.failed] + list(smoke)
     flaky = [name for name in first.failed if name not in again.failed]
-    return Outcome(results.RED if still else results.GREEN, still, flaky, first.tests, {**again.texts, **smoke}, first.skipped)
+    return Outcome(results.RED if still else results.GREEN, still, flaky, first.tests, {**again.texts, **smoke}, first.skipped, first.passed)
 
 
 def merge(outcomes: dict[str, Outcome]) -> Merged:
@@ -375,7 +382,7 @@ def merge(outcomes: dict[str, Outcome]) -> Merged:
     skipped = dict.fromkeys(name for outcome in outcomes.values() for name in outcome.skipped)
     status = results.RED if any(outcome.status == results.RED for outcome in outcomes.values()) else results.GREEN
     tests = sum(outcome.tests for outcome in outcomes.values())
-    return Merged(status, list(failures), list(flaky), tests, failures, list(skipped), list(outcomes))
+    return Merged(status, list(failures), list(flaky), tests, failures, list(skipped), outcomes)
 
 
 # --- The todo entries ----------------------------------------------------------------------------------------------------------
@@ -450,9 +457,13 @@ def entry_text(context: Context, test: str, since: str, texts: dict[str, str], r
         title = f"alltests: {test} fails"
         wrong = f"`{test}` fails twice in a row in {run_words} ({quoted_presets(presets, suite)}) of `{context.repo_name}` at `{short}`."
         # A preset whose build failed says nothing about the test
-        passed = [preset for preset in outcome.presets if preset not in texts and preset not in outcome.failures.get(BUILD_FAILURE, {})]
-        if passed:
-            wrong += f" It does not fail with {quoted_presets(passed, suite)}."
+        others = {preset: held for preset, held in outcome.outcomes.items() if preset not in texts and BUILD_FAILURE not in held.failed}
+        passed = [preset for preset, held in others.items() if test in held.passed]
+        flaky = [preset for preset, held in others.items() if test in held.flaky]
+        not_run = [preset for preset in others if preset not in passed + flaky]
+        for words, named in (("It does not fail with", passed), ("It is flaky with", flaky), ("It was not run with", not_run)):
+            if named:
+                wrong += f" {words} {quoted_presets(named, suite)}."
         again = [f"- Reproduce: `{build[preset]} && ctest --preset {ctest_preset(preset, suite)} -R '^{re.escape(test)}$' "
                  "--output-on-failure` on that commit." for preset in presets]
     blocks = []
@@ -547,7 +558,7 @@ def file_entries(context: Context, data: dict, outcome: Merged, max_entries: int
     for test in failed:
         since = failing.get(test, {}).get("since", context.commit)
         if test == MANY_FAILURES:
-            listed = {preset: "\n".join(name for name in outcome.failed if preset in outcome.failures[name]) for preset in outcome.presets}
+            listed = {preset: "\n".join(name for name in outcome.failed if preset in outcome.failures[name]) for preset in outcome.outcomes}
             texts = {preset: names for preset, names in listed.items() if names}
         else:
             texts = outcome.failures[test]
@@ -750,7 +761,7 @@ def run_checked(args: argparse.Namespace, restart: list[str] | None = None) -> i
         if suite:
             ledger["results"][commit]["suite"] = suite
         else:
-            ledger["results"][commit]["presets"] = [ctest_preset(preset) for preset in outcome.presets]
+            ledger["results"][commit]["presets"] = [ctest_preset(preset) for preset in outcome.outcomes]
             ledger["results"][commit]["failedIn"] = {name: [ctest_preset(preset) for preset in held] for name, held in outcome.failures.items()}
         if args.dry_run:
             print(f"dry run: {results_file} is not written", flush=True)
@@ -764,7 +775,7 @@ def report(outcome: Merged, suite: str, commit: str, entries: list[str], results
     def named(name: str, presets) -> str:
         return f"{name} ({', '.join(ctest_preset(preset, suite) for preset in presets)})"
 
-    ran = ", ".join(ctest_preset(preset, suite) for preset in outcome.presets)
+    ran = ", ".join(ctest_preset(preset, suite) for preset in outcome.outcomes)
     skipped = f", {len(outcome.skipped)} skipped" + (f": {', '.join(outcome.skipped)}" if outcome.skipped else "")
     if outcome.status == results.GREEN:
         print(f"alltests: green {commit[:12]} ({ran}), {outcome.tests} tests{skipped}", flush=True)

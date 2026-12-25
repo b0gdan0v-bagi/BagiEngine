@@ -1,6 +1,6 @@
 """Stand-ins for cmake, ctest and the todo CLI, run as programs by alltests.py (`python3 fakes.py <tool> ...`).
 
-A name of FAKE_FAIL_STEP, FAKE_FAILING, FAKE_FLAKY and FAKE_SKIPPED written `<name>@<preset>` holds for that preset only
+A name of FAKE_FAIL_STEP, FAKE_TESTS, FAKE_FAILING, FAKE_FLAKY and FAKE_SKIPPED written `<name>@<preset>` holds for that preset only
 (the configure preset for a step, the test preset for a test).
 
 The environment steers them: FAKE_CALLS (a file every call appends its arguments to, one JSON list per line), FAKE_FAIL_STEP
@@ -44,7 +44,7 @@ def ctest(args: list[str]) -> int:
     preset = option(args, "--preset")
     always, once = set(names("FAKE_FAILING", preset)), set(names("FAKE_FLAKY", preset))
     failing = always if rerun else always | once
-    tests = names("FAKE_TESTS")
+    tests = names("FAKE_TESTS", preset)
     if rerun:
         tests = [name for name in tests if name in always | once]
     cases = []

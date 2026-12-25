@@ -42,6 +42,7 @@ def isolated(monkeypatch, tmp_path):
     # A run in this process must change neither the priority of pytest nor the sleep of the machine
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
     monkeypatch.setattr(alltests.host, "keep_awake", contextlib.nullcontext)
+    monkeypatch.setattr(alltests, "DEFAULT_PRESETS", {platform.system(): "macos-debug"})
     monkeypatch.setattr(alltests, "PROFILE_PRESETS", {platform.system(): "macos-profile"})
 
 
@@ -157,6 +158,30 @@ def test_a_broken_profile_build_keeps_the_earlier_failing_tests_and_files_one_bu
     assert entry["title"] == "alltests: the build of macos-profile fails"
     assert "`cmake --preset macos-profile && cmake --build --preset macos-profile`" in entry["body"]
     assert "cmake --preset macos-debug" not in entry["body"]
+
+
+def test_a_full_run_of_the_profile_preset_alone_does_not_pass_the_gate(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts@macos-debug-all")
+    rig.run("--preset", "macos-profile")
+    verdict = alltests_results.check(rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME)
+    assert not verdict.green and "failed: Core.Sorts" in verdict.message
+    result = rig.results()["results"][rig.first]
+    assert (result["preset"], result["presets"]) == ("macos-profile-all", ["macos-profile-all", "macos-debug-all"])
+
+
+@pytest.mark.parametrize("variable, value, said", [
+    ("FAKE_TESTS", f"{TESTS},Editor.Only@macos-debug-all", "It was not run with `macos-profile-all`."),
+    ("FAKE_SKIPPED", "Editor.Only@macos-profile-all", "It was not run with `macos-profile-all`."),
+    ("FAKE_FLAKY", "Editor.Only@macos-profile-all", "It is flaky with `macos-profile-all`."),
+])
+def test_the_entry_says_a_preset_passed_a_test_only_when_it_ran_and_passed_it(rig, monkeypatch, variable, value, said):
+    if variable != "FAKE_TESTS":
+        monkeypatch.setenv("FAKE_TESTS", f"{TESTS},Editor.Only")
+    monkeypatch.setenv("FAKE_FAILING", "Editor.Only@macos-debug-all")
+    monkeypatch.setenv(variable, value)
+    assert rig.run() == alltests.EXIT_RED
+    body = rig.store()["alltests-Editor-Only"]["body"]
+    assert said in body and "It does not fail with" not in body
 
 
 @pytest.mark.parametrize("presets", [None, {"testPresets": [{"name": "macos-profile-all", "hidden": True}]}])
@@ -729,7 +754,7 @@ boom
 def test_the_junit_of_ctest_gives_the_failed_names_the_count_and_the_output(tmp_path):
     path = tmp_path / "ctest.xml"
     path.write_text(REAL_JUNIT, encoding="utf-8")
-    assert alltests.read_junit(path) == (["Bad/Case.0"], 3, {"Bad/Case.0": "line1 <a & b>\nboom\n"}, ["Skip"], {})
+    assert alltests.read_junit(path) == (["Bad/Case.0"], 3, {"Bad/Case.0": "line1 <a & b>\nboom\n"}, ["Skip"], {}, ["Good.Case"])
 
 
 def test_a_skipped_test_labelled_smoke_is_read_from_the_labels_ctest_writes(tmp_path):
