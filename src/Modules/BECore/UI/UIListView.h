@@ -3,6 +3,7 @@
 #include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIListSource.h>
 #include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UIVariant.h>
 
 namespace BECore {
 
@@ -13,6 +14,8 @@ namespace BECore {
      * authored tree: `GetShownChildren()` answers them, `children` does not. Shown child `k` is item `GetFirstShown() + k`, and every shown one holds a real item.
      *
      * All items have the template's size. `wrapChildren` makes a grid; `spacing` and `padding` are the ordinary ones, `layout` is ignored.
+     *
+     * A `state:` variant holds item by item (`.claude/rules/ui-virtual-list.md`, "Item states").
      *
      * The data comes from a `UIListSource`, or with none from `UIVars`: the variable `bind` holds the count and `<bind>.<i>.<field>` what item `i` shows, which the template names by tokens
      * (`UIListItemScope`).
@@ -56,7 +59,7 @@ namespace BECore {
 
         /**
          * @brief The canvas asks at every look at its layout, once the list was laid out: binds the shown items again when the data moved (their state stays): the version of the source, or a
-         * variable while there is no source or a `bind` whose tokens read them.
+         * variable while there is no source or a `bind` whose tokens read them. An item whose states are others than at its bind is bound again too, whatever the data says.
          *
          * @return true when the count or the source is another than at the last layout, so the view has to be laid out again. A hidden view asks for nothing
          */
@@ -67,10 +70,13 @@ namespace BECore {
             return _drawListRevision;
         }
 
-        /// The variants of the canvas ran: the template may differ from the one the items were made of
+        /// The template may differ from the one the items were made of
         void MarkTemplateStale() {
             _templateStale = true;
         }
+
+        /// The variants of the canvas ran for @p bounds: the template is stale, and what of @p variants depends on a state of an item is kept for the binds. @p view is the list and what is above it
+        void FollowVariants(Span<const UIVariant> variants, const Rect& bounds, const UIStateLineage& view);
 
         /// The tree layout calls it once the view has its rect: measures the content, gives the window its items and lays each out. The bounds are those the tree was laid out in
         void LayoutItems(const Rect& contentBounds, const Rect& fullBounds);
@@ -149,8 +155,9 @@ namespace BECore {
 
         /// What a pool element holds
         struct Slot {
-            uint64_t item = kNoItem;  ///< `GetItemIdentity`
-            bool stale = true;        ///< it is to be bound again before it is shown
+            uint64_t item = kNoItem;   ///< `GetItemIdentity`
+            bool stale = true;         ///< it is to be bound again before it is shown
+            Vector<UIStateOn> states;  ///< what of `_itemStates` was on in the element at its last bind
         };
 
         /// The items the view shows at its offset
@@ -177,13 +184,20 @@ namespace BECore {
          */
         void PlaceWindow(bool layoutAll);
         void BindItem(UIElement& item, uint32_t index);
+        /// Marks stale the elements whose states are others than at their bind. Two comparisons while no state and no variable changes. @return true when a shown one is
+        [[nodiscard]] bool MarkRestatedItems();
 
         IntrusivePtr<UIListSource> _source;
         Vector<IntrusivePtr<UIElement>> _items;  ///< the pool; it never shrinks, and the first `_shownCount` are the shown ones in index order
         Vector<Slot> _slots;                     ///< of `_items`, element for element
         Vector<uint8_t> _templateBytes;          ///< the template as the items were made from it
         UIListItemScope::InternedNames _internedNames;
-        PoolString _itemsBind;  ///< `bind` as the items were bound with it
+        Vector<UIVariant> _itemVariants;  ///< `UIVariants::CollectForItems` of the last run of the canvas
+        Vector<PoolString> _itemStates;   ///< the states those ask an item for
+        Vector<UIStateOn> _statesScratch;
+        uint64_t _stateRevision = 0;      ///< `UIEnvironment::GetStateRevision()` when the states of the items were last looked at
+        uint64_t _statesVarsVersion = 0;  ///< `UIVars::GetVersion()` then
+        PoolString _itemsBind;            ///< `bind` as the items were bound with it
         Metrics _metrics;
         Rect _contentBounds;
         Rect _fullBounds;

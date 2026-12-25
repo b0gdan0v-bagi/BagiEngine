@@ -57,6 +57,17 @@ namespace BECore {
             return found;
         }
 
+        bool SetElementStateIn(SceneNode& node, PoolString elementName, PoolString state, bool on) {
+            bool found = false;
+            if (auto canvas = node.GetComponent<UICanvasComponent>()) {
+                found = canvas->SetElementState(elementName, state, on);
+            }
+            for (const auto& child : node.GetChildren()) {
+                found |= SetElementStateIn(*child, elementName, state, on);
+            }
+            return found;
+        }
+
     }  // namespace
 
     UICanvasComponent::~UICanvasComponent() {
@@ -217,14 +228,26 @@ namespace BECore {
         visit();
     }
 
+    UILayoutValidatorOptions UICanvasComponent::MakeValidatorOptions() const {
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        options.pixelDensity = _layout.GetContext().pixelDensity;
+        return options;
+    }
+
     Vector<UILayoutIssue> UICanvasComponent::ValidateLayout() const {
         if (!_layout.HasLayout()) {
             return {};
         }
-        UILayoutValidatorOptions options;
-        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
-        options.pixelDensity = _layout.GetContext().pixelDensity;
-        return _layout.Validate(options);
+        return _layout.Validate(MakeValidatorOptions());
+    }
+
+    Vector<UILayoutIssue> UICanvasComponent::ValidateLayoutStates() {
+        if (!_layout.HasLayout()) {
+            return {};
+        }
+        BE_MEM_TAG(UI);
+        return _layout.ValidateStates(MakeValidatorOptions());
     }
 
     void UICanvasComponent::NoteWindow(const UILayoutContext& context) {
@@ -799,6 +822,19 @@ namespace BECore {
 
     bool UICanvasComponent::SetElementVisibleByName(Scene& scene, PoolString elementName, bool visible) {
         return SetElementVisibleIn(scene.GetRootNode(), elementName, visible);
+    }
+
+    bool UICanvasComponent::SetElementState(PoolString elementName, PoolString state, bool on) {
+        UIElement* element = _layout.root->FindByName(elementName);
+        if (!element) {
+            return false;
+        }
+        element->SetState(state, on);
+        return true;
+    }
+
+    bool UICanvasComponent::SetElementStateByName(Scene& scene, PoolString elementName, PoolString state, bool on) {
+        return SetElementStateIn(scene.GetRootNode(), elementName, state, on);
     }
 
 }  // namespace BECore

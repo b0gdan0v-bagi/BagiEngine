@@ -333,10 +333,10 @@ namespace BECore {
                 canvas.ProbeLayout(target, [&] { AddLayoutFindings(place, canvas, target); });
             }
 
-            /// The findings of the layout @p canvas has, made for @p target
-            void AddLayoutFindings(const NodePlace& place, const UICanvasComponent& canvas, const UILayoutContext& target) {
+            /// The findings of the layout @p canvas has, made for @p target, and of the screen with each of its named states on
+            void AddLayoutFindings(const NodePlace& place, UICanvasComponent& canvas, const UILayoutContext& target) {
                 const float scale = canvas.GetLayout().GetResolved().scale;
-                for (const UILayoutIssue& issue : canvas.ValidateLayout()) {
+                for (const UILayoutIssue& issue : canvas.ValidateLayoutStates()) {
                     // A region is published by the game while it runs, so its absence says nothing for sure about the content
                     const ContentSeverity severity = issue.kind == UILayoutIssueKind::MissingRegion ? ContentSeverity::Warning : ContentSeverity::Error;
                     ContentFinding finding = AtComponent(place, canvas, issue.element.ToStringView(), ContentFindingKind::Layout, severity);
@@ -347,6 +347,9 @@ namespace BECore {
                     if (issue.kind == UILayoutIssueKind::TouchTargetTooSmall) {
                         const float shorterSide = std::min(issue.rect.w, issue.rect.h) * scale / target.pixelDensity;
                         finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, CoreManager::GetUIEnvironment().GetSettings().minTouchSize);
+                    }
+                    if (!issue.state.Empty()) {
+                        finding.message += Format(", with the state '{}' on", ShownClientText(issue.state.ToStringView()));
                     }
                     finding.message += Format("; measured for a target of {} x {} at density {}", target.outputWidth, target.outputHeight, target.pixelDensity);
                     _findings.Add(eastl::move(finding));

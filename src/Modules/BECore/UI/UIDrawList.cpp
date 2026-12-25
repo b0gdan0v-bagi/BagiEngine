@@ -72,7 +72,21 @@ namespace BECore {
             const Entry& entry = _entries[index];
             UIElement& element = *entry.element;
 
-            const float factor = IRenderer::ClampOpacity(element.opacity);
+            if (element.IsThemeStale(themeVersion)) {
+                element.ResolveTheme(themes);
+            }
+            bool readsAccent = element.selected;
+            if (entry.inheritSlot >= 0) {
+                const OwnerState& owner = _owners[static_cast<size_t>(entry.inheritSlot)];
+                element.SetInheritedState(&owner.state, owner.duration);
+                readsAccent = readsAccent || owner.state.selected;  // the border and the glow follow the state it is drawn in
+            }
+            if (readsAccent) {
+                element.ResolveAccentTheme(themes);
+            }
+
+            // After the owner is known: the opacity eases by its duration
+            const float factor = element.ShownOpacity();
             const bool transitioning = entry.transition && entry.transition->run.IsTransitioning(now);
             if (factor != 1.0f || transitioning) {
                 Scope& scope = _scopes.emplace_back();
@@ -87,18 +101,6 @@ namespace BECore {
                 }
             }
 
-            if (element.IsThemeStale(themeVersion)) {
-                element.ResolveTheme(themes);
-            }
-            bool readsAccent = element.selected;
-            if (entry.inheritSlot >= 0) {
-                const OwnerState& owner = _owners[static_cast<size_t>(entry.inheritSlot)];
-                element.SetInheritedState(&owner.state, owner.duration);
-                readsAccent = readsAccent || owner.state.selected;  // the border and the glow follow the state it is drawn in
-            }
-            if (readsAccent) {
-                element.ResolveAccentTheme(themes);
-            }
             if (entry.ownSlot >= 0) {
                 _owners[static_cast<size_t>(entry.ownSlot)] = {element.GetVisualState(), element.GetStateDuration()};
             }

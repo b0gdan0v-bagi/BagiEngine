@@ -4,6 +4,7 @@
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Time/FrameWake.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIScreenContent.h>
@@ -20,18 +21,33 @@ namespace BECore {
         constexpr float kFitTolerance = 0.01f;  // a column is not lost to rounding noise
 
         /**
-         * Gives @p item the active style of @p from, the element of the template it copies. `style.visible` of the item (what a source writes) stands where no variant changed the
-         * template's. One that is not @p allowed is hidden whatever they say, and @p allowsChild says it of each direct child. @return whether an element of the subtree became visible or hidden
+         * Gives @p item the active style and paint of @p from, the element of the template it copies; with @p itemVariants those its own states and @p parent's give it. `style.visible` of
+         * the item (what a source writes) stands where no variant changed the template's. One that is not @p allowed is hidden whatever they say, and @p allowsChild says it of each
+         * direct child. @return whether an element of the subtree became visible or hidden
          */
-        bool ApplyTemplate(const UIElement& from, UIElement& item, bool allowed, FunctionRef<bool(size_t)> allowsChild) {
-            const bool decidedByVariant = from.active.visible != from.style.visible;
-            const bool visible = allowed && (decidedByVariant ? from.active.visible : item.style.visible);
-            bool changed = item.active.visible != visible;
-            item.active = from.active;
-            item.active.visible = visible;
+        bool ApplyTemplate(const UIElement& from, UIElement& item, Span<const UIVariant> itemVariants, const UIStateLineage* parent, bool allowed, FunctionRef<bool(size_t)> allowsChild) {
+            // A state that code turned on for the element of the template holds for every copy of it
+            const UIStateLineage authored{from, parent};
+            const UIStateLineage lineage{item, &authored};
+            const bool wasVisible = item.active.visible;
+            if (itemVariants.empty()) {
+                item.active = from.active;
+                item.activePaint = from.activePaint;
+                if (!item.activePaint.IsEmpty()) {
+                    item.ResetTheme();  // a token among them has no channels yet
+                }
+            } else {
+                UIVariants::ApplyToItem(from, lineage, itemVariants, item);
+            }
+            if (from.IsRepaintable()) {
+                item.MarkRepaintable();
+            }
+            const bool decidedByVariant = item.active.visible != from.style.visible;
+            item.active.visible = allowed && (decidedByVariant ? item.active.visible : item.style.visible);
+            bool changed = item.active.visible != wasVisible;
             const size_t count = std::min(from.children.size(), item.children.size());
             for (size_t i = 0; i < count; ++i) {
-                changed = ApplyTemplate(*from.children[i], *item.children[i], allowsChild(i), [](size_t) { return true; }) || changed;
+                changed = ApplyTemplate(*from.children[i], *item.children[i], itemVariants, &lineage, allowsChild(i), [](size_t) { return true; }) || changed;
             }
             return changed;
         }
@@ -69,6 +85,22 @@ namespace BECore {
         _sourceChanged = true;
         ForgetItems();   // the same index of another source is another item
         WakeMainLoop();  // no event asked for the frame that shows it
+    }
+
+    void UIListView::FollowVariants(Span<const UIVariant> variants, const Rect& bounds, const UIStateLineage& view) {
+        MarkTemplateStale();
+        _itemVariants.clear();
+        _itemStates.clear();
+        if (const UIElement* itemTemplate = GetTemplate()) {
+            UIVariants::CollectForItems(*itemTemplate, view, variants, bounds, _itemVariants);
+        }
+        for (const UIVariant& variant : _itemVariants) {
+            for (const PoolString state : variant.when.states) {
+                if (eastl::find(_itemStates.begin(), _itemStates.end(), state) == _itemStates.end()) {
+                    _itemStates.push_back(state);
+                }
+            }
+        }
     }
 
     void UIListView::LayoutItems(const Rect& contentBounds, const Rect& fullBounds) {
@@ -133,14 +165,42 @@ namespace BECore {
         if (HasOtherItems()) {
             return true;
         }
-        if (const DataVersion version = ReadVersion(); version != _version) {
+        const DataVersion version = ReadVersion();
+        const bool newData = version != _version;
+        if (newData) {
             _version = version;
             for (Slot& slot : _slots) {
                 slot.stale = true;
             }
+        }
+        if (MarkRestatedItems() || newData) {
             PlaceWindow(false);
         }
         return false;
+    }
+
+    bool UIListView::MarkRestatedItems() {
+        if (_itemStates.empty()) {
+            return false;
+        }
+        const uint64_t revision = CoreManager::GetUIEnvironment().GetStateRevision();
+        const uint64_t varsVersion = CoreManager::GetUIVars().GetVersion();
+        if (revision == _stateRevision && varsVersion == _statesVarsVersion) {
+            return false;
+        }
+        _stateRevision = revision;
+        _statesVarsVersion = varsVersion;
+        bool shownMoved = false;
+        // Past the shown ones too: one of those comes back with its index and is not bound again
+        for (uint32_t i = 0; i < _slots.size(); ++i) {
+            _statesScratch.clear();
+            UIVariants::CollectStatesOn(*_items[i], _itemStates, _statesScratch);
+            if (_statesScratch != _slots[i].states) {
+                _slots[i].stale = true;
+                shownMoved = shownMoved || i < _shownCount;
+            }
+        }
+        return shownMoved;
     }
 
     void UIListView::PlaceItems() {
@@ -347,11 +407,14 @@ namespace BECore {
                 if (RecycleSubtree(item)) {
                     ++_drawListRevision;
                 }
-                slot = {identity, true};
+                slot.item = identity;
+                slot.stale = true;
             }
             const bool bound = std::exchange(slot.stale, false);
             if (bound) {
                 BindItem(item, index);
+                slot.states.clear();
+                UIVariants::CollectStatesOn(item, _itemStates, slot.states);
             }
             const Rect target = GetItemRect(index);
             if (layoutAll || bound) {
@@ -389,7 +452,7 @@ namespace BECore {
     void UIListView::BindItem(UIElement& item, uint32_t index) {
         FillItem(index, item);
         const UIElement* itemTemplate = GetTemplate();
-        if (itemTemplate && ApplyTemplate(*itemTemplate, item, true, [this](size_t child) { return ShowsItemPart(child); })) {
+        if (itemTemplate && ApplyTemplate(*itemTemplate, item, _itemVariants, nullptr, true, [this](size_t child) { return ShowsItemPart(child); })) {
             ++_drawListRevision;
         }
     }

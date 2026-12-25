@@ -405,6 +405,20 @@ namespace BECore {
             }
         }
 
+        void FillStates(const UIElement& element, UITreeElement& out) {
+            element.ForEachStateOn([&out](PoolString state) {
+                if (!out.states) {
+                    out.states.emplace();
+                }
+                if (eastl::find(out.states->begin(), out.states->end(), state) == out.states->end()) {
+                    out.states->push_back(state);
+                }
+            });
+            if (out.states) {
+                eastl::sort(out.states->begin(), out.states->end(), [](PoolString a, PoolString b) { return a.ToStringView() < b.ToStringView(); });
+            }
+        }
+
         /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
         /// views the element is in (UICanvasLayout::CutBelow)
         void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
@@ -431,6 +445,7 @@ namespace BECore {
                 out.region = element.active.rect.region;
             }
             out.box = BuildBox(element.box);
+            FillStates(element, out);
             FillComponents(element, out);
             FillBadgeAndCounter(element, out);
             if (const auto* button = element.GetComponent<UIWindowButtonComponent>()) {
@@ -541,6 +556,9 @@ namespace BECore {
             answer.kind = issue.kind;
             answer.other = issue.other;
             answer.rect = issue.rect;
+            if (!issue.state.Empty()) {
+                answer.state = issue.state;
+            }
             return answer;
         }
 
@@ -559,6 +577,8 @@ namespace BECore {
         }
 
         UICanvasAnswer BuildCanvas(const CanvasEntry& entry, const Scene& scene) {
+            // Before anything is described: the check of the states lays the canvas out again, which may rewrite the texts of list items that the answer views
+            const auto issues = entry.canvas->ValidateLayoutStates();
             const UICanvasComponent& canvas = *entry.canvas;
             const UICanvasLayout& layout = canvas.GetLayout();
             UICanvasAnswer answer;
@@ -596,7 +616,6 @@ namespace BECore {
                 BuildElement(*child, resolved, focused, cut, 1, answer.elements.back());
             }
 
-            const auto issues = canvas.ValidateLayout();
             answer.issues.reserve(issues.size());
             for (const UILayoutIssue& issue : issues) {
                 answer.issues.push_back(BuildIssue(issue));

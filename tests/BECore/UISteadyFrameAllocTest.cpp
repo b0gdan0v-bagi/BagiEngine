@@ -303,6 +303,26 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr const char* kStatesListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <variants><variant when="state:hinted"><overrides><set element="Cell" color="200,0,0,255"/></overrides></variant></variants>
+        <elements>
+          <element type="UIListView" name="Items" bind="flock" x="10" y="10" width="200" height="300">
+            <children>
+              <element type="UIElement" name="Cell" height="40" color="40,40,70,255">
+                <components><component type="UIStatesComponent" bind="hinted:.hinted"/></components>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         constexpr const char* kTreeSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -420,7 +440,74 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    namespace {
+
+        constexpr const char* kStatesSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Card" x="10" y="10" width="300" height="100" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UIStatesComponent" bind="low:timer.low"/></components>
+            <children>
+              <element type="UIElement" name="Title" x="0" y="0" width="200" height="60" fontSize="24">
+                <components><component type="UITextComponent" text="Card" wrap="false"/></components>
+              </element>
+              <element type="UIElement" name="Entry" x="0" y="60" width="200" height="40" fontSize="20">
+                <components><component type="UITextFieldComponent" placeholder="Name"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIDropdown" name="Pick" x="20" y="200" width="240" height="56" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UITextComponent" text="Pick one" verticalAlign="Center" wrap="false"/></components>
+          </element>
+        </elements>
+        <variants>
+          <variant when="state:hinted"><overrides>
+            <set element="Card" color="90,90,120,255" opacity="0.5"/>
+            <set element="Title" textColor="200,200,0,255"/>
+            <set element="Entry" textColor="200,200,0,255"/>
+            <set element="Pick" textColor="200,200,0,255"/>
+          </overrides></variant>
+          <variant when="state:low"><overrides><set element="Card" borderColor="200,0,0,255" borderWidth="2"/></overrides></variant>
+        </variants>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+    }  // namespace
+
     class UISteadyFrameAllocTest : public UISceneFixture {};
+
+    TEST_F(UISteadyFrameAllocTest, AScreenWithStatesAllocatesNothingInASteadyFrame) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
+        Draw();
+        CoreManager::GetUIVars().Set("timer.low"_intern, true);
+        CoreManager::GetUIVars().Set("unrelated"_intern, "0");
+        El("Card").SetState("hinted"_intern, true);
+        El("Pick").SetState("hinted"_intern, true);
+        for (double passed = 0.0; passed <= 0.2; passed += kFrameStep) {
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        }
+        const size_t shown = _renderer->calls.size();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The canvas looks at the states again, finds them as they were and lays nothing out
+            CoreManager::GetUIVars().Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        });
+
+        EXPECT_EQ(_renderer->calls.size(), shown);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
 
     TEST_F(UISteadyFrameAllocTest, AnOpenDropdownAllocatesNothingInASteadyFrame) {
         ASSERT_NO_FATAL_FAILURE(LoadScene(kDropdownSceneXml));
@@ -791,6 +878,38 @@ namespace BECore::Tests {
         const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
             // Short steps turn the pool, long ones recycle every element of it
             for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 20000.0f, 39700.0f, 500.0f}) {
+                list.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(list.GetFirstShown(), 12u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingAListWithStatesOfItsItemsAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("flock"_intern, 1000);
+        variables.Set("unrelated"_intern, "0");
+        for (int i = 0; i < 1000; i += 3) {
+            const String name = Format("flock.{}.hinted", i);
+            variables.Set(PoolString::Intern(StringView(name)), true);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesListSceneXml));
+        UIListView& list = Get<UIListView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The list looks at the states of its items again, then turns and recycles its pool
+            variables.Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
+            Draw();
+            for (const float offset : {0.0f, 40.0f, 120.0f, 20000.0f, 500.0f}) {
                 list.ScrollTo(offset);
                 CoreManager::GetTime().Advance(kScrollFrame);
                 Draw();

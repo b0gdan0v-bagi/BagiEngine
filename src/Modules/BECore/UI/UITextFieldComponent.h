@@ -6,6 +6,7 @@
 #include <BECore/Text/Font.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
+#include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UITextPainter.h>
 #include <SDL3/SDL_keycode.h>
@@ -134,12 +135,14 @@ namespace BECore {
         [[nodiscard]] size_t ShownCaret() const;
         /// Moves the scroll so that the caret of an edited field is inside @p visible pixels; a field that is not edited shows its start
         void FollowCaret(float visible);
-        void DrawCaret(IRenderer& renderer, float x, float y, float height);
+        /// @p text is the text colour as shown: the caret's when `caretColor` is transparent
+        void DrawCaret(IRenderer& renderer, float x, float y, float height, const Color& text);
 
         mutable UITextEdit _edit;  ///< behind a bound variable until the next Sync()
         mutable uint64_t _seenVersion = 0;
         mutable PoolString _seenBind;
         mutable UITextPainter _painter;
+        UIBlend<Color> _textBlend;  ///< runtime: the text colour of a repaintable owner as it is shown while a change eases
 
         String _line;
         Vector<CaretStop> _stops;
