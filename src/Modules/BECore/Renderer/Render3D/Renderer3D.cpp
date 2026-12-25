@@ -1051,7 +1051,7 @@ namespace BECore {
             device.SetTexture(slot, *_white);
             return;
         }
-        device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap});
+        device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap, .anisotropy = _anisotropy});
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -1091,6 +1091,7 @@ namespace BECore {
             return std::unexpected(size.error());
         }
         FollowShaderReplacements(gpu);
+        _anisotropy = ClampAnisotropy(scene.anisotropy, gpu.GetMaxAnisotropy());
         // The fit of the cascades and the culling both take the boxes of the instances
         const bool cascaded = shadow && shadow->cascades > 0;
         if (_cullingEnabled || cascaded) {
