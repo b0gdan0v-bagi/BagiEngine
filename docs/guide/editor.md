@@ -34,7 +34,7 @@ An app can add sets of its own, in a file `EditorWorkspaces.xml` of its `config`
 </workspaces></root>
 ```
 
-A `slot` is `Left`, `LeftBottom`, `Center`, `CenterBottom`, `Right` or `RightBottom`. The first panel with `Left` takes the column on the left, and every other panel but the Viewport opens under the Viewport. A set can place only a panel that a command opens: a panel asset of yours needs a `command`. The editor reads the file when it starts. A mistake in it is one line in the log, and the rest works.
+A `slot` is `Left`, `LeftBottom`, `Center`, `CenterBottom`, `Right` or `RightBottom`. The first panel with `Left` takes the column on the left, and every other panel but the Viewport opens under the Viewport. A set can place a panel that a command opens (its asset has a `command`) and a panel of an app's document, which needs none. The editor reads the file when it starts. A mistake in it is one line in the log, and the rest works.
 
 ## 2. A tour of the panels
 
