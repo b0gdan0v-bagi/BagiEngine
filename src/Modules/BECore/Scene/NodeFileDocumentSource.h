@@ -31,6 +31,7 @@ namespace BECore {
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
         [[nodiscard]] bool Close(StringView id) override;
+        void AppendNewKinds(Vector<NewContentKind>& out) override;
 
         /// Appends the `editor_state` row of every open document with unsaved edits
         void AppendUnsaved(Vector<EditorDocumentState>& out) const;

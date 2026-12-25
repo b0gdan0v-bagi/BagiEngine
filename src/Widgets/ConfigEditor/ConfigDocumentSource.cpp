@@ -23,8 +23,10 @@ namespace BECore {
         constexpr StringView kNewConfigText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<root/>\n";
         constexpr StringView kNewBindingsText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Bindings>\n  <context ui=\"BindingUi\"/>\n  <bindings/>\n  <machines/>\n</Bindings>\n";
 
-        /// Why @p text would not open as a document of @p kind under the stem @p stem; nothing is read from a file
-        std::expected<void, String> CheckNewConfig(NewDocumentKind kind, StringView stem, StringView text) {
+        constexpr NewFilePlace kNewConfigPlace{.folder = "config/", .suffix = ".xml"};
+
+        /// Why @p text would not open as a document of the word @p word under the stem @p stem; nothing is read from a file
+        std::expected<void, String> CheckNewConfig(StringView word, StringView stem, StringView text) {
             XmlDocument document;
             [[maybe_unused]] const bool parsed = document.LoadFromString(String(text));
             ASSERT(parsed);
@@ -32,7 +34,7 @@ namespace BECore {
             if (!opened) {
                 return std::unexpected(opened.error());
             }
-            if (kind == NewDocumentKind::Bindings && (opened->GetRoot() == nullptr || opened->GetRoot()->type->Name() != BindingsDocument::GetStaticTypeName())) {
+            if (word == NewContentWords::kBindings && (opened->GetRoot() == nullptr || opened->GetRoot()->type->Name() != BindingsDocument::GetStaticTypeName())) {
                 return std::unexpected(String("that name is a config of another type"));
             }
             return {};
@@ -212,9 +214,20 @@ namespace BECore {
         return nullptr;
     }
 
-    std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Create(NewDocumentKind kind, StringView path) {
-        if (kind == NewDocumentKind::Screen) {
+    void ConfigDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back(
+            {.create = NewContentWords::kBindings, .path = kNewConfigPlace.Pattern(), .suggested = "config/AppBindings.xml", .document = EditorDocumentKind::Config, .asset = AssetKind::Config});
+        out.push_back({.create = NewContentWords::kConfig, .path = kNewConfigPlace.Pattern(), .document = EditorDocumentKind::Config, .asset = AssetKind::Config});
+    }
+
+    std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Create(const NewContentRequest& request) {
+        const bool bindings = request.create == NewContentWords::kBindings;
+        if (!bindings && request.create != NewContentWords::kConfig) {
             return nullptr;
+        }
+        const StringView path = request.path;
+        if (const auto fits = CheckNewDocumentPath(request.create, kNewConfigPlace, path); !fits) {
+            return std::unexpected(fits.error());
         }
         ConfigManager& manager = _store.GetConfigManager();
         const StringView stem = PathStem(path);
@@ -222,9 +235,9 @@ namespace BECore {
         if (manager.HasConfig(stem) || manager.GetFileSystem().Exists(path)) {
             return RefuseTakenPath(path);
         }
-        const StringView text = kind == NewDocumentKind::Bindings ? kNewBindingsText : kNewConfigText;
-        if (const auto openable = CheckNewConfig(kind, stem, text); !openable) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' cannot be made a {}: {}", path, NewDocumentKindName(kind), openable.error())));
+        const StringView text = bindings ? kNewBindingsText : kNewConfigText;
+        if (const auto openable = CheckNewConfig(request.create, stem, text); !openable) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' cannot be made a {}: {}", path, request.create, openable.error())));
         }
         if (!manager.CreateConfig(PoolString::Intern(stem), text)) {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("'{}' cannot be written: the log says why", path)));

@@ -100,6 +100,13 @@ namespace BECore {
         return _documents.back().get();
     }
 
+    void NodeFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = "config/nodes/[<folder>/]<name>.xml",
+                       .reason = "editor_command 'sceneEditor.newNodeFile' makes a node file from a node of the scene",
+                       .document = EditorDocumentKind::NodeFile,
+                       .asset = AssetKind::Node});
+    }
+
     ContentDocument* NodeFileDocumentSource::Find(StringView id) {
         const Optional<StringView> ref = DocumentIdName(EditorDocumentKind::NodeFile, id);
         return ref ? FindOpen(*ref) : nullptr;

@@ -55,6 +55,10 @@ namespace BECore {
         return _documents.back().get();
     }
 
+    void MaterialDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = "assets/[<folder>/]<name>.material.xml", .reason = "'create' makes no material", .document = EditorDocumentKind::Material, .asset = AssetKind::Material});
+    }
+
     ContentDocument* MaterialDocumentSource::Find(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::Material, id);
         return path ? FindOpen(*path) : nullptr;

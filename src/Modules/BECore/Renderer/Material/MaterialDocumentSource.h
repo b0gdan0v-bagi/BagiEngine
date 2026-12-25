@@ -34,6 +34,7 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        void AppendNewKinds(Vector<NewContentKind>& out) override;
 
         /// The material's resource stays in the cache as the document left it (the file's form, with no unsaved edits): components may hold it
         [[nodiscard]] bool Close(StringView id) override;

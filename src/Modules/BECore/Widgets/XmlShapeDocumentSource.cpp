@@ -130,6 +130,16 @@ namespace BECore {
         return nullptr;
     }
 
+    void XmlShapeDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
+            out.push_back({.path = entry->stem.empty() ? String(entry->projectFile) : ConfigPathOf(*entry),
+                           .reason = "a hand-read file: 'create' makes none",
+                           .document = EditorDocumentKind::Config,
+                           .asset = AssetKind::Config,
+                           .taken = FindFileOf(*entry).has_value()});
+        }
+    }
+
     ContentDocument* XmlShapeDocumentSource::Find(StringView id) {
         const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
         return name ? FindOpen(*name) : nullptr;

@@ -19,6 +19,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kScreenExtension = ".ui.xml";
+        constexpr NewFilePlace kNewScreenPlace{.folder = "assets/", .suffix = kScreenExtension, .subfolders = true};
         constexpr StringView kNewScreenText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ui>\n  <elements>\n  </elements>\n</ui>\n";
 
         /// How many canvases at and below @p node take their screen from the file @p path
@@ -80,9 +81,21 @@ namespace BECore {
         return _documents.back().get();
     }
 
-    std::expected<ContentDocument*, ControlError> UIFileDocumentSource::Create(NewDocumentKind kind, StringView path) {
-        if (kind != NewDocumentKind::Screen) {
+    void UIFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.create = NewContentWords::kScreen,
+                       .path = kNewScreenPlace.Pattern(),
+                       .suggested = "assets/ui/screen.ui.xml",
+                       .document = EditorDocumentKind::UIDocument,
+                       .asset = AssetKind::UiDocument});
+    }
+
+    std::expected<ContentDocument*, ControlError> UIFileDocumentSource::Create(const NewContentRequest& request) {
+        if (request.create != NewContentWords::kScreen) {
             return nullptr;
+        }
+        const StringView path = request.path;
+        if (const auto fits = CheckNewDocumentPath(request.create, kNewScreenPlace, path); !fits) {
+            return std::unexpected(fits.error());
         }
         // An open document outlives its file, with the edits a new one would drop
         if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {

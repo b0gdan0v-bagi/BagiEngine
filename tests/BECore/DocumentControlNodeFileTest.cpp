@@ -85,6 +85,8 @@ namespace BECore::Tests {
 
         void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
 
+        void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
             return &_document;
         }
