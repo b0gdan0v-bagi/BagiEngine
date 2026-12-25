@@ -4,8 +4,9 @@
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
-`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`. Exit 3 when a text names a tool the
-server lacks (`check_names`); nothing is written then.
+`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`. Exit 3, with nothing written, when a
+served text is refused: a recipe of the guide that breaks its bounds (`bagi_guide.recipe_faults`, checked first and also without `mcp`), a text that
+names a tool the server lacks (`check_names`) or a prompt that reads a recipe the guide lacks.
 """
 
 import argparse
@@ -217,6 +218,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Writes assets/mcp/editor.json from the Python tool definitions")
     parser.add_argument("--check", action="store_true", help="write nothing, exit 1 when the file is stale")
     arguments = parser.parse_args(argv)
+    # Before build(), which needs `mcp`: its skip must not let a broken recipe through
+    import bagi_guide
+
+    faults = bagi_guide.recipe_faults()
+    if faults:
+        for fault in faults:
+            print(f"refused: {fault}", file=sys.stderr)
+        return EXIT_BAD_TEXT
     try:
         text = render(build())
     except ModuleNotFoundError as error:

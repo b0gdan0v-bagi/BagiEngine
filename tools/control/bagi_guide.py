@@ -48,6 +48,10 @@ HOWTO_WORDS = 8
 HOWTO_MIN_WORD = 3
 HOWTO_HITS = 5
 HOWTO_SNIPPET_BYTES = 160
+# The bounds of a recipe of the editor's own server: keywords enough for howto to find it, and a text short enough to be read for one job
+MIN_RECIPE_KEYWORDS = 3
+MAX_RECIPE_KEYWORDS = 8
+MAX_RECIPE_BYTES = 2000
 _XML_PROLOGUE_AND_COMMENTS = re.compile(r"<\?xml.*?\?>|<!--.*?-->", re.DOTALL)
 
 
@@ -120,6 +124,22 @@ def without_keywords(text: str) -> str:
 def recipes(profile: str) -> list[Recipe]:
     """Every recipe of every topic the profile serves, the topics in TOPICS order and the sections in text order."""
     return [item for topic in topics(profile) for item in _recipes_of(topic, _compose(topic, profile))]
+
+
+def recipe_faults() -> list[str]:
+    """One line for each bound a recipe of the editor's own server breaks and for each of its topics that has no recipe; empty for a sound guide."""
+    found = recipes(NATIVE)
+    faults = []
+    for item in found:
+        name = f"{item.topic}/{item.recipe}"
+        if not MIN_RECIPE_KEYWORDS <= len(item.keywords) <= MAX_RECIPE_KEYWORDS:
+            faults.append(f"recipe {name} has {len(item.keywords)} keywords, the limit is {MIN_RECIPE_KEYWORDS} to {MAX_RECIPE_KEYWORDS}")
+        size = len(item.text.encode("utf-8"))
+        if size > MAX_RECIPE_BYTES:
+            faults.append(f"recipe {name} is {size} bytes, the limit is {MAX_RECIPE_BYTES}")
+    covered = {item.topic for item in found}
+    faults.extend(f"guide topic {topic} has no recipe (a `## ` section)" for topic in topics(NATIVE) if topic not in covered)
+    return faults
 
 
 def howto(profile: str, query: str) -> dict:
