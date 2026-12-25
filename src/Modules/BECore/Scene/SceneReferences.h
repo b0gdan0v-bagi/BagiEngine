@@ -16,16 +16,23 @@ namespace BECore {
      * @brief The ids of the nodes of one scene's tree, each under the scope that has it
      *
      * Built from the tree at the first lookup after a change and kept until the next one, so a lookup in a tree that does not change walks and allocates
-     * nothing. It holds raw pointers: whatever takes a node with an id out of the tree, or moves one, has to say so before the next lookup.
+     * nothing. A node that is attached is added to what stands, so a run of copies does not build it once per copy. It holds raw pointers: whatever takes a
+     * node with an id out of the tree, or moves one, has to say so before the next lookup.
      */
     class SceneIdIndex {
     public:
+        /// A derived id is `<base>-<n>` with @p n from here: the first of a base is the base itself
+        static constexpr uint32_t kFirstDerivedNumber = 2;
+
         void Invalidate() {
             _valid = false;
         }
 
-        /// @p subtree joined the tree, left it or moved in it: a subtree with no id in it changes nothing here
+        /// @p subtree left the tree or moved in it: a subtree with no id in it changes nothing here
         void SubtreeChanged(const SceneNode& subtree);
+
+        /// @p node, which names its parent already, was attached there with what is below it
+        void Attached(SceneNode& node);
 
         /**
          * @brief Ids are found in @p node and below it before it is among the children of its parent, which it names already: a load or an insert
@@ -38,6 +45,14 @@ namespace BECore {
         /// The node the id @p id names in the scope @p scope (the first in tree order), null when there is none
         [[nodiscard]] SceneNode* Find(SceneNode& root, const SceneNode& scope, StringView id);
 
+        /**
+         * @brief The number from which a free `<base>-<n>` of @p scope is looked for, for the caller to move up: every number from
+         * kFirstDerivedNumber below it is taken. Kept until the index is built again
+         *
+         * @param base A view into a PoolString: it is held as long as the answer is
+         */
+        [[nodiscard]] uint32_t& FirstFreeNumber(SceneNode& root, const SceneNode& scope, StringView base);
+
         /// Calls @p report for every node whose id an earlier node of its scope, @p first, has too: references find the first one
         void ForEachDuplicate(SceneNode& root, FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report);
 
@@ -49,13 +64,22 @@ namespace BECore {
             SceneNode* node = nullptr;
         };
 
+        struct Numbers {
+            const SceneNode* scope = nullptr;
+            StringView base;
+            uint32_t firstFree = kFirstDerivedNumber;
+        };
+
         /// Builds the index of @p root and of what is joining, when it is not up to date
         void Refresh(SceneNode& root);
+        /// Where the entries of @p id in @p scope begin, or would
+        [[nodiscard]] Vector<Entry>::iterator LowerBound(const SceneNode& scope, StringView id);
         void Add(SceneNode& node, const SceneNode* scopeAbove);
         void Insert(const SceneNode& scope, PoolString id, SceneNode& node);
 
         Vector<Entry> _entries;  // by (scope, id, order); keeps its capacity over rebuilds
         SmallVector<SceneNode*, 4> _joining;
+        Vector<Numbers> _numbers;  // of the few ids a run of copies is made of; emptied with _entries
         bool _valid = false;
     };
 

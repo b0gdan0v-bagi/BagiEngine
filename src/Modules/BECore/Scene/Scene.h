@@ -245,6 +245,9 @@ namespace BECore {
         /// The node the id @p id names in the scope @p scope, a node of this tree: the lookup under FindReferencedNode()
         [[nodiscard]] SceneNode* FindNodeByReferenceId(const SceneNode& scope, StringView id) const;
 
+        /// SceneIdIndex::FirstFreeNumber() over the ids of this scene; null when it has no tree
+        [[nodiscard]] uint32_t* GetFirstFreeIdNumber(const SceneNode& scope, StringView base);
+
         /// SceneIdIndex::ForEachDuplicate() over the ids of this scene
         void ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const;
 

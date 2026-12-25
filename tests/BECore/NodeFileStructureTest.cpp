@@ -296,6 +296,14 @@ namespace BECore::Tests {
         EXPECT_NE(gone.error().find("Score"), String::npos);
     }
 
+    TEST_F(NodeFileStructureTest, AMissingElementListIsMadeAheadOfTheVariants) {
+        const IntrusivePtr<UIElement> added = CanvasOf(Live(kFreshNode))._elements.front();
+        ASSERT_TRUE(_form.load_string(R"(<component type="UICanvasComponent"><variants/></component>)"));
+
+        ASSERT_TRUE(InsertElement(Node(), {}, added, 0));
+        EXPECT_STREQ(Node().first_child().name(), "elements");
+    }
+
     TEST_F(NodeFileStructureTest, APartIsAddedOncePerClassAndRemovedByItsClass) {
         const IntrusivePtr<SceneNode> file = Live(kFileCanvasNode);
         const IntrusivePtr<SceneNode> fresh = Live(kFreshNode);

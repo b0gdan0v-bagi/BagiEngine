@@ -99,6 +99,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(canvas.Validate({}).empty());
     }
 
+    TEST(UILayoutValidatorTest, TheTouchSizeIsTheShorterSideInWindowUnitsAndFiniteWithNoDensity) {
+        const Rect rect{0.0f, 0.0f, 100.0f, 40.0f};
+
+        EXPECT_FLOAT_EQ(UILayoutValidator::TouchTargetSize(rect, 3.0f, 2.0f), 60.0f);
+        EXPECT_TRUE(std::isfinite(UILayoutValidator::TouchTargetSize(rect, 3.0f, 0.0f)));
+    }
+
     TEST(UILayoutValidatorTest, AnElementOutsideTheCanvasIsReportedWithItsNameAndRect) {
         UICanvasLayout canvas = MakeCanvas();
         AddBox(*canvas.root, "Inside", 0.0f, 0.0f, 1000.0f, 500.0f);  // exactly the canvas

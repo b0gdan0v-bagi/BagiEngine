@@ -7,7 +7,6 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/IComponent.h>
@@ -22,7 +21,6 @@
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
-#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/ContentFindings.h>
 
@@ -336,6 +334,7 @@ namespace BECore {
             /// The findings of the layout @p canvas has, made for @p target, and of the screen with each of its named states on
             void AddLayoutFindings(const NodePlace& place, UICanvasComponent& canvas, const UILayoutContext& target) {
                 const float scale = canvas.GetLayout().GetResolved().scale;
+                const UILayoutValidatorOptions options = canvas.MakeValidatorOptions();
                 for (const UILayoutIssue& issue : canvas.ValidateLayoutStates()) {
                     // A region is published by the game while it runs, so its absence says nothing for sure about the content
                     const ContentSeverity severity = issue.kind == UILayoutIssueKind::MissingRegion ? ContentSeverity::Warning : ContentSeverity::Error;
@@ -345,8 +344,8 @@ namespace BECore {
                         finding.message += Format(", with '{}'", ShownClientText(issue.other.ToStringView()));
                     }
                     if (issue.kind == UILayoutIssueKind::TouchTargetTooSmall) {
-                        const float shorterSide = std::min(issue.rect.w, issue.rect.h) * scale / target.pixelDensity;
-                        finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, CoreManager::GetUIEnvironment().GetSettings().minTouchSize);
+                        const float shorterSide = UILayoutValidator::TouchTargetSize(issue.rect, scale, options.pixelDensity);
+                        finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, options.minTouchSize);
                     }
                     if (!issue.state.Empty()) {
                         finding.message += Format(", with the state '{}' on", ShownClientText(issue.state.ToStringView()));

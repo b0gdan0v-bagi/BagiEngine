@@ -59,6 +59,13 @@ namespace BECore {
         return IsTakenOut() ? nullptr : _scene;
     }
 
+    Scene* SceneNode::IndexingScene() const {
+        if (_scene != nullptr) {
+            return _scene;
+        }
+        return _parent != nullptr && !IsTakenOut() ? _parent->IndexingScene() : nullptr;
+    }
+
     bool SceneNode::IsPendingRemoval() const {
         for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
             if (node->_pendingRemoval) {
@@ -102,8 +109,8 @@ namespace BECore {
                 (*it)->NotifyDetachedSubtree();
             }
             // The draw list must not outlive the removed subtree, and its components leave the update lists
-            if (_scene) {
-                _scene->NodeRemoved(**it, {});
+            if (Scene* const scene = IndexingScene()) {
+                scene->NodeRemoved(**it, {});
             }
             (*it)->_parent = nullptr;
             (*it)->_takenOut = (*it)->_scene != nullptr;
@@ -448,22 +455,22 @@ namespace BECore {
 
     void SceneNode::SetSourceRef(PoolString sourceRef) {
         // It moves the ids below to another scope
-        if (_scene && sourceRef != _sourceRef) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && sourceRef != _sourceRef) {
+            scene->NodeIdsChanged({});
         }
         _sourceRef = sourceRef;
     }
 
     void SceneNode::SetRefId(PoolString id) {
-        if (_scene && id != _refId) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && id != _refId) {
+            scene->NodeIdsChanged({});
         }
         _refId = id;
     }
 
     void SceneNode::SetInstanceId(PoolString id) {
-        if (_scene && id != _instanceId) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && id != _instanceId) {
+            scene->NodeIdsChanged({});
         }
         _instanceId = id;
     }

@@ -248,6 +248,9 @@ namespace BECore {
         /// True in a subtree RemoveChild() took out: its nodes still name their scene, which may be gone by now
         [[nodiscard]] bool IsTakenOut() const;
 
+        /// The scene whose id index and lists may hold this node: a node that is joining is indexed before it has a scene of its own
+        [[nodiscard]] Scene* IndexingScene() const;
+
         /// The cached places (TransformComponent) of this node and of those below it are stale
         void InvalidateWorlds();
         void InvalidateWorldsBelow();
