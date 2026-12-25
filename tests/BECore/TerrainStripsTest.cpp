@@ -60,7 +60,7 @@ namespace BECore::Tests {
             return nearest;
         }
 
-        /// At every level of every chunk, the drawn ground inside the strip's width is below the line
+        /// At every level of every chunk, all that is drawn inside the strip's width, walls too, is below the line
         void ExpectGroundBelow(const HeightField& field, const TerrainStrip& strip) {
             constexpr int kSteps = 6;  // of the points tried across a triangle
             const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);
@@ -75,9 +75,6 @@ namespace BECore::Tests {
                             const Vec3 a = At(mesh.vertices, mesh.indices[i]).position;
                             const Vec3 b = At(mesh.vertices, mesh.indices[i + 1]).position;
                             const Vec3 c = At(mesh.vertices, mesh.indices[i + 2]).position;
-                            if (Cross(b - a, c - a).y == 0.0f) {
-                                continue;  // a skirt
-                            }
                             for (int u = 0; u <= kSteps; ++u) {
                                 for (int v = 0; u + v <= kSteps; ++v) {
                                     const Vec3 point = a + (b - a) * (static_cast<float>(u) / kSteps) + (c - a) * (static_cast<float>(v) / kSteps);
@@ -165,6 +162,15 @@ namespace BECore::Tests {
         const TerrainStrip strip = MakeStrip({{-50.0f, -6.0f, -10.0f}, {0.0f, 0.0f, 10.0f}, {50.0f, 6.0f, -10.0f}});
 
         ExpectGroundBelow(Carve(MakeHills(), {strip}), strip);
+    }
+
+    TEST(TerrainStripsTest, TheWallsOfATileBorderStayBelowAStripOverAndAlongIt) {
+        const TerrainStrip over = MakeStrip({{-70.0f, 0.0f, 10.0f}, {70.0f, 0.0f, -10.0f}});
+        const TerrainStrip along = MakeStrip({{-62.0f, -4.0f, -50.0f}, {-62.0f, -4.0f, 50.0f}});
+
+        for (const TerrainStrip& strip : {over, along}) {
+            ExpectGroundBelow(Carve(MakeHills(), {strip}), strip);
+        }
     }
 
     TEST(TerrainStripsTest, EverySkirtOfACarvedTileReachesAsDeepAsItsStripsCut) {

@@ -30,11 +30,13 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 - The bed is wider than `width` by the diagonal of a cell on each side, so every triangle under the road has all its corners in it.
 - **`depth` has to exceed the rise of the road over that diagonal**, or a corner uphill of a point stands above the road there.
 - A coarse vertex takes the lowest bed sample within one stride of it, so no level of detail rises through a road.
-- A road near the border of two tiles is listed in both: each tile shapes its own samples only.
+- A road near the border of two tiles is listed in both where its bed or shoulder reaches the border: each tile shapes its own samples only, and the border samples have to agree. A coarse vertex likewise sees only its own tile's bed (below, "Levels of detail").
 
 ## Levels of detail
 
 A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line, and no less than what the strips of the tile cut.
+
+A skirt is not enough between two tiles: a bed lowers coarse vertices of its own tile only, and the neighbour stays higher. So a side on the tile's border with a lowered vertex also carries a **wall up to the full-resolution line**, facing into the tile. With it, tiles of the same `chunkCells` whose border samples agree show no crack at any two levels.
 
 ## Drawing
 

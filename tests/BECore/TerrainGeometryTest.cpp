@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -102,6 +103,108 @@ namespace BECore::Tests {
             }
         }
 
+        constexpr uint32_t kBorderTileSide = 65;
+        constexpr float kBorderTileSize = 64.0f;
+        /// The levels of a chunk of kChunkCells
+        constexpr uint32_t kLevelCount = 5;
+
+        /**
+         * @brief One of two tiles side by side over one ground, so their border samples agree
+         *
+         * @p across is the axis that runs over the border, which is at 0, and @p centre is where the tile's middle stands on it.
+         */
+        HeightField MakeBorderTile(float Vec3::* across, float centre, bool isHilly) {
+            Vector<float> samples;
+            samples.reserve(size_t{kBorderTileSide} * kBorderTileSide);
+            for (uint32_t row = 0; row < kBorderTileSide; ++row) {
+                for (uint32_t column = 0; column < kBorderTileSide; ++column) {
+                    Vec3 world{static_cast<float>(column) - kBorderTileSize * 0.5f, 0.0f, static_cast<float>(row) - kBorderTileSize * 0.5f};
+                    world.*across += centre;
+                    const uint32_t ripple = (static_cast<uint32_t>(world.x + 2.0f * kBorderTileSize) * 7919 + static_cast<uint32_t>(world.z + 2.0f * kBorderTileSize) * 104729) % 13;
+                    const float hill = 1.5f * std::sin(world.x * 0.35f) * std::cos(world.z * 0.27f) + static_cast<float>(ripple) * 0.1f;
+                    samples.push_back(10.0f + (isHilly ? hill : 0.0f));
+                }
+            }
+            return Require(HeightField::FromSamples(std::move(samples), kBorderTileSide, {kBorderTileSize, kBorderTileSize}));
+        }
+
+        /// The height of the ground of a chunk at @p at on its side that lies on @p line, from the grid's vertices and not those of the walls
+        float GroundAlongBorder(const MeshData& mesh, uint32_t level, float Vec3::* across, float line, float Vec3::* along, float at) {
+            const size_t width = (kChunkCells >> level) + 1;
+            Vector<EdgePoint> points;
+            for (size_t i = 0; i < width * width; ++i) {
+                const Vec3 position = At(mesh.vertices, i).position;
+                if (position.*across == line) {
+                    points.push_back({position.*along, position.y, position.y});
+                }
+            }
+            std::sort(points.begin(), points.end(), [](const EdgePoint& a, const EdgePoint& b) { return a.along < b.along; });
+            return EdgeAt(points, at).top;
+        }
+
+        struct HeightSpan {
+            float lowest;
+            float highest;
+        };
+
+        /// Adds the heights that the walls of @p mesh on @p line cover at @p at, those only whose front looks toward @p facing along @p across
+        void AddWallSpans(const MeshData& mesh, float Vec3::* across, float line, float Vec3::* along, float at, float facing, Vector<HeightSpan>& spans) {
+            for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                Array<Vec3, 3> corners;
+                for (size_t corner = 0; corner < corners.size(); ++corner) {
+                    corners[corner] = At(mesh.vertices, At(mesh.indices, i + corner)).position;
+                }
+                const bool isOnLine = std::all_of(corners.begin(), corners.end(), [across, line](const Vec3& corner) { return corner.*across == line; });
+                if (!isOnLine || Cross(corners[1] - corners[0], corners[2] - corners[0]).*across * facing <= 0.0f) {
+                    continue;
+                }
+                float lowest = std::numeric_limits<float>::max();
+                float highest = std::numeric_limits<float>::lowest();
+                const auto add = [&lowest, &highest](float height) {
+                    lowest = std::min(lowest, height);
+                    highest = std::max(highest, height);
+                };
+                for (size_t corner = 0; corner < corners.size(); ++corner) {
+                    const Vec3& from = corners[corner];
+                    const Vec3& to = corners[(corner + 1) % corners.size()];
+                    if (from.*along == at) {
+                        add(from.y);
+                    } else if ((from.*along - at) * (to.*along - at) < 0.0f) {
+                        add(std::lerp(from.y, to.y, (at - from.*along) / (to.*along - from.*along)));
+                    }
+                }
+                if (lowest <= highest) {
+                    spans.push_back({lowest, highest});
+                }
+            }
+        }
+
+        /**
+         * @brief Where the ground of one of two tiles stands above the other's, walls seen from the lower side cover the step
+         *
+         * @p first is the chunk below the border along @p across, @p second the one above it.
+         */
+        void ExpectStepClosed(const MeshData& first, uint32_t firstLevel, const MeshData& second, uint32_t secondLevel, float Vec3::* across, float Vec3::* along, float from) {
+            constexpr float kHalfTile = kBorderTileSize * 0.5f;
+            for (uint32_t i = 0; i <= 2 * kChunkCells; ++i) {
+                const float at = from + static_cast<float>(i) * 0.5f;
+                const float below = GroundAlongBorder(first, firstLevel, across, kHalfTile, along, at);
+                const float above = GroundAlongBorder(second, secondLevel, across, -kHalfTile, along, at);
+                const float facing = below < above ? -1.0f : 1.0f;
+                Vector<HeightSpan> spans;
+                AddWallSpans(first, across, kHalfTile, along, at, facing, spans);
+                AddWallSpans(second, across, -kHalfTile, along, at, facing, spans);
+                std::sort(spans.begin(), spans.end(), [](const HeightSpan& a, const HeightSpan& b) { return a.lowest < b.lowest; });
+                float covered = std::min(below, above);
+                for (const auto& [lowest, highest] : spans) {
+                    if (lowest <= covered + kTolerance) {
+                        covered = std::max(covered, highest);
+                    }
+                }
+                EXPECT_GE(covered, std::max(below, above) - kTolerance) << "at " << at;
+            }
+        }
+
     }  // namespace
 
     TEST(TerrainGeometryTest, ChunkCellsArePowersOfTwoWithinTheTile) {
@@ -168,6 +271,74 @@ namespace BECore::Tests {
         for (const HeightField* field : {&hills, &carved}) {
             SCOPED_TRACE(field == &hills ? "the hills" : "a bed cut into them");
             ASSERT_NO_FATAL_FAILURE(ExpectNoGapsAtAnyLevels(*field));
+        }
+    }
+
+    TEST(TerrainGeometryTest, SkirtsCloseTheGapBetweenTwoTilesWithARoadCutNearTheirBorder) {
+        struct Case {
+            float Vec3::* across;
+            float Vec3::* along;
+            float roadSide;  ///< -1 the road is in the first tile, 1 in the second
+            float distance;  ///< of the road from the border
+            bool isInBoth;
+            bool isHilly;
+        };
+        Vector<Case> cases;
+        for (const bool isAlongX : {false, true}) {
+            for (const float roadSide : {-1.0f, 1.0f}) {
+                for (const bool isHilly : {false, true}) {
+                    float Vec3::* const across = isAlongX ? &Vec3::z : &Vec3::x;
+                    float Vec3::* const along = isAlongX ? &Vec3::x : &Vec3::z;
+                    cases.push_back({across, along, roadSide, 6.0f, false, isHilly});
+                    cases.push_back({across, along, roadSide, 6.0f, true, isHilly});
+                    // The bed lies on the border, so only a strip in both tiles keeps their samples agreeing
+                    cases.push_back({across, along, roadSide, 2.0f, true, isHilly});
+                }
+            }
+        }
+
+        for (const Case& test : cases) {
+            SCOPED_TRACE(testing::Message() << "border across " << (test.across == &Vec3::x ? "x" : "z") << ", road " << test.roadSide * test.distance
+                                            << (test.isInBoth ? " in both tiles" : " in its tile") << (test.isHilly ? ", hills" : ", flat"));
+            Array<Array<Vector<MeshData>, kLevelCount>, 2> meshes;
+            uint32_t chunks = 0;
+            for (size_t tile = 0; tile < meshes.size(); ++tile) {
+                const float side = tile == 0 ? -1.0f : 1.0f;
+                const float centre = side * kBorderTileSize * 0.5f;
+                HeightField field = MakeBorderTile(test.across, centre, test.isHilly);
+                if (test.isInBoth || side == test.roadSide) {
+                    TerrainStrip strip;
+                    for (const float end : {-0.5f, 0.5f}) {
+                        Vec3 point{0.0f, 7.0f, 0.0f};
+                        point.*test.across = test.roadSide * test.distance - centre;
+                        point.*test.along = end * kBorderTileSize;
+                        strip.points.push_back(point);
+                    }
+                    field = CarveTerrainStrips(field, {&strip, 1});
+                }
+                const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);
+                ASSERT_EQ(grid.maxLevel + 1, kLevelCount);
+                chunks = grid.count;
+                for (uint32_t level = 0; level < kLevelCount; ++level) {
+                    for (uint32_t i = 0; i < grid.count; ++i) {
+                        const uint32_t border = tile == 0 ? grid.count - 1 : 0;
+                        const bool isColumnBorder = test.across == &Vec3::x;
+                        meshes[tile][level].push_back(MakeTerrainChunk(field, grid, isColumnBorder ? border : i, isColumnBorder ? i : border, level));
+                    }
+                }
+            }
+            for (uint32_t firstLevel = 0; firstLevel < kLevelCount; ++firstLevel) {
+                for (uint32_t secondLevel = 0; secondLevel < kLevelCount; ++secondLevel) {
+                    SCOPED_TRACE(testing::Message() << "levels " << firstLevel << " and " << secondLevel);
+                    for (uint32_t i = 0; i < chunks; ++i) {
+                        const float from = -kBorderTileSize * 0.5f + static_cast<float>(i * kChunkCells);
+                        ExpectStepClosed(At(meshes[0][firstLevel], i), firstLevel, At(meshes[1][secondLevel], i), secondLevel, test.across, test.along, from);
+                    }
+                }
+            }
+            if (HasFailure()) {
+                return;
+            }
         }
     }
 

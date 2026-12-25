@@ -25,6 +25,19 @@ namespace BECore {
             return field.Sample(edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow);
         }
 
+        /// The vertex of the ground at a sample, at its full-resolution height
+        Vertex3D SampleVertex(const HeightField& field, uint32_t column, uint32_t row) {
+            const float tileCells = static_cast<float>(field.Side() - 1);
+            const Vec2 uv{static_cast<float>(column) / tileCells, static_cast<float>(row) / tileCells};
+            return {field.Position(column, row), field.SampleNormal(column, row), uv};
+        }
+
+        /// How far the walls of a chunk reach past what they have to close
+        float WallMargin(const HeightField& field) {
+            const Vec2 spacing = field.Spacing();
+            return kSkirtMargin * std::min(spacing.x, spacing.y);
+        }
+
         /**
          * @brief The height of a vertex at the sample in a level that takes every @p stride-th one
          *
@@ -70,9 +83,10 @@ namespace BECore {
         /**
          * @brief How far down the skirts of a chunk reach
          *
-         * Two neighbours at any levels are each within the largest deviation of the shared edge from the full-resolution line, so their gap is within
-         * twice that. Both compute it from the same samples. Across the border of two tiles a coarse vertex sees the bed of its own side alone,
-         * so no skirt is shallower than what the strips of its tile cut.
+         * Two neighbours of a tile at any levels are each within the largest deviation of the shared edge from the full-resolution line, so their gap is
+         * within twice that. Both compute it from the same samples. So do two tiles whose border samples agree, except that a coarse vertex sees the
+         * bed of its own tile alone: the tile that lowers one closes that part itself (AppendBorderWall). The strips' cut as a floor is for a fill
+         * that only one of two tiles lists, whose skirt then reaches down to the other.
          */
         float SkirtDepth(const HeightField& field, const TerrainChunkGrid& grid, uint32_t firstColumn, uint32_t firstRow) {
             const Array<Edge, kSideCount> edges = {{
@@ -85,8 +99,7 @@ namespace BECore {
             for (const Edge& edge : edges) {
                 deviation = std::max(deviation, EdgeDeviation(field, grid, edge));
             }
-            const Vec2 spacing = field.Spacing();
-            return std::max(2.0f * deviation, field.CutDepth()) + kSkirtMargin * std::min(spacing.x, spacing.y);
+            return std::max(2.0f * deviation, field.CutDepth()) + WallMargin(field);
         }
 
         /// One side of a chunk's grid of vertices: from `first`, `step` apart, in the order that turns the wall under them outwards
@@ -107,6 +120,63 @@ namespace BECore {
                 const uint32_t top = static_cast<uint32_t>(side.first + static_cast<int32_t>(i) * side.step);
                 const uint32_t nextTop = static_cast<uint32_t>(side.first + static_cast<int32_t>(i + 1) * side.step);
                 mesh.indices.insert(mesh.indices.end(), {top, bottom + i, bottom + i + 1, top, bottom + i + 1, nextTop});
+            }
+        }
+
+        /// A side of a chunk as samples along X or Z, for the wall it takes where it is the tile's border
+        struct BorderSide {
+            Edge edge;
+            bool isTileBorder;
+            bool isReversed;  ///< the wall faces into the chunk with a skirt's winding turned round
+        };
+
+        /**
+         * @brief Where a bed lowered a coarse vertex of a side on the tile's border, the wall from the edge of the level up to the full-resolution line
+         *
+         * The neighbouring tile does not see this tile's bed, so its ground and its skirt stay up there. The wall faces into the chunk, from where the
+         * gap is seen, and nowhere stands above the line, so no level rises through what lies on a strip.
+         */
+        void AppendBorderWall(MeshData& mesh, const HeightField& field, const BorderSide& side, uint32_t cells, uint32_t stride) {
+            const Edge& edge = side.edge;
+            const auto coarseAt = [&field, &edge, stride](uint32_t offset) { return VertexHeight(field, edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow, stride); };
+            bool isLowered = false;
+            for (uint32_t offset = 0; offset <= cells && !isLowered; offset += stride) {
+                isLowered = coarseAt(offset) < SampleAlong(field, edge, offset);
+            }
+            if (!isLowered) {
+                return;
+            }
+
+            const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+            // Under the edge the wall is behind the ground, and reaching there leaves no pinholes between its vertices and the coarse edge
+            const float margin = WallMargin(field);
+            const auto append = [&mesh, &field, &edge, margin](uint32_t offset, float coarse) {
+                Vertex3D top = SampleVertex(field, edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow);
+                Vertex3D bottom = top;
+                top.position.y = std::max(top.position.y, coarse);
+                bottom.position.y = coarse - margin;
+                mesh.vertices.push_back(top);
+                mesh.vertices.push_back(bottom);
+            };
+            float from = coarseAt(0);
+            append(0, from);
+            for (uint32_t start = 0; start < cells; start += stride) {
+                const float to = coarseAt(start + stride);
+                for (uint32_t i = 1; i <= stride; ++i) {
+                    append(start + i, std::lerp(from, to, static_cast<float>(i) / static_cast<float>(stride)));
+                }
+                from = to;
+            }
+            for (uint32_t i = 0; i < cells; ++i) {
+                const uint32_t top = first + 2 * i;
+                const uint32_t bottom = top + 1;
+                const uint32_t nextTop = top + 2;
+                const uint32_t nextBottom = top + 3;
+                if (side.isReversed) {
+                    mesh.indices.insert(mesh.indices.end(), {top, nextBottom, bottom, top, nextTop, nextBottom});
+                } else {
+                    mesh.indices.insert(mesh.indices.end(), {top, bottom, nextBottom, top, nextBottom, nextTop});
+                }
             }
         }
 
@@ -153,7 +223,6 @@ namespace BECore {
         const uint32_t width = quads + 1;
         const uint32_t firstColumn = column * grid.cells;
         const uint32_t firstRow = row * grid.cells;
-        const float tileCells = static_cast<float>(field.Side() - 1);
 
         mesh.vertices.reserve(size_t{width} * width + kSideCount * width);
         mesh.indices.reserve((size_t{quads} * quads + kSideCount * quads) * kIndicesPerQuad);
@@ -161,10 +230,9 @@ namespace BECore {
             const uint32_t sampleRow = firstRow + j * stride;
             for (uint32_t i = 0; i < width; ++i) {
                 const uint32_t sampleColumn = firstColumn + i * stride;
-                const Vec2 uv{static_cast<float>(sampleColumn) / tileCells, static_cast<float>(sampleRow) / tileCells};
-                Vec3 position = field.Position(sampleColumn, sampleRow);
-                position.y = VertexHeight(field, sampleColumn, sampleRow, stride);
-                mesh.vertices.push_back(Vertex3D{position, field.SampleNormal(sampleColumn, sampleRow), uv});
+                Vertex3D vertex = SampleVertex(field, sampleColumn, sampleRow);
+                vertex.position.y = VertexHeight(field, sampleColumn, sampleRow, stride);
+                mesh.vertices.push_back(vertex);
             }
         }
         for (uint32_t j = 0; j < quads; ++j) {
@@ -186,6 +254,17 @@ namespace BECore {
         }};
         for (const SkirtSide& side : sides) {
             AppendSkirt(mesh, side, quads, depth);
+        }
+        const Array<BorderSide, kSideCount> borders = {{
+            {{firstColumn, firstRow, 1, 0}, row == 0, false},
+            {{firstColumn, firstRow + grid.cells, 1, 0}, row + 1 == grid.count, true},
+            {{firstColumn, firstRow, 0, 1}, column == 0, true},
+            {{firstColumn + grid.cells, firstRow, 0, 1}, column + 1 == grid.count, false},
+        }};
+        for (const BorderSide& border : borders) {
+            if (border.isTileBorder) {
+                AppendBorderWall(mesh, field, border, grid.cells, stride);
+            }
         }
         return mesh;
     }
