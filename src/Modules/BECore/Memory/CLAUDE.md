@@ -62,7 +62,7 @@ For small objects made and freed one at a time: a freed block is the next one ha
 
 ## Counters
 
-`ArenaStats` is the only source of arena numbers: `AllocTracker`, `FrameStats` and the control methods `frame_stats` and `memory_stats` forward it. The sums cover the arenas alive at that moment; `arenaOverflows` is the running total, not per frame. The use of the main thread's frame arena at the end of each frame is `FrameStats::frameArenaUsedBytes` (`Profiler/CLAUDE.md`).
+`ArenaStats` is the only source of arena numbers: `AllocTracker`, `FrameStats` and the control methods `frame_stats` and `memory_stats` forward it. The sums cover the arenas alive at that moment; `arenaOverflows` is the running total, not per frame. The use of the main thread's frame arena at the end of each frame is `FrameStats::frameArenaUsedBytes` (`Profiler/FrameStats/FrameStatsCollector.h`).
 
 ## Memory tags (`MemTag.h`)
 
@@ -74,7 +74,7 @@ For small objects made and freed one at a time: a freed block is the next one ha
 
 ## EngineAllocator and ArenaAllocator: which one (`EngineAllocator.h`)
 
-`EngineAllocator` is the allocator of the containers of `Types/` that live as long as their owner: it forwards to the global `operator new[]` / `delete[]`, so the tracker counts every block under the tag in force. It is as large as `eastl::allocator` in every build, so the debug name exists only where `EASTL_NAME_ENABLED`, and there it names the block for the tracker (`Profiler/Alloc/CLAUDE.md`, "Names"). All instances are equal.
+`EngineAllocator` is the allocator of the containers of `Types/` that live as long as their owner: it forwards to the global `operator new[]` / `delete[]`, so the tracker counts every block under the tag in force. It is as large as `eastl::allocator` in every build, so the debug name exists only where `EASTL_NAME_ENABLED`; it names the block for the tracker only where `ENGINE_PROFILER_ALLOC` is on too (`Profiler/Alloc/CLAUDE.md`, "Names"). All instances are equal.
 
 - **`ArenaAllocator` is for scratch data freed at once.** An arena container never crosses its scope or its thread; anything that must outlive the scope is copied into an engine container.
 - The two allocators are different types, so a `String` and an `ArenaString` (or the two vectors) do not assign or move into each other: copy by range or `append`.

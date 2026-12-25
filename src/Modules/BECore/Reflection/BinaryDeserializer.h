@@ -176,6 +176,7 @@ namespace BECore {
             size_t rootBegin = 0;             ///< The first entry of the document
             bool hasDuplicateNames = false;
             /// One bit per table string that a PoolString entry refers to; empty when the file has none
+            /// On the heap, not on scratch: the reader keeps it past Validate(), until InternTableStrings() consumes it
             Vector<uint64_t> poolBits;
         };
 
