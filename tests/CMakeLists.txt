@@ -163,7 +163,8 @@ if(Python3_FOUND)
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)
     set_tests_properties(BagiAgentRemoteFuzz PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
-    # assets/mcp/editor.json, what the editor's own MCP server serves, is what the Python tool definitions say (tools/control/CLAUDE.md); 77 without `mcp`
+    # assets/mcp/editor.json, what the editor's own MCP server serves, is what the Python tool definitions say (tools/control/CLAUDE.md); 77 without `mcp`.
+    # The bounds of the guide's recipes are checked first, so they fail here also without `mcp`
     add_test(NAME BagiMcpExport
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/export_mcp.py --check)
     set_tests_properties(BagiMcpExport PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
