@@ -34,8 +34,12 @@ namespace BECore::Tests {
         constexpr int kTooltipFrames = 60;
         /// Longer than two clicks may lie apart to count as a double click
         constexpr int kApartFrames = 40;
-        /// More tiles than the window shows at once
+        /// More rows than the window shows at once
         constexpr int kManyFiles = 200;
+        /// The files of a large project
+        constexpr int kThousandsOfFiles = 3000;
+        /// No window of the test's display is high enough for more rows
+        constexpr int kMostRowsInView = 60;
         constexpr StringView kPanelConfigName = "AssetBrowserPanel";
         constexpr StringView kShippedModel = "model=\"AssetBrowserPanelModel\"";
         constexpr StringView kTestModel = "model=\"AssetBrowserTestModel\"";
@@ -183,8 +187,12 @@ namespace BECore::Tests {
         void Click(StringView part) {
             const ImGuiItemRecord* item = Find(part);
             ASSERT_NE(item, nullptr) << String(part).c_str();
+            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
+        }
+
+        void ClickAt(const ImVec2& point) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            io.AddMousePosEvent(point.x, point.y);
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
@@ -204,12 +212,12 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
-    TEST_F(AssetBrowserAssetTest, TheCommandShowsTheHiddenWindowWithTheTreeAndTheFilesOfTheStartFolder) {
+    TEST_F(AssetBrowserAssetTest, TheCommandShowsTheHiddenWindowWithTheTreeOfFiles) {
         const IntrusivePtr<ThumbnailProbe> board = CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
 
         EXPECT_NE(Find("##search"), nullptr);
-        EXPECT_NE(Find(" pieces"), nullptr);
+        EXPECT_NE(Find("##pieces"), nullptr);
         EXPECT_NE(Find("##browser_probe_board.png"), nullptr);
         EXPECT_NE(Find("##browser_probe_click.wav"), nullptr);
         EXPECT_EQ(Find("##browser_probe_rook.wav"), nullptr);
@@ -219,25 +227,45 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##search"), nullptr);
     }
 
-    TEST_F(AssetBrowserAssetTest, AClickOnAFolderShowsItsFilesAndAClickOnATileSelectsIt) {
+    TEST_F(AssetBrowserAssetTest, AClickOnAFolderOpensAndClosesItAndAClickOnAFileSelectsIt) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
 
-        ASSERT_NO_FATAL_FAILURE(Click(" pieces"));
-        EXPECT_EQ(View().folder, "assets/pieces");
-        EXPECT_EQ(Find("##browser_probe_board.png"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("##pieces"));
         EXPECT_FALSE(View().hasSelection);
-
         ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_rook.wav"));
         EXPECT_EQ(View().selectedPath, "assets/pieces/browser_probe_rook.wav");
         EXPECT_EQ(View().selectedKind, AssetKind::Sound);
 
-        ASSERT_NO_FATAL_FAILURE(Click("All content"));
-        EXPECT_EQ(View().folder, "");
-        EXPECT_TRUE(View().showEmpty);
+        for (int i = 0; i < kApartFrames; ++i) {
+            Frame();
+        }
+        ASSERT_NO_FATAL_FAILURE(Click("##pieces"));
+        EXPECT_EQ(Find("##browser_probe_rook.wav"), nullptr);
+        EXPECT_EQ(View().selectedPath, "assets/pieces/browser_probe_rook.wav") << "a closed folder keeps the selection";
     }
 
-    TEST_F(AssetBrowserAssetTest, ADoubleClickOnATileAsksForItsWindowAndASingleClickDoesNot) {
+    TEST_F(AssetBrowserAssetTest, ADoubleClickOpensTheFileOfItsFirstClickThoughTheRowsMovedBetween) {
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const OpenRequestProbe requests;
+        const ImGuiItemRecord* row = Find("##browser_probe_click.wav");
+        ASSERT_NE(row, nullptr);
+        const ImVec2 point(row->CenterX(), row->CenterY());
+
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+        // A row appears above, so another one is under the pointer now
+        WriteFile(_dir / "content/assets/browser_probe_aaa.wav", "x");
+        AssetBrowserTestModel::instance->RunCommand("assetBrowser.rescan", "");
+        Frame();
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+
+        ASSERT_EQ(requests.paths.size(), 1u);
+        EXPECT_EQ(At(requests.paths, 0).ToStringView(), "assets/browser_probe_click.wav");
+        EXPECT_EQ(View().selectedPath, "assets/browser_probe_click.wav");
+    }
+
+    TEST_F(AssetBrowserAssetTest, ADoubleClickOnAFileAsksForItsWindowAndASingleClickDoesNot) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
         const OpenRequestProbe requests;
@@ -256,7 +284,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().selectedPath, kBoard);
     }
 
-    TEST_F(AssetBrowserAssetTest, ASearchTypedIntoTheToolbarThatMatchesNothingLeavesNoTile) {
+    TEST_F(AssetBrowserAssetTest, ASearchTypedIntoThePanelThatMatchesNothingLeavesNoRow) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
 
@@ -279,11 +307,11 @@ namespace BECore::Tests {
         Settle();
         EXPECT_FALSE(IsDrawn(*board)) << "a failed load is remembered";
 
-        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_REFRESH_CW " Rescan"));
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_REFRESH_CW "##rescan"));
         EXPECT_TRUE(IsDrawn(*board));
     }
 
-    TEST_F(AssetBrowserAssetTest, OnlyTheTilesInViewLoadATextureAndClosingThePanelLetsThemGo) {
+    TEST_F(AssetBrowserAssetTest, OnlyTheRowsInViewLoadATextureAndClosingThePanelLetsThemGo) {
         Vector<IntrusivePtr<ThumbnailProbe>> probes;
         for (int i = 0; i < kManyFiles; ++i) {
             const String path = "assets/many/browser_probe_{}.png"_format(i);
@@ -301,7 +329,7 @@ namespace BECore::Tests {
             return count;
         };
 
-        ASSERT_NO_FATAL_FAILURE(Click(" many"));
+        ASSERT_NO_FATAL_FAILURE(Click("##many"));
         EXPECT_GT(held(), 0);
         EXPECT_LT(held(), kManyFiles / 2);
 
@@ -309,12 +337,60 @@ namespace BECore::Tests {
         EXPECT_EQ(held(), 0);
     }
 
-    TEST_F(AssetBrowserAssetTest, ADragOfATileCarriesItsFile) {
+    TEST_F(AssetBrowserAssetTest, ThousandsOfFilesAreScrolledToAndOnlyTheRowsInViewAreDrawn) {
+        for (int i = 0; i < kThousandsOfFiles; ++i) {
+            WriteFile(_dir / "content/assets/many/browser_probe_{:04}.wav"_format(i), "x");
+        }
+        ASSERT_NO_FATAL_FAILURE(Open());
+        const auto rowsDrawn = [&] { return eastl::count_if(_index.Items().begin(), _index.Items().end(), [](const ImGuiItemRecord& item) { return Contains(item.label, "##browser_probe_"); }); };
+
+        ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("assets/many/browser_probe_2000.wav"));
+        Settle();
+        ASSERT_NE(Find("##browser_probe_2000.wav"), nullptr);
+        EXPECT_EQ(Find("##browser_probe_0000.wav"), nullptr);
+        EXPECT_LT(rowsDrawn(), kMostRowsInView);
+
+        // Rows appear above the ones in view, which stay where they are on screen
+        const float before = Find("##browser_probe_2000.wav")->CenterY();
+        WriteFile(_dir / "content/assets/many/browser_probe_0000a.wav", "x");
+        WriteFile(_dir / "content/assets/many/browser_probe_0000b.wav", "x");
+        AssetBrowserTestModel::instance->RunCommand("assetBrowser.rescan", "");
+        Settle();
+        ASSERT_NE(Find("##browser_probe_2000.wav"), nullptr);
+        EXPECT_FLOAT_EQ(Find("##browser_probe_2000.wav")->CenterY(), before);
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+    TEST_F(AssetBrowserAssetTest, TheGridShowsThePicturesOfFoldersThatAreClosed) {
+        WriteFile(_dir / "content/assets/pieces/browser_probe_pawn.png", "x");
+        CacheProbe(kBoard);
+        const IntrusivePtr<ThumbnailProbe> pawn = CacheProbe("assets/pieces/browser_probe_pawn.png");
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ASSERT_EQ(Find("##browser_probe_pawn.png"), nullptr);
+
+        // No control of the asset switches the grid on yet, so the fields are written as one would
+        AssetBrowserView& view = const_cast<AssetBrowserView&>(View());
+        view.typeFilter = AssetTypeFilter::Texture;
+        view.grid = true;
+        Settle();
+
+        EXPECT_NE(Find("##browser_probe_pawn.png"), nullptr);
+        EXPECT_NE(Find("##browser_probe_board.png"), nullptr);
+        EXPECT_EQ(Find("##pieces"), nullptr);
+        EXPECT_TRUE(IsDrawn(*pawn));
+    }
+
+    TEST_F(AssetBrowserAssetTest, ADragOfARowCarriesItsFile) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
-        const ImGuiItemRecord* tile = Find("##browser_probe_click.wav");
-        ASSERT_NE(tile, nullptr);
-        const ImVec2 from(tile->CenterX(), tile->CenterY());
+        const ImGuiItemRecord* row = Find("##browser_probe_click.wav");
+        ASSERT_NE(row, nullptr);
+        const ImVec2 from(row->CenterX(), row->CenterY());
 
         ImGuiIO& io = ImGui::GetIO();
         io.AddMousePosEvent(from.x, from.y);
@@ -340,7 +416,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
         ASSERT_TRUE(View().canChange) << View().deleteHint.c_str();
 
-        ASSERT_NO_FATAL_FAILURE(Click(" Delete"));
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_TRASH_2 "##delete"));
         EXPECT_TRUE(View().change.deleteOpen);
         EXPECT_NE(Find(" Cancel"), nullptr);
         EXPECT_EQ(Find(" Delete anyway"), nullptr);
@@ -361,7 +437,7 @@ namespace BECore::Tests {
         CacheProbe("assets/textures/browser_probe_made.png");
         ASSERT_NO_FATAL_FAILURE(Open());
 
-        ASSERT_NO_FATAL_FAILURE(Click(" New"));
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_PLUS "##make"));
         ASSERT_TRUE(View().make.open);
         EXPECT_NE(Find("Size"), nullptr);
         EXPECT_EQ(Find("Pitch"), nullptr);
@@ -371,6 +447,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
         EXPECT_EQ(View().selectedPath, "assets/textures/browser_probe_made.png");
+        EXPECT_NE(Find("##browser_probe_made.png"), nullptr) << "its folder is opened";
         EXPECT_TRUE(IsFile(_dir / "content/assets/textures/browser_probe_made.png"));
     }
 
@@ -379,7 +456,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Open());
         ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_board.png"));
         ASSERT_TRUE(View().hasSelection);
-        // The pointer rests on the tile, so the measured frames draw its tooltip too
+        // The pointer rests on the row, so the measured frames draw its tooltip too
         for (int i = 0; i < kTooltipFrames; ++i) {
             Frame();
         }

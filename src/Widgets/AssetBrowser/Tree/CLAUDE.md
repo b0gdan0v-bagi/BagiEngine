@@ -1,6 +1,6 @@
 # The tree of files
 
-`AssetTree` (`AssetTree.{h,cpp}`, no ImGui, no `CoreManager`; `AssetTreeTest`) flattens an `AssetCatalog` into the rows of the Asset Browser, so that a list can clip them. It holds which folders are open; everything else is the query of a `Rebuild`. The rest of the panel: `../CLAUDE.md`.
+`AssetTree` (`AssetTree.{h,cpp}`, no ImGui, no `CoreManager`; `AssetTreeTest`) flattens an `AssetCatalog` into the rows of the Asset Browser, so that a list can clip them. It holds which folders are open; everything else is the query of a `Rebuild`. The slot that draws the rows and the rest of the panel: `../CLAUDE.md`.
 
 ## What is listed
 
@@ -17,3 +17,11 @@ The mounts start open. `Reveal` opens what is above a listed path, and a folder 
 ## Rows
 
 A row holds indices into the catalog of the last `Rebuild`: after `AssetCatalog::Rebuild` they are stale until the tree is rebuilt. A file of a section is also a row of the tree when its folders are open, so a row is told apart by its section and its path together. A `Rebuild` whose catalog and result are no larger than before allocates nothing.
+
+## On screen
+
+`AssetBrowserSlots` draws the rows in one child window, all of one height and clipped, so a frame submits only those in view (`AssetBrowserAssetTest`).
+
+- **Ids.** A row's ImGui id is its section and path under the label `##<name>`, which tests and the control API find it by. A tile of the grid is found the same way.
+- **Rows made again must not jump under the pointer.** The clicked file or folder row, else the topmost one, keeps its place on screen; without a click a list at its very top stays there, so a section that appears above is seen. The scroll and the content height are set before the child begins, so no frame shows the rows elsewhere.
+- **A double click opens the file of its first press,** not the row under the pointer at the second: the first press may move the rows.

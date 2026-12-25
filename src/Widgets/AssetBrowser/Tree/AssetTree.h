@@ -41,6 +41,9 @@ namespace BECore {
         /// The most files of the Recent section
         static constexpr size_t kShownRecent = 3;
 
+        /// Whether @p search holds a word: the rows are then those of a search, every listed folder open
+        [[nodiscard]] static bool IsSearch(StringView search);
+
         /// The mounts start open
         AssetTree();
 

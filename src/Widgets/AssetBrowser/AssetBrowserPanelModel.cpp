@@ -89,8 +89,8 @@ namespace BECore {
         if (_catalogStale) {
             RebuildCatalog();
         }
-        if (_listKey.catalogRevision != _catalogRevision || _listKey.folder != _view.folder || _listKey.search != _view.search || _listKey.filter != _view.typeFilter) {
-            RebuildShown();
+        if (_treeKey.catalogRevision != _catalogRevision || _treeKey.openRevision != _tree.GetOpenRevision() || _treeKey.search != _view.search || _treeKey.filter != _view.typeFilter) {
+            RebuildTree();
         }
         if (_view.change.renameOpen && _view.change.newName != _checkedName) {
             CheckNewName();
@@ -102,7 +102,11 @@ namespace BECore {
 
     void AssetBrowserPanelModel::EndUpdate() {
         if (_clickedFolder) {
-            SelectFolder(_clickedFolder->ToStringView());
+            // A search lists every folder open, so a click there has nothing to close
+            if (!AssetTree::IsSearch(_view.search)) {
+                _tree.SetOpen(*_clickedFolder, !_tree.IsOpen(*_clickedFolder));
+                Update();
+            }
             _clickedFolder.reset();
         }
         if (_clickedAsset) {
@@ -158,17 +162,28 @@ namespace BECore {
         return true;
     }
 
-    void AssetBrowserPanelModel::SelectFolder(StringView folder) {
-        _view.folder.assign(folder.data(), folder.size());
-        Update();
-    }
-
     void AssetBrowserPanelModel::SelectAsset(StringView path) {
         Update();
         _view.hasMessage = false;
         _view.message.clear();
         SetSelection(_catalog.Find(path));
         Update();
+    }
+
+    bool AssetBrowserPanelModel::Reveal(StringView path) {
+        Update();
+        const Optional<PoolString> listed = _tree.Reveal(_catalog, path);
+        if (!listed) {
+            return false;
+        }
+        _view.search.clear();
+        _view.typeFilter = AssetTypeFilter::All;
+        if (const AssetFile* file = _catalog.Find(path)) {
+            SetSelection(file);
+        }
+        _revealRequest = listed;
+        Update();
+        return true;
     }
 
     void AssetBrowserPanelModel::OnFileChanged(StringView virtualPath) {
@@ -216,18 +231,15 @@ namespace BECore {
         }
     }
 
-    void AssetBrowserPanelModel::RebuildShown() {
-        while (!_view.folder.empty() && !_catalog.HasFolder(_view.folder)) {
-            _view.folder = String(PathParent(_view.folder));
-        }
-        _catalog.CollectShown(_view.folder, _view.search, _view.typeFilter, _shown);
-        _view.showFiles = !_shown.empty();
-        _view.showEmpty = _shown.empty();
+    void AssetBrowserPanelModel::RebuildTree() {
+        _tree.Rebuild(_catalog, {_view.search, _view.typeFilter, {}, {}});
+        _view.showEmpty = _tree.GetRows().empty();
+        ++_rowsRevision;
 
-        _listKey.catalogRevision = _catalogRevision;
-        _listKey.folder = _view.folder;
-        _listKey.search = _view.search;
-        _listKey.filter = _view.typeFilter;
+        _treeKey.catalogRevision = _catalogRevision;
+        _treeKey.openRevision = _tree.GetOpenRevision();
+        _treeKey.search = _view.search;
+        _treeKey.filter = _view.typeFilter;
     }
 
     void AssetBrowserPanelModel::SetSelection(const AssetFile* file) {
@@ -375,7 +387,7 @@ namespace BECore {
         _catalogStale = true;
         Update();
         if (rename) {
-            SetSelection(_catalog.Find(done->newPath));
+            Reveal(done->newPath);
         }
         if (done->cookedFormStays) {
             ShowMessage(Format("'{}' still leads to the cooked form of the file", oldPath));
@@ -436,13 +448,9 @@ namespace BECore {
             return;
         }
         make.open = false;
-        // Nothing the person typed or picked before may hide the new file
-        _view.folder = String(PathParent(made->path));
-        _view.search.clear();
-        _view.typeFilter = AssetTypeFilter::All;
         _catalogStale = true;
-        Update();
-        SetSelection(_catalog.Find(made->path));
+        // Nothing the person typed or picked before may hide the new file
+        Reveal(made->path);
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {

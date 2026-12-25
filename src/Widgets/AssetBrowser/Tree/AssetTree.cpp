@@ -12,10 +12,6 @@ namespace BECore {
         constexpr uint32_t kNoFolder = UINT32_MAX;
         constexpr char kWordSeparator = ' ';
 
-        bool HasWord(StringView search) {
-            return eastl::any_of(search.begin(), search.end(), [](char symbol) { return symbol != kWordSeparator; });
-        }
-
         bool HoldsEveryWord(StringView path, StringView search) {
             for (size_t start = 0; start < search.size();) {
                 const size_t end = eastl::min(search.find(kWordSeparator, start), search.size());
@@ -34,6 +30,10 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool AssetTree::IsSearch(StringView search) {
+        return eastl::any_of(search.begin(), search.end(), [](char symbol) { return symbol != kWordSeparator; });
+    }
 
     AssetTree::AssetTree() {
         for (const PoolString mount : GetAssetMounts()) {
@@ -104,7 +104,7 @@ namespace BECore {
         CollectMatches(catalog, query);
 
         _rows.clear();
-        const bool searching = HasWord(query.search);
+        const bool searching = IsSearch(query.search);
         if (!searching && query.filter == AssetTypeFilter::All) {
             const bool changed = AppendSection(catalog, AssetTreeSection::Changed, query.changed, query.changed.size());
             const bool recent = AppendSection(catalog, AssetTreeSection::Recent, query.recent, kShownRecent);

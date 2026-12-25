@@ -74,12 +74,20 @@ namespace BECore::Tests {
             return const_cast<AssetBrowserView&>(_model.GetView());
         }
 
-        [[nodiscard]] Vector<String> Shown() const {
+        /// The files of the tree's rows, in their order
+        [[nodiscard]] Vector<String> Listed() const {
             Vector<String> paths;
-            for (const uint32_t index : _model.GetShownFiles()) {
-                paths.push_back(String(At(_model.GetCatalog().GetFiles(), index).path.ToStringView()));
+            for (const AssetTreeRow& row : _model.GetTree().GetRows()) {
+                if (row.kind == AssetTreeRowKind::File) {
+                    paths.push_back(String(AssetTree::GetPath(_model.GetCatalog(), row).ToStringView()));
+                }
             }
             return paths;
+        }
+
+        void ClickFolder(PoolString folder) {
+            _model.NoteFolderClick(folder);
+            _model.EndUpdate();
         }
 
         bool Command(PoolString command) {
@@ -111,38 +119,73 @@ namespace BECore::Tests {
         double _now = 1.0;
     };
 
-    TEST_F(AssetBrowserPanelModelTest, ItStartsInTheAssetsFolder) {
+    TEST_F(AssetBrowserPanelModelTest, ItStartsWithTheMountsOpenAndTheFoldersBelowClosed) {
         Open();
 
-        EXPECT_EQ(View().folder, "assets");
-        EXPECT_EQ(Shown(), (Vector<String>{"assets/board.png", "assets/click.wav"}));
-        EXPECT_TRUE(View().showFiles);
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/board.png", "assets/click.wav", "config/GameConfig.xml"}));
         EXPECT_FALSE(View().showEmpty);
         EXPECT_FALSE(View().hasSelection);
     }
 
-    TEST_F(AssetBrowserPanelModelTest, TheShownListFollowsTheSearchTheFilterAndTheFolderWithoutListingTheFilesAgain) {
+    TEST_F(AssetBrowserPanelModelTest, TheRowsFollowTheSearchTheFilterAndTheFoldersWithoutListingTheFilesAgain) {
         Open();
         const uint32_t revision = _model.GetCatalogRevision();
 
         View().search = "rook";
         _model.Update();
-        EXPECT_EQ(Shown(), Vector<String>{"assets/pieces/rook.png"});
+        EXPECT_EQ(Listed(), Vector<String>{"assets/pieces/rook.png"});
+        ClickFolder("assets/pieces"_intern);
+        EXPECT_EQ(Listed(), Vector<String>{"assets/pieces/rook.png"}) << "a search has nothing to close";
 
         View().typeFilter = AssetTypeFilter::Sound;
         _model.Update();
-        EXPECT_TRUE(Shown().empty());
+        EXPECT_TRUE(Listed().empty());
         EXPECT_TRUE(View().showEmpty);
-        EXPECT_FALSE(View().showFiles);
 
         View().search.clear();
         _model.Update();
-        EXPECT_EQ(Shown(), Vector<String>{"assets/click.wav"});
+        EXPECT_EQ(Listed(), Vector<String>{"assets/click.wav"});
+        EXPECT_FALSE(View().showEmpty);
 
         View().typeFilter = AssetTypeFilter::All;
-        _model.SelectFolder("assets/pieces");
-        EXPECT_EQ(Shown(), Vector<String>{"assets/pieces/rook.png"});
+        _model.Update();
+        ClickFolder("assets/pieces"_intern);
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/pieces/rook.png", "assets/board.png", "assets/click.wav", "config/GameConfig.xml"}));
+        ClickFolder("assets/pieces"_intern);
+        EXPECT_EQ(Listed().size(), 3u);
         EXPECT_EQ(_model.GetCatalogRevision(), revision);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, RevealClearsTheSearchAndTheFilterAndSelectsTheFileInItsOpenedFolder) {
+        Open();
+        View().search = "click";
+        View().typeFilter = AssetTypeFilter::Sound;
+        _model.Update();
+
+        EXPECT_FALSE(_model.Reveal("assets/pieces/pawn.png"));
+        EXPECT_EQ(View().search, "click");
+        EXPECT_FALSE(_model.TakeRevealRequest().has_value());
+
+        EXPECT_TRUE(_model.Reveal("assets/pieces/rook.png"));
+        EXPECT_TRUE(View().search.empty());
+        EXPECT_EQ(View().typeFilter, AssetTypeFilter::All);
+        EXPECT_EQ(View().selectedPath, "assets/pieces/rook.png");
+        EXPECT_EQ(Listed().front(), "assets/pieces/rook.png");
+        EXPECT_EQ(_model.TakeRevealRequest(), Optional<PoolString>("assets/pieces/rook.png"_intern));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARenamedFileOfAClosedFolderIsRevealed) {
+        Open();
+        _model.SelectAsset("assets/pieces/rook.png");
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "tower";
+        _model.Update();
+
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_EQ(View().selectedPath, "assets/pieces/tower.png");
+        EXPECT_EQ(Listed().front(), "assets/pieces/tower.png");
+        EXPECT_EQ(_model.TakeRevealRequest(), Optional<PoolString>("assets/pieces/tower.png"_intern));
     }
 
     TEST_F(AssetBrowserPanelModelTest, OnlyAListedFileCanBeSelected) {
@@ -170,13 +213,12 @@ namespace BECore::Tests {
 
         _model.Update();
         EXPECT_EQ(_model.GetCatalogRevision(), revision + 1);
-        EXPECT_EQ(Shown(), (Vector<String>{"assets/added.png", "assets/also.ttf", "assets/board.png", "assets/click.wav"}));
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/added.png", "assets/also.ttf", "assets/board.png", "assets/click.wav", "config/GameConfig.xml"}));
     }
 
-    TEST_F(AssetBrowserPanelModelTest, ARemovedSelectionIsDroppedAndAGoneFolderBecomesItsParent) {
+    TEST_F(AssetBrowserPanelModelTest, ARemovedSelectionIsDroppedWithItsFolder) {
         Open();
-        _model.SelectFolder("assets/pieces");
-        _model.SelectAsset("assets/pieces/rook.png");
+        _model.Reveal("assets/pieces/rook.png");
 
         RemoveFileIfPresent(_dir / "assets/pieces/rook.png");
         Notify({"assets/pieces/rook.png"});
@@ -184,8 +226,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(View().hasSelection);
         EXPECT_TRUE(View().selectedPath.empty());
-        EXPECT_EQ(View().folder, "assets");
-        EXPECT_EQ(Shown(), (Vector<String>{"assets/board.png", "assets/click.wav"}));
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/board.png", "assets/click.wav", "config/GameConfig.xml"}));
     }
 
     TEST_F(AssetBrowserPanelModelTest, ASelectedFileThatChangesItsKindStaysSelected) {
@@ -256,7 +297,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model.RunCommand("assetBrowser.rescan", ""));
 
         EXPECT_NE(_model.GetCatalog().Find("assets/added.png"), nullptr);
-        EXPECT_EQ(Shown().size(), 3u);
+        EXPECT_EQ(Listed().size(), 4u);
         EXPECT_FALSE(_model.RunCommand("fileChanges.rescan", ""));
     }
 
@@ -286,7 +327,6 @@ namespace BECore::Tests {
 
     TEST_F(AssetBrowserPanelModelTest, AConfigIsOfferedNoDelete) {
         Open();
-        _model.SelectFolder("config");
         _model.SelectAsset("config/GameConfig.xml");
 
         EXPECT_FALSE(View().canChange);
@@ -330,7 +370,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().hasSelection);
         EXPECT_FALSE(View().hasMessage);
         EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
-        EXPECT_EQ(Shown(), (Vector<String>{"assets/click.wav"}));
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/click.wav", "config/GameConfig.xml"}));
     }
 
     TEST_F(AssetBrowserPanelModelTest, TheDialogAndTheLineTellACookedFormThatStaysFromALowerLayer) {
@@ -499,7 +539,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().make.open);
         EXPECT_TRUE(OnDisk("assets/textures/ball.png"));
         EXPECT_EQ(View().selectedPath, "assets/textures/ball.png");
-        EXPECT_EQ(Shown(), Vector<String>{"assets/textures/ball.png"});
+        EXPECT_TRUE(_model.GetTree().FindRow(_model.GetCatalog(), "assets/textures/ball.png"_intern).has_value()) << "nothing the person searched for hides it";
         EXPECT_NE(_library.GetSprite("ball"_intern), nullptr);
 
         Command(EditorCommandIds::kAssetBrowserMake);

@@ -10,9 +10,11 @@
 #include <Widgets/AssetBrowser/AssetBrowserSlots.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetMake.h>
+#include <Widgets/AssetBrowser/Tree/AssetTree.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
 #include <expected>
+#include <utility>
 
 namespace BECore {
 
@@ -88,14 +90,13 @@ namespace BECore {
 
         BE_REFLECT_FIELD String search;
         BE_REFLECT_FIELD AssetTypeFilter typeFilter = AssetTypeFilter::All;
-        /// The selected folder of the tree; empty is the root above the mounts
-        BE_REFLECT_FIELD String folder = "assets";
         BE_REFLECT_FIELD bool hasSelection = false;
         /// The virtual path of the selected asset, empty with none
         BE_REFLECT_FIELD String selectedPath;
         BE_REFLECT_FIELD AssetKind selectedKind = AssetKind::None;
-        /// The folder, the search and the filter leave files to show, or none
-        BE_REFLECT_FIELD bool showFiles = false;
+        /// The pictures as a grid of tiles instead of the tree; only while the filter is `Texture`
+        BE_REFLECT_FIELD bool grid = false;
+        /// The search and the filter leave nothing to list
         BE_REFLECT_FIELD bool showEmpty = false;
         /// The selected asset may be deleted and renamed now; the hints say what the buttons do, or why they are off
         BE_REFLECT_FIELD bool canChange = false;
@@ -109,18 +110,18 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Asset Browser: the catalog, the shown files and the selection, kept up with the disk, with no ImGui
+     * @brief The model of the Asset Browser: the catalog, the tree of files and the selection, kept up with the disk, with no ImGui
      *
      * The catalog is made at the first `Update` and again only after a watched file changed or on `assetBrowser.rescan` (`RunCommand`, which an
-     * asset routes only while its panel is open); the shown list only when the catalog, the folder, the search or the filter moved, so a steady
-     * `Update` allocates nothing. `Initialize` watches the asset mounts: a notice marks the catalog stale for the next `Update` and drops a changed
-     * texture from the resource cache at once, so a closed panel keeps the cache right too. It also registers the slots that draw the tree and the
-     * tiles (`AssetBrowserSlots`); what they note is applied in `EndUpdate`. Refresh rules: `Widgets/AssetBrowser/CLAUDE.md`.
+     * asset routes only while its panel is open); the rows of the tree only when the catalog, the search, the filter or an open folder moved, so a
+     * steady `Update` allocates nothing. `Initialize` watches the asset mounts: a notice marks the catalog stale for the next `Update` and drops a changed
+     * texture from the resource cache at once, so a closed panel keeps the cache right too. It also registers the slot that draws the tree and the
+     * grid (`AssetBrowserSlots`); what it notes is applied in `EndUpdate`. Refresh rules: `Widgets/AssetBrowser/CLAUDE.md`.
      *
      * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
      *
-     * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and selects the file, a refusal stays in the popup.
+     * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
      */
     class AssetBrowserPanelModel : public IPanelModel {
         BE_CLASS(AssetBrowserPanelModel)
@@ -150,22 +151,28 @@ namespace BECore {
         /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
         void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
 
-        /// Selects a folder of the tree; one the catalog does not have becomes its nearest parent that it has
-        void SelectFolder(StringView folder);
         /// Selects a listed file; any other text selects nothing
         void SelectAsset(StringView path);
 
-        /// A click of this frame on a folder of the tree, applied in `EndUpdate`
+        /**
+         * @brief Brings a file or a folder into sight: clears the search and the filter, opens the folders above it, selects a file and asks the slot
+         * to scroll to it
+         *
+         * False for a path the catalog does not list, with nothing changed.
+         */
+        bool Reveal(StringView path);
+
+        /// A click of this frame on a folder of the tree, applied in `EndUpdate`: it opens or closes, and does nothing during a search
         void NoteFolderClick(PoolString folder) {
             _clickedFolder = folder;
         }
 
-        /// A click of this frame on a tile, applied in `EndUpdate`
+        /// A click of this frame on a file, applied in `EndUpdate`
         void NoteAssetClick(PoolString path) {
             _clickedAsset = path;
         }
 
-        /// A double click of this frame on a tile: `EndUpdate` asks for the window of the asset (`AssetOpenRequestEvent`)
+        /// A double click of this frame on a file: `EndUpdate` asks for the window of the asset (`AssetOpenRequestEvent`)
         void NoteAssetOpen(PoolString path) {
             _openedAsset = path;
         }
@@ -180,9 +187,19 @@ namespace BECore {
             return _catalog;
         }
 
-        /// Indices into `GetCatalog().GetFiles()` of the files to show; valid until the model is updated or told to select
-        [[nodiscard]] Span<const uint32_t> GetShownFiles() const {
-            return {_shown.data(), _shown.size()};
+        /// The rows of the last `Update`, indices into `GetCatalog()`; valid until the model is updated or told to select
+        [[nodiscard]] const AssetTree& GetTree() const {
+            return _tree;
+        }
+
+        /// Moves each time the rows are made again: a view that holds a row in place looks for it then
+        [[nodiscard]] uint32_t GetRowsRevision() const {
+            return _rowsRevision;
+        }
+
+        /// The path `Reveal` asks the slot to scroll to, handed out once
+        [[nodiscard]] Optional<PoolString> TakeRevealRequest() {
+            return std::exchange(_revealRequest, {});
         }
 
         /// Moves each time the catalog is made again: a holder of something read from the files (a failed thumbnail) tries again then
@@ -195,10 +212,10 @@ namespace BECore {
         }
 
     private:
-        /// What the shown list was last made from
-        struct ListKey {
+        /// What the rows were last made from
+        struct TreeKey {
             uint32_t catalogRevision = 0;  ///< 0: never made
-            String folder;
+            uint32_t openRevision = 0;
             String search;
             AssetTypeFilter filter = AssetTypeFilter::All;
         };
@@ -214,7 +231,7 @@ namespace BECore {
         void ShowMakeKind();
         void ConfirmMake();
         void RebuildCatalog();
-        void RebuildShown();
+        void RebuildTree();
         void SetSelection(const AssetFile* file);
         /// Decides again whether the buttons are on: it reads the disk and asks for the documents, so only on a cause
         void RefreshActions();
@@ -232,8 +249,9 @@ namespace BECore {
 
         AssetCatalog _catalog;
         AssetBrowserView _view;
-        Vector<uint32_t> _shown;
-        ListKey _listKey;
+        AssetTree _tree;
+        TreeKey _treeKey;
+        uint32_t _rowsRevision = 0;
         const FileSystem* _fileSystem = nullptr;
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
@@ -243,9 +261,10 @@ namespace BECore {
         Optional<AssetMakeKind> _shownMakeKind;
         Vector<FileWatchHandle> _watches;
         AssetBrowserSlots _slots{*this};
-        Optional<PoolString> _clickedFolder;  ///< the empty string is the root, so "no click" is the empty optional
+        Optional<PoolString> _clickedFolder;
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;
+        Optional<PoolString> _revealRequest;
         const EditorDocuments* _documents = nullptr;
         /// The selected path `AssetSelectedEvent` last told
         String _announcedSelection;

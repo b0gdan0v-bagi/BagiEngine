@@ -2,7 +2,7 @@
 
 The editor's view of the content files. Editor only: the folder is in the `BE_WITH_EDITOR` regex of `src/CMakeLists.txt` (`.claude/rules/widgets-module.md`).
 
-The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slots of `AssetBrowserSlots`: the toolbar, the line of the selected file and the empty state are the asset's, the folder tree (`assetFolders`) and the grid (`assetGrid`) are C++.
+The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slot of `AssetBrowserSlots`: the search, the toolbar, the line of the selected file and the empty state are the asset's, the list under them (`assetTree`) is C++. The tree's rules, as a list and on screen: `Tree/CLAUDE.md`.
 
 ## Catalog
 
@@ -10,38 +10,38 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 - **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in the table `kAssetExtensions` (`AssetCatalog.cpp`; the listing and `AssetKindOfName`, which the file watch asks, both read it, so they agree). Anything else (`.ini`, `.bin`, licence texts, temp files) does not exist for the browser, and neither does a sidecar (`IsAssetSidecar`): a `*.artgen.json` record of a generation or a `*.blendsource.json` record of where a model's `.blend` is. A new asset extension of the engine is a row of the table; one only an app knows is added by `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other` from the next `Rebuild` on.
 - **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` and `.material.xml` before `.xml`. A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A `.xml` under `assets` is `Other`.
-- **Files are read only in `Rebuild`** (the XML under `config`); every other call works on what it kept.
-- **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). The empty path is the root above the mounts.
-- **Shown files** (`CollectShown`): with no search and the filter `All`, the files directly in the folder; otherwise every match at any depth below it. The search is a substring of the file name, never of the folders, with ASCII case ignored.
+- **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). 
+- **Shown files** (`CollectShown`, the asset picker's list, not the panel's): with no search and the filter `All`, those directly in the folder (empty: the root above the mounts); otherwise every match below it, the search a substring of the file name only, ASCII case ignored.
 
 ## The texture list
 
-`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and from the file watch: a mount is listed at its first read and then only on a rescan, which every reader sees through the list's version. A new Sprite Library model lists the files again.
+`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and the file watch: a mount is listed at its first read and then only on a rescan.
 
 ## Model and refresh
 
-`AssetBrowserPanelModel` (no ImGui; `AssetBrowserPanelModelTest`) holds the `AssetBrowserView` the panel binds to, the catalog, the shown files and the selection. Its seams (`SetFileSystem`, `SetWatcher`, `SetEviction`) are set before `Initialize`.
+`AssetBrowserPanelModel` (no ImGui; `AssetBrowserPanelModelTest`) holds the `AssetBrowserView` the panel binds to, the catalog, the `AssetTree` and the selection. Its seams (`SetFileSystem`, `SetWatcher`, `SetEviction`) are set before `Initialize`.
 
-- **Rebuilt only on a cause.** The catalog at the first `Update`, after a watch notice and on `assetBrowser.rescan`; the shown list when the catalog, the folder, the search or the filter moved. A steady `Update` allocates nothing.
+- **Rebuilt only on a cause.** The catalog at the first `Update`, after a watch notice and on `assetBrowser.rescan`; the tree's rows when the catalog, the search, the filter or an open folder moved. A steady `Update` allocates nothing.
 - **A notice only marks.** The watches (consumer `AssetBrowser`, both mounts) never rebuild: the next `Update` does, once for however many files changed, and a closed panel, which is not updated, rebuilds nothing. The one thing done in the callback is the eviction of a changed or removed texture from the resource cache, because the cache has other users than an open browser; a texture that `TextureHotReload` reloads in place is not evicted (`BECore/Resource/CLAUDE.md`, "Reload of a changed image"). A path that is neither listed nor a folder (`imgui.ini`, a `.tmp`) is ignored; a folder reported as itself (a rename or a move) marks the catalog and evicts the textures that were under it.
-- **After a rebuild** a selected file that is gone is deselected, and a selected folder that is gone becomes its nearest parent that is left.
+- **After a rebuild** a selected file that is gone is deselected.
+- **`Reveal(path)`** brings a new or renamed file into sight: search and filter cleared, folders opened, file selected and scrolled to.
 - **No watcher** (`FileSystem/CLAUDE.md`, "FileWatcher": the web, `fileWatch="Off"`, or `Auto` in a Release build that started in Play mode and was switched to the editor): the watches are inactive and **Rescan** is the way to see a change. It lists the files again and evicts nothing, so a texture rewritten meanwhile stays the cached picture, unless an asset inspector window is open on it (those read their own files again).
 
 ## Window and slots
 
 `AssetBrowserSlots` (ImGui, a member of the model; `AssetBrowserAssetTest` draws the shipped asset over a content root of its own).
 
-- **A slot notes, the model applies.** A click in the tree or on a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the shown list never changes while it is walked.
-- **A double click on a tile** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
+- **A slot notes, the model applies.** A click on a row or a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the rows never change while they are walked. A row is chosen by `IsTreeRowChosen` (a finger's on release) or by the keyboard; a folder's click opens or closes it, and does nothing during a search.
+- **A double click on a file** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **The selection is told:** `EndUpdate` sends `AssetSelectedEvent` (`AssetEvents.h`, the asset's virtual path, empty for none) when the selected path differs from the one last told, so a click, a rename that moves the selection and a delete that clears it are one event each and a steady frame sends none. The Todo tab reads it (`src/Widgets/Todo/CLAUDE.md`, "The context").
-- **The tree** starts with a root row, "All content" (the empty folder path), above the mounts; the root and the mounts start open. A tree node's ImGui id is the folder's path.
-- **Only a tile in view loads a texture**: the grid is clipped by rows, and a tile outside the clip rect draws and loads nothing. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go. A tile's id is the file's path under the label `##<file name>`, which the control API finds it by.
+- **The grid** (`grid` of the view, only while the filter is `Texture`) shows the pictures of every folder that pass the search, as tiles.
+- **Only a row or a tile in view loads a texture**: what is outside the clip rect draws and loads nothing. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go.
 
 ## Drag and drop
 
 `AssetDrag.{h,cpp}` is the whole contract: a panel draws a source with `DrawAssetDragSource` and takes a drop with `AcceptAssetDrop`, and none handles the ImGui payload (`BE_ASSET`) itself (`AssetDropInspectorTest`).
 
-- **Sources.** A tile of the grid, of a draggable kind (`IsDraggableAsset`): `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material`. A path that does not fit the payload starts no drag, because a cut path would name another file.
+- **Sources.** A file row or a tile, of a draggable kind (`IsDraggableAsset`): `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material`. A path that does not fit the payload starts no drag, because a cut path would name another file.
 - **Targets** name the kinds they take and no disabled item is one, so a read-only field and a locked node take nothing and show no highlight. A delivered payload is handed out as a copy: ImGui frees its bytes when the target ends.
 - **An inspector field** takes a file when it is a string marked `BE_FIELD_ATTRS(asset(<Kind>))` (an app's field the same way; `reflection-module.md`): `ImGuiPropertyVisitor` writes the virtual path, and draws a picker of that kind's files beside it (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). An unmarked string takes nothing, since a dropped path would silently spoil a free text. A custom inspector asks for the drop itself, as the sprite renderer's texture field does (not while a sprite id locks it).
 - **The viewport** takes the kinds a scene makes a node of (`MakesSceneNode`: `Texture`, `Font`, `Sound`, `Node`; `widgets-module.md`, "Scene Editor Conventions"). The others have no one obvious component; a `Material` is what a renderer draws with and no node, and a `Model` (`.glb`) goes onto an `asset(Model)` field only, because the drop point is a place of the 2D scene and says nothing in 3D.
@@ -80,7 +80,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `AssetMake.{h,cpp}` (no ImGui, no `CoreManager`; `AssetMakeTest`) draws a simple shape into a PNG or synthesizes a simple sound into a 16-bit mono WAV, for a placeholder where there is no file to bring in. It places and writes through the import's own steps (`CheckAssetNames`, `PlaceAsset`, `WriteAsset`), so names, refusals and the sprite entry are those above. A member that belongs to the other sort (`pitch` of a picture) is refused, not ignored. The same request gives the same bytes: noise is drawn from a fixed seed. A picture's edge is smoothed over one pixel and its colour channels are the same outside the shape, so filtering leaves no dark fringe.
 
-The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView` that shows the fields of the picked kind's sort, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is selected in its folder, with the search and the type filter cleared so that nothing hides it (`AssetBrowserPanelModelTest`).
+The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView` that shows the fields of the picked kind's sort, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is revealed, so that nothing hides it (`AssetBrowserPanelModelTest`).
 
 ## Delete and rename
 
@@ -97,7 +97,7 @@ The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `
 The toolbar's **Rename** and **Delete** act on the selected file through a modal of the asset (`assetBrowser.rename|delete|confirm|cancel`; `AssetBrowserPanelModelTest`).
 
 - **Off with the reason as the tooltip** while the file rules refuse it or any editor document is unsaved (`GetEditorDocuments`): the reference check reads saved files, and a later Save would write the old path back.
-- **When that is decided.** It reads the disk and `Collect()` allocates, so never per frame: on a new selection or catalog, after any editor command and when the pointer comes back over the panel (the tree slot says where it is). A button can therefore be stale for a while; the command and the confirm check again.
+- **When that is decided.** It reads the disk and `Collect()` allocates, so never per frame: on a new selection or catalog, after any editor command and when the pointer comes back over the panel (the slot says where it is). A button can therefore be stale for a while; the command and the confirm check again.
 - **The dialog** reads the users when it opens and lists them; with users, or files that could not be checked, the button says "anyway". Nothing is rewritten.
 - **Confirm** acts only on what the dialog showed: an unsaved document, a refusal, a changed file or a changed list of users is said in the dialog, which then shows the new state and waits for another confirm. Closing the panel drops the question.
-- **After it** the old path is evicted from the resource cache (a cached texture that a lower layer still shows is read again in place, `TextureHotReload::Reload`), the files are listed again and the renamed file is selected; a failure, or an old path that still leads to a file, is a line in the panel. A done change is told as `AssetMovedEvent` (`AssetEvents.h`), which the asset inspectors follow.
+- **After it** the old path is evicted from the resource cache (a cached texture that a lower layer still shows is read again in place, `TextureHotReload::Reload`), the files are listed again and the renamed file is revealed; a failure, or an old path that still leads to a file, is a line in the panel. A done change is told as `AssetMovedEvent` (`AssetEvents.h`), which the asset inspectors follow.
