@@ -5,6 +5,7 @@
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
+#include <Widgets/EditorLayout/PanelShell/PanelList.h>
 #include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <cstdint>
 #include <expected>
@@ -52,6 +53,11 @@ namespace BECore {
         /// For the command of an open panel, which closes it: true when @p panel is behind another tab of its dock node, and then it is brought to the front instead
         [[nodiscard]] virtual bool BringCoveredPanelToFront(PoolString /*panel*/) {
             return false;
+        }
+
+        /// Every row of the list of all panels as it stands now; empty when the host has none. Valid until the next call
+        [[nodiscard]] virtual Span<const PanelListRow> GetPanelPlaces() {
+            return {};
         }
 
         /// Whether this editor has a chat column: it can make chats and its layout has room for them

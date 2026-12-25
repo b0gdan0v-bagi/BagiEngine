@@ -190,7 +190,7 @@ TEXTS: dict[str, Text] = {
         next_when="started",
     ),
     "editor_panels": Text(
-        "Lists the panels, or reads one's controls and values.",
+        "Lists panels and their places, or reads one's fields.",
         {"id": "a panel id; none: the list", "since": "a read `version`: waits for a change"},
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),

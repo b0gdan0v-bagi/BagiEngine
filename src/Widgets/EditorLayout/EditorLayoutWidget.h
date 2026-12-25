@@ -79,6 +79,7 @@ namespace BECore {
         [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
         [[nodiscard]] bool BringCoveredPanelToFront(PoolString panel) override;
+        [[nodiscard]] Span<const PanelListRow> GetPanelPlaces() override;
         [[nodiscard]] bool HasChatColumn() const override;
         [[nodiscard]] bool IsChatColumnShown() const override;
         void ShowChatColumn() override;
@@ -173,6 +174,7 @@ namespace BECore {
 
         Optional<PanelDock> _dock;
         PanelRail _rail;
+        PanelList _places;  // every panel, for GetPanelPlaces
         PanelSlotHandle _appWorkspacesSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages

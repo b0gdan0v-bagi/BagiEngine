@@ -36,6 +36,12 @@ namespace BECore {
             return _model;
         }
 
+        /// The model with the panels of the catalogue as they are now, for a reader between two Draws or in a paged layout, which has none
+        [[nodiscard]] const PanelShellModel& SyncModel() {
+            CollectPanels();
+            return _model;
+        }
+
         [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
             return _catalog;
         }

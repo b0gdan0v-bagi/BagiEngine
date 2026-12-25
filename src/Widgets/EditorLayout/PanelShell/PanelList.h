@@ -20,7 +20,7 @@ namespace BECore {
         String group;                ///< the category of its menu, "Other" without one
         String command;              ///< the row that opens it; empty for a document's panel
         bool open = false;           ///< as the panel says
-        bool front = false;          ///< its window is seen, not behind another tab; false for a row with no place
+        Optional<bool> front;        ///< its window is seen, not behind another tab; nothing for a row with no place and in a paged layout, which has no tabs
         Optional<bool> pinned;       ///< nothing for a row that takes no pin
         Optional<PanelPlace> place;  ///< nothing for a row that takes no place
     };

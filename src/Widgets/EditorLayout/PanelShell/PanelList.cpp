@@ -4,6 +4,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
@@ -50,6 +51,7 @@ namespace BECore {
             _stale = false;
             Rebuild(tools, viewport);
         }
+        const bool tabbed = !IsPagedLayout(GetActiveEditorLayout());
         for (size_t i = 0; i < _rows.size(); ++i) {
             PanelListRow& row = _rows[i];
             const Source& source = _sources[i];
@@ -59,7 +61,7 @@ namespace BECore {
             }
             if (row.place) {
                 row.place = model.GetPlace(row.id);
-                row.front = row.open && model.IsFront(row.id);
+                row.front = tabbed ? Optional<bool>(row.open && model.IsFront(row.id)) : std::nullopt;
             }
         }
     }

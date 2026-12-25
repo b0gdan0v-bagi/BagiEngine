@@ -624,6 +624,14 @@ namespace BECore {
         return _dock && _dock->BringCoveredToFront(panel);
     }
 
+    Span<const PanelListRow> EditorLayoutWidget::GetPanelPlaces() {
+        if (!_dock) {
+            return {};
+        }
+        _places.Update(_dock->SyncModel(), ActiveAppTools());
+        return _places.GetRows();
+    }
+
     bool EditorLayoutWidget::HasChatColumn() const {
         return EditorChatWindows::GetInstance().HasSource() && !IsPagedLayout(GetActiveEditorLayout());
     }
