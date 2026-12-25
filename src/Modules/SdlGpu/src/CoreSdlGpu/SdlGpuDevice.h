@@ -169,16 +169,12 @@ namespace BECore {
         // The sampler of @p sampling, made at its first use; null when SDL makes none
         [[nodiscard]] SDL_GPUSampler* FindTextureSampler(const TextureSampling& sampling);
 
-        // Every pair of wrap modes at every anisotropy level
-        static constexpr size_t kWrapCount = EnumUtils<TextureWrap>::Count();
-        static constexpr size_t kTextureSamplerCount = kWrapCount * kWrapCount * kMaxTextureAnisotropy;
-
         SdlGpuRendererBackend* _backend = nullptr;  // null before Initialize() and after Destroy()
         SDL_GPUDevice* _device = nullptr;
         SdlGpuObjects* _objects = nullptr;
         SdlGpuDriver _driver = SdlGpuDriver::Metal;
-        // By wrap U, wrap V and level; the first is that of the default sampling, made at Initialize()
-        Array<SDL_GPUSampler*, kTextureSamplerCount> _textureSamplers{};
+        // By TextureSamplingIndex(); the first, of the default sampling, is made at Initialize()
+        Array<SDL_GPUSampler*, kTextureSamplingCount> _textureSamplers{};
         SDL_GPUSampler* _depthSampler = nullptr;
         SdlGpuFrameGeometry _frameGeometry;
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded

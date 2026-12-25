@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/EnumUtils.h>
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
@@ -32,6 +33,18 @@ namespace BECore {
     /// past kMaxTextureAnisotropy
     [[nodiscard]] constexpr uint32_t ClampAnisotropy(uint32_t level, uint32_t limit) {
         return std::clamp<uint32_t>(std::min(level, limit), 1, kMaxTextureAnisotropy);
+    }
+
+    /// The wrap modes of an axis
+    inline constexpr size_t kTextureWrapCount = EnumUtils<TextureWrap>::Count();
+
+    /// How many different samplings there are with a level of 1 to kMaxTextureAnisotropy: the size of a backend's cache of samplers
+    inline constexpr size_t kTextureSamplingCount = kTextureWrapCount * kTextureWrapCount * kMaxTextureAnisotropy;
+
+    /// The place of @p sampling among them, the default one first. Its level is 1 to kMaxTextureAnisotropy (ClampAnisotropy())
+    [[nodiscard]] constexpr size_t TextureSamplingIndex(const TextureSampling& sampling) {
+        const size_t level = sampling.anisotropy - 1;
+        return (level * kTextureWrapCount + static_cast<size_t>(sampling.wrap.u)) * kTextureWrapCount + static_cast<size_t>(sampling.wrap.v);
     }
 
 }  // namespace BECore

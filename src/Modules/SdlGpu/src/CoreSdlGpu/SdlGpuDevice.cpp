@@ -505,11 +505,10 @@ namespace BECore {
     }
 
     SDL_GPUSampler* SdlGpuDevice::FindTextureSampler(const TextureSampling& sampling) {
-        const uint32_t level = ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy());
-        const size_t index = ((level - 1) * kWrapCount + static_cast<size_t>(sampling.wrap.u)) * kWrapCount + static_cast<size_t>(sampling.wrap.v);
-        SDL_GPUSampler*& sampler = _textureSamplers[index];
+        const TextureSampling clamped{sampling.wrap, ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy())};
+        SDL_GPUSampler*& sampler = _textureSamplers[TextureSamplingIndex(clamped)];
         if (!sampler) {
-            sampler = CreateTextureSampler(*_device, {sampling.wrap, level});
+            sampler = CreateTextureSampler(*_device, clamped);
         }
         return sampler;
     }

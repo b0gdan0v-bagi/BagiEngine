@@ -34,6 +34,7 @@ namespace BECore {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(setup.device->GetPhysicalDevice(), &properties);
         _storageAlignment = properties.limits.minStorageBufferOffsetAlignment;
+        _maxAnisotropy = setup.device->GetMaxSamplerAnisotropy();
         _storageSets.Initialize(_vkDevice, _resources.GetFrameStorageSetLayout(), setup.framesInFlight);
         _frameSlot = setup.frameSlot;
         _backend = &backend;
@@ -395,7 +396,7 @@ namespace BECore {
         _bound.staleFrameSet = true;
     }
 
-    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& /*sampling*/) {
+    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture")) {
             return;
         }
@@ -409,6 +410,7 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
+        _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, _maxAnisotropy)};
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
         _bound.staleTextures |= 1u << slot;
@@ -555,7 +557,7 @@ namespace BECore {
 
     VkDescriptorSet VulkanGpuDevice::GetSlotSet(uint32_t slot) const {
         if (_bound.textures[slot]) {
-            return _bound.textures[slot]->GetDescriptorSet();
+            return _bound.textures[slot]->FindDescriptorSet(_bound.samplings[slot]);
         }
         if (_bound.depthTextures[slot]) {
             return _bound.depthTextures[slot]->GetDescriptorSet();

@@ -73,6 +73,9 @@ namespace BECore {
         [[nodiscard]] bool SamplesHdrFormat() const;
         /// The largest side of a 2D image the device makes (`maxImageDimension2D`); 0 before there is a device
         [[nodiscard]] uint32_t GetMaxImageDimension2D() const;
+        /// The highest anisotropy level a sampler of the device may ask for, at most kMaxTextureAnisotropy; 1 where the device has no
+        /// anisotropy and before there is a device
+        [[nodiscard]] uint32_t GetMaxSamplerAnisotropy() const;
         /// The Vulkan format of @p format: sRGB, as every block texture is colour
         [[nodiscard]] static VkFormat ToBlockVkFormat(TextureBlockFormat format);
 
