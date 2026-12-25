@@ -249,6 +249,7 @@ namespace BECore {
         Subscribe<ViewportPreviewChangedEvent, &EditorLayoutWidget::OnViewportPreviewChanged>(this);
         Subscribe<ViewportInputModeChangedEvent, &EditorLayoutWidget::OnViewportInputModeChanged>(this);
         Subscribe<ConsoleCommandSubmittedEvent, &EditorLayoutWidget::OnConsoleCommandSubmitted>(this);
+        Subscribe<RecentFilesChangedEvent, &EditorLayoutWidget::OnRecentFilesChanged>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &EditorLayoutWidget::OnImGuiNewFrame>(this);
         _gameRunner.Connect();
         RegisterEditorCommandControl(
@@ -497,6 +498,14 @@ namespace BECore {
         // The Console keeps its own history, so the panels are not told again (no EditorPreferencesChangedEvent)
         EditorPreferences preferences = _settings->GetPreferences();
         AddConsoleHistory(preferences, StringView(event.command.data(), event.command.size()));
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+    }
+
+    void EditorLayoutWidget::OnRecentFilesChanged(const RecentFilesChangedEvent& event) {
+        // The Asset Browser holds the list itself, so the panels are not told again (no EditorPreferencesChangedEvent)
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.recentFiles = event.paths;
         _settings->SetPreferences(preferences);
         _settings->SavePreferences();
     }
@@ -829,7 +838,7 @@ namespace BECore {
     void EditorLayoutWidget::AnnouncePreferences() const {
         const EditorPreferences& preferences = _settings->GetPreferences();
         EditorPreferencesChangedEvent::Emit(preferences.viewportGrid, preferences.viewportGridStep, preferences.viewportPreview, preferences.viewportInputMode, preferences.externalEditor,
-                                            preferences.consoleHistory);
+                                            preferences.consoleHistory, preferences.recentFiles);
     }
 
     void EditorLayoutWidget::LoadLayout(StringView name) {

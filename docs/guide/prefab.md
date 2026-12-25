@@ -485,7 +485,7 @@ The replacement is one step of the undo history. **Undo** gives you the original
 
 Some nodes cannot become a file, and the menu item says why: the root of the scene, a node the engine made at run time, a locked node, and a node that is an instance or lies inside one. An instance already has a file: change that file with **Apply to prefab**. A node whose children the file could not say as written is refused too, instead of being saved as something else.
 
-The other way round, drag the node file from the Asset Browser onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
+The other way round, drag the node file from the Files panel onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
 
 ## Where the file is found
 

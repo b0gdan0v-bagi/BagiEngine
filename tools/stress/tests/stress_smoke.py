@@ -6,7 +6,7 @@ the bad values, screenshots that are not flat, `set_language` rewording the `ui`
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
 `wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `vegetation` scenario checks one error without 3D and, on a GPU window, that the plants are drawn and sway with the game clock. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first a fresh editor shows no panel but the Viewport, and the Scene Editor opens left of it and the Config Editor under it (a stale `imgui.ini` leaves a panel floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first a fresh editor shows no panel but the Viewport, and the Scene Editor opens left of it and File changes under it (a stale `imgui.ini` leaves a panel floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
@@ -659,7 +659,7 @@ def file_hash(path: Path) -> str:
 def check_editor_state(client: BagiControlClient, overlay: Path) -> None:
     """`editor_state` of a fresh editor run into an overlay: nothing is dirty, the scene document points into the overlay (not yet written), and nothing is written.
 
-    BagiStress has no TextureLibrary, so the Sprite Library row is clean with no path, and no config is selected in the Config Editor, so there is no `config` row.
+    BagiStress has no TextureLibrary, so the sprite library row is clean with no path, and no config is selected, so there is no `config` row.
     Making a document dirty and saving it needs `imgui_input`: `scenario_editor_cycle` does it in an editor of its own.
     """
     state = client.call("editor_state")
@@ -674,7 +674,7 @@ def check_editor_state(client: BagiControlClient, overlay: Path) -> None:
     check(Path(scene["file"]).resolve() == expected_file, f"editor_state: the scene file is '{scene['file']}', expected {expected_file} inside the overlay")
     check(scene["dirty"] is False, "editor_state: a fresh scene is dirty")
     library = documents.get("library:sprites")
-    check(library is not None and library["kind"] == "library" and library["dirty"] is False, f"editor_state: the Sprite Library row is {library}")
+    check(library is not None and library["kind"] == "library" and library["dirty"] is False, f"editor_state: the sprite library row is {library}")
     check(not any(document["kind"] == "config" for document in documents.values()), f"editor_state: a config row with no config selected: {list(documents)}")
     print(f"editor: editor_state ok, {len(documents)} documents, scene file {scene['file']}", flush=True)
 
@@ -812,17 +812,17 @@ def launch_cycle_editor(session: AppSession, exe: Path, overlay: Path) -> dict:
 
 def check_panels_open_at_their_places(session: AppSession) -> None:
     """A fresh editor shows the Viewport alone; a panel opens docked at its place. A layout file that knows a window by an old name leaves it floating."""
-    check(not editor.panel_open(session, editor.SCENE_EDITOR) and not editor.panel_open(session, "Config Editor"), "a fresh editor shows more panels than the Viewport")
+    check(not editor.panel_open(session, editor.SCENE_EDITOR) and not editor.panel_open(session, "File changes"), "a fresh editor shows more panels than the Viewport")
     editor.open_panel(session, editor.SCENE_EDITOR)
-    editor.open_panel(session, "Config Editor")
-    names = ("Viewport", editor.SCENE_EDITOR, "Config Editor")
+    editor.open_panel(session, "File changes")
+    names = ("Viewport", editor.SCENE_EDITOR, "File changes")
     found = {name: [match for match in session.imgui_find(kind="window", label=name)["matches"] if "/" not in match["label"]] for name in names}  # a child window is `<parent>/...`
     check(all(len(matches) == 1 for matches in found.values()), f"expected one window of each name, found {found}")
-    viewport, scene, config = (matches[0] for matches in found.values())
+    viewport, scene, changes = (matches[0] for matches in found.values())
     left = scene["x"] + scene["width"] <= viewport["x"]
-    under = config["x"] == viewport["x"] and config["width"] == viewport["width"] and config["y"] >= viewport["y"] + viewport["height"]
-    check(left and under, f"the Scene Editor is not left of the Viewport or the Config Editor not under it: {found}")
-    print("editor cycle: the Scene Editor opened left of the Viewport and the Config Editor under it", flush=True)
+    under = changes["x"] == viewport["x"] and changes["width"] == viewport["width"] and changes["y"] >= viewport["y"] + viewport["height"]
+    check(left and under, f"the Scene Editor is not left of the Viewport or File changes not under it: {found}")
+    print("editor cycle: the Scene Editor opened left of the Viewport and File changes under it", flush=True)
 
 
 def drive_editor_cycle(session: AppSession, overlay: Path, scene_hash: str) -> None:

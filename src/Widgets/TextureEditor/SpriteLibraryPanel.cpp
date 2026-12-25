@@ -177,14 +177,19 @@ namespace BECore {
         _filter = AtlasFilter{};
     }
 
-    void SpriteLibraryPanel::EnsureBuilt(const TextureLibrary& library) {
+    void SpriteLibraryPanel::EnsureBuilt(const TextureLibrary& library, PoolString picture, int selectedIndex) {
         const uint64_t key = LibraryListKey(library);
-        if (_built && key == _builtKey && _filter == _builtFilter) {
+        const Vector<SpriteEntry>& entries = library.GetAll();
+        const bool strayed = !picture.Empty() && selectedIndex >= 0 && std::cmp_less(selectedIndex, entries.size()) && !SpriteUsesPicture(entries[static_cast<size_t>(selectedIndex)], picture);
+        const int kept = strayed ? selectedIndex : -1;
+        if (_built && key == _builtKey && _filter == _builtFilter && picture == _builtPicture && kept == _builtKept) {
             return;
         }
         _groups = ListAtlasGroups(library);
         _filter = NormalizeFilter(_groups, _filter);
-        _rows = FilterSprites(library, _filter);
+        _rows = picture.Empty() ? FilterSprites(library, _filter) : SpritesOfPicture(library, picture, kept);
+        _builtPicture = picture;
+        _builtKept = kept;
         _spriteCount = static_cast<uint32_t>(library.GetAll().size());
         _noAtlasCount = static_cast<uint32_t>(FilterSprites(library, AtlasFilter{AtlasFilterKind::NoAtlas, PoolString{}}).size());
         _builtKey = key;
@@ -280,10 +285,12 @@ namespace BECore {
         return clicked;
     }
 
-    int SpriteLibraryPanel::Render(const TextureLibrary& library, int selectedIndex, SpriteTextureCache& textures) {
-        EnsureBuilt(library);
-        DrawFilterCombo();
-        EnsureBuilt(library);
+    int SpriteLibraryPanel::Render(const TextureLibrary& library, PoolString picture, int selectedIndex, SpriteTextureCache& textures) {
+        EnsureBuilt(library, picture, selectedIndex);
+        if (picture.Empty()) {
+            DrawFilterCombo();
+            EnsureBuilt(library, picture, selectedIndex);
+        }
 
         _areaHot = false;
         _rowHot = false;
@@ -291,7 +298,8 @@ namespace BECore {
 
         const Vector<SpriteEntry>& entries = library.GetAll();
         if (_rows.empty()) {
-            EmptyState(ICON_LC_IMAGE_OFF, entries.empty() ? "No sprites yet" : "No sprite matches the filter");
+            const char* const nothing = !picture.Empty() ? "No sprite uses this picture" : entries.empty() ? "No sprites yet" : "No sprite matches the filter";
+            EmptyState(ICON_LC_IMAGE_OFF, nothing);
             DrawDropHint();
             return -1;
         }

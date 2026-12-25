@@ -11,7 +11,8 @@ A scene is a panel, not the whole frame: a whole 1920x1080 editor at the tool's 
 in it. The picture is a crop of a full-resolution screenshot to the rect `imgui_find` gives the panel's window, shrunk to `PANEL_MAX_SIDE`; `editor-frame` is the
 whole window above the status bar at `FRAME_MAX_SIDE`, for the layout. The state is the one of the edit charter (`editor_charter.py`): the scene `entities` being edited, the
 Scene Editor open at the width it starts with, the node `Run` selected, `TransformComponent` open. `editor-viewport` is taken last, in a Play (only a running game makes its sprites), after
-a `reset` to the scene `sprites` at a small count.
+a `reset` to the scene `sprites` at a small count. `editor-files` opens the Files panel over the Scene Editor's column with one config chosen, and puts the column
+back before the viewport.
 
 What is kept out of the pictures, so that two runs of one build are the same pixels (the diff's tolerance is 0): the status bar (it draws the control port,
 which is a free one each run, the frame rate and the GPU numbers), the pointer is parked outside the window (no
@@ -58,6 +59,8 @@ START_FLAGS = ["--stress-scene=entities", "--stress-count=1", f"--window={LAYOUT
 RESET_SPRITES = {"scene": "sprites", "count": 20}
 SELECTED_NODE = "Run"  # as the edit charter has them (`editor_charter.py`: EDITED_NODE, EDITED_COMPONENT)
 OPENED_COMPONENT = "TransformComponent"
+FILES_PANEL = "Files"  # the menu item and the window title
+CHOSEN_CONFIG = "config/AudioConfig.xml"  # an engine config with typed fields, short enough to fit under the tree
 PARKED_POINTER = (-10.0, -10.0)  # outside the window: over no item, so nothing is hovered and no tooltip waits
 SETTLE_FRAMES = 3
 FULL_SHOT_SIZE = 4096  # more than any window the layout allows, so the screenshot keeps its output pixels and the rects of `imgui_find` fit it
@@ -69,6 +72,7 @@ SHOT_LABEL = "frame"  # the label of the full screenshot in the session's scratc
 SCENE_FRAME = "editor-frame"
 SCENE_HIERARCHY = "editor-hierarchy"
 SCENE_INSPECTOR = "editor-inspector"
+SCENE_FILES = "editor-files"
 SCENE_VIEWPORT = "editor-viewport"
 
 
@@ -87,6 +91,7 @@ SCENES: Mapping[str, Scene] = {
     SCENE_FRAME: Scene("the editor window at the default layout: Scene Editor with the node Run selected, TransformComponent open", None, FRAME_MAX_SIDE),
     SCENE_HIERARCHY: Scene("the Scene Editor's hierarchy of StressEntities", editor.HIERARCHY_CHILD, PANEL_MAX_SIDE),
     SCENE_INSPECTOR: Scene("the Scene Editor's inspector of the node Run: TransformComponent open", editor.INSPECTOR_CHILD, PANEL_MAX_SIDE),
+    SCENE_FILES: Scene("the Files panel: the config folder open, one config chosen with its fields under the tree", FILES_PANEL, PANEL_MAX_SIDE),
     SCENE_VIEWPORT: Scene("the Viewport panel showing the sprites scene at a small count", editor.PANELS[0].window, PANEL_MAX_SIDE),
 }
 EDITOR_STATE_SCENES = (SCENE_FRAME, SCENE_HIERARCHY, SCENE_INSPECTOR)  # the ones taken from the state of the edit charter
@@ -171,7 +176,8 @@ def panel_rect(session: QaSession, window: str) -> dict[str, Any]:
     if window.startswith("##"):
         matches = [match for match in matches if match["label"].rpartition("/")[2].startswith(window)]
     else:
-        matches = [match for match in matches if match["label"] == window]
+        # a panel's window is `Title###Id`, and its child windows follow it after a `/`
+        matches = [match for match in matches if "/" not in match["label"] and match["label"].partition("###")[0] == window]
     if len(matches) != 1:
         raise SessionError(f"{len(matches)} visible windows match '{window}' in the editor; the windows are: {[m['label'] for m in session.imgui_find(kind='window')['matches']]}")
     return matches[0]
@@ -191,6 +197,18 @@ def crop_scene(session: QaSession, scene: Scene, picture: PngImage, scale: float
     return png_ops.crop(picture, *box)
 
 
+def take_files_scene(session: QaSession, folder: Path) -> None:
+    """Opens the Files panel, chooses `CHOSEN_CONFIG` (which opens its folders) and takes the panel's picture."""
+    editor.open_panel(session, FILES_PANEL)
+    chosen = session.call("editor_command", {"id": "assetBrowser.reveal", "argument": CHOSEN_CONFIG})
+    if not chosen.accepted:
+        raise SessionError(f"'{CHOSEN_CONFIG}' was not chosen: {chosen.error_code} {chosen.error_message}")
+    park_pointer(session)
+    picture, scale = take_screenshot(session)
+    scene = SCENES[SCENE_FILES]
+    save_picture(crop_scene(session, scene, picture, scale), folder / f"{SCENE_FILES}.png", scene.max_side)
+
+
 def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
     """Puts the editor in the state of the edit charter, takes the scenes in the order of `SCENES` and writes each picture as soon as it is cut."""
     if any(name in names for name in EDITOR_STATE_SCENES):
@@ -203,6 +221,13 @@ def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
             if name in EDITOR_STATE_SCENES:
                 scene = SCENES[name]
                 save_picture(crop_scene(session, scene, picture, scale), folder / f"{name}.png", scene.max_side)
+    if SCENE_FILES in names:
+        take_files_scene(session, folder)
+        if SCENE_VIEWPORT in names:  # its picture is of the layout the other scenes leave
+            if any(name in names for name in EDITOR_STATE_SCENES):
+                editor.open_panel(session, editor.SCENE_EDITOR)
+            else:
+                editor.close_panel(session, FILES_PANEL)
     if SCENE_VIEWPORT in names:
         session.call("play")
         session.reset(**RESET_SPRITES)

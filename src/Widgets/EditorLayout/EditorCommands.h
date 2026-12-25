@@ -18,7 +18,7 @@ namespace BECore {
               File,    ///< the project and the program: new, open, quit, the browser's edit layer
               Edit,    ///< undo, redo and the History panel
               Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
-              Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
+              Assets,  ///< content files: Files, the configs, the Sprite Library, the file editors, Generate Art
               App,     ///< running an app and looking inside it: Play, the App panel, Physics, Attach
               Agents,  ///< the chat windows, the Todo panel, MCP and Activity
               Build,   ///< exporting the app
@@ -263,8 +263,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
+        /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
         BE_EDITOR_COMMAND(kViewConfigEditor, "view.configEditor", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewFileChanges, "view.fileChanges", CATEGORY = Assets);
+        /// Shows Files at the sprite library's file, or with its chip Sprites while there is none; `AssetBrowserPanelModel` takes it, as view.configEditor
         BE_EDITOR_COMMAND(kViewSpriteLibrary, "view.spriteLibrary", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewViewport, "view.viewport", CATEGORY = Scene);
         /// Show and hide the Shaders panel (the `command` of its asset), and the open button of its rows: the argument is the row's `location`, and
@@ -317,6 +319,14 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserMake, "assetBrowser.make", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserConfirm, "assetBrowser.confirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserCancel, "assetBrowser.cancel", CATEGORY = Assets);
+        /// The Asset Browser's tree (AssetBrowserPanelModel, only while its panel is open). reveal takes the virtual path of a listed file or folder, filter the
+        /// name of an AssetTypeFilter; anything else changes nothing and the panel says so. toggleGrid does nothing unless the filter is Texture. closeFile deselects, as the
+        /// close button of the chosen file does
+        BE_EDITOR_COMMAND(kAssetBrowserReveal, "assetBrowser.reveal", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserFilter, "assetBrowser.filter", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCollapseAll, "assetBrowser.collapseAll", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserToggleGrid, "assetBrowser.toggleGrid", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
         /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
@@ -386,19 +396,18 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = App);
-        /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
-        /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
+        /// The commands of the configs, which `ConfigEditorPanelModel` runs whatever is open (its host is a dialog host, config/panels/ConfigEditorPanel.xml); select
+        /// takes the name of a loaded config as the argument, shows its file in Files and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchDiscard, "configEditor.switchDiscard", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchCancel, "configEditor.switchCancel", CATEGORY = Assets);
-        /// The Sprite Library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them and runs them only while its
-        /// panel is open; none takes an argument. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
+        /// The sprite library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them; its asset is a `Bar`,
+        /// so it runs them always. Only select takes an argument, a sprite's name. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
         /// Atlas section; `texture.save` is not one of them (the model takes it while closed too)
         BE_EDITOR_COMMAND(kSpriteLibraryRename, "spriteLibrary.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibrarySelect, "spriteLibrary.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryRescan, "spriteLibrary.rescan", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryAdd, "spriteLibrary.add", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryDelete, "spriteLibrary.delete", CATEGORY = Assets);
@@ -485,10 +494,12 @@ namespace BECore {
         BE_REFLECT_FIELD ViewportInputMode viewportInputMode = ViewportInputMode::Play;
         BE_REFLECT_FIELD String externalEditor;
         BE_REFLECT_FIELD Vector<String> consoleHistory;
+        BE_REFLECT_FIELD Vector<String> recentFiles;
 
         EditorPreferencesChangedEvent() = default;
-        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history)
-            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)) {}
+        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history, Vector<String> recent = {})
+            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)),
+              recentFiles(std::move(recent)) {}
 
         /// The viewport preview choice carried by the event
         [[nodiscard]] PreviewSettings GetPreview() const {
@@ -530,6 +541,16 @@ namespace BECore {
 
         ConsoleCommandSubmittedEvent() = default;
         explicit ConsoleCommandSubmittedEvent(String text) : command(std::move(text)) {}
+    };
+
+    /// The files chosen last in the Asset Browser changed, newest first: sent by AssetBrowserPanelModel. EditorLayoutWidget keeps them in the preferences
+    /// and does not answer with an EditorPreferencesChangedEvent (the model already holds them).
+    struct RecentFilesChangedEvent : public EventBase<RecentFilesChangedEvent> {
+        BE_EVENT(RecentFilesChangedEvent)
+        BE_REFLECT_FIELD Vector<String> paths;
+
+        RecentFilesChangedEvent() = default;
+        explicit RecentFilesChangedEvent(Vector<String> files) : paths(std::move(files)) {}
     };
 
 }  // namespace BECore

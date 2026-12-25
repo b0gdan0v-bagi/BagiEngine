@@ -1,6 +1,7 @@
 #include "EditorCommandAccess.h"
 
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
@@ -91,6 +92,7 @@ namespace BECore {
             {"stringTable.select", Text("a string key")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"spriteLibrary.select", Text("the name of a sprite of the library")},
             {"sceneEditor.addNodeFile", Text("the ref of a node file (`doc_list` kind nodeFile)")},
             {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
             {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
@@ -104,6 +106,8 @@ namespace BECore {
             {"preferences.rebind", Text("a command id and its new shortcut, as in `scene.save Ctrl+Alt+S`")},
             {"preferences.clear", Text("the id of a command of the table, whose shortcut is removed")},
             {"preferences.reset", Text("the id of a command of the table, whose default shortcut comes back")},
+            {"assetBrowser.reveal", Text("the virtual path of a content file or folder, as `asset_list` gives it")},
+            {"assetBrowser.filter", Literal("which kind of file the Files panel lists", EnumUtils<AssetTypeFilter>::Names())},
             {"todo.entries.select", Text("the id of an entry of the Todo panel's list (`id` of its row)")},
             {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
             {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},

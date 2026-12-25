@@ -58,6 +58,9 @@ namespace BECore {
     /// Whether a file of this kind may be deleted or renamed
     [[nodiscard]] bool IsChangeableAssetKind(AssetKind kind);
 
+    /// The kind a delete or a rename goes by: a `Config` outside the mount `config` is a document of a content root, changed as any `Other` file is
+    [[nodiscard]] AssetKind AssetChangeKind(StringView virtualPath, AssetKind kind);
+
     /**
      * @brief The real file of the asset when it is a file of the content root itself, the only files that are the root's to change
      *

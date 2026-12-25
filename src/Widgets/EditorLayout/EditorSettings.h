@@ -21,6 +21,9 @@ namespace BECore {
     inline constexpr size_t kMaxExternalEditorLength = 512;
     inline constexpr size_t kMaxConsoleHistory = 64;
     inline constexpr size_t kMaxConsoleCommandLength = 1024;
+    /// The content files the Asset Browser remembers as chosen last, and the byte limit of one of their paths
+    inline constexpr size_t kStoredRecentFiles = 8;
+    inline constexpr size_t kMaxRecentPathLength = 1024;
 
     /// The per-user preferences of the editor
     struct EditorPreferences {
@@ -35,6 +38,8 @@ namespace BECore {
         String externalEditor;
         /// The commands typed in the Console, oldest first
         Vector<String> consoleHistory;
+        /// The virtual paths of the content files chosen last in the Asset Browser, newest first. A path this content does not list is kept
+        Vector<String> recentFiles;
         /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand)
         bool autostartMcp = false;
         /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
@@ -44,8 +49,8 @@ namespace BECore {
     };
 
     /// @p preferences with fontScale, viewportGridStep and the custom preview sides brought into their ranges, a preview device index
-    /// this build lacks turned into none, externalEditor cut to its limit and the history cleaned (empty and too long entries dropped,
-    /// the newest kMaxConsoleHistory kept)
+    /// this build lacks turned into none, externalEditor cut to its limit, the history cleaned (empty and too long entries dropped,
+    /// the newest kMaxConsoleHistory kept) and the recent files the same (the first kStoredRecentFiles kept)
     [[nodiscard]] EditorPreferences ClampPreferences(EditorPreferences preferences);
 
     /// Appends @p command to the history; an equal one is moved to the end, the oldest go over the limit. An empty or too long command is not kept.
@@ -94,7 +99,7 @@ namespace BECore {
      *
      * The viewport's preview choice is one object, `viewportPreview`, in `preferences.json`; its device is stored by name, and a
      * name this build lacks gives the Free shape, never another device. `viewportInputMode` is `"play"` or `"edit"`; a file without
-     * the key (an older build) or with another text reads Play. `externalEditor` is a string and `consoleHistory` an array of strings;
+     * the key (an older build) or with another text reads Play. `externalEditor` is a string, `consoleHistory` and `recentFiles` arrays of strings;
      * a wrong type gives the empty default. `autostartMcp` is a bool (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with another text reads
      * Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
      *

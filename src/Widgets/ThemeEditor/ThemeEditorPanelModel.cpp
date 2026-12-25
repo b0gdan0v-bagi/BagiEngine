@@ -182,9 +182,8 @@ namespace BECore {
         // The write would make that editor drop its edits of the file
         if (held) {
             _saving = false;
-            EditorToastEvent::Emit(
-                ToastLevel::Error,
-                "Not saved: {} has unsaved edits in the Config Editor or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kThemeFile));
+            EditorToastEvent::Emit(ToastLevel::Error,
+                                   "Not saved: {} has unsaved edits in Files or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kThemeFile));
             return;
         }
         const bool saved = _configs->SaveConfigText(Names::config, text);

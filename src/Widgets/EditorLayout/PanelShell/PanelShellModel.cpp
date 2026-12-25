@@ -31,6 +31,13 @@ namespace BECore {
         constexpr StringView kLayoutSection = "[PanelShell][State]";
         constexpr StringView kLayoutStateKey = "State=";
 
+        /// The ids of panels the editor no longer has: what is stored of them is dropped, not kept as that of a panel another run may have
+        constexpr Array<StringView, 2> kRetiredPanels = {"ConfigEditor", "SpriteLibrary"};
+
+        bool IsRetired(StringView id) {
+            return eastl::find(kRetiredPanels.begin(), kRetiredPanels.end(), id) != kRetiredPanels.end();
+        }
+
         /// The text of the state of the last section; nothing when there is none
         Optional<StringView> FindLayoutState(StringView layoutText) {
             const size_t section = layoutText.rfind(kLayoutSection);
@@ -141,7 +148,9 @@ namespace BECore {
             for (const JsonView item : front->Items()) {
                 if (item.IsString()) {
                     item.ReadText(text);
-                    Obtain(PoolString::Intern(StringView(text))).frontDue = true;
+                    if (!IsRetired(StringView(text))) {
+                        Obtain(PoolString::Intern(StringView(text))).frontDue = true;
+                    }
                 }
             }
         }
@@ -178,6 +187,11 @@ namespace BECore {
             } else {
                 for (const JsonMember member : panels->Members()) {
                     member.key.ReadText(text);
+                    if (IsRetired(StringView(text))) {
+                        _retiredDropped = true;
+                        _changed = true;
+                        continue;
+                    }
                     if (!member.value.IsObject()) {
                         WarnWrongType(StringView(text), "an object");
                         continue;

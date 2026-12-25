@@ -84,7 +84,7 @@ The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of 
 
 - The model has a `FieldHelp` of its own, so what is typed reaches no tooltip before Save.
 - Save emits `FieldHelpSavedEvent`: for an app file it has just made, `ConfigChangedEvent` comes only while the files are watched (`fileWatch`), and later than the save.
-- The panel's `config` row in `editor_state` has the Config Editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
+- The panel's `config` row in `editor_state` has the config editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
 
 ## The transform and the rect
 

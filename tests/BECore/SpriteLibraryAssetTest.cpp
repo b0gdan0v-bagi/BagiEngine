@@ -22,6 +22,7 @@
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/TextureEditor/SpriteAtlasPacker.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <Widgets/TextureEditor/SpriteSheetGrid.h>
 #include <Widgets/TextureEditor/SpriteSheetIslands.h>
 #include <Widgets/TextureEditor/SpriteSheetSlicePanel.h>
@@ -33,11 +34,15 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        /// Tall enough that no control of the form with its sections open is scrolled away
+        constexpr ImVec2 kDisplaySize{1280.0f, 2400.0f};
+        /// The default left column of the editor in a window 1280 wide
+        constexpr float kColumnWidth = 280.0f;
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
-        constexpr const char* kWindowName = "Sprite Library###SpriteLibrary";
+        /// The window of the test, which draws the sprites as the detail of a file does
+        constexpr const char* kWindowName = "files";
         constexpr StringView kPanelConfigName = "SpriteLibraryPanel";
         constexpr StringView kShippedModel = "model=\"SpriteLibraryPanelModel\"";
         constexpr StringView kTestModel = "model=\"SpriteLibraryTestModel\"";
@@ -98,8 +103,9 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped `SpriteLibraryPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a library of its own, driven by
-    /// the labels of `ImGuiItemIndex`. No texture loads here, so the slice section is given the sheet the preview would have noted (`UseSheet`)
+    /// The shipped `SpriteLibraryPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, drawn into a window of the test's own
+    /// through the sprite detail, over a library of its own, driven by the labels of `ImGuiItemIndex`. No texture loads here, so the slice section is given the sheet the preview would have noted
+    /// (`UseSheet`)
     class SpriteLibraryAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -157,16 +163,20 @@ namespace BECore::Tests {
             return Model().GetView();
         }
 
-        /// The window fills the display, so no control of the right pane is clipped away
+        /// The window fills the display, so no control of the form is clipped away
         void Frame() {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
-            ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
-            ImGui::SetWindowSize(kWindowName, kDisplaySize);
             if (!_sheet.Empty()) {
                 Model().NoteSheet(_sheet, kSheetWidth, kSheetHeight);
             }
             _widget->Update();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(_windowSize);
+            if (ImGui::Begin(kWindowName)) {
+                EXPECT_TRUE(DrawSpriteDetail(_picture));
+            }
+            ImGui::End();
             ImGui::Render();
         }
 
@@ -208,6 +218,14 @@ namespace BECore::Tests {
                 }
             }
             return nullptr;
+        }
+
+        size_t Count(StringView part) const {
+            size_t count = 0;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                count += item.visible && Contains(item.label, part) ? 1u : 0u;
+            }
+            return count;
         }
 
         void ClickAt(ImVec2 point) {
@@ -271,6 +289,8 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         PoolString _sheet;
+        PoolString _picture;  // empty: the whole library
+        ImVec2 _windowSize = kDisplaySize;
     };
 
     TEST_F(SpriteLibraryAssetTest, WithNoSelectionTheWindowHoldsTheListAndAddOnly) {
@@ -280,6 +300,37 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##name"), nullptr);
         EXPECT_EQ(Find("##rescan"), nullptr);
         EXPECT_EQ(Find(ICON_LC_TRASH_2 " Delete Entry"), nullptr);
+    }
+
+    TEST_F(SpriteLibraryAssetTest, InAColumnOfTheDefaultWidthNoControlOfTheFormReachesPastIt) {
+        _windowSize.x = kColumnWidth;
+        ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
+        UseSheet("rook");
+        ASSERT_NO_FATAL_FAILURE(Click("###slice"));
+        ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
+
+        for (const StringView mode : {"###grid", "###islands"}) {
+            ASSERT_NO_FATAL_FAILURE(Click(mode));
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kWindowName);
+            ASSERT_NE(window, nullptr);
+            EXPECT_LE(window->ContentSize.x, window->InnerRect.GetWidth() - window->WindowPadding.x * 2.0f) << String(mode).c_str();
+        }
+    }
+
+    TEST_F(SpriteLibraryAssetTest, InAPictureTheListHoldsItsSpritesAloneWithNoAtlasFilterAboveThem) {
+        const ImGuiItemRecord* first = Find("##row");
+        ASSERT_NE(first, nullptr);
+        const float underTheFilter = first->minY;
+        ASSERT_EQ(Count("##row"), 2u);
+
+        _picture = "assets/rook.png"_intern;
+        Settle();
+
+        EXPECT_EQ(Count("##row"), 1u);
+        first = Find("##row");
+        ASSERT_NE(first, nullptr);
+        EXPECT_LT(first->minY, underTheFilter);
     }
 
     TEST_F(SpriteLibraryAssetTest, AddAddsASpriteSelectsItAndShowsItsForm) {

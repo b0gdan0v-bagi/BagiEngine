@@ -1,43 +1,23 @@
 <?xml version="1.0"?>
-<PanelAsset id="AssetBrowser" title="Asset Browser" command="view.assetBrowser" description="Every content file of the project: configs, sprites, sounds and models" category="Assets" tab="Files" icon="folder-tree" place="Left" pin="2" open="false" width="720" height="420">
+<PanelAsset id="AssetBrowser" title="Files" command="view.assetBrowser" description="Every content file of the project: configs, sprites, sounds and models" category="Assets" icon="folder-tree" place="Left" pin="2" open="false" width="720" height="420">
   <sources>
     <item name="browser" model="AssetBrowserPanelModel"/>
   </sources>
   <elements>
+    <element type="PanelInput" id="search" bind="browser.search" hint="Search" icon="search" tooltip="Files whose path holds every word of this text"/>
+    <element type="PanelSlot" id="kinds" name="assetKinds"/>
     <element type="PanelRow" id="toolbar">
       <elements>
-        <element type="PanelInput" id="search" bind="browser.search" hint="Search" icon="search" width="16" tooltip="Files at any depth below the folder whose name holds this text"/>
-        <element type="PanelCombo" id="type" bind="browser.typeFilter" width="9" tooltip="Show only the files of one type, at any depth below the folder"/>
-        <element type="PanelButton" id="rescan" icon="refresh-cw" text="Rescan" command="assetBrowser.rescan" tooltip="List the content files again"/>
-        <element type="PanelButton" id="make" icon="plus" text="New" command="assetBrowser.make" tooltip="Make a simple picture or sound in the app's assets"/>
-        <element type="PanelButton" id="rename" icon="pencil" text="Rename" command="assetBrowser.rename" enableWhen="browser.canChange" tooltipBind="browser.renameHint"/>
-        <element type="PanelButton" id="delete" icon="trash-2" text="Delete" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
-      </elements>
-    </element>
-    <element type="PanelRow" id="selection">
-      <elements>
-        <element type="PanelText" id="noSelection" text="No file selected" style="Disabled" visible="!browser.hasSelection"/>
-        <element type="PanelText" id="selectedKind" bind="browser.selectedKind" style="Disabled" visible="browser.hasSelection"/>
-        <element type="PanelText" id="selectedPath" bind="browser.selectedPath" visible="browser.hasSelection"/>
+        <element type="PanelButton" id="make" icon="plus" command="assetBrowser.make" tooltip="New: make a simple picture or sound in the app's assets"/>
+        <element type="PanelButton" id="rescan" icon="refresh-cw" command="assetBrowser.rescan" tooltip="Rescan: list the content files again"/>
+        <element type="PanelButton" id="rename" icon="pencil" command="assetBrowser.rename" enableWhen="browser.canChange" tooltipBind="browser.renameHint"/>
+        <element type="PanelButton" id="delete" icon="trash-2" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
       </elements>
     </element>
     <element type="PanelText" id="message" bind="browser.message" style="Warning" wrap="true" visible="browser.hasMessage"/>
     <element type="PanelSeparator" id="selectionLine"/>
-    <element type="PanelRow" id="panes">
-      <elements>
-        <element type="PanelChild" id="folders" width="14" border="true">
-          <elements>
-            <element type="PanelSlot" id="tree" name="assetFolders"/>
-          </elements>
-        </element>
-        <element type="PanelChild" id="files" border="true">
-          <elements>
-            <element type="PanelSlot" id="grid" name="assetGrid" visible="browser.showFiles"/>
-            <element type="PanelEmptyState" id="noMatch" icon="search" text="No file to show in this folder with this search and type" visible="browser.showEmpty"/>
-          </elements>
-        </element>
-      </elements>
-    </element>
+    <element type="PanelSlot" id="tree" name="assetTree"/>
+    <element type="PanelEmptyState" id="noMatch" icon="search" text="No file to show with this search and type" visible="browser.showEmpty"/>
     <element type="PanelPopup" id="makeAsset" title="New shape or sound" open="browser.make.open" closeCommand="assetBrowser.cancel">
       <elements>
         <element type="PanelCombo" id="makeKind" bind="browser.make.kind" width="16" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV"/>

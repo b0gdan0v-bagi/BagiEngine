@@ -15,14 +15,15 @@ namespace BECore {
         AssetKind kind = AssetKind::None;
         const FileSystem& fileSystem;  ///< the content the host lists; it outlives the inspector
         ContentDocuments& documents;   ///< the documents of the `doc_*` methods, which an inspector that edits shares; it outlives the inspector
+        bool detail = false;           ///< the inspector draws inside another panel's window, not in one of its own
     };
 
     /**
-     * @brief What the window of one asset shows below its common part
+     * @brief What the window of one asset, or its detail view inside another panel, shows below the common part
      *
-     * One object per open window, made by the factory of an `AssetInspectorRegistry` type. The interface names no ImGui type, so a test fakes it. The
-     * destructor gives back everything the inspector took (a texture, a sound that plays, a claim): it runs between two frames, while the renderer and
-     * the ImGui context are alive.
+     * One object per window or detail, made by the factory of an `AssetInspectorRegistry` type, so one asset can have two inspectors at once. The
+     * interface names no ImGui type, so a test fakes it. The destructor gives back everything the inspector took (a texture, a sound that plays, a
+     * claim): it runs between two frames, while the renderer and the ImGui context are alive.
      */
     class IAssetInspector {
     public:
@@ -54,7 +55,8 @@ namespace BECore {
         }
 
         /// True once after the inspector itself wrote its file or read it again: the host then looks at the file as after a notice, also where nothing
-        /// watches it. Asked between two frames
+        /// watches it. A window is asked between two frames; a detail inside the frame, ahead of its `Draw`, so the `OnFileChanged` that follows comes
+        /// there too
         [[nodiscard]] virtual bool TakeFileWritten() {
             return false;
         }

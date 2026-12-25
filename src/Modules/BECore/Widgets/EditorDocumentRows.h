@@ -37,6 +37,12 @@ namespace BECore {
      */
     [[nodiscard]] EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config);
 
+    /// Appends the virtual path of the file of each config of @p manager that lies on `config`, `assets` or a content root's mount
+    void AppendConfigFilePaths(const ConfigManager& manager, Vector<PoolString>& out);
+
+    /// The config of @p manager whose file is at @p virtualPath, or an empty name; the inverse of `AppendConfigFilePaths`
+    [[nodiscard]] PoolString FindConfigOfFile(const ConfigManager& manager, StringView virtualPath);
+
     /// The `config` row of a file of the `config` mount that a panel reads itself and not through the manager; @p file is where it is, or where a
     /// save would make it (both paths of the row are empty for an empty one)
     [[nodiscard]] EditorDocumentState MakeConfigFileDocument(const FileSystem& fileSystem, StringView name, bool dirty, const Path& file);

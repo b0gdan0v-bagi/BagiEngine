@@ -58,7 +58,7 @@ namespace BECore {
     }
 
     void SkeletonAssetInspector::DrawSummary(const SkeletonData& data, Optional<uint32_t> clip) {
-        ImGui::Text("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
+        ImGui::TextWrapped("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
         if (clip) {
             ImGui::Text("Events of the clip: %zu", data.clips[*clip].events.size());
         }

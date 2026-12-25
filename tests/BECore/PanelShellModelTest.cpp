@@ -332,6 +332,36 @@ namespace BECore::Tests {
         EXPECT_EQ(desktop.GetPlace(kTodo), PanelPlace::Window);
     }
 
+    TEST_F(PanelShellModelTest, WhatAFileStoresOfARetiredPanelIsDroppedAndAskedForOnce) {
+        WriteFile(File(), R"({"order": ["ConfigEditor"], "panels": {"ConfigEditor": {"open": true, "place": "Left", "pin": 3}}})");
+        PanelShellModel model(_directory);
+        ASSERT_TRUE(model.Load());
+        model.SetPanels(AsSpan(Panels()));
+
+        EXPECT_FALSE(model.FindOpen("ConfigEditor"_intern).has_value());
+        EXPECT_TRUE(model.TakeRetiredDropped());
+        EXPECT_FALSE(model.TakeRetiredDropped());
+        EXPECT_TRUE(model.IsChanged()) << "the file is to be written without it";
+        ASSERT_TRUE(model.Save());
+        EXPECT_EQ(ReadFile(File()).find("ConfigEditor"), String::npos);
+
+        PanelShellModel again(_directory);
+        ASSERT_TRUE(again.Load());
+        EXPECT_FALSE(again.TakeRetiredDropped());
+    }
+
+    TEST_F(PanelShellModelTest, ALayoutThatNamesARetiredPanelIsTakenWithoutIt) {
+        PanelShellModel model = MakeModel(_directory);
+        EXPECT_FALSE(model.TakeRetiredDropped());
+
+        ASSERT_TRUE(model.TakeLayoutState("[PanelShell][State]\nState={\"panels\":{\"ConfigEditor\":{\"open\":true}},\"front\":[\"ConfigEditor\"]}\n"));
+
+        EXPECT_TRUE(model.TakeRetiredDropped());
+        EXPECT_FALSE(model.FindOpen("ConfigEditor"_intern).has_value());
+        const String saved = model.AppendLayoutState("");
+        EXPECT_EQ(saved.find("ConfigEditor"), String::npos) << saved.c_str();
+    }
+
     TEST_F(PanelShellModelTest, APresetPutsOnlyItsFirstLeftPanelOnTheLeftAndClosesWhatItsReadyStateListsAsClosed) {
         WorkspaceCatalog catalog;
         ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Todo", "Left"}, {"Viewport", "Center"}, {"History", "Right"}})));

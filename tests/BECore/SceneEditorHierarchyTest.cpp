@@ -58,6 +58,21 @@ namespace BECore::Tests {
             }
         };
 
+        /// The node of the last change of the selection the editor announced
+        class SelectionProbe : public SubscriptionHolder {
+        public:
+            SelectionProbe() {
+                Subscribe<SceneSelectionChangedEvent, &SelectionProbe::OnChanged>(this);
+            }
+
+            const SceneNode* primary = nullptr;
+
+        private:
+            void OnChanged(const SceneSelectionChangedEvent& event) {
+                primary = event.nodes.empty() ? nullptr : event.nodes.back();
+            }
+        };
+
         class SceneEditorHierarchyTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -363,6 +378,26 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Token"), nullptr);
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Board"), nullptr);
         EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ARequestThatShowsNoEditorSelectsAndAnnouncesWithTheWindowClosed) {
+        // A widget whose window was never drawn
+        _editor.Reset();
+        _editor = New<SceneEditorWidget>();
+        _editor->SetControlService(_service);
+        XmlDeserializer widgetConfig;
+        ASSERT_TRUE(_editor->Initialize(widgetConfig));
+        _editor->SetOpen(false);
+        Frames(1);
+        const SelectionProbe probe;
+
+        SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &Node("Stone"), false);
+
+        EXPECT_EQ(probe.primary, &Node("Stone"));
+        Frames(3);
+        EXPECT_FALSE(_editor->IsOpen());
+        EXPECT_TRUE(IsSelected("Stone"));
+        EXPECT_EQ(SelectedCount(), 1u);
     }
 
 }  // namespace BECore::Tests

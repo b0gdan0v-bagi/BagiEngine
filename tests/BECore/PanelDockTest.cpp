@@ -4,11 +4,13 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -90,6 +92,18 @@ namespace BECore::Tests {
             EditorChatWindowHandle handle;
         };
 
+        struct ToastRecorder : public SubscriptionHolder {
+            ToastRecorder() {
+                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                texts.push_back(event.text);
+            }
+
+            Vector<String> texts;
+        };
+
     }  // namespace
 
     /// The dock over a real ImGui docking context with no backend and no ini, driven as EditorLayoutWidget drives it: what a restart restores comes from panels.json
@@ -117,8 +131,7 @@ namespace BECore::Tests {
             _viewport.emplace();
             AddPanel(kSceneEditor, "Scene Editor", PanelPlace::Left, true);
             AddPanel(kTodo, "Todo###Todo", PanelPlace::Left, false);
-            AddPanel(kConfigEditor, "Config Editor###ConfigEditor", PanelPlace::Bottom, true);
-            AddPanel(kSpriteLibrary, "Sprite Library###SpriteLibrary", PanelPlace::Bottom, true);
+            AddPanel(kAssetBrowser, "Files###AssetBrowser", PanelPlace::Bottom, true);
             AddPanel(kConsole, "Console###Console", PanelPlace::Bottom, false);
             AddPanel(kHistory, "History###History", PanelPlace::Window, false);
             AddPanel(kPreferences, "Preferences###Preferences", PanelPlace::Window, false);
@@ -320,7 +333,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsUnderTheViewport(kConsole));
         ASSERT_TRUE(IsOnTheLeft(kTodo));
         EXPECT_NEAR(LeftWidth(kTodo), kDraggedWidth, kWidthSlack);
-        EXPECT_FALSE(Panel(kConfigEditor).open) << "its asset opens it, the stored flag does not";
+        EXPECT_FALSE(Panel(kAssetBrowser).open) << "its asset opens it, the stored flag does not";
     }
 
     TEST_F(PanelDockTest, AWindowPulledOutStaysAWindowAndTheSkeletonIsMadeAgainForTheOthers) {
@@ -349,13 +362,12 @@ namespace BECore::Tests {
         Move(kSceneEditor, _dock->GetNodeId(PanelPlace::Bottom));
         Open(kConsole);
 
-        _dock->ApplyPreset(EditorWorkspace::Scene);
+        _dock->ApplyPreset(EditorWorkspace::UI);
         Settle();
 
-        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::Scene));
+        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::UI));
         EXPECT_TRUE(IsOnTheLeft(kSceneEditor));
-        EXPECT_TRUE(IsUnderTheViewport(kConfigEditor));
-        EXPECT_TRUE(IsUnderTheViewport(kSpriteLibrary));
+        EXPECT_TRUE(IsUnderTheViewport(kAssetBrowser));
         EXPECT_FALSE(Panel(kConsole).open);
         EXPECT_NEAR(LeftWidth(kSceneEditor), kDraggedWidth, kWidthSlack) << "a preset keeps the sizes of the person";
 
@@ -364,7 +376,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_FALSE(Panel(kSceneEditor).open);
-        EXPECT_FALSE(Panel(kConfigEditor).open);
+        EXPECT_FALSE(Panel(kAssetBrowser).open);
         EXPECT_TRUE(_viewport->open);
         Open(kSceneEditor);
         EXPECT_LT(LeftWidth(kSceneEditor), kDraggedWidth - kWidthSlack) << "the default width";
@@ -384,7 +396,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(kLab));
         EXPECT_TRUE(Panel(kExperiment).open);
         EXPECT_TRUE(IsOnTheLeft(kExperiment));
-        EXPECT_FALSE(Panel(kConfigEditor).open);
+        EXPECT_FALSE(Panel(kAssetBrowser).open);
     }
 
     TEST_F(PanelDockTest, AChatMadeLaterDocksIntoTheColumnAndAFloatedOneStaysOutUntilAReset) {
@@ -591,8 +603,8 @@ namespace BECore::Tests {
         Settle();
         Open(kSceneEditor);
         Open(kConsole);
-        Open(kConfigEditor);
-        ASSERT_NE(NodeOf(kConfigEditor), nullptr);
+        Open(kAssetBrowser);
+        ASSERT_NE(NodeOf(kAssetBrowser), nullptr);
 
         ASSERT_TRUE(_dock->Move(kSceneEditor, PanelPlace::Bottom));
         Settle();
@@ -672,6 +684,18 @@ namespace BECore::Tests {
         Open(kConsole);
 
         ExpectNoAllocations([&] { Settle(); });
+    }
+
+    TEST_F(PanelDockTest, AStoredStateOfARetiredPanelIsToldAsAToastOnce) {
+        EndRun();
+        WriteFile(_directory / kPanelsFileName, R"({"panels": {"ConfigEditor": {"open": true}, "SpriteLibrary": {"open": true}}})");
+        const ToastRecorder toasts;
+        StartRun();
+
+        Settle();
+        Settle();
+
+        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor and Sprite Library are now part of Files"}));
     }
 
 }  // namespace BECore::Tests

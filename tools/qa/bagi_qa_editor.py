@@ -52,7 +52,7 @@ NAME_FIELD = "##node_name"
 LAYER_FIELD = "##node_layer"
 PALETTE_QUERY_FIELD = "##query"
 PALETTE_LIST_CHILD = "##list"
-PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too (the Config Editor)
+PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too
 PALETTE_CHORD = ("P", ("ctrl",))  # `view.commandPalette`, rebindable
 APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
@@ -75,7 +75,7 @@ TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; an app'
 RAIL_CHILD = "##PanelRail"  # the child window of the rail; a tab there is a button labelled with the panel's tab label
 LAYOUT_FRAMES = 6  # the editor builds the layout in the frames after the click, then docks the windows
 # the pinned panels of the rail that `PANELS` knows (Todo has a tab too), tab label to menu item
-RAIL_TABS = {"Scene": "Scene Editor", "Files": "Asset Browser", "App": "App Panel", "Generate": "Generate Art", "Console": "Console", "Profiler": "Profiler"}
+RAIL_TABS = {"Scene": "Scene Editor", "Files": "Files", "App": "App Panel", "Generate": "Generate Art", "Console": "Console", "Profiler": "Profiler"}
 # what a tab, "All" and `places` call a panel whose menu item says something else
 TAB_LABELS = {**{title: label for label, title in RAIL_TABS.items()}, "File Changes": "File changes"}
 ALL_TAB = "All"  # the rail's last button
@@ -108,10 +108,8 @@ class Panel:
 PANELS = (
     Panel("Scene", "Viewport", "Viewport"),
     Panel("Scene", "Scene Editor", SCENE_EDITOR),
-    Panel("Assets", "Config Editor", "Config Editor"),
     Panel("Assets", "File Changes", "File changes"),
-    Panel("Assets", "Sprite Library", "Sprite Library"),
-    Panel("Assets", "Asset Browser", "Asset Browser"),
+    Panel("Assets", "Files", "Files"),
     Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
@@ -531,7 +529,7 @@ def dirty(session: Any) -> bool:
 
 
 def any_dirty(session: Any) -> bool:
-    """Whether any editor panel has unsaved changes (also pending node-file edits, the Config Editor and the Sprite Library)."""
+    """Whether any editor panel has unsaved changes (also pending node-file edits, configs and the sprite library)."""
     return bool(session.editor_state()["anyDirty"])
 
 

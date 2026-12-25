@@ -1,6 +1,7 @@
 #include "EditorDocumentRows.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -10,25 +11,48 @@ namespace BECore {
 
     namespace {
 
-        /// The virtual path of a file of the config mount point: below its deepest layer, as the file watcher reports it
-        String ConfigVirtualPath(const FileSystem& fileSystem, const Path& realFile) {
+        /// A layer of a mount point a config can lie in
+        struct ConfigLayer {
+            PoolString mount;
+            Path folder;
+        };
+
+        /// The layers of `config`, `assets` and the mounts of the content roots, @p contentMounts
+        Vector<ConfigLayer> CollectConfigLayers(const FileSystem& fileSystem, Span<const PoolString> contentMounts) {
+            Vector<ConfigLayer> layers;
+            const auto append = [&fileSystem, &layers](PoolString mount) {
+                for (Path& folder : fileSystem.GetMountLayers(mount)) {
+                    layers.push_back({mount, std::move(folder)});
+                }
+            };
+            append(MountPoints::config);
+            append(MountPoints::assets);
+            for (const PoolString mount : contentMounts) {
+                if (mount != MountPoints::assets.ToPoolString()) {
+                    append(mount);
+                }
+            }
+            return layers;
+        }
+
+        /// The virtual path of a file below its deepest layer, as the file watcher reports it; empty for a file of no layer
+        String ConfigVirtualPath(const Vector<ConfigLayer>& layers, const Path& realFile) {
             const Path file = AbsoluteNormalPath(realFile);
-            const Path* best = nullptr;
-            const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::config);
-            for (const Path& layer : layers) {
-                if (file.IsUnder(layer) && !file.Relative(layer).Empty() && (best == nullptr || layer.View().size() > best->View().size())) {
+            const ConfigLayer* best = nullptr;
+            for (const ConfigLayer& layer : layers) {
+                if (file.IsUnder(layer.folder) && !file.Relative(layer.folder).Empty() && (best == nullptr || layer.folder.View().size() > best->folder.View().size())) {
                     best = &layer;
                 }
             }
             if (best == nullptr) {
                 return {};
             }
-            return Format("{}/{}", PoolString(MountPoints::config).ToStringView(), file.Relative(*best).View());
+            return Format("{}/{}", best->mount.ToStringView(), file.Relative(best->folder).View());
         }
 
-        void SetConfigPaths(EditorDocumentState& state, const FileSystem& fileSystem, const Path& file) {
+        void SetConfigPaths(EditorDocumentState& state, const FileSystem& fileSystem, Span<const PoolString> contentMounts, const Path& file) {
             if (!file.Empty()) {
-                state.path = ConfigVirtualPath(fileSystem, file);
+                state.path = ConfigVirtualPath(CollectConfigLayers(fileSystem, contentMounts), file);
                 state.file = String(fileSystem.WriteTarget(file).View());
             }
         }
@@ -90,14 +114,46 @@ namespace BECore {
 
     EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config) {
         EditorDocumentState state = MakeDocumentRow(kind, name, dirty);
-        SetConfigPaths(state, manager.GetFileSystem(), manager.GetConfigFilePath(config));
+        const Vector<PoolString>& mounts = manager.GetContentMounts();
+        SetConfigPaths(state, manager.GetFileSystem(), {mounts.data(), mounts.size()}, manager.GetConfigFilePath(config));
         return state;
     }
 
     EditorDocumentState MakeConfigFileDocument(const FileSystem& fileSystem, StringView name, bool dirty, const Path& file) {
         EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, name, dirty);
-        SetConfigPaths(state, fileSystem, file);
+        Vector<PoolString> mounts;
+        for (const ContentRoot& root : ContentRootRegistry::GetInstance().All()) {
+            mounts.push_back(PoolString::Intern(root.mount));
+        }
+        SetConfigPaths(state, fileSystem, {mounts.data(), mounts.size()}, file);
         return state;
+    }
+
+    void AppendConfigFilePaths(const ConfigManager& manager, Vector<PoolString>& out) {
+        const Vector<PoolString>& mounts = manager.GetContentMounts();
+        const Vector<ConfigLayer> layers = CollectConfigLayers(manager.GetFileSystem(), {mounts.data(), mounts.size()});
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            if (const String path = ConfigVirtualPath(layers, manager.GetConfigFilePath(name)); !path.empty()) {
+                out.push_back(PoolString::Intern(path));
+            }
+        }
+    }
+
+    PoolString FindConfigOfFile(const ConfigManager& manager, StringView virtualPath) {
+        if (virtualPath.empty()) {
+            return {};
+        }
+        const Vector<PoolString>& mounts = manager.GetContentMounts();
+        const Vector<ConfigLayer> layers = CollectConfigLayers(manager.GetFileSystem(), {mounts.data(), mounts.size()});
+        const StringView fileName = PathFilename(virtualPath);
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            const Path file = manager.GetConfigFilePath(name);
+            // The file name first: the virtual path costs a normalised absolute path per config
+            if (PathFilename(file.View()) == fileName && StringView(ConfigVirtualPath(layers, file)) == virtualPath) {
+                return name;
+            }
+        }
+        return {};
     }
 
     EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty) {

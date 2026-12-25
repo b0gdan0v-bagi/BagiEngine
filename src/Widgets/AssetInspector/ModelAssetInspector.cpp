@@ -50,7 +50,7 @@ namespace BECore {
         for (const ModelSkin& skin : data.skins) {
             joints += skin.joints.size();
         }
-        ImGui::Text("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
+        ImGui::TextWrapped("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
     }
 
     void ModelAssetInspector::DrawWarnings(const ModelData& data) {

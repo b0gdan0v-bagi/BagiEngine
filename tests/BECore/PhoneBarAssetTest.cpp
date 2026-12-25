@@ -102,7 +102,7 @@ namespace BECore::Tests {
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             _viewportHandle = EditorPanelRegistry::GetInstance().Register(kViewport, _viewport);
             _consoleHandle = EditorPanelRegistry::GetInstance().Register(kConsole, _console);
-            _configEditorHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConfigEditor, _configEditor);
+            _sceneEditorHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kSceneEditor, _sceneEditor);
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -121,7 +121,7 @@ namespace BECore::Tests {
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
-            _configEditorHandle.Reset();
+            _sceneEditorHandle.Reset();
             _consoleHandle.Reset();
             _viewportHandle.Reset();
             _hostHandle.Reset();
@@ -244,10 +244,10 @@ namespace BECore::Tests {
         EditorLayoutHostHandle _hostHandle;
         FakePanel _viewport{true};
         FakePanel _console{false};
-        FakePanel _configEditor{false};
+        FakePanel _sceneEditor{false};
         EditorPanelHandle _viewportHandle;
         EditorPanelHandle _consoleHandle;
-        EditorPanelHandle _configEditorHandle;
+        EditorPanelHandle _sceneEditorHandle;
         ImVec2 _displaySize = kDesktopDisplay;
         ImVec2 _barSize;
         float _frameHeight = 0.0f;
@@ -343,10 +343,10 @@ namespace BECore::Tests {
         UseTouchPhone();
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("pages"));
-        const ImGuiItemRecord* configEditor = FindLabelled("Config Editor");
-        ASSERT_NE(configEditor, nullptr);
-        ClickItem(*configEditor);
-        ASSERT_EQ(_host->phonePages.GetCurrent(), EditorPanelIds::kConfigEditor);
+        const ImGuiItemRecord* sceneEditor = FindLabelled("Scene Editor");
+        ASSERT_NE(sceneEditor, nullptr);
+        ClickItem(*sceneEditor);
+        ASSERT_EQ(_host->phonePages.GetCurrent(), EditorPanelIds::kSceneEditor);
 
         EXPECT_GE(_frameHeight, 40.0f);
         EXPECT_EQ(_barSize.y, _barHeight);
