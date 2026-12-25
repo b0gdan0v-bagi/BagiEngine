@@ -35,3 +35,27 @@ A chunk of `chunkCells` cells is culled and takes a level on its own: level l ta
 - A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk.
 - `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
 - A terrain tile is not picked and covers no pointer target behind it.
+
+### Layered material
+
+`material.materialPath` names a file of the stock `Terrain` family (`Renderer/Material/CLAUDE.md`):
+
+```xml
+<Material shader="Terrain">
+  <parameters>
+    <item name="repeats" x="32" y="24" z="24" w="8"/>
+    <item name="tint0" x="0.9" y="1" z="0.8"/>
+    <item name="roughness" x="1" y="0.9" z="0.8" w="0.6"/>
+  </parameters>
+  <textures>
+    <item name="weightMap" texturePath="assets/terrain/weights.png"/>
+    <item name="layer0" texturePath="assets/terrain/grass.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer1" texturePath="assets/terrain/dirt.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer2" texturePath="assets/terrain/rock.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer3" texturePath="assets/terrain/sand.png" wrapU="Repeat" wrapV="Repeat"/>
+  </textures>
+</Material>
+```
+
+The weight map lies over the tile as the height map does: its top row is the -Z edge.
+

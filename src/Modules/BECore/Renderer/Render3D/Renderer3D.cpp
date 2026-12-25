@@ -1008,7 +1008,7 @@ namespace BECore {
         device.EndPass();
     }
 
-    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed) {
+    void Renderer3D::BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed, ITexture& environmentTexture) {
         const MaterialResource& material = *draw.material;
         if (const Span<const uint8_t> block = material.GetConstants(); !block.empty()) {
             device.SetConstants(ConstantsSlot::Draw, BytesOfAll(block));
@@ -1017,6 +1017,10 @@ namespace BECore {
             const PoolString name = binding.textureNames[slot];
             if (shadowed && name == ShadowTextureNames::shadowMap) {
                 device.SetDepthTexture(slot, *_shadowMap);
+                continue;
+            }
+            if (name == EnvironmentTextureNames::environmentMap) {
+                device.SetTexture(slot, environmentTexture);
                 continue;
             }
             // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a map lying
@@ -1222,7 +1226,7 @@ namespace BECore {
         const auto bindBatch = [&](const InstanceBatch& draw, const LitBinding& binding) {
             pipeline.Use(*binding.pipeline);
             if (binding.ownShader) {
-                BindMaterial(gpu, draw, binding, shadow.has_value());
+                BindMaterial(gpu, draw, binding, shadow.has_value(), environmentTexture);
                 shadowSlotTaken = true;
                 return;
             }
