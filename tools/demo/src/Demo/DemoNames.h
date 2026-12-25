@@ -99,6 +99,12 @@ namespace BECore::Demo {
         static constexpr auto distanceVar = "demoMeadowDistance"_intern;
     };
 
+    /// The names of the terrain scene: shared by the command line, its content and the tests
+    struct DemoTerrainNames {
+        static constexpr auto scene = "DemoTerrain"_intern;
+        static constexpr StringView flag = "--terrain";
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;

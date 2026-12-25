@@ -110,9 +110,9 @@ namespace BECore::Demo::Tests {
             commandLine.Set({withCatalog.data(), withCatalog.size()});
         }
 
-        /// The `scenes` of the control state: the demo's own six, then the stress rows this build offers in the order of the table, which is the order of the file
+        /// The `scenes` of the control state: the demo's own seven, then the stress rows this build offers in the order of the table, which is the order of the file
         static String ScenesText() {
-            String text = R"("DemoShowcase","DemoScene","BoardScene","DemoPhysics","DemoPhysics3D","DemoMeadow")";
+            String text = R"("DemoShowcase","DemoScene","BoardScene","DemoPhysics","DemoPhysics3D","DemoMeadow","DemoTerrain")";
             for (const DemoStressScene& row : DemoStressNames::scenes) {
                 if (IsOffered(row)) {
                     text += Format(R"(,"{}")", row.scene);
