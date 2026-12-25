@@ -1,3 +1,4 @@
+#include <Common/Require.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
@@ -128,7 +129,7 @@ namespace BECore::Tests {
             ASSERT_NE(argument, nullptr) << String(id).c_str();
             EXPECT_EQ(argument->kind, EditorArgumentKind::Integer) << String(id).c_str();
         }
-        EXPECT_EQ(FindCommandArgument("play.timeScale")->kind, EditorArgumentKind::Number);
+        EXPECT_EQ(Require(FindCommandArgument("play.timeScale")).kind, EditorArgumentKind::Number);
     }
 
     TEST(EditorCommandAccessTest, EveryRowHasAGroup) {
