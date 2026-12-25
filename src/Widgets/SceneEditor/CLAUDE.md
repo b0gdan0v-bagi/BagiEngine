@@ -27,6 +27,10 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 **A save by a control client** (`SceneSavedEvent`) writes the scene file only. It clears the unsaved mark unless a pending rect has to go into a node file (`UINodeFileSession::PendingFiles`: a node file with one top-level instance), which only the editor's Save writes.
 
+## Pieces of a streamed world
+
+The card of a `WorldStreamingComponent` has the section "Pieces in the scene" (`WorldPiecesSection`, over `WorldPieceEdit`, no ImGui) while the scenes are edited; what an opened piece is: `src/Modules/BECore/Scene/Streaming/CLAUDE.md`, "Opened pieces".
+
 ## Scenes panel
 
 `ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.

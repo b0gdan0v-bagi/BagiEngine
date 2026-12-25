@@ -31,7 +31,8 @@ namespace BECore {
               Adding,     ///< its node is in the scene, hidden, and its children are going in
               Shown,      ///< its node and children are in the scene
               Removing,   ///< dropped, its node not out of the tree yet
-              Failed      ///< its node file gives no node; not tried again
+              Failed,     ///< its node file gives no node; not tried again
+              Opened      ///< an authored instance of its node file stands at its place: nothing is read and nothing is removed
     )
 
     /**
@@ -64,6 +65,20 @@ namespace BECore {
         /// `{failed, heldBytes, loaded, pending}`: the indices of the broken and of the shown pieces, what the assets the pieces hold take
         void WriteLiveMember(JsonWriter& writer) const override;
 
+        /// The shown pieces, and the names of every piece node in the scene
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        /// Loads the dumped pieces before it returns, so that their nodes take the dumped ones
+        void StartRunState(const IComponent& dumped) override;
+        /// Takes out the dumped piece nodes that no piece here holds: a piece half in or half out streams anew
+        void ApplyRunState(const IComponent& dumped) override;
+
+        [[nodiscard]] Span<const WorldPiece> GetPieces() const {
+            return {_pieces.data(), _pieces.size()};
+        }
+        /// The authored instance that is the piece of this index (`Scene/Streaming/CLAUDE.md`, "Opened pieces"); null without one
+        [[nodiscard]] SceneNode* FindOpened(size_t piece) const;
+
         /// Appends a piece: the ones loaded stay
         BE_FUNCTION void AddPiece(PoolString node, const Vec3d& place, float radius);
         /// Drops every piece; the shown ones leave as any dropped piece does
@@ -76,7 +91,8 @@ namespace BECore {
         BE_FUNCTION void LoadNow();
 
         BE_FUNCTION [[nodiscard]] int32_t GetLoadedCount() const;
-        /// Wanted pieces that are not shown yet and dropped ones that have not left; a broken piece and one the budget leaves out are neither
+        /// Wanted pieces that are not shown yet and dropped ones that have not left; a broken piece, an opened one and one the budget leaves out are none
+        /// of them
         BE_FUNCTION [[nodiscard]] int32_t GetPendingCount() const;
         /// True once an update has taken in the pieces as they are now and nothing is pending
         BE_FUNCTION [[nodiscard]] bool IsSettled() const;
@@ -90,7 +106,7 @@ namespace BECore {
             WorldPiece source;  // what it was made for: tells an appended list from another one
             WorldPieceState state = WorldPieceState::Absent;
             IntrusivePtr<NodeFileRead> read;                      // while Reading and Making
-            IntrusivePtr<SceneNode> node;                         // from Making to Removing
+            IntrusivePtr<SceneNode> node;                         // from Making to Removing; the authored instance while Opened
             Vector<IntrusivePtr<SceneNode>> parts;                // the children of `node` that are to go into the scene after it, in order
             size_t nextPart = 0;                                  // while Adding: the parts before it are in
             PoolString group;                                     // the asset group that holds its assets, empty without one
@@ -160,6 +176,8 @@ namespace BECore {
         void WarnWhenLate(size_t piece, const Vec3d& focus);
         void Drop(PieceRun& run);
         void DropAll();
+        /// Whether a run of this component holds @p node
+        [[nodiscard]] bool IsPieceNode(const SceneNode& node) const;
         /// A name for the asset group of one piece that no other piece has
         [[nodiscard]] PoolString TakeGroup();
         /// Releases the group and gives its name back; nothing for an empty one
@@ -185,6 +203,8 @@ namespace BECore {
         UnorderedPoolMap<uint32_t> _assetNumbers;  // one more than the number of an asset
         Vector<uint64_t> _assetBytes;              // by asset number
         Vector<PoolString> _named;                 // scratch: what components and resources name
+        Vector<uint32_t> _keptPieces;              // of a run state that was read, on the detached component only: the shown pieces
+        Vector<String> _keptNodes;                 // and the names of its piece nodes
         StreamingPlan _plan;
         StreamingSelection _selection;
         Vec3d _selectedFocus;   // of the last Select

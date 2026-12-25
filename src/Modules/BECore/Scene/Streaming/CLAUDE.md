@@ -38,6 +38,17 @@ A piece goes into the scene only when what it loads at the attach is cached, so 
 - **Not counted:** what the renderer makes of a model, and the pixels that wait for their upload.
 - **Not ahead:** the pictures of a UI screen, what a component loads other than through `ResourceManager` (a scatter's density map), and the flat pictures of scattered models, baked by the first draw.
 
+## Opened pieces
+
+A piece is edited as an authored instance of its node file under the component's node, at its place: the world's card in the Scene Editor adds and removes one, each a history step ("Pieces in the scene", `Widgets/SceneEditor/WorldPieceEdit.h`). An agent does the same with `sceneEditor.addNodeFile`, `scene_move_node` under the world node and `scene_set` of the position.
+
+- **Streaming takes it for the piece** (`Opened`): nothing is read, nothing is dropped, and it is neither loaded nor pending. A save keeps it as a `<node ref>`, so the scene holds it in memory from its load on; `content_validate` warns.
+- **It is recognised by its file and its position** when the piece comes to be wanted, so an instance that stands or has moved elsewhere is just a node, and the piece streams beside it. Once it has left the tree the piece streams again.
+
+## State dumps
+
+The run state of the component names the shown pieces and every piece node in the scene. A load reads and shows the shown ones before the dump's generated nodes are matched (`Dump/CLAUDE.md`), so they take the dumped values, with no bound of nodes and no look at the budget. A piece that was partly in or partly out is not made: its dumped node is removed, and it streams anew.
+
 ## Selection
 
 `StreamingPlan` answers which pieces to load, keep and drop. It is pure (no scene, no engine service) and writes into the caller's buffers.

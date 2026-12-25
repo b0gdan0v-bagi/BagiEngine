@@ -5,6 +5,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Model/ModelResource.h>
+#include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/ISerializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -36,6 +38,16 @@ namespace BECore {
         // Far above any machine, and what the bytes of it still fit into
         constexpr double kMostBudgetMB = 1.0e9;
 
+        // How far from the place of a piece an authored instance still is that piece: above what a position loses in float tens of kilometres out
+        constexpr float kOpenedTolerance = 0.1f;
+
+        constexpr StringView kRunPiecesElement = "shown";
+        constexpr StringView kRunPieceElement = "piece";
+        constexpr StringView kRunIndexAttribute = "index";
+        constexpr StringView kRunNodesElement = "nodes";
+        constexpr StringView kRunNodeElement = "node";
+        constexpr StringView kRunNameAttribute = "name";
+
         bool IsSamePiece(const WorldPiece& left, const WorldPiece& right) {
             return left.node == right.node && left.place == right.place && left.radius == right.radius;
         }
@@ -44,6 +56,26 @@ namespace BECore {
             if (Scene* const scene = node.TryGetScene()) {
                 scene->RemoveNodeLater(node);
             }
+        }
+
+        /// The authored child of @p world that is @p piece
+        SceneNode* FindOpenedBelow(const SceneNode& world, const WorldPiece& piece) {
+            if (piece.node.Empty()) {
+                return nullptr;
+            }
+            // A node in no scene is content, whose places are positions: no origin of it was shifted
+            const Scene* const scene = world.TryGetScene();
+            const Vec3 at = scene != nullptr ? scene->ToScene(piece.place) : piece.place.ToFloat();
+            for (const auto& child : world.GetChildren()) {
+                if (child->IsGenerated() || child->IsPendingRemoval() || child->GetSourceRef() != piece.node) {
+                    continue;
+                }
+                const TransformComponent* const transform = child->FindTransform();
+                if (transform != nullptr && (transform->GetPosition() - at).LengthSquared() <= kOpenedTolerance * kOpenedTolerance) {
+                    return child.Get();
+                }
+            }
+            return nullptr;
         }
 
         /// What a node read from the file of piece @p index is before its place is set
@@ -142,8 +174,9 @@ namespace BECore {
     }
 
     int32_t WorldStreamingComponent::GetPendingCount() const {
-        const auto pending = eastl::count_if(_runs.begin(), _runs.end(),
-                                             [](const PieceRun& run) { return run.state != WorldPieceState::Absent && run.state != WorldPieceState::Shown && run.state != WorldPieceState::Failed; });
+        const auto pending = eastl::count_if(_runs.begin(), _runs.end(), [](const PieceRun& run) {
+            return run.state != WorldPieceState::Absent && run.state != WorldPieceState::Shown && run.state != WorldPieceState::Failed && run.state != WorldPieceState::Opened;
+        });
         return static_cast<int32_t>(pending + static_cast<ptrdiff_t>(_leaving.size()));
     }
 
@@ -221,6 +254,11 @@ namespace BECore {
                 run.state = WorldPieceState::Absent;
                 _reselect = true;
                 Release(run.group);
+            } else if (run.state == WorldPieceState::Opened && run.node->TryGetScene() == nullptr) {
+                // The author closed it: from here on it streams
+                run.node.Reset();
+                run.state = WorldPieceState::Absent;
+                _reselect = true;
             }
         }
         for (Leaving& leaving : _leaving) {
@@ -259,8 +297,9 @@ namespace BECore {
             Drop(_runs[piece]);
         }
         for (const StreamingWanted& wanted : _selection.wanted) {
-            if (_runs[wanted.piece].state == WorldPieceState::Absent) {
-                _runs[wanted.piece].state = WorldPieceState::Waiting;
+            if (PieceRun& run = _runs[wanted.piece]; run.state == WorldPieceState::Absent) {
+                run.node = FindOpened(wanted.piece);
+                run.state = run.node ? WorldPieceState::Opened : WorldPieceState::Waiting;
             }
         }
         _selectedFocus = focus;
@@ -563,7 +602,7 @@ namespace BECore {
 
     void WorldStreamingComponent::WarnWhenLate(size_t piece, const Vec3d& focus) {
         PieceRun& run = _runs[piece];
-        if (run.warnedLate || run.state == WorldPieceState::Shown || run.state == WorldPieceState::Failed) {
+        if (run.warnedLate || run.state == WorldPieceState::Shown || run.state == WorldPieceState::Failed || run.state == WorldPieceState::Opened) {
             return;
         }
         const double radius = run.source.radius;
@@ -662,6 +701,138 @@ namespace BECore {
         writer.EndObject();
     }
 
+    SceneNode* WorldStreamingComponent::FindOpened(size_t piece) const {
+        const SceneNode* const node = TryGetNode();
+        return node != nullptr && piece < _pieces.size() ? FindOpenedBelow(*node, _pieces[piece]) : nullptr;
+    }
+
+    bool WorldStreamingComponent::IsPieceNode(const SceneNode& node) const {
+        return eastl::any_of(_runs.begin(), _runs.end(), [&node](const PieceRun& run) { return run.node.Get() == &node; }) ||
+               eastl::any_of(_leaving.begin(), _leaving.end(), [&node](const Leaving& leaving) { return leaving.node.Get() == &node; });
+    }
+
+    void WorldStreamingComponent::SaveRunState(ISerializer& serializer, RunStateNotes& /*notes*/) {
+        // What is marked for removal is in no dump
+        const auto isDumped = [](const SceneNode* node) { return node != nullptr && node->TryGetScene() != nullptr && !node->IsPendingRemoval(); };
+        Vector<StringView> names;
+        Vector<uint32_t> shown;
+        for (size_t i = 0; i < _runs.size(); ++i) {
+            const PieceRun& run = _runs[i];
+            if (run.state == WorldPieceState::Opened || !isDumped(run.node.Get())) {
+                continue;
+            }
+            const PoolString name = run.node->GetName();
+            names.push_back(name.ToStringView());
+            // A node of a replaced list on its way out may have the name, and the two dumped ones could not be told apart
+            const bool namesake = eastl::any_of(_leaving.begin(), _leaving.end(), [name](const Leaving& leaving) { return leaving.node->GetName() == name; });
+            if (run.state == WorldPieceState::Shown && !namesake) {
+                shown.push_back(static_cast<uint32_t>(i));
+            }
+        }
+        for (const Leaving& leaving : _leaving) {
+            if (isDumped(leaving.node.Get())) {
+                names.push_back(leaving.node->GetName().ToStringView());
+            }
+        }
+        if (names.empty()) {
+            return;
+        }
+
+        size_t count = shown.size();
+        if (serializer.BeginArray(kRunPiecesElement, kRunPieceElement, count)) {
+            for (const uint32_t piece : shown) {
+                if (serializer.BeginArrayElement()) {
+                    serializer.WriteAttribute(kRunIndexAttribute, piece);
+                    serializer.EndArrayElement();
+                }
+            }
+            serializer.EndArray();
+        }
+        count = names.size();
+        if (serializer.BeginArray(kRunNodesElement, kRunNodeElement, count)) {
+            for (const StringView name : names) {
+                if (serializer.BeginArrayElement()) {
+                    serializer.WriteAttribute(kRunNameAttribute, name);
+                    serializer.EndArrayElement();
+                }
+            }
+            serializer.EndArray();
+        }
+    }
+
+    bool WorldStreamingComponent::ReadRunState(IDeserializer& deserializer) {
+        _keptPieces.clear();
+        _keptNodes.clear();
+        size_t count = 0;
+        if (!deserializer.BeginArray(kRunPiecesElement, kRunPieceElement, count)) {
+            return false;
+        }
+        bool valid = count <= _pieces.size();
+        for (size_t i = 0; valid && i < count && deserializer.BeginArrayElement(); ++i) {
+            uint32_t piece = 0;
+            valid = deserializer.ReadAttribute(kRunIndexAttribute, piece) && piece < _pieces.size();
+            _keptPieces.push_back(piece);
+            deserializer.EndArrayElement();
+        }
+        deserializer.EndArray();
+        if (!valid || !deserializer.BeginArray(kRunNodesElement, kRunNodeElement, count)) {
+            return false;
+        }
+        for (size_t i = 0; valid && i < count && deserializer.BeginArrayElement(); ++i) {
+            String name;
+            valid = deserializer.ReadAttribute(kRunNameAttribute, name);
+            _keptNodes.push_back(eastl::move(name));
+            deserializer.EndArrayElement();
+        }
+        deserializer.EndArray();
+        return valid;
+    }
+
+    void WorldStreamingComponent::StartRunState(const IComponent& dumped) {
+        if (_streaming) {
+            return;
+        }
+        const IntrusivePtr<WorldStreamingComponent> self(this);
+        _streaming = true;
+        if (_dirty) {
+            TakeInChanges();
+        }
+        _selection.wanted.clear();
+        for (const uint32_t piece : static_cast<const WorldStreamingComponent&>(dumped)._keptPieces) {
+            if (piece < _runs.size() && _runs[piece].state == WorldPieceState::Absent) {
+                _runs[piece].state = WorldPieceState::Waiting;
+                _selection.wanted.push_back({.piece = piece});
+            }
+        }
+        NodeBudget budget{.limit = SIZE_MAX};
+        Advance(true, budget);
+        AttachPieces(budget);
+        ReleaseHold();
+        // The list above was no selection
+        _reselect = true;
+        _streaming = false;
+    }
+
+    void WorldStreamingComponent::ApplyRunState(const IComponent& dumped) {
+        // A piece whose dumped node is not what its file gives now has lost its own to the load
+        for (PieceRun& run : _runs) {
+            if (run.state == WorldPieceState::Shown && run.node->TryGetScene() == nullptr) {
+                run.node.Reset();
+                Release(run.group);
+                run.state = WorldPieceState::Absent;
+                _reselect = true;
+            }
+        }
+        Scene& scene = GetScene();
+        const Vector<String>& names = static_cast<const WorldStreamingComponent&>(dumped)._keptNodes;
+        for (const auto& child : GetNode().GetChildren()) {
+            const StringView name = child->GetName().ToStringView();
+            if (child->IsGenerated() && !IsPieceNode(*child) && eastl::any_of(names.begin(), names.end(), [name](const String& kept) { return StringView(kept.data(), kept.size()) == name; })) {
+                scene.RemoveNodeLater(*child);
+            }
+        }
+    }
+
     void WorldStreamingComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
         const FileSystem* const files = problems.GetFiles();
         for (size_t i = 0; i < _pieces.size(); ++i) {
@@ -677,6 +848,9 @@ namespace BECore {
             }
             if (piece.radius < 0.0f) {
                 problems.Add(ContentSeverity::Error, "pieces", Format("piece {} has a negative radius", i));
+            }
+            if (FindOpenedBelow(node, piece) != nullptr) {
+                problems.Add(ContentSeverity::Warning, "pieces", Format("piece {}, '{}', is opened: the scene keeps it in memory, and streaming does not drop it", i, piece.node.ToStringView()));
             }
         }
 
