@@ -179,6 +179,30 @@ namespace BECore::Tests {
         EXPECT_PRED2(ColorsEqual, TexelAt(impostor, kFront, missing), kWhiteTexel);
     }
 
+    TEST(ModelImpostorTest, ACoordinatePastOneShowsTheTexelTheWrapOfTheTextureGives) {
+        ModelData model;
+        ModelMaterial material{.baseColorImage = 0u};
+        const auto add = [&](float left, TextureWrap wrap) {
+            material.wraps.baseColor = {wrap, TextureWrap::Clamp};
+            ModelNode& node = AddQuad(model, Facing(left, left + 1.0f, 0.0f, 1.0f), material);
+            for (Vertex3D& vertex : model.meshes[*node.mesh].primitives.front().mesh.vertices) {
+                vertex.uv.x *= 2.0f;
+            }
+            // Where u is 1.25
+            return Vec3{left + 0.625f, 0.5f, 0.0f};
+        };
+        const Vec3 repeated = add(0.0f, TextureWrap::Repeat);
+        const Vec3 mirrored = add(1.5f, TextureWrap::Mirror);
+        const Vec3 clamped = add(3.0f, TextureWrap::Clamp);
+        const Vector<PixelBuffer> images{PixelBuffer{2, 1, {255, 0, 0, 255, 0, 0, 255, 255}}};
+
+        const ModelImpostor impostor = Bake(model, images);
+
+        EXPECT_PRED2(ColorsEqual, TexelAt(impostor, kFront, repeated), Color(255, 0, 0, 255));
+        EXPECT_PRED2(ColorsEqual, TexelAt(impostor, kFront, mirrored), kBlueTexel);
+        EXPECT_PRED2(ColorsEqual, TexelAt(impostor, kFront, clamped), kBlueTexel);
+    }
+
     TEST(ModelImpostorTest, TheCardSpansTheBoxOfTheModelAndFacesOutOfItsPlanes) {
         ModelData model;
         AddQuad(model, Facing(-1.0f, 1.0f, 0.0f, 4.0f), kRed).rest.translation = {1.0f, 2.0f, 3.0f};

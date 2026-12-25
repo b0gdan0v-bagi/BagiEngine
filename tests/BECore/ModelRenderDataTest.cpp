@@ -273,6 +273,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(shown.wraps == wraps) << "each wrap goes with its map";
     }
 
+    TEST_F(ModelRenderDataTest, TheWrapsOfAMaterialReachTheSurfaceOfItsInstances) {
+        ModelData model;
+        ModelMaterial material;
+        material.baseColorImage = AddImage(model, kPlainImage);
+        material.normalImage = AddImage(model, kPlainImage);
+        material.metallicRoughnessImage = AddImage(model, kPlainImage);
+        material.occlusionImage = material.metallicRoughnessImage;
+        material.emissiveImage = material.baseColorImage;
+        const TextureWrapping repeat{TextureWrap::Repeat, TextureWrap::Repeat};
+        const TextureWrapping mirror{TextureWrap::Mirror, TextureWrap::Mirror};
+        const TextureWrapping along{TextureWrap::Repeat, TextureWrap::Clamp};
+        material.wraps = {repeat, mirror, along, repeat, mirror};
+        AddTriangle(model, material);
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+
+        EXPECT_TRUE(At(At(data->Meshes(), 0), 0).material.wraps == material.wraps);
+    }
+
     TEST_F(ModelRenderDataTest, AnImageThatTheEmissionAndANormalMapShareBecomesOneTextureOfEachKind) {
         ModelData model;
         ModelMaterial material;

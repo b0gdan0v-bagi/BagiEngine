@@ -14,6 +14,11 @@ namespace BECore {
 
     namespace {
 
+        // The numbers glTF names the wrap modes of a sampler with, those of OpenGL
+        constexpr uint32_t kGltfClampToEdge = 33071;
+        constexpr uint32_t kGltfMirroredRepeat = 33648;
+        constexpr uint32_t kGltfRepeat = 10497;
+
         Optional<ModelImageFormat> FormatOf(Span<const uint8_t> bytes) {
             constexpr uint8_t kPng[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
             constexpr uint8_t kJpeg[] = {0xFF, 0xD8, 0xFF};
@@ -34,14 +39,16 @@ namespace BECore {
             std::expected<void, String> Import(JsonView document) {
                 auto textures = GltfJson::ReadObjects(document, "textures");
                 auto images = GltfJson::ReadObjects(document, "images");
+                auto samplers = GltfJson::ReadObjects(document, "samplers");
                 auto materials = GltfJson::ReadObjects(document, "materials");
-                for (const auto* list : {&textures, &images, &materials}) {
+                for (const auto* list : {&textures, &images, &samplers, &materials}) {
                     if (!*list) {
                         return std::unexpected(list->error());
                     }
                 }
                 _textures = std::move(*textures);
                 _images = std::move(*images);
+                _samplers = std::move(*samplers);
 
                 _model.materials.reserve(materials->size());
                 for (size_t i = 0; i < materials->size(); ++i) {
@@ -69,21 +76,21 @@ namespace BECore {
                     if (auto read = ReadUnitFactor(**pbr, "roughnessFactor", material.roughnessFactor); !read) {
                         return read;
                     }
-                    if (auto read = ReadImage(**pbr, "baseColorTexture", material.baseColorImage); !read) {
+                    if (auto read = ReadImage(**pbr, "baseColorTexture", material.baseColorImage, material.wraps.baseColor); !read) {
                         return read;
                     }
-                    if (auto read = ReadImage(**pbr, "metallicRoughnessTexture", material.metallicRoughnessImage); !read) {
+                    if (auto read = ReadImage(**pbr, "metallicRoughnessTexture", material.metallicRoughnessImage, material.wraps.metallicRoughness); !read) {
                         return read;
                     }
                 }
-                if (auto read = ReadScaledImage(source, "normalTexture", "scale", material.normalImage, material.normalScale); !read) {
+                if (auto read = ReadScaledImage(source, "normalTexture", "scale", material.normalImage, material.wraps.normal, material.normalScale); !read) {
                     return read;
                 }
-                if (auto read = ReadScaledImage(source, "occlusionTexture", "strength", material.occlusionImage, material.occlusionStrength); !read) {
+                if (auto read = ReadScaledImage(source, "occlusionTexture", "strength", material.occlusionImage, material.wraps.occlusion, material.occlusionStrength); !read) {
                     return read;
                 }
                 material.occlusionStrength = std::clamp(material.occlusionStrength, 0.0f, 1.0f);
-                if (auto read = ReadImage(source, "emissiveTexture", material.emissiveImage); !read) {
+                if (auto read = ReadImage(source, "emissiveTexture", material.emissiveImage, material.wraps.emissive); !read) {
                     return read;
                 }
 
@@ -151,8 +158,9 @@ namespace BECore {
                 return {};
             }
 
-            /// The image of the texture reference @p key of @p object into @p image; @p image stays when the reference is absent
-            std::expected<void, String> ReadImage(JsonView object, StringView key, Optional<uint32_t>& image) {
+            /// The image of the texture reference @p key of @p object into @p image and the wrap modes of its sampler into @p wrap; both stay when
+            /// the reference is absent
+            std::expected<void, String> ReadImage(JsonView object, StringView key, Optional<uint32_t>& image, TextureWrapping& wrap) {
                 const auto info = GltfJson::FindObject(object, key);
                 if (!info) {
                     return std::unexpected(info.error());
@@ -160,7 +168,7 @@ namespace BECore {
                 if (!*info) {
                     return {};
                 }
-                const auto found = ImageOfTexture(**info);
+                const auto found = ImageOfTexture(**info, wrap);
                 if (!found) {
                     return std::unexpected(found.error());
                 }
@@ -169,8 +177,8 @@ namespace BECore {
             }
 
             /// ReadImage() and, when the reference is there, its number @p scaleKey (a normal map's `scale`, an occlusion map's `strength`) into @p scale
-            std::expected<void, String> ReadScaledImage(JsonView object, StringView key, StringView scaleKey, Optional<uint32_t>& image, float& scale) {
-                if (auto read = ReadImage(object, key, image); !read) {
+            std::expected<void, String> ReadScaledImage(JsonView object, StringView key, StringView scaleKey, Optional<uint32_t>& image, TextureWrapping& wrap, float& scale) {
+                if (auto read = ReadImage(object, key, image, wrap); !read) {
                     return read;
                 }
                 const auto info = GltfJson::FindObject(object, key);
@@ -210,7 +218,7 @@ namespace BECore {
             }
 
             /// The image of the model that the texture reference @p info shows; none, with a warning, when the engine cannot read it
-            std::expected<Optional<uint32_t>, String> ImageOfTexture(JsonView info) {
+            std::expected<Optional<uint32_t>, String> ImageOfTexture(JsonView info, TextureWrapping& wrap) {
                 const auto texture = GltfJson::FindIndex(info, "index", _textures.size());
                 const auto texCoord = GltfJson::FindUint(info, "texCoord");
                 for (const auto* member : {&texture, &texCoord}) {
@@ -224,6 +232,10 @@ namespace BECore {
                 if (texCoord->value_or(0) != 0) {
                     _model.AddWarning("only the first texture coordinates are read");
                 }
+                // Per texture and not per image: two textures may show one image with two samplers
+                if (auto read = ReadWrapping(_textures[**texture], wrap); !read) {
+                    return std::unexpected(read.error());
+                }
                 const auto source = GltfJson::FindIndex(_textures[**texture], "source", _images.size());
                 if (!source) {
                     return std::unexpected(source.error());
@@ -233,6 +245,48 @@ namespace BECore {
                     return Optional<uint32_t>{};
                 }
                 return ImportImage(**source);
+            }
+
+            /// The wrap modes of the sampler of @p texture; glTF repeats both axes where there is no sampler or it says nothing
+            std::expected<void, String> ReadWrapping(JsonView texture, TextureWrapping& wrap) const {
+                const auto index = GltfJson::FindIndex(texture, "sampler", _samplers.size());
+                if (!index) {
+                    return std::unexpected(index.error());
+                }
+                wrap = {TextureWrap::Repeat, TextureWrap::Repeat};
+                if (!*index) {
+                    return {};
+                }
+                const JsonView sampler = _samplers[**index];
+                if (auto read = ReadWrap(sampler, "wrapS", wrap.u); !read) {
+                    return read;
+                }
+                return ReadWrap(sampler, "wrapT", wrap.v);
+            }
+
+            /// The mode @p key of @p sampler into @p wrap, which stays when the member is absent
+            static std::expected<void, String> ReadWrap(JsonView sampler, StringView key, TextureWrap& wrap) {
+                const auto mode = GltfJson::FindUint(sampler, key);
+                if (!mode) {
+                    return std::unexpected(mode.error());
+                }
+                if (!*mode) {
+                    return {};
+                }
+                switch (**mode) {
+                    case kGltfClampToEdge:
+                        wrap = TextureWrap::Clamp;
+                        break;
+                    case kGltfMirroredRepeat:
+                        wrap = TextureWrap::Mirror;
+                        break;
+                    case kGltfRepeat:
+                        wrap = TextureWrap::Repeat;
+                        break;
+                    default:
+                        return std::unexpected(Format("{} is {}, which is no wrap mode of glTF", key, **mode));
+                }
+                return {};
             }
 
             std::expected<Optional<uint32_t>, String> ImportImage(uint32_t index) {
@@ -279,6 +333,7 @@ namespace BECore {
             ModelData& _model;
             Vector<JsonView> _textures;
             Vector<JsonView> _images;
+            Vector<JsonView> _samplers;
             HashMap<uint32_t, uint32_t> _imageOfView;
             size_t _imageBytesLeft;
         };

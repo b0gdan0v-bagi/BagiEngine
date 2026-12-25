@@ -160,18 +160,18 @@ namespace BECore {
 
             IntrusivePtr<MaterialResource> material = MaterialResource::Create(Names::imported, std::move(asset));
             if (source.baseColorImage && textures[*source.baseColorImage].color) {
-                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color);
+                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color, source.wraps.baseColor);
             }
-            const auto setData = [&](Optional<uint32_t> image, PoolString name) {
+            const auto setData = [&](Optional<uint32_t> image, PoolString name, TextureWrapping wrap) {
                 if (image && textures[*image].data) {
-                    material->SetTexture(name, textures[*image].data);
+                    material->SetTexture(name, textures[*image].data, wrap);
                 }
             };
-            setData(source.normalImage, SurfaceTextureNames::normalMap);
-            setData(source.metallicRoughnessImage, SurfaceTextureNames::metallicRoughnessMap);
-            setData(source.occlusionImage, SurfaceTextureNames::occlusionMap);
+            setData(source.normalImage, SurfaceTextureNames::normalMap, source.wraps.normal);
+            setData(source.metallicRoughnessImage, SurfaceTextureNames::metallicRoughnessMap, source.wraps.metallicRoughness);
+            setData(source.occlusionImage, SurfaceTextureNames::occlusionMap, source.wraps.occlusion);
             if (source.emissiveImage && textures[*source.emissiveImage].color) {
-                material->SetTexture(SurfaceTextureNames::emissiveMap, textures[*source.emissiveImage].color);
+                material->SetTexture(SurfaceTextureNames::emissiveMap, textures[*source.emissiveImage].color, source.wraps.emissive);
             }
             return material;
         }
