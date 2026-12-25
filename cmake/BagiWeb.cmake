@@ -8,7 +8,8 @@
 # The settings below were checked against settings.js of emsdk 4.0.23 and linked with it (the first game links, packages, the module
 # instantiates under node, and the page ran in headless Chromium and Edge: tools/web/web_smoke.py, tools/web/CLAUDE.md).
 #
-#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> APP_ROOT <dir> WEB_ROOT <dir> [APP_WEB_ROOT <dir>] [COOKED_DIR <dir>] [SHADER_DIR <dir>] [MISSING <var>])
+#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> APP_ROOT <dir> WEB_ROOT <dir> [APP_WEB_ROOT <dir>] [COOKED_DIR <dir>] [SHADER_DIR <dir>] [MISSING <var>]
+#       [EDITOR] [STREAMED <var>] [SPLIT_ARGS <var>] [SPLIT_INPUTS <var>])
 #       The content as a preloaded package: one "--preload-file <dir>@<virtual dir>" entry per config/ and assets/ folder that exists,
 #       in the order of the layers (engine, app, web, app web: lowest priority first, as AddContentRoot in src/main.cpp). The virtual
 #       roots are BE_WEB_ENGINE_ROOT, BE_WEB_APP_ROOT, BE_WEB_WEB_ROOT and BE_WEB_APP_WEB_ROOT, the values of BAGI_ENGINE_ROOT /
@@ -26,11 +27,15 @@
 #       XML config/ holds only the descriptors). The ENGINE layer's folder must be there (it always has shaders: a hole goes to MISSING),
 #       the APP layer's is optional. A cooked config/ (COOKED_DIR) already holds them, so SHADER_DIR is for the XML one; both together
 #       are harmless (the packager keeps one file per path), which is how the export names its staged XML copies as COOKED_DIR.
-#   be_web_exclude_args(OUT <var>)
+#       The streamed/ below a config/ or assets/ folder of the ENGINE and APP layers is not for the package (tools/web/CLAUDE.md,
+#       "Streamed folders"): STREAMED gets those that are there, SPLIT_ARGS the folder arguments of tools/web/streamed_split.py and
+#       SPLIT_INPUTS the folders that script reads. All three are empty with EDITOR, whose panels list and open any file.
+#   be_web_exclude_args(OUT <var> [STREAMED <folder>...])
 #       The "--exclude-file <pattern>" entries of the content package: the Slang sources (*.slang, *.slangh) of config/shaders, which a
 #       page cannot compile and must not carry (the .shader descriptor stays, so the library names a shader it cannot make), and the
 #       tools' records beside an asset (*.artgen.json, *.blendsource.json), which no app reads and a public page must not show. emcc
 #       passes them to the file packager, which matches the full path with fnmatch, so one pattern covers every folder of the package.
+#       Each folder of STREAMED adds the pattern of everything below it (that folder alone, not every folder of that name).
 #   be_web_parse_preload_spec(SPEC <spec> FOLDER <var> VIRTUAL <var>)
 #       The inverse of one entry of be_web_preload_args ("<source>@<virtual>", without "--preload-file "): the source folder as it is on
 #       disk ("@@" back to "@") and the virtual path. The virtual paths are ours and have no "@", so the last "@" splits.
@@ -59,7 +64,9 @@
 #       ENGINE_WEB_COOKED_DIR (empty: the XML sources) the config/ folders are the cooked layers of that folder (be_web_preload_args); a
 #       folder or layer that is not there stops the configure and names the target <target>Cook that writes it. The page has no shader
 #       tool, so a configure needs ENGINE_WEB_COOKED_DIR or ENGINE_WEB_SHADER_DIR (the same folder of a desktop cook: the XML page takes
-#       its .shaderbin files from it) and stops with the cook command when it has neither.
+#       its .shaderbin files from it) and stops with the cook command when it has neither. When the streamed/ folders hold files,
+#       the build publishes them in <target>.streamed/ beside the page and preloads its index at BE_WEB_STREAMED_INDEX; with none, a
+#       <target>.streamed/ of an earlier link is removed.
 #   be_web_preload_project(<target> <folder>)
 #       Packs the project folder <folder> (tools/player/CLAUDE.md) into the page of <target> at BE_WEB_PROJECT_ROOT and relinks when
 #       its files change, as the content roots do. One folder a page; call it after be_add_app_executable().
@@ -76,6 +83,11 @@ set(BE_WEB_WEB_ROOT "/bagi/web")
 set(BE_WEB_APP_WEB_ROOT "/bagi/app-web")
 # A page has no command line to name a project folder, so src/main.cpp opens the one packed here, when there is one
 set(BE_WEB_PROJECT_ROOT "/bagi/project")
+
+# <target>.streamed/ beside the page holds the files the page does not preload, and the index of them, preloaded at this path
+set(BE_WEB_STREAMED_SUFFIX ".streamed")
+set(BE_WEB_STREAMED_INDEX "/bagi/streamed/index.xml")
+set(BE_WEB_STREAMED_SPLIT "${CMAKE_CURRENT_LIST_DIR}/../tools/web/streamed_split.py")
 
 # <target>.editor beside the page: the package of such a page says so, and it is served and deployed only behind access control
 set(BE_WEB_EDITOR_MARKER_SUFFIX ".editor")
@@ -112,13 +124,16 @@ set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 set(BE_WEB_WEBGPU_DEVICE_JS "${BE_WEB_DIR}/webgpu_device.js")
 
 function(be_web_preload_args)
-    cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;APP_ROOT;WEB_ROOT;APP_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING" "" ${ARGN})
+    cmake_parse_arguments(ARG "EDITOR" "OUT;ENGINE_ROOT;APP_ROOT;WEB_ROOT;APP_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING;STREAMED;SPLIT_ARGS;SPLIT_INPUTS" "" ${ARGN})
     if(NOT ARG_OUT)
         message(FATAL_ERROR "be_web_preload_args: OUT is required")
     endif()
 
     set(_args "")
     set(_missing "")
+    set(_streamed "")
+    set(_split_args "")
+    set(_split_inputs "")
     # The number of the cook: the ENGINE and APP layers that have a config/ folder, lowest first
     set(_config_layer 0)
     # Lowest priority first, the order of AddContentRoot in src/main.cpp
@@ -150,6 +165,25 @@ function(be_web_preload_args)
             endif()
             string(REPLACE "@" "@@" _source "${_folder_path}")
             list(APPEND _args "--preload-file ${_source}@${BE_WEB_${_layer}_ROOT}/${_folder}")
+            if(NOT ARG_EDITOR)
+                if(_layer MATCHES "^(ENGINE|APP)$")
+                    # The XML of a cooked config/: a .bin names no other file, so the split reads the references there
+                    set(_xml_path "${_root}/${_folder}")
+                    list(APPEND _split_args --split "${BE_WEB_${_layer}_ROOT}" ${_folder} "${_folder_path}" "${_xml_path}")
+                    if(IS_DIRECTORY "${_folder_path}/streamed")
+                        list(APPEND _streamed "${_folder_path}/streamed")
+                        list(APPEND _split_inputs "${_folder_path}/streamed")
+                    endif()
+                    if(_folder STREQUAL "config")
+                        list(APPEND _split_inputs "${_folder_path}" "${_xml_path}")
+                    endif()
+                else()
+                    list(APPEND _split_args --keep "${BE_WEB_${_layer}_ROOT}" ${_folder} "${_folder_path}")
+                    if(_folder STREQUAL "config")
+                        list(APPEND _split_inputs "${_folder_path}")
+                    endif()
+                endif()
+            endif()
             if(ARG_SHADER_DIR AND _cooked_layer_dir)
                 set(_shader_path "${ARG_SHADER_DIR}/${_cooked_layer_dir}/config/shaders")
                 if(IS_DIRECTORY "${_shader_path}")
@@ -165,16 +199,31 @@ function(be_web_preload_args)
     if(ARG_MISSING)
         set(${ARG_MISSING} "${_missing}" PARENT_SCOPE)
     endif()
+    if(ARG_STREAMED)
+        set(${ARG_STREAMED} "${_streamed}" PARENT_SCOPE)
+    endif()
+    if(ARG_SPLIT_ARGS)
+        set(${ARG_SPLIT_ARGS} "${_split_args}" PARENT_SCOPE)
+    endif()
+    if(ARG_SPLIT_INPUTS)
+        list(REMOVE_DUPLICATES _split_inputs)
+        set(${ARG_SPLIT_INPUTS} "${_split_inputs}" PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(be_web_exclude_args)
-    cmake_parse_arguments(ARG "" "OUT" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "OUT" "STREAMED" ${ARGN})
     if(NOT ARG_OUT)
         message(FATAL_ERROR "be_web_exclude_args: OUT is required")
     endif()
     set(_args "")
     foreach(_pattern IN ITEMS "*.slang" "*.slangh" "*.artgen.json" "*.blendsource.json")
         list(APPEND _args "--exclude-file ${_pattern}")
+    endforeach()
+    foreach(_folder IN LISTS ARG_STREAMED)
+        # What fnmatch reads as a wildcard becomes "?", any one character: its "[[]" would leave a "[" that joins the items of a CMake list
+        string(REGEX REPLACE "[][*?]" "?" _pattern "${_folder}")
+        list(APPEND _args "--exclude-file ${_pattern}/*")
     endforeach()
     set(${ARG_OUT} "${_args}" PARENT_SCOPE)
 endfunction()
@@ -322,6 +371,58 @@ function(_be_web_follow_content TARGET_NAME FOLDER VIRTUAL)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${_content})
 endfunction()
 
+# The custom command that writes <target>.streamed/ (tools/web/streamed_split.py) and the preload of its index, when a folder of
+# STREAMED holds a file; else the removal of what an earlier link left beside the page
+function(_be_web_publish_streamed TARGET_NAME)
+    cmake_parse_arguments(ARG "" "" "STREAMED;SPLIT_ARGS;SPLIT_INPUTS" ${ARGN})
+
+    set(_files "")
+    foreach(_folder IN LISTS ARG_STREAMED)
+        file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${_folder}/*")
+        list(APPEND _files ${_found})
+    endforeach()
+    if(NOT _files)
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:${TARGET_NAME}>/${TARGET_NAME}${BE_WEB_STREAMED_SUFFIX}" VERBATIM)
+        return()
+    endif()
+    if(NOT Python3_EXECUTABLE)
+        message(FATAL_ERROR "${TARGET_NAME}: publishing the files of streamed/ needs Python 3")
+    endif()
+
+    # A custom command cannot name its output after the target's folder, so the property is read here
+    get_target_property(_folder ${TARGET_NAME} RUNTIME_OUTPUT_DIRECTORY)
+    if(NOT _folder)
+        set(_folder "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+    set(_out "${_folder}/${TARGET_NAME}${BE_WEB_STREAMED_SUFFIX}")
+    set(_index "${_out}/index.xml")
+
+    set(_inputs "${BE_WEB_STREAMED_SPLIT}")
+    foreach(_input IN LISTS ARG_SPLIT_INPUTS)
+        string(MD5 _id "${_input}")
+        be_web_content_inputs(OUT _content FOLDER "${_input}" STAMP "${CMAKE_CURRENT_BINARY_DIR}/web-content/${TARGET_NAME}-split-${_id}.txt")
+        list(APPEND _inputs ${_content})
+    endforeach()
+    list(REMOVE_DUPLICATES _inputs)
+    set(_excludes "")
+    be_web_exclude_args(OUT _patterns)
+    foreach(_entry IN LISTS _patterns)
+        string(REPLACE "--exclude-file " "" _pattern "${_entry}")
+        list(APPEND _excludes --exclude "${_pattern}")
+    endforeach()
+    add_custom_command(OUTPUT "${_index}"
+        COMMAND "${Python3_EXECUTABLE}" "${BE_WEB_STREAMED_SPLIT}" --out "${_out}" ${ARG_SPLIT_ARGS} ${_excludes}
+        DEPENDS ${_inputs}
+        COMMENT "Publishing the streamed files of ${TARGET_NAME}"
+        VERBATIM)
+    # A source of the target, or no rule makes the file the link waits for
+    target_sources(${TARGET_NAME} PRIVATE "${_index}")
+    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${_index}")
+    string(REPLACE "@" "@@" _source "${_index}")
+    target_link_options(${TARGET_NAME} PRIVATE "SHELL:--preload-file \"${_source}@${BE_WEB_STREAMED_INDEX}\"")
+endfunction()
+
 function(be_web_configure_target TARGET_NAME)
     cmake_parse_arguments(ARG "" "APP_ROOT" "" ${ARGN})
     if(NOT ARG_APP_ROOT)
@@ -383,7 +484,8 @@ function(be_web_configure_target TARGET_NAME)
         APP_ROOT "${ARG_APP_ROOT}"
         WEB_ROOT "${BE_WEB_DIR}"
         APP_WEB_ROOT "${ARG_APP_ROOT}/web"
-        ${_cooked} ${_shaders} MISSING _missing_layers)
+        ${_cooked} ${_shaders} ${_editor} MISSING _missing_layers
+        STREAMED _streamed SPLIT_ARGS _split_args SPLIT_INPUTS _split_inputs)
     if(_missing_layers)
         string(REPLACE ";" "\n  " _missing_text "${_missing_layers}")
         # The whole config/ of ENGINE_WEB_COOKED_DIR is read back by a desktop run of the same type set; shaders alone need no such condition
@@ -395,8 +497,8 @@ function(be_web_configure_target TARGET_NAME)
             "Cook with a desktop build: cmake --build <desktop preset> --target ${TARGET_NAME}Cook, then pass <desktop build>/cooked/${TARGET_NAME}"
             "${_same_type_set}")
     endif()
-    # The Slang sources are not for a page
-    be_web_exclude_args(OUT _excludes)
+    # The Slang sources are not for a page, and the streamed folders are published beside it
+    be_web_exclude_args(OUT _excludes STREAMED ${_streamed})
     foreach(_entry IN LISTS _excludes)
         string(REPLACE "--exclude-file " "" _pattern "${_entry}")
         target_link_options(${TARGET_NAME} PRIVATE "SHELL:--exclude-file \"${_pattern}\"")
@@ -412,6 +514,8 @@ function(be_web_configure_target TARGET_NAME)
         be_web_parse_preload_spec(SPEC "${_spec}" FOLDER _folder VIRTUAL _virtual)
         _be_web_follow_content(${TARGET_NAME} "${_folder}" "${_virtual}")
     endforeach()
+
+    _be_web_publish_streamed(${TARGET_NAME} STREAMED ${_streamed} SPLIT_ARGS ${_split_args} SPLIT_INPUTS ${_split_inputs})
 
     # A folder that is not there has no entry above, and a plain build would not see its first file without a glob on it
     if(NOT IS_DIRECTORY "${ARG_APP_ROOT}/web/config")
