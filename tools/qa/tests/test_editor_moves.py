@@ -78,6 +78,7 @@ class FakeEditor:
         self.extra_documents = []
         self.not_editor = False
         self.sections = set()
+        self.text_fields = {}  # component to the labels of its text fields, drawn under its numbers
         self.cards = [("TransformComponent", TRANSFORM_FIELDS), ("StressRunComponent", 0)]  # the components of the selected node and the fields of each
         self.values = {}
         self.dock_width = SPLITTER_X - 1
@@ -164,6 +165,9 @@ class FakeEditor:
             if component in self.sections:
                 for index in range(fields):
                     found.append(item(f"##{index}", INSPECTOR, x + 28, y, 241.0, 23.0))
+                    y += FIELD_HEIGHT
+                for label in self.text_fields.get(component, ()):
+                    found.append(item(label, INSPECTOR, x + 28, y, 241.0, 23.0))
                     y += FIELD_HEIGHT
         found.append(item(" Add Component", INSPECTOR, x + 10, y + 6, 350.0, 24.0))
         return found
@@ -299,6 +303,8 @@ class FakeEditor:
             self.focus = label
         elif label.startswith("##") and label[2:].isdigit():
             self.focus = None
+        elif any(label in fields for fields in self.text_fields.values()):
+            self.focus = label
         elif label == " Save" and self.save_clears:
             self.dirty_flag = False
         self.pointer = (x, y)
@@ -421,6 +427,14 @@ def test_a_field_that_is_not_in_the_section_lists_what_is(ed):
     editor.select_node(ed, "Run")
     with pytest.raises(SessionError, match=r"0 controls called '##9' in 'TransformComponent'.*##0"):
         editor.set_number_field(ed, editor.field_label(9), 1, "TransformComponent")
+
+
+def test_a_field_named_on_the_left_is_found_by_the_label_without_the_leading_hashes(ed):
+    ed.text_fields = {"TransformComponent": ["##title##7"]}
+    editor.widen_left_dock(ed)
+    editor.select_node(ed, "Run")
+    editor.set_text_field(ed, "title##7", "Hi", "TransformComponent")
+    assert ed.values["##title##7"] == "Hi"
 
 
 def test_a_text_field_replaces_its_text_and_the_row_follows(ed):

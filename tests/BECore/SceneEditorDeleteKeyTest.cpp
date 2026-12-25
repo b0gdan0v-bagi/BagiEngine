@@ -260,14 +260,14 @@ namespace BECore::Tests {
         EXPECT_EQ(toasts.count, 2);
     }
 
-    TEST_F(SceneEditorDeleteKeyTest, TheFocusedHierarchyDeletesItsOwnNodeAlone) {
+    TEST_F(SceneEditorDeleteKeyTest, TheFocusedHierarchyDeletesTheWholeSelectionAsOneStep) {
         SelectAll();
         FocusHierarchy();
         PressKey(ImGuiKey_Backspace);
 
-        EXPECT_FALSE(Exists("Stone")) << "the primary node";
-        EXPECT_TRUE(Exists("Token")) << "the window's key would have taken it too";
-        EXPECT_TRUE(Exists("Board"));
+        EXPECT_FALSE(Exists("Board"));
+        EXPECT_FALSE(Exists("Token"));
+        EXPECT_FALSE(Exists("Stone"));
         EXPECT_EQ(StepCount(), 1u);
     }
 

@@ -37,6 +37,7 @@
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
@@ -52,6 +53,7 @@
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
+#include <Widgets/SceneEditor/SceneEditorSplit.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
@@ -962,8 +964,9 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
-        if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            _hierarchy.revealNode = event.parent;
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
+            SelectRevealed(*scene, event.node);
         }
     }
 
@@ -1146,7 +1149,7 @@ namespace BECore {
             DeleteSelection(*scene);
         }
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginHierarchy();
 
         HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
@@ -1160,8 +1163,7 @@ namespace BECore {
         AnnounceSelection(scene);
         AnnounceUIElement(scene);
 
-        ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginInspector();
 
         DrawSelectionPath(*scene);
         if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
@@ -1204,6 +1206,10 @@ namespace BECore {
             // A removed subtree may have held the canvas element in the inspector (the dialogs find their node again every frame)
             ResetUISelection();
             _hierarchy.nodeRemoved = false;
+        }
+        if (_hierarchy.deleteRequested) {
+            _hierarchy.deleteRequested = false;
+            DeleteSelection(scene);
         }
         if (_hierarchy.addNodeRequested) {
             _hierarchy.addNodeRequested = false;
@@ -1316,6 +1322,7 @@ namespace BECore {
         // What a card asked to remove or to move, held while the list it is in changes
         IntrusivePtr<IComponent> asked;
         Optional<size_t> moveTo;
+        const ScopedNamesOnLeft namesOnLeft;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();

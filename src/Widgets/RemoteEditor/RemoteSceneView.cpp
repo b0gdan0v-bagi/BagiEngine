@@ -1,6 +1,7 @@
 #include "RemoteSceneView.h"
 
 #include <EASTL/algorithm.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
@@ -8,6 +9,7 @@
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <Widgets/SceneEditor/ComponentListView.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
+#include <Widgets/SceneEditor/SceneEditorSplit.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <imgui.h>
 
@@ -106,7 +108,7 @@ namespace BECore {
         // A link that is not up takes no click, a selection included: the components of another node could not be read
         ImGui::BeginDisabled(session.GetState() != RemoteSessionState::Attached);
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginHierarchy();
         RemoteHierarchySource source(session);
         if (_reveal) {
             if (const Optional<HierarchyRow> row = source.Reveal(*_reveal)) {
@@ -118,8 +120,7 @@ namespace BECore {
         ImGui::EndChild();
         AnnounceSelection(session);
 
-        ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginInspector();
         if (!PanelBarsRegistry::Draw(inspectorAsset)) {
             DrawComponents(session);
         }
@@ -131,6 +132,7 @@ namespace BECore {
     void RemoteSceneView::DrawComponents(RemoteSession& session) {
         if (const RemoteTreeNode* const node = SelectedNode(session)) {
             RemoteComponentList list(session, *node);
+            const ScopedNamesOnLeft namesOnLeft;
             // Nothing is removable, so no removal is asked for
             static_cast<void>(DrawComponentList(list));
         }

@@ -43,13 +43,13 @@ Or press `Ctrl+Shift+E` in a running app to switch between the app and the edito
 
 The editor starts with the Viewport and a column for chats. Press the **Scene** tab at the left edge: the Scene Editor opens.
 
-![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle](img/demo-editor.png)
+![The editor: on the left the Scene Editor with the hierarchy over the inspector of the node Title, in the middle the viewport with the scene](img/demo-editor.png)
 
 The three parts you need now:
 
 - **Hierarchy** (on the left, in the Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
 - **Viewport** (middle): the scene as the app draws it. An editor starts with the app stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the app there, and **Stop** brings the scene back as it was.
-- **Inspector** (next to the hierarchy): the fields of the picked node.
+- **Inspector** (under the hierarchy): the fields of the picked node. Drag the border between the two to change their heights.
 
 ## 3. Pick a node and change a field
 

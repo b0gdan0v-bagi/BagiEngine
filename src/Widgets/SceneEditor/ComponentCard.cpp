@@ -17,6 +17,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -131,6 +132,11 @@ namespace BECore {
             }
         }
 
+        /// The key of whether a card is open: what the component is, not the node or the id stack, so the next node that has one shows it the same way
+        ImGuiID OpenStateId(const ClassMeta& meta, uint32_t ordinal) {
+            return ImHashData(&ordinal, sizeof(ordinal), ImHashStr(meta.typeName.data(), meta.typeName.size()));
+        }
+
         void DrawEnabledBox(IComponent& component, const ComponentCardContext& context, ComponentCardAnswer& answer) {
             bool enabled = component.IsEnabled();
             if (ImGui::Checkbox("##card_enabled", &enabled)) {
@@ -185,13 +191,15 @@ namespace BECore {
         }
         // Where ImGui starts the label of a framed tree node: after the arrow and three paddings
         const float labelLeft = ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::GetStyle().FramePadding.x;
+        const uint32_t ordinal = OrdinalOf(component);
+        ImGui::SetNextItemStorageID(OpenStateId(meta, ordinal));
         // The checkbox and the menu button lie over the header, which must let them take the pointer
         const bool open = SectionHeader(label, ImGuiTreeNodeFlags_AllowOverlap);
         if (dimmed) {
             ImGui::PopStyleColor();
         }
         const ImVec2 headerMin = ImGui::GetItemRectMin();
-        FillItemWithTouchFlash(context.highlights.ComponentAlpha(context.nodeId, meta.typeName, OrdinalOf(component)));
+        FillItemWithTouchFlash(context.highlights.ComponentAlpha(context.nodeId, meta.typeName, ordinal));
         if (!dimmed) {
             TintHeaderIcon(meta, labelLeft);
         }

@@ -51,7 +51,9 @@ namespace BECore {
      * and "Remove". Needs a frame in progress; under `BeginDisabled` the
      * whole card is disabled. Allocates nothing in a frame with no click.
      *
-     * @param index Tells the cards of one window apart: the ImGui ids of the card and of its body are under it
+     * Whether the card is open is kept per component type and its place among that type, so it holds for every node that has such a component.
+     *
+     * @param index Tells the cards of one window apart: the ImGui ids of the card's items and of its body are under it
      * @param apply What the menu offers of "Apply to prefab"
      * @param body Draws the fields; returns true when it changed one
      */

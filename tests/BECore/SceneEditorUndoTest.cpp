@@ -319,15 +319,23 @@ namespace BECore::Tests {
             }
         }
 
+        /// The inspector stands under the hierarchy, so a window of the usual height shows only the first rows of a card
+        void MakeWindowTall() {
+            ImGui::GetIO().DisplaySize = kTallDisplaySize;
+            ImGui::SetWindowSize("Scene Editor", kTallDisplaySize);
+            Settle();
+        }
+
         void Run(PoolString command) {
             EditorCommandEvent::Emit(command);
             Settle();
         }
 
-        /// The visible item whose label, or its part before `##`, is @p label
+        /// The visible item whose label, or its part before `##`, is @p label; a field named on the left is `##<label>##<id>`
         const ImGuiItemRecord* Find(StringView label) {
+            const String named = Format("##{}##", label);
             for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesLabel(label)) {
+                if (item.visible && (item.MatchesLabel(label) || StringView(item.label).starts_with(named))) {
                     return &item;
                 }
             }
@@ -792,6 +800,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, TypingInOneFieldAndThenInAnotherOfTheSameComponentIsTwoSteps) {
         Select(Node("Board"));
+        MakeWindowTall();
         ASSERT_NO_FATAL_FAILURE(Click(FindText("TextComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Board"));
 
@@ -878,6 +887,7 @@ namespace BECore::Tests {
     TEST_F(SceneEditorUndoTest, APoolStringFieldTakesItsTextWhenItIsLeftAndTwoFieldsAreTwoSteps) {
         Node("Token").AddComponent(New<AudioSourceComponent>());
         Select(Node("Token"));
+        MakeWindowTall();
         ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Token"));
 
@@ -926,7 +936,8 @@ namespace BECore::Tests {
         Node("Token").AddComponent(New<AudioSourceComponent>());
         Node("Board").AddComponent(New<AudioSourceComponent>());
         Select(Node("Token"));
-        // The cards stay open from node to node, by their place in the list
+        // The cards stay open from node to node, by their type and their place among it
+        MakeWindowTall();
         ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
         const Vector<String> token = ComponentTexts(Node("Token"));
 
@@ -1000,9 +1011,7 @@ namespace BECore::Tests {
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
         // The numbers of the rect lie below what the window shows at its first size
-        ImGui::GetIO().DisplaySize = kTallDisplaySize;
-        ImGui::SetWindowSize("Scene Editor", kTallDisplaySize);
-        Settle();
+        MakeWindowTall();
         const UIRectSpec loaded = panel.style.rect;
 
         // The first number of the rect section is X

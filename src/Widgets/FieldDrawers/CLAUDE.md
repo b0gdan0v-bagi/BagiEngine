@@ -57,5 +57,5 @@ const bool _registeredStars = [] {
 
 The field asks for it with `BE_FIELD_ATTRS(drawer(stars))`; a module below `RuntimeModule` can only do that, and gets the drawer the program registered. The translation unit must be linked in: a file of a static library that holds nothing but the initializer needs `WHOLE_ARCHIVE` (an app's module has it).
 
-- `WriteFieldLabel` makes the label the QA helpers find a field by; `WritePickerButtonId` the id of a picker button before it.
+- `WriteFieldLabel` makes the label the QA helpers find a field by; `WritePickerButtonId` the id of a picker button before it. In the Scene Editor's cards the label shows nothing and the inspector has drawn the name on the left before the drawer runs (`AreNamesOnLeft`), so a drawer writes no name of its own there.
 - The frame must not allocate once settled: labels on the stack, anything composed kept until its key moves.
