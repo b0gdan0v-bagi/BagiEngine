@@ -42,6 +42,8 @@ RANGES = {
     "minCover": FRACTION,
     "maxOffset": FRACTION,
 }
+# Every name a verdict's `failed` can hold. ArtGenVerdictTest reads this tuple from the source, so that the editor has a meaning for each
+CHECK_NAMES = ("empty", "edge", "pieces", "bodies", "halo", "background", "small", "offCentre")
 
 MAX_SIDE = 256
 FLOOR_MIN_DEPTH = 0.3  # a valley this deep (over the lower peak) is between two bodies, so its floor is the base they share
