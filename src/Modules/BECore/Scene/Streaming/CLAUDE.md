@@ -16,7 +16,7 @@ A `WorldPiece` is a node file (the reference of `<node ref>`), the place it stan
 - **Holes:** a broken piece is one error and is not tried again while its entry lasts. A piece that the focus stands in and that is not shown is one warning.
 - **No hole allowed:** `LoadNow()` shows every wanted piece before it returns, its assets loaded on the main thread, with no bound of nodes, and its first draw decoding whatever model was not prepared. On the control service's manual clock every update does, since a replay must not depend on how fast the machine reads.
 - **`scene_get`** answers the loaded and the failed pieces, how many are pending and what their assets take (`live`).
-- **The list:** one that only grew keeps what is loaded, so an app may extend a corridor as it goes; any other change drops all and starts over.
+- **The list:** one that only grew keeps what is loaded, so an app may extend a corridor as it goes; any other change drops all and starts over. A component of a piece may change it as it attaches: the next update takes that in, so a piece weighed in this one may be shown before the budget is asked about it.
 
 ## Over several frames
 

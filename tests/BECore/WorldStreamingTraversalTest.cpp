@@ -1,5 +1,7 @@
 // A streamed world over many frames: pieces that go in and out a bounded number of nodes at a time, over a long way
 
+#include "WorldStreamingTraversalTest.h"
+
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -11,6 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <EASTL/algorithm.h>
+#include <Generated/WorldStreamingTraversalTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -129,6 +132,13 @@ namespace BECore::Tests {
                 }));
             }
 
+            /// A node file of a piece with one child; @p components are of its node beside the transform, @p childComponents of the child
+            void WriteProbed(StringView name, StringView components, StringView childComponents) const {
+                WriteFile(_dir / Format("nodes/{}.xml", name), Format(R"(<node contentVersion="{}" name="Cell"><components><component type="TransformComponent"/>{}</components>)"
+                                                                      R"(<children><node name="Child"><components>{}</components></node></children></node>)",
+                                                                      kContentVersion, components, childComponents));
+            }
+
             /// Frames until @p piece stands in the scene with @p children of its children, hidden
             void RunUntilHalf(StringView piece, size_t children) {
                 EXPECT_TRUE(WaitUntil([&] {
@@ -154,6 +164,27 @@ namespace BECore::Tests {
         };
 
     }  // namespace
+
+    void WorldAttachProbe::OnAttached() {
+        for (SceneNode* node = GetNode().GetParent(); node != nullptr; node = node->GetParent()) {
+            const IntrusivePtr<WorldStreamingComponent> world = node->GetComponent<WorldStreamingComponent>();
+            if (!world) {
+                continue;
+            }
+            switch (_act) {
+                case WorldProbeAct::Extend:
+                    world->AddPiece("nodes/world_cell"_intern, Vec3d{2.0, 0.0, 0.0}, 2.0f);
+                    break;
+                case WorldProbeAct::Clear:
+                    world->ClearPieces();
+                    break;
+                case WorldProbeAct::Remove:
+                    node->RemoveComponent("WorldStreamingComponent"_intern);
+                    break;
+            }
+            return;
+        }
+    }
 
     TEST_F(WorldStreamingTraversalTest, ALongWayStaysWithinItsBoundsInEveryFrame) {
         Load(Format(R"(<node name="Focus" refId="Focus"><components><component type="TransformComponent"/><component type="OriginShiftComponent" shiftDistance="1000"/></components></node>)"
@@ -277,6 +308,71 @@ namespace BECore::Tests {
         const SceneNode& piece = Node("Cell 0");
         EXPECT_TRUE(piece.IsVisible());
         EXPECT_EQ(CountSubtreeNodes(piece), kPieceNodes);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, APieceAddedByAnAttachingPieceWaitsForTheNextUpdate) {
+        WriteProbed("world_extends", {}, R"(<component type="WorldAttachProbe" act="Extend"/>)");
+        WritePiece("world_heard", Format(R"(<component type="AudioSourceComponent" clip="{}"/>)", Clip(1)));
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1" budgetMB="100")");
+        Add(0.0, "nodes/world_extends");
+        Add(1.0, "nodes/world_heard");
+        LogRecorder log;
+        // With nothing delivered the second piece is not weighed yet when the first one is half in
+        ASSERT_TRUE(WaitUntil([&] {
+            ScriptSceneTest::Frame();
+            return FindNodeBelow(Root(), "Cell 0") != nullptr;
+        }));
+        ASSERT_EQ(Pieces(), "Cell 0");
+
+        // One update that attaches the child, which extends the list, and then weighs the second piece
+        World().LoadNow();
+
+        ASSERT_EQ(Pieces(), "Cell 0, Cell 1");
+        EXPECT_FALSE(World().IsSettled());
+        const uint64_t first = Node("Cell 0").GetRuntimeId();
+        const uint64_t second = Node("Cell 1").GetRuntimeId();
+
+        Settle();
+        LogEvent::Flush();
+
+        ASSERT_EQ(Pieces(), "Cell 0, Cell 1, Cell 2");
+        EXPECT_EQ(Node("Cell 0").GetRuntimeId(), first);
+        EXPECT_EQ(Node("Cell 1").GetRuntimeId(), second);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, AnAttachingPieceMayClearThePieces) {
+        WriteProbed("world_clears", Format(R"(<component type="AudioSourceComponent" clip="{}"/>)", Clip(0)), R"(<component type="WorldAttachProbe" act="Clear"/>)");
+        LoadWorld();
+        Add(0.0, "nodes/world_clears");
+        LogRecorder log;
+
+        Settle();
+        Frame();
+        LogEvent::Flush();
+
+        EXPECT_EQ(World().GetPieces().size(), 0u);
+        EXPECT_EQ(Pieces(), "");
+        EXPECT_FALSE(CoreManager::GetResourceManager().GetCache().Contains(PoolString::Intern(Clip(0))));
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, AnAttachingPieceMayTakeTheWorldComponentOff) {
+        WriteProbed("world_removes", Format(R"(<component type="AudioSourceComponent" clip="{}"/><component type="WorldAttachProbe" act="Remove"/>)", Clip(0)), {});
+        LoadWorld();
+        Add(0.0, "nodes/world_removes");
+        LogRecorder log;
+
+        ASSERT_TRUE(WaitUntil([&] {
+            Frame();
+            return Node("World").GetComponent<WorldStreamingComponent>() == nullptr;
+        }));
+        Frame();
+        LogEvent::Flush();
+
+        EXPECT_EQ(Pieces(), "");
+        EXPECT_FALSE(CoreManager::GetResourceManager().GetCache().Contains(PoolString::Intern(Clip(0))));
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
     }
 
     TEST_F(WorldStreamingTraversalTest, TheLiveMemberSaysWhatTheWorldHolds) {

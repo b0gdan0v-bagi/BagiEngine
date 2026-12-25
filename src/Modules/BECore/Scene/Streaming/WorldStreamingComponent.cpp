@@ -212,8 +212,9 @@ namespace BECore {
             // What is ready goes in before anything more is made, so that a near piece does not wait for the nodes of farther ones
             AttachPieces(budget);
             bool weighed = Advance(now, budget);
-            // What a piece takes is known once its assets are there, so the budget is asked again before it is shown
-            while (weighed && _budgetMB > 0.0f) {
+            // What a piece takes is known once its assets are there, so the budget is asked again before it is shown. A list that an attaching piece
+            // changed waits: the runs are those of the list before it until the next update takes it in
+            while (weighed && !_dirty && _budgetMB > 0.0f) {
                 Select(*focus);
                 // Without holes: what the budget lets in instead is not left to a later update
                 weighed = now && Advance(now, budget);
@@ -282,6 +283,7 @@ namespace BECore {
     }
 
     void WorldStreamingComponent::Select(const Vec3d& focus) {
+        ASSERT(_runs.size() == _pieces.size(), "a selection over pieces that were not taken in");
         const StreamingDistances distances{.loadDistance = _loadDistance, .unloadMargin = _unloadMargin, .pathAhead = _pathAhead, .pathBehind = _pathBehind};
         const auto isHeld = [this](size_t piece) {
             const WorldPieceState state = _runs[piece].state;

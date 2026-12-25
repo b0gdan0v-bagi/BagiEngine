@@ -36,6 +36,8 @@ namespace BECore {
 
     private:
         static Task<void> DecodeInBackground(IntrusivePtr<ModelImageDecode> request);
+        /// Apart from the coroutine, which may carry no memory tag
+        void Decode();
 
         Vector<ModelImage> _encoded;  // the task's once it runs
         const ImageDecodeFunction _decode;

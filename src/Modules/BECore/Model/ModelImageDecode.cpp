@@ -12,6 +12,12 @@ namespace BECore {
         return request;
     }
 
+    void ModelImageDecode::Decode() {
+        BE_MEM_TAG(Resource);
+        _pixels = DecodeModelImages({_encoded.data(), _encoded.size()}, _decode);
+        _encoded = {};
+    }
+
     Task<void> ModelImageDecode::DecodeInBackground(IntrusivePtr<ModelImageDecode> request) {
         // A single-thread build runs a task's first slice inside Run(): yielding puts the decode under the frame budget
         co_await Yield();
@@ -19,11 +25,7 @@ namespace BECore {
         if (request->GetRefCount() == 1) {
             co_return;
         }
-        {
-            BE_MEM_TAG(Resource);
-            request->_pixels = DecodeModelImages({request->_encoded.data(), request->_encoded.size()}, request->_decode);
-            request->_encoded = {};
-        }
+        request->Decode();
         request->_done.store(true, std::memory_order_release);
     }
 
