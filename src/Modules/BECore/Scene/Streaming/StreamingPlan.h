@@ -18,14 +18,15 @@ namespace BECore {
 
     /// A piece to hold
     struct StreamingWanted {
-        size_t piece = 0;       // index in the pieces
-        double distance = 0.0;  // to its edge; negative inside
-        bool held = false;      // false: it is to be loaded
+        size_t piece = 0;            // index in the pieces
+        double distance = 0.0;       // to its edge from the focus or the path window; negative inside
+        double focusDistance = 0.0;  // the same from the focus alone
+        bool held = false;           // false: it is to be loaded
     };
 
     /// The answer of StreamingPlan::Select, in buffers the caller keeps
     struct StreamingSelection {
-        Vector<StreamingWanted> wanted;  // to load and to keep, nearest first, ties by index
+        Vector<StreamingWanted> wanted;  // to load and to keep, in the order to load them (`Scene/Streaming/CLAUDE.md`, "Selection")
         Vector<size_t> dropped;          // held and not wanted any more, by index
     };
 

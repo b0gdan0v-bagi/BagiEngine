@@ -21,6 +21,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
 - **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (the file as it is: `LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.
+- A large world loaded and dropped in pieces of node files around a focus: `Streaming/CLAUDE.md`.
 
 ## Saving
 

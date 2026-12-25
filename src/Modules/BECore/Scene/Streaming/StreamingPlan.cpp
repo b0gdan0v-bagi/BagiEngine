@@ -83,7 +83,8 @@ namespace BECore {
 
         for (size_t i = 0; i < pieces.size(); ++i) {
             const WorldPiece& piece = pieces[i];
-            double distance = (piece.place - focus).Length();
+            const double toFocus = (piece.place - focus).Length();
+            double distance = toFocus;
             if (HasPath()) {
                 distance = std::min(distance, std::sqrt(Nearest(piece.place, from, to).distanceSquared));
             }
@@ -92,14 +93,21 @@ namespace BECore {
             const bool held = isHeld(i);
             const double limit = static_cast<double>(distances.loadDistance) + (held ? distances.unloadMargin : 0.0f);
             if (distance <= limit) {
-                selection.wanted.push_back({i, distance, held});
+                selection.wanted.push_back({i, distance, toFocus - piece.radius, held});
             } else if (held) {
                 selection.dropped.push_back(i);
             }
         }
 
-        eastl::sort(selection.wanted.begin(), selection.wanted.end(),
-                    [](const StreamingWanted& left, const StreamingWanted& right) { return left.distance != right.distance ? left.distance < right.distance : left.piece < right.piece; });
+        // What the focus or the window has reached counts as equally near: along a path the way to the focus says what is wanted first
+        eastl::sort(selection.wanted.begin(), selection.wanted.end(), [](const StreamingWanted& left, const StreamingWanted& right) {
+            const double leftReach = std::max(left.distance, 0.0);
+            const double rightReach = std::max(right.distance, 0.0);
+            if (leftReach != rightReach) {
+                return leftReach < rightReach;
+            }
+            return left.focusDistance != right.focusDistance ? left.focusDistance < right.focusDistance : left.piece < right.piece;
+        });
     }
 
 }  // namespace BECore

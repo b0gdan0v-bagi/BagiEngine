@@ -60,6 +60,18 @@ namespace BECore::Tests {
         EXPECT_EQ(world.At({}), (Vector<size_t>{3, 1, 2}));
     }
 
+    TEST(StreamingPlanTest, WhatThePathReachesIsOrderedFromTheFocusOutwards) {
+        PlannedWorld world;
+        world.distances.loadDistance = 5.0f;
+        world.distances.pathAhead = 500.0f;
+        world.plan.SetPath(Array<Vec3d, 2>{Vec3d{0.0, 0.0, 0.0}, Vec3d{1000.0, 0.0, 0.0}});
+        world.Add({400.0, 0.0, 0.0}, 10.0f);
+        world.Add({100.0, 0.0, 0.0}, 10.0f);
+        world.Add({300.0, 0.0, 0.0}, 50.0f);  // the deepest inside the window, not the nearest to the focus
+
+        EXPECT_EQ(world.At({}), (Vector<size_t>{1, 2, 0}));
+    }
+
     TEST(StreamingPlanTest, AFocusAtTheBorderChangesNothing) {
         PlannedWorld world;
         world.distances.loadDistance = 10.0f;
@@ -90,7 +102,7 @@ namespace BECore::Tests {
 
         Vec3d focus{};
         EXPECT_EQ(world.At(focus), (Vector<size_t>{0, 1, 2}));
-        EXPECT_EQ(world.Walk(focus, {100.0, 0.0, 0.0}), (Vector<size_t>{1, 2, 3, 4}));
+        EXPECT_EQ(world.Walk(focus, {100.0, 0.0, 0.0}), (Vector<size_t>{2, 1, 3, 4}));
     }
 
     TEST(StreamingPlanTest, APathThatCrossesItselfDoesNotJump) {

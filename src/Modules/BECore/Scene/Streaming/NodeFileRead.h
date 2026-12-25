@@ -26,6 +26,9 @@ namespace BECore {
         /// Starts the read of the node file of @p ref. Main thread; @p fs must outlive the task pool and nothing may mount or unmount on it
         [[nodiscard]] static IntrusivePtr<NodeFileRead> Start(const FileSystem& fs, StringView ref);
 
+        /// Start() that reads on the calling thread, for who cannot wait: the request is done when it returns
+        [[nodiscard]] static IntrusivePtr<NodeFileRead> ReadNow(const FileSystem& fs, StringView ref);
+
         NodeFileRead(PassKey<NodeFileRead>, const FileSystem& fs, StringView ref) : _fs(fs), _ref(ref) {}
 
         /// Whether the files have been read; true from then on

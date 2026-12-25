@@ -41,6 +41,13 @@ namespace BECore {
         return read;
     }
 
+    IntrusivePtr<NodeFileRead> NodeFileRead::ReadNow(const FileSystem& fs, StringView ref) {
+        IntrusivePtr<NodeFileRead> read = New<NodeFileRead>(PassKey<NodeFileRead>{}, fs, ref);
+        read->Read();
+        read->_done.store(true, std::memory_order_release);
+        return read;
+    }
+
     Task<void> NodeFileRead::ReadInBackground(IntrusivePtr<NodeFileRead> read) {
         // A single-thread build runs a task's first slice inside Run(): yielding puts the read under the frame budget
         co_await Yield();
