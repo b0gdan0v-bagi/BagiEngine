@@ -187,7 +187,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPlaySaveState, "play.saveState", CATEGORY = App);
         /// Loads a state dump over the running app; the argument is the path
         BE_EDITOR_COMMAND(kPlayLoadState, "play.loadState", CATEGORY = App);
-        /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
+        /// Flips what a press in the viewport is for, "Clicks: App" (`ViewportInputMode::Play`, the game gets it) or "Clicks: Editor" (`Edit`). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
         /// a bare letter is refused as a hotkey, the keys W / E / R / C / X / F are read by the viewport itself while it has the keys

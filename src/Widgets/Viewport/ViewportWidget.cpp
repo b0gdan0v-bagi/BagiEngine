@@ -53,9 +53,9 @@ namespace BECore {
         constexpr float kSelectionOutlineThickness = 2.0f;  // the outline of the selected node, in screen units
         constexpr float kPercent = 100.0f;
         constexpr float kFrameMargin = 24.0f;  // the room around the selection that F leaves, in screen units
-        constexpr const char* kPlayMark = ICON_LC_GAMEPAD_2 " Play";
-        constexpr const char* kEditMark = ICON_LC_MOUSE_POINTER_2 " Edit";
-        // The first toolbar row of the window, the asset of ViewportToolbarModel
+        constexpr const char* kAppClicksMark = ICON_LC_GAMEPAD_2 " Clicks: App";
+        constexpr const char* kEditorClicksMark = ICON_LC_MOUSE_POINTER_2 " Clicks: Editor";
+        // The toolbar over the image, the asset of ViewportToolbarModel
         constexpr StringView kToolbarAsset = "ViewportToolbarPanel";
         // The grid is not drawn when its lines would be closer than this on screen (a big target shown small)
         constexpr float kMinDrawnGridStep = 2.0f;
@@ -247,7 +247,7 @@ namespace BECore {
         _capture.Refuse("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
-        if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
+        if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow(_underToolbarRight)) {
             toolbar.ClearFindingsOverlay();
         }
     }
@@ -341,6 +341,8 @@ namespace BECore {
 
         // The choices are read after the bar is drawn: its model takes what the controls wrote at the end of the draw, so a choice applies in this frame
         PanelBarsRegistry::Draw(kToolbarAsset);
+        const ImVec2 underToolbar = ImGui::GetCursorScreenPos();
+        _underToolbarRight = ImVec2(underToolbar.x + ImGui::GetContentRegionAvail().x, underToolbar.y);
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         const PreviewSettings preview = toolbar.GetPreview();
         const ViewportInputMode inputMode = EffectiveInputMode(toolbar.GetInputMode(), editingScenes);
@@ -557,7 +559,10 @@ namespace BECore {
                 SendEditClick(ViewportEditClickEvent(still->x, still->y, ImGuiMouseButton_Left), frame.scale);
             }
             DrawGameMarks(frame.imageMin, frame.imageMax);
-            DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+            // While the scenes are edited every click is the editor's, so there is nothing to tell
+            if (!editingScenes) {
+                DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+            }
             _documentMode.EndBadge();
         } else {
             DropLocalInput();
@@ -834,7 +839,7 @@ namespace BECore {
 
     void ViewportWidget::DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const {
         const bool edit = target == ViewportInputTarget::Editor;
-        const char* mark = edit ? kEditMark : kPlayMark;
+        const char* mark = edit ? kEditorClicksMark : kAppClicksMark;
         const ImGuiPalette& palette = GetImGuiPalette();
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImVec2 textSize = ImGui::CalcTextSize(mark);

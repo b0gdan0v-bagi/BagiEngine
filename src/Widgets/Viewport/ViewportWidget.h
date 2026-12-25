@@ -197,7 +197,7 @@ namespace BECore {
         /// Whether a plain left click at @p point, in target pixels, lands where the one before it did: within kBoxSelectMinDrag screen units
         [[nodiscard]] bool RepeatsLastClick(const Vec2& point, float scale) const;
 
-        // The badge of the effective input mode in the top-right corner of the image
+        // Who gets a click, in the top-right corner of the image; drawn only while the app plays
         void DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const;
 
         BE_REFLECT_FIELD BECore::Color _clearColor{30, 30, 30, 255};
@@ -215,7 +215,8 @@ namespace BECore {
         Vector<HoverRegion> _regionHits;
         Vector<RegionMark> _canvasRegionMarks;
         Vector<TouchMark> _canvasTouchMarks;
-        ViewportUIDebug _uiDebug;  // element rects, anchors, design rectangle and findings (they keep their marks between frames)
+        ViewportUIDebug _uiDebug;             // element rects, anchors, design rectangle and findings (they keep their marks between frames)
+        Optional<ImVec2> _underToolbarRight;  // the top right of the area under the toolbar as last drawn: where the findings window appears
         bool _highlightTextFit = false;
         bool _gridEnabled = false;
         int32_t _gridStep = 0;

@@ -92,6 +92,24 @@ namespace BECore::Tests {
             return false;
         }
 
+        /// Whether the window of the viewport drew text in the top right of its image, where only the mark of the click target writes
+        bool HasClicksMark() {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+            if (window == nullptr) {
+                ADD_FAILURE() << "no viewport window";
+                return false;
+            }
+            constexpr float kRows = 3.0f;  // the depth of the corner that is looked at, in text lines
+            const ImU32 text = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().text);
+            const ImRect& content = window->ContentRegionRect;
+            for (const ImDrawVert& vertex : window->DrawList->VtxBuffer) {
+                if (vertex.col == text && vertex.pos.x > content.GetCenter().x && vertex.pos.y > content.Min.y && vertex.pos.y < content.Min.y + kRows * ImGui::GetFontSize()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// A toolbar that chooses the size of the target, which is what a resize is
         class CustomSizeToolbar final : public DefaultViewportToolbar {
         public:
@@ -285,6 +303,22 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
         EXPECT_EQ(game.ups, 1);
+    }
+
+    TEST_F(ViewportWidgetTest, TheClicksMarkIsDrawnOnlyWhileTheAppPlays) {
+        PlaySession& play = CoreManager::GetPlaySession();
+        play.BeginEditing();
+        Frame();
+        Frame();
+        EXPECT_FALSE(HasClicksMark());
+
+        play.Play(true);
+        Frame();
+        EXPECT_TRUE(HasClicksMark());
+
+        play.Stop();
+        Frame();
+        EXPECT_FALSE(HasClicksMark());
     }
 
     TEST_F(ViewportWidgetTest, TheImageHasAWarningFrameForTheWholePlayInEitherInputModeAndNoneWhileEditing) {
