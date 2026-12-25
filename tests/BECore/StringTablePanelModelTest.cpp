@@ -538,6 +538,29 @@ namespace BECore::Tests {
             EXPECT_EQ(Running("ru", "menu.quit"), "Выход") << "the text is the form other now";
         }
 
+        TEST_F(StringTablePanelModelTest, AFormOfAnAddedKeyFollowsItsRenameAndGoesWithItsDeletion) {
+            StartWithFile(kPluralFile);
+            ASSERT_TRUE(_table.SetLanguage("ru"_intern));
+            UIVars variables;
+            variables.Set("n"_intern, 3);
+            const auto shown = [&](StringView reference) { return variables.Expand(_table.Resolve(reference, variables)); };
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.coins");
+            Run(EditorCommandIds::kStringTableMakePlural);
+            _model->SetText(Row("menu.coins"), kRu, "{n} монеты", UIPluralCategory::Few);
+            _model->Update();
+            ASSERT_EQ(shown("{#menu.coins|n}"), "3 монеты");
+
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.money");
+
+            EXPECT_EQ(shown("{#menu.money|n}"), "3 монеты");
+            EXPECT_EQ(shown("{#menu.coins|n}"), "menu.coins") << "a key the table has not shows as itself";
+
+            Run(EditorCommandIds::kStringTableDeleteKey);
+
+            EXPECT_EQ(shown("{#menu.money|n}"), "menu.money");
+            EXPECT_EQ(shown("{#menu.coins|n}"), "menu.coins");
+        }
+
         TEST_F(StringTablePanelModelTest, ASettledFrameAllocatesNothing) {
             StartWithFile();
             View().search = "menu";

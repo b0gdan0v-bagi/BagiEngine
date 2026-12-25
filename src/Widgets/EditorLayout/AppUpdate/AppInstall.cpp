@@ -161,13 +161,13 @@ namespace BECore {
         return staging / kRetiredApp;
     }
 
-    std::expected<void, AppSwapFailure> SwapApp(const Path& app, const Path& candidate, const Path& staging) {
+    std::expected<void, AppSwapFailure> SwapApp(const Path& app, const Path& candidate, const Path& staging, AppRename rename) {
         const Path retired = MakeRetiredAppPath(staging);
-        if (const auto moved = RenameFile(app, retired); !moved) {
+        if (const auto moved = rename(app.View(), retired.View()); !moved) {
             return std::unexpected(AppSwapFailure{.message = moved.error()});
         }
-        if (const auto placed = RenameFile(candidate, app); !placed) {
-            const auto restored = RenameFile(retired, app);
+        if (const auto placed = rename(candidate.View(), app.View()); !placed) {
+            const auto restored = rename(retired.View(), app.View());
             if (!restored) {
                 return std::unexpected(AppSwapFailure{.message = Format("{}; the old app is at '{}': {}", placed.error(), retired.View(), restored.error()), .oldAppStaged = true});
             }
