@@ -146,8 +146,8 @@ namespace BECore {
         // The commands of the window and of the camera (reset, frame the selection)
         void OnCommand(const EditorCommandEvent& event);
 
-        /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
-        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
+        /// A warning frame around the image while the scenes are not edited (PlaySession), and the marks in its top-left corner, one under the other: "Paused" while
+        /// the game is paused (CoreManager::GetPause()) and "Playing" while it runs on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
         void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
 
         // The overlays over the image, in target pixels through @p frame and clipped to the panel: the view bounds (bars tinted), the bounds of
@@ -197,7 +197,7 @@ namespace BECore {
         /// Whether a plain left click at @p point, in target pixels, lands where the one before it did: within kBoxSelectMinDrag screen units
         [[nodiscard]] bool RepeatsLastClick(const Vec2& point, float scale) const;
 
-        // The badge of the effective input mode in the top-right corner of the image, and in Edit an outline around the image
+        // The badge of the effective input mode in the top-right corner of the image
         void DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const;
 
         BE_REFLECT_FIELD BECore::Color _clearColor{30, 30, 30, 255};

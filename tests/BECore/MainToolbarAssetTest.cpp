@@ -33,13 +33,16 @@ namespace BECore::Tests {
         constexpr ImVec2 kWideDisplaySize{1920.0f, 1080.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
+        constexpr int kTooltipFrames = 60;  // at kFrameSeconds, longer than a tooltip waits for a resting pointer
         constexpr int kSteadyFrames = 10;
         /// Long enough at the frame time of the fixture for ImGui's button repeat to start and fire
         constexpr int kHoldFrames = 60;
         constexpr StringView kAsset = "MainToolbarPanel";
         constexpr StringView kMenuAsset = "MainMenuPanel";
         /// The label of the Speed dropdown button: a text button with an element id keeps the `##` suffix
-        constexpr StringView kSpeedDropdown = "Speed##speed";
+        // Play and Stop carry no element id in their label: an icon and the word
+        constexpr StringView kPlayWord = " Play";
+        constexpr StringView kStopWord = " Stop";
         constexpr const char* kHostName = "##Host";
         constexpr float kPixelTolerance = 2.0f;
         /// The element ids of the menus of the shipped menu asset
@@ -174,7 +177,14 @@ namespace BECore::Tests {
             ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
+                if (_logFrame) {
+                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
+                }
                 MainToolbar::Draw();
+                if (_logFrame) {
+                    _log = ImGui::GetCurrentContext()->LogBuffer.c_str();
+                    ImGui::LogFinish();
+                }
             }
             ImGui::End();
             ImGui::Render();
@@ -259,16 +269,35 @@ namespace BECore::Tests {
             ClickItem(*item);
         }
 
+        void ClickEndingWith(StringView suffix) {
+            const ImGuiItemRecord* item = FindEndingWith(suffix);
+            ASSERT_NE(item, nullptr) << String(suffix.data(), suffix.size()).c_str();
+            ClickItem(*item);
+        }
+
         void ClickText(StringView label) {
             const ImGuiItemRecord* item = FindText(label);
             ASSERT_NE(item, nullptr) << String(label.data(), label.size()).c_str();
             ClickItem(*item);
         }
 
-        /// Opens the Speed dropdown unless it is open; a disabled dropdown stays closed
+        /// The text of a frame in which the pointer has rested on the button @p id, its tooltip included
+        String TextOver(StringView id) {
+            const ImGuiItemRecord& item = Require(Find(id));
+            ImGui::GetIO().AddMousePosEvent(item.CenterX(), item.CenterY());
+            for (int i = 0; i < kTooltipFrames; ++i) {
+                Frame();
+            }
+            _logFrame = true;
+            Frame();
+            _logFrame = false;
+            return _log;
+        }
+
+        /// Opens the speed dropdown unless it is open; a disabled dropdown stays closed
         void OpenSpeed() {
             if (FindText(kSpeedButtons.front().label) == nullptr) {
-                ClickText(kSpeedDropdown);
+                Click("speed");
             }
         }
 
@@ -303,22 +332,49 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
         IntrusivePtr<AssetPanelWidget> _menu;
         CommandRecorder _commands;
+        String _log;
+        bool _logFrame = false;
     };
 
     TEST_F(MainToolbarAssetTest, PlayIsShownWhileStoppedAndStopWhileRunningAndBothRunThePlayCommand) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        EXPECT_NE(Find("play"), nullptr);
-        EXPECT_EQ(Find("stop"), nullptr);
+        EXPECT_NE(FindEndingWith(kPlayWord), nullptr);
+        EXPECT_EQ(FindEndingWith(kStopWord), nullptr);
 
-        ASSERT_NO_FATAL_FAILURE(Click("play"));
+        ASSERT_NO_FATAL_FAILURE(ClickEndingWith(kPlayWord));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
-        EXPECT_EQ(Find("play"), nullptr);
-        EXPECT_NE(Find("stop"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click("stop"));
+        EXPECT_EQ(FindEndingWith(kPlayWord), nullptr);
+        EXPECT_NE(FindEndingWith(kStopWord), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickEndingWith(kStopWord));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 2u);
+    }
+
+    TEST_F(MainToolbarAssetTest, PlayAndStopSayTheirWordAndTheSpeedButtonShowsTheSpeedInForce) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_NE(FindEndingWith(kPlayWord), nullptr);
+        EXPECT_EQ(FindEndingWith(kStopWord), nullptr);
+        EXPECT_NE(FindText("1x###speed"), nullptr) << "the label follows the speed, the id does not";
+
+        _host->playModel.Sync(false, false, 0.25);
+        Settle();
+        EXPECT_NE(FindEndingWith(kStopWord), nullptr);
+        EXPECT_EQ(FindEndingWith(kPlayWord), nullptr);
+        EXPECT_NE(FindText("0.25x###speed"), nullptr);
+    }
+
+    TEST_F(MainToolbarAssetTest, ADisabledPlayButtonSaysWhatItNeeds) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        for (const StringView id : {"pause", "step", "speed"}) {
+            EXPECT_NE(TextOver(id).find("Press Play first"), String::npos) << String(id.data(), id.size()).c_str();
+        }
+
+        _host->playModel.Sync(false, false, 1.0);
+        Settle();
+        EXPECT_NE(TextOver("step").find("Pause the running app first"), String::npos);
+        EXPECT_EQ(TextOver("pause").find("first"), String::npos) << "an enabled button says what it does";
     }
 
     TEST_F(MainToolbarAssetTest, PauseIsDisabledWhileStoppedAndRunsItsCommandWhileTheGameRuns) {
@@ -334,7 +390,7 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, ASpeedButtonRunsTheCommandWithItsNumberOnlyWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(ClickText(kSpeedDropdown));
+        ASSERT_NO_FATAL_FAILURE(Click("speed"));
         for (const SpeedButton& button : kSpeedButtons) {
             EXPECT_EQ(FindText(button.label), nullptr) << "a disabled dropdown does not open: " << String(button.label).c_str();
         }
@@ -394,8 +450,8 @@ namespace BECore::Tests {
         const ImGuiItemRecord& menu = Require(Find("mainMenu"));
         const ImGuiItemRecord& undo = Require(Find("undo"));
         const ImGuiItemRecord& search = Require(FindEndingWith(" Search commands"));
-        const ImGuiItemRecord& play = Require(Find("play"));
-        const ImGuiItemRecord& speed = Require(FindText(kSpeedDropdown));
+        const ImGuiItemRecord& play = Require(FindEndingWith(kPlayWord));
+        const ImGuiItemRecord& speed = Require(Find("speed"));
         const ImGuiItemRecord& newChat = Require(Find("newChat"));
         const ImGuiItemRecord& agent = Require(FindEndingWith(" Agent"));
         EXPECT_EQ(Find("todo"), nullptr);
@@ -438,8 +494,8 @@ namespace BECore::Tests {
         const ImGuiItemRecord& bench = Require(FindText("Bench"));
         EXPECT_LT(Require(FindEndingWith(" Search commands")).maxX, lab.minX);
         EXPECT_LT(lab.maxX, bench.minX);
-        EXPECT_LT(bench.maxX, Require(Find("play")).minX);
-        EXPECT_EQ(lab.minY, Require(Find("play")).minY) << "one row";
+        EXPECT_LT(bench.maxX, Require(FindEndingWith(kPlayWord)).minX);
+        EXPECT_EQ(lab.minY, Require(FindEndingWith(kPlayWord)).minY) << "one row";
         EXPECT_TRUE(IsFilled("Lab"));
         EXPECT_FALSE(IsFilled("Bench"));
 
@@ -543,9 +599,9 @@ namespace BECore::Tests {
     TEST_F(MainToolbarAssetTest, WithoutTheAssetTheBarHasTheMenuButtonAloneAndItsMenusStillOpen) {
         ASSERT_NO_FATAL_FAILURE(StartMenu());
 
-        EXPECT_EQ(Find("play"), nullptr);
+        EXPECT_EQ(FindEndingWith(kPlayWord), nullptr);
         EXPECT_EQ(Find("undo"), nullptr);
-        EXPECT_EQ(FindText(kSpeedDropdown), nullptr);
+        EXPECT_EQ(Find("speed"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("mainMenu"));
         EXPECT_NE(Find("file"), nullptr);
     }

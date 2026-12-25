@@ -9,6 +9,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -33,6 +34,7 @@ namespace BECore::Tests {
         constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
+        constexpr int kTooltipFrames = 60;  // at kFrameSeconds, longer than a tooltip waits for a resting pointer
         constexpr StringView kAsset = "PhoneBarPanel";
         constexpr const char* kHostName = "##Host";
         constexpr auto kViewport = "Viewport"_intern;
@@ -142,7 +144,14 @@ namespace BECore::Tests {
                 _frameHeight = ImGui::GetFrameHeight();
                 _barHeight = MainToolbar::GetHeight();
                 if (ImGui::BeginChild("##PhoneBar", ImVec2(0.0f, _barHeight), ImGuiChildFlags_AlwaysUseWindowPadding, barFlags)) {
+                    if (_logFrame) {
+                        ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
+                    }
                     PanelBarsRegistry::Draw(kAsset);
+                    if (_logFrame) {
+                        _log = ImGui::GetCurrentContext()->LogBuffer.c_str();
+                        ImGui::LogFinish();
+                    }
                     const ImGuiWindow* bar = ImGui::GetCurrentWindow();
                     _barSize = bar->Size;
                     _barScrollMax = bar->ScrollMax;
@@ -244,6 +253,8 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         CommandRecorder _commands;
+        String _log;
+        bool _logFrame = false;
     };
 
     TEST_F(PhoneBarAssetTest, PlayIsShownWhileStoppedAndStopWhileRunningAndBothRunThePlayCommand) {
@@ -273,6 +284,19 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickText("Command palette"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
         EXPECT_EQ(FindEnding("Command palette"), nullptr) << "a pick closes the dropdown";
+    }
+
+    TEST_F(PhoneBarAssetTest, ADisabledPauseSaysThatPlayComesFirst) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const ImGuiItemRecord& pause = Require(Find("pause"));
+        ImGui::GetIO().AddMousePosEvent(pause.CenterX(), pause.CenterY());
+        for (int i = 0; i < kTooltipFrames; ++i) {
+            Frame();
+        }
+        _logFrame = true;
+        Frame();
+        _logFrame = false;
+        EXPECT_NE(_log.find("Press Play first"), String::npos);
     }
 
     TEST_F(PhoneBarAssetTest, TheMoreDropdownOffersDocumentsOnlyWithAKind) {
