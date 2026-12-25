@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scripting/IScriptLinks.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <LuauHost/LuauVm.h>
@@ -14,9 +15,11 @@ namespace BECore {
     /// A node as a script names it in a call: a node value, or a path from the scene root ("" the root)
     using ScriptNodeRef = Variant<uint64_t, StringView>;
 
-    /// What answers `self:node` and the node values of a VM, which name a node by SceneNode::GetRuntimeId()
-    class ILuauNodeHost {
+    /// What answers `self:node` and the node values of a VM, which name a node by SceneNode::GetRuntimeId(); the links of the method calls of its scripts are its own
+    class ILuauNodeHost : public IScriptLinks {
     public:
+        using IScriptLinks::FindNode;
+
         /// The node of @p instance, or the node at @p path from its scene's root when one is given; empty for none and for one being removed
         [[nodiscard]] virtual std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) = 0;
 
@@ -26,8 +29,8 @@ namespace BECore {
         /// The number a node value holds for @p node, which is in the live tree
         [[nodiscard]] virtual uint64_t HandOut(SceneNode& node) = 0;
 
-        /// Holds the node with the runtime id @p node when the scene of @p instance has it in its tree; a value of an id it did not find answers as one of a removed node
-        virtual void HandOutById(uint32_t instance, uint64_t node) = 0;
+        /// Holds the node with the runtime id @p node when the scene has it in its tree; a value of an id it did not find answers as one of a removed node
+        virtual void HandOutById(uint64_t node) = 0;
 
         /// The node @p node names while it is in its scene and not being removed, else null; asked only of an id this host gave
         [[nodiscard]] virtual SceneNode* ResolveNode(uint64_t node) = 0;

@@ -249,7 +249,7 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
         const ScriptHookScope scope(_class->ProfileOf(event.Type()));
         const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallWithEvent(function, _self, event, _id);
+        return _runtime->GetVm().CallWithEvent(function, _self, event);
     }
 
     std::expected<void, String> ScriptInstance::CallListener(const LuauRef& function, LuauArguments arguments) {
@@ -318,7 +318,9 @@ namespace BECore {
         _listening.clear();
     }
 
-    ScriptRuntime::ScriptRuntime() : _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {}
+    ScriptRuntime::ScriptRuntime(Scene& scene) : _scene(&scene), _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {
+        _host.SetLinks(this);
+    }
 
     ScriptRuntime::~ScriptRuntime() = default;
 
@@ -419,6 +421,7 @@ namespace BECore {
     }
 
     void ScriptRuntime::ReleaseHandles() {
+        _scene = nullptr;
         _elements.Clear();
         _nodes.Clear();
         _spawner.Clear();
@@ -523,24 +526,39 @@ namespace BECore {
         return _nodes.HandOut(node);
     }
 
-    void ScriptRuntime::HandOutById(uint32_t instance, uint64_t node) {
+    void ScriptRuntime::HandOutById(uint64_t node) {
         // The walk of the tree is for a node no value was made of yet, and for one that left it
-        if (_nodes.Resolve(node) != nullptr) {
+        if (_nodes.Resolve(node) != nullptr || _scene == nullptr) {
             return;
         }
-        const auto found = _instances.find(instance);
-        SceneNode* const owner = found != _instances.end() ? found->second->GetOwner().TryGetNode() : nullptr;
-        Scene* const scene = owner != nullptr ? owner->TryGetScene() : nullptr;
-        if (scene == nullptr) {
-            return;
-        }
-        if (SceneNode* const named = FindNodeByRuntimeId(scene->GetRootNode(), node)) {
+        if (SceneNode* const named = FindNodeByRuntimeId(_scene->GetRootNode(), node)) {
             (void)_nodes.HandOut(*named);
         }
     }
 
     SceneNode* ScriptRuntime::ResolveNode(uint64_t node) {
         return _nodes.Resolve(node);
+    }
+
+    SceneNode* ScriptRuntime::FindNode(NodeId id) {
+        SceneNode* const node = _nodes.Resolve(id.value);
+        return node != nullptr && node->TryGetScene() == _scene ? node : nullptr;
+    }
+
+    Optional<NodeId> ScriptRuntime::HandOutNode(SceneNode& node) {
+        if (_scene == nullptr || node.TryGetScene() != _scene || node.IsPendingRemoval()) {
+            return std::nullopt;
+        }
+        return NodeId{_nodes.HandOut(node)};
+    }
+
+    Optional<ScriptHandle> ScriptRuntime::HandOutComponent(IComponent& component) {
+        const SceneNode* const node = component.TryGetNode();
+        if (_scene == nullptr || node == nullptr || node->TryGetScene() != _scene || node->IsPendingRemoval()) {
+            return std::nullopt;
+        }
+        const auto handle = HandleOf(component);
+        return handle ? Optional<ScriptHandle>(*handle) : std::nullopt;
     }
 
     LuauAllowance ScriptRuntime::AllowanceOf(ScriptHook hook) const {
@@ -845,7 +863,7 @@ namespace BECore {
         _pruneAt = std::max(kMinPruneSize, _followed.size() * 2);
     }
 
-    ScriptSystem::ScriptSystem(Scene& /*scene*/) : _runtime(New<ScriptRuntime>()) {}
+    ScriptSystem::ScriptSystem(Scene& scene) : _runtime(New<ScriptRuntime>(scene)) {}
 
     ScriptSystem::~ScriptSystem() {
         _runtime->ReleaseHandles();

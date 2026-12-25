@@ -10,9 +10,15 @@ namespace BECore {
 
         /// The largest integer up to which every integer is a number of a script
         constexpr int64_t kMaxExactInteger = int64_t{1} << 53;
+        /// The stack slots a read of one value out of a table takes, the reads of a math value from its table among them
+        constexpr int kReadSlots = 4;
 
         std::unexpected<LeafRefusal> Refuse(PropertyErrorCode code, String reason) {
             return std::unexpected(LeafRefusal{code, std::move(reason)});
+        }
+
+        std::unexpected<ScriptError> RefuseTable(String message) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, std::move(message)});
         }
 
         /// A whole number that is exact is an integer, so that an integer field takes it
@@ -187,6 +193,9 @@ namespace BECore {
                 if (const ScriptHandle* handle = ToLuauObject(state, index)) {
                     return ScriptValue(*handle);
                 }
+                if (const auto* node = static_cast<const uint64_t*>(lua_touserdatatagged(state, index, kLuauNodeTag))) {
+                    return ScriptValue(NodeId{*node});
+                }
                 break;
             default:
                 break;
@@ -195,6 +204,10 @@ namespace BECore {
     }
 
     std::expected<ScriptValue, LeafRefusal> ReadLuauWriteValue(lua_State* state, int index, Optional<MathType> target) {
+        // A node is an argument of a call only: no property is written one
+        if (lua_touserdatatagged(state, index, kLuauNodeTag) != nullptr) {
+            return Refuse(PropertyErrorCode::type_mismatch, "a node is no value to write");
+        }
         if (target || lua_type(state, index) != LUA_TTABLE) {
             return ReadLuauValue(state, index, target);
         }
@@ -228,6 +241,94 @@ namespace BECore {
             return std::unexpected(std::move(*reader.Refusal()));
         }
         return ScriptValue(ScriptColor{color, {}});
+    }
+
+    std::expected<ScriptValue, ScriptError> LuauScriptValues::Field(ScriptTable table, StringView name, Optional<MathType> math) {
+        if (lua_checkstack(_state, kReadSlots) == 0) {
+            return RefuseTable("the tables of the call need more stack than the VM has");
+        }
+        lua_pushlstring(_state, name.data(), name.size());
+        lua_rawget(_state, static_cast<int>(table.id));
+        return Take(math);
+    }
+
+    std::expected<size_t, ScriptError> LuauScriptValues::Size(ScriptTable table) {
+        if (lua_checkstack(_state, kReadSlots) == 0) {
+            return RefuseTable("the tables of the call need more stack than the VM has");
+        }
+        // `#t` stops at any border and says nothing of the other keys, so every key is looked at
+        size_t count = 0;
+        double last = 0.0;
+        lua_pushnil(_state);
+        while (lua_next(_state, static_cast<int>(table.id)) != 0) {
+            lua_pop(_state, 1);
+            const double key = lua_type(_state, -1) == LUA_TNUMBER ? lua_tonumber(_state, -1) : 0.0;
+            if (key < 1.0 || std::trunc(key) != key) {
+                lua_pop(_state, 1);
+                return RefuseTable("the table is no list: it has a key that is no position");
+            }
+            last = std::max(last, key);
+            ++count;
+        }
+        if (last != static_cast<double>(count)) {
+            return RefuseTable("the table is no list: it has a hole");
+        }
+        return count;
+    }
+
+    std::expected<ScriptValue, ScriptError> LuauScriptValues::Element(ScriptTable table, size_t index, Optional<MathType> math) {
+        if (lua_checkstack(_state, kReadSlots) == 0) {
+            return RefuseTable("the tables of the call need more stack than the VM has");
+        }
+        lua_rawgeti(_state, static_cast<int>(table.id), static_cast<int>(index) + 1);
+        return Take(math);
+    }
+
+    std::expected<void, ScriptError> LuauScriptValues::Keys(ScriptTable table, FunctionRef<bool(StringView)> visitor) {
+        if (lua_checkstack(_state, kReadSlots) == 0) {
+            return RefuseTable("the tables of the call need more stack than the VM has");
+        }
+        lua_pushnil(_state);
+        while (lua_next(_state, static_cast<int>(table.id)) != 0) {
+            lua_pop(_state, 1);
+            // Not converted: lua_next() goes on from the key as it is
+            if (lua_type(_state, -1) != LUA_TSTRING) {
+                const char* const type = lua_typename(_state, lua_type(_state, -1));
+                lua_pop(_state, 1);
+                return RefuseTable(Format("a key of the table is a {}, not the name of a field", type));
+            }
+            size_t size = 0;
+            const char* const key = lua_tolstring(_state, -1, &size);
+            if (!visitor(StringView(key, size))) {
+                lua_pop(_state, 1);
+                break;
+            }
+        }
+        return {};
+    }
+
+    size_t LuauScriptValues::Mark() {
+        return static_cast<size_t>(lua_gettop(_state));
+    }
+
+    void LuauScriptValues::Release(size_t mark) {
+        lua_settop(_state, static_cast<int>(mark));
+    }
+
+    std::expected<ScriptValue, ScriptError> LuauScriptValues::Take(Optional<MathType> math) {
+        const int type = lua_type(_state, -1);
+        if (type == LUA_TTABLE && !math) {
+            return ScriptValue(ScriptTable{static_cast<uint32_t>(lua_gettop(_state))});
+        }
+        auto value = ReadLuauValue(_state, -1, math);
+        if (!value) {
+            lua_pop(_state, 1);
+            return RefuseTable(std::move(value.error().reason));
+        }
+        if (type != LUA_TSTRING) {
+            lua_pop(_state, 1);
+        }
+        return std::move(*value);
     }
 
     Optional<LeafRefusal> PushLuauValue(lua_State* state, const ScriptValue& value) {

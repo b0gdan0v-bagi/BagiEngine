@@ -130,8 +130,8 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, double argument);
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, const LuauRef& argument, LuauAllowance allowance = LuauAllowance::Frame);
 
-        /// `function(self, payload)`, the payload being the table of the reflected fields of @p event; a `NodeId` of it is a node value of the instance @p instance, `nil` with no node host
-        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event, uint32_t instance);
+        /// `function(self, payload)`, the payload being the table of the reflected fields of @p event; a `NodeId` of it is a node value, `nil` with no node host
+        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event);
 
         /// `function(self, ...)`, the further arguments being @p arguments of the running thread
         [[nodiscard]] std::expected<void, String> CallWithArguments(const LuauRef& function, const LuauRef& self, LuauArguments arguments);

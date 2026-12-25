@@ -191,7 +191,8 @@ namespace BECore {
     /// The VM of one scene's scripts with the host they reach objects through, their classes and the components they asked for
     class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost, public ILuauNodeHost {
     public:
-        ScriptRuntime();
+        /// @p scene is borrowed until ReleaseHandles()
+        explicit ScriptRuntime(Scene& scene);
         ~ScriptRuntime() override;
 
         /**
@@ -231,7 +232,7 @@ namespace BECore {
             return _loading != 0;
         }
 
-        /// Ends the handles of the components: a held component holds its instance, which holds this
+        /// The scene is going: ends the handles of the components (a held component holds its instance, which holds this) and reaches no node any more
         void ReleaseHandles();
 
         /// Spawned nodes may be in the scene that no call here made (a load of a state dump): the next spawn counts them from the tree
@@ -251,7 +252,7 @@ namespace BECore {
         std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) override;
         std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) override;
         uint64_t HandOut(SceneNode& node) override;
-        void HandOutById(uint32_t instance, uint64_t node) override;
+        void HandOutById(uint64_t node) override;
         SceneNode* ResolveNode(uint64_t node) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) override;
         std::expected<int, ScriptError> CallScript(uint64_t node, Optional<StringView> script, StringView method, LuauArguments arguments) override;
@@ -260,6 +261,10 @@ namespace BECore {
         std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
         std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) override;
         std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) override;
+
+        SceneNode* FindNode(NodeId id) override;
+        Optional<NodeId> HandOutNode(SceneNode& node) override;
+        Optional<ScriptHandle> HandOutComponent(IComponent& component) override;
 
     private:
         friend class ScriptCallScope;
@@ -293,6 +298,8 @@ namespace BECore {
         /// `limit_exceeded` when @p nodes more would be over the spawned nodes @p scene may hold
         [[nodiscard]] std::expected<void, ScriptError> CheckRoom(Scene& scene, size_t nodes);
 
+        /// Null once the scene is gone
+        Scene* _scene = nullptr;
         ScriptHost _host;
         LuauVm _vm;
         ScriptMessages _messages;
