@@ -443,6 +443,8 @@ namespace BECore {
                 case TypeKind::List:
                 case TypeKind::Map:
                 case TypeKind::Pointer:
+                case TypeKind::Node:
+                case TypeKind::Component:
                     return RefusePath(ScriptStatus::not_a_value, property.path, "a list, a map or a pointer is not a value: name one of its members");
                 default:
                     break;

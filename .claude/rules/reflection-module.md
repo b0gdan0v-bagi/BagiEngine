@@ -71,6 +71,7 @@ The generated `Serialize` calls `Ser::Save(s, field, "name")` for every field, `
 | `Variant<Ts...>` (`std::variant`) | child object with an `index` attribute and the active alternative under `value` (an attribute for a scalar, a child for an object); `std::monostate` writes the index alone. As an element of an array or the value of a map the two names sit in the element itself. A missing index (`Variant index is missing`) or an out-of-range one (`Invalid variant index <n>`) is an error and keeps the variant; a valid index emplaces a default alternative before reading it. The alternatives must be default constructible and have an accessor (`static_assert`). `eastl::variant` has none |
 | `Vector<IntrusivePtr<Base>>` with a factory | array; each element has `type` (class name) and `enabled` attributes, created through `AbstractFactory`; `Initialize()` is called on loaded elements when present, and so is `bool Initialize(IDeserializer&)` (declared on the base, like `IWidget`'s) inside the element's own scope: `false` drops the element and reports `<TypeName> failed to initialize` |
 | `IntrusivePtr<T>` | one child element; null is skipped |
+| `SceneNode*`, `T*` of `IComponent` or a `BE_CLASS` component, `const` too (links, `Reflection/LinkTraits.h`) | only through `WriteNodeLink` / `WriteComponentLink`, which write nothing by default; a resizable list has no element for a null one |
 
 `FlatMap`, `FlatSet`, `HashSet`, `Set`, `Span`, `UniquePtr`, `SharedPtr` and `Tuple` have no accessor, so a field of one does not compile (`Ser::HasDataAccessor<T>` is false; `ReflectionAliasesTest` pins the list, and the line to remove when support is added on purpose). A container as the element of a container (`Vector<Vector<int>>`) does not serialize either.
 
@@ -211,7 +212,7 @@ A base class that has no derived class in the scanned directories registers itse
 
 ## Don't
 
-- Reflect raw pointers or references: a field that names another object is a `NodeRef`, `ComponentRef<T>` or `AssetRef<T>` (`Reflection/ObjectRef.h`).
+- Reflect a raw pointer or a reference to keep it in content: a field that names another object is a `NodeRef`, `ComponentRef<T>` or `AssetRef<T>` (`Reflection/ObjectRef.h`). A `SceneNode*` or a component pointer is a link of a call, never saved or loaded.
 - Put `BE_REFLECT_FIELD` on a separate line.
 - Include `.gen.hpp` in headers.
 - Modify generated files.

@@ -52,6 +52,10 @@ namespace BECore {
                 return "unknown";
             case TypeKind::Value:
                 return "value";
+            case TypeKind::Node:
+                return "node";
+            case TypeKind::Component:
+                return "component";
         }
         return "unknown";
     }
@@ -72,7 +76,8 @@ namespace BECore {
             return true;
         }
         if (a.kind != b.kind || a.resizable != b.resizable || a.capacity != b.capacity || a.interns != b.interns || a.referenceTarget != b.referenceTarget || a.softReference != b.softReference ||
-            a.nodeId != b.nodeId || a.ObjectHash() != b.ObjectHash() || a.opaqueSize != b.opaqueSize || a.opaqueHash != b.opaqueHash || a.enumBytes != b.enumBytes) {
+            a.nodeId != b.nodeId || a.constPointee != b.constPointee || a.ObjectHash() != b.ObjectHash() || a.opaqueSize != b.opaqueSize || a.opaqueHash != b.opaqueHash ||
+            a.enumBytes != b.enumBytes) {
             return false;
         }
         if (a.names.size() != b.names.size() || a.alternatives.size() != b.alternatives.size()) {

@@ -6,6 +6,7 @@
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <BECore/Reflection/LinkTraits.h>
 #include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
@@ -167,6 +168,50 @@ namespace BECore {
         }  // namespace Detail
 
         // =================================================================
+        // Links (LinkTraits.h): the hooks of the serializer and the reader. Before the element helpers, which call them
+        // =================================================================
+
+        namespace Detail {
+
+            template <typename T>
+            void SaveLink(ISerializer& s, T link, StringView key) {
+                if constexpr (::BECore::Detail::IsNodeLink<T>) {
+                    s.WriteNodeLink(key, link);
+                } else {
+                    s.WriteComponentLink(key, link);
+                }
+            }
+
+            /// False, with @p link as it was, when the reader read none or the component is of another class than the pointee
+            template <typename T>
+            bool LoadLink(IDeserializer& d, T& link, StringView key) {
+                if constexpr (::BECore::Detail::IsNodeLink<T>) {
+                    SceneNode* node = nullptr;
+                    if (!d.ReadNodeLink(key, node)) {
+                        return false;
+                    }
+                    link = node;
+                } else {
+                    using Pointee = std::remove_cv_t<std::remove_pointer_t<T>>;
+                    // Dependent on T, so that the body needs a complete IComponent only where a component link is instantiated
+                    std::conditional_t<std::is_void_v<T>, T, IComponent>* component = nullptr;
+                    if (!d.ReadComponentLink(key, component)) {
+                        return false;
+                    }
+                    if constexpr (!std::is_same_v<Pointee, IComponent>) {
+                        if (component != nullptr && !component->template Is<Pointee>()) {
+                            d.ReportError(key, Format("The component is a '{}', not a '{}'", component->GetTypeMeta().typeName, Pointee::GetStaticTypeMeta().typeName));
+                            return false;
+                        }
+                    }
+                    link = static_cast<Pointee*>(component);
+                }
+                return true;
+            }
+
+        }  // namespace Detail
+
+        // =================================================================
         // Internal element helpers (used by vector/map specializations)
         // =================================================================
 
@@ -178,6 +223,8 @@ namespace BECore {
                     SaveVariantBody(s, item);
                 } else if constexpr (IsObjectReference<T>) {
                     s.WriteAttribute("value", item.GetText());
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    SaveLink(s, item, "value");
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     if (item) {
                         using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
@@ -248,6 +295,8 @@ namespace BECore {
                     if (d.ReadAttribute("value", text)) {
                         item.SetText(text);
                     }
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    LoadLink(d, item, "value");
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
                     if (!item) {
@@ -353,6 +402,8 @@ namespace BECore {
             bool IsNullPointer([[maybe_unused]] const T& item) {
                 if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     return !item;
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    return item == nullptr;
                 } else {
                     return false;
                 }
@@ -361,7 +412,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLike(ISerializer& s, const Container& vec, eastl::string_view key) {
                 size_t count = vec.size();
-                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type>) {
+                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
                     count -= static_cast<size_t>(eastl::count_if(vec.begin(), vec.end(), [](const auto& item) { return IsNullPointer(item); }));
                 }
                 if (s.BeginArray(key, kGenericElementName, count)) {
@@ -388,6 +439,13 @@ namespace BECore {
                             if (!IsFull(vec)) {
                                 using Elem = typename Container::value_type;
                                 vec.push_back(MakeElement<Elem>(d));
+                                // A list holds no null link, as none is written
+                                if constexpr (::BECore::Detail::IsLink<Elem>) {
+                                    if (vec.back() == nullptr) {
+                                        vec.pop_back();
+                                        --offered;
+                                    }
+                                }
                             } else {
                                 d.SkipScope();
                             }
@@ -650,6 +708,21 @@ namespace BECore {
                 }
                 value.SetText(text);
                 return true;
+            }
+        };
+
+        // =================================================================
+        // Links to nodes and components
+        // =================================================================
+
+        template <typename T>
+        struct DataAccessor<T, std::enable_if_t<::BECore::Detail::IsLink<T>>> {
+            static void Save(ISerializer& s, const T& value, StringView key) {
+                Detail::SaveLink(s, value, key);
+            }
+
+            static bool Load(IDeserializer& d, T& value, StringView key) {
+                return Detail::LoadLink(d, value, key);
             }
         };
 

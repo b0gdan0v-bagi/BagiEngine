@@ -230,7 +230,7 @@ namespace BECore::Tests {
             writer.EndArray();
         }
         const bool isReference = desc.referenceTarget != ReferenceTarget::None;
-        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || isReference) && !desc.ObjectName().empty()) {
+        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || desc.kind == TypeKind::Component || isReference) && !desc.ObjectName().empty()) {
             writer.Member("object", desc.ObjectName());
         } else if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
             writer.Member("object", *math);

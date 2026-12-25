@@ -108,7 +108,7 @@ namespace BECore {
     /// One parameter of a reflected method
     struct ParamDesc {
         StringView name;
-        /// `Unknown` for a type that cannot be read from outside (an interface reference, a pointer)
+        /// `Unknown` for a type that cannot be read from outside (an interface reference, a pointer that is no link)
         const TypeDesc* type = nullptr;
     };
 
@@ -152,8 +152,8 @@ namespace BECore {
      * @brief One method marked `BE_FUNCTION`
      *
      * `callable`: every parameter can be default made and read through `Ser::Load` and the result is `void` or can be written through
-     * `Ser::Save`, and none of them is or holds an intrusive pointer. A method that is not (an `IDeserializer&`, a pointer, a non-const
-     * reference) is listed all the same.
+     * `Ser::Save`, and none of them is or holds an intrusive pointer. A method that is not (an `IDeserializer&`, a pointer that is no
+     * link, a non-const reference) is listed all the same.
      */
     struct MethodDesc {
         StringView name;
@@ -331,6 +331,20 @@ namespace BECore {
             }
         }
 
+        /// A link, or an `Optional` or a list of links: what a serializer of content writes of one holds nothing, so it is never read back
+        template <typename T>
+        consteval bool HoldsLinks() {
+            if constexpr (IsLink<T>) {
+                return true;
+            } else if constexpr (IsOptionalType<T>) {
+                return HoldsLinks<typename OptionalTraits<T>::Value>();
+            } else if constexpr (IsListType<T>) {
+                return HoldsLinks<typename ListTraits<T>::Element>();
+            } else {
+                return false;
+            }
+        }
+
         template <typename T, size_t I>
         FieldDesc MakeFieldDesc() {
             constexpr auto info = std::get<I>(ReflectionTraits<T>::fields);
@@ -350,7 +364,7 @@ namespace BECore {
                 desc.save = &SaveFieldThunk<T, I>;
                 desc.access = &ValueAccessOf<Member>();
                 // A load of a value that is never read back would leave the field as a default-made one
-                if constexpr (!IsWriteOnlyValue<Member>) {
+                if constexpr (!IsWriteOnlyValue<Member> && !HoldsLinks<Member>()) {
                     desc.load = &LoadFieldThunk<T, I>;
                 }
             }
@@ -527,7 +541,13 @@ namespace BECore {
                 }
                 return;
             }
-            Ser::Load(args, value, name);
+            const bool read = Ser::Load(args, value, name);
+            // A reader with no links reads nothing and says nothing: the method must not run with a null that nobody gave it
+            if constexpr (HoldsLinks<V>() && !IsListType<V>) {
+                if (!read && !args.HasErrors()) {
+                    args.ReportError(name, "The reader of this call carries no link");
+                }
+            }
         }
 
         template <typename T, size_t I, size_t... Js>

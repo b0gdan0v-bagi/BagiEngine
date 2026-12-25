@@ -53,6 +53,10 @@ namespace BECore {
 
         /// Whether @p desc links to no other type, so only its own `interns` can matter. The walk and the fast path of `TypeInterns` both ask it: a new link of `TypeDesc` is added here
         bool IsLeaf(const TypeDesc& desc) {
+            // A link names a component and holds none of its fields
+            if (desc.kind == TypeKind::Component) {
+                return true;
+            }
             return desc.element == nullptr && desc.key == nullptr && desc.alternatives.empty() && desc.objectMeta == nullptr;
         }
 

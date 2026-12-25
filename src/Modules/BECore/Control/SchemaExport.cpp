@@ -348,6 +348,7 @@ namespace BECore {
                 break;
             case TypeKind::Object:
             case TypeKind::Pointer:
+            case TypeKind::Component:
                 if (!desc.ObjectName().empty()) {
                     result->object = ToText(desc.ObjectName());
                 }

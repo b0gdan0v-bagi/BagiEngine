@@ -31,6 +31,12 @@ namespace BECore {
             return v.Visit(key, value);
         }
 
+        /// A link names a live object, which no editor of one value can pick. Declared before the containers, which call it for an element
+        template <::BECore::Detail::IsLink T>
+        bool Visit(IPropertyVisitor& /*v*/, T& /*value*/, eastl::string_view /*key*/) {
+            return false;
+        }
+
         template <IsObjectReference T>
         bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
             ReferenceInfo info{T::kTarget, T::kSoft};

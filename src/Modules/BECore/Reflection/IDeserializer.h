@@ -9,7 +9,9 @@
 
 namespace BECore {
 
+    class IComponent;
     struct Quat;
+    class SceneNode;
 
     /**
      * @brief Error information for deserialization failures
@@ -99,6 +101,19 @@ namespace BECore {
          * @p outView stays as it was.
          */
         virtual bool ReadAttributeView(StringView name, StringView& outView);
+
+        // =================================================================
+        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that
+        // names one has an unknown key
+        // =================================================================
+
+        virtual bool ReadNodeLink(StringView /*name*/, SceneNode*& /*outNode*/) {
+            return false;
+        }
+
+        virtual bool ReadComponentLink(StringView /*name*/, IComponent*& /*outComponent*/) {
+            return false;
+        }
 
         // =================================================================
         // Strict values
