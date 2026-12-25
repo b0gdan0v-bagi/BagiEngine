@@ -15,6 +15,14 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 
 `FindTerrainHeight(scene, x, z)` and `FindTerrainNormal` answer from the first enabled tile that covers the point; a hidden one answers too. `GetRevision()` moves when what is built from the samples is stale; a move of the node is no revision.
 
+## Collider
+
+`TerrainColliderComponent` (`Physics` module) on the tile's node makes a Jolt `HeightFieldShape` of the samples the tile is drawn with, on the node's or an ancestor's **static** `RigidBodyComponent`, in a 3D world only.
+
+- It stands where the tile is drawn: turns and scales of the body and the nodes are taken out, the collider's `offset` is not read.
+- A change of the terrain (its `GetRevision()`, a switch off, another component in its place) remakes the shape at the next step. A ground that is disabled or empty gives no shape and no error of the collider's.
+- It cannot be a `sensor` or the shape of a character.
+
 ## Strips
 
 `strips` are lines in the node's space that roads or paths lie along (`points`, `width`, `depth`, `shoulder`). The samples are reshaped from the file's (or `SetHeights()`') own at every change, so editing a strip leaves no trace of the old one. In the bed the ground is the line's height at its nearest point minus `depth`, cut and filled; over `shoulder` it blends back. A later strip wins, and a bed wins over any shoulder.
@@ -34,7 +42,7 @@ A chunk of `chunkCells` cells is culled and takes a level on its own: level l ta
 
 - A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk.
 - `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
-- A terrain tile is not picked and covers no pointer target behind it.
+- A terrain tile is picked only where it has a collider, as a shape that draws nothing: without a click target of its own it covers none behind it.
 
 ### Layered material
 

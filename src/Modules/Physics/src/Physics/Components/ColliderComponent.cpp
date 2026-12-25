@@ -45,6 +45,7 @@ namespace BECore {
             } else if (CheckOffset(collider.GetOffset(), problems)) {
                 const RigidBodyComponent* const body = FindBodyComponent(origin);
                 placement->onDynamicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Dynamic;
+                placement->onKinematicBody = body != nullptr && body->GetBodyType() == RigidBodyType::Kinematic;
                 ColliderShapeBuilder3D builder(*placement, material.density, problems);
                 const PoolString modelPath = collider.GetModelPath(node);
                 ModelShapeCache3D cache;  // one for this collider: a validation asks once
@@ -64,6 +65,10 @@ namespace BECore {
 
     PoolString ColliderComponent::GetModelPath(const SceneNode& /*node*/) const {
         return {};
+    }
+
+    const TerrainComponent* ColliderComponent::FindTerrain(const SceneNode& /*node*/) const {
+        return nullptr;
     }
 
     bool ColliderComponent::IsThreeDimensionalOnly() const {

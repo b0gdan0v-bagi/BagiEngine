@@ -108,12 +108,15 @@ namespace BECore {
                 return;
             }
             placement->onDynamicBody = record.owner->GetBodyType() == RigidBodyType::Dynamic;
+            ColliderGround3D ground = ReadColliderGround3D(component);
+            PlaceOnGround3D(*placement, ground, record.owner->GetBodyType(), ComposePose3D(owner->seen).rotation);
             // Compared at every step, so a model that was swapped under the renderer, or one that failed to load, is looked at again only then
             const PoolString modelPath = component.GetModelPath(component.GetNode());
-            if (record.stale || modelPath != record.modelPath || !(*placement == record.built)) {
+            if (record.stale || modelPath != record.modelPath || ground != record.ground || !(*placement == record.built)) {
                 record.stale = false;
                 record.built = *placement;
                 record.modelPath = modelPath;
+                record.ground = std::move(ground);
                 MakeShape(state, record, *placement, modelPath);
             }
             if (record.shape != nullptr) {
