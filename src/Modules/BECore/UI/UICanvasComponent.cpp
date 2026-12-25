@@ -228,14 +228,26 @@ namespace BECore {
         visit();
     }
 
+    UILayoutValidatorOptions UICanvasComponent::MakeValidatorOptions() const {
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        options.pixelDensity = _layout.GetContext().pixelDensity;
+        return options;
+    }
+
     Vector<UILayoutIssue> UICanvasComponent::ValidateLayout() const {
         if (!_layout.HasLayout()) {
             return {};
         }
-        UILayoutValidatorOptions options;
-        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
-        options.pixelDensity = _layout.GetContext().pixelDensity;
-        return _layout.Validate(options);
+        return _layout.Validate(MakeValidatorOptions());
+    }
+
+    Vector<UILayoutIssue> UICanvasComponent::ValidateLayoutStates() {
+        if (!_layout.HasLayout()) {
+            return {};
+        }
+        BE_MEM_TAG(UI);
+        return _layout.ValidateStates(MakeValidatorOptions());
     }
 
     void UICanvasComponent::NoteWindow(const UILayoutContext& context) {

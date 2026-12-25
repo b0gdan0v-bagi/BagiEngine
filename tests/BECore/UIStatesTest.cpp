@@ -239,6 +239,33 @@ namespace BECore::Tests {
         EXPECT_TRUE(sources.empty());
     }
 
+    TEST_F(UIStatesTest, AScreenThatDoesNotFitOnlyWithAStateOnIsReportedUnderItsName) {
+        _title->style.rect.height = UILength::Px(10.0f);
+        _layout.variants = {Widen("state:wide", "Title", 5000.0f), Widen("state:low", "Title", 20.0f)};
+        _layout.Update(_context);
+        const UILayoutValidatorOptions options;
+
+        const Vector<UILayoutIssue> issues = _layout.ValidateStates(options);
+
+        ASSERT_FALSE(issues.empty());
+        for (const UILayoutIssue& issue : issues) {
+            EXPECT_EQ(issue.state, "wide"_intern);
+            EXPECT_EQ(issue.element, "Title"_intern);
+        }
+        EXPECT_TRUE(_layout.Validate(options).empty());  // the live layout is as it was
+        EXPECT_FALSE(_layout.root->IsStateOn("wide"_intern));
+        EXPECT_FLOAT_EQ(TitleWidth(), 10.0f);
+    }
+
+    TEST_F(UIStatesTest, ACanvasWithNoStateIsValidatedWithNoLayoutOfItsOwn) {
+        _layout.variants = {Widen("orientation:landscape", "Title", 20.0f)};
+        _layout.Update(_context);
+        const uint32_t layouts = _layout.GetLayoutRuns();
+
+        EXPECT_TRUE(_layout.ValidateStates({}).empty());
+        EXPECT_EQ(_layout.GetLayoutRuns(), layouts);
+    }
+
     TEST(UIStatesConditionTest, EveryLookAttributeOfAnOverrideSurvivesTheFileRoundTrip) {
         UIElementOverride all;
         all.element = "Card"_intern;

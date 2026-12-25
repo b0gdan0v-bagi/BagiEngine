@@ -547,4 +547,33 @@ namespace BECore {
         return UILayoutValidator::Validate(*root, _resolved, options, _regions);
     }
 
+    Vector<UILayoutIssue> UICanvasLayout::ValidateStates(const UILayoutValidatorOptions& options) {
+        Vector<UILayoutIssue> issues = Validate(options);
+        if (!_hasContext || _variantStates.empty()) {
+            return issues;
+        }
+        const Vector<PoolString> states = _variantStates;  // the layouts of the probe list them anew
+        const UILayoutContext context = _context;
+        Vector<Probe::SavedTransition> saved;
+        Probe probe(*this, saved);
+        for (const PoolString state : states) {
+            if (root->IsStateOn(state)) {
+                continue;
+            }
+            // On for the canvas is on for every element, the items of the lists too
+            root->SetState(state, true);
+            probe.Lay(context);
+            for (UILayoutIssue& found : Validate(options)) {
+                const bool known =
+                    std::any_of(issues.begin(), issues.end(), [&found](const UILayoutIssue& issue) { return issue.kind == found.kind && issue.source == found.source && issue.other == found.other; });
+                if (!known) {
+                    found.state = state;
+                    issues.push_back(found);
+                }
+            }
+            root->SetState(state, false);  // before the probe gives the live layout back
+        }
+        return issues;
+    }
+
 }  // namespace BECore

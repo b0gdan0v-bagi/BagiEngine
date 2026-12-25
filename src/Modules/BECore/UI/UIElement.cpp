@@ -153,6 +153,15 @@ namespace BECore {
         return bound && bound->IsBoundOn(state);
     }
 
+    void UIElement::ForEachStateOn(FunctionRef<void(PoolString)> visit) const {
+        for (const PoolString state : _states) {
+            visit(state);
+        }
+        if (const UIStatesComponent* bound = GetComponent<UIStatesComponent>()) {
+            bound->ForEachBoundOn(visit);
+        }
+    }
+
     void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
         const size_t count = std::min(components.size(), from.components.size());
         for (size_t i = 0; i < count; ++i) {

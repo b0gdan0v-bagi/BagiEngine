@@ -14,7 +14,7 @@ namespace BECore::Tests {
         UILayoutContext context;
     };
 
-    /// A case of the matrix that left issues
+    /// A case of the matrix that left issues, as it stands or with a named state on
     struct UIMatrixFailure {
         String label;
         Vector<UILayoutIssue> issues;
@@ -158,7 +158,7 @@ namespace BECore::Tests {
 
                     UILayoutValidatorOptions caseOptions = options;
                     caseOptions.pixelDensity = context.pixelDensity;
-                    auto issues = canvas.Validate(caseOptions);
+                    auto issues = canvas.ValidateStates(caseOptions);
                     if (!issues.empty()) {
                         const StringView modeName = screen ? EnumUtils<CanvasScaleMode>::ToString(mode) : StringView("-");
                         failures.push_back({Format("{} {} x{}{}", matrixCase.label, modeName, userScale, viewName), std::move(issues)});
@@ -178,8 +178,8 @@ namespace BECore::Tests {
         for (size_t i = 0; i < failures.size() && i < limit; ++i) {
             text += Format("  {}\n", failures[i].label.c_str());
             for (const UILayoutIssue& issue : failures[i].issues) {
-                text += Format("    {} '{}' at ({:.1f}, {:.1f}, {:.1f} x {:.1f})\n", EnumUtils<UILayoutIssueKind>::ToString(issue.kind), issue.element.ToStringView(), issue.rect.x, issue.rect.y,
-                               issue.rect.w, issue.rect.h);
+                text += Format("    {} '{}' at ({:.1f}, {:.1f}, {:.1f} x {:.1f}){}{}\n", EnumUtils<UILayoutIssueKind>::ToString(issue.kind), issue.element.ToStringView(), issue.rect.x, issue.rect.y,
+                               issue.rect.w, issue.rect.h, issue.state.Empty() ? "" : " in state ", issue.state.ToStringView());
             }
         }
         return text;

@@ -9,6 +9,7 @@
 #include <BECore/UI/UIPaintOverride.h>
 #include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UIStateLook.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
@@ -215,6 +216,9 @@ namespace BECore {
 
         /// Whether @p state is on for this element itself, turned on by `SetState` or by a variable its `UIStatesComponent` binds; what its ancestors have is not looked at
         [[nodiscard]] bool IsStateOn(PoolString state) const;
+
+        /// Calls @p visit with each state that is on for this element itself (IsStateOn); one that code and a variable both hold comes twice
+        void ForEachStateOn(FunctionRef<void(PoolString)> visit) const;
 
         /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
         /// element alone, not its children. A control with such a field overrides it and calls the base

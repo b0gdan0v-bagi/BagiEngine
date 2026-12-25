@@ -787,6 +787,18 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="States"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <variants><variant when="state:wide"><overrides><set element="Card" width="5000"/></overrides></variant></variants>
+        <elements>
+          <element type="UIElement" name="Card" x="10" y="10" width="100" height="40">
+            <components><component type="UIStatesComponent" bind="low:uiApiLow;hinted:uiApiHinted"/></components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -1270,6 +1282,26 @@ namespace BECore::Tests {
         EXPECT_EQ(StringMember(issue, "kind"), "TouchTargetTooSmall");
         EXPECT_EQ(StringMember(issue, "element"), "Tiny");
         ExpectRect(Member(issue, "rect"), 400.0f, 10.0f, 20.0f, 20.0f);
+    }
+
+    TEST_F(UIControlApiTest, TheTreeSaysTheStatesOfAnElementAndWhatDoesNotFitWithOneOn) {
+        CoreManager::GetUIVars().Set("uiApiLow"_intern, true);
+        Show("States");
+        IntrusivePtr<UICanvasComponent> canvas = Canvas("States", "Hud");
+        ASSERT_TRUE(canvas);
+        ASSERT_TRUE(canvas->SetElementState("Card"_intern, "marked"_intern, true));
+
+        const ControlReply response = Call("ui_tree");
+
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        const JsonView hud = FindCanvas(response.Result(), "Hud");
+        const JsonView card = FindElement(hud, "Card");
+        ASSERT_TRUE(card.IsValid());
+        EXPECT_EQ(String(Member(card, "states").Raw()), R"(["low","marked"])");  // `hinted` is bound and off
+        const JsonView issues = Member(hud, "issues");
+        ASSERT_GT(issues.Size(), 0u);
+        EXPECT_EQ(StringMember(ItemAt(issues, 0), "state"), "wide");
+        ExpectRect(Member(card, "rect"), 10.0f, 10.0f, 100.0f, 40.0f);  // the tree is described as the canvas stands
     }
 
     TEST_F(UIControlApiTest, AButtonTellsItsIconAndItsTooltipSourceOnlyWhenTheyAreSet) {

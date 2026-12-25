@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/UI/UIComponent.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
@@ -25,6 +26,9 @@ namespace BECore {
 
         /// Whether a variable bound to @p state is `true` now. Allocates only after a change of `bind`
         [[nodiscard]] bool IsBoundOn(PoolString state) const;
+
+        /// Calls @p visit with the state of each binding whose variable is `true` now; a state bound twice may come twice
+        void ForEachBoundOn(FunctionRef<void(PoolString)> visit) const;
 
         void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 

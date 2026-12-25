@@ -203,6 +203,15 @@ namespace BECore {
 
         [[nodiscard]] Vector<UILayoutIssue> Validate(const UILayoutValidatorOptions& options) const;
 
+        /**
+         * @brief Validate(), and what a named state adds to it: each state the variants of these bounds name is turned on for every element in turn, the canvas is laid out and checked under a
+         * `Probe`, and the live layout is given back.
+         *
+         * Only what is not among the earlier findings is added, with `UILayoutIssue::state`. Each state alone: combinations are not looked at. With no `state:` condition, or before the first
+         * layout, it is Validate() and nothing is laid out.
+         */
+        [[nodiscard]] Vector<UILayoutIssue> ValidateStates(const UILayoutValidatorOptions& options);
+
     private:
         /// The page a `UIPages` of the tree named at the last choice of the variants; `named` is only compared, never read
         struct PagesChoice {

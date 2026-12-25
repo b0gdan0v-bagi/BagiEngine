@@ -21,6 +21,15 @@ namespace BECore {
         return std::any_of(_bindings.begin(), _bindings.end(), [state](const Binding& binding) { return binding.state == state && CoreManager::GetUIVars().Get(binding.variable) == kOnValue; });
     }
 
+    void UIStatesComponent::ForEachBoundOn(FunctionRef<void(PoolString)> visit) const {
+        ParseIfChanged();
+        for (const Binding& binding : _bindings) {
+            if (CoreManager::GetUIVars().Get(binding.variable) == kOnValue) {
+                visit(binding.state);
+            }
+        }
+    }
+
     void UIStatesComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
         const auto& authored = static_cast<const UIStatesComponent&>(from);
         authored.ParseIfChanged();
