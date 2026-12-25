@@ -50,7 +50,8 @@ namespace BECore::Tests {
             return shape;
         }
 
-        const XmlShapedConfig kShapedDocument{{.stem = "DocShaped", .rootElement = "DocShaped", .shape = &ShapedConfigShape()}};
+        // Its new file is for `ContentKindsTest`, which makes a file of every shape of the program
+        const XmlShapedConfig kShapedDocument{{.stem = "DocShaped", .rootElement = "DocShaped", .shape = &ShapedConfigShape(), .newText = "<DocShaped/>\n"}};
         constexpr StringView kShapedText = "<DocShaped value=\"one\"/>\n";
         constexpr StringView kRowsText = "<DocRows limit=\"4\">\n  <!-- kept -->\n  <list/>\n</DocRows>\n";
 

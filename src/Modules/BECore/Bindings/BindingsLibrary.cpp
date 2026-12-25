@@ -10,6 +10,7 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Values/ValueLinkScope.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -26,9 +27,15 @@ namespace BECore {
             return linked.has_value() ? Vector<String>{} : linked.error();
         }
 
+        constexpr StringView kNewDocumentText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Bindings>\n  <context ui=\"BindingUi\"/>\n  <bindings/>\n  <machines/>\n</Bindings>\n";
+
         // The editor opens any file whose document element is `Bindings`; no cooker claims them (the games' `.bin` are theirs). Only the lists of the root are renamed:
         // a machine added whole carries `item` elements in its own lists, which the reflected read takes as well
-        const EditableConfig<BindingsDocument> kBindingsDocument{{.rootElement = kDocumentElement, .listElements = {{"bindings", "binding"}, {"machines", "machine"}}}};
+        const EditableConfig<BindingsDocument> kBindingsDocument{{.rootElement = kDocumentElement,
+                                                                  .listElements = {{"bindings", "binding"}, {"machines", "machine"}},
+                                                                  .createWord = NewContentWords::kBindings,
+                                                                  .newText = kNewDocumentText,
+                                                                  .newStem = "AppBindings"}};
         const ConfigCheck<BindingsDocument> kBindingsCheck{&CheckBindingsDocument};
 
         std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> Refuse(StringView documentName, StringView what) {

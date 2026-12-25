@@ -59,7 +59,7 @@ namespace BECore {
         StringView of;  ///< Empty when the request names none
     };
 
-    /// Where a source makes a new file: `<folder><name><suffix>`, with folders between when `subfolders`; the texts are literals
+    /// Where a source makes a new file: `<folder><name><suffix>`, with folders between when `subfolders`; the texts outlive the value
     struct NewFilePlace {
         StringView folder;  ///< Ends with a slash
         StringView suffix;
