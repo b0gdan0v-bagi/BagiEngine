@@ -7,7 +7,7 @@
 Starts `BagiStress` as a headless editor (`--headless --editor --manual-clock`, a 1920x1080 window: the size the editor's default layout and
 the dock constants of `tools/qa/bagi_qa_editor.py` are made for), starts the app with `play` (an editor starts with its scenes edited)
 on the scene `sprites` at `--count` sprites, opens the panels a person
-edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, the Sprite Library),
+edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, File changes),
 parks the pointer outside the window, steps `--warmup` frames and then `--frames` frames in chunks of at most `--chunk`, reading `frame_stats`
 after each chunk, and prints **one JSON line**: the nearest-rank p50 and p99 of `workMs` and `cpuMs`, the means of the draw calls and the
 allocations, `allocTracking`, and what was measured. `workMs` is `cpuMs` minus the `Present` and `Wait` stages, as `StressRecorder` computes it
@@ -59,7 +59,7 @@ SCENE = "sprites"
 WINDOW = "1920x1080"  # the layout window of bagi_qa_editor
 SELECTED_NODE = "Run"
 OPENED_COMPONENT = "TransformComponent"
-PANELS = (editor.SCENE_EDITOR, "Viewport", "Sprite Library")  # one panel stands on the left, so the third is one that opens under the viewport
+PANELS = (editor.SCENE_EDITOR, "Viewport", "File Changes")  # one panel stands on the left, so the third is one that opens under the viewport
 PARKED_POINTER = (-10.0, -10.0)  # outside the window: no hover colour, no tooltip
 SETTLE_FRAMES = 3
 UNMEASURED_STAGES = ("Present", "Wait")

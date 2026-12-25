@@ -266,6 +266,7 @@ namespace BECore {
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
         BE_EDITOR_COMMAND(kViewConfigEditor, "view.configEditor", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewFileChanges, "view.fileChanges", CATEGORY = Assets);
+        /// Shows Files at the sprite library's file, or with its chip Sprites while there is none; `AssetBrowserPanelModel` takes it, as view.configEditor
         BE_EDITOR_COMMAND(kViewSpriteLibrary, "view.spriteLibrary", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewViewport, "view.viewport", CATEGORY = Scene);
         /// Show and hide the Shaders panel (the `command` of its asset), and the open button of its rows: the argument is the row's `location`, and
@@ -401,8 +402,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
-        /// The Sprite Library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them and runs them only while its
-        /// panel is open; none takes an argument. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
+        /// The sprite library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them; its asset is a `Bar`,
+        /// so it runs them always. Only select takes an argument, a sprite's name. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
         /// Atlas section; `texture.save` is not one of them (the model takes it while closed too)
         BE_EDITOR_COMMAND(kSpriteLibraryRename, "spriteLibrary.rename", CATEGORY = Assets);

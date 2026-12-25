@@ -133,7 +133,8 @@ namespace BECore {
      *
      * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
      *
-     * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed, as it does `view.configEditor`.
+     * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed, as it does `view.configEditor` and
+     * `view.spriteLibrary`.
      *
      * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
      */

@@ -31,7 +31,7 @@ The edit state of one config is a `ConfigDocumentSession`: the document or the s
 
 ## The document source
 
-`ConfigDocumentSource` makes the configs documents of the control API's `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`). `content_validate` of one visits the objects the session holds (`ValidateConfigSession`, `.claude/rules/control-validate-api.md`) and adds a finding per reason of the check of the root's type. It edits through the sessions of the model's store, so client and editor share one document, history and Save. The sprite library's file is left to the Sprite Library's document, and `TextConfig`, `UIStrings` and `project.xml` to `XmlShapeDocumentSource` (the model opens them as text; `project.xml` is no config of the model). An open document is a held session. `editor_state` lists the selected config and every other session with unsaved edits, whoever keeps it.
+`ConfigDocumentSource` makes the configs documents of the control API's `doc_*` methods (what a client sees: `.claude/rules/control-document-api.md`). `content_validate` of one visits the objects the session holds (`ValidateConfigSession`, `.claude/rules/control-validate-api.md`) and adds a finding per reason of the check of the root's type. It edits through the sessions of the model's store, so client and editor share one document, history and Save. The sprite library's file is left to the sprite editor's document, and `TextConfig`, `UIStrings` and `project.xml` to `XmlShapeDocumentSource` (the model opens them as text; `project.xml` is no config of the model). An open document is a held session. `editor_state` lists the selected config and every other session with unsaved edits, whoever keeps it.
 
 ## Typed and text modes
 

@@ -29,7 +29,7 @@ namespace BECore {
      * - a member of @p group: exactly `AcceptedSpriteEntry` (an unpacked one keeps its link and pack record, a packed one keeps its place
      *   in the atlas and only its `atlas.source` becomes the new PNG);
      * - a packed member of another group: an error that names the sprite and both groups. A packed sprite cannot change group without an
-     *   Unpack (the person's action in the Sprite Library), and nothing is changed.
+     *   Unpack (the person's action under TextureLibrary.xml in Files), and nothing is changed.
      *
      * A @p group that fails `IsValidSpriteName` (it is also the atlas file's name) is an error. Pure: the library is only read.
      */
@@ -44,7 +44,7 @@ namespace BECore {
      * the save; when that save fails the members go back to what the library held before the pack (the atlas file is already replaced,
      * and the error says so). The returned `AcceptStored` has `saved` set when this call saved and `repacked` set to the atlas written.
      * A group with no member is an error. @p pngForMessage names the file the accept wrote, for the error texts (empty: none, as when the
-     * group is packed on its own); each error says that the sprites are in the game and that Pack in the Sprite Library finishes it.
+     * group is packed on its own); each error says that the sprites are in the game and that Pack under TextureLibrary.xml in Files finishes it.
      */
     std::expected<AcceptStored, String> PackGroupAfterAccept(TextureLibrary& library, StringView group, const AtlasIo& io, FunctionRef<bool()> save, StringView pngForMessage);
 
@@ -54,7 +54,7 @@ namespace BECore {
      *
      * With @p deferPack the sprite is a loose member of the group (the entry is saved, `repacked` stays empty) and the caller packs the group
      * once after its last row. A failed pack leaves the new entry stored and saved, so the PNG, the entry and the old atlas file agree
-     * (the error says Pack in the Sprite Library finishes it).
+     * (the error says Pack under TextureLibrary.xml in Files finishes it).
      */
     std::expected<AcceptStored, String> AcceptIntoGroup(TextureLibrary& library, const ArtGenCopied& copied, StringView sprite, StringView group, bool deferPack, const AtlasIo& io,
                                                         FunctionRef<bool()> save);

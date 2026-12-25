@@ -6,7 +6,7 @@ The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module
 
 `edit.undo` and `edit.redo` step one document, the target of `EditorUndoRegistry` (`EditorUndo.h`): whoever answers them asks it first, so one chord never steps two histories.
 
-- **Who claims** is the panel that was in focus last. Focus arriving (`FocusArrival`) at the Scene Editor or the Viewport, or a content file dropped onto the viewport, gives it to the scene; at the Sprite Library, to its model (`IPanelModel::OnFocusGained`; it can appear focused at start, so it skips its first frame and claims at a drag too). An asset window or detail that takes edits claims it on focus and gives it back when hidden or closed (`src/Widgets/AssetInspector/CLAUDE.md`).
+- **Who claims** is the panel that was in focus last. Focus arriving (`FocusArrival`) at the Scene Editor or the Viewport, or a content file dropped onto the viewport, gives it to the scene; at the sprites under a chosen file of Files, to the sprite editor's model, which a drag claims too (`src/Widgets/TextureEditor/CLAUDE.md`, "The detail"). An asset window or detail that takes edits claims it on focus and gives it back when hidden or closed (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **Who keeps.** A window without a document history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target: another one gives it back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **A new document with a history** implements `IUndoTarget`, claims on focus, releases when its panel closes and runs the two commands only while `IsTarget`; the `Edit` menu and the History panel then show it.

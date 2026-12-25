@@ -64,10 +64,10 @@ namespace BECore::Tests {
 
     TEST(PhoneLayoutModelTest, APanelTheTableHidesIsNeverOfferedAndCannotBeOpened) {
         PhoneLayoutModel model;
-        model.SetOpenPanels(Ids({kViewport, kSpriteLibrary, kGenerate, kExport}));
+        model.SetOpenPanels(Ids({kViewport, kStringTable, kGenerate, kExport}));
 
         EXPECT_EQ(PagesOf(model), (Vector<PoolString>{kViewport}));
-        EXPECT_FALSE(model.Open(kSpriteLibrary));
+        EXPECT_FALSE(model.Open(kStringTable));
         EXPECT_EQ(model.GetCurrent(), kViewport);
     }
 
@@ -129,7 +129,7 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetCurrent(), kGamePage);
         EXPECT_EQ(PagesOf(model), (Vector<PoolString>{kViewport, kGamePage}));
 
-        model.NotifyOpened(kSpriteLibrary);
+        model.NotifyOpened(kStringTable);
         EXPECT_EQ(model.GetCurrent(), kGamePage) << "a hidden panel is no page";
     }
 
@@ -157,7 +157,7 @@ namespace BECore::Tests {
         EXPECT_EQ(GetPhonePolicy(kViewport), PhonePolicy::Shown);
         EXPECT_EQ(GetPhonePolicy(kProfiler), PhonePolicy::Simplified);
         EXPECT_EQ(GetPhonePolicy(kFieldHelp), PhonePolicy::Simplified);
-        EXPECT_EQ(GetPhonePolicy(kSpriteLibrary), PhonePolicy::Hidden);
+        EXPECT_EQ(GetPhonePolicy(kStringTable), PhonePolicy::Hidden);
         EXPECT_EQ(GetPhonePolicy(kExport), PhonePolicy::Hidden);
         EXPECT_EQ(GetPhonePolicy(kGamePage), PhonePolicy::Shown) << "a panel the table lacks is offered";
     }

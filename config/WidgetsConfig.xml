@@ -71,6 +71,7 @@
     <widget
       type="AssetPanelWidget"
       asset="SceneDialogsPanel" />
+    <!-- Before the Files panel, whose detail draws it: its model is updated first -->
     <widget
       type="AssetPanelWidget"
       asset="SpriteLibraryPanel" />

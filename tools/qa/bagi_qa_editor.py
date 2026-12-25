@@ -109,7 +109,6 @@ PANELS = (
     Panel("Scene", "Viewport", "Viewport"),
     Panel("Scene", "Scene Editor", SCENE_EDITOR),
     Panel("Assets", "File Changes", "File changes"),
-    Panel("Assets", "Sprite Library", "Sprite Library"),
     Panel("Assets", "Files", "Files"),
     Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
@@ -530,7 +529,7 @@ def dirty(session: Any) -> bool:
 
 
 def any_dirty(session: Any) -> bool:
-    """Whether any editor panel has unsaved changes (also pending node-file edits, configs and the Sprite Library)."""
+    """Whether any editor panel has unsaved changes (also pending node-file edits, configs and the sprite library)."""
     return bool(session.editor_state()["anyDirty"])
 
 

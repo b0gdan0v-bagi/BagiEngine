@@ -13,6 +13,7 @@
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPreviewPanel.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <Widgets/TextureEditor/SpriteLibraryDocument.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibrarySlots.h>
@@ -28,7 +29,7 @@ namespace BECore {
     /**
      * @brief What `SpriteLibraryPanel.xml` binds to: the selected entry's form, the Save row and the drop answer
      *
-     * `name`, `texture`, the four `rect*` fields and `dropName` are written by the controls of the panel and read by the model in its next `Update`; the
+     * `name`, `texture`, the four `rect*` fields and `dropName` are written by the controls of the asset and read by the model in its next `Update`; the
      * rest is written by the model.
      */
     struct SpriteLibraryPanelView {
@@ -75,8 +76,8 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Sprite Library asset (`SpriteLibraryPanel.xml`): the selection, the entry form, the state of the Slice sheet, Atlas and
-     * Atlas preview sections (held by their panels), Save and the `editor_state` row of the library, with no ImGui
+     * @brief The model of the sprite library's asset (`SpriteLibraryPanel.xml`, a `Bar` drawn under a file of Files): the selection, the entry form, the
+     * state of the Slice sheet, Atlas and Atlas preview sections (held by their panels), Save and the `editor_state` row of the library, with no ImGui
      *
      * Works on `CoreManager::GetTextureLibrary()` unless a test gives its own library (`UseLibrary`). `Update` reads the view: a changed `texture` or rect
      * is written into the selected entry and marks the library unsaved, only while the entry is not packed (a packed entry's fields go back to what the
@@ -86,12 +87,13 @@ namespace BECore {
      * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and holds its history:
      * the client's writes and the drags of a rect on the preview. The library is unsaved while that history is away from its saved point or the panel changed
      * it past the history since the last save; such a change (any edit of the panel but the drag) drops the steps. A save from either side marks the saved
-     * point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus with its window (but not in the first frame it is drawn
-     * in) and at a drag, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
+     * point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus when the focus arrives at the window that draws
+     * the sprites (`ISpriteDetail`) and at a drag, gives it back when they are hidden, and runs `edit.undo` and `edit.redo` only while it has it.
      *
-     * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while its panel is open, and the
-     * library is saved by the command while the panel is closed too. Commands (`EditorCommandIds`, run only while the panel is open):
-     * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.select` (argument: a sprite's name), `spriteLibrary.rescan`,
+     * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while it is open, and an app's
+     * own asset over this model may be a window. Commands (`EditorCommandIds`; a `Bar` is always open):
+     * `spriteLibrary.rename` (the name field's `commitCommand`), `spriteLibrary.select` (argument: a sprite's name; its picture is shown in Files),
+     * `spriteLibrary.rescan`,
      * `spriteLibrary.add`, `spriteLibrary.delete`,
      * `spriteLibrary.dropAccept` and `spriteLibrary.dropCancel` (the "Add sprite" dialog), `spriteLibrary.sliceFindIslands` and
      * `spriteLibrary.sliceAdd` (the "Slice sheet" section, whose fields `SpriteSheetSlicePanel::Sync` takes while the section can slice),
@@ -106,8 +108,11 @@ namespace BECore {
      * `EndUpdate`, after the walk, because applying them inside it would change the lists the interpreter is reading. A drop on a row replaces that
      * sprite at once; a drop on the free area opens the dialog. The accept goes through `ArtGenVariantDropEvent` (the Generate panel owns the accept),
      * and its answer is the view's drop message.
+     *
+     * The asset has no window of its own: the model is the editor's `ISpriteDetail`, through which the inspector of a picture or of the library's file
+     * draws it. The textures of the texture rows are listed once a sprite is first selected, not at the editor's start.
      */
-    class SpriteLibraryPanelModel : public IPanelModel, public IUndoTarget, public SubscriptionHolder {
+    class SpriteLibraryPanelModel : public IPanelModel, public IUndoTarget, public ISpriteDetail, public SubscriptionHolder {
         BE_CLASS(SpriteLibraryPanelModel)
     public:
         /// Writes the library to its file; true on success
@@ -115,14 +120,18 @@ namespace BECore {
 
         SpriteLibraryPanelModel() = default;
 
-        /// Subscribes to `texture.save` and registers the `editor_state` and `doc_*` sources; called once by the widget that hosts the model
+        /// Subscribes to `texture.save`, registers the `editor_state` and `doc_*` sources and the sprite detail; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
         void EndUpdate() override;
         bool RunCommand(StringView id, StringView argument) override;
-        void OnFocusGained() override;
         void OnOpenChanged(bool open) override;
+
+        bool DrawSprites(PoolString picture) override;
+        void FocusSprites() override;
+        void HideSprites() override;
+        [[nodiscard]] String GetLibraryFile() const override;
 
         [[nodiscard]] const CommandHistory& GetHistory() const override {
             return _documentSource.GetDocument().GetSteps();
@@ -261,8 +270,10 @@ namespace BECore {
         /// What is selected when the selected sprite left the list at @p at: the one in its place or the one before it, in a picture only the next of
         /// that picture; -1 for none
         [[nodiscard]] int SelectionAfterRemoval(size_t at) const;
-        /// Selects the sprite named @p name, which is a client's text: it is compared and never interned
+        /// Selects the sprite named @p name, which is a client's text (compared, never interned), and shows its picture in Files
         void SelectNamed(StringView name);
+        /// Asks Files for the picture the selected sprite is drawn from, the source of a packed one; for a sprite with none, the library's file
+        void RevealSelected() const;
         void ApplyDraggedRect(const Rect& rect);
         void ApplyTexture(PoolString texturePath);
         void ApplyDrop(const SpriteLibraryDrop& drop);
@@ -286,7 +297,6 @@ namespace BECore {
         int _selectedIndex = -1;
         PoolString _picture;           // empty: the whole library
         bool _panelDirty = false;      // the panel changed the library past the history since the last save
-        bool _wasDrawn = false;        // a frame of the panel ended
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename
@@ -320,6 +330,7 @@ namespace BECore {
         SpriteLibrarySlots _slots{*this};
         EditorDocumentsHandle _documents;
         ContentDocumentsHandle _contentDocuments;
+        SpriteDetailHandle _detail;
     };
 
 }  // namespace BECore

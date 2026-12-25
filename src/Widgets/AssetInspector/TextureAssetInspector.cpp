@@ -9,6 +9,7 @@
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <imgui.h>
@@ -58,7 +59,7 @@ namespace BECore {
         }
     }
 
-    TextureAssetInspector::TextureAssetInspector(const AssetInspectorContext& context) : _path(context.path), _fileSystem(context.fileSystem) {
+    TextureAssetInspector::TextureAssetInspector(const AssetInspectorContext& context) : _path(context.path), _detail(context.detail), _fileSystem(context.fileSystem) {
         ReadFileSize();
     }
 
@@ -71,6 +72,19 @@ namespace BECore {
         // A picture that loaded follows the file by itself (reloaded in place or evicted); one that failed has to be forgotten
         _textures.ForgetFailed();
         ReadFileSize();
+    }
+
+    void TextureAssetInspector::OnFocusGained() {
+        if (_detail) {
+            FocusSpriteDetail();
+        }
+    }
+
+    void TextureAssetInspector::OnHidden() {
+        // Not in the destructor: a replaced detail dies after the next one has taken the target
+        if (_detail) {
+            HideSpriteDetail();
+        }
     }
 
     void TextureAssetInspector::ReadFileSize() {
@@ -90,7 +104,9 @@ namespace BECore {
             DrawAssetWarning("The picture could not be loaded; the log says why");
         }
         SectionTitle("Sprites on this picture");
-        DrawSprites();
+        if (!_detail || !DrawSpriteDetail(_path)) {
+            DrawSpriteTable();
+        }
     }
 
     void TextureAssetInspector::DrawPicture(const ITexture& texture) {
@@ -110,12 +126,12 @@ namespace BECore {
         drawList->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture.GetNativeHandle())), min, max);
     }
 
-    void TextureAssetInspector::DrawSprites() const {
+    void TextureAssetInspector::DrawSpriteTable() const {
         const TextureLibrary& library = CoreManager::GetTextureLibrary();
         bool any = false;
         ForEachSpriteOfTexture(library, _path, [&any](const SpriteEntry&, const Rect&, bool) { any = true; });
         if (!any) {
-            ImGui::TextDisabled("No sprite of the Sprite Library uses it");
+            ImGui::TextDisabled("No sprite of the library uses it");
             return;
         }
         if (!ImGui::BeginTable("sprites", kSpriteColumns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp)) {

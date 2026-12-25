@@ -4,7 +4,7 @@ The window of one asset, opened by a double click in the Files panel. Editor onl
 
 ## The inspector
 
-`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext`. Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector. An inspector that edits hears where the focus is (`OnFocusGained`, `OnHidden`), is offered editor commands (`RunCommand`) and says when it wrote its own file (`TakeFileWritten`).
+`AssetInspector.h` is the contract: `IAssetInspector` is what one window shows below its common part, made per window from an `AssetInspectorContext`. Whatever it takes, its destructor gives back. Its path never changes: a renamed file gets a new window and a new inspector. An inspector that edits hears where the focus is (`OnFocusGained`, `OnHidden`), is offered editor commands (`RunCommand`) and says when it wrote its own file (`TakeFileWritten`). The context says whether it is made for a detail.
 
 ## The registry
 
@@ -70,7 +70,7 @@ Another panel draws one asset's inspector inside its own window, through `IAsset
 - **Undo and save.** While it has the focus and shows it is the undo target and claims `config.save` (`ConfigDocumentStore::ClaimSave`); hidden or closed, it gives both back. `edit.undo`, `edit.redo` and `config.save` reach it only while it is the target.
 - **The disk** is followed by the config manager's hot reload, never by the window's own notice: a reload on it would drop edits. A deleted file keeps the loaded config, so Save writes it again, and a Reload that discards the edits lets the window close.
 - **A cooked config** opens too, as its session shows it: a line, no values, nothing written.
-- **Refused, with a line saying why:** the sprite library's file (the Sprite Library edits it); a file that is not the loaded config of its name, since a config is known by its stem and another layer or folder may win it, or the file was made after the start; an editor with no `ConfigEditorPanel` widget, whose model keeps the store.
+- **Refused, with a line saying why:** the sprite library's file in a window (its sprites are edited under the file in Files; a detail shows that editor instead, `TextureEditor/CLAUDE.md`, "The detail"); a file that is not the loaded config of its name, since a config is known by its stem and another layer or folder may win it, or the file was made after the start; an editor with no `ConfigEditorPanel` widget, whose model keeps the store.
 
 ## The node file window
 
@@ -99,7 +99,7 @@ Another panel draws one asset's inspector inside its own window, through `IAsset
 
 They edit nothing, and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back; a screen read with errors shows what could be read under the line.
 
-- **Texture** (`TextureAssetInspector`): the picture and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). They are read from the live library in every frame, with no copy, so unsaved edits of the Sprite Library show. The handle is a `SpriteTextureCache`, which waits for the renderer before it lets go of an evicted picture.
+- **Texture** (`TextureAssetInspector`): the picture and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). They are read from the live library in every frame, with no copy, so unsaved edits of the sprite editor show. In a detail the sprite editor stands in place of the table (`TextureEditor/CLAUDE.md`, "The detail"). The handle is a `SpriteTextureCache`, which waits for the renderer before it lets go of an evicted picture.
 - **Sound** (`SoundAssetInspector`): plays on `AudioBus::Ui` of the core's `AudioManager`. It stops its sound on a change of the file and in its destructor.
 - **Font** (`FontAssetInspector`): a sample laid out and rasterized in output pixels as an app's text is. Its `FontAtlas`es are its own, because `FontAtlasLibrary` keeps an atlas as long as the renderer: a closed window and a changed file free their pages, after `IRenderer::WaitIdle`. A lost device (`RenderEvents::DeviceResetEvent`) and another renderer free them too, since nothing else makes a page again; another pixel density only adds atlases. With no renderer there is no sample.
 - **UI document** (`UIDocumentAssetInspector` over the pure `UIDocumentPreview`): the screen of a `.ui.xml` or `.ui.html`, landscape or portrait, fitted and never above 100%. The preview is a `UICanvasLayout` with the default canvas settings (a document names no canvas) and the engine's `UIEnvironment` with no window: no scene, component or input, so what the screen reads (`UIVars`, `UIStrings`, the theme, the user scale) is the editor's, and a region no one publishes leaves its element to the parent. It shows the screen settled, so a paused or unmoved game clock cannot freeze a transition half way.

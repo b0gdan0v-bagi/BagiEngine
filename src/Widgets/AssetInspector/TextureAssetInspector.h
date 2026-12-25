@@ -24,9 +24,10 @@ namespace BECore {
     void ForEachSpriteOfTexture(const TextureLibrary& library, PoolString path, FunctionRef<void(const SpriteEntry& sprite, const Rect& rect, bool packed)> visit);
 
     /**
-     * @brief The window of a picture: the picture itself, its size and the sprites of the Sprite Library that use it
+     * @brief The inspector of a picture: the picture itself, its size and the sprites of the sprite library that use it
      *
-     * The sprites are read from the live library in each frame, so an edit of the Sprite Library that is not saved shows too.
+     * In the detail of a file the sprites are edited here (`SpriteDetail.h`), and a window lists them in a table. The sprites are read from the
+     * live library in each frame, so an edit that is not saved shows too.
      */
     class TextureAssetInspector final : public IAssetInspector {
     public:
@@ -39,13 +40,16 @@ namespace BECore {
 
         void Draw() override;
         void OnFileChanged() override;
+        void OnFocusGained() override;
+        void OnHidden() override;
 
     private:
         void ReadFileSize();
         static void DrawPicture(const ITexture& texture);
-        void DrawSprites() const;
+        void DrawSpriteTable() const;
 
         PoolString _path;
+        bool _detail;
         const FileSystem& _fileSystem;
         SpriteTextureCache _textures;  // the one handle of the picture, loaded at the first draw
         String _fileSize;              // empty: the size cannot be read

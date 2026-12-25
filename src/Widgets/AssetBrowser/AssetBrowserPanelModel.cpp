@@ -21,6 +21,7 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 
 namespace BECore {
 
@@ -239,6 +240,10 @@ namespace BECore {
     void AssetBrowserPanelModel::OnEditorCommand(const EditorCommandEvent& event) {
         if (event.commandId == EditorCommandIds::kViewConfigEditor) {
             OnRevealRequest(AssetRevealRequestEvent(AssetTypeFilter::Config));
+        } else if (event.commandId == EditorCommandIds::kViewSpriteLibrary) {
+            const ISpriteDetail* const sprites = SpriteDetailRegistry::GetInstance().Get();
+            const String library = sprites != nullptr ? sprites->GetLibraryFile() : String();
+            OnRevealRequest(library.empty() ? AssetRevealRequestEvent(AssetTypeFilter::Texture) : AssetRevealRequestEvent(PoolString::Intern(StringView(library))));
         }
     }
 

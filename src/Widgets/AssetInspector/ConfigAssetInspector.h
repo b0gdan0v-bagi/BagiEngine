@@ -41,7 +41,8 @@ namespace BECore {
             return FindStore() != nullptr;
         }
 
-        /// Whether the file is the sprite library's, which a `Main` refuses: a section under it is how its fields are edited
+        /// Whether the file is the sprite library's, which a `Main` refuses: in a detail it draws the sprites (`SpriteDetail.h`) and a section under
+        /// them is how its fields are edited
         [[nodiscard]] bool RefusesLibrary() const;
 
         /// Gives back the undo target, the `config.save` claim and the session; a later `Draw` takes a session again
@@ -86,11 +87,13 @@ namespace BECore {
 
         PoolString _path;
         ConfigAssetRole _role;
+        bool _detail;
         String _reloadPopup;  // the title of the popup, its id the path's
         ConfigSessionView _view;
         CommandHistory _noHistory;  // what `GetHistory` answers with no session
         mutable PoolString _config;
         mutable StringView _refusal;
+        mutable bool _library = false;  // a `Main` of the sprite library's file, which the sprite detail edits in place of the config
         mutable size_t _configCount = 0;
         mutable uint32_t _epoch = 0;  // of the store `_config` was found in; 0: to be found
         bool _written = false;

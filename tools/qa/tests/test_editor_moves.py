@@ -20,7 +20,7 @@ ROW_HEIGHT = 30.0
 FIELD_HEIGHT = 29.0
 SPLITTER_X = 211.0
 WIDE_DOCK = 400.0
-PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Sprite Library": "Sprite Library###SpriteLibrary", "Files": "Files###AssetBrowser"}
+PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "File Changes": "File changes###FileChanges", "Files": "Files###AssetBrowser"}
 # a menu item's label ends with the id of its element, as the engine draws it
 MENUS = {
     "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
@@ -104,8 +104,8 @@ class FakeEditor:
 
     def items(self):
         found = [item(menu, "##EditorRoot", 20.0 + index * MENU_BAR_STEP, MENU_BAR_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
-        if "Sprite Library" in self.open_panels:
-            found.append(item("ConsolePanel##select", "Sprite Library###SpriteLibrary/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
+        if "File changes" in self.open_panels:
+            found.append(item("ConsolePanel##select", "File changes###FileChanges/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
         tabs = [*editor.RAIL_TABS, *sorted(self.pinned - set(editor.RAIL_TABS)), "All"]
         for index, label in enumerate(tabs):
             found.append(item(label, RAIL, 0.0, 60.0 + index * 30.0, 18.0, 24.0))
@@ -546,7 +546,7 @@ def test_rows_matching_gives_the_rows_the_search_leaves_and_clears_it(ed):
 
 
 def test_the_palette_opens_by_its_chord_filters_and_takes_two_escapes_to_close(ed):
-    ed.open_panels.add("Sprite Library")  # its list child is not the palette's
+    ed.open_panels.add("File changes")  # its list child is not the palette's
     editor.open_palette(ed)
     ed.imgui_type("play")
     assert editor.palette_rows(ed) == ["Switch Play and Editor"]

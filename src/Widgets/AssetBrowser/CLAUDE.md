@@ -15,7 +15,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Files###AssetBro
 
 ## The texture list
 
-`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the Sprite Library view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and the file watch: a mount is listed at its first read and then only on a rescan.
+`TextureAssetList` (`TextureAssetList.{h,cpp}`, no ImGui; `TextureAssetListTest`) is the list behind the sprite editor view's `textures` rows; the pickers of the editor list through a catalog of their own (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"). Its extensions are the `Texture` rows of the catalog's table. It is apart from the catalog and the file watch: a mount is listed at its first read and then only on a rescan.
 
 ## Model and refresh
 
@@ -25,7 +25,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Files###AssetBro
 - **A notice only marks.** The watches (consumer `AssetBrowser`, both mounts) never rebuild: the next `Update` does, once for however many files changed, and a closed panel, which is not updated, rebuilds nothing. The one thing done in the callback is the eviction of a changed or removed texture from the resource cache, because the cache has other users than an open browser; a texture that `TextureHotReload` reloads in place is not evicted (`BECore/Resource/CLAUDE.md`, "Reload of a changed image"). A path that is neither listed nor a folder (`imgui.ini`, a `.tmp`) is ignored; a folder reported as itself (a rename or a move) marks the catalog and evicts the textures that were under it.
 - **After a rebuild** a selected file that is gone is deselected.
 - **`Reveal(path)`** brings a new or renamed file into sight: search and filter cleared, folders opened, file selected and scrolled to.
-- **Shown from outside.** Another module emits `AssetRevealRequestEvent` (`AssetEvents.h`: a virtual path, or a chip with no path) and the model answers it with its own subscription, closed panel included: it opens the panel (never toggles it), brings it to the front, makes it the page of a paged layout, then reveals the path or sets the chip with the search cleared. An unlisted path is a line in the panel. The command `view.configEditor` is that request for the chip `Configs`.
+- **Shown from outside.** Another module emits `AssetRevealRequestEvent` (`AssetEvents.h`: a virtual path, or a chip with no path) and the model answers it with its own subscription, closed panel included: it opens the panel (never toggles it), brings it to the front, makes it the page of a paged layout, then reveals the path or sets the chip with the search cleared. An unlisted path is a line in the panel. The command `view.configEditor` is that request for the chip `Configs`, and `view.spriteLibrary` for the sprite library's file, or for the chip `Sprites` where the content has none.
 - **No watcher** (`FileSystem/CLAUDE.md`, "FileWatcher": the web, `fileWatch="Off"`, or `Auto` in a Release build that started in Play mode and was switched to the editor): the watches are inactive and **Rescan** is the way to see a change. It lists the files again and evicts nothing, so a texture rewritten meanwhile stays the cached picture, unless an asset inspector window is open on it (those read their own files again).
 
 ## Window and slots

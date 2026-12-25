@@ -132,7 +132,6 @@ namespace BECore::Tests {
             AddPanel(kSceneEditor, "Scene Editor", PanelPlace::Left, true);
             AddPanel(kTodo, "Todo###Todo", PanelPlace::Left, false);
             AddPanel(kAssetBrowser, "Files###AssetBrowser", PanelPlace::Bottom, true);
-            AddPanel(kSpriteLibrary, "Sprite Library###SpriteLibrary", PanelPlace::Bottom, true);
             AddPanel(kConsole, "Console###Console", PanelPlace::Bottom, false);
             AddPanel(kHistory, "History###History", PanelPlace::Window, false);
             AddPanel(kPreferences, "Preferences###Preferences", PanelPlace::Window, false);
@@ -363,12 +362,12 @@ namespace BECore::Tests {
         Move(kSceneEditor, _dock->GetNodeId(PanelPlace::Bottom));
         Open(kConsole);
 
-        _dock->ApplyPreset(EditorWorkspace::Scene);
+        _dock->ApplyPreset(EditorWorkspace::UI);
         Settle();
 
-        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::Scene));
+        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::UI));
         EXPECT_TRUE(IsOnTheLeft(kSceneEditor));
-        EXPECT_TRUE(IsUnderTheViewport(kSpriteLibrary));
+        EXPECT_TRUE(IsUnderTheViewport(kAssetBrowser));
         EXPECT_FALSE(Panel(kConsole).open);
         EXPECT_NEAR(LeftWidth(kSceneEditor), kDraggedWidth, kWidthSlack) << "a preset keeps the sizes of the person";
 
@@ -687,16 +686,16 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] { Settle(); });
     }
 
-    TEST_F(PanelDockTest, AStoredStateOfTheConfigEditorPanelIsToldAsAToastOnce) {
+    TEST_F(PanelDockTest, AStoredStateOfARetiredPanelIsToldAsAToastOnce) {
         EndRun();
-        WriteFile(_directory / kPanelsFileName, R"({"panels": {"ConfigEditor": {"open": true}}})");
+        WriteFile(_directory / kPanelsFileName, R"({"panels": {"ConfigEditor": {"open": true}, "SpriteLibrary": {"open": true}}})");
         const ToastRecorder toasts;
         StartRun();
 
         Settle();
         Settle();
 
-        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor is now part of Files"}));
+        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor and Sprite Library are now part of Files"}));
     }
 
 }  // namespace BECore::Tests

@@ -45,10 +45,9 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 18> panels = {{
+        static const Array<WorkspacePanel, 17> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
-            {kSpriteLibrary, "Sprite Library###SpriteLibrary"},
             {kAssetBrowser, "Files###AssetBrowser"},
             {kConsole, kConsoleWindow},
             {kProfiler, "Profiler###Profiler"},
@@ -71,22 +70,19 @@ namespace BECore {
     const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace) {
         using namespace EditorPanelIds;
         using Slot = WorkspaceSlot;
-        static const Array<WorkspaceDock, 3> scene = {{
+        static const Array<WorkspaceDock, 2> scene = {{
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
-            {kSpriteLibrary, Slot::Right},
         }};
-        static const Array<WorkspaceDock, 4> ui = {{
+        static const Array<WorkspaceDock, 3> ui = {{
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
             {kAssetBrowser, Slot::CenterBottom},
-            {kSpriteLibrary, Slot::Right},
         }};
-        static const Array<WorkspaceDock, 4> animation = {{
+        static const Array<WorkspaceDock, 3> animation = {{
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
             {kAssetBrowser, Slot::CenterBottom},
-            {kSpriteLibrary, Slot::Right},
         }};
         static const Array<WorkspaceDock, 4> profiling = {{
             {kSceneEditor, Slot::Left},

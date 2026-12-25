@@ -7,7 +7,7 @@ MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "App": ["App Panel"], "Agents
 MENU_SPACING = 100.0  # the x of the menu with the index n is n * MENU_SPACING, in the bar and in its popup
 APP_TITLED_WINDOW = "App###AppPanel/fake/board"  # the App panel's window is titled like its menu
 PALETTE_LIST = "##Popup_c0f026a4/##list_9F383DB3"
-PANEL_LIST = "Sprite Library###SpriteLibrary/##list_1A2B3C4D"
+PANEL_LIST = "File changes###FileChanges/##list_1A2B3C4D"
 
 
 def item(label, window, x=0.0):

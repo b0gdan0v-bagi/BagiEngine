@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -18,13 +19,14 @@ namespace BECore {
     namespace {
 
         constexpr StringView kNoPanel = "Read only: this editor has no ConfigEditorPanel widget, which keeps the edits of the configs";
-        constexpr StringView kSpriteLibrary = "Read only: the sprites are edited in the Sprite Library panel";
+        constexpr StringView kSpritesUnderTheFile = "Read only: the sprites are edited under the file in Files";
+        constexpr StringView kNoSpritesWidget = "Read only: this editor has no SpriteLibraryPanel widget, which edits the sprites";
         constexpr StringView kNotLoaded = "Read only: this file is not the loaded config of its name (another file of that name wins, or it was made after the start)";
 
     }  // namespace
 
     ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role)
-        : _path(context.path), _role(role), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
+        : _path(context.path), _role(role), _detail(context.detail), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
         // Marked at once, so the window has its session before it is drawn
         if (ConfigDocumentStore* const store = role == ConfigAssetRole::Main ? FindStore() : nullptr) {
             store->Show(_config, this);
@@ -44,13 +46,14 @@ namespace BECore {
 
     bool ConfigAssetInspector::RefusesLibrary() const {
         FindStore();
-        return _refusal == kSpriteLibrary;
+        return _library;
     }
 
     ConfigDocumentStore* ConfigAssetInspector::FindStore() const {
         ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get();
         if (store == nullptr) {
             _config = PoolString{};
+            _library = false;
             _refusal = kNoPanel;
             _epoch = 0;
             return nullptr;
@@ -66,13 +69,15 @@ namespace BECore {
 
     void ConfigAssetInspector::FindConfig(const ConfigManager& manager) const {
         _config = PoolString{};
+        _library = false;
         _refusal = kNotLoaded;
         const PoolString name = FindConfigOfFile(manager, _path.ToStringView());
         if (name.Empty()) {
             return;
         }
         if (name == ConfigNames::textureLibrary && _role == ConfigAssetRole::Main) {
-            _refusal = kSpriteLibrary;
+            _library = true;
+            _refusal = _detail ? kNoSpritesWidget : kSpritesUnderTheFile;
             // A cooked config has no document: its session shows that it is read-only
         } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {
             _config = name;
@@ -100,11 +105,16 @@ namespace BECore {
         if (ConfigDocumentStore* const store = FindStore()) {
             store->ClaimSave(*this);
             EditorUndoRegistry::GetInstance().Focus(*this);
+        } else if (_detail && RefusesLibrary()) {
+            FocusSpriteDetail();
         }
     }
 
     void ConfigAssetInspector::OnHidden() {
         GiveBackUndoTarget();
+        if (_detail && RefusesLibrary()) {
+            HideSpriteDetail();
+        }
     }
 
     void ConfigAssetInspector::GiveBackUndoTarget() {
@@ -209,7 +219,9 @@ namespace BECore {
         ConfigDocumentStore* const store = FindStore();
         if (store == nullptr) {
             GiveBackUndoTarget();
-            DrawAssetWarning(_refusal);
+            if (!(_detail && RefusesLibrary() && DrawSpriteDetail({}))) {
+                DrawAssetWarning(_refusal);
+            }
             return;
         }
         // Every frame: a store that is new since the window opened has to hear of it

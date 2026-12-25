@@ -4,7 +4,9 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/MountedFolderTest.h>
 #include <Common/Printers.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
@@ -27,6 +29,21 @@ namespace BECore::Tests {
             entry.srcRect = rect;
             return entry;
         }
+
+        /// The paths asked to be shown in Files
+        class RevealProbe : public SubscriptionHolder {
+        public:
+            RevealProbe() {
+                Subscribe<AssetRevealRequestEvent, &RevealProbe::OnRequest>(this);
+            }
+
+            Vector<PoolString> paths;
+
+        private:
+            void OnRequest(const AssetRevealRequestEvent& event) {
+                paths.push_back(event.path);
+            }
+        };
 
     }  // namespace
 
@@ -76,12 +93,6 @@ namespace BECore::Tests {
         void EndFrame() {
             _model->EndUpdate();
             _model->Update();
-        }
-
-        /// The focus arrives at a panel that has been drawn before
-        void Focus() {
-            _model->EndUpdate();
-            _model->OnFocusGained();
         }
 
         /// A drag over the preview, as the slot notes it
@@ -416,6 +427,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().dirty);
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, TheSelectCommandAsksFilesToShowThePictureOfTheSprite) {
+        const RevealProbe reveals;
+
+        EXPECT_TRUE(_model->RunCommand("spriteLibrary.select", "rook"));
+        EXPECT_TRUE(_model->RunCommand("spriteLibrary.select", "no such sprite"));
+
+        EXPECT_EQ(reveals.paths, Vector<PoolString>{Entry("rook").texturePath});
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, TextureSaveSavesOnlyWithUnsavedChanges) {
         EditorCommandEvent::Emit(EditorCommandIds::kTextureSave);
         EXPECT_EQ(_saves, 0);
@@ -503,7 +523,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryPanelModelTest, ADragIsOneStepThatUndoTakesBackToACleanLibraryAndRedoPutsAgain) {
         SelectAndUpdate("rook");
-        Focus();
+        _model->FocusSprites();
         Drag(Rect(2, 3, 10, 20));
         ASSERT_EQ(_model->GetHistory().GetStepCount(), 1u);
 
@@ -523,7 +543,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryPanelModelTest, EveryDragIsAStepOfItsOwn) {
         SelectAndUpdate("rook");
-        Focus();
+        _model->FocusSprites();
         Drag(Rect(2, 3, 10, 20));
         Drag(Rect(4, 5, 6, 7));
 
@@ -539,26 +559,25 @@ namespace BECore::Tests {
         EditorUndoRegistry::GetInstance().FocusScene();
         EXPECT_FALSE(Run(EditorCommandIds::kEditUndo));
 
-        Focus();
+        _model->FocusSprites();
         _model->OnOpenChanged(false);
 
         EXPECT_FALSE(Run(EditorCommandIds::kEditUndo));
         EXPECT_EQ(Entry("rook").srcRect, Rect(2, 3, 10, 20));
     }
 
-    TEST_F(SpriteLibraryPanelModelTest, TheFocusOfTheFirstFrameDoesNotTakeTheUndoTargetAndALaterArrivalDoes) {
+    TEST_F(SpriteLibraryPanelModelTest, TheSpritesTakeTheUndoTargetWithTheFocusAndGiveItBackWhenHidden) {
         EditorUndoRegistry::GetInstance().FocusScene();
 
-        _model->OnFocusGained();
-        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
-
-        Focus();
+        _model->FocusSprites();
         EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(*_model));
+        _model->HideSprites();
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
     }
 
     TEST_F(SpriteLibraryPanelModelTest, AnotherEditOfThePanelDropsTheDragsStepAndStaysUnsaved) {
         SelectAndUpdate("rook");
-        Focus();
+        _model->FocusSprites();
         Drag(Rect(2, 3, 10, 20));
 
         Run(EditorCommandIds::kSpriteLibraryAdd);

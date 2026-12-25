@@ -1243,10 +1243,9 @@ namespace BECore {
             return std::unexpected(MakeError(kAcceptFailedCode, *rowFailure));
         }
         if (packFailure) {
-            return std::unexpected(MakeError(
-                kAcceptFailedCode,
-                Format("the set '{}': its {} rows are accepted and in the app, but the atlas '{}' is not packed: {}; call artgen_accept_set again or press Pack in the Sprite Library to finish it",
-                       setName, done.size(), set->atlas, *packFailure)));
+            return std::unexpected(MakeError(kAcceptFailedCode, Format("the set '{}': its {} rows are accepted and in the app, but the atlas '{}' is not packed: {}; call artgen_accept_set again or "
+                                                                       "press Pack under TextureLibrary.xml in Files to finish it",
+                                                                       setName, done.size(), set->atlas, *packFailure)));
         }
         ArtGenAcceptSetAnswer reply;
         reply.set = set->name;

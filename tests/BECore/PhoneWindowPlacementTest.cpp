@@ -173,9 +173,16 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// Opens a second panel beside the Scene Editor, as a person does: it docks under the viewport
-        void OpenFiles() {
+        /// Opens a panel the Phone table hides
+        void OpenStringTable() {
             Settle();
+            Panel(EditorPanelIds::kStringTable).open = true;
+            Settle();
+        }
+
+        /// Opens two panels beside the Scene Editor, as a person does: both dock under the viewport, so moving Files away leaves the place they share
+        void OpenFiles() {
+            OpenStringTable();
             Panel(EditorPanelIds::kAssetBrowser).open = true;
             Settle();
         }
@@ -222,13 +229,13 @@ namespace BECore::Tests {
     };
 
     TEST_F(PhoneWindowPlacementTest, TheDesktopLayoutIsLeftAlone) {
-        Settle();
+        OpenStringTable();
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         EXPECT_TRUE(BeginPhonePage(kConsole, PhoneWindowRole::Page, flags));
         EXPECT_EQ(flags, ImGuiWindowFlags_None);
         EXPECT_NE(NodeOf(kSceneEditor), nullptr);
         EXPECT_TRUE(IsDrawn(kSceneEditor));
-        EXPECT_TRUE(IsDrawn(kSpriteLibrary));
+        EXPECT_TRUE(IsDrawn(kStringTable));
     }
 
     TEST_F(PhoneWindowPlacementTest, ADockedWindowIsUndockedFillsTheAreaUnderTheBarAndOnlyTheCurrentPageIsDrawn) {
@@ -266,14 +273,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneWindowPlacementTest, ThePanelsTheTableHidesAreNotDrawnWhateverThePage) {
-        Settle();
-        ASSERT_TRUE(Panel(kSpriteLibrary).open);
-        _page = kSpriteLibrary;
+        OpenStringTable();
+        ASSERT_TRUE(Panel(kStringTable).open);
+        _page = kStringTable;
 
         ChooseLayout(EditorLayoutKind::Phone);
 
-        EXPECT_FALSE(IsDrawn(kSpriteLibrary));
-        EXPECT_TRUE(Panel(kSpriteLibrary).open);
+        EXPECT_FALSE(IsDrawn(kStringTable));
+        EXPECT_TRUE(Panel(kStringTable).open);
     }
 
     TEST_F(PhoneWindowPlacementTest, AnotherPageIsDrawnWhenItBecomesTheCurrentOne) {
@@ -327,8 +334,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneWindowPlacementTest, PhoneStoresNothingOfTheScreenSoTheDesktopLayoutStaysInTheFileAndInImGui) {
-        Settle();
-        MoveWindowToNodeOf(kSpriteLibrary, kViewport);
+        OpenStringTable();
+        MoveWindowToNodeOf(kStringTable, kViewport);
         ChooseLayout(EditorLayoutKind::Phone);
         const String stored = PanelsFile();
         ASSERT_FALSE(stored.empty());
@@ -374,7 +381,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::Profiling));
         EXPECT_TRUE(Panel(kProfiler).open);
         EXPECT_NE(NodeOf(kProfiler), nullptr);
-        EXPECT_FALSE(Panel(kSpriteLibrary).open);
+        EXPECT_FALSE(Panel(kStringTable).open);
     }
 
     TEST_F(PhoneWindowPlacementTest, ImGuiWritesNoImguiIniWhilePhoneLastsAndTheDesktopTreeIsInItAgainAfterwards) {

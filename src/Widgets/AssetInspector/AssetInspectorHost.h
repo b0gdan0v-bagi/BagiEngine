@@ -133,8 +133,8 @@ namespace BECore {
         [[nodiscard]] AssetInspectorRegistry& Registry() const;
         [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
-        /// Gives @p window the inspector of its type, if one takes the file
-        void MakeInspector(AssetInspectorWindow& window) const;
+        /// Gives @p window the inspector of its type, if one takes the file; @p detail says that another panel draws it
+        void MakeInspector(AssetInspectorWindow& window, bool detail) const;
         /// Gives @p detail the section "As config" unless its inspector edits the file as a config
         void MakeConfigSection(AssetInspectorDetail& detail) const;
         void OnFileNotice(StringView virtualPath);

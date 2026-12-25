@@ -164,7 +164,7 @@ namespace BECore {
                 InMenu({kViewSceneEditor, "Scene Editor", std::nullopt, true}),
                 {kViewConfigEditor, "Files: Show Configs", std::nullopt, true},
                 InMenu({kViewFileChanges, "File Changes", std::nullopt, true}),
-                InMenu({kViewSpriteLibrary, "Sprite Library", std::nullopt, true}),
+                {kViewSpriteLibrary, "Files: Show Sprites", std::nullopt, true},
                 InMenu({kViewViewport, "Viewport", std::nullopt, true}),
                 InMenu({kViewShaders, "Shaders", std::nullopt, true}),
                 {kShadersOpen, "Shaders: Open File", std::nullopt, false},

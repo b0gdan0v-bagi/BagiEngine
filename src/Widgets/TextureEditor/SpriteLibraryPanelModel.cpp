@@ -8,7 +8,9 @@
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/SpriteLibraryPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
+#include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <Widgets/TextureEditor/SpriteLibraryDocumentAccess.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
@@ -39,6 +41,7 @@ namespace BECore {
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { SaveLibrary(); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         _slots.Register();
+        _detail = SpriteDetailRegistry::GetInstance().Register(*this);
     }
 
     TypedRef SpriteLibraryPanelModel::GetObject() {
@@ -126,11 +129,25 @@ namespace BECore {
         return GetDocument().JumpTo(position).value_or(EditResult::NothingToDo);
     }
 
-    void SpriteLibraryPanelModel::OnFocusGained() {
-        // A start leaves the focus on the last window that appeared, which can be this one: nobody asked for it, so the scene keeps the undo target
-        if (_wasDrawn) {
-            EditorUndoRegistry::GetInstance().Focus(*this);
+    bool SpriteLibraryPanelModel::DrawSprites(PoolString picture) {
+        if (picture != _picture) {
+            SetPicture(picture);
+            // The asset is walked below: its view follows the picture in this frame
+            Update();
         }
+        return PanelBarsRegistry::Draw(kBar);
+    }
+
+    void SpriteLibraryPanelModel::FocusSprites() {
+        EditorUndoRegistry::GetInstance().Focus(*this);
+    }
+
+    void SpriteLibraryPanelModel::HideSprites() {
+        EditorUndoRegistry::GetInstance().Release(*this);
+    }
+
+    String SpriteLibraryPanelModel::GetLibraryFile() const {
+        return DocumentRow().path;
     }
 
     void SpriteLibraryPanelModel::OnOpenChanged(bool open) {
@@ -198,8 +215,24 @@ namespace BECore {
             if (entries[i].name.ToStringView() == name) {
                 _libraryPanel.ResetFilter();
                 Select(static_cast<int>(i));
+                RevealSelected();
                 return;
             }
+        }
+    }
+
+    void SpriteLibraryPanelModel::RevealSelected() const {
+        const SpriteEntry* const entry = GetSelected();
+        if (entry == nullptr) {
+            return;
+        }
+        const PoolString picture = entry->atlas && entry->atlas->source ? entry->atlas->source->texturePath : entry->texturePath;
+        if (!picture.Empty()) {
+            AssetRevealRequestEvent::Emit(picture);
+        } else if (const String library = GetLibraryFile(); !library.empty()) {
+            AssetRevealRequestEvent::Emit(PoolString::Intern(StringView(library)));
+        } else {
+            AssetRevealRequestEvent::Emit(AssetTypeFilter::Texture);
         }
     }
 
@@ -233,7 +266,10 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::Update() {
-        SyncTextureList();
+        // The first listing reads the disk, so it waits for a form that shows the rows
+        if (_textureVersion != 0 || GetSelected() != nullptr) {
+            SyncTextureList();
+        }
         if (StringView(_view.name) != StringView(_seenName)) {
             _seenName = _view.name;
             _view.renameRefused = false;
@@ -393,7 +429,6 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::EndUpdate() {
-        _wasDrawn = true;
         // Before a click of the list changes the selection the picker was drawn for
         if (_notedTexture) {
             ApplyTexture(*_notedTexture);
@@ -429,7 +464,7 @@ namespace BECore {
         Library().AddOrUpdate(SpriteEntry(change.after));
         GetDocument().RecordDrag(std::move(change));
         // A window that had the focus since it appeared is told of no arrival, so the drag itself claims too
-        EditorUndoRegistry::GetInstance().Focus(*this);
+        FocusSprites();
     }
 
     void SpriteLibraryPanelModel::ApplyTexture(PoolString texturePath) {

@@ -22,6 +22,7 @@
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/TextureEditor/SpriteAtlasPacker.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <Widgets/TextureEditor/SpriteSheetGrid.h>
 #include <Widgets/TextureEditor/SpriteSheetIslands.h>
 #include <Widgets/TextureEditor/SpriteSheetSlicePanel.h>
@@ -40,7 +41,8 @@ namespace BECore::Tests {
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
-        constexpr const char* kWindowName = "Sprite Library###SpriteLibrary";
+        /// The window of the test, which draws the sprites as the detail of a file does
+        constexpr const char* kWindowName = "files";
         constexpr StringView kPanelConfigName = "SpriteLibraryPanel";
         constexpr StringView kShippedModel = "model=\"SpriteLibraryPanelModel\"";
         constexpr StringView kTestModel = "model=\"SpriteLibraryTestModel\"";
@@ -101,8 +103,9 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped `SpriteLibraryPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a library of its own, driven by
-    /// the labels of `ImGuiItemIndex`. No texture loads here, so the slice section is given the sheet the preview would have noted (`UseSheet`)
+    /// The shipped `SpriteLibraryPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, drawn into a window of the test's own
+    /// through the sprite detail, over a library of its own, driven by the labels of `ImGuiItemIndex`. No texture loads here, so the slice section is given the sheet the preview would have noted
+    /// (`UseSheet`)
     class SpriteLibraryAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -160,16 +163,20 @@ namespace BECore::Tests {
             return Model().GetView();
         }
 
-        /// The window fills the display, so no control of the right pane is clipped away
+        /// The window fills the display, so no control of the form is clipped away
         void Frame() {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
-            ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
-            ImGui::SetWindowSize(kWindowName, _windowSize);
             if (!_sheet.Empty()) {
                 Model().NoteSheet(_sheet, kSheetWidth, kSheetHeight);
             }
             _widget->Update();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(_windowSize);
+            if (ImGui::Begin(kWindowName)) {
+                EXPECT_TRUE(DrawSpriteDetail(_picture));
+            }
+            ImGui::End();
             ImGui::Render();
         }
 
@@ -282,6 +289,7 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         PoolString _sheet;
+        PoolString _picture;  // empty: the whole library
         ImVec2 _windowSize = kDisplaySize;
     };
 
@@ -316,7 +324,7 @@ namespace BECore::Tests {
         const float underTheFilter = first->minY;
         ASSERT_EQ(Count("##row"), 2u);
 
-        Model().SetPicture("assets/rook.png"_intern);
+        _picture = "assets/rook.png"_intern;
         Settle();
 
         EXPECT_EQ(Count("##row"), 1u);

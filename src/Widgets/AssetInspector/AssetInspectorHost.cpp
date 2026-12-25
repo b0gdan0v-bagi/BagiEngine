@@ -101,15 +101,15 @@ namespace BECore {
         window->ordinal = _made++;
         window->title = Format("{}###AssetInspector/{}", PathFilename(path), path);
         ReadCommonPart(*window);
-        MakeInspector(*window);
+        MakeInspector(*window, false);
         _windows.push_back(std::move(window));
         return {AssetOpenOutcome::Opened, _windows.back().get(), {}};
     }
 
-    void AssetInspectorHost::MakeInspector(AssetInspectorWindow& window) const {
+    void AssetInspectorHost::MakeInspector(AssetInspectorWindow& window, bool detail) const {
         if (AssetInspectorType* const type = Registry().Find(window.path.ToStringView(), window.kind)) {
             window.inspectorId = type->id;
-            window.inspector = type->create(AssetInspectorContext{window.path, window.kind, Files(), Documents()});
+            window.inspector = type->create(AssetInspectorContext{window.path, window.kind, Files(), Documents(), detail});
         }
     }
 
@@ -118,7 +118,7 @@ namespace BECore {
         if (detail.inspectorId == ConfigAssetInspector::kId && !static_cast<ConfigAssetInspector*>(detail.inspector.get())->RefusesLibrary()) {
             return;
         }
-        detail.asConfig = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{detail.path, detail.kind, Files(), Documents()}, ConfigAssetRole::Section);
+        detail.asConfig = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{detail.path, detail.kind, Files(), Documents(), true}, ConfigAssetRole::Section);
     }
 
     AssetInspectorDetail& AssetInspectorHost::ShowDetail(PoolString path, AssetKind kind) {
@@ -130,7 +130,7 @@ namespace BECore {
             made->file = Files().ResolvePath(path.ToStringView());
             made->missing = !Files().Exists(path.ToStringView());
             if (kind != AssetKind::Scene) {
-                MakeInspector(*made);
+                MakeInspector(*made, true);
             }
             MakeConfigSection(*made);
             detail = &_detail.Replace(std::move(made));

@@ -514,7 +514,7 @@ namespace BECore::Tests {
         EditorUndoRegistry::GetInstance().FocusScene();
 
         Open(kSpriteFile);
-        EXPECT_NE(Inspector(kSpriteFile).GetRefusal().find("Sprite Library"), StringView::npos);
+        EXPECT_NE(Inspector(kSpriteFile).GetRefusal().find("under the file in Files"), StringView::npos);
         EXPECT_EQ(Find(kSpriteFile, "Save"), nullptr);
         EXPECT_FALSE(Inspector(kSpriteFile).HasUnsavedEdits());
         Open(kLateFile);

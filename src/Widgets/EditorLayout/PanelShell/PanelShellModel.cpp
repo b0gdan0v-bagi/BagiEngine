@@ -32,7 +32,7 @@ namespace BECore {
         constexpr StringView kLayoutStateKey = "State=";
 
         /// The ids of panels the editor no longer has: what is stored of them is dropped, not kept as that of a panel another run may have
-        constexpr Array<StringView, 1> kRetiredPanels = {"ConfigEditor"};
+        constexpr Array<StringView, 2> kRetiredPanels = {"ConfigEditor", "SpriteLibrary"};
 
         bool IsRetired(StringView id) {
             return eastl::find(kRetiredPanels.begin(), kRetiredPanels.end(), id) != kRetiredPanels.end();

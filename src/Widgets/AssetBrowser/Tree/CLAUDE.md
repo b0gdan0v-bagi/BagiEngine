@@ -38,7 +38,7 @@ The model keeps the files chosen last: a choice is a click or a reveal, not `Sel
 
 ## The chosen file
 
-With a file chosen the slot stacks the list over its detail: name, folder, the button that opens its window and what `IAssetDetailView` draws (`../AssetDetail.h`; with none registered the name and folder alone). A scene file offers the Scene Editor in place of a window. A loaded config that the file's inspector does not edit has a section "As config" there (`../../AssetInspector/Detail/CLAUDE.md`). `AssetBrowserAssetTest`.
+With a file chosen the slot stacks the list over its detail: name, folder, the button that opens its window and what `IAssetDetailView` draws (`../AssetDetail.h`; with none registered the name and folder alone). A scene file offers the Scene Editor in place of a window. A picture and the sprite library's file hold the sprite editor (`../../TextureEditor/CLAUDE.md`, "The detail"). A loaded config that the file's inspector does not edit has a section "As config" there (`../../AssetInspector/Detail/CLAUDE.md`). `AssetBrowserAssetTest`.
 
 - **The border is dragged,** and ImGui keeps the height in `imgui.ini`. The split list is a window of its own, so the frame it appears or goes carries the scroll over and keeps the chosen row in view.
 - **A mouse chooses a file when the press is let go,** never after a drag: a press that chose would rebuild the list under the drag and lose it, and would swap the detail a file is being dragged to.

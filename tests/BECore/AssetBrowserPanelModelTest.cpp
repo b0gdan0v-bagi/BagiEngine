@@ -21,6 +21,7 @@
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -54,6 +55,24 @@ namespace BECore::Tests {
             }
 
             bool open = false;
+        };
+
+        /// The sprite editor as Files sees it: only the library file it names
+        class FakeSpriteDetail : public ISpriteDetail {
+        public:
+            bool DrawSprites(PoolString /*picture*/) override {
+                return true;
+            }
+
+            void FocusSprites() override {}
+
+            void HideSprites() override {}
+
+            String GetLibraryFile() const override {
+                return libraryFile;
+            }
+
+            String libraryFile;
         };
 
     }  // namespace
@@ -841,6 +860,24 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(panel.open);
         EXPECT_EQ(View().typeFilter, AssetTypeFilter::Config);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheSpritesCommandShowsTheLibraryFileAndTheSpritesChipWithoutOne) {
+        FilesPanelProbe panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kAssetBrowser, panel);
+        _model.Initialize();
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewSpriteLibrary);
+
+        EXPECT_TRUE(panel.open);
+        EXPECT_EQ(View().typeFilter, AssetTypeFilter::Texture);
+
+        FakeSpriteDetail sprites;
+        sprites.libraryFile = "config/GameConfig.xml";
+        const SpriteDetailHandle registered = SpriteDetailRegistry::GetInstance().Register(sprites);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewSpriteLibrary);
+
+        EXPECT_EQ(_model.GetSelectedFile(), "config/GameConfig.xml"_intern);
     }
 
     TEST_F(AssetBrowserPanelModelTest, ARevealRequestOfAKindSetsTheChipAndOneOfAnUnlistedPathSaysSo) {

@@ -125,7 +125,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(refused.has_value());
         EXPECT_NE(refused.error().find("'queen' is packed in atlas 'ui'"), String::npos);
-        EXPECT_NE(refused.error().find("Unpack it in the Sprite Library first"), String::npos);
+        EXPECT_NE(refused.error().find("Unpack it under TextureLibrary.xml in Files first"), String::npos);
         EXPECT_NE(refused.error().find("'pieces'"), String::npos);
         ASSERT_FALSE(stored.has_value());
         EXPECT_NE(stored.error().find("packed in atlas 'ui'"), String::npos);
@@ -221,7 +221,7 @@ namespace BECore::Tests {
         });
 
         ASSERT_FALSE(committed.has_value());
-        EXPECT_NE(committed.error().find("press Pack in the Sprite Library"), String::npos) << committed.error().c_str();
+        EXPECT_NE(committed.error().find("press Pack under TextureLibrary.xml in Files"), String::npos) << committed.error().c_str();
         EXPECT_EQ(committedSaves, 1) << "the batch's save is the only one that would reach the file";
         EXPECT_EQ(library.GetAll().size(), entriesBefore);
         EXPECT_EQ(library.GetSprite("bishop"_intern), nullptr);
@@ -278,7 +278,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(stored.has_value());
         EXPECT_NE(stored.error().find("atlas 'pieces' could not be packed"), String::npos);
-        EXPECT_NE(stored.error().find("press Pack in the Sprite Library"), String::npos);
+        EXPECT_NE(stored.error().find("press Pack under TextureLibrary.xml in Files"), String::npos);
         EXPECT_NE(stored.error().find("rook"), String::npos);
         EXPECT_EQ(save.saves, 1);
         ASSERT_TRUE(IsPackedSprite(Queen(library)));
@@ -297,7 +297,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(stored.has_value());
         EXPECT_NE(stored.error().find("was rewritten"), String::npos);
-        EXPECT_NE(stored.error().find("press Pack in the Sprite Library"), String::npos);
+        EXPECT_NE(stored.error().find("press Pack under TextureLibrary.xml in Files"), String::npos);
         EXPECT_EQ(save.saves, 2);
         ASSERT_NE(library.GetSprite("queen"_intern), nullptr);
         EXPECT_FALSE(IsPackedSprite(Queen(library)));

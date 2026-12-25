@@ -15,6 +15,7 @@ namespace BECore {
         AssetKind kind = AssetKind::None;
         const FileSystem& fileSystem;  ///< the content the host lists; it outlives the inspector
         ContentDocuments& documents;   ///< the documents of the `doc_*` methods, which an inspector that edits shares; it outlives the inspector
+        bool detail = false;           ///< the inspector draws inside another panel's window, not in one of its own
     };
 
     /**
