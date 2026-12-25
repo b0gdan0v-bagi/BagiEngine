@@ -196,7 +196,7 @@ namespace BECore {
                 {kAssetBrowserRescan, "Asset Browser: Rescan", std::nullopt, false},
                 {kAssetBrowserDelete, "Asset Browser: Delete Asset", std::nullopt, false},
                 {kAssetBrowserRename, "Asset Browser: Rename Asset", std::nullopt, false},
-                {kAssetBrowserMake, "Asset Browser: New Shape Or Sound", std::nullopt, false},
+                {kAssetBrowserMake, "Asset Browser: New File", std::nullopt, false},
                 {kAssetBrowserConfirm, "Asset Browser: Confirm Dialog", std::nullopt, false},
                 {kAssetBrowserCancel, "Asset Browser: Cancel Dialog", std::nullopt, false},
                 InMenu({kViewExport, "Export", std::nullopt, true}),
