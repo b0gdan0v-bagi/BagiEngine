@@ -11,8 +11,13 @@
 // INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
 // by its distance from the camera (LodFade.slangh), which the Draw block says; an instance with a fade of its own (a negative pbr.w) keeps the
 // share that says. With SKINNED too ("Lit3DSkinnedFade", "Lit3DSkinnedShadowedFade") only the latter are drawn and there is no Draw block.
+// With TERRAIN besides INSTANCED (the material family "Terrain": "Terrain", "TerrainShadowed") the surface is four tiled layers mixed by a
+// weight map, their tints, repeats and roughness in the Draw block, and it is lit as every instanced surface.
 
 #include "ShaderBindings.slangh"
+#ifdef TERRAIN
+#include "Srgb.slangh"
+#endif
 #if defined(SHADOWED) || defined(INSTANCED)
 #include "Shadows.slangh"
 #endif
@@ -74,6 +79,30 @@ BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #ifdef SKINNED
 #include "Skinning.slangh"
 #endif
+#ifdef TERRAIN
+// The parameters of a material of the family: one of each four per layer
+struct DrawConstants {
+    float4 repeats;  // how many times each layer repeats over the tile
+    float4 tint0;    // linear
+    float4 tint1;
+    float4 tint2;
+    float4 tint3;
+    float4 roughness;
+};
+
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+BAGI_TEXTURE(0) Sampler2D weightMap;  // red, green and blue: the weights of layers 1 to 3
+BAGI_TEXTURE(1) Sampler2D layer0;
+BAGI_TEXTURE(2) Sampler2D layer1;
+BAGI_TEXTURE(3) Sampler2D layer2;
+BAGI_TEXTURE(4) Sampler2D layer3;
+#ifdef SHADOWED
+BAGI_TEXTURE(5) Sampler2D shadowMap;  // the stored depth in r, unfiltered
+BAGI_TEXTURE(6) Sampler2D environmentMap;
+#else
+BAGI_TEXTURE(5) Sampler2D environmentMap;
+#endif
+#else
 BAGI_TEXTURE(0) Sampler2D baseColor;
 #ifdef SHADOWED
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
@@ -106,6 +135,7 @@ BAGI_TEXTURE(5) Sampler2D environmentMap;
 BAGI_TEXTURE(2) Sampler2D environmentMap;
 #else
 BAGI_TEXTURE(1) Sampler2D environmentMap;
+#endif
 #endif
 #endif
 
@@ -193,7 +223,11 @@ VertexOutput vsMain(VertexInput input) {
     // The model matrix, not its inverse transpose: a non-uniform scale tilts the normal
 #ifdef INSTANCED
     output.normal = (input.model0 * normal.x + input.model1 * normal.y + input.model2 * normal.z).xyz;
+#ifdef TERRAIN
+    output.uv = input.uv;  // over the whole tile, whatever part of its texture the instance's colour is
+#else
     output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
+#endif
     output.tint = input.tint;
     output.world = world.xyz;
     output.params = input.params;
@@ -243,6 +277,19 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
 }
 #endif
 
+#ifdef TERRAIN
+// The colour and roughness of the ground at @p uv of the tile: layer 0 takes what the weights of the others leave
+float3 MixLayers(float2 uv, out float roughness) {
+    // The sampler decodes the map as the colour texture it is loaded as; the weights are the numbers of the file
+    const float3 painted = LinearToSrgb(weightMap.Sample(uv).rgb);
+    float4 weights = float4(max(0.0, 1.0 - painted.r - painted.g - painted.b), painted);
+    weights /= dot(weights, float4(1.0, 1.0, 1.0, 1.0));
+    roughness = dot(weights, draw.roughness);
+    return layer0.Sample(uv * draw.repeats.x).rgb * draw.tint0.rgb * weights.x + layer1.Sample(uv * draw.repeats.y).rgb * draw.tint1.rgb * weights.y +
+           layer2.Sample(uv * draw.repeats.z).rgb * draw.tint2.rgb * weights.z + layer3.Sample(uv * draw.repeats.w).rgb * draw.tint3.rgb * weights.w;
+}
+#endif
+
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
 [shader("fragment")]
 #ifdef SURFACE
@@ -250,7 +297,12 @@ float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
 #else
 float4 fsMain(VertexOutput input) : SV_Target {
 #endif
+#ifdef TERRAIN
+    float groundRoughness;
+    const float4 texel = float4(MixLayers(input.uv, groundRoughness), 1.0);
+#else
     const float4 texel = baseColor.Sample(input.uv);
+#endif
 #ifdef INSTANCED
     const float4 tint = input.tint;
 #else
@@ -304,7 +356,11 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float occlusion = PbrOcclusion(input.pbr.z, occlusionTexel);
     const float3 emission = PbrEmission(input.emissive.rgb, emissiveTexel);
 #else
+#ifdef TERRAIN
+    const float2 metallicRoughness = float2(input.pbr.x, groundRoughness);
+#else
     const float2 metallicRoughness = input.pbr.xy;
+#endif
     const float occlusion = 1.0;
     const float3 emission = input.emissive.rgb;
 #endif

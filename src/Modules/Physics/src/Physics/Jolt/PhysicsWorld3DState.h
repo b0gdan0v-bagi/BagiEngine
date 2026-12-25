@@ -62,6 +62,7 @@ namespace BECore {
         ColliderPlacement3D placement;      // what the last try to make the shape was for
         PoolString modelPath;               // of the model that try took
         IntrusivePtr<ModelResource> model;  // of that path; null for none and for a file that did not load
+        ColliderGround3D ground;            // the terrain that try took
         bool stale = true;                  // to be tried again whatever the placement says
     };
 
@@ -76,6 +77,7 @@ namespace BECore {
         PhysicsMaterial material;                           // as last checked
         ColliderPlacement3D built;                          // with shape: what the last try to make the shape was for
         PoolString modelPath;                               // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
+        ColliderGround3D ground;                            // the terrain that try took: a change of it makes the shape anew too
         bool stale = true;                                  // to be made again whatever its placement says
         bool reported = false;                              // what keeps it from being what was written was logged
         bool leftOutReported = false;                       // that it is no part of its character was logged

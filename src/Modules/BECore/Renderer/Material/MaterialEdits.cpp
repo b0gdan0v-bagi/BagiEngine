@@ -17,7 +17,8 @@ namespace BECore::MaterialEdits {
         constexpr StringView kSpriteIdField = "spriteId";
         constexpr StringView kWrapUField = "wrapU";
         constexpr StringView kWrapVField = "wrapV";
-        constexpr StringView kShadowMapTexture = "shadowMap";
+        // The textures the renderer fills from the scene: no material names them
+        constexpr Array<StringView, 2> kSceneTextures = {"shadowMap", "environmentMap"};
 
         constexpr uint32_t kMaxComponents = 4;
         constexpr Array<const char*, kMaxComponents> kComponentFields = {"x", "y", "z", "w"};
@@ -88,6 +89,10 @@ namespace BECore::MaterialEdits {
             return nullptr;
         }
 
+        bool IsSceneTexture(StringView name) {
+            return eastl::find(kSceneTextures.begin(), kSceneTextures.end(), name) != kSceneTextures.end();
+        }
+
         bool HasTexture(const ShaderReflection* shader, StringView name) {
             return shader != nullptr && eastl::any_of(shader->textureNames.begin(), shader->textureNames.end(), [name](const String& texture) { return StringView(texture) == name; });
         }
@@ -140,7 +145,7 @@ namespace BECore::MaterialEdits {
         /// Whether `textures.<name>.<field>` names something
         bool IsTextureAt(const MaterialAsset& asset, const ShaderReflection* shader, const Address& address) {
             const StringView name = address[1];
-            const bool known = name != kShadowMapTexture && (HasTexture(shader, name) || FindItem(asset.textures, name) != asset.textures.end());
+            const bool known = !IsSceneTexture(name) && (HasTexture(shader, name) || FindItem(asset.textures, name) != asset.textures.end());
             return known && IsTextureField(address[2]);
         }
 
@@ -355,7 +360,7 @@ namespace BECore::MaterialEdits {
 
         std::expected<void, ControlError> PutTexture(MaterialAsset& asset, const ShaderReflection* shader, StringView name, JsonView json, StringView path) {
             const auto listed = FindItem(asset.textures, name);
-            if (name == kShadowMapTexture || (listed == asset.textures.end() && !HasTexture(shader, name))) {
+            if (IsSceneTexture(name) || (listed == asset.textures.end() && !HasTexture(shader, name))) {
                 return NotFound(path);
             }
             if (json.IsNull()) {
@@ -467,13 +472,13 @@ namespace BECore::MaterialEdits {
         Vector<TextureRow> rows;
         if (shader != nullptr) {
             for (const String& name : shader->textureNames) {
-                if (StringView(name) != kShadowMapTexture) {
+                if (!IsSceneTexture(StringView(name))) {
                     rows.push_back(MakeTextureRow(asset, shader, name));
                 }
             }
         }
         for (const MaterialTexture& item : asset.textures) {
-            if (const StringView name = item.name.ToStringView(); name != kShadowMapTexture && !HasTexture(shader, name)) {
+            if (const StringView name = item.name.ToStringView(); !IsSceneTexture(name) && !HasTexture(shader, name)) {
                 rows.push_back(MakeTextureRow(asset, shader, name));
             }
         }
@@ -651,7 +656,7 @@ namespace BECore::MaterialEdits {
             return {};
         }
         const bool listed = FindItem(asset.textures, name) != asset.textures.end();
-        if (name == kShadowMapTexture || (!listed && !HasTexture(shader, name))) {
+        if (IsSceneTexture(name) || (!listed && !HasTexture(shader, name))) {
             return NotFound(path);
         }
         WriteTextureEntry(writer, MakeTextureRow(asset, shader, name));

@@ -1,6 +1,6 @@
 """The extra frame time of the steps of the post chain on a 3D scene of BagiStress, as one markdown table per backend. Standard library only.
 
-    python3 tools/perf/stress_post.py --exe build/macos-release/bin/BagiStress [--scene cubes|crowd|vegetation] [--backends vulkan,sdl-gpu-api]
+    python3 tools/perf/stress_post.py --exe build/macos-release/bin/BagiStress [--scene cubes|crowd|vegetation|terrain] [--backends vulkan,sdl-gpu-api]
         [--count N] [--frames N] [--warmup N] [--repetitions N] [--out table.md]
 
 Each row is a fixed run of `stress_frames.py` with `--post <steps>` (the first row has no flag), at a small `--count` so that the scene is cheap

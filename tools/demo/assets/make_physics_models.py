@@ -175,7 +175,7 @@ def block_tone(column: int, row: int) -> float:
 ACCESSOR_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 
 
-def glb(primitives: list, name: str) -> bytes:
+def glb(primitives: list, name: str, script: str = "make_physics_models.py") -> bytes:
     """One mesh on one node, one primitive per material."""
     binary = bytearray()
     views, accessors, materials, meshes, textures, images, samplers = [], [], [], [], [], [], []
@@ -225,7 +225,7 @@ def glb(primitives: list, name: str) -> bytes:
             material["emissiveFactor"] = list(primitive.emissive)
         materials.append(material)
     document = {
-        "asset": {"version": "2.0", "generator": "BagiEngine make_physics_models.py"},
+        "asset": {"version": "2.0", "generator": f"BagiEngine {script}"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"name": name, "mesh": 0}],

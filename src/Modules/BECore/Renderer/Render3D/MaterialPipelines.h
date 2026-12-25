@@ -16,6 +16,11 @@ namespace BECore {
         static constexpr auto shadowMap = "shadowMap"_intern;
     };
 
+    /// As ShadowTextureNames: the radiance of the scene's environment, white without one
+    struct EnvironmentTextureNames {
+        static constexpr auto environmentMap = "environmentMap"_intern;
+    };
+
     /// What the lit pass binds for one batch besides its mesh and instances
     struct LitBinding {
         IGpuPipeline* pipeline = nullptr;
