@@ -15,15 +15,15 @@ namespace BECore {
     namespace AssetFilesControlErrors {
         /// `asset_import`, `model_check`: the source is no file the program can read
         inline constexpr StringView kSourceNotFound = "source_not_found";
-        /// `asset_import`, `model_check`: the file is of a kind no import takes, or is not what its name says
+        /// `asset_import`, `model_check`: the file is of a kind no import takes, or is not what its name says; `model_make_lods`: no .glb, or a model that gets no levels
         inline constexpr StringView kUnsupportedAsset = "unsupported_asset";
         /// `asset_import`, `asset_make`: the content has a file of that name already
         inline constexpr StringView kAssetExists = "asset_exists";
         /// `asset_import`, `asset_make`: the library has a sprite of that name already
         inline constexpr StringView kSpriteExists = "sprite_exists";
-        /// `asset_import`, `asset_make`: nothing was written for a reason of the disk or the library file; `model_check`: the file cannot be read
+        /// `asset_import`, `asset_make`, `model_make_lods`: nothing was written for a reason of the disk or the library file; `model_check`: the file cannot be read
         inline constexpr StringView kImportFailed = "import_failed";
-        /// `asset_delete`: a file the game does not delete (another layer's, a config, a scene file, a link, a content overlay)
+        /// `asset_delete`, `model_make_lods`: a file the game does not change (another layer's, a config, a scene file, a link, a content overlay)
         inline constexpr StringView kAssetProtected = "asset_protected";
         /// `asset_delete`: an editor document holds edits that a saved file does not show
         inline constexpr StringView kUnsavedChanges = "unsaved_changes";
@@ -91,9 +91,18 @@ namespace BECore {
         BE_REFLECT_FIELD TextView path;
     };
 
+    /// `model_make_lods`. The texts are those of the handler's own locals
+    struct ModelLodsAnswer {
+        BE_CLASS(ModelLodsAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<ModelLevelAnswer> levels;
+        BE_REFLECT_FIELD TextView path;
+        BE_REFLECT_FIELD ArenaVector<TextView> warnings;
+    };
+
     /**
-     * @brief Registers `asset_list`, `asset_import`, `asset_make`, `asset_delete` and `model_check` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import, asset_make,
-     * asset_delete, model_check")
+     * @brief Registers `asset_list`, `asset_import`, `asset_make`, `asset_delete`, `model_check` and `model_make_lods` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import,
+     * asset_make, asset_delete, model_check, model_make_lods")
      *
      * Called by `RegisterAssetInspectorControl`: the methods live as long as the widget does. @p widget must outlive the registration.
      */

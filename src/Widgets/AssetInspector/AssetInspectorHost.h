@@ -85,6 +85,10 @@ namespace BECore {
         /// (`TextureHotReload::Reload`) and anything else is evicted from CoreManager's resource cache
         void Evict(StringView virtualPath);
 
+        /// Makes a cached model follow its rewritten file at the call, telling whoever holds it: the seam's reload, else `ModelHotReload::Reload`.
+        /// An eviction would leave a running scene on the old model
+        void ReloadModel(PoolString path);
+
         /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
 
@@ -134,7 +138,6 @@ namespace BECore {
         void ReadCommonPart(AssetInspectorWindow& window) const;
         void OnFileNotice(StringView virtualPath);
         void ApplyChange(AssetInspectorWindow& window);
-        void ReloadModel(PoolString path);
 
         const FileSystem* _fileSystem = nullptr;
         ContentDocuments* _documents = nullptr;

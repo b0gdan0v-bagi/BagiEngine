@@ -531,6 +531,18 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
 
+## model_make_lods
+<!-- keywords: model_make_lods, levels of detail, lod, simplify, heavy model, triangles, trees -->
+
+Writes levels of detail (`MSFT_lod`) into a `.glb` of the app's `assets/` in place, and the running scene takes the new file: `{path, levels: [{triangles, screenSize}], warnings}`.
+
+- `path`: the virtual path of a `.glb` under `assets/`, a file of the app's own.
+- `levels` counts the full model: 1 to 6, default 3. `levels: 1` removes the levels made this way, which is the undo (there is no other).
+- `ratios`: the triangles of each level after the first as a share of the full model's, descending, default `[0.4, 0.16]`. `screenSizes`: one per level, the share of the picture's height down to which it is drawn, default `[0.25, 0.125, 0]` (the last 0: never dropped). A list alone sets `levels` by its length.
+- Calling it again replaces the levels made before. Levels made elsewhere, a file changed since, a mesh of under 32 triangles everywhere: `unsupported_asset` with the sentence, the file as it was.
+- `warnings` name the meshes that got no levels. Morph targets are not carried into the levels.
+- Errors: `invalid_params` (a path outside `assets/`, numbers out of range), `asset_not_found`, `unsupported_asset`, `asset_protected` (a file of the engine, a link), `import_failed` (the disk).
+
 ## play
 <!-- keywords: play, play, start app, run the app -->
 

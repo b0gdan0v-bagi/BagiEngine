@@ -8,12 +8,13 @@ namespace BECore {
     class ControlService;
 
     namespace AssetInspectorControlErrors {
-        /// `asset_open`, `asset_delete`: the path is no asset the content lists
+        /// `asset_open`, `asset_delete`, `model_make_lods`: the path is no asset the content lists
         inline constexpr StringView kAssetNotFound = "asset_not_found";
     }  // namespace AssetInspectorControlErrors
 
     /**
-     * @brief Registers `asset_open`, `asset_inspectors`, `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`) on @p service (`.claude/rules/control-editor-api.md`)
+     * @brief Registers `asset_open`, `asset_inspectors`, `asset_list`, `asset_import`, `asset_make`, `asset_delete`, `model_check` and `model_make_lods` (`AssetFilesControl.h`) on @p service
+     * (`.claude/rules/control-editor-api.md`)
      *
      * @p widget must outlive the registration, which `UnregisterAssetInspectorControl` ends.
      */

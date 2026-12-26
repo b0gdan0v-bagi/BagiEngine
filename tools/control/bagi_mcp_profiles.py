@@ -335,7 +335,16 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check}
+    @reports_refusals
+    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None) -> dict[str, Any]:
+        """Writes levels of detail into a .glb of the app's assets/ in place and reloads it: {path, levels: [{triangles, screenSize}], warnings}.
+
+        path: the virtual path of a .glb under assets/, the app's own file. levels: counting the full model, 1 to 6, default 3; 1 removes the levels made here. ratios: triangles of each level after the
+        first as a share of the full model's, default [0.4, 0.16]. screenSizes: one per level, the share of the picture's height down to which it is drawn, default [0.25, 0.125, 0].
+        """
+        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes))
+
+    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check, "model_make_lods": model_make_lods}
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

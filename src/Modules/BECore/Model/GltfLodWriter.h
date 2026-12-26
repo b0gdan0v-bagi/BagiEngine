@@ -33,6 +33,9 @@ namespace BECore {
         Vector<String> warnings;    ///< what of the model the levels do not cover
     };
 
+    /// Whether MakeModelLods takes these numbers for any file, so a caller can tell a wrong argument from a refused model; the error is its sentence
+    [[nodiscard]] std::expected<void, String> CheckModelLodSettings(const ModelLodSettings& settings);
+
     /**
      * @brief The `.glb` of @p bytes with levels of detail as `MSFT_lod`, or the sentence that says why there is none (`Model/CLAUDE.md`, "Making levels").
      *

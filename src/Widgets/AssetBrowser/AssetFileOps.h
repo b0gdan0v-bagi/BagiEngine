@@ -65,6 +65,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path);
 
+    /// Whether @p path is a file under `assets/` in the very letters its listing has: a change of a file takes no other spelling of it
+    [[nodiscard]] bool IsListedAsset(const FileSystem& fileSystem, StringView path);
+
     /// Whether the asset of the virtual path @p path may be deleted or renamed at all
     [[nodiscard]] std::expected<AssetFileTarget, String> CheckAssetChange(const FileSystem& fileSystem, StringView path);
 

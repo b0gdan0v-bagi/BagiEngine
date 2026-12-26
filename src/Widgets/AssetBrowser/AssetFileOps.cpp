@@ -138,6 +138,15 @@ namespace BECore {
         return file;
     }
 
+    bool IsListedAsset(const FileSystem& fileSystem, StringView path) {
+        const StringView extension = PathExtension(path);
+        if (extension.empty()) {
+            return false;
+        }
+        const Vector<PoolString> listed = fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
+        return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
+    }
+
     std::expected<AssetFileTarget, String> CheckAssetChange(const FileSystem& fileSystem, StringView path) {
         const Optional<ContentPath> content = SplitContentPath(path);
         if (content && !fileSystem.GetContentOverlay().Empty()) {

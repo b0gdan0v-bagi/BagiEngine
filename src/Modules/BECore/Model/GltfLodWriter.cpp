@@ -715,6 +715,13 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<void, String> CheckModelLodSettings(const ModelLodSettings& settings) {
+        if (const auto resolved = Resolve(settings); !resolved) {
+            return std::unexpected(resolved.error());
+        }
+        return {};
+    }
+
     std::expected<ModelLodFile, String> MakeModelLods(Span<const uint8_t> bytes, const ModelLodSettings& settings) {
         const auto resolved = Resolve(settings);
         if (!resolved) {

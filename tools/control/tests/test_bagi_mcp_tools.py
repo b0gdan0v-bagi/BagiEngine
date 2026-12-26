@@ -123,7 +123,7 @@ def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_
 def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_no_group_tool():
     commands = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
     jobs = ("job_status", "job_cancel", "job_list")
-    assets = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check")
+    assets = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check", "model_make_lods")
     run = (
         "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
         "key_down", "key_up", "input_action", "input_play", "input_state", "log_mark", "log_since",

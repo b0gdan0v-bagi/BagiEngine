@@ -85,6 +85,10 @@ The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `
 - **The kinds** are the shapes and sounds, then the rows of `ContentDocuments::AppendNewKinds`, so a new content kind needs no change here. Left out: a file that is there, and the reason rows of kinds that are no document. A document nothing makes is disabled, its reason the tooltip.
 - **A content kind** takes a path (fixed for a kind of one file) and, when it has choices, one of them, and is made by `ContentDocuments::Create` as an agent's `doc_open` is. A screen, material or node file is closed again, since nobody edits it yet; a config, bindings or strings document stays open, its source having no `Close`. Then the file's window is asked for.
 
+## Levels of detail of a model
+
+`MakeAssetModelLods` (`AssetModelLods.{h,cpp}`, no ImGui; `AssetFilesControlTest` through the control method `model_make_lods`) is `MakeModelLods` over a `.glb` of the app, **written back in place**: the file's name is what content refers to. Which file may change is the delete's rule (`CheckAssetChange`), and the levels' own record is the undo (`BECore/Model/CLAUDE.md`, "Making levels"). It reads past the import's size limit, so levels that pushed a file over it still come off. The caller tells whoever holds the model (`AssetInspectorHost::ReloadModel`): an eviction would hide the file from the hot reload and leave a running scene on the old model.
+
 ## Delete and rename
 
 `AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused with a sentence, the disk unchanged. A delete is permanent.

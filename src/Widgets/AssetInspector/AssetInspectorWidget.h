@@ -21,7 +21,7 @@ namespace BECore {
      *
      * The inspectors die with the widget, so it stands in `WidgetsConfig.xml` after `ImGuiWidget` and the panels whose state an inspector uses. The
      * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows". While it lives, the control API has `asset_open`, `asset_inspectors`
-     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`).
+     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_make`, `asset_delete`, `model_check` and `model_make_lods` (`AssetFilesControl.h`).
      */
     class AssetInspectorWidget : public IWidget {
         BE_CLASS(AssetInspectorWidget)
