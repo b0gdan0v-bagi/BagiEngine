@@ -3,8 +3,9 @@
 //
 // The two tile passes find the longest half streak of each tile of the picture, along x and then along y, and the third the longest of the
 // tiles around each, so that a streak reaches past the silhouette that makes it. The gather takes taps along that direction and along the
-// pixel's own in turn. A tap counts when it is in front and its streak reaches the pixel, or behind and the pixel's streak reaches it. The
-// taps are placed by a pattern of the pixel's position, never of time, so a moment drawn again has the same bytes.
+// pixel's own in turn. A tap counts when it is in front and its streak reaches the pixel, or behind and the pixel's streak reaches it. It
+// counts once, not once for each: so an edge is half of either side at its place, over a moving surface and over a still one. The taps are
+// placed by a pattern of the pixel's position, never of time, so a moment drawn again has the same bytes.
 //
 // Every pipeline blends by the alpha it writes, which is 1: the colour is stored as it is. Every texture is read at texel centres. The gather
 // adds up the differences from the pixel's own colour, so that a pixel no other one counts for keeps its bytes. A fragment entry returns once
@@ -116,19 +117,18 @@ static const int kTaps = 15;
 static const float kDepthTolerance = 0.05;
 // A half streak below this many pixels is no streak
 static const float kStill = 0.5;
+// The weight of the pixel's own colour times its half streak in pixels. A still pixel then weighs a quarter of the taps, as much as those of a
+// surface whose streak just reaches it (half of the taps, at half their weight on average), so at its outline that surface covers half of it
+static const float kOwnShare = float(kTaps) / 8.0;
 
 // Interleaved gradient noise (Jimenez), -0.5 to 0.5: it moves the taps of neighbouring pixels apart
 float PixelPattern(float2 pixel) {
     return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)))) - 0.5;
 }
 
-// How much a streak of the half length `reach` (at least kStill) covers what lies `distance` away along it: falling off, and a plain disk
+// How much a streak of the half length `reach` (at least kStill) covers what lies `distance` away along it, falling off to nothing at its end
 float Cone(float distance, float reach) {
     return saturate(1.0 - distance / reach);
-}
-
-float Cylinder(float distance, float reach) {
-    return 1.0 - smoothstep(0.95 * reach, 1.05 * reach, distance);
 }
 
 float2 MotionStreak(float2 uv) {
@@ -156,8 +156,8 @@ float4 fsMain(VertexOutput input) : SV_Target {
         const float tolerance = kDepthTolerance * depth;
         const float shift = PixelPattern(pixel);
 
-        float3 sum = float3(0.0, 0.0, 0.0);  // of the differences from the pixel's colour
-        float total = 1.0 / ownLength;       // the pixel's own share: the less the faster it is
+        float3 sum = float3(0.0, 0.0, 0.0);   // of the differences from the pixel's colour
+        float total = kOwnShare / ownLength;  // the pixel's own share: the less the faster it is
         for (int i = 0; i < kTaps; ++i) {
             const float along = (float(i) + 0.5 + shift) / float(kTaps) * 2.0 - 1.0;
             // Every other tap follows the pixel's own motion, where it has one
@@ -178,8 +178,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
                 const float2 line = (at - pixel) / distance;
                 const float ownAlong = abs(dot(ownDirection, line));
                 const float tapAlong = abs(dot(tap / tapLength, line));
-                const float weight = front * Cone(distance, tapLength) * tapAlong + behind * Cone(distance, ownLength) * ownAlong +
-                                     Cylinder(distance, tapLength) * Cylinder(distance, ownLength) * max(ownAlong, tapAlong) * 2.0;
+                const float weight = max(front * Cone(distance, tapLength) * tapAlong, behind * Cone(distance, ownLength) * ownAlong);
                 sum += (source.SampleLevel(tapUv, 0.0).rgb - center) * weight;
                 total += weight;
             }
