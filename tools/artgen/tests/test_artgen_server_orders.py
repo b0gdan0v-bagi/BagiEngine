@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -151,6 +152,27 @@ def test_orders_are_read_back_after_a_restart(tmp_path):
     assert again.take_next()["id"] == queued
     assert not half.exists()
     assert again.submit("mac", submission(key="d")) == again.rows()[0]["id"], "a new order stays the newest"
+
+
+def test_a_change_the_disk_refuses_is_not_made_but_the_end_of_a_run_is_kept(store, monkeypatch):
+    order_id = store.submit("mac", submission())
+
+    def refusing(source, target):
+        raise OSError("the disk is full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", refusing)
+        for change in (store.take_next, lambda: store.cancel(order_id)):
+            with pytest.raises(OSError):
+                change()
+            assert store.view(order_id)["state"] == "queued"
+    store.take_next()
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", refusing)
+        store.finish(order_id, orders.DONE, files=[{"n": 0, "path": "a.png"}])
+        with pytest.raises(OSError):
+            store.choose(order_id, {"files": {"0": "chosen"}})
+    assert store.view(order_id)["state"] == "done" and store.view(order_id)["files"] == [{"n": 0}]
 
 
 def lay_out(run_folder, relative, content=b"bytes", record=True):

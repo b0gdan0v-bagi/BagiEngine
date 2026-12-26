@@ -11,7 +11,6 @@ import re
 import secrets
 import sys
 import tempfile
-import time
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen_gpu_lock  # noqa: E402
+import artgen_store  # noqa: E402
 
 TOKEN_PREFIX = "bagi_art_"
 TOKEN_BYTES = 32
@@ -29,9 +29,6 @@ ORDER = "order"
 CHOOSE = "choose"
 KINDS = (ORDER, CHOOSE)
 FILE_MODE = 0o600
-# Windows refuses to rename over a file a reader has open, and the service reads it at every request
-REPLACE_ATTEMPTS = 50
-REPLACE_WAIT_SECONDS = 0.02
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
@@ -151,13 +148,6 @@ class TokenStore:
                 file.flush()
                 os.fsync(file.fileno())
             os.chmod(temporary, FILE_MODE)
-            for attempt in range(1, REPLACE_ATTEMPTS + 1):
-                try:
-                    os.replace(temporary, self.path)
-                    break
-                except PermissionError:
-                    if attempt == REPLACE_ATTEMPTS:
-                        raise
-                    time.sleep(REPLACE_WAIT_SECONDS)
+            artgen_store.replace_file(temporary, self.path)
         finally:
             Path(temporary).unlink(missing_ok=True)

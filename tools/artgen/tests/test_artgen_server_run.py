@@ -120,6 +120,24 @@ def test_a_model_ends_done_with_the_model_and_its_picture(store, start, tmp_path
         assert view["files"][0]["provenance"]["reference"]["mode"] == "source"
 
 
+@pytest.mark.parametrize("state", [orders.RUNNING, orders.DONE], ids=["at the take", "at the finish"])
+def test_one_refused_write_of_the_record_loses_no_order(store, start, monkeypatch, state):
+    order_id = submit(store)
+    replace, refused = os.replace, []
+
+    def refusing(source, target):
+        if not refused and Path(target).name == orders.RECORD_FILE and json.loads(Path(source).read_bytes())["state"] == state:
+            refused.append(target)
+            raise PermissionError("Access is denied")
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", refusing)
+    start()
+    check_files(store, order_id, ended(store, order_id), [("art", ".png")] * 2)
+    assert refused
+    assert orders.OrderStore(store.folder.parent).view(order_id)["state"] == "done"
+
+
 def test_a_run_without_blender_fails_with_its_sentence(store, start, tmp_path):
     none = "import artgen_blender, ci_generate\nartgen_blender.find_blender = lambda explicit=None: None\nsys.exit(ci_generate.main())"
     order_id = submit(store, order_text(preset="model"))

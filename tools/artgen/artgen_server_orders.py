@@ -160,7 +160,8 @@ def _stamp(moment):
 
 class OrderStore:
     """The orders kept under `<data>/orders/<id>/`. A record is written whole and renamed over the old one, so a kill leaves one of
-    the two. `changed` is notified at every new order and every cancel; `now` is the clock (the tests' seam)."""
+    the two. A change the disk refuses raises and is not made, except the end of an order (`finish`). `changed` is notified at every
+    new order and every cancel; `now` is the clock (the tests' seam)."""
 
     def __init__(self, data, keep_days=DEFAULT_KEEP_DAYS, now=None):
         self.folder = Path(os.path.abspath(data)) / ORDERS_DIR
@@ -195,7 +196,14 @@ class OrderStore:
         path = self.folder_of(record["id"]) / RECORD_FILE
         part = path.with_name(path.name + ".tmp")
         part.write_text(json.dumps(record), encoding="utf-8")
-        os.replace(part, path)
+        artgen_store.replace_file(part, path)
+
+    def _commit(self, record, **changes):
+        """Writes `record` with `changes` and only then keeps it."""
+        changed = {**record, **changes}
+        self._save(changed)
+        self._records[changed["id"]] = changed
+        return changed
 
     def _known(self, owner, key):
         return next((record["id"] for record in self._records.values() if record["owner"] == owner and record["key"] == key), None)
@@ -281,19 +289,18 @@ class OrderStore:
             raise Refused(410, "the file is gone")
         return path
 
-    def _end(self, record, state, note="", files=()):
-        record.update(state=state, note=note, files=list(files), percent=None, finished=_stamp(self._now()))
-        self._save(record)
+    def _ending(self, state, note="", files=()):
+        """What the record of an order gets when it ends."""
+        return {"state": state, "note": note, "files": list(files), "percent": None, "finished": _stamp(self._now())}
 
     def cancel(self, order_id):
         """A queued order ends at once, a running one is marked for the runner; an ended one stays as it is."""
         with self.changed:
             record = self._find(order_id)
             if record["state"] == QUEUED:
-                self._end(record, CANCELED)
+                self._commit(record, **self._ending(CANCELED))
             elif record["state"] == RUNNING and not record["cancel"]:
-                record["cancel"] = True
-                self._save(record)
+                self._commit(record, cancel=True)
             self.changed.notify_all()
 
     def choose(self, order_id, body):
@@ -307,7 +314,8 @@ class OrderStore:
             if not isinstance(words, dict) or not all(FILE_NUMBER.fullmatch(n) and word in (*CHOICES, NO_CHOICE)
                                                       for n, word in words.items()):
                 raise Refused(422, f"\"files\" must give each file number one of: {', '.join((*CHOICES, NO_CHOICE))}")
-            rows = {str(row["n"]): row for row in record["files"]}
+            files = copy.deepcopy(record["files"])
+            rows = {str(row["n"]): row for row in files}
             if words.keys() - rows.keys():
                 raise Refused(404, "the order has no file of this number")
             for n, word in words.items():
@@ -315,7 +323,7 @@ class OrderStore:
                     rows[n].pop("choice", None)
                 else:
                     rows[n]["choice"] = word
-            self._save(record)
+            self._commit(record, files=files)
 
     def cancel_requested(self, order_id):
         with self.changed:
@@ -328,9 +336,7 @@ class OrderStore:
             if not queued:
                 return None
             record = min(queued, key=lambda each: each["seq"])
-            record.update(state=RUNNING, runs=record["runs"] + 1, percent=None, note="")
-            self._save(record)
-            return copy.deepcopy(record)
+            return copy.deepcopy(self._commit(record, state=RUNNING, runs=record["runs"] + 1, percent=None, note=""))
 
     def progress(self, order_id, percent=None, note=None):
         """What the run in work says of itself; not written to disk, a restart runs the order anew."""
@@ -342,9 +348,15 @@ class OrderStore:
                 record["note"] = note
 
     def finish(self, order_id, state, note="", files=()):
-        """Ends an order as `state`, with the rows of `files_of` for a done one."""
+        """Ends an order as `state`, with the rows of `files_of` for a done one. It is kept also when the disk refuses the record:
+        the run is over, and nothing would end the order again. A restart before a later write takes it for interrupted."""
         with self.changed:
-            self._end(self._find(order_id), state, note, files)
+            record = {**self._find(order_id), **self._ending(state, note, files)}
+            self._records[order_id] = record
+            try:
+                self._save(record)
+            except OSError as error:
+                print(f"warning: the end of the order {order_id} is not written: {error}", file=sys.stderr, flush=True)
 
     def running(self):
         """Copies of the records left `running`: at the start of the service, those whose run it did not see end."""
@@ -354,8 +366,7 @@ class OrderStore:
     def requeue(self, order_id):
         with self.changed:
             record = self._find(order_id)
-            record.update(state=QUEUED, restarts=record["restarts"] + 1, percent=None, note="")
-            self._save(record)
+            self._commit(record, state=QUEUED, restarts=record["restarts"] + 1, percent=None, note="")
             self.changed.notify_all()
 
     def purge(self):
