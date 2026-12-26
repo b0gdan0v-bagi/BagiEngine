@@ -4,7 +4,17 @@
 
 namespace BECore {
 
+    bool IsAgentAuthor(StringView author) {
+        return !author.empty() && author != kEditorAuthor && author != "console" && author != "replay";
+    }
+
     namespace {
+
+        /// Over every history, so that a serial still names one step after a history was set aside for another and brought back
+        uint64_t NextStepSerial() {
+            static std::atomic<uint64_t> lastSerial{0};
+            return lastSerial.fetch_add(1, std::memory_order_relaxed) + 1;
+        }
 
         bool HasNoChange(const EditStep& step) {
             return eastl::all_of(step.commands.begin(), step.commands.end(), [](const UniquePtr<IEditCommand>& command) { return command->HasNoChange(); });
@@ -18,7 +28,8 @@ namespace BECore {
             return;
         }
         // The saved step stays as it was saved: an edit merged into it would leave no position that is the saved document
-        if (_isTopOpen && !step.mergeTarget.empty() && _steps.back().mergeTarget == step.mergeTarget && !IsAtSavedPoint()) {
+        const bool joins = _isTopOpen && !step.mergeTarget.empty() && !IsAtSavedPoint() && !_steps.back().kept && _steps.back().mergeTarget == step.mergeTarget && _steps.back().author == step.author;
+        if (joins) {
             Merge(eastl::move(step));
         } else {
             Append(eastl::move(step));
@@ -49,6 +60,7 @@ namespace BECore {
                 _savedPosition.reset();
             }
         }
+        step.serial = NextStepSerial();
         _steps.push_back(eastl::move(step));
         ++_position;
         _isTopOpen = true;
@@ -130,6 +142,17 @@ namespace BECore {
         }
         _steps[index].author = eastl::move(author);
         ++_version;
+    }
+
+    void CommandHistory::MarkKept(size_t first, size_t count) {
+        bool changed = false;
+        for (size_t i = first; i < _steps.size() && i - first < count; ++i) {
+            changed = changed || !_steps[i].kept;
+            _steps[i].kept = true;
+        }
+        if (changed) {
+            ++_version;
+        }
     }
 
     void CommandHistory::MarkSaved() {

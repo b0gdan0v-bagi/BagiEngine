@@ -48,7 +48,8 @@ namespace BECore {
             for (const UniquePtr<IEditCommand>& command : step.commands) {
                 EditDescription one;
                 command->Describe(one);
-                if (one.changes.empty()) {
+                // The fields of components alone: what else a command describes is no edit of the answer
+                if (one.action != EditAction::Write || one.component.empty() || one.changes.empty()) {
                     continue;
                 }
                 if (description.component.empty()) {
@@ -126,7 +127,7 @@ namespace BECore {
         String AuthorOfCurrentCall(const ControlService& service) {
             const ControlClient* const client = service.GetCurrentClient();
             if (client == nullptr) {
-                return "editor";
+                return String(kEditorAuthor);
             }
             return client->GetAuthorName();
         }

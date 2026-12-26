@@ -11,6 +11,8 @@ The history of an editor's changes, in every build, with no ImGui and no window.
 - **Merging** makes one step of a gesture: a step with the open top step's non-empty target joins it. The top step is open until `Seal`, an undo, a redo or a jump; the step at the saved point takes nothing; a joined step that ends where it began is removed.
 - **The saved point** is a position, so undo and redo come back to it. It is unreachable once its step was in a dropped tail, fell off the cap (`kMaxSteps`) or a step failed.
 - **A failed command** (what it names is gone) drops its whole step after the others have run (`StepDropped`). A jump goes on, and the document then matches no saved point until the next save.
+- **What a step remembers:** a `serial` that no other step of the run has, `kept` (`MarkKept`: it is settled as it is) and `mixed` (a person's edit is inside an agent's step). No push merges into a kept step or into a step of another author. `IsAgentAuthor` is the one rule for who is a program and who the person.
+- **`Describe`** is for readers only. A field edit of a component is a `Write` with its changes; a structural command names its `EditAction` and node, and a removed node by name, since no path leads to it. `history` of the control API lists the edits of component fields alone.
 
 ## Gestures
 
@@ -32,6 +34,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **Field edits** go `BeginEdit` on the caller's `SceneEditCapture`, the writes, `CommitEdit`. Edits that overlap in time must not share a capture.
 - **A group** (`BeginGroup` / `EndGroup`, `RollbackGroup`; `SceneEditHistory.h`) makes one step of every edit inside. A step addresses what it changed as it was at that edit, so fields are committed ahead of an edit of the same group that moves their component or element.
 - A Play ends an open group as `EndGroup`; a `Bind` to another scene and `DropSteps` drop it and mark the scene changed outside.
+- The author source is also asked for every edit that joins an agent's group: the person's cannot be refused there, and the step is then `mixed`.
 - **A control client's writes** are one step each, never merged; a generated node, or one below it, is written with no step and no mark.
 - **A reference** (`Scene/CLAUDE.md`, "Object references") is made inside a field edit: `MakeReference` gives the node ids its text needs and `CommitEdit` puts them into the field's step, so one undo takes back both.
 - **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.

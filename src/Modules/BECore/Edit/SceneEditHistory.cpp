@@ -214,6 +214,8 @@ namespace BECore {
         if (_group->commands.empty() && !step.commands.empty()) {
             ++_versionOffset;  // the scene is dirty from its first command, which no step shows yet
         }
+        // An edit with no control call behind it cannot be refused, so the person's may join an agent's group
+        _group->mixed = _group->mixed || (IsAgentAuthor(_group->author) && !IsAgentAuthor(AskAuthor()));
         for (UniquePtr<IEditCommand>& command : step.commands) {
             _group->commands.push_back(eastl::move(command));
         }
@@ -246,7 +248,9 @@ namespace BECore {
             return false;
         }
         const uint64_t version = _steps.Version();
-        _steps.Push(EditStep{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)});
+        EditStep step{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)};
+        step.mixed = group.mixed;
+        _steps.Push(eastl::move(step));
         ++_versionOffset;
         if (group.savedWhileOpen) {
             MarkChangedOutside();  // the file holds a state that no position of the steps reaches

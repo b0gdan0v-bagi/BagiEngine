@@ -40,6 +40,36 @@ namespace BECore {
         return true;
     }
 
+    void SceneNodePresenceCommand::Describe(EditDescription& into) const {
+        into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
+        into.node = _node;
+        into.name = _name.ToStringView();
+    }
+
+    void SceneComponentPresenceCommand::Describe(EditDescription& into) const {
+        into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
+        into.node = _address.node;
+        into.component = _address.type;
+    }
+
+    void SceneComponentMoveCommand::Describe(EditDescription& into) const {
+        into.action = EditAction::Move;
+        into.node = _after.node;
+        into.component = _after.type;
+    }
+
+    void SceneNodeMoveCommand::Describe(EditDescription& into) const {
+        into.action = EditAction::Move;
+        into.node = _node;
+    }
+
+    void CanvasListElementCommand::Describe(EditDescription& into) const {
+        into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
+        into.node = _address.node;
+        into.component = _address.type;
+        into.changes.push_back({"{}[{}]"_format(FormatPropertyPath(_path.segments, _path.segments.size()), _at), {}, {}});
+    }
+
     SceneComponentPresenceCommand::SceneComponentPresenceCommand(const IComponent& component, bool presentAfter) : _address(AddressOf(component)), _presentAfter(presentAfter) {}
 
     bool SceneComponentPresenceCommand::Apply(Scene& scene, EditSide side, SceneEditEffect& effect) {
