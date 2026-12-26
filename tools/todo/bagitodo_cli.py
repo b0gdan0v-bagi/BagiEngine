@@ -26,6 +26,9 @@ flat copy is no fallback for a loader that runs the package); such a fallback is
 service is asked again on the next run, except after a failed check of a new version (below). Old loaders ignore `current-tree`; the prune keeps the versions both files
 name.
 
+Windows refuses to replace a file another process has open: a replace is tried again for a moment, a version that
+cannot be recorded as current runs anyway, and a refused note in the cache never stops a command from running.
+
 A version that is new to this cache is tried before it becomes the current one: every file of it is imported in a
 fresh interpreter (`-I`, SMOKE_S seconds at most; importing runs no command): a top-level file by its path, a file
 under a package folder by its dotted name (todo_worker/queues.py as `todo_worker.queues`, the version's folder first on
@@ -58,6 +61,7 @@ is named in the reason of the warning or error (its path and the class of the fa
 Python 3.10+, standard library only; nothing of the service's address or token is in this file.
 """
 
+import contextlib
 import gzip
 import hashlib
 import json
@@ -90,6 +94,9 @@ STAGING_KEEP_S = 3600  # a staging folder untouched this long is abandoned: the 
 CURRENT = "current-tree"  # the file with the version that ran last (this loader's own)
 LEGACY_CURRENT = "current"  # the same for the loaders that ask no layout: never written here
 FAILED = "smoke-failed"  # the version whose check failed and was already told about
+CURRENT_TMP = ".current-"  # `.current-<random>`: CURRENT while it is written
+REPLACE_TRIES = 20  # a file another process has open is let go in milliseconds
+REPLACE_WAIT_S = 0.01
 VERSION_RE = re.compile(r"[0-9a-f]{8,64}")
 TREE = "tree"  # the layout of the answer that has files in folders
 NAME_RE = re.compile(r"[A-Za-z0-9_]+\.py")  # a flat answer
@@ -99,6 +106,17 @@ _ENV_LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*
 
 class LoaderError(Exception):
     pass
+
+
+def retried(call):
+    """`call()`, made again for a short time while it raises PermissionError (Windows: another process has the file
+    open); the last refusal and any other error pass on."""
+    for _ in range(REPLACE_TRIES - 1):
+        try:
+            return call()
+        except PermissionError:
+            time.sleep(REPLACE_WAIT_S)
+    return call()
 
 
 # --- settings (the same lookup as the command line's) -------------------------------------------
@@ -233,9 +251,13 @@ def login(argv: list[str], sleep=time.sleep, now=time.monotonic, open_browser=No
                 target = login_file()
                 target.parent.mkdir(parents=True, exist_ok=True)
                 temporary = target.with_name(f".{target.name}.{os.getpid()}")
-                temporary.write_text(json.dumps({"url": url, "token": answer["token"], "name": answer["name"]}) + "\n", encoding="utf-8")
-                temporary.chmod(0o600)
-                os.replace(temporary, target)
+                try:
+                    temporary.write_text(json.dumps({"url": url, "token": answer["token"], "name": answer["name"]}) + "\n", encoding="utf-8")
+                    temporary.chmod(0o600)
+                    retried(lambda: os.replace(temporary, target))
+                finally:
+                    with contextlib.suppress(OSError):  # it holds the token; gone already after the replace
+                        temporary.unlink()
                 print(f"signed in as {answer['name']}; the token is in {target} (a .env with {ENV_URL} still comes first)")
                 return 0
             raise LoaderError(f"not signed in: {answer.get('detail') or f'HTTP {status}'}")
@@ -259,16 +281,17 @@ def place(folder: Path, name: str) -> Path:
     return folder.joinpath(*name.split("/"))
 
 
+def holds(path: Path, digest: str) -> bool:
+    return path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest
+
+
 def complete(folder: Path, hashes: dict[str, str]) -> bool:
-    return folder.is_dir() and all(
-        place(folder, name).is_file() and hashlib.sha256(place(folder, name).read_bytes()).hexdigest() == digest
-        for name, digest in hashes.items()
-    )
+    return folder.is_dir() and all(holds(place(folder, name), digest) for name, digest in hashes.items())
 
 
 def named_version(root: Path, state: str) -> str | None:
     try:
-        version = (root / state).read_text(encoding="utf-8").strip()
+        version = retried(lambda: (root / state).read_text(encoding="utf-8")).strip()
     except OSError:
         return None
     return version if VERSION_RE.fullmatch(version) and (root / version).is_dir() else None
@@ -286,10 +309,24 @@ def legacy_tree_copy(root: Path) -> str | None:
 
 
 def set_current(root: Path, version: str) -> None:
-    fd, tmp = tempfile.mkstemp(dir=root, prefix=".current-")
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        out.write(version + "\n")
-    os.replace(tmp, root / CURRENT)  # also refreshes the time of the last check (CHECK_S)
+    """Records the version that ran, best effort: it is downloaded and checked already, and left unrecorded it only
+    costs a later run another question to the service."""
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(dir=root, prefix=CURRENT_TMP)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(version + "\n")
+        retried(lambda: os.replace(tmp, root / CURRENT))  # also refreshes the time of the last check (CHECK_S)
+    except OSError:
+        if tmp:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+
+
+def touch(path: Path) -> None:
+    """Renews a time the cache goes by; a refusal never costs the command."""
+    with contextlib.suppress(OSError):
+        os.utime(path)
 
 
 _SMOKE = """
@@ -327,14 +364,18 @@ def smoke(folder: Path, names) -> str | None:
 
 def prune(root: Path, keep: str, now: float) -> None:
     kept = {keep, named_version(root, CURRENT), named_version(root, LEGACY_CURRENT)}
-    for folder in root.iterdir():
+    for entry in root.iterdir():
         try:
-            if not folder.is_dir():
+            if entry.name.startswith(CURRENT_TMP) and entry.is_file():
+                if now - entry.stat().st_mtime > STAGING_KEEP_S:
+                    entry.unlink()  # of a run killed or refused before its replace
                 continue
-            if VERSION_RE.fullmatch(folder.name) and folder.name not in kept and now - folder.stat().st_mtime > KEEP_DAYS * 86400:
-                shutil.rmtree(folder, ignore_errors=True)
-            elif STAGING_RE.fullmatch(folder.name) and now - folder.stat().st_mtime > STAGING_KEEP_S:
-                shutil.rmtree(folder, ignore_errors=True)  # a download abandoned long ago (entry `loader-redownload-loop`)
+            if not entry.is_dir():
+                continue
+            if VERSION_RE.fullmatch(entry.name) and entry.name not in kept and now - entry.stat().st_mtime > KEEP_DAYS * 86400:
+                shutil.rmtree(entry, ignore_errors=True)
+            elif STAGING_RE.fullmatch(entry.name) and now - entry.stat().st_mtime > STAGING_KEEP_S:
+                shutil.rmtree(entry, ignore_errors=True)  # a download abandoned long ago (entry `loader-redownload-loop`)
         except OSError:
             continue
 
@@ -369,7 +410,7 @@ def fetch_file(url: str, token: str, staging: Path, version: str, name: str, dig
     """One file of a version into the staging folder: kept when a run cut short already put it there with the right
     hash, else downloaded, checked and renamed into place (never half written)."""
     target_file = place(staging, name)
-    if target_file.is_file() and hashlib.sha256(target_file.read_bytes()).hexdigest() == digest:
+    if holds(target_file, digest):
         return
     data = get(url, token, f"/api/v1/cli/{name}" + (f"?layout={TREE}" if tree else ""))
     if hashlib.sha256(data).hexdigest() != digest:
@@ -378,7 +419,13 @@ def fetch_file(url: str, token: str, staging: Path, version: str, name: str, dig
     fd, temporary = tempfile.mkstemp(dir=staging, prefix=".part-")
     with os.fdopen(fd, "wb") as out:
         out.write(data)
-    os.replace(temporary, target_file)
+    try:
+        retried(lambda: os.replace(temporary, target_file))
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        if not holds(target_file, digest):  # else another run put it there
+            raise
 
 
 def download(url: str, token: str, root: Path, version: str, hashes: dict[str, str], tree: bool = False) -> Path:
@@ -404,11 +451,12 @@ def download(url: str, token: str, root: Path, version: str, hashes: dict[str, s
         shutil.rmtree(staging, ignore_errors=True)
         return target
     for leftover in staging.glob(".part-*"):  # of a run killed between a write and its rename
-        leftover.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # it may be the open part file of another run
+            leftover.unlink()
     if target.exists():  # an incomplete copy (a run cut short): replaced
         shutil.rmtree(target, ignore_errors=True)
     try:
-        os.replace(staging, target)
+        retried(lambda: os.replace(staging, target))
     except OSError:  # another run put it there first
         if not complete(target, hashes):
             raise
@@ -433,7 +481,7 @@ def pinned(root: Path, pin: str, argv: list[str], cwd: Path) -> Path:
         except (LoaderError, urllib.error.URLError, OSError, ValueError) as error:
             reason = f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else str(error)
             raise LoaderError(f"{ENV_PIN}={pin} is not in the cache and could not be downloaded: {reason}") from None
-    os.utime(folder)  # in use: prune keeps it
+    touch(folder)  # in use: prune keeps it
     return folder
 
 
@@ -467,14 +515,14 @@ def resolve(argv: list[str], cwd: Path, now: float | None = None, warn=None) -> 
         if last and version != last and not complete(root / version, hashes):
             # the check counts as made before the download: a caller whose timeout cuts it short (a CI runner's 15 s)
             # and the calls of the next CHECK_S run the last copy, the next check resumes the download
-            os.utime(root / CURRENT)
+            touch(root / CURRENT)
         folder = download(url, token, root, version, hashes, tree)
     except (LoaderError, urllib.error.URLError, OSError, ValueError) as error:
         reason = f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else str(error)
         if not fallback:
             raise LoaderError(f"no copy of the todo command line yet, and the service did not hand one out: {reason}") from None
         warn(f"todo loader: the service did not answer ({reason}); running the last copy, version {fallback}")
-        os.utime(root / fallback)
+        touch(root / fallback)
         return root / fallback
     if version != last:
         problem = smoke(folder, hashes)
@@ -487,14 +535,16 @@ def resolve(argv: list[str], cwd: Path, now: float | None = None, warn=None) -> 
                 told = False
             if not told:
                 warn(f"todo loader: version {version} fails its check ({problem}); running the last copy, version {fallback}")
-            (root / FAILED).write_text(version + "\n", encoding="utf-8")  # also renews its time (see the top of `resolve`)
-            os.utime(root / fallback)
+            with contextlib.suppress(OSError):
+                (root / FAILED).write_text(version + "\n", encoding="utf-8")  # also renews its time (see the top of `resolve`)
+            touch(root / fallback)
             if last:
-                os.utime(root / CURRENT)  # the next try of the new version comes after CHECK_S
+                touch(root / CURRENT)  # the next try of the new version comes after CHECK_S
             return root / fallback
-        (root / FAILED).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            (root / FAILED).unlink(missing_ok=True)
     set_current(root, version)
-    os.utime(folder)
+    touch(folder)
     prune(root, version, now)
     return folder
 
