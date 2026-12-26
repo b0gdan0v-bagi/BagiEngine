@@ -226,6 +226,7 @@ int RunApplication(int argc, const char* const* argv) {
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
     // A release build of an app that did not declare the control server refuses it; an editor build always serves it
     BECore::Application::GetInstance().SetControlServerAllowed(BECore::kEditorBuilt || BagiAppTraits::kControlServer);
+    BECore::Application::GetInstance().SetEditorSwitchAllowed(!(packaged && packaged->noEditorSwitch));
 #endif
 
     if (!BECore::Application::GetInstance().Initialize()) {
