@@ -5,7 +5,7 @@ import base64
 import json
 import os
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -258,9 +258,11 @@ def test_the_game_going_away_mid_session_is_a_session_error(session):
 
 
 def test_a_call_that_takes_too_long_drops_the_connection(session):
+    release = threading.Event()
+
     def handler(method: str, params: dict | None):
         if method == "slow":
-            time.sleep(0.6)
+            release.wait(60.0)  # no answer until the call has given up
         if method == "list_apps":
             return {"active": None, "apps": []}
         return {}
@@ -273,6 +275,7 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
             session.call("slow", timeout=0.2)
         assert not session.is_connected
     finally:
+        release.set()
         fake.stop()
 
 

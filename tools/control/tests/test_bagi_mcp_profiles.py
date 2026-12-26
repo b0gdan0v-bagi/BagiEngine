@@ -6,7 +6,6 @@ import base64
 import contextvars
 import json
 import threading
-import time
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
@@ -173,23 +172,35 @@ def test_the_note_of_a_picture_follows_the_image(name):
     assert lacking[1].text == "3D is not drawn"
 
 
-def test_tool_calls_of_one_link_run_one_after_the_other():
-    running = []
-    overlapped = []
+class WatchedLock:
+    """The lock of a link that tells when a caller found it taken."""
 
-    def slow(method: str, params: dict | None):
-        if method in ("scene_tree", "history"):
-            running.append(method)
-            if len(running) > 1:
-                overlapped.append(method)
-            time.sleep(0.2)
-            running.remove(method)
+    def __init__(self, lock):
+        self._lock = lock
+        self.blocked = threading.Event()
+
+    def __enter__(self):
+        if not self._lock.acquire(blocking=False):
+            self.blocked.set()
+            self._lock.acquire()
+
+    def __exit__(self, *exc_info):
+        self._lock.release()
+
+
+def test_tool_calls_of_one_link_run_one_after_the_other():
+    waited = []
+
+    def held(method: str, params: dict | None):
+        if method in ("scene_tree", "history"):  # the first call is not answered until the other one waits for the link
+            waited.append(link.lock.blocked.wait(JOIN_WAIT_S / 2))
         return game(method, params)
 
     link_of_the_call = contextvars.ContextVar("link_of_the_call")
     server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
-    fake = FakeControlServer(slow)
+    fake = FakeControlServer(held)
     link = link_of(fake, bagi_mcp_profiles.APP)
+    link.lock = WatchedLock(link.lock)
     outcomes: list[str] = []
 
     def use(name: str) -> None:
@@ -205,7 +216,7 @@ def test_tool_calls_of_one_link_run_one_after_the_other():
     finally:
         fake.stop()
 
-    assert not overlapped
+    assert waited == [True, True]
     assert sorted(method for method, _ in after_connect(fake)) == ["history", "scene_tree"]
     assert len(outcomes) == 2
 
