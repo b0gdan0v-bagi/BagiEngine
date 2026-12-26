@@ -56,6 +56,16 @@ The first run is a full build in a folder of its own, so it takes a while. The l
 | `BagiEngine-<version>-macos-arm64.zip` | the same app, ready to send |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
+This editor makes no Android app until you put a ready player into it: one file that holds the program for the phone. Making that file needs [Android Studio](https://developer.android.com/studio) with the NDK, which you add in its SDK Manager, and it takes a while. Run both commands from the same commit, with the version from the name of the first one's file in the place of `<version>`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py android-player
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --android-player dist/BagiAndroidPlayer-<version>.zip
+```
+
+The player makes the zip about 12 MB larger. Your friend needs no Android Studio and no Java to use it ([An Android app of your project](#an-android-app-of-your-project)).
+
 ### On Windows
 
 Besides Git and Python, a Windows PC needs the Visual Studio Build Tools with the C++ workload, CMake, Ninja, LLVM and the Vulkan SDK. The command is the same, from the folder of the engine:
@@ -158,6 +168,109 @@ If you prefer the agent in your own terminal, press **Start MCP** and then **Cop
 
 The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 
+## 6. Make an app of your project (Mac)
+
+The Mac editor turns your project into an app that runs by itself. It needs no compiler and no Python, and the person you give the app to needs no editor.
+
+1. Open your project and save your work: the export reads the saved files.
+2. Open **Build**, then **Export**.
+3. Press **Export**. The window shows each step, and the last line starts with `== export ok:`.
+4. Press **Run** to try the app, or **Open folder** to find it.
+
+The folder is `dist/<Name>-app` inside your project, unless you named another one in the window. `<Name>` comes from the name in `project.xml`, without the signs a file name cannot hold. It holds:
+
+| File | What it is |
+|------|------------|
+| `<Name>.app` | your app: it starts on the start scene of the project |
+| `<Name>-macos-arm64.zip` | the same app, ready to send |
+| `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it.
+
+The app has no certificate. It opens on your Mac as it is, but a person who downloads it goes through step 3 once, with the name of your app in the place of `BagiEngine`.
+
+The Windows editor has no **Export**, so it cannot make an app of your project.
+
+### A web page of your project
+
+The same window makes a page that runs in a browser, with no compiler and no Python either:
+
+1. Pick **Web** at **Target**.
+2. Press **Export**. The last line starts with `== export ok:`.
+3. Press **Run**. The editor serves the page to your Mac only and opens your browser; **Stop** ends it.
+
+The folder is `dist/<Name>-web-release` inside your project. Give a friend the file `<Name>-web.zip` of it: a host that takes a web game as a zip takes it as it is. What the folder holds, what a host has to do, and the file `app.json` for the name, colours and icon of the page are in [A page of a project folder](web-build.md#10-a-page-of-a-project-folder).
+
+A project with shaders of its own cannot be made into a page here, since the editor has no shader tools.
+
+### An Android app of your project
+
+The same window makes an APK, the file an Android phone installs. It needs no Android Studio, no Java and no compiler. **Only the phone that the Android SDK imitates was tried**, not a real one.
+
+1. Pick **Android** at **Target**.
+2. Press **Export**. The last line starts with `== export ok:`.
+3. Press **Open folder**.
+
+The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Target** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
+
+**Put it on a phone.** Copy the `.apk` file to the phone, for example over a cable or through your cloud drive, and tap it there. The first time, the phone asks you to allow installs from the app you opened it with: allow it, then tap the file again and press **Install**.
+
+**Keep your key.** The first export makes a key of your own and signs the app with it, and every later export of any of your projects uses the same one. A phone takes a new version only when it is signed with the same key. So keep a copy of the key's folder, `~/Library/Application Support/BagiEngine/android-signing`. Nothing can make the same key again. Without it, people have to remove your app, with what it saved, before they can install a new version.
+
+**Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone. A stick or a button on the screen that uses the same names gives that input to a finger, and a look area gives the movement of the mouse: see [Touch controls](input-actions.md#touch-controls).
+
+**Name, icon and orientation.** Without settings the app has the name from `project.xml`, the icon of SDL (the library the engine is built on) and a landscape screen. To change this, put a square picture at `android/icon.png` of your project, and a file `android/app.json` with any of these keys:
+
+<!-- illustration: settings of a project, which no content of the engine holds -->
+```json
+{"package": "com.example.mygame", "label": "My Game", "orientation": "portrait", "versionCode": 2, "versionName": "1.1"}
+```
+
+`package` is what a phone knows your app by, so choose it before you give the app to anybody: another package is another app. `orientation` is `landscape`, `portrait` or `all`.
+
+`versionCode` is the number a phone compares: it does not take a lower one than it has. The **Export** button uses 1 when you give none, so raise the number yourself for each version you give away.
+
+The permissions of the app come from [`permissions.json`](../../NEW_APP.md#permissions-and-usage-texts) of your project. Do not list one the app has already, such as the one for vibration: the export refuses it and names it.
+
+A project with shaders of its own cannot be made into an APK here, since the editor has no shader tools. Make it from the sources, as below.
+
+### An Android app from the sources
+
+With the sources of the engine you make the same app by a command, on a Mac or a Windows PC, also for a project with shaders of its own. **Only the Mac was tried.** You need what [step 1](#1-make-the-package) needs, and [Android Studio](https://developer.android.com/studio) with the NDK. Android Studio brings the Android SDK and a JDK.
+
+Run the export from the folder of the engine, with the folder of your project after `--project`. This one makes an app of the sample project (on Windows, type `python` and `\`):
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android
+```
+
+The first run builds the program for the phone, so it takes a while. The last line starts with `== export ok:`. The folder it names, `dist/<Name>-android-release` inside your project, holds `<Name>.apk` and a marker for the next export. A shader that your project adds goes into the app too.
+
+With a cable you can put it on the phone from the computer: turn on USB debugging on the phone, connect it and run `adb install -r` with the path of the APK. `adb` is in the `platform-tools` folder of the Android SDK. The same command puts a new version over the old one.
+
+The key, the warning about touch and the settings are those of the button. The key lies in `%APPDATA%\BagiEngine\android-signing` on Windows. One thing differs: without `versionCode` the command uses the number of commits of your project, when the project is in git. A phone refuses the button's 1 over such a number, so give `versionCode` yourself when you use both.
+
+### An Android app without Android Studio
+
+A computer with no Android SDK and no JDK can make the app too, out of a ready player: one file that holds the program for the phone. Somebody makes that file once, on a computer set up as above:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py android-player
+```
+
+The last line names the file, `dist/BagiAndroidPlayer-<version>.zip` in the folder of the engine.
+
+The other computer needs the file, the sources of the engine at the same version and commit, and what [step 1](#1-make-the-package) needs: it still builds the program for itself, which checks your project and compiles the shaders. Put the file into `dist` of those sources. Run this from the folder of the engine, with the version in the place of `<version>`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android --android-player dist/BagiAndroidPlayer-<version>.zip
+```
+
+The app lands in the same folder, and what is said above about your key, touch and the settings holds for it too. The key is made on the computer that runs this command, so keep to one computer or copy the key's folder. Put the app on a phone by copying the file, as above, or with `adb`, which Google also gives as a small download of its own, [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). After an update of the engine the old player file is refused, and somebody makes a new one.
+
 ## Update it
 
 When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
@@ -186,8 +299,10 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It cannot export your app. That needs a build of the engine.
-- The panels that need Python (Export, Generate Art) are not there.
+- The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
+- The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
+- The **Generate** panel is not there: it needs Python.
+- The Windows editor and the demo's editor app have no **Export**, and their **Build** menu says why.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 
@@ -195,4 +310,4 @@ When something goes wrong after a double click, the log is `engine.log`. It lies
 
 ## What you did
 
-You made a zip of the editor, opened it on another computer, made a project outside the package and connected an agent to it.
+You made a zip of the editor, opened it on another computer, made a project outside the package and connected an agent to it. On a Mac, you turned the project into an app.

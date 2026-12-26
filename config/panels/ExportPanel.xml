@@ -4,14 +4,15 @@
     <item name="export" model="ExportPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelRow" id="target">
+    <element type="PanelRow" id="target" visible="export.offersPlatform">
       <elements>
         <element type="PanelText" id="targetLabel" text="Target"/>
         <element type="PanelRadio" id="desktop" bind="export.platform" value="Desktop" text="Desktop" enableWhen="export.canStart" tooltip="A folder with the program of this computer's system"/>
-        <element type="PanelRadio" id="web" bind="export.platform" value="Web" text="Web" enableWhen="export.canStart" tooltip="A web page. It needs the Emscripten SDK in the engine checkout"/>
+        <element type="PanelRadio" id="web" bind="export.platform" value="Web" text="Web" enableWhen="export.canStart" tooltip="A web page. An editor run from a build compiles it with the Emscripten SDK, which CI/scripts/setup_emsdk.py installs" visible="export.offersWeb"/>
+        <element type="PanelRadio" id="android" bind="export.platform" value="Android" text="Android" enableWhen="export.canStart" tooltip="An APK for an Android phone. An editor run from a build compiles it with the Android SDK, NDK, a JDK and the Vulkan SDK" visible="export.offersAndroid"/>
       </elements>
     </element>
-    <element type="PanelRow" id="configuration">
+    <element type="PanelRow" id="configuration" visible="export.offersConfig">
       <elements>
         <element type="PanelText" id="configurationLabel" text="Configuration"/>
         <element type="PanelRadio" id="debug" bind="export.config" value="Debug" text="Debug" enableWhen="export.canStart" tooltip="The app with its checks, shipping the XML content"/>
@@ -19,7 +20,7 @@
       </elements>
     </element>
     <element type="PanelInput" id="outputDirectory" bind="export.outputDirectory" icon="folder" hint="Output folder (empty: a folder of dist/ in the project)" enableWhen="export.canStart" tooltip="The folder of the package. A relative path starts at the editor's working folder. A folder that holds other files is refused"/>
-    <element type="PanelSection" id="scenesSection" title="Scenes" icon="layers" defaultOpen="true">
+    <element type="PanelSection" id="scenesSection" title="Scenes" icon="layers" defaultOpen="true" visible="export.offersScenes">
       <elements>
         <element type="PanelText" id="scenesProblem" bind="export.scenesProblem" style="Warning" wrap="true" visible="export.scenesUnread"/>
         <element type="PanelTable" id="scenes" source="export.scenes" header="false" scrollRows="4" visible="!export.scenesUnread">
@@ -44,10 +45,10 @@
     </element>
     <element type="PanelRow" id="actions">
       <elements>
-        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Build the app and put it into the output folder. The first export of a target builds everything"/>
-        <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the build; an earlier package stays as it was"/>
+        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the package and put it into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
+        <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
         <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.hasResult" tooltip="Show the package in the file manager"/>
-        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.hasResult" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
       </elements>
     </element>
@@ -55,7 +56,7 @@
     <element type="PanelText" id="unsaved" icon="triangle-alert" text="Unsaved changes are not exported" style="Warning" visible="export.hasUnsaved"/>
     <element type="PanelText" id="statusIdle" bind="export.status" style="Disabled" visible="export.statusStyle == Disabled"/>
     <element type="PanelText" id="status" bind="export.status" wrap="true" visible="export.statusStyle == Normal"/>
-    <element type="PanelText" id="statusSuccess" bind="export.status" style="Success" visible="export.statusStyle == Success"/>
+    <element type="PanelText" id="statusSuccess" bind="export.status" style="Success" wrap="true" visible="export.statusStyle == Success"/>
     <element type="PanelText" id="statusWarning" bind="export.status" style="Warning" visible="export.statusStyle == Warning"/>
     <element type="PanelText" id="statusError" bind="export.status" style="Error" wrap="true" visible="export.statusStyle == Error"/>
     <element type="PanelText" id="resultFolder" bind="export.resultFolder" mono="true" wrap="true" visible="export.hasResult"/>

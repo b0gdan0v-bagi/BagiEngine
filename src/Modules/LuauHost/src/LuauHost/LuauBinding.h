@@ -5,6 +5,7 @@
 #include <BECore/Scripting/IScriptHost.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Types/Types.h>
+#include <LuauHost/LuauTableWriter.h>
 #include <cstdint>
 #include <expected>
 
@@ -17,7 +18,8 @@ namespace BECore {
 
     /**
      * @brief The globals `bagi` and `input` and the object values of one Lua state; `bagi` is over a script host, `bagi.store` over
-     * `CoreManager::GetScriptStore()`, `input` over `CoreManager::GetInputMap()`
+     * `CoreManager::GetScriptStore()`, `input` over `CoreManager::GetInputMap()` and
+     * `CoreManager::GetCursorCapture()`
      *
      * Every Lua function of it is `Shell` around a member that returns the number of its results, or `kRaise` with the message
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
@@ -46,8 +48,8 @@ namespace BECore {
         /// Pushes the node value of @p node, one and the same for one node as long as a script holds it
         void PushNode(lua_State* state, uint64_t node);
 
-        /// PushNode() of a node an event names to the instance @p instance, `nil` with no node host
-        void PushEventNode(lua_State* state, uint32_t instance, uint64_t node);
+        /// PushNode() of a node that engine data names by its id, an event or a method result; `nil` with no node host
+        void PushNodeById(lua_State* state, uint64_t node);
 
         [[nodiscard]] IScriptHost& Host() {
             return _host;
@@ -101,11 +103,17 @@ namespace BECore {
         int InputDown(lua_State* state);
         /// `input:axis(name)`
         int InputAxis(lua_State* state);
+        /// `input:captureCursor()`
+        int InputCaptureCursor(lua_State* state);
+        /// `input:releaseCursor()`
+        int InputReleaseCursor(lua_State* state);
 
         /// `self:component(type, script)`: the number of the instance is the upvalue
         int Component(lua_State* state);
         /// `self:find(path, type, script)`
         int Find(lua_State* state);
+        /// `self:sceneSystem(name)`
+        int FindSystem(lua_State* state);
         /// `self:on(event, handler)` and `self:on(object, event, handler)`
         int On(lua_State* state);
         /// `self:listen(name, handler)`
@@ -200,6 +208,8 @@ namespace BECore {
 
         /// The result of a function that returns @p value
         int Push(lua_State* state, const ScriptValue& value);
+        /// Leaves the value of a link of a method result on the stack; false, and nothing pushed, for one a script may not reach
+        bool PushLink(lua_State* state, const LuauLink& link);
         TypeMembers& MembersOf(lua_State* state, const TypeInfo& type);
         /// Pushes the members table of the type of the object and the entry of the key in the slot 2
         void PushMember(lua_State* state, const TypeMembers& members);

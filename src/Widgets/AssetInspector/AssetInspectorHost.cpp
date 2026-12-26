@@ -12,6 +12,7 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
 
@@ -106,19 +107,19 @@ namespace BECore {
         return {AssetOpenOutcome::Opened, _windows.back().get(), {}};
     }
 
-    void AssetInspectorHost::MakeInspector(AssetInspectorWindow& window, bool detail) const {
+    void AssetInspectorHost::MakeInspector(AssetInspectorWindow& window, bool detail) {
         if (AssetInspectorType* const type = Registry().Find(window.path.ToStringView(), window.kind)) {
             window.inspectorId = type->id;
-            window.inspector = type->create(AssetInspectorContext{window.path, window.kind, Files(), Documents(), detail});
+            window.inspector = type->create(AssetInspectorContext{window.path, window.kind, Files(), Documents(), *this, detail});
         }
     }
 
-    void AssetInspectorHost::MakeConfigSection(AssetInspectorDetail& detail) const {
+    void AssetInspectorHost::MakeConfigSection(AssetInspectorDetail& detail) {
         // An inspector of configs that takes the file is the section already
         if (detail.inspectorId == ConfigAssetInspector::kId && !static_cast<ConfigAssetInspector*>(detail.inspector.get())->RefusesLibrary()) {
             return;
         }
-        detail.asConfig = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{detail.path, detail.kind, Files(), Documents(), true}, ConfigAssetRole::Section);
+        detail.asConfig = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{detail.path, detail.kind, Files(), Documents(), *this, true}, ConfigAssetRole::Section);
     }
 
     AssetInspectorDetail& AssetInspectorHost::ShowDetail(PoolString path, AssetKind kind) {
@@ -189,6 +190,12 @@ namespace BECore {
         if (AssetInspectorDetail* const detail = _detail.Get()) {
             const StringView own = detail->path.ToStringView();
             detail->changed = detail->changed || PathIsUnder(own, virtualPath) || (style && AsciiText::EndsWithIgnoreCase(own, ".ui.html"));
+        }
+    }
+
+    void AssetInspectorHost::AssetFilesChanged() const {
+        if (!IsWatching()) {
+            EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
         }
     }
 

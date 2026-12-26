@@ -162,8 +162,6 @@ namespace BECore {
             const EventView* event = nullptr;
             const TypeRegistry* registry = nullptr;
             LuauBinding* binding = nullptr;
-            /// The instance the event is delivered to, by the number of its built-in methods
-            uint32_t instance = 0;
         };
 
         /// `(payload, function, self)` calls `function(self, table)`, the table built inside the protected call
@@ -172,7 +170,7 @@ namespace BECore {
             // The serializer of the event is C++ code a memory error must not jump over
             LuauGuard& guard = GuardOf(state);
             const bool enforced = guard.Suspend();
-            const auto pushNode = [state, payload](uint64_t node) { payload->binding->PushEventNode(state, payload->instance, node); };
+            const auto pushNode = [state, payload](uint64_t node) { payload->binding->PushNodeById(state, node); };
             PushLuauTable(state, payload->event->Type(), payload->event->Address(), *payload->registry, pushNode);
             guard.Resume(enforced);
             lua_call(state, 2, 0);
@@ -394,13 +392,13 @@ namespace BECore {
         return FinishMethod(*frame, 1, allowance);
     }
 
-    std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event, uint32_t instance) {
+    std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event) {
         const auto frame = Enter();
         if (!frame) {
             return std::unexpected(frame.error());
         }
         lua_State* thread = frame->thread;
-        Payload payload{&event, &_binding->Host().Registry(), _binding.get(), instance};
+        Payload payload{&event, &_binding->Host().Registry(), _binding.get()};
         lua_getref(thread, _deliver);
         lua_pushlightuserdata(thread, &payload);
         lua_getref(thread, function._id);

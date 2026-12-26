@@ -31,7 +31,7 @@ namespace BECore {
         ~ItemFaceComponent() override = default;
 
         /// Gives the sprite beside this component the picture of @p face. The visibility of the node is the caller's
-        void ShowFace(PoolString face, ItemFaceIds& ids);
+        BE_CPP_ONLY("a call carries no ItemFaceIds") void ShowFace(PoolString face, ItemFaceIds& ids);
 
         void OnPropertyWritten(StringView field) override;
         bool HasOnDraw() const override {

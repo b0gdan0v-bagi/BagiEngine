@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -61,6 +62,17 @@ namespace BECore {
 
         /// The component reads the pointer over its owner, so the owner is hit-testable also when it takes no click
         [[nodiscard]] virtual bool TakesPointer() const;
+
+        /// The component keeps each pointer that goes down on its owner, so several pointers hold several such owners of one canvas at once: such a press is no press, hover, scroll or click
+        /// of the canvas. Only for an owner the hit test finds
+        [[nodiscard]] virtual bool HoldsPointer() const;
+
+        /// The pointer @p which holds the owner: called at its press and at each of its motions, wherever it is, (@p x, @p y) in canvas units. A pointer on an owner that is held, locked or
+        /// disabled holds nothing
+        virtual void OnHold(UIElement& owner, uint32_t which, float x, float y);
+
+        /// The hold of @p which is over, called once however it ended. It only lets go of what OnHold() fed: the canvas may be in the middle of a draw or of its destructor
+        virtual void OnHoldEnd(UIElement& owner, uint32_t which);
 
         /// The component uses a drag of this direction that begins on its owner, so a scroll view around it leaves such a gesture to it. @p horizontal: the direction the pointer went first
         [[nodiscard]] virtual bool ClaimsDrag(const UIElement& owner, bool horizontal) const;

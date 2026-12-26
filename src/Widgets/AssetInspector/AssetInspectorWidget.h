@@ -24,7 +24,8 @@ namespace BECore {
      *
      * The inspectors die with the widget, so it stands in `WidgetsConfig.xml` after `ImGuiWidget` and the panels whose state an inspector uses. The
      * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows". While it lives, the control API has `asset_open`, `asset_inspectors`
-     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`).
+     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_make`, `asset_delete`, `model_check` and `model_make_lods` (`AssetFilesControl.h`), `terrain_edit` and
+     * `terrain_paint` (`TerrainFilesControl.h`).
      */
     class AssetInspectorWidget : public IWidget, public IAssetDetailView {
         BE_CLASS(AssetInspectorWidget)
@@ -68,8 +69,15 @@ namespace BECore {
         /// Saves `GetTextureLibrary()`: the seam's `save`, else the library's own
         [[nodiscard]] bool SaveTextureLibrary();
 
-        /// After the content gained or lost a file: where no watch reports it the Asset Browser is told to list the files again
-        void AssetFilesChanged() const;
+        /// `AssetInspectorHost::AssetFilesChanged`
+        void AssetFilesChanged() const {
+            _host.AssetFilesChanged();
+        }
+
+        /// `AssetInspectorHost::GetTerrainEdits`
+        [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
+            return _host.GetTerrainEdits();
+        }
 
         /// The windows. A test sets the host's seams before the first open
         [[nodiscard]] AssetInspectorHost& GetHost() {

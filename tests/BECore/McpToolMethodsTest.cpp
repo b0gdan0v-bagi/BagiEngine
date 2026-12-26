@@ -39,6 +39,7 @@
 #include <LuauHost/ScriptControl.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/AssetInspector/TerrainFilesControl.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
@@ -100,12 +101,14 @@ namespace BECore::Tests {
         RegisterStateDumpControl(service);
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
+        RegisterTerrainFilesControl(service, *assets);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide && tool.run != McpToolRun::Howto) << tool.name.c_str();
         }
+        UnregisterTerrainFilesControl(service);
         UnregisterAssetFilesControl(service);
         UnregisterAgentChangesControl(service);
         UnregisterPanelRootControl(service);

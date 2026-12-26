@@ -3,6 +3,7 @@ paths:
   - "src/Modules/BECore/Reflection/**/*"
   - "CI/meta_generator/**/*"
   - "tests/BECore/Reflection*"
+  - "src/Modules/**/*Component.h"
 ---
 
 # Reflection System Guidelines
@@ -52,9 +53,18 @@ Separate interfaces for writing and reading, sharing the structural base `IArchi
 | `BE_EVENT(Name)` | Lightweight variant for events (`.claude/rules/reflection-events.md`) |
 | `BE_REFLECT_FIELD` | Mark a field for serialization (same line as the field) |
 | `BE_FIELD_ATTRS(...)` | Metadata of the field, written right after `BE_REFLECT_FIELD` on the same declaration: `range(min, max)`, `step(s)`, `tooltip("text")`, `asset(<Kind>)` (the string is the path of such a file: the inspector takes a dropped asset of that kind; a load checks nothing), `drawer(<name>)` (an identifier on a field of any type: the editor the field asks for by name, for what its type does not say; the core gives a meaning to `sprite`, `fontFamily` and `config` alone, which `content_validate` checks as references, and the schema export leaves it out), and the flags `readonly`, `hidden`, `required`, `no_factory` (generator only, not in `FieldAttributes`: see "Factory Generation"). It is an empty macro on every compiler; only the generator reads it from the source text, into a constexpr `FieldAttributes` per field in `ReflectionTraits<T>::fields` (`FieldInfo::attributes`). A separate macro, not `BE_REFLECT_FIELD(...)`, because `BE_REFLECT_FIELD` has no arguments in about 530 places. The inspector uses them (slider, snap, tooltip, disabled, not drawn: `ImGuiPropertyVisitor`); on a container field `range` and `step` mean its numeric elements (they are visited inside the field's `BeginField`), the rest apply to the whole field. A load checks `range` and `required` when its diagnostics are on (see "Load diagnostics"): the generated `Deserialize` of a field that has attributes calls `Ser::Load(d, field, "key", attributes)`, and a field without any keeps the short call; the `range` check walks a container's numeric elements, `required` is one check of the field |
-| `BE_FUNCTION` | Mark a method for reflection: it is listed in the schema and called by name (`CallMethod`) when `callable`; a client reaches it through `call_method` from a control root (`app` is the active `IApp`). A lifecycle override that a loader or manager calls through its base (the `IWidget` methods) is not marked |
+| `BE_FUNCTION` | Mark a method for reflection: it is listed in the schema and called by name (`CallMethod`) when `callable`; a last parameter `Vector<T>& out` (any list) of a `void` method is the result, not an argument; a client reaches it through `call_method` from a control root (`app` is the active `IApp`). A lifecycle override that a loader or manager calls through its base (the `IWidget` methods) is not marked |
+| `BE_CPP_ONLY("reason")` | On a public method of a component, where `BE_FUNCTION` would stand: the method is for C++ only, and why ("The script API of a component"). Empty on every compiler; the generator does not read it |
 | `BE_EVENT_FIELD` | Mark an event member (`ObjectEvent<Payload>`, same line as the declaration) of a `BE_CLASS`: the generator writes it into `ReflectionTraits<T>::eventFields` as `"clicked"` for `_clicked` and nothing else (the member is no serialized field). It does not check the member's type, the C++ side `static_assert`s that. Warns in a `BE_EVENT` (events have no members of this kind; the member is dropped) |
 | `BE_EDITOR_COMMAND(kName, "id", CATEGORY = X);` | The id constant of an editor command (`Widgets/EditorLayout/EditorCommands.h`, `EditorCommandIds`); expands to `inline constexpr auto kName = "id"_intern`, the options are for the generator alone. The parser reads it outside classes (a `#define` or a comment holds none), keeps one it cannot read, and the run **exits 1** with `path:line: error: reflection: ...` (so `cmake --preset` stops) for no `CATEGORY`, an option other than `CATEGORY`, an id that is no plain string literal, an id declared twice in the target or a name declared twice in a file. The generated `Generated/<Stem>.gen.hpp` of such a header (also with no class) defines `GetGeneratedEditorCommands()` with one `{id, category}` per marker in declaration order; the category is checked by the C++ compiler as `EditorCommandCategory::<X>` and by ctest `BagiEditorCommands`. This part is the engine's: the generated code names two types of `EditorCommands.h` |
+
+## The script API of a component
+
+Every public method of an engine component (`src/Modules/`) is `BE_FUNCTION` or `BE_CPP_ONLY("reason")`, one marker per declaration and overload, so that what a script cannot reach is a decision: `python3 CI/scripts/check_component_api.py --root .` (ctest `BagiComponentApi`) lists the methods with neither. There is no block form, so a new method cannot pass under an older marker.
+
+- **Left out by rule**, since a script could not call them or their base answers for them: constructors, destructors, operators, `static`, `override` / `final`, `= delete`, a method with a `PassKey<...>` parameter, friends, anything not public, members of nested types.
+- **What is opened is public API** with its compatibility promise (`docs/guide/compatibility.md`). When in doubt a method stays closed: opening it later is cheap, closing it is a break. An opened method takes any value a script can pass without an assert or undefined behaviour.
+- **The reason** is short and true for that method: `engine: <who calls it>`, `a script reads the field <name>` / `a script writes the field <name>` (the field is reflected, neither `hidden` nor `readonly`, and a write takes effect in a running scene), `a call carries no <type>`, `overloaded: BE_FUNCTION cannot name it`, `tools and tests: <what>`.
 
 ## Serialization
 
@@ -71,6 +81,7 @@ The generated `Serialize` calls `Ser::Save(s, field, "name")` for every field, `
 | `Variant<Ts...>` (`std::variant`) | child object with an `index` attribute and the active alternative under `value` (an attribute for a scalar, a child for an object); `std::monostate` writes the index alone. As an element of an array or the value of a map the two names sit in the element itself. A missing index (`Variant index is missing`) or an out-of-range one (`Invalid variant index <n>`) is an error and keeps the variant; a valid index emplaces a default alternative before reading it. The alternatives must be default constructible and have an accessor (`static_assert`). `eastl::variant` has none |
 | `Vector<IntrusivePtr<Base>>` with a factory | array; each element has `type` (class name) and `enabled` attributes, created through `AbstractFactory`; `Initialize()` is called on loaded elements when present, and so is `bool Initialize(IDeserializer&)` (declared on the base, like `IWidget`'s) inside the element's own scope: `false` drops the element and reports `<TypeName> failed to initialize` |
 | `IntrusivePtr<T>` | one child element; null is skipped |
+| `SceneNode*`, `T*` of `IComponent` or a `BE_CLASS` component, `const` too (links, `Reflection/LinkTraits.h`) | only through `WriteNodeLink` / `WriteComponentLink`, which write nothing by default; a resizable list has no element for a null one |
 
 `FlatMap`, `FlatSet`, `HashSet`, `Set`, `Span`, `UniquePtr`, `SharedPtr` and `Tuple` have no accessor, so a field of one does not compile (`Ser::HasDataAccessor<T>` is false; `ReflectionAliasesTest` pins the list, and the line to remove when support is added on purpose). A container as the element of a container (`Vector<Vector<int>>`) does not serialize either.
 
@@ -211,7 +222,7 @@ A base class that has no derived class in the scanned directories registers itse
 
 ## Don't
 
-- Reflect raw pointers or references: a field that names another object is a `NodeRef`, `ComponentRef<T>` or `AssetRef<T>` (`Reflection/ObjectRef.h`).
+- Reflect a raw pointer or a reference to keep it in content: a field that names another object is a `NodeRef`, `ComponentRef<T>` or `AssetRef<T>` (`Reflection/ObjectRef.h`). A `SceneNode*` or a component pointer is a link of a call, never saved or loaded.
 - Put `BE_REFLECT_FIELD` on a separate line.
 - Include `.gen.hpp` in headers.
 - Modify generated files.

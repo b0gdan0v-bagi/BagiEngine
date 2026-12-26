@@ -69,9 +69,9 @@ A key or a gamepad button sends the same name as the pad, with a file and no C++
 
 A row is one **action** and one source: a `key` (the name of a place on a US keyboard, so it works in any layout), a `mouse` button (`left`, `right`, `middle`), a gamepad `button`, or a `gamepadAxis` with a `threshold`. Several rows may name one action. The emitter did not change: it still waits for `Pop`, and does not know who sent it.
 
-Your file replaces the engine's whole. The engine's own has `Jump` (Space, gamepad `a`), `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), so with this example they are gone. Keep the rows you still want.
+Your file replaces the engine's whole. The engine's own has `Jump` (Space, gamepad `a`), `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), `LookX` and `LookY` (the mouse, below), so with this example they are gone. Keep the rows you still want.
 
-A press is one `ActionEvent`, at the moment the action goes down. To know whether it is still held, or how far a stick is pushed, a script asks: `input:down("Pop")` is true while the key or the button is held, and `input:axis` gives a number from -1 to 1 for an axis, such as `MoveX` of the engine's file. An axis has its own rows, in `<axes>`: a pair of keys or buttons, or a `gamepadAxis`. In C++ the same two questions are `IsDown` and `GetAxis` of `CoreManager::GetInputMap()`.
+A press is one `ActionEvent`, at the moment the action goes down. To know whether it is still held, or how far a stick is pushed, a script asks: `input:down("Pop")` is true while the key or the button is held, and `input:axis` gives a number from -1 to 1 for an axis, such as `MoveX` of the engine's file. An axis has its own rows, in `<axes>`: a pair of keys or buttons, a `gamepadAxis`, or the movement of the mouse (below). In C++ the same two questions are `IsDown` and `GetAxis` of `CoreManager::GetInputMap()`.
 
 A Python script presses a key with `key_down` and lets go with `key_up`. Each answers the actions and axes the key is bound to, with whatever else is held at that moment, so you can check a binding with no hands. `input_state` answers the whole map:
 
@@ -93,6 +93,64 @@ released: [{'down': False, 'name': 'Pop'}]
 ```
 
 The whole script, `docs/guide/scripts/input_actions.py`, starts the demo on a copy of the example and checks that the sparks changed the picture. `input_action` presses an action by its name with no key, the way to test what a gamepad does when you have none.
+
+## Look around with the mouse
+
+An axis can also be the movement of the mouse. The engine's file has two:
+
+<!-- source: config/InputActions.xml -->
+```xml
+<item axis="LookX" mouse="x" />
+<item axis="LookY" mouse="y" />
+```
+
+Such an axis reads how far the mouse moved in the last frame, in the units of the window. It does not stop at 1, and you do not multiply it by the frame time: a longer frame already has more movement in it. `y` grows downwards. A `sensitivity` on the row multiplies the value, and a negative one turns it around. An axis takes mouse rows or other rows, not both, so a stick that looks around is another axis.
+
+A game that looks around also wants the cursor out of the way. A script asks with `input:captureCursor()` and gives it back with `input:releaseCursor()`; C++ calls `Request` of `CoreManager::GetCursorCapture()`. The cursor is then hidden and locked while the game plays and its window has the focus. A pause or a switch to another program only suspends it. In the editor the cursor stays yours until you click the Viewport in Play, and Escape takes it back. In a browser it takes a click too. While it is captured a click hits no button of a screen, so release the cursor before you show a menu. A Python script moves the mouse with `mouse_move` (`dx`, `dy`), the way to test a look with no hands.
+
+## Touch controls
+
+A phone has no keys and no mouse. Three parts of a UI screen stand in for them: a stick feeds two axes, a button holds an action, and a look area turns a dragged finger into mouse movement. They use the names of `InputActions.xml`, so a script does not change: `input:axis("MoveX")`, `input:down("Jump")` and `input:axis("LookX")` answer as they do for a key or a mouse, and the button sends `Jump` once as it goes down. Several fingers work at once, so one holds the stick while another turns the view and a third presses the button.
+
+The folder `docs/guide/examples/touch-controls/` has all three on a screen of their own, on the engine's `MoveX`, `MoveY`, `Jump`, `LookX` and `LookY`. Its sparks are the ones from the start of this page, now waiting for `Jump`:
+
+<!-- source: docs/guide/examples/touch-controls/config/SceneConfig.xml -->
+```xml
+<component type="UICanvasComponent" showOn="Touch" useSafeArea="true">
+  <elements>
+    <element type="UIElement" name="Look" anchor="TopRight" width="50%" height="100%">
+      <components>
+        <component type="UITouchLookComponent" />
+      </components>
+    </element>
+    <element type="UIElement" name="Stick" anchor="BottomLeft" x="40" y="-40" width="220" height="220">
+      <components>
+        <component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" />
+      </components>
+    </element>
+    <element type="UIElement" name="Jump" anchor="BottomRight" x="-60" y="-60" width="140" height="140" color="255,255,255,64" cornerRadius="70">
+      <components>
+        <component type="UITouchButtonComponent" action="Jump" />
+      </components>
+    </element>
+  </elements>
+</component>
+```
+
+`showOn="Touch"` keeps the screen off a desktop. It shows on a phone or a tablet, in a phone's browser, and on any machine once a finger has touched its window. The editor shows it while you edit, and in Play when you pick a phone in the size picker of the viewport. `useSafeArea` keeps the controls clear of a notch.
+
+The stick's `deadzone` is the part around its centre that counts as no push. A finger that slides off a control still holds it, until it lifts.
+
+A finger on its own gives no mouse movement, and a stick does not feed an axis of the mouse, such as `LookX` above. The look area does: a finger dragged over it moves every mouse axis, by the distance in the units of the screen's canvas. Its `sensitivity` multiplies that distance, and a negative one turns it around; the `sensitivity` of an axis row still applies. It draws nothing, unless you give its element a `color`. It comes first in the list, so the stick and the button are drawn above it and keep their own fingers. It also covers what is drawn below it, so a screen with buttons of its own goes on a higher `layer`.
+
+To try the controls with a mouse, copy the example, write `showOn="Always"` in your copy, and start the demo on it. A click on the button bursts the sparks, and a drag on the stick moves its knob. A drag on the look area shows nothing, since nothing in the example reads `LookX`:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-touch
+cp -r docs/guide/examples/touch-controls/config $HOME/bagi-touch/
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-touch
+```
 
 ## The same in C++
 

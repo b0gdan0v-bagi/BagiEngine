@@ -195,6 +195,12 @@ namespace BECore {
         return &_document;
     }
 
+    void SpriteLibraryDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = _document.GetInfo().path,
+                       .reason = "a sprite is no file: doc_list_insert of 'sprites' on 'library:sprites' adds one, and the program keeps one library",
+                       .document = EditorDocumentKind::Library});
+    }
+
     ContentDocument* SpriteLibraryDocumentSource::Find(StringView id) {
         const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Library, id);
         return name && *name == kSpriteLibraryDocumentName ? &_document : nullptr;

@@ -825,8 +825,8 @@ namespace BECore {
                                   "an image set that already has a frame (it is fixed at its first Accept all): this set is cut and scaled by the same frame, so a replacement of one row "
                                   "comes out the size of the others; refused when the set is unknown, no image set or has no frame"},
                  ControlParamInfo{"reference", "object", false,
-                                  "{mode, image, weight?}: the picture every job's images start from or are drawn in the style of (as artgen_generate's), kept in the set so Retry and more "
-                                  "variants use it; a sound or a model has none, so the jobs of such a set fail"},
+                                  "{mode, image, weight?}: the picture every job's images start from or are drawn in the style of, or with mode source the one every job's model is made "
+                                  "from (as artgen_generate's), kept in the set so Retry and more variants use it; a sound has none, so the jobs of such a set fail"},
                  ControlParamInfo{"atlas", "string", false,
                                   "an image set: the atlas group its sprites join, packed into assets/atlases/<group>.png (Accept all packs once); \"\" for none; missing takes the preset's "
                                   "atlas key at this call, and the set keeps it; refused for a sound or model set"}}});

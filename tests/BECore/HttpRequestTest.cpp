@@ -33,6 +33,22 @@ namespace BECore::Tests {
             return Request("POST /mcp HTTP/1.1", GoodHeaders(), kBody);
         }
 
+        /// What the reader of the page server makes of a request; the status is 0 when it is admitted
+        HttpError PageVerdict(StringView requestLine, StringView headers = "Host: 127.0.0.1:8080\r\n") {
+            const HttpLocalPolicy policy{.kind = HttpPolicyKind::Pages};
+            HttpRequestReader reader(policy);
+            const HttpReadState state = reader.Feed(BytesOf(Request(requestLine, headers)));
+            if (state == HttpReadState::Refused) {
+                return reader.GetError();
+            }
+            EXPECT_EQ(state, HttpReadState::Complete) << requestLine.data();
+            return HttpError{.status = 0, .message = {}};
+        }
+
+        int PageRefusalOfHeaders(StringView headers) {
+            return PageVerdict("GET /index.html HTTP/1.1", headers).status;
+        }
+
         /// The status the reader refuses @p text with; 0 when it does not refuse it
         int RefusalOf(StringView text) {
             const HttpLocalPolicy policy = MakePolicy();
@@ -229,6 +245,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView(unauthorized).starts_with("HTTP/1.1 401 Unauthorized\r\n"));
         EXPECT_NE(unauthorized.find("\r\nWWW-Authenticate: Bearer\r\n"), String::npos);
         EXPECT_NE(BuildHttpResponse(MakeErrorResponse({HttpStatus::kMethodNotAllowed, "no"})).find("\r\nAllow: POST\r\n"), String::npos);
+    }
+
+    TEST(HttpRequestTest, ABrowserAsksThePagesWithNoTokenAndNoLength) {
+        EXPECT_EQ(PageVerdict("GET /index.html HTTP/1.1").status, 0);
+        EXPECT_EQ(PageVerdict("HEAD /app.wasm HTTP/1.1").status, 0);
+        EXPECT_EQ(PageRefusalOfHeaders("Host: localhost\r\nOrigin: http://localhost:8080\r\nContent-Length: 0\r\n"), 0);
+    }
+
+    TEST(HttpRequestTest, ThePagesAreForThisMachineAlone) {
+        EXPECT_EQ(PageRefusalOfHeaders(""), HttpStatus::kBadRequest);
+        EXPECT_EQ(PageRefusalOfHeaders("Host: evil.example\r\n"), HttpStatus::kForbidden);
+        for (const StringView origin : {"https://evil.example", "http://127.0.0.1.evil.example", "null", ""}) {
+            EXPECT_EQ(PageRefusalOfHeaders(Format("Host: 127.0.0.1\r\nOrigin: {}\r\n", origin)), HttpStatus::kForbidden) << origin.data();
+        }
+    }
+
+    TEST(HttpRequestTest, ThePagesAreOnlyRead) {
+        const HttpError posted = PageVerdict("POST /index.html HTTP/1.1");
+        EXPECT_EQ(posted.status, HttpStatus::kMethodNotAllowed);
+        EXPECT_NE(BuildHttpResponse(MakeErrorResponse(posted)).find("\r\nAllow: GET, HEAD\r\n"), String::npos);
+        EXPECT_EQ(PageRefusalOfHeaders("Host: 127.0.0.1\r\nContent-Length: 1\r\n"), HttpStatus::kContentTooLarge);
     }
 
 }  // namespace BECore::Tests

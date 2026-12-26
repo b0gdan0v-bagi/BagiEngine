@@ -127,8 +127,9 @@ def test_an_ignored_hangup_stays_ignored_and_ctest_runs_to_its_end(tmp_path):
             wrapper.kill()
 
 
-@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
-def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, signum):
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])  # names: Windows, where the module is skipped, has no SIGHUP to read here
+def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, name):
+    signum = getattr(signal, name)
     pid_file = tmp_path / "ctest.pid"
     ctest = fake_ctest(tmp_path, f'#!/bin/sh\necho $$ > "{pid_file}"\nsleep 60\n')
     script = Path(run_ctest.__file__)

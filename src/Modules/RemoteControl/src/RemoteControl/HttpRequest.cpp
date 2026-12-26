@@ -11,6 +11,9 @@ namespace BECore {
         constexpr StringView kHeadEnd = "\r\n\r\n";
         constexpr StringView kVersion = "HTTP/1.1";
         constexpr StringView kPost = "POST";
+        constexpr StringView kGet = "GET";
+        constexpr StringView kHead = "HEAD";
+        constexpr StringView kPageMethods = "GET, HEAD";
         constexpr StringView kBearerPrefix = "Bearer ";
 
         /// What a method or a header name may hold besides letters and digits (RFC 9110, "tchar")
@@ -91,6 +94,20 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The part of CheckLocalRequest() after the `Host`, for a browser that reads files
+        Optional<HttpError> CheckPageRequest(const HttpRequest& request) {
+            if (const String* origin = request.FindHeader(HeaderNames::kOrigin); origin != nullptr && !IsLoopbackOrigin(*origin)) {
+                return MakeError(HttpStatus::kForbidden, "the Origin header does not name a page of this machine");
+            }
+            if (StringView(request.method) != kGet && StringView(request.method) != kHead) {
+                return HttpError{HttpStatus::kMethodNotAllowed, "only GET and HEAD are served", kPageMethods};
+            }
+            if (request.contentLength.value_or(0) != 0) {
+                return MakeError(HttpStatus::kContentTooLarge, "a request of this server has no body");
+            }
+            return std::nullopt;
+        }
+
     }  // namespace
 
     const String* HttpRequest::FindHeader(StringView lowerName) const {
@@ -158,6 +175,9 @@ namespace BECore {
             // Not quoted: a client that glued its lines together has its token in here, and refusals are logged
             return MakeError(HttpStatus::kForbidden, "the Host header does not name this machine");
         }
+        if (policy.kind == HttpPolicyKind::Pages) {
+            return CheckPageRequest(request);
+        }
         if (request.FindHeader(HeaderNames::kOrigin) != nullptr) {
             return MakeError(HttpStatus::kForbidden, "a request with an Origin header comes from a web page, which this server does not serve");
         }
@@ -218,14 +238,14 @@ namespace BECore {
             Refuse(std::move(*refusal));
         } else {
             _request = std::move(*request);
-            _request.body.reserve(*_request.contentLength);
+            _request.body.reserve(_request.contentLength.value_or(0));
             _headDone = true;
         }
         return headSize - before;
     }
 
     void HttpRequestReader::FeedBody(Span<const uint8_t> bytes) {
-        const size_t length = *_request.contentLength;
+        const size_t length = _request.contentLength.value_or(0);
         const size_t taken = std::min(bytes.size(), length - _request.body.size());
         if (taken != 0) {
             _request.body.append(reinterpret_cast<const char*>(bytes.data()), taken);

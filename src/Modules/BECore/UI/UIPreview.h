@@ -22,6 +22,7 @@ namespace BECore {
         uint32_t height = 0;
         float cutout = 0.0f;   ///< the top inset in portrait, the inset of both sides in landscape (0 for a screen with no cut-out)
         float homeBar = 0.0f;  ///< the bottom inset, portrait and landscape
+        bool touch = true;     ///< played by touch: what a canvas with `showOn="Touch"` asks
     };
 
     /// The smallest and the largest side of the viewport image, in pixels (a device or custom size is clamped to them)

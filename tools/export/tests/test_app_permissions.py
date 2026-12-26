@@ -60,7 +60,7 @@ def test_nothing_is_declared_without_the_file_or_with_an_empty_one(tmp_path, con
 @pytest.mark.parametrize("content, named", [
     ("{", "cannot read"),
     ('{"apple": NaN}', "apple must be an object"),
-    ("[" * 100_000, "cannot read"),
+    pytest.param("[" * 100_000, "cannot read", id="too deep"),  # its own text is too long for the environment variable pytest sets
     ([], "the file must be an object"),
     ({"androd": {}}, "'androd'"),
     ({"android": []}, "android must be an object"),

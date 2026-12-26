@@ -21,10 +21,10 @@ namespace BECore {
         ~BoxColliderComponent() override = default;
 
         /// The full sides in scene units, before the scale of the node
-        [[nodiscard]] Vec3 GetSize() const {
+        BE_CPP_ONLY("a script reads the field size") [[nodiscard]] Vec3 GetSize() const {
             return _size;
         }
-        void SetSize(const Vec3& size);
+        BE_CPP_ONLY("a script writes the field size") void SetSize(const Vec3& size);
 
         /// The sides of the shape of a stored @p size on a node whose box is @p box
         [[nodiscard]] static Vec2 FitSize(const Vec3& size, Vec2 box) {

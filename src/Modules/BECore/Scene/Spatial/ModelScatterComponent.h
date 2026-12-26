@@ -9,11 +9,18 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/ScatterPlacement.h>
 #include <BECore/Types/Types.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
     class SceneSpatialSystem;
+
+    /// A model of more triangles than this and with no level of detail is costly in a field
+    inline constexpr size_t kHeavyScatterTriangles = 5000;
+
+    /// The sentence that says @p model is costly in a field and names the cure; none for a light model or one with levels
+    [[nodiscard]] Optional<String> DescribeHeavyScatterModel(const ModelResource& model);
 
     /**
      * @brief Many copies of one or several models placed by data and not by nodes, around the node (`Scene/Spatial/CLAUDE.md`, "Scattered models")
@@ -46,20 +53,20 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Takes the models `_models` names and has the next draw place the copies again: for code that writes the fields they are placed from
-        void Rebuild();
+        BE_CPP_ONLY("engine: OnPropertyWritten()") void Rebuild();
 
         /// How often Rebuild() ran: what was placed for another number is stale
-        [[nodiscard]] uint32_t GetRevision() const {
+        BE_CPP_ONLY("engine: ScatterSets") [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
         }
 
         /// The model of each entry of `_models`, null where it names none that loaded
-        [[nodiscard]] Span<const IntrusivePtr<ModelResource>> GetResources() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const IntrusivePtr<ModelResource>> GetResources() const {
             return {_resources.data(), _resources.size()};
         }
 
         /// What PlaceScatter() takes of the fields; @p weights is filled with those of the models and is what the answer spans
-        [[nodiscard]] ScatterParams MakeParams(Vector<float>& weights) const;
+        BE_CPP_ONLY("a call carries no ScatterParams") [[nodiscard]] ScatterParams MakeParams(Vector<float>& weights) const;
 
         BE_REFLECT_FIELD Vector<ScatterModel> _models;
         /// The copies written by hand, in the node's space; not empty: they are all there is, and area, spacing and densityMap are not read

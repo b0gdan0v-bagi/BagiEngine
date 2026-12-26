@@ -24,7 +24,7 @@ namespace BECore {
         constexpr StringView kFieldsMember = "fields";
 
         /// Members of an instance that the engine gives or calls, so a field of the name would hide them
-        constexpr Array<StringView, 11> kReservedNames = {kFieldsMember, kScriptUnusedName, "component", "find", "on", "node", "spawn", "clone", "emit", "listen", "element"};
+        constexpr Array<StringView, 12> kReservedNames = {kFieldsMember, kScriptUnusedName, "component", "find", "on", "node", "spawn", "clone", "emit", "listen", "element", "sceneSystem"};
 
         bool IsReserved(StringView name) {
             const auto& hooks = EnumUtils<ScriptHook>::Names();

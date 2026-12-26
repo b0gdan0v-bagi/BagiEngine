@@ -25,11 +25,11 @@ namespace BECore {
         ~Chain2DColliderComponent() override = default;
 
         /// In scene units, before the scale of the node
-        [[nodiscard]] Span<const Vec2> GetPoints() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Vec2> GetPoints() const {
             return {_points.data(), _points.size()};
         }
         /// True when the last point is joined to the first
-        [[nodiscard]] bool IsLoop() const {
+        BE_CPP_ONLY("a script reads the field loop") [[nodiscard]] bool IsLoop() const {
             return _loop;
         }
 

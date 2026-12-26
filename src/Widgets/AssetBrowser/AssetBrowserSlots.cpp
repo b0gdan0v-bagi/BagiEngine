@@ -22,9 +22,9 @@ namespace BECore {
         constexpr StringView kKindsSlotName = "assetKinds";
 
         /// The chips in their order; the first `kKeptChips` stand even with no file
-        constexpr AssetTypeFilter kChipOrder[] = {AssetTypeFilter::All,        AssetTypeFilter::Config,   AssetTypeFilter::Texture, AssetTypeFilter::Sound,
-                                                  AssetTypeFilter::Model,      AssetTypeFilter::Font,     AssetTypeFilter::Scene,   AssetTypeFilter::Node,
-                                                  AssetTypeFilter::UiDocument, AssetTypeFilter::Material, AssetTypeFilter::Other};
+        constexpr AssetTypeFilter kChipOrder[] = {AssetTypeFilter::All,        AssetTypeFilter::Config,   AssetTypeFilter::Texture,   AssetTypeFilter::Sound,
+                                                  AssetTypeFilter::Model,      AssetTypeFilter::Font,     AssetTypeFilter::Scene,     AssetTypeFilter::Node,
+                                                  AssetTypeFilter::UiDocument, AssetTypeFilter::Material, AssetTypeFilter::HeightMap, AssetTypeFilter::Other};
         static_assert(eastl::size(kChipOrder) == EnumUtils<AssetTypeFilter>::Count());
         constexpr size_t kKeptChips = 5;
 
@@ -88,6 +88,8 @@ namespace BECore {
                     return "Models";
                 case AssetTypeFilter::Material:
                     return "Materials";
+                case AssetTypeFilter::HeightMap:
+                    return "Height maps";
                 case AssetTypeFilter::Other:
                     return "Other";
             }

@@ -241,6 +241,12 @@ namespace BECore {
                                  Report report) {
         // The model at rest about its own origin, at every level
         const ModelData& source = resource.GetData();
+        if (std::find(_warnedHeavy.begin(), _warnedHeavy.end(), resource.GetPath()) == _warnedHeavy.end()) {
+            if (const Optional<String> heavy = DescribeHeavyScatterModel(resource)) {
+                _warnedHeavy.push_back(resource.GetPath());
+                LOG_WARNING("{}", *heavy);
+            }
+        }
         ModelPose pose;
         ResetToRest(source, pose);
         Vector<Mat4> nodes;
@@ -373,6 +379,7 @@ namespace BECore {
         }
         _pictures.clear();
         _warnedSkinned.clear();
+        _warnedHeavy.clear();
     }
 
 }  // namespace BECore

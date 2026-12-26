@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 
@@ -30,6 +31,15 @@ namespace BECore {
 
         SceneSystem(const SceneSystem&) = delete;
         SceneSystem& operator=(const SceneSystem&) = delete;
+
+        /**
+         * @brief The reflected object that scripts get by the name of its type (`self:sceneSystem`), empty for a system closed to them
+         *
+         * A system with `BE_CLASS` opens itself with `return TypedRef::Of(*this);`. The object is one that lives as long as the system.
+         */
+        virtual TypedRef GetScriptObject() {
+            return {};
+        }
 
         /**
          * @brief What the system shows over its scene: Scene::Draw() calls it after the draw list, with draws in scene units

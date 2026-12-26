@@ -44,10 +44,10 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Loads the textures and the material file of `_material` again: for code that writes a sprite id, a texture path or a material path
-        void ReloadTextures();
+        BE_CPP_ONLY("tools and tests: a reload after code wrote the material") void ReloadTextures();
 
         /// The decal at the node's world matrix; empty for a size that draws nothing. Needs a node. It prepares a material file at its first use
-        [[nodiscard]] Optional<Decal> MakeDecal() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Optional<Decal> MakeDecal() const;
 
         BE_REFLECT_FIELD Vec3 _size{1.0f, 0.5f, 1.0f};  ///< world units before the node's scale: x by z is the picture, y the depth it reaches
         BE_REFLECT_FIELD MeshRendererMaterial _material;

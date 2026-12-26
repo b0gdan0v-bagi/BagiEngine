@@ -211,7 +211,7 @@ namespace BECore {
                 {kAssetBrowserRescan, "Files: Rescan", std::nullopt, false},
                 {kAssetBrowserDelete, "Files: Delete Asset", std::nullopt, false},
                 {kAssetBrowserRename, "Files: Rename Asset", std::nullopt, false},
-                {kAssetBrowserMake, "Files: New Shape Or Sound", std::nullopt, false},
+                {kAssetBrowserMake, "Files: New File", std::nullopt, false},
                 {kAssetBrowserConfirm, "Files: Confirm Dialog", std::nullopt, false},
                 {kAssetBrowserCancel, "Files: Cancel Dialog", std::nullopt, false},
                 {kAssetBrowserReveal, "Files: Reveal A File Or Folder", std::nullopt, false},

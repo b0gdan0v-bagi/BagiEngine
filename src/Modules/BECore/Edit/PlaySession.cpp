@@ -7,6 +7,7 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -35,6 +36,7 @@ namespace BECore {
             CoreManager::GetUIChartData().Clear();
             CoreManager::GetUIWindows().Clear();
             CoreManager::GetInputMap().ReleaseAll();  // what is held was pressed in the game that ended
+            CoreManager::GetCursorCapture().Request(false);
             CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
             if (!CoreManager::GetControlService().IsManualClock()) {
                 CoreManager::GetPause().SetPaused(false);
@@ -166,6 +168,7 @@ namespace BECore {
         CoreManager::GetSceneEditHistory().DropTrial();
         CoreManager::GetDrawWriteLedger().Clear();
         CoreManager::GetScriptStore().UseSide(ScriptStoreSide::Person);
+        CoreManager::GetCursorCapture().Reset();
         _host = nullptr;
         _snapshot.reset();
         _requested.reset();

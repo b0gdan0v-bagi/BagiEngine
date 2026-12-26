@@ -27,6 +27,7 @@ namespace BECore {
             case AssetKind::Node:
             case AssetKind::Model:
             case AssetKind::Material:
+            case AssetKind::HeightMap:
                 return true;
             case AssetKind::None:
             case AssetKind::Scene:

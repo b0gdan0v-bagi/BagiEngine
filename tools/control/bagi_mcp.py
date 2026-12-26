@@ -867,26 +867,27 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 
 @server.tool()
 @reports_errors
-def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
+def doc_list(kind: str | None = None, scope: str | None = None, creatable: bool | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
     kind keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). scope keeps `app` (the app's content, the default here), `editor` (the
-    editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
+    editor's own panel configs) or `all`. creatable=true lists instead the kinds of content file, {kinds: [{create?, path, of?, reason?}]}: a kind with `create` is
+    made by doc_open, the others say why not. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind)})
+    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind, creatable=creatable)})
 
 
 @server.tool()
 @reports_errors
-def doc_open(path: str, create: str | None = None) -> dict[str, Any]:
+def doc_open(path: str, create: str | None = None, of: str | None = None) -> dict[str, Any]:
     """Opens a content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
-    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "bindings"
-    (`config/<Name>.xml`, a context with the level `ui` and no rules), "screen" (`assets/.../<name>.ui.xml` with no elements) or "config"
-    (`config/<Name>.xml` of a type the program knows by that name, at its defaults). It refuses a path or a config name that is taken, and writes nothing
-    then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind, invalid_params, save_failed.
+    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "screen", "material",
+    "node", "bindings" or "config", as doc_list(creatable=true) pairs each with its path. `of` is a material's shader. It refuses a path or a config name that
+    is taken, and writes nothing then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind,
+    invalid_params, save_failed.
     """
-    return session.call("doc_open", {"path": path, **given(create=create)})
+    return session.call("doc_open", {"path": path, **given(create=create, of=of)})
 
 
 @server.tool()
@@ -1009,7 +1010,7 @@ def set_property(root: str, path: str, value: bool | int | float | str) -> dict[
 @server.tool()
 @reports_errors
 def call_method(root: str, method: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments).
+    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments); a node is its scene_tree id, a component {node, component}.
 
     Errors: unknown_root, no_object, unknown_function, not_callable, const_object, bad_arguments, interning, invalid_params.
     """
@@ -1231,8 +1232,22 @@ def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str
 
 @server.tool()
 @reports_errors
+def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool | None = None) -> dict[str, Any]:
+    """Moves the mouse for the mouse axes of InputActions.xml (mouse look) and captures or releases the cursor. Answers in the shape of input_state.
+
+    dx, dy: window units, +x right and +y down; the movement of the next game frame, added to what else waits for it, so step before reading what it turned.
+    capture: true asks to hide and lock the cursor, false gives it back. cursorCaptured of the answer says whether it is in effect: on the manual clock (the
+    default of launch_app) or in a pause it stays false while cursorRequested is true, and dx and dy reach the axes all the same. In the editor a left click
+    on the Viewport image in Play grants it, by a person or by imgui_click where this server has that tool. One of the three has to be given; a movement or
+    capture true while the scenes are edited is no_active_app.
+    """
+    return session.call("mouse_move", given(dx=dx, dy=dy, capture=capture))
+
+
+@server.tool()
+@reports_errors
 def input_state() -> dict[str, Any]:
-    """The mapped actions and axes and what is held now: {actions: [{down, name}], axes: [{name, value}]}."""
+    """The mapped actions and axes and what is held now: {actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}."""
     return session.call("input_state")
 
 

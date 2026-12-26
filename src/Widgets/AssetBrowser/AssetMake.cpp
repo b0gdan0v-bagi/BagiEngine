@@ -5,6 +5,8 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Random/Rng.h>
+#include <BECore/Terrain/HeightField.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/SDLScreenshot.h>
@@ -18,6 +20,7 @@ namespace BECore {
 
         constexpr StringView kPictureExtension = ".png";
         constexpr StringView kSoundExtension = ".wav";
+        constexpr StringView kHeightMapExtension = ".r16";
         constexpr Color kDefaultColor{255, 255, 255, 255};
 
         /// Of the outer radius: the width of a ring and the radius of a star's inner corners
@@ -79,8 +82,16 @@ namespace BECore {
         }
 
         /// The member of the request that the kind does not take, if one was given
-        Optional<StringView> FindForeignMember(const AssetMakeRequest& request, bool sound) {
-            if (sound) {
+        Optional<StringView> FindForeignMember(const AssetMakeRequest& request, AssetMakeKind kind) {
+            if (kind == AssetMakeKind::HeightMap) {
+                if (!request.color.empty()) {
+                    return StringView("color");
+                }
+                if (!request.sprite.empty()) {
+                    return StringView("sprite");
+                }
+            }
+            if (IsSoundMake(kind)) {
                 if (!request.color.empty()) {
                     return StringView("color");
                 }
@@ -96,6 +107,31 @@ namespace BECore {
                 return StringView("seconds");
             }
             return std::nullopt;
+        }
+
+        std::expected<AssetImported, AssetImportError> MakeHeightMap(const FileSystem& fileSystem, const AssetMakeRequest& request, const AssetImportServices& services) {
+            const int64_t side = request.size.value_or(kDefaultMakeSamples);
+            // The range first: a number outside it must not be cut to a side that fits
+            if (side < kMinHeightFieldSide || side > kMaxHeightFieldSide || !IsHeightFieldSide(static_cast<uint32_t>(side))) {
+                return Refuse(AssetImportCode::InvalidParams,
+                              Format("'size' of a height map is its samples a side, 2^m + 1 from {} to {} (such as {})", kMinHeightFieldSide, kMaxHeightFieldSide, kDefaultMakeSamples));
+            }
+            auto names = CheckAssetNames(AssetKind::HeightMap, request.folder, request.name, kHeightMapExtension, {}, services.library);
+            if (!names) {
+                return std::unexpected(std::move(names.error()));
+            }
+            auto plan = PlaceAsset(fileSystem, std::move(*names), services.library);
+            if (!plan) {
+                return std::unexpected(std::move(plan.error()));
+            }
+            auto flat = MakeFlatR16(static_cast<uint32_t>(side));
+            if (!flat) {
+                return Refuse(AssetImportCode::ImportFailed, Format("The height map could not be made: {}", flat.error()));
+            }
+            plan->bytes = std::move(*flat);
+            plan->width = static_cast<uint32_t>(side);
+            plan->height = static_cast<uint32_t>(side);
+            return WriteAsset(std::move(*plan), services);
         }
 
         /// False for a NaN too
@@ -216,7 +252,7 @@ namespace BECore {
     }  // namespace
 
     bool IsSoundMake(AssetMakeKind kind) {
-        return kind >= AssetMakeKind::Beep;
+        return kind >= AssetMakeKind::Beep && kind <= AssetMakeKind::Coin;
     }
 
     double GetDefaultMakePitch(AssetMakeKind kind) {
@@ -233,9 +269,13 @@ namespace BECore {
             return std::unexpected(kind.error());
         }
         const bool sound = IsSoundMake(*kind);
-        if (const Optional<StringView> member = FindForeignMember(request, sound)) {
-            return Refuse(AssetImportCode::InvalidParams,
-                          Format("'{}' does not fit a {}: {}", *member, ShownKind(*kind), sound ? "a sound takes pitch and seconds" : "a picture takes color and size"));
+        const bool heightMap = *kind == AssetMakeKind::HeightMap;
+        if (const Optional<StringView> member = FindForeignMember(request, *kind)) {
+            const StringView takes = heightMap ? "a height map takes size" : sound ? "a sound takes pitch and seconds" : "a picture takes color and size";
+            return Refuse(AssetImportCode::InvalidParams, Format("'{}' does not fit a {}: {}", *member, ShownKind(*kind), takes));
+        }
+        if (heightMap) {
+            return MakeHeightMap(fileSystem, request, services);
         }
 
         const Optional<Color> color = request.color.empty() ? Optional<Color>(kDefaultColor) : UIText::ParseColor(request.color);

@@ -1,6 +1,8 @@
 # CMake и папки сборки
 /build/
 /dist/
+# What export.py makes of a project folder kept in the repository (tools/export/CLAUDE.md, "A project's app")
+/tools/player/projects/*/dist/
 /out/
 /.cmake/
 /_deps/
@@ -67,6 +69,8 @@ node_modules/
 tools/artgen/local.json
 # What a Generate run in BagiStress, the engine's own game, leaves (tools/artgen/headless_check.py)
 tools/stress/artgen/out/
+# What a run of the engine's pipeline `artgen` writes into the checkout (tools/artgen/ci/CLAUDE.md)
+/artgen/out/
 
 # The remote gateway's token store, with its lock and temporary files (tools/agentremote/CLAUDE.md)
 tools/agentremote/local.tokens.json*

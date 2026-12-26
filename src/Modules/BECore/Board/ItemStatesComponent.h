@@ -47,12 +47,12 @@ namespace BECore {
         ItemStatesComponent() = default;
         ~ItemStatesComponent() override = default;
 
-        [[nodiscard]] const Vector<ItemState>& GetStates() const {
+        BE_CPP_ONLY("engine: ItemStateRun") [[nodiscard]] const Vector<ItemState>& GetStates() const {
             return _states;
         }
 
         /// The paths of the nodes that are invisible while no state shows them
-        [[nodiscard]] const Vector<PoolString>& GetHiddenNodes() const {
+        BE_CPP_ONLY("engine: ItemStateRun") [[nodiscard]] const Vector<PoolString>& GetHiddenNodes() const {
             return _hidden;
         }
 

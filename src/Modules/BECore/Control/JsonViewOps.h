@@ -34,6 +34,9 @@ namespace BECore {
      */
     void WriteJson(JsonWriter& writer, JsonView value);
 
+    /// The members of @p object, each by WriteJson(), into the open object of @p writer, except those whose key is one of @p skipped
+    void WriteJsonMembers(JsonWriter& writer, JsonView object, std::initializer_list<StringView> skipped);
+
     /**
      * @brief WriteJson() with the members of every object in byte order of the decoded key, at every level.
      *

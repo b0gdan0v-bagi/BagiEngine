@@ -2,6 +2,8 @@
 
 `PhysicsWorld3D::RayCast`, `RayCastAll`, `ShapeCast` and `Overlap`; what they take and answer: `../../PhysicsQueries3D.h`. App code reaches the world with `scene.FindSystem<PhysicsWorld3D>()`.
 
+A script reaches it as a scene system, `self:sceneSystem("PhysicsWorld3D")`, and calls the same four. **The fields of `PhysicsQueryShape`, `PhysicsQueryFilter` and `PhysicsQueryHit` are the keys of its tables**, so a rename breaks scripts.
+
 - **A query reads the world as the last step left it.** Without a built world (before the first step, after it was dropped, in a scene simulated in 2D) it answers nothing. A body moved or a collider written since is met where and as it was; a collider or body removed or switched off since is never reported.
 - **A tag may name nobody.** A removed collider's shape stays in its body until the next step, so `RemoveCollider` clears `ColliderTag3D::collider`, and a disabled collider keeps its shape that long too. Every reader of a tag checks for both as it needs.
 - **Layers:** a hit is a collider whose layer is among `layers`. The collider's mask is not asked, a query having no layer of its own. A query gives no name a bit (`PhysicsLayers::FindMask`, never `GetBit` or `GetMask`): the bits of a world are for its colliders.

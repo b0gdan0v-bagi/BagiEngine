@@ -17,6 +17,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -198,7 +199,7 @@ namespace BECore::Tests {
             _editor->Initialize();
             _editor->UseConfigManager(&_configs);
             _editor->SelectConfig(kTextConfig);
-            _window = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{"config/HistoryTextConfig.xml"_intern, AssetKind::Config, _configFiles, CoreManager::GetContentDocuments()});
+            _window = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{"config/HistoryTextConfig.xml"_intern, AssetKind::Config, _configFiles, CoreManager::GetContentDocuments(), _host});
         }
 
         void TearDown() override {
@@ -212,6 +213,7 @@ namespace BECore::Tests {
         FileSystem _configFiles;
         ConfigManager _configs{_configFiles};
         IntrusivePtr<ConfigEditorPanelModel> _editor;
+        AssetInspectorHost _host;
         UniquePtr<ConfigAssetInspector> _window;
     };
 

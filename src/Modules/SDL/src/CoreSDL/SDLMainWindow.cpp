@@ -4,17 +4,22 @@
 #include <BECore/Cook/EditableConfigs.h>
 #include <BECore/MainWindow/WindowTitle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Save/SaveStorage.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <CoreSDL/SDLUtils.h>
 #include <CoreSDL/SDLWebCanvas.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
 #include <CoreSDL/SDLWindowFile.h>
+#include <CoreSDL/ScopedHint.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SDLEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
 #include <Generated/SDLWindowFile.gen.hpp>
 #include <cmath>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/em_asm.h>
+#endif
 #ifdef SDL_PLATFORM_ANDROID
 #include <jni.h>
 #endif
@@ -24,7 +29,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kHeadlessVideoDriver = "dummy";
-        constexpr const char* kHintEnabled = "1";
         constexpr int kOffscreenPosition = -16000;  // beyond any arrangement of displays
 
         // Here and not in a file of its own: a test executable links the module as a plain library, and only the objects it names are kept
@@ -52,6 +56,14 @@ namespace BECore {
             SDL_DestroyProperties(properties);
             return started;
         }
+
+#ifdef __EMSCRIPTEN__
+        // clang-format off
+        bool IsPrimaryPointerCoarse() {
+            return EM_ASM_INT({ return window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 1 : 0; }) != 0;
+        }
+        // clang-format on
+#endif
 
 #ifdef SDL_PLATFORM_ANDROID
         /// The static field `keyboardInset` of the activity (BagiActivity): the pixels the on-screen keyboard covers, 0 for an activity without it.
@@ -105,12 +117,15 @@ namespace BECore {
         // when the window is hidden; the background policy has to be chosen before that. Other platforms ignore the hint.
         if (IsHidden()) {
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, kHintEnabled);
+            // SDL_Init forbids the display to sleep, and nobody looks at this window
+            SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
         }
 
         if (!SDL_Init(SDL_INIT_VIDEO)) {
             LOG_ERROR("[SDLMainWindow] cannot start the video system: {}", SDL_GetError());
             SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
             SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+            SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
             return false;
         }
 
@@ -120,6 +135,7 @@ namespace BECore {
                 SDL_Quit();
                 SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
                 SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+                SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
             }
         });
 
@@ -154,8 +170,9 @@ namespace BECore {
         flags = (flags & ~SDL_WINDOW_VULKAN) | SDL_WINDOW_OPENGL;
 #endif
 
-        // The first title; Application sets the composed one once the game is known
-        const String firstTitle = ComposeWindowTitle(windowConfig._title, {}, false);
+        // The first title; Application sets the composed one once the game is known. A page filled from a pack has a title of its own
+        // (tools/export/web), which any title of the window would replace in the tab: SDL writes none for an empty one
+        const String firstTitle = IsProjectFromPagePack() ? String() : ComposeWindowTitle(windowConfig._title, {}, false);
         // The dummy driver has no density, so its window is as big as the output in pixels
         _simulation = WindowSimulation{.width = windowConfig._width, .height = windowConfig._height};
         if (_headless && (_startSize || _startDensity)) {
@@ -214,6 +231,7 @@ namespace BECore {
         SDL_Quit();
         SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);  // the next window picks its driver and its app policy again
         SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+        SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
         _width = 0;
         _height = 0;
         _simulation = WindowSimulation{};
@@ -266,7 +284,7 @@ namespace BECore {
     }
 
     void SDLMainWindow::SetTitle(StringView title) {
-        if (_window == nullptr) {
+        if (_window == nullptr || IsProjectFromPagePack()) {
             return;
         }
         const String text(title.data(), title.size());  // SDL wants a terminated string
@@ -307,6 +325,17 @@ namespace BECore {
 
     bool SDLMainWindow::IsTextInputActive() const {
         return _window != nullptr && SDL_TextInputActive(_window);
+    }
+
+    bool SDLMainWindow::IsTouchDevice() const {
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+        return true;
+#elif defined(__EMSCRIPTEN__)
+        static const bool coarse = IsPrimaryPointerCoarse();  // asked once: a canvas asks at every draw
+        return coarse;
+#else
+        return false;
+#endif
     }
 
     float SDLMainWindow::GetKeyboardInset() const {

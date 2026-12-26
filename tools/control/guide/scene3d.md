@@ -36,14 +36,26 @@
 - `density` (0 to 1) thins the copies while the app runs, `shadowDistance` limits their shadows. The copies take no click and no collision.
 - Wind: a node with `WindComponent` (`strength`, `yawDegrees`) is the scene's wind, and `bend` (0 to 1) of a field says how far the top of a copy leans, as a share of its height above the model's **origin**: a plant has its origin at the root. Only copies bend; rocks stay a field of their own with `bend` 0.
 - Leaves: cards of glTF alpha mode `MASK`, double-sided; `translucency` (0 to 1) of the field lets the sun through them.
-- Far copies: the model's `MSFT_lod` levels are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
+- Far copies: the model's `MSFT_lod` levels (made as "Levels of detail for a heavy model" says) are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
+
+## Levels of detail for a heavy model
+<!-- keywords: levels of detail, lod, heavy model, slow frame, forest, trees, flatSize, model_make_lods -->
+
+Before a model of thousands of triangles is placed many times, give it levels, then set `flatSize`:
+
+1. `model_check` of the `.glb`: one entry in `levels` means it has none.
+2. `model_make_lods` of it writes them into the app's own file. A refusal says why.
+3. `model_check` again: the `triangles` and `screenSize` of each level.
+4. `scene_set` the `flatSize` of the `ModelScatterComponent`.
+
+`screenSize` and `flatSize` are the same measure, the share of the picture's height. In a field the size of the whole model picks a copy's level, and a level that lies wholly below `flatSize` is never drawn: with the default `screenSizes` keep `flatSize` under 0.125, or the coarsest level is lost. A node with its own `ModelRendererComponent` measures each mesh node of the model by itself, and has no `flatSize`.
 
 ## Terrain
 <!-- keywords: terrain, ground, height map, hills, landscape, road, land -->
 
 - `TerrainComponent` is a tile of ground centred on its node: `size` (metres, x by z), `heightMap` (a `.r16` file: raw little-endian 16-bit, square, 2^m + 1 samples a side, first row the -Z edge) and `minHeight` / `maxHeight` for its 0 and 65535. Only the node's position places it: turn and scale are not read.
 - Larger land is several nodes side by side, whose border samples agree.
-- `material.materialPath` names a `.material.xml` of the shader `Terrain`: `weightMap` (red, green, blue: layers 1 to 3 over the tile) and `layer0` to `layer3` (tiled, with `wrapU` and `wrapV` `Repeat`).
+- `material.materialPath` names a `.material.xml` of the shader `Terrain` (doc_open `create="material"`, `of="Terrain"`): `weightMap` (red, green, blue: layers 1 to 3 over the tile) and `layer0` to `layer3` (tiled, with `wrapU` and `wrapV` `Repeat`).
 - Roads: `strips` cuts and fills a bed along `points` (node space, y the height of the road), `width`, `depth` below the line, `shoulder`. Lay the road's own mesh along the same points.
 - Heights: a script calls `GetHeightAt(x, z)` of the component with world numbers, nil off the tile. To make things rest on it: `TerrainColliderComponent` and a `Static` `RigidBodyComponent` on the node, in a scene with `PhysicsWorld3DComponent`.
 
@@ -68,6 +80,13 @@
 - One node of the scene has `PhysicsWorld3DComponent`. On the model's node, `RigidBodyComponent` and `ConvexHullColliderComponent`: the collider takes the model of the node's renderer.
 - A model with collision parts (nodes named `UCX_*` in the `.glb`, which the art pipeline's cleanup makes) collides as one hull per part, with no field to set. Without them it is one hull, so a hollow is filled in. Parts are never drawn.
 - Ground and scenery that never move may use `MeshColliderComponent` instead (`bodyType` `Static`): the drawn triangles, parts left out.
+
+## A character that walks in 3D
+<!-- keywords: character controller, third person, walk, jump, hero, CharacterControllerComponent -->
+
+- `CharacterControllerComponent` makes its node a character: it stops at what is solid and pushes dynamic bodies. It needs `PhysicsWorld3DComponent` in the scene, a collider on its node (a `CapsuleColliderComponent`) and no `RigidBodyComponent`; the node is the middle of the capsule.
+- `moveVelocity` walks it, in scene units a second (y not used). `maxSlope` (degrees) and `stepHeight` (scene units) say what it climbs; `gravityScale`, `mass` (kg) and `maxPushForce` (N) how it falls, weighs and pushes.
+- Walking by the keys, jumping and a camera that stops at walls take scripts: where there are script tools, the topic `scripts` has them (recipes "Third-person hero").
 
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->

@@ -6,10 +6,12 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
+#include <Common/PngBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -80,6 +82,11 @@ namespace BECore::Tests {
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
+        String GridModelBytes() {
+            const Vector<uint8_t> bytes = MakeGridGlb();
+            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+
         String RefusedModelBytes() {
             const Vector<uint8_t> bytes = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -117,6 +124,7 @@ namespace BECore::Tests {
             _widget = New<AssetInspectorWidget>();
             _widget->GetHost().SetFileSystem(_fileSystem);
             _widget->GetHost().SetEviction([this](StringView path) { _evicted.push_back(String(path)); });
+            _widget->GetHost().SetModelReload([this](PoolString path) { _reloaded.push_back(String(path.ToStringView())); });
             _widget->SetTextureLibrary(_library, [this]() { return _file(); });
             _widget->SetControlService(_service);
             XmlDeserializer deserializer;
@@ -154,6 +162,7 @@ namespace BECore::Tests {
         TextureLibrary _library;
         LibraryFile _file;
         Vector<String> _evicted;
+        Vector<String> _reloaded;
         ControlService _service;
         IntrusivePtr<AssetInspectorWidget> _widget;
     };
@@ -325,6 +334,67 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(AssetFilesControlTest, LevelsAreMadeInPlaceReloadedAndRemovedAgain) {
+        MakeDirectory(_dir / "game" / "assets/models");
+        WriteFile(_dir / "game" / "assets/models/tree.glb", GridModelBytes());
+        const auto triangles = [](JsonView levels, size_t level) {
+            size_t index = 0;
+            for (const JsonView item : levels.Items()) {
+                if (index++ == level) {
+                    return IntOf(item, "triangles");
+                }
+            }
+            return decltype(IntOf(levels, "triangles")){};
+        };
+
+        const ControlReply made = Call("model_make_lods", R"({"path":"assets/models/tree.glb"})");
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        const JsonView levels = MemberOf(made.Result(), "levels");
+        ASSERT_EQ(levels.Size(), 3u);
+        EXPECT_EQ(triangles(levels, 0), 128);
+        EXPECT_LT(triangles(levels, 1), 128);
+        EXPECT_EQ(_reloaded, (Vector<String>{"assets/models/tree.glb"}));
+        const ControlReply checked = Call("model_check", Params("assets/models/tree.glb"));
+        EXPECT_EQ(MemberOf(MemberOf(checked.Result(), "model"), "levels").Size(), 3u);
+
+        const ControlReply removed = Call("model_make_lods", R"({"path":"assets/models/tree.glb","levels":1})");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(MemberOf(removed.Result(), "levels").Size(), 1u);
+        const ControlReply after = Call("model_check", Params("assets/models/tree.glb"));
+        EXPECT_EQ(IntOf(MemberOf(after.Result(), "model"), "triangles"), 128);
+    }
+
+    TEST_F(AssetFilesControlTest, ARefusedRequestForLevelsLeavesTheFileAsItWas) {
+        const String grid = GridModelBytes();
+        MakeDirectory(_dir / "game" / "assets/models");
+        MakeDirectory(_dir / "engine" / "assets/models");
+        WriteFile(_dir / "game" / "assets/models/tree.glb", grid);
+        WriteFile(_dir / "game" / "assets/models/small.glb", ModelBytes());
+        WriteFile(_dir / "engine" / "assets/models/shared.glb", grid);
+
+        const struct {
+            StringView params;
+            StringView code;
+        } cases[] = {
+            {R"({"path":"assets/models/tree.glb","ratios":[0.2,0.5]})", "invalid_params"},
+            {R"({"path":"assets/models/tree.glb","screenSizes":["a"]})", "invalid_params"},
+            {R"({"path":"assets/models/tree.glb","levels":1.5})", "invalid_params"},
+            {R"({"path":"assets/models/tree.glb","count":2})", "invalid_params"},
+            {R"({"path":"models/tree.glb"})", "invalid_params"},
+            {R"({"path":"assets/old.ttf"})", "unsupported_asset"},
+            {R"({"path":"assets/models/small.glb"})", "unsupported_asset"},
+            {R"({"path":"assets/models/none.glb"})", "asset_not_found"},
+            {R"({"path":"assets/models/shared.glb"})", "asset_protected"},
+        };
+        for (const auto& item : cases) {
+            const ControlReply reply = Call("model_make_lods", item.params);
+            EXPECT_EQ(reply.ErrorCode(), item.code) << String(item.params).c_str() << ": " << reply.ErrorMessage().c_str();
+        }
+        EXPECT_EQ(ReadFile(_dir / "game" / "assets/models/tree.glb"), grid);
+        EXPECT_EQ(ReadFile(_dir / "engine" / "assets/models/shared.glb"), grid);
+        EXPECT_TRUE(_reloaded.empty());
+    }
+
     TEST_F(AssetFilesControlTest, ALibraryThatDoesNotSaveIsImportFailedAndTheCopyIsGone) {
         _file.succeed = false;
 
@@ -397,6 +467,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
     }
 
+    TEST_F(AssetFilesControlTest, AHeightMapThatATileNamesIsKeptUntilTheTileLetsGo) {
+        const auto flat = MakeFlatR16(3);
+        ASSERT_TRUE(flat.has_value());
+        ASSERT_TRUE(Call("asset_import", Params(Source("hill.r16", StringView(reinterpret_cast<const char*>(flat->data()), flat->size())))).IsOk());
+        WriteFile(_dir / "game" / "config/Ground.xml", "<node><component type=\"TerrainComponent\" heightMap=\"assets/terrain/hill.r16\"/></node>");
+
+        const ControlReply listed = Call("asset_list", R"({"kind":"heightmap"})");
+        const ControlReply used = Call("asset_delete", R"({"path":"assets/terrain/hill.r16"})");
+
+        EXPECT_EQ(listed.Result().Raw(), R"({"assets":[{"kind":"HeightMap","path":"assets/terrain/hill.r16"}],"total":1,"truncated":false})");
+        EXPECT_EQ(used.ErrorCode(), AssetFilesControlErrors::kAssetInUse);
+        EXPECT_NE(used.ErrorMessage().find("config/Ground.xml line 1"), String::npos) << used.ErrorMessage().c_str();
+
+        WriteFile(_dir / "game" / "config/Ground.xml", "<node/>");
+        EXPECT_TRUE(Call("asset_delete", R"({"path":"assets/terrain/hill.r16"})").IsOk());
+        EXPECT_FALSE(PathExists(_dir / "game" / "assets/terrain/hill.r16"));
+    }
+
     TEST_F(AssetFilesControlTest, ASourceThatCannotBeReadKeepsTheFile) {
         WriteFile(_dir / "game" / "config/Wide.xml", String("<\0c\0", 4));
 
@@ -466,6 +554,25 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","size":16})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","pitch":"high"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(AssetFilesControlTest, AHeightMapIsMadeFlatAndImportedFromASixteenBitPicture) {
+        const Vector<uint8_t> black(size_t{5} * 5 * 2, 0);
+        const String picture = Source("ridge.png", BuildPng(5, 5, 16, kPngGray, {black.data(), black.size()}));
+
+        const ControlReply made = Call("asset_make", R"({"kind":"heightmap","name":"ground","size":5})");
+        const ControlReply imported = Call("asset_import", Params(picture, R"("heightMap":true)"));
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "path"), "assets/terrain/ground.r16");
+        EXPECT_EQ(StringOf(made.Result(), "kind"), "HeightMap");
+        EXPECT_EQ(IntOf(made.Result(), "width"), 5);
+        EXPECT_EQ(StringOf(imported.Result(), "path"), "assets/terrain/ridge.r16");
+        EXPECT_EQ(StringOf(imported.Result(), "kind"), "HeightMap");
+        EXPECT_EQ(Call("asset_import", Params(picture, R"("name":"b","heightMap":"yes")")).ErrorCode(), "invalid_params");
+        // Without the flag a picture stays a picture
+        EXPECT_EQ(StringOf(Call("asset_import", Params(picture)).Result(), "path"), "assets/textures/ridge.png");
     }
 
     TEST_F(AssetFilesControlTest, TheMethodsAreDescribedAndGoWithTheWidget) {

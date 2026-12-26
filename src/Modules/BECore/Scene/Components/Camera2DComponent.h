@@ -33,7 +33,7 @@ namespace BECore {
         void OnDetached() override;
 
         /// The map from scene units to view units for a view of @p viewSize; empty without a transform or with a place that is not finite
-        [[nodiscard]] Optional<ViewTransform> MakeViewTransform(Vec2 viewSize) const;
+        BE_CPP_ONLY("engine: SceneCamera2DSystem") [[nodiscard]] Optional<ViewTransform> MakeViewTransform(Vec2 viewSize) const;
 
         /// Above 1 magnifies. A value that is not finite or not above 0 counts as 1, else it is held within kMinZoom and kMaxZoom
         BE_REFLECT_FIELD float _zoom = 1.0f;

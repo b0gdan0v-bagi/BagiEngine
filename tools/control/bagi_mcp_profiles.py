@@ -310,19 +310,20 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
     def asset_list(kind: str | None = None, folder: str | None = None, name: str | None = None, limit: int | None = None) -> dict[str, Any]:
         """Lists the content files of the app by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
 
-        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
+        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config, HeightMap or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
         limit: 1 to 500, default 200. A picture's `sprites` are the library entries that use it. Scripts are script_list's.
         """
         return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
 
     @reports_refusals
-    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
-        """Copies a picture, sound, font or model of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None, height_map: bool | None = None) -> dict[str, Any]:
+        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
-        the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.
+        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. Never replaces a file. `path` is what a field
+        takes; a field never takes a path of this machine.
         """
-        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map))
 
     @reports_refusals
     def asset_make(
@@ -335,10 +336,10 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         folder: str | None = None,
         sprite: str | None = None,
     ) -> dict[str, Any]:
-        """Draws a simple picture (PNG) or synthesizes a simple sound (16-bit mono WAV) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+        """Draws a simple picture (PNG), synthesizes a simple sound (16-bit mono WAV) or writes a flat height map (.r16) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         kind: circle, ring, square, rounded, triangle or star (a picture: color "#RRGGBB" or "#RRGGBBAA", size 8 to 1024 pixels); beep, hit or coin (a sound: pitch 40 to 8000 Hz,
-        seconds 0.02 to 5). name: the file name without its extension. Never replaces a file.
+        seconds 0.02 to 5); heightmap (a .r16 of the lowest height: size samples a side, 2^m + 1 from 3 to 4097, default 257). name: the file name without its extension. Never replaces a file.
         """
         return call("asset_make", bagi_mcp.given(kind=kind, name=name, color=color, size=size, pitch=pitch, seconds=seconds, folder=folder, sprite=sprite))
 
@@ -353,13 +354,70 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def model_check(source: str) -> dict[str, Any]:
-        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
+        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, levels, warnings}}; imports nothing.
 
         source: the absolute path of the file on this machine, or a virtual path of the app (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check}
+    @reports_refusals
+    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None) -> dict[str, Any]:
+        """Writes levels of detail into a .glb of the app's assets/ in place and reloads it: {path, levels: [{triangles, screenSize}], warnings}.
+
+        path: the virtual path of a .glb under assets/, the app's own file. levels: counting the full model, 1 to 6, default 3; 1 removes the levels made here. ratios: triangles of each level after the
+        first as a share of the full model's, default [0.4, 0.16]. screenSizes: one per level, the share of the picture's height down to which it is drawn, default [0.25, 0.125, 0].
+        """
+        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes))
+
+    @reports_refusals
+    @reports_refusals
+    def terrain_edit(
+        path: str,
+        ops: list[dict[str, Any]] | None = None,
+        tile_size: dict[str, Any] | None = None,
+        min_height: float | None = None,
+        max_height: float | None = None,
+        undo: bool | None = None,
+    ) -> dict[str, Any]:
+        """Reshapes a .r16 height map under assets/ by operations, written at once, or takes the last edit back: {path, side, lowest, highest, clipped}; loaded tiles follow.
+
+        path: virtual, as asset_list gives it. ops: applied in order, in the tile's metres (x, z from its middle): {op: level, height}, {op: noise, amplitude, wavelength, seed, offsetX, offsetZ},
+        {op: hill, x, z, radius, height}, {op: flat, x, z, radius, blend, height}, {op: road, points: [{x, y, z}], width, depth, shoulder}. tile_size {x, y}, min_height, max_height: those of the
+        tile's TerrainComponent, required with ops. undo: true instead of ops.
+        """
+        return call("terrain_edit", bagi_mcp.given(path=path, ops=ops, tileSize=tile_size, minHeight=min_height, maxHeight=max_height, undo=undo))
+
+    @reports_refusals
+    def terrain_paint(
+        path: str,
+        height_map: str,
+        tile_size: dict[str, Any],
+        min_height: float,
+        max_height: float,
+        rules: list[dict[str, Any]],
+        resolution: int | None = None,
+        replace: bool | None = None,
+    ) -> dict[str, Any]:
+        """Paints the weight map of the Terrain shader from a height map by rules, as a PNG under assets/: {path, resolution, shares}.
+
+        rules: in order over layer 0, each {layer: 0 to 3, where}: fill; slope {from, to} in degrees; height {from, to} in metres; circle {x, z, radius, blend}; road {points, width, blend}.
+        height_map, tile_size, min_height, max_height: the tile's. resolution: a power of two, default 256. An existing file needs replace.
+        """
+        return call(
+            "terrain_paint",
+            bagi_mcp.given(path=path, heightMap=height_map, tileSize=tile_size, minHeight=min_height, maxHeight=max_height, rules=rules, resolution=resolution, replace=replace),
+        )
+
+    return {
+        "asset_list": asset_list,
+        "asset_import": asset_import,
+        "asset_make": asset_make,
+        "asset_delete": asset_delete,
+        "model_check": model_check,
+        "model_make_lods": model_make_lods,
+        "terrain_edit": terrain_edit,
+        "terrain_paint": terrain_paint,
+    }
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -593,6 +651,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("input_play", bagi_mcp.given(steps=steps, dt=dt))
 
     @reports_refusals
+    def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool | None = None) -> dict[str, Any]:
+        """Moves the mouse axes of the running app for the next game frame, and captures or releases the cursor. dx, dy in window units, +y down."""
+        return call("mouse_move", bagi_mcp.given(dx=dx, dy=dy, capture=capture))
+
+    @reports_refusals
     def input_state() -> dict[str, Any]:
         """The mapped actions and axes and what is held now."""
         return call("input_state", {})
@@ -610,7 +673,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

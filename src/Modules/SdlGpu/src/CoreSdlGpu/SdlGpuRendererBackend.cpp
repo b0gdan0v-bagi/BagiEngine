@@ -9,6 +9,7 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
+#include <CoreSDL/ScopedHint.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <CoreSdlGpu/SdlGpuSwapchainPolicy.h>
@@ -41,37 +42,11 @@ namespace BECore {
         constexpr uint32_t kMinimizedSleepMs = 16;
         // The same after a back buffer that could not be made, so that a lasting failure does not log at every frame
         constexpr uint32_t kResizeFailedSleepMs = 100;
-        constexpr const char* kHintEnabled = "1";
         // What a target is cleared with when no Clear() named a colour
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 #if !defined(SDL_PLATFORM_APPLE)
         constexpr const char* kOffscreenVideoDriver = "offscreen";
 #endif
-
-        /// Sets an SDL hint for the length of a scope and puts the previous value back
-        class ScopedHint {
-        public:
-            ScopedHint(const char* name, const char* value) : _name(name) {
-                if (const char* previous = SDL_GetHint(name)) {
-                    _previous = String(previous);
-                }
-                SDL_SetHint(name, value);
-            }
-            ~ScopedHint() {
-                if (_previous) {
-                    SDL_SetHint(_name, _previous->c_str());
-                } else {
-                    SDL_ResetHint(_name);
-                }
-            }
-
-            ScopedHint(const ScopedHint&) = delete;
-            ScopedHint& operator=(const ScopedHint&) = delete;
-
-        private:
-            const char* _name;
-            Optional<String> _previous;
-        };
 
     }  // namespace
 
@@ -207,7 +182,10 @@ namespace BECore {
         const bool running = (SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) != 0;
         // The hints are read while the subsystem starts, so they matter only when nothing has started it
         Optional<ScopedHint> hint;
+        Optional<ScopedHint> screenSaver;
         if (!running) {
+            // SDL forbids the display to sleep otherwise, and an offscreen run shows nothing
+            screenSaver.emplace(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
 #if defined(SDL_PLATFORM_APPLE)
             // Only Cocoa has Metal. As a background app the process gets no Dock icon and does not take the focus
             hint.emplace(SDL_HINT_MAC_BACKGROUND_APP, kHintEnabled);

@@ -55,6 +55,8 @@ namespace BECore::JsonWrite {
 
 #define BE_CLASS(ClassName, ...)                                                                                                                                                                       \
 public:                                                                                                                                                                                                \
+    /** @brief The class this marker stands in: a derived class with none of its own inherits it, and is told by that */                                                                               \
+    using ReflectedClass = ClassName;                                                                                                                                                                  \
     /** @brief Get the type name as string_view */                                                                                                                                                     \
     static BECore::StringView GetStaticTypeName();                                                                                                                                                     \
     /** @brief Get the number of reflected fields */                                                                                                                                                   \
@@ -175,6 +177,18 @@ public:
 #define BE_FUNCTION      /* BE_FUNCTION */
 #define BE_EVENT_FIELD   /* BE_EVENT_FIELD */
 #endif
+
+/**
+ * @brief Says that a public method of a component is for C++ only, and why; stands where `BE_FUNCTION` would
+ *
+ * Every public method of an engine component has one of the two, so that a method a script cannot reach is a decision and not an
+ * omission. One marker per declaration and overload; the reason is a non-empty string literal. `CI/scripts/check_component_api.py`
+ * holds this and says which methods need no marker. Expands to nothing: the generator does not read it.
+ *
+ * @example
+ *   BE_CPP_ONLY("engine: the renderer calls it") void Submit(RenderQueue& queue);
+ */
+#define BE_CPP_ONLY(Reason)
 
 /**
  * @brief Attributes of a reflected field, written right after `BE_REFLECT_FIELD`

@@ -13,7 +13,6 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-CHILD_INDEX = "child position; none: last"
 TREE_LIMIT = "1 to 5000, default 500"
 LIST_PATH = "ends at the list: elements, elements[0].children"
 DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
@@ -48,7 +47,7 @@ class Text:
 
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
-        "Lists the active scene's nodes: path, id, layer, name, components.",
+        "Lists the active scene's nodes with ids and components.",
         {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
@@ -68,11 +67,11 @@ TEXTS: dict[str, Text] = {
     "scene_set_node": Text("Sets a node's draw layer; higher draws above."),
     "scene_add_node": Text(
         "Adds a node; without `parent`, below the scene root.",
-        {"index": CHILD_INDEX, "components": "as in scene_snapshot"},
+        {"components": "as in scene_snapshot"},
         next="scene_set changes a field, scene_add_component adds one more component.",
     ),
     "scene_remove_node": Text("Removes a node and what is below it."),
-    "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
+    "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root"}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a subtree as '<name> (copy)'; `node` is its path.",
@@ -91,10 +90,7 @@ TEXTS: dict[str, Text] = {
         {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
         next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
-    "scene_list_remove": Text(
-        "Removes an element of a component's list.",
-        {"at": "position from 0"},
-    ),
+    "scene_list_remove": Text("Removes an element of a component's list."),
     "scene_snapshot": Text(
         "Reads a node and all below as exact JSON, for scene_put.",
         {"node": "none: the scene root", "depth": "0: the node alone; none: all"},
@@ -105,15 +101,14 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_import_layout": Text(
         "Makes or updates a layout .glb's nodes by name; read `skipped`.",
-        {"file": "assets/... path"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
-    "history": Text("Lists the newest steps of undo's history."),
+    "history": Text("Lists the newest undo steps."),
     "scene_save": Text("Saves the scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the project; writes nothing.",
-        {"cook": "also cook; use before a save", "project": "not with document"},
+        {"cook": "also cook, before a save", "project": "not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents.",
@@ -121,7 +116,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_open": Text(
         "Opens a content file as a document.",
-        {"create": "new file: bindings, screen or config"},
+        {"create": "new file; words and paths: doc_list creatable", "of": "a material's shader"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
     "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
@@ -152,13 +147,13 @@ TEXTS: dict[str, Text] = {
     "describe_type": Text("Describes a type: bases, fields, ranges.", {"fields": "methods, allEvents, derived, help, example"}),
     "editor_state": Text("Lists the editor's documents and unsaved changes."),
     "script_list": Text("Lists the Luau script files."),
-    "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
+    "script_read": Text("Reads a Luau script file."),
     "script_write": Text(
         'Writes a Luau script, with no undo; first guide("scripts") and script_guide.',
         {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
     ),
-    "script_reload": Text("Reloads changed scripts into the running code."),
-    "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
+    "script_reload": Text("Reloads changed scripts."),
+    "script_log": Text("Reads script output and errors.", {"mark": "`next` of an answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
@@ -169,36 +164,44 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model into assets/; never replaces a file; checks a model (unsupported_asset).",
-        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
+        "Copies a picture, sound, font, model or .r16 into assets/; never replaces.",
+        {"source": "absolute path"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
-        "Makes a simple PNG or WAV in assets/; never replaces a file.",
-        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin", "color": "#RRGGBB"},
+        "Makes a simple PNG, WAV or flat .r16 in assets/; never replaces.",
+        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin; heightmap", "color": "#RRGGBB"},
     ),
     "asset_delete": Text(
-        "Deletes an assets/ file for good: only one you made or were told to remove.",
+        "Deletes an assets/ file for good: only yours, or on request.",
     ),
-    "model_check": Text("Checks a .glb as import would; imports nothing.", {"source": "absolute path, or assets/..."}),
+    "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
+    "model_make_lods": Text("Writes levels of detail into an assets/ .glb.", {"levels": "1 removes them"}),
+    "terrain_edit": Text(
+        "Reshapes a .r16 by `ops`, or `undo`; first guide(\"tools\").",
+        {"ops": "{op: level|noise|hill|flat|road, ...}", "tile_size": "{x,y}"},
+    ),
+    "terrain_paint": Text(
+        "Paints a terrain weight map PNG; first guide(\"tools\").",
+        {"rules": "{layer, where: fill|slope|height|circle|road, ...}"},
+    ),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
-        {"query": "words of a row's label", "id": "one row, read in full"},
+        {"query": "words of a row's label"},
     ),
     "editor_command": Text(
         "Runs a command row as a click; `ran` means sent, not changed. Long: `job`.",
-        {"argument": "only for a row that takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),
     "editor_panels": Text(
         "Lists panels and their places, or reads one's fields.",
-        {"id": "a panel id; none: the list", "since": "a read `version`: waits for a change"},
+        {"id": "a panel id; none: the list", "since": "`version`: waits for a change"},
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(
         "Reads a job of editor_command.",
-        {"wait": "seconds to wait for the end"},
+        {"wait": "seconds to wait"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
@@ -219,7 +222,7 @@ TEXTS: dict[str, Text] = {
     "script_profile": Text("Where scripts spend time, while enabled."),
     "script_state": Text(
         "Reads or sets a running script's self.",
-        {"member": "a path: score, dir.x, turns[1]", "script": "its file; with several, this or index"},
+        {"member": "a path: score, dir.x, turns[1]", "script": "with several: this or index"},
     ),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
@@ -233,27 +236,28 @@ TEXTS: dict[str, Text] = {
     "ui_type": Text("Types into an app text field: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
         "Clicks a point of the app.",
-        {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
+        {"space": "output (default) or scene units", "button": "left (default), right or middle"},
     ),
-    "drag_at": Text("Drags from x, y to to_x, to_y, as click_at."),
+    "drag_at": Text("Drags to to_x, to_y, as click_at."),
     "scene_click": Text("Clicks a 3D node of the app by name."),
-    "scene_pick": Text("Names the node at x, y of viewport_screenshot, 0 to 1 from top left."),
+    "scene_pick": Text("Names the node at x, y (0 to 1) of viewport_screenshot."),
     "key_down": Text("Holds a key of the app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
+    "mouse_move": Text("Moves or locks the mouse."),
     "input_play": Text(
-        "Plays keys, actions, frames; no clicks. Held key: key_down before, key_up after.",
+        "Plays keys, actions, frames; no clicks.",
         {"steps": "{key|name, value?, hold?, wait?, times?}"},
     ),
     "input_state": Text("The mapped actions and axes, held or not."),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
-        {"mark": "from log_mark; 0 is the start", "level": "warning or error"},
+        {"mark": "0 is the start", "level": "warning or error"},
     ),
     "guide": Text(
         "How to use these tools; read it first.",
-        {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
+        {"topic": "content, tools, commands, ...", "recipe": "a name howto gives"},
     ),
     "howto": Text("Searches recipes, commands and types."),
 }

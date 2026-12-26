@@ -427,8 +427,17 @@ namespace BECore::Tests {
         const ControlReply info = List(R"({"id":"view.generate"})");
         EXPECT_EQ(BoolOf(info.Result(), "available"), false);
         EXPECT_EQ(BoolOf(info.Result(), "enabled"), false);
-        EXPECT_EQ(Run(R"({"id":"view.generate"})").ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("view.generate");
+        ASSERT_TRUE(reason);
+        EXPECT_EQ(StringOf(info.Result(), "unavailable"), String(*reason));
+        const ControlReply refused = Run(R"({"id":"view.generate"})");
+        EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        EXPECT_NE(refused.ErrorMessage().find(String(*reason)), String::npos) << refused.ErrorMessage().c_str();
         EXPECT_TRUE(recorder.ids.empty());
+
+        const ControlReply offered = List(R"({"id":"scene.save"})");
+        EXPECT_EQ(BoolOf(offered.Result(), "available"), true);
+        EXPECT_EQ(offered.Text().find("\"unavailable\""), StringView::npos) << offered.Text().data();
     }
 
     TEST_F(EditorCommandControlTest, AButtonOfAClosedPanelIsRefusedWithTheCommandThatOpensIt) {

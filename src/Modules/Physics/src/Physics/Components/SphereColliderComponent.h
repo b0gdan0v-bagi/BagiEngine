@@ -18,10 +18,10 @@ namespace BECore {
         ~SphereColliderComponent() override = default;
 
         /// In scene units, before the scale of the node
-        [[nodiscard]] float GetRadius() const {
+        BE_CPP_ONLY("a script reads the field radius") [[nodiscard]] float GetRadius() const {
             return _radius;
         }
-        void SetRadius(float radius);
+        BE_CPP_ONLY("a script writes the field radius") void SetRadius(float radius);
 
         /// The radius of the shape of a stored @p radius on a node whose box is @p box
         [[nodiscard]] static float FitRadius(float radius, Vec2 box) {

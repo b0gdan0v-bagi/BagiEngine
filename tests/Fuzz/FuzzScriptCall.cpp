@@ -1,4 +1,7 @@
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scripting/ScriptArgumentReader.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzProbeAccess.h>
@@ -80,6 +83,119 @@ namespace BECore::Fuzz {
             IScriptHost& _host;
         };
 
+        /// Asks of the tables one input may make: a table that holds itself is read as long as the host lets it
+        constexpr size_t kMaxTableReads = 4096;
+
+        /// The tables of a binding, made of the input: an entry is a field by its name and an element by its place
+        class InputTables final : public IScriptValues {
+        public:
+            using Entries = Vector<Pair<StringView, ScriptValue>>;
+
+            void Add(Entries entries) {
+                if (_tables.size() < ScriptCallInput::kMaxTables) {
+                    _tables.push_back(std::move(entries));
+                }
+            }
+
+            std::expected<ScriptValue, ScriptError> Field(ScriptTable table, StringView name, Optional<MathType> /*math*/) override {
+                const Entries* entries = Ask(table);
+                if (entries == nullptr) {
+                    return Refusal();
+                }
+                for (const auto& [key, value] : *entries) {
+                    if (key == name) {
+                        ++_held;
+                        return value;
+                    }
+                }
+                return ScriptValue{};
+            }
+
+            std::expected<size_t, ScriptError> Size(ScriptTable table) override {
+                const Entries* entries = Ask(table);
+                if (entries == nullptr) {
+                    return Refusal();
+                }
+                return entries->size();
+            }
+
+            std::expected<ScriptValue, ScriptError> Element(ScriptTable table, size_t index, Optional<MathType> /*math*/) override {
+                const Entries* entries = Ask(table);
+                if (entries == nullptr) {
+                    return Refusal();
+                }
+                // Only what `Size` counted is asked for
+                FUZZ_CHECK(index < entries->size());
+                ++_held;
+                return (*entries)[index].second;
+            }
+
+            std::expected<void, ScriptError> Keys(ScriptTable table, FunctionRef<bool(StringView)> visitor) override {
+                const Entries* entries = Ask(table);
+                if (entries == nullptr) {
+                    return Refusal();
+                }
+                for (const auto& entry : *entries) {
+                    if (!visitor(entry.first)) {
+                        break;
+                    }
+                }
+                return {};
+            }
+
+            size_t Mark() override {
+                return _held;
+            }
+
+            void Release(size_t mark) override {
+                FUZZ_CHECK(mark <= _held);
+                _held = mark;
+            }
+
+            /// No value is left held, and no more than a field and an element per level ever were
+            void CheckReleased() const {
+                FUZZ_CHECK(_held == 0);
+            }
+
+        private:
+            const Entries* Ask(ScriptTable table) {
+                FUZZ_CHECK(_held <= 2 * ScriptArgumentReader::kMaxDepth + 2);
+                if (_tables.empty() || _reads >= kMaxTableReads) {
+                    return nullptr;
+                }
+                ++_reads;
+                return &_tables[table.id % _tables.size()];
+            }
+
+            static std::unexpected<ScriptError> Refusal() {
+                return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, String("there is no such table")});
+            }
+
+            Vector<Entries> _tables;
+            size_t _held = 0;
+            size_t _reads = 0;
+        };
+
+        /// Two nodes a third of the ids name each, and no component handle to hand out
+        class InputLinks final : public IScriptLinks {
+        public:
+            SceneNode* FindNode(NodeId id) override {
+                const uint64_t pick = id.value % (std::size(_nodes) + 1);
+                return pick == 0 ? nullptr : _nodes[pick - 1].Get();
+            }
+
+            Optional<NodeId> HandOutNode(SceneNode& node) override {
+                return NodeId{node.GetRuntimeId()};
+            }
+
+            Optional<ScriptHandle> HandOutComponent(IComponent& /*component*/) override {
+                return std::nullopt;
+            }
+
+        private:
+            IntrusivePtr<SceneNode> _nodes[2] = {New<SceneNode>(), New<SceneNode>()};
+        };
+
         /// A refusal has a message
         template <typename T>
         bool Accepted(const std::expected<T, ScriptError>& result) {
@@ -117,6 +233,9 @@ namespace BECore::Fuzz {
             roots.Register(ScriptCallInput::kNames[static_cast<size_t>(object)], ControlRoot{[&objects, object] { return objects.Ref(object); }, false});
         }
         ScriptHost host(roots);
+        InputTables tables;
+        InputLinks links;
+        host.SetLinks(&links);
 
         Vector<ScriptHandle> handles;
         Vector<ScriptHandle> detached;
@@ -227,7 +346,18 @@ namespace BECore::Fuzz {
                     for (size_t i = 0; i < count; ++i) {
                         arguments[i] = reader.Value(handles);
                     }
-                    changed = read(host.Call(handle, method, Span<const ScriptValue>(arguments.data(), count)));
+                    BinarySerializer result;
+                    changed = read(host.Call(handle, method, Span<const ScriptValue>(arguments.data(), count), &tables, &result));
+                    tables.CheckReleased();
+                    break;
+                }
+                case Op::Table: {
+                    InputTables::Entries entries(reader.Byte() % (ScriptCallInput::kMaxTableEntries + 1));
+                    for (auto& [name, value] : entries) {
+                        name = reader.Name();
+                        value = reader.Value(handles);
+                    }
+                    tables.Add(std::move(entries));
                     break;
                 }
                 case Op::Detach: {

@@ -1,5 +1,9 @@
 // The scripts of the guide that name no node (tools/control/guide/scripts.md), run as they are written there
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
+#include <BECore/Input/InputMap.h>
+#include <BECore/Math/Quat.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/ScriptSceneFixture.h>
@@ -13,6 +17,12 @@ namespace BECore::Tests {
         class ScriptGuideRecipeTest : public ScriptSceneTest {
         protected:
             ScriptGuideRecipeTest() : ScriptSceneTest("sguide") {}
+
+            void TearDown() override {
+                CoreManager::GetInputMap().ReleaseAll();
+                CoreManager::GetCursorCapture().Reset();
+                ScriptSceneTest::TearDown();
+            }
 
             /// The first Lua block below @p heading, written as the script file @p name
             void WriteRecipe(StringView heading, const char* name) {
@@ -45,6 +55,31 @@ namespace BECore::Tests {
         };
 
     }  // namespace
+
+    TEST_F(ScriptGuideRecipeTest, TheMouseTurnsTheViewRightAndDownAndThePitchStops) {
+        ASSERT_NO_FATAL_FAILURE(WriteRecipe("## Mouse look", "look.luau"));
+        InputMap& map = CoreManager::GetInputMap();
+        map.Reload();
+        Load(RecipeNode("View", "look.luau"));
+        Frame();
+        ASSERT_EQ(Script("View")._error, "");
+        EXPECT_TRUE(CoreManager::GetCursorCapture().IsRequested());
+        const auto look = [this, &map](float dx, float dy) {
+            map.AddMouseMovement(dx, dy);
+            map.LatchMouseMovement();
+            Frame();
+            return Require(Node("View").FindTransform()).GetRotation().Rotate({0.0f, 0.0f, -1.0f});
+        };
+
+        const Vec3 turned = look(100.0f, 100.0f);
+        EXPECT_GT(turned.x, 0.1f);
+        EXPECT_LT(turned.y, -0.1f);
+
+        // Past the vertical the view would roll over
+        const Vec3 down = look(0.0f, 100000.0f);
+        EXPECT_LT(down.y, -0.9f);
+        EXPECT_GT(down.x, 0.0f);
+    }
 
     TEST_F(ScriptGuideRecipeTest, TheLeverSaysTheLinkItLacksAndOpensTheDoorItIsGiven) {
         ASSERT_NO_FATAL_FAILURE(WriteRecipe("## A component that knows no names", "lever.luau"));

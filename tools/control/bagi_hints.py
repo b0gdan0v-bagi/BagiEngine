@@ -32,7 +32,7 @@ HINTS: dict[str, str] = {
     # The command table of the editor
     "unknown_command": f"No row has that id: search with editor_commands and a query ({NATIVE_ONLY}), then take the id from the list.",
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
-    "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available ({NATIVE_ONLY}).",
+    "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available and why not ({NATIVE_ONLY}).",
     "panel_closed": "The panel of this button or field is closed: run the row the message names to open the panel, then repeat the call.",
     # The panels of the editor
     "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",
@@ -43,11 +43,13 @@ HINTS: dict[str, str] = {
     "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
     # Files of this machine and the app's assets
     "source_not_found": "Nothing is there: the source is the absolute path of a file that exists on this machine (a folder is no file); ask the person for the path.",
-    "unsupported_asset": "Only a picture, sound, font or model that is what its extension says can be imported: the message names the tool for a script, scene, node file, screen, material or config.",
-    "asset_exists": f"The app has a file of that name and neither an import nor asset_make replaces one: take another name, or use the path that is there (asset_list finds it) ({NATIVE_ONLY}).",
+    "unsupported_asset": "The file is not what the call takes (a picture, sound, font, model or height map of the kind its extension says): the message says what is wrong, or names the tool for a script, scene, node file, screen, material or config.",
+    "asset_exists": f"The app has a file of that name and neither an import nor asset_make replaces one: take another name, or use the path that is there (asset_list finds it); terrain_paint writes over its picture with replace=true ({NATIVE_ONLY}).",
     "sprite_exists": "The sprite library holds that sprite name already: take another name, or use the sprite that is there.",
     "import_failed": "Nothing was kept of the import: the message says why (the disk or the sprite library), so tell the person what to fix and try again.",
     "asset_not_found": f"No file of the content has that path: take it in the letters asset_list gives ({NATIVE_ONLY}).",
+    "nothing_to_undo": "No edit of this height map is held: an undo reaches the edits of this run of the editor only.",
+    "file_changed": "Somebody else wrote the height map since your last edit of it: an undo would lose that, so leave it and edit from what is there.",
     "asset_protected": "The file is not one a delete takes, and the message says why: leave it, and do not look for another way to the same effect.",
     "unsaved_changes": "Unsaved edits are in the way: ask the person before you save or drop edits that are not yours, then repeat the call.",
     "asset_in_use": "The message lists what names the file: take the use out and save it, if that is yours to change, or leave the file.",
@@ -153,7 +155,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
     "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large", "bad_layout"),
-    "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed"),
+    "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed", "nothing_to_undo", "file_changed"),
     "deleting a file": ("asset_not_found", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
     "what agents changed": ("unknown_change", "revert_blocked"),

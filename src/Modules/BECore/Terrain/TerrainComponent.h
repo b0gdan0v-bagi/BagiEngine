@@ -4,6 +4,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
@@ -54,7 +55,10 @@ namespace BECore {
          *
          * They are not saved, and they stay until `_heightMap` is written. A refusal changes nothing.
          */
-        [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
+        BE_CPP_ONLY("a call carries no std::expected") [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
+
+        /// Reads the file `_heightMap` names again, after it was rewritten. Heights of SetHeights() stay; a file that no longer reads leaves no ground
+        BE_CPP_ONLY("engine: SceneSpatialSystem") void ReloadHeightMap();
 
         /// The height in the world of the ground of this tile under (@p x, @p z) of the world; nothing off the tile
         BE_FUNCTION [[nodiscard]] Optional<float> GetHeightAt(float x, float z) const;
@@ -62,27 +66,27 @@ namespace BECore {
         BE_FUNCTION [[nodiscard]] Optional<Vec3> GetNormalAt(float x, float z) const;
 
         /// Where the node puts the middle of the tile, at height 0 of the samples
-        [[nodiscard]] Vec3 GetPlacement() const;
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Vec3 GetPlacement() const;
 
         /// The samples as they are drawn and collided, around the placement; empty without any
-        [[nodiscard]] const HeightField& GetHeightField() const {
+        BE_CPP_ONLY("a call carries no HeightField") [[nodiscard]] const HeightField& GetHeightField() const {
             return _field;
         }
 
         /// What the renderer draws the tile with. It prepares a material file at its first use
-        [[nodiscard]] Material MakeMaterial() const;
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Material MakeMaterial() const;
 
         /// Moves when the height field or the size of the chunks changes, not when the node moves: what was built for another number is stale
-        [[nodiscard]] uint32_t GetRevision() const {
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
         }
 
-        BE_REFLECT_FIELD PoolString _heightMap;       ///< a `.r16` file of raw 16-bit samples
-        BE_REFLECT_FIELD Vec2 _size{64.0f, 64.0f};    ///< metres along X and (`y` here) Z
-        BE_REFLECT_FIELD float _minHeight = 0.0f;     ///< of a sample of 0 in the file, above the node
-        BE_REFLECT_FIELD float _maxHeight = 10.0f;    ///< of a sample of 65535
-        BE_REFLECT_FIELD uint32_t _chunkCells = 64;   ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
-        BE_REFLECT_FIELD float _lodDistance = 64.0f;  ///< from the camera to a chunk, below which it is drawn in full; 0: always
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(HeightMap)) PoolString _heightMap;  ///< a `.r16` file of raw 16-bit samples
+        BE_REFLECT_FIELD Vec2 _size{64.0f, 64.0f};                                ///< metres along X and (`y` here) Z
+        BE_REFLECT_FIELD float _minHeight = 0.0f;                                 ///< of a sample of 0 in the file, above the node
+        BE_REFLECT_FIELD float _maxHeight = 10.0f;                                ///< of a sample of 65535
+        BE_REFLECT_FIELD uint32_t _chunkCells = 64;                               ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
+        BE_REFLECT_FIELD float _lodDistance = 64.0f;                              ///< from the camera to a chunk, below which it is drawn in full; 0: always
         BE_REFLECT_FIELD MeshRendererMaterial _material;
         BE_REFLECT_FIELD Vector<TerrainStrip> _strips;  ///< in the node's space; a later one wins
         BE_REFLECT_FIELD bool _receiveDecals = true;    ///< MeshInstance::receiveDecals of the chunks, read at every draw
@@ -103,6 +107,8 @@ namespace BECore {
         [[nodiscard]] Inputs MakeInputs() const;
         /// Makes the height field again when the fields it is made from differ from the last time
         void Refresh();
+        /// Takes the samples of the file `_heightMap` names, none without a name or for one that does not read
+        void ReadHeightMap();
         void LoadMaterial();
         /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
@@ -128,5 +134,8 @@ namespace BECore {
 
     /// The normal of the ground where FindTerrainHeight() answers
     [[nodiscard]] Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z);
+
+    /// ReloadHeightMap() of every attached tile of @p scenes whose `heightMap` is @p path, as written; the number of those tiles
+    size_t ReloadTerrainHeightMaps(Span<const IntrusivePtr<Scene>> scenes, PoolString path);
 
 }  // namespace BECore

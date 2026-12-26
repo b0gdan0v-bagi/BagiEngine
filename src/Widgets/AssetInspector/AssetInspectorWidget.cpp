@@ -100,12 +100,6 @@ namespace BECore {
         return _saveLibrary ? _saveLibrary() : GetTextureLibrary().Save();
     }
 
-    void AssetInspectorWidget::AssetFilesChanged() const {
-        if (!_host.IsWatching()) {
-            EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
-        }
-    }
-
     AssetOpenResult AssetInspectorWidget::Open(StringView path) {
         AssetOpenResult result = _host.Open(path);
         _sceneEditorAsked = _sceneEditorAsked || result.outcome == AssetOpenOutcome::Scene;

@@ -16,6 +16,7 @@
 #include <Fuzz/FuzzTargets.h>
 #include <RemoteControl/HttpRequest.h>
 #include <RemoteControl/McpServer.h>
+#include <RemoteControl/PageServer.h>
 
 namespace BECore::Fuzz {
 
@@ -82,12 +83,38 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(mayEchoToken || text.find(kToken) == StringView::npos);
         }
 
+        /// The same bytes as a browser's request to the page server, which shares the reader and admits without a token
+        void CheckPageRequest(StringView request) {
+            const HttpLocalPolicy policy{.kind = HttpPolicyKind::Pages};
+            HttpRequestReader reader(policy);
+            const HttpReadState state = reader.Feed(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(request.data()), request.size()));
+            if (state == HttpReadState::Refused) {
+                CheckAnswer(MakeErrorResponse(reader.GetError()), false);
+                return;
+            }
+            if (state != HttpReadState::Complete) {
+                return;
+            }
+            const HttpRequest& admitted = reader.GetRequest();
+            FUZZ_CHECK(admitted.method == "GET" || admitted.method == "HEAD");
+            FUZZ_CHECK(admitted.body.empty());
+            const String* origin = admitted.FindHeader("origin");
+            FUZZ_CHECK(origin == nullptr || IsLoopbackOrigin(*origin));
+            if (const Optional<String> path = PagePathOfTarget(admitted.target)) {
+                // No name of the path leads up or out, however the target spelled it
+                const String framed = Format("/{}/", *path);
+                FUZZ_CHECK(framed.find("//") == String::npos && framed.find("/../") == String::npos && framed.find("/./") == String::npos);
+                FUZZ_CHECK(path->find('\\') == String::npos && path->find('\0') == String::npos);
+            }
+        }
+
     }  // namespace
 
     void FuzzMcpRequest(const uint8_t* data, size_t size) {
         // An input that opens an object is the body of an admitted request, so mutations of it reach the protocol; any other is the whole request
         const StringView input(reinterpret_cast<const char*>(data), size);
         const String request = input.starts_with("{") ? PostOf(input) : String(input.data(), input.size());
+        CheckPageRequest(request);
 
         const HttpLocalPolicy policy{.acceptsToken = [](StringView token) { return IsSameSecret(token, kToken); }};
         HttpRequestReader reader(policy);

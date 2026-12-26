@@ -6,6 +6,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputAnswers.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Time/FrameDemand.h>
@@ -21,6 +22,8 @@ namespace BECore {
         constexpr StringView kStatePress = "press";
         constexpr StringView kStateDown = "down";
         constexpr StringView kStateUp = "up";
+        /// Window units of one call: far past any screen, so that a sum of many stays a finite float
+        constexpr double kMaxMouseMovement = 1.0e9;
 
         /// Input of a client starts the idle time of the decorative loops again, as the person's does
         void NoteControlInput() {
@@ -48,6 +51,9 @@ namespace BECore {
                     axis.value = static_cast<double>(value);
                 }
             }
+            const CursorCapture& cursor = CoreManager::GetCursorCapture();
+            answer.cursorCaptured = cursor.IsInEffect();
+            answer.cursorRequested = cursor.IsRequested();
             call.ReplyObject(answer);
         }
 
@@ -132,6 +138,47 @@ namespace BECore {
             }
         }
 
+        /// The member @p key of `mouse_move` in window units, 0 when it is left out
+        std::expected<float, ControlError> ReadMovement(JsonView params, StringView key) {
+            if (!FindParam(params, key)) {
+                return 0.0f;
+            }
+            const auto value = GetParamNumber(params, key);
+            if (!value || !(std::fabs(*value) <= kMaxMouseMovement)) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a number of at most {}", key, kMaxMouseMovement)));
+            }
+            return static_cast<float>(*value);
+        }
+
+        void HandleMouseMove(ControlCall& call, InputMap& map) {
+            const JsonView params = call.Params();
+            const Optional<bool> capture = GetParamBool(params, "capture");
+            if (!capture && FindParam(params, "capture")) {
+                call.Fail(ControlErrors::kInvalidParams, "'capture' has to be true or false");
+                return;
+            }
+            const auto dx = ReadMovement(params, "dx");
+            const auto dy = ReadMovement(params, "dy");
+            if (!dx || !dy) {
+                call.Fail(!dx ? dx.error() : dy.error());
+                return;
+            }
+            if (!capture && !FindParam(params, "dx") && !FindParam(params, "dy")) {
+                call.Fail(ControlErrors::kInvalidParams, "give 'dx' or 'dy' to move the mouse, or 'capture'");
+                return;
+            }
+            if ((*dx != 0.0f || *dy != 0.0f || capture.value_or(false)) && FailPressWhileEditing(call)) {
+                return;
+            }
+
+            NoteControlInput();
+            if (capture) {
+                CoreManager::GetCursorCapture().Request(*capture);
+            }
+            map.AddMouseMovement(*dx, *dy);
+            ReplyState(call, map, [&map](PoolString row) { return map.IsMouseAxis(row); });
+        }
+
     }  // namespace
 
     std::expected<SDL_Scancode, ControlError> FindControlKey(StringView text) {
@@ -146,6 +193,9 @@ namespace BECore {
 
     std::expected<ControlNamedInput, ControlError> FindControlInput(const InputMap& map, StringView text) {
         const Optional<PoolString> name = PoolString::Find(text);
+        if (name && map.IsMouseAxis(*name)) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is a mouse axis: move it with 'mouse_move'", name->ToStringView())));
+        }
         if (name && map.HasAxis(*name)) {
             return ControlNamedInput{*name, ControlNameKind::Axis};
         }
@@ -218,8 +268,15 @@ namespace BECore {
                                                  {"value", "number", false, "For an axis: from -1 to 1, 0 releases"}},
                                                 /*quiet=*/false,
                                                 /*movesApp=*/true});
+        service.RegisterHandler("mouse_move", [&map](ControlCall& call) { HandleMouseMove(call, map); });
+        service.DescribeMethod("mouse_move", {"Moves the mouse axes of InputActions for the next game frame, and captures or releases the cursor; needs one of the three",
+                                              {{"dx", "number", false, "Window units, +x to the right"},
+                                               {"dy", "number", false, "Window units, +y down"},
+                                               {"capture", "boolean", false, "true asks to hide and lock the cursor, false gives it back"}},
+                                              /*quiet=*/false,
+                                              /*movesApp=*/true});
         service.RegisterHandler("input_state", [&map](ControlCall& call) { ReplyState(call, map, [](PoolString) { return true; }); });
-        service.DescribeMethod("input_state", {"The mapped actions and axes with what is held now", {}, true});
+        service.DescribeMethod("input_state", {"The mapped actions and axes with what is held now, and whether the cursor is asked for and captured", {}, true});
     }
 
 }  // namespace BECore

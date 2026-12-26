@@ -232,6 +232,29 @@ namespace BECore::Tests {
         EXPECT_NEAR(Height(-4.0f, 0.0f), Slope(-4.0f, 0.0f), kTolerance);
     }
 
+    TEST_F(TerrainComponentTest, ARewrittenHeightMapIsReadAgainByTheTilesThatNameIt) {
+        const uint32_t west = Tile("West").GetRevision();
+        const uint32_t east = Tile("East").GetRevision();
+        _folder.Write("west.r16", MakeHeightMap(4.0f));
+
+        EXPECT_EQ(ReloadTerrainHeightMaps(_manager->GetScenes(), PoolString::Intern(_westMap)), 1u);
+
+        EXPECT_NE(Tile("West").GetRevision(), west);
+        EXPECT_EQ(Tile("East").GetRevision(), east);
+        EXPECT_NEAR(Height(-3.0f, 0.0f), Slope(5.0f, 0.0f), kTolerance);
+        EXPECT_EQ(ReloadTerrainHeightMaps(_manager->GetScenes(), PoolString::Intern(_folder.PathOf("other.r16"))), 0u);
+    }
+
+    TEST_F(TerrainComponentTest, AReloadKeepsGeneratedHeights) {
+        ASSERT_TRUE(Tile("West").SetHeights(Vector<float>(9, 2.5f), 3).has_value());
+        const uint32_t revision = Tile("West").GetRevision();
+
+        EXPECT_EQ(ReloadTerrainHeightMaps(_manager->GetScenes(), PoolString::Intern(_westMap)), 1u);
+
+        EXPECT_EQ(Tile("West").GetRevision(), revision);
+        EXPECT_FLOAT_EQ(Height(-3.0f, 0.0f), 2.5f);
+    }
+
     TEST_F(TerrainComponentTest, SaysWhatLeavesNoGroundOrIsNotRead) {
         EXPECT_EQ(Problems("West"), Vector<String>{});
         TerrainComponent& west = Tile("West");

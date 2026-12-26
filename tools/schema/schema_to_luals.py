@@ -20,6 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from schema_common import EXIT_BAD_USAGE, EXIT_PASSED, INTEGER_KINDS, SCALAR_XSD_TYPES, SchemaError, check_version  # noqa: E402
 
 NUMBER_KINDS = ("float", "double")
+LINK_KINDS = ("node", "component")
+SCRIPT_NODE = "ScriptNode"
+NODE_ID = "NodeId"  # the `object` of a `uint64` that is a `NodeId`
 BY_PATH_KINDS = ("list", "map", "pointer")  # not a value: `obj.name` of such a field is refused
 LUA_KEYWORDS = frozenset("and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split())
 SELF_PARAMETER = "self"
@@ -183,6 +186,12 @@ function ScriptNode:element(name) end
 ---@param name string
 ---@return UIElement|nil
 function ScriptSelf:element(name) end
+
+---The object of the scene's system of that type, nil while the scene has made none.
+---@generic T
+---@param name `T`
+---@return T|nil
+function ScriptSelf:sceneSystem(name) end
 """
 
 # What LuauHost gives every UI element besides its reflected members: ScriptGuide.cpp writes the same lines
@@ -204,10 +213,16 @@ input = {}
 ---@return boolean
 function input:down(action) end
 
----The value of the axis, from -1 to 1.
+---The value of the axis, from -1 to 1. A mouse axis (`mouse` in InputActions) is instead the units the mouse moved in the last frame: do not multiply it by dt.
 ---@param axis string
 ---@return number
 function input:axis(axis) end
+
+---Asks to hide and lock the cursor, for mouse look; a pause or a lost focus only suspends it. In the editor it takes a click on the Viewport.
+function input:captureCursor() end
+
+---Gives the cursor back.
+function input:releaseCursor() end
 """
 
 VARS_LIBRARY = """---@class varslib
@@ -385,7 +400,9 @@ def lua_type(desc: dict[str, Any], types: dict[str, Any]) -> str:
     if kind == "bool":
         return "boolean"
     if kind in INTEGER_KINDS:
-        return "integer"
+        return SCRIPT_NODE if desc.get("object") == NODE_ID else "integer"
+    if kind == "node":
+        return SCRIPT_NODE
     if kind in NUMBER_KINDS:
         return "number"
     if kind == "string":
@@ -395,7 +412,7 @@ def lua_type(desc: dict[str, Any], types: dict[str, Any]) -> str:
     if kind == "opaque":
         name = desc.get("object")
         return name if name in MATH_TYPES else ANY
-    if kind in ("object", "pointer"):
+    if kind in ("object", "pointer", "component"):
         name = desc.get("object")
         return name if name in types else ANY
     if kind == "list":
@@ -408,28 +425,57 @@ def lua_type(desc: dict[str, Any], types: dict[str, Any]) -> str:
     return ANY
 
 
-def crosses_as_value(desc: dict[str, Any]) -> bool:
-    """Whether a method may take or give `desc` when a script calls it (BECore/Scripting/CLAUDE.md, "Calls")."""
-    if desc.get("kind") == "optional":
-        desc = desc.get("element") or {}
+def given_type(desc: dict[str, Any], types: dict[str, Any]) -> str:
+    """The annotation of what the engine hands to a script, where a link may be nil."""
+    annotation = lua_type(desc, types)
     kind = desc.get("kind")
-    return kind in SCALAR_XSD_TYPES or kind == "enum" or (kind == "opaque" and desc.get("object") in MATH_TYPES)
+    link = kind in LINK_KINDS or (kind in INTEGER_KINDS and desc.get("object") == NODE_ID)
+    return f"{annotation}|{NIL}" if link and annotation != ANY else annotation
 
 
-def script_can_call(method: dict[str, Any]) -> bool:
+def chain(name: str, types: dict[str, Any]) -> list[dict[str, Any]]:
+    """The entries of a type and of its ancestors, the type first; empty for a name the schema does not have."""
+    entries: list[dict[str, Any]] = []
+    while name in types and types[name] not in entries:
+        entries.append(types[name])
+        name = types[name].get("parent")
+    return entries
+
+
+def crosses(desc: dict[str, Any], types: dict[str, Any], given: bool, entered: set[str]) -> bool:
+    """Whether a script's call takes `desc`, or with `given` gets it (BECore/Scripting/CLAUDE.md, "Calls"): a `const` link is never given."""
+    kind = desc.get("kind")
+    if kind in SCALAR_XSD_TYPES or kind == "enum":
+        return True
+    if kind == "opaque":
+        return desc.get("object") in MATH_TYPES
+    if kind in ("optional", "list"):
+        return "element" in desc and crosses(desc["element"], types, given, entered)
+    if kind in LINK_KINDS:
+        return not (given and desc.get("constPointee"))
+    name = desc.get("object")
+    if kind != "object" or name not in types:
+        return False
+    # A struct that is being walked answers for itself
+    if name in entered:
+        return True
+    entered.add(name)
+    return all(crosses(field["type"], types, given, entered) for entry in chain(name, types) for field in entry["fields"])
+
+
+def script_can_call(method: dict[str, Any], types: dict[str, Any]) -> bool:
+    if not method.get("callable"):
+        return False
+    taken: set[str] = set()
+    if not all(crosses(param["type"], types, False, taken) for param in method["params"]):
+        return False
     result = method["result"]
-    return bool(method.get("callable")) and all(crosses_as_value(param["type"]) for param in method["params"]) and (result.get("kind") == "void" or crosses_as_value(result))
+    return result.get("kind") == "void" or crosses(result, types, True, set())
 
 
 def field_names(name: str, types: dict[str, Any]) -> set[str]:
     """The fields of a type and of its ancestors."""
-    names: set[str] = set()
-    seen: set[str] = set()
-    while name in types and name not in seen:
-        seen.add(name)
-        names.update(field["name"] for field in types[name]["fields"])
-        name = types[name].get("parent")
-    return names
+    return {field["name"] for entry in chain(name, types) for field in entry["fields"]}
 
 
 def field_line(field: dict[str, Any], types: dict[str, Any]) -> str:
@@ -446,7 +492,7 @@ def field_line(field: dict[str, Any], types: dict[str, Any]) -> str:
     if attributes.get("tooltip"):
         notes.append(one_line(attributes["tooltip"]))
     note = f" # {'; '.join(notes)}" if notes else ""
-    annotation = lua_type(desc, types)
+    annotation = given_type(desc, types)
     # A script writes a turn in degrees too
     if desc.get("kind") == "opaque" and desc.get("object") == "Quat" and not attributes.get("readonly"):
         annotation += TURN_FORMS
@@ -467,7 +513,7 @@ def method_stub(owner: str, method: dict[str, Any], types: dict[str, Any]) -> li
         else:
             lines.append(f"---@param {name} {lua_type(desc, types)}")
     if method["result"].get("kind") != "void":
-        lines.append(f"---@return {lua_type(method['result'], types)}")
+        lines.append(f"---@return {given_type(method['result'], types)}")
     lines.append(f"function {owner}:{method['name']}({', '.join(names)}) end")
     return lines
 
@@ -479,7 +525,7 @@ def class_block(entry: dict[str, Any], types: dict[str, Any]) -> str:
     annotations += [field_line(field, types) for field in entry["fields"]]
     # A field wins over a method of the same name
     shadowed = field_names(name, types)
-    methods = [method for method in entry["methods"] if script_can_call(method) and method["name"] not in shadowed and method["name"] not in LUA_KEYWORDS]
+    methods = [method for method in entry["methods"] if script_can_call(method, types) and method["name"] not in shadowed and method["name"] not in LUA_KEYWORDS]
     if not methods and name != ELEMENT_BASE:
         return "\n".join(annotations) + "\n"
     # A block per class: a Lua function holds a limited number of locals, and the language server says so

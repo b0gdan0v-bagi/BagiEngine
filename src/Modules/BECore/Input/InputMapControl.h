@@ -25,7 +25,7 @@ namespace BECore {
     /// The key a client names by its SDL scancode name; `invalid_params` when it names none
     [[nodiscard]] std::expected<SDL_Scancode, ControlError> FindControlKey(StringView text);
 
-    /// The mapped action or axis, or the name of `ActionsLibrary`, that @p text is; `invalid_params` when it is neither. Interns nothing
+    /// The mapped action or axis, or the name of `ActionsLibrary`, that @p text is; `invalid_params` when it is neither, or a mouse axis, which no value holds. Interns nothing
     [[nodiscard]] std::expected<ControlNamedInput, ControlError> FindControlInput(const InputMap& map, StringView text);
 
     /// The answer of a press while the scenes are edited, when nothing may be pressed: true when @p call got it. A release is never refused
@@ -41,17 +41,21 @@ namespace BECore {
     void PressControlAction(InputMap& map, const ControlNamedInput& input);
 
     /**
-     * @brief Registers the control API methods of the keys and the action map: `key_down`, `key_up`, `input_action` and `input_state`, over @p map
+     * @brief Registers the control API methods of the keys, the mouse axes and the action map: `key_down`, `key_up`, `input_action`, `mouse_move` and `input_state`, over @p map
      *
      * | Method | Params | Errors beside `invalid_params` |
      * |--------|--------|--------------------------------|
      * | key_down | {"key": SDL scancode name, as `InputActions` takes} | `no_active_app` while the scenes are edited |
      * | key_up | {"key"} | |
      * | input_action | an action: {"name", "state"?: "press" (default), "down" or "up"}; an axis: {"name", "value": -1 to 1, 0 releases} | `no_active_app` for a press while editing |
+     * | mouse_move | at least one of {"dx"?, "dy"?: window units, +y down, "capture"?: boolean} | `no_active_app` for a movement or `capture` true while editing |
      * | input_state | {} | |
      *
-     * All four answer `InputStateAnswer`: actions with `down`, axes with `value`. `input_state` lists every mapped one; the other three those the call drives (for a key, what its
-     * bindings name) and those held or off 0 now, since the whole map after each press is mostly rows that say nothing.
+     * All five answer `InputStateAnswer`: actions with `down`, axes with `value`, and the two cursor states of `CursorCapture`. `input_state` lists every mapped one; the others those the
+     * call drives (for a key, what its bindings name; for `mouse_move`, the mouse axes) and those held or off 0 now, since the whole map after each press is mostly rows that say nothing.
+     *
+     * `mouse_move` feeds `InputMap::AddMouseMovement`, whether the cursor is captured or not: the mouse axes read it in the next game frame, so the answer still has their old values.
+     * A mouse axis takes no value: `input_action` and `input_play` refuse its name.
      *
      * A key goes through `InputMap::DispatchKeyDown` / `Up` as the holder `InputSource::Control`, so the text focus, the map and `KeyDownEvent` see a real key; no text is typed and ImGui is
      * not involved. The "name" of `input_action` is a mapped action or axis, or a name of `ActionsLibrary`, which can only be pressed. No pause gates these methods, and what "down" or an

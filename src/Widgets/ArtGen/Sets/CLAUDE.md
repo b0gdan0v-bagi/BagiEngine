@@ -81,6 +81,6 @@ Then the rows go in order. An image set runs inside the session's accept batch (
 
 `ArtGenSetPanel` keeps no state of a set and calls the session functions the control methods call, so the two cannot differ.
 
-- **Queue** takes the preset of the form above the tabs (a draft unless saved and unchanged) with the Set tab's own count and seed, not the Generate tab's, and for an image preset the reference slot.
+- **Queue** takes the preset of the form above the tabs (a draft unless saved and unchanged) with the Set tab's own count and seed, not the Generate tab's, and the reference slot as `ArtGenSlotToSend` gives it for the preset's kind (with a model preset every job makes its model from that one picture, and the subjects only name the jobs).
 - **A click on a variant** picks it; on a live row it **switches** the app, so the scene follows at once. A kept or replaced row's cells ignore the click but stay drag sources (a drop never touches the manifest). A click on a model variant also shows it (`../Model3D/CLAUDE.md`, "Sets").
 - **Pictures live with the rows on screen.** A row loads them when the list clipper shows it and evicts them in the frame it is not drawn; all go when another set is selected, the tab is hidden or the panel dies. The clipper needs every row at the height of a full one.

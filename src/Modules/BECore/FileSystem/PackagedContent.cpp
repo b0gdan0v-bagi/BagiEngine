@@ -15,7 +15,7 @@ namespace BECore {
         constexpr const char* kUserOrganization = "BagiEngine";
         constexpr StringView kNoProjectFolder = "no-project";
 
-        /// The program and the kind of package that the marker names; a marker that cannot be read leaves @p roots as they are
+        /// The program, the kind of package and its switches that the marker names; a marker that cannot be read leaves @p roots as they are
         void ReadMarker(const Path& marker, PackagedContentRoots& roots) {
             const auto text = ReadTextFile(marker.View());
             if (!text) {
@@ -26,6 +26,7 @@ namespace BECore {
             const Optional<StringView> kind = lines.ReadLine();
             roots.editor = kind == PackageLayout::kEditorLine;
             roots.perAppWrites = kind == PackageLayout::kBundleLine;
+            roots.noEditorSwitch = lines.ReadLine() == PackageLayout::kNoEditorSwitchLine;
         }
 
     }  // namespace

@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/DepthOfField.h>
@@ -26,6 +27,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/RecordingTextWindow.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -123,6 +125,13 @@ namespace BECore::Tests {
             return lit;
         }
 
+        class HeadlessWindow : public RecordingTextWindow {
+        public:
+            bool IsHeadless() const override {
+                return true;
+            }
+        };
+
         Vec3 PlaceOf(const Mat4& model) {
             return model.TransformPoint({});
         }
@@ -149,6 +158,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetMainWindowManager().SetMainWindow({});
         }
 
         void UseNewRenderer() {
@@ -1041,6 +1051,42 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D", "radius"}), 1u);
         EXPECT_TRUE(device->draws.empty());
         EXPECT_FALSE(_renderer->calls.empty());
+    }
+
+    TEST_F(SceneSpatialTest, BehindAHeadlessWindowTheMissingDeviceIsOneInfoLine) {
+        CoreManager::GetMainWindowManager().SetMainWindow(New<HeadlessWindow>());
+        LogRecorder log;
+
+        for (int frame = 0; frame < 3; ++frame) {
+            Draw();
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Info, {"Space", "cannot draw in 3D", "the recording renderer has no GPU device set"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"cannot draw in 3D"}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 0u);
+    }
+
+    TEST_F(SceneSpatialTest, BehindAWindowThatIsNotHeadlessTheMissingDeviceIsAnError) {
+        CoreManager::GetMainWindowManager().SetMainWindow(New<RecordingTextWindow>());
+        LogRecorder log;
+
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Space", "cannot draw in 3D"}), 1u);
+    }
+
+    TEST_F(SceneSpatialTest, AFailingRenderStaysAnErrorBehindAHeadlessWindow) {
+        CoreManager::GetMainWindowManager().SetMainWindow(New<HeadlessWindow>());
+        const auto device = GiveADevice();
+        LogRecorder log;
+        Node("Sun").GetComponent<DirectionalLightComponent>()->_shadowRadius = 0.0f;
+
+        Draw();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D", "radius"}), 1u);
     }
 
     TEST_F(SceneSpatialTest, WithoutACameraThereIsNoPassAndOneWarning) {

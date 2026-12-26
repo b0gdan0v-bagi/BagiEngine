@@ -1,0 +1,56 @@
+#include <BECore/ExportWebCases.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Widgets/Export/ExportStreamed.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kProjectPlaceholder = "{project}";
+
+        String WithProject(String text, const Path& project) {
+            for (size_t at = text.find(kProjectPlaceholder.data()); at != String::npos; at = text.find(kProjectPlaceholder.data())) {
+                text.replace(at, kProjectPlaceholder.size(), project.View().data(), project.View().size());
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    TEST(ExportStreamedTest, TheSplitOfAProjectIsThatOfTheExportScript) {
+        const ExportWebCases cases;
+        const JsonView list = cases.Section("streamed");
+        ASSERT_GT(list.Size(), 0u);
+        for (const JsonView entry : list.Items()) {
+            const String name = CaseText(entry, "name");
+            SCOPED_TRACE(name.c_str());
+            TestTempFolder folder{"export_streamed"};
+            const Path project(folder.PathOf("project"));
+            ASSERT_NO_FATAL_FAILURE(WriteCaseProject(project, entry));
+
+            const auto streamed = ReadExportStreamed(project);
+
+            if (entry.Find("refused")) {
+                ASSERT_FALSE(streamed.has_value());
+                EXPECT_EQ(streamed.error(), WithProject(CaseText(entry, "refused"), project));
+                continue;
+            }
+            ASSERT_TRUE(streamed.has_value()) << streamed.error().c_str();
+            Vector<String> published;
+            for (const ExportStreamedFile& file : streamed->files) {
+                published.push_back(Format("{}/{}", kExportStreamedFolder, file.path));
+            }
+            Vector<String> expected;
+            String path;
+            ASSERT_TRUE(entry.Find("published"));
+            for (const JsonView item : entry.Find("published")->Items()) {
+                ASSERT_TRUE(item.ReadText(path));
+                expected.push_back(path);
+            }
+            EXPECT_EQ(published, expected);
+            EXPECT_EQ(streamed->index, CaseText(entry, "index"));
+        }
+    }
+
+}  // namespace BECore::Tests

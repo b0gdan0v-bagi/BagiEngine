@@ -4,10 +4,11 @@ A preset whose workflow's inputs say `"kind": "model"` makes `.glb` files. The r
 
 ## A model preset
 
-- It takes no `size`, `checks`, `regenerate`, `reference`, `accept` or `atlas`, and a request no `reference` or `extra`: nothing reads them for a model, so they are refused rather than ignored.
-- **`cleanup`** (optional; absent is no cleanup): `{}` for the defaults of `export_settings.json`, else its keys `triangles` and `collisionParts`; any other key is refused, and so is the key on a picture or a sound preset. A variant is then written as the generator's `<stem>_<seed>.raw.glb`, cleaned into `<stem>_<seed>.glb` and judged by the engine on that one; the provenance gets `cleanup` (`ok`, the report or `error`, `raw`: file, bytes, sha256). The raw file is no pick (`artgen_picks.find` skips `*.raw.glb`).
+- It takes no `size`, `checks`, `regenerate`, `reference`, `accept` or `atlas`, and a request no `extra`: nothing reads them for a model, so they are refused rather than ignored. A request's only `reference` is a `source` picture (`../CLAUDE.md`, "Presets").
+- **`cleanup`** (optional; absent is no cleanup): `{}` for the defaults of `export_settings.json`, else its keys `triangles`, `collisionParts` and `lods`; any other key is refused, and so is the key on a picture or a sound preset. A variant is then written as the generator's `<stem>_<seed>.raw.glb`, cleaned into `<stem>_<seed>.glb` and judged by the engine on that one; the provenance gets `cleanup` (`ok`, the report or `error`, `raw`: file, bytes, sha256). The raw file is no pick (`artgen_picks.find` skips `*.raw.glb`).
 - A cleanup that fails is data, not an error of the run: the raw bytes stay as the variant and `checks` is `{passed: false, failed: ["cleanup"], error}` with no engine call, so the Generate panel drops it like a refused file. A run whose preset asks for a cleanup and finds no Blender is refused before the generator is asked anything.
-- The engine has no model workflow: an app brings its own (`artgen/workflows/`). Only the fake generator runs one today, since the health check of ComfyUI reports no `model` kind (the setup installs nothing for it).
+- **Levels of detail** of a cleaned model are made by the engine program (`--make-model-lods`), never in Blender, before the verdict (`../CLAUDE.md`, "Presets", `cleanup.lods`). A live-link publish replaces the file, so they are made again after it (`model_make_lods`).
+- The engine's model workflow is `trellis2_model`, from a picture `trellis2_model_source` (`../workflows/CLAUDE.md`).
 
 ## The verdict
 
@@ -33,7 +34,7 @@ blender --background --factory-startup --python tools/artgen/model3d/blender_cle
 
 It prints one line `ARTGEN_CLEAN {json}` (the Blender version, the effective settings, `triangles`, `joints`, `images` before and after, `mostInfluencesBefore`, the bounding box in glTF axes, `collision`) and exits 0, or prints `{"ok": false, "error"}` and exits 1.
 
-In order: import the file; drop shape keys (a Decimate modifier cannot be applied over them, and the engine only warns about morph targets); reduce the skins (below); decimate every mesh with one ratio `triangleBudget / total` (collapse, measured on the evaluated meshes and corrected, applied before the armature modifier acts; a mesh under `MIN_MESH_TRIANGLES` and a model already within the budget are left alone); scale an image over `maxTextureSide`; export; make the collision parts (`collision/CLAUDE.md`). Only the objects the call imported are exported and removed again, so a Blender session keeps its own scene.
+In order: import the file (level 0 alone: every script here imports through `blender_gltf.py`); drop shape keys (a Decimate modifier cannot be applied over them, and the engine only warns about morph targets); reduce the skins (below); decimate every mesh with one ratio `triangleBudget / total` (collapse, measured on the evaluated meshes and corrected, applied before the armature modifier acts; a mesh under `MIN_MESH_TRIANGLES` and a model already within the budget are left alone); scale an image over `maxTextureSide`; export; make the collision parts (`collision/CLAUDE.md`). Only the objects the call imported are exported and removed again, so a Blender session keeps its own scene.
 
 **No baking.** The base colour, normal, metallic-roughness, occlusion and emissive maps and factors stay as the importer made them (the engine reads all of them), and no node is removed. The images are exported `AUTO`, as PNG or JPEG: the engine reads no WebP. The exporter itself packs an occlusion and a metallic-roughness image into one texture; a model that names both slots still names both.
 
@@ -43,7 +44,7 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Blender MCP.** A session loads the same file by its path (`importlib.util.spec_from_file_location`, so that `__file__` is set; the settings are found beside it) and calls `clean(input, output, triangles=None, settings=None, collision_parts=None)`, which returns the report (`main()` runs only under `--` with `--input`).
 
-`artgen.py clean <in.glb> --out <out.glb> [--triangles N] [--collision-parts N] [--blender P] [--engine P]` cleans a given file and prints the triangles and joints before and after and the engine's verdict (exit 1: the cleanup failed, or the engine refuses the result or gives no verdict; 2: a refusal such as no Blender or `--out` the input). `generate` and the bridge take `--blender`.
+`artgen.py clean <in.glb> --out <out.glb> [--triangles N] [--collision-parts N] [--lods N] [--blender P] [--engine P]` cleans a given file and prints the triangles and joints before and after and the engine's verdict (exit 1: the cleanup failed, or the engine refuses the result or gives no verdict; 2: a refusal such as no Blender or `--out` the input). `generate` and the bridge take `--blender`.
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 

@@ -26,6 +26,13 @@ namespace BECore {
         return window ? window->GetPixelDensity() : 1.0f;
     }
 
+    bool UIEnvironment::IsTouchDevice(const IMainWindow* window) const {
+        if (_touchDeviceOverride) {
+            return *_touchDeviceOverride;
+        }
+        return _fingerSeen || (window != nullptr && window->IsTouchDevice());
+    }
+
     UILayoutContext UIEnvironment::MakeContext(const IMainWindow* window, float outputWidth, float outputHeight) const {
         UILayoutContext context;
         context.outputWidth = outputWidth;

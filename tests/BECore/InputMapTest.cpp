@@ -4,6 +4,7 @@
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -14,6 +15,7 @@
 #include <Events/ConfigEvents.h>
 #include <SDL3/SDL_mouse.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -37,6 +39,13 @@ namespace BECore::Tests {
     <item axis="Move" negativeKey="Left" positiveKey="Right"/>
     <item axis="Move" negativeButton="dpleft" positiveButton="dpright"/>
     <item axis="Move" gamepadAxis="leftx" deadzone="0.25"/>
+  </axes>
+</root>)";
+
+        constexpr StringView kMouseBindings = R"(<root>
+  <axes>
+    <item axis="LookX" mouse="x"/>
+    <item axis="LookY" mouse="y" sensitivity="-0.5"/>
   </axes>
 </root>)";
 
@@ -204,11 +213,74 @@ namespace BECore::Tests {
         EXPECT_FALSE(_map.IsAnyHeld());
     }
 
+    TEST_F(InputMapTest, AnOnScreenControlHoldsForItsPointerUntilItTakesItBack) {
+        ActionLog log;
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAxis(kFinger, "Move"_intern, -0.5f);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.5f);
+        EXPECT_EQ(log.Count("Fire"), 1u);
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, false);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+        EXPECT_TRUE(_map.IsAnyHeld());
+        _map.SetPointerAxis(kFinger, "Move"_intern, 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, TwoPointersKeepAnActionUntilBothLetGoAndTheLargestAxisValueWins) {
+        ActionLog log;
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAction(kFinger + 1, "Fire"_intern, true);
+        _map.SetPointerAxis(kFinger, "Move"_intern, 0.25f);
+        _map.SetPointerAxis(kFinger + 1, "Move"_intern, -0.75f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.75f);
+
+        _map.ReleasePointer(kFinger + 1);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 0.25f);
+        _map.ReleasePointer(kFinger);
+        EXPECT_FALSE(_map.IsAnyHeld());
+        EXPECT_EQ(log.Count("Fire"), 1u);
+    }
+
+    TEST_F(InputMapTest, APointerHoldEndsByTheLeftUpOfItsPointerAndByNoOtherRelease) {
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+
+        _map.SetMouseButton(SDL_BUTTON_RIGHT, kFinger, false);
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, false);
+        _map.SetInjectedAction("Fire"_intern, false);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, false);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAxis(kMouse, "Move"_intern, 1.0f);
+        _map.ReleasePointers();
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, APointerHoldsNeitherAnUnmappedNameNorAMouseAxis) {
+        _map.SetPointerAction(kFinger, "Unmapped"_intern, true);
+        _map.SetPointerAxis(kFinger, "Unmapped"_intern, 1.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+
+        _map.SetBindings(ReadBindings(kMouseBindings));
+        _map.SetPointerAxis(kFinger, "LookX"_intern, 1.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("LookX"_intern), 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
     TEST_F(InputMapTest, ReleaseAllForgetsEveryHolder) {
         _map.SetKey(SDL_SCANCODE_SPACE, true);
         _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, true);
         _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
         _map.SetInjectedAxis("Move"_intern, 1.0f);
+        _map.SetPointerAction(kFinger, "Also"_intern, true);
         ActionLog log;
 
         _map.ReleaseAll();
@@ -217,6 +289,72 @@ namespace BECore::Tests {
         _map.SetKey(SDL_SCANCODE_LEFT, true);
         EXPECT_FALSE(_map.IsDown("Fire"_intern));
         EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -1.0f);
+    }
+
+    TEST_F(InputMapTest, AMouseAxisIsTheMovementAddedForOneFrameTimesTheSensitivity) {
+        _map.SetBindings(ReadBindings(kMouseBindings));
+        const PoolString x = "LookX"_intern;
+        const PoolString y = "LookY"_intern;
+
+        _map.AddMouseMovement(30.0f, 8.0f);
+        _map.AddMouseMovement(12.0f, -2.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 0.0f);
+        EXPECT_TRUE(_map.IsAnyHeld()) << "the frame that takes the movement has to run";
+        _map.LatchMouseMovement();
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 42.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis(y), -3.0f);
+
+        // What is added now belongs to the next frame, also when another feed recomputes the map
+        _map.AddMouseMovement(1.0f, 0.0f);
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 42.0f);
+        _map.LatchMouseMovement();
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 1.0f);
+        _map.LatchMouseMovement();
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 0.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis(y), 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, ReleaseAllForgetsTheMovementAndAnInjectedValueLeavesAMouseAxisAlone) {
+        _map.SetBindings(ReadBindings(kMouseBindings));
+        const PoolString x = "LookX"_intern;
+        _map.AddMouseMovement(5.0f, 0.0f);
+        _map.LatchMouseMovement();
+        _map.AddMouseMovement(7.0f, 0.0f);
+
+        _map.ReleaseAll();
+        EXPECT_FALSE(_map.IsAnyHeld());
+        _map.LatchMouseMovement();
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 0.0f);
+
+        EXPECT_TRUE(_map.IsMouseAxis(x));
+        _map.SetInjectedAxis(x, 1.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis(x), 0.0f);
+    }
+
+    TEST_F(InputMapTest, ABadMouseRowIsReportedOnceAndSkipped) {
+        InputActions bindings = ReadBindings(R"(<root>
+  <axes>
+    <item axis="Side" mouse="z"/>
+    <item axis="Flat" mouse="x" sensitivity="0"/>
+    <item axis="Both" mouse="x" gamepadAxis="leftx"/>
+    <item axis="Stick" gamepadAxis="rightx"/>
+    <item axis="Stick" mouse="x"/>
+    <item axis="Look" mouse="x"/>
+    <item axis="Look" positiveKey="Right"/>
+    <item axis="Nan" mouse="y"/>
+  </axes>
+</root>)");
+        bindings._axes.back()._sensitivity = std::numeric_limits<float>::quiet_NaN();
+        LogRecorder log;
+        _map.SetBindings(bindings);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"InputActions:"}), 6u);
+        ASSERT_EQ(_map.GetAxes().size(), 2u);
+        EXPECT_FALSE(_map.IsMouseAxis("Stick"_intern));
+        EXPECT_TRUE(_map.IsMouseAxis("Look"_intern));
     }
 
     TEST_F(InputMapTest, ABadRowIsReportedOnceAndSkipped) {
@@ -268,6 +406,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(InputMapTest, AWarmFeedAndReadAllocateNothing) {
+        InputActions bindings = ReadBindings(kBindings);
+        bindings._axes.push_back(ReadBindings(kMouseBindings)._axes.front());
+        _map.SetBindings(bindings);
         const PoolString fire = "Fire"_intern;
         const PoolString move = "Move"_intern;
         float sum = 0.0f;
@@ -278,8 +419,14 @@ namespace BECore::Tests {
             _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, true);
             _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 0.9f);
             sum += _map.GetAxis(move) + (_map.IsDown(fire) && _map.IsAnyHeld() ? 1.0f : 0.0f);
+            _map.AddMouseMovement(3.0f, 1.0f);
+            _map.LatchMouseMovement();
+            _map.LatchMouseMovement();
             _map.SetInjectedAction(fire, true);
             _map.RemoveGamepad(kFirstPad);
+            _map.SetPointerAction(kFinger, fire, true);
+            _map.SetPointerAxis(kFinger, move, -1.0f);
+            _map.ReleasePointer(kFinger);
             _map.ReleaseAll();
         };
         round();
@@ -313,6 +460,45 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(map.GetAxis("MoveX"_intern), -1.0f);
         EXPECT_FLOAT_EQ(map.GetAxis("MoveY"_intern), -1.0f);
         EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("Jump"_intern));
+    }
+
+    TEST_F(InputMapConfigTest, AHeldFrameKeepsTheMouseMovementForTheNextGameFrame) {
+        InputMap& map = CoreManager::GetInputMap();
+        map.Reload();
+        EngineEnvironment::UseSceneManager(New<SceneManager>());
+        const PoolString look = "LookX"_intern;
+        map.AddMouseMovement(4.0f, 0.0f);
+
+        EngineEnvironment::UpdateGame(FrameKind::Held);
+        EXPECT_FLOAT_EQ(map.GetAxis(look), 0.0f);
+        EngineEnvironment::UpdateGame(FrameKind::Stepped);
+        EXPECT_FLOAT_EQ(map.GetAxis(look), 4.0f);
+        EngineEnvironment::UpdateGame(FrameKind::Running);
+        EXPECT_FLOAT_EQ(map.GetAxis(look), 0.0f);
+
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(InputMapConfigTest, AChangeOfTheActiveSceneReleasesEveryPointerHoldAndNoOtherInput) {
+        InputMap& map = CoreManager::GetInputMap();
+        map.Reload();
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Game"/><scene type="Scene" name="Menu"/></scenes></SceneManager>)"));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(reader);
+        ASSERT_FALSE(reader.HasErrors());
+        scenes->Initialize();
+        map.SetPointerAction(kFinger, "Jump"_intern, true);
+        map.SetPointerAxis(kFinger + 1, "MoveX"_intern, 1.0f);
+        map.SetKey(SDL_SCANCODE_UP, true);
+
+        scenes->SetActiveScene("Game"_intern);
+        EXPECT_TRUE(map.IsDown("Jump"_intern)) << "the scene is active already";
+
+        scenes->SetActiveScene("Menu"_intern);
+        EXPECT_FALSE(map.IsDown("Jump"_intern));
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveX"_intern), 0.0f);
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveY"_intern), -1.0f);
     }
 
     TEST_F(InputMapConfigTest, AChangedConfigRebuildsTheMapAndReleasesAll) {

@@ -3,9 +3,11 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -45,6 +47,9 @@ namespace BECore::Tests {
     /// Starts nothing: keeps what it was asked to start, and one export and one server at a time
     class FakeExportLauncher final : public IExportLauncher {
     public:
+        /// The address its page server says it listens on
+        static constexpr StringView kServedUrl = "http://127.0.0.1:8123/";
+
         std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
             if (!refusal.empty()) {
                 return std::unexpected(refusal);
@@ -61,6 +66,30 @@ namespace BECore::Tests {
             logPath.assign(log.data(), log.size());
             run = {};
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++packageStarts;
+            packageRequest = request;
+            logPath.assign(log.data(), log.size());
+            run = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
+        }
+
+        /// Writes the address at once, as the real server does
+        std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++serverStarts;
+            servedFolder.assign(folder.data(), folder.size());
+            serveLogPath.assign(log.data(), log.size());
+            server = {};
+            WriteServer(Format("== serve: {}\n", kServedUrl));
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(server));
         }
 
         std::expected<void, String> StartDetached(Span<const String> arguments) override {
@@ -89,14 +118,18 @@ namespace BECore::Tests {
         }
 
         String refusal;
+        ExportAppRequest packageRequest;
         Vector<String> started;
         Vector<String> detached;
         Vector<String> served;
         String logPath;
         String serveLogPath;
+        /// The folder of the last `StartPageServer`
+        String servedFolder;
         FakeExportRun run;
         FakeExportRun server;
         int starts = 0;
+        int packageStarts = 0;
         int detachedStarts = 0;
         int serverStarts = 0;
 
@@ -140,6 +173,7 @@ namespace BECore::Tests {
             model.SetDocuments(documents);
             model.SetFolderOpener([this](StringView url) -> std::expected<void, String> {
                 openedUrl.assign(url.data(), url.size());
+                ++openedUrls;
                 if (!openerRefusal.empty()) {
                     return std::unexpected(openerRefusal);
                 }
@@ -150,6 +184,39 @@ namespace BECore::Tests {
         void Apply(ExportPanelModel& model) {
             ApplyWithoutGameScenes(model);
             model.SetGameScenes([this](Vector<PoolString>& names) { names.insert(names.end(), askedScenes.begin(), askedScenes.end()); });
+        }
+
+        /// Opens a project of the test's own in the model's file system; its folder as the file system holds it
+        Path OpenProject() {
+            const Path project(folder.PathOf("project"));
+            MakeDirectory(project);
+            const auto opened = files.SetProjectFolder(project);
+            EXPECT_TRUE(opened.has_value()) << opened.error().c_str();
+            return files.GetProjectFolder();
+        }
+
+        /// The resources of an editor package that carries the web player, as far as the window looks
+        Path WritePackageWithWebPlayer() const {
+            const Path package(folder.PathOf("editor.app/Contents/Resources"));
+            MakeDirectory(package / "web-player" / "page");
+            WriteFile(package / "web-player" / "ApplicationConfig.xml", "<ApplicationConfig/>\n");
+            WriteFile(package / "web-player" / "page" / "manifest.json", "{}\n");
+            WriteFile(package / "web-player" / "page" / "index.html", "<title>Player</title>\n");
+            return package;
+        }
+
+        /// The resources of an editor package that carries the Android player, as far as the window looks
+        Path WritePackageWithAndroidPlayer() const {
+            const Path package(folder.PathOf("editor.app/Contents/Resources"));
+            const Path player = package / "android-player";
+            WriteFile(player / "player.json", Format("{{\"format\": 1, \"version\": \"{}\", \"target\": \"BagiPlayer\", \"abi\": \"arm64-v8a\"}}", kEngineVersion));
+            for (const StringView name :
+                 {"AndroidManifest.xml", "resources.arsc", "classes.dex", "assets/THIRD_PARTY_NOTICES.txt", "lib/arm64-v8a/libBagiPlayer.so", "res/mipmap-mdpi-v4/ic_launcher.png"}) {
+                WriteFile(player / "apk" / name, "part");
+            }
+            MakeDirectory(player / "engine" / "config");
+            MakeDirectory(player / "shaders");
+            return package;
         }
 
         /// The scene file of the content root, with an empty scene of each of @p names
@@ -171,6 +238,7 @@ namespace BECore::Tests {
         String openedUrl;
         String openerRefusal;
         bool dirty = false;
+        int openedUrls = 0;
         CommandLine commandLine;
         FileSystem files;
         EditorDocuments documents;

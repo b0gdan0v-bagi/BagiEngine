@@ -3,9 +3,12 @@
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/ExportFakes.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/MainWindowManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingTextWindow.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
@@ -16,6 +19,13 @@ namespace BECore::Tests {
         bool Contains(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
         }
+
+        class HeadlessWindow : public RecordingTextWindow {
+        public:
+            bool IsHeadless() const override {
+                return true;
+            }
+        };
 
         class ExportPanelModelTest : public ::testing::Test {
         protected:
@@ -69,6 +79,18 @@ namespace BECore::Tests {
                 return names;
             }
 
+            /// A succeeded web export of a package that carries the player
+            void ExportWebInPackage() {
+                _fixture.OpenProject();
+                _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+                Open();
+                View().platform = ExportPlatform::Web;
+                Run(EditorCommandIds::kExportStart);
+                ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+                _fixture.launcher.End(0, "== export ok: /page\n");
+                _model->Update();
+            }
+
             /// A succeeded web export whose server was started
             void ServeWebResult() {
                 View().platform = ExportPlatform::Web;
@@ -98,6 +120,242 @@ namespace BECore::Tests {
         };
 
     }  // namespace
+
+    TEST_F(ExportPanelModelTest, AProjectOpenInABuildIsExportedByTheScriptAsADesktopAppWithEveryScene) {
+        _fixture.WriteScenes({{"Menu", "Level"}});
+        Open();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_TRUE(View().offersScenes);
+        // A scene left out before the project was opened must not reach the export
+        ASSERT_EQ(View().scenes.size(), 2u);
+        View().scenes[1].included = false;
+        const Path project = _fixture.OpenProject();
+        // A project's app does not need the program the editor runs as
+        _fixture.commandLine.SetProgramPath("");
+        ComeBack();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_TRUE(View().offersConfig);
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--app", "--play", "--config", "debug",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_EQ(_fixture.launcher.serverStarts, 0);
+        const Vector<String> runPackage{_fixture.launcher.started.at(0), _fixture.script, "run", "--dir", "/pkg"};
+        EXPECT_EQ(_fixture.launcher.detached, runPackage);
+    }
+
+    TEST_F(ExportPanelModelTest, AProjectOpenInABuildIsExportedAsItsWebPageAndServed) {
+        const Path project = _fixture.OpenProject();
+        _fixture.commandLine.SetProgramPath("");
+        Open();
+        View().platform = ExportPlatform::Web;
+        View().config = ExportConfig::Release;
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--config", "release", "--platform", "web",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        const Vector<String> served{_fixture.launcher.started.at(0), _fixture.script, "serve", "--dir", "/pkg", "--open", "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.served, served);
+    }
+
+    TEST_F(ExportPanelModelTest, AndroidIsOfferedInABuildOnlyOfAProjectAndItsApkIsNotRun) {
+        Open();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_FALSE(View().offersAndroid);
+        // Left from a project that was open: the export of the running program takes it as Desktop
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
+        EXPECT_EQ(eastl::find(_fixture.launcher.started.begin(), _fixture.launcher.started.end(), "--platform"), _fixture.launcher.started.end());
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        EXPECT_TRUE(View().offersRun);
+
+        const Path project = _fixture.OpenProject();
+        ComeBack();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_TRUE(View().offersAndroid);
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--config", "debug", "--platform", "android",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+
+        EXPECT_TRUE(View().hasResult);
+        EXPECT_FALSE(View().offersRun);
+        EXPECT_FALSE(View().canRun);
+        EXPECT_TRUE(Contains(View().status, "copy the .apk to the phone")) << View().status.c_str();
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        EXPECT_EQ(_fixture.launcher.serverStarts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageOffersTheTargetsItCarriesAPlayerForAndOfAProjectOnly) {
+        _model->SetPackage(_fixture.WritePackageWithAndroidPlayer());
+        Open();
+        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_FALSE(View().offersAndroid);
+
+        _fixture.OpenProject();
+        ComeBack();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_TRUE(View().offersAndroid);
+        EXPECT_FALSE(View().offersWeb);
+        EXPECT_FALSE(View().offersConfig);
+
+        View().platform = ExportPlatform::Web;
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
+        _fixture.launcher.End(1);
+        _model->Update();
+
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+        ASSERT_EQ(_fixture.launcher.packageStarts, 2);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Android);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_FALSE(View().offersRun);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageWithoutTheAndroidPlayerExportsTheDesktopAppInstead) {
+        _fixture.OpenProject();
+        _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+        Open();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_FALSE(View().offersAndroid);
+        View().platform = ExportPlatform::Android;
+
+        Run(EditorCommandIds::kExportStart);
+
+        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageWithoutAProjectAsksToOpenOne) {
+        _model->SetPackage(Path("/editor.app/Contents/Resources"));
+        Open();
+        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_FALSE(View().offersConfig);
+
+        Run(EditorCommandIds::kExportStart);
+
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_TRUE(Contains(View().status, "Open a project first (File > Open project...)")) << View().status.c_str();
+        EXPECT_EQ(_fixture.launcher.packageStarts, 0);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageExportsTheOpenProjectItselfAndStartsItsAppWithoutTheScript) {
+        const Path package("/editor.app/Contents/Resources");
+        const Path project = _fixture.OpenProject();
+        _model->SetPackage(package);
+        View().outputDirectory = " /out ";
+        // The hidden choice of the target must not reach the package's export
+        View().platform = ExportPlatform::Web;
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
+        EXPECT_EQ(_fixture.launcher.packageRequest.package, package);
+        EXPECT_EQ(_fixture.launcher.packageRequest.project, project);
+        EXPECT_EQ(_fixture.launcher.packageRequest.output, Path("/out"));
+        EXPECT_EQ(_fixture.launcher.logPath, _fixture.logPath);
+        EXPECT_EQ(_model->GetState(), ExportState::Running);
+
+        const Path made(_fixture.folder.PathOf("made"));
+        WriteFile(made / "bagi-package.txt", "My Game.app/Contents/MacOS/My Game\n");
+        _fixture.launcher.End(0, Format("== export ok: {}\n", made.View()));
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+
+        const Vector<String> open{"/usr/bin/open", "-n", String((made / "My Game.app").View())};
+        EXPECT_EQ(_fixture.launcher.detached, open);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageThatCarriesTheWebPlayerOffersTheWebAndAsksItsOwnWriterForIt) {
+        _fixture.OpenProject();
+        _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+        Open();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_FALSE(View().offersConfig);
+        View().platform = ExportPlatform::Web;
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Web);
+    }
+
+    TEST_F(ExportPanelModelTest, RunOfAPackagesPageServesItWithoutTheScriptAndOpensItOnce) {
+        ASSERT_NO_FATAL_FAILURE(ExportWebInPackage());
+
+        Run(EditorCommandIds::kExportRun);
+        _model->Update();
+        _model->Update();
+
+        ASSERT_EQ(_fixture.launcher.serverStarts, 1);
+        EXPECT_EQ(_fixture.launcher.servedFolder, "/page");
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        EXPECT_EQ(View().serveUrl, String(FakeExportLauncher::kServedUrl));
+        EXPECT_EQ(_fixture.openedUrls, 1);
+        EXPECT_EQ(_fixture.openedUrl, String(FakeExportLauncher::kServedUrl));
+
+        Run(EditorCommandIds::kExportStop);
+        EXPECT_TRUE(_fixture.launcher.server.cancelled);
+    }
+
+    TEST_F(ExportPanelModelTest, AnUnattendedRunServesThePageAndOpensNoBrowser) {
+        const IntrusivePtr<IMainWindow> before = CoreManager::GetMainWindow();
+        CoreManager::GetMainWindowManager().SetMainWindow(New<HeadlessWindow>());
+        ExportWebInPackage();
+        Run(EditorCommandIds::kExportRun);
+        CoreManager::GetMainWindowManager().SetMainWindow(before);
+
+        EXPECT_EQ(View().serveUrl, String(FakeExportLauncher::kServedUrl));
+        EXPECT_EQ(_fixture.openedUrls, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageExportThatIsRefusedIsNoJob) {
+        _fixture.OpenProject();
+        _model->SetPackage(Path("/editor.app/Contents/Resources"));
+        ControlJobs& jobs = FollowJobs();
+        _fixture.launcher.refusal = "the project cannot be an app";
+
+        EXPECT_FALSE(StartAsJob(jobs).has_value());
+        EXPECT_TRUE(Contains(View().status, "the project cannot be an app")) << View().status.c_str();
+
+        _fixture.launcher.refusal.clear();
+        EXPECT_TRUE(StartAsJob(jobs).has_value());
+    }
 
     TEST_F(ExportPanelModelTest, StartRunsTheScriptOnceOverTheProgramWithTheChoices) {
         EXPECT_EQ(_model->GetState(), ExportState::Idle);

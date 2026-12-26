@@ -141,13 +141,13 @@ namespace BECore {
             return;
         }
         ArtGenRunView& view = _view.run;
-        if (session.IsBusy() || _form.IsEmpty() || view.subject.empty() || IsGenerateGated()) {
+        if (session.IsBusy() || _form.IsEmpty() || !HasRunInput() || IsGenerateGated()) {
             return;
         }
         const int32_t count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         const Optional<int64_t> seed = view.randomSeed ? Optional<int64_t>() : Optional<int64_t>(std::max<int64_t>(view.seed, 0));
         // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
-        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetMakesImages(), FormTakesWeight());
+        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetKind(), FormTakesWeight());
         auto result = _form.IsDirty() ? session.RequestDraft(StringView(_form.name), StringView(_form.ToJsonText()), StringView(view.subject), count, seed, view.keepVariants, reference)
                                       : session.Request(StringView(_form.GetBaseName()), StringView(view.subject), count, seed, view.keepVariants, reference);
         _requestError = result ? String() : result.error();
@@ -159,13 +159,14 @@ namespace BECore {
         view.count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         view.seed = std::max<int64_t>(view.seed, 0);
         view.images = PresetMakesImages();
+        view.takesReference = PresetKind() != kKindAudio;
         view.gated = IsGenerateGated();
         // Not with the texts below: a service that goes silent moves no version, yet a set that waited for its provider holds Generate off again
         const bool busy = session.IsBusy();
         view.setRunning = busy && !session.IsSingleRunInWork();
         view.setWaiting = view.setRunning && !session.IsRunInWork();
-        view.canGenerate = !busy && !_form.IsEmpty() && !view.subject.empty() && !view.gated;
-        if (!view.images) {
+        view.canGenerate = !busy && !_form.IsEmpty() && HasRunInput() && !view.gated;
+        if (!view.takesReference) {
             _referencePanel.DropThumbnail();
         }
         if (sessionMoved || _runStale) {
@@ -187,6 +188,10 @@ namespace BECore {
         const ArtGenSession& session = GetSession();
         // With no service a request waits for one, so it is not held here
         return !_form.IsEmpty() && session.IsServiceConnected() && !session.IsProviderReady(StringView(_form.GetProvider()));
+    }
+
+    bool ArtGenPanelModel::HasRunInput() const {
+        return !_view.run.subject.empty() || (PresetKind() == kKindModel && GetSession().GetReferenceSlot().has_value());
     }
 
     void ArtGenPanelModel::UpdatePrice() {

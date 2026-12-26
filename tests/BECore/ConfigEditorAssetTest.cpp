@@ -11,6 +11,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
+#include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -211,7 +212,7 @@ namespace BECore::Tests {
         /// Draws the view of the file of @p config from now on, as a window of its asset does
         void Show(PoolString config) {
             const PoolString file = PoolString::Intern(Format("config/{}.xml", config.ToStringView()));
-            _inspector = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{file, AssetKind::Config, _fileSystem, CoreManager::GetContentDocuments()});
+            _inspector = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{file, AssetKind::Config, _fileSystem, CoreManager::GetContentDocuments(), _host});
             Settle();
         }
 
@@ -303,6 +304,7 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
+        AssetInspectorHost _host;
         UniquePtr<ConfigAssetInspector> _inspector;
     };
 

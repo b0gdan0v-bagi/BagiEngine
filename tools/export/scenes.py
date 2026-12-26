@@ -1,5 +1,5 @@
-"""Leaves scenes out of a copy of an app's content that an export ships, and reads or sets the attributes of a config's `<root>`.
-Standard library only; the rules: tools/export/CLAUDE.md.
+"""Leaves scenes out of a copy of an app's content that an export ships, and reads or sets the attributes of a document's element
+and the names of its scenes. Standard library only; the rules: tools/export/CLAUDE.md.
 
 A file is read with patterns, not `xml.etree`: its parser needs pyexpat, which a Homebrew Python can lack, and it refuses a
 `--` inside a comment, which the engine's reader accepts. An edit is made in the bytes, so the rest stays as it was.
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,24 +40,38 @@ class _Scene:
     end: int
 
 
-def _root_element(data: bytes) -> re.Match[bytes] | None:
-    """The start tag of the document's element when it is `<root>`."""
+def _root_element(data: bytes, element: str = "root") -> re.Match[bytes] | None:
+    """The start tag of the document's element when it is `<element>`."""
     for match in _MARKUP.finditer(data):
         if match["broken"]:
             return None
         if match["tag"] is not None:
-            return match if not match["close"] and match["tag"] == b"root" else None
+            return match if not match["close"] and match["tag"] == element.encode() else None
     return None
+
+
+def _decoded(attributes: bytes) -> dict[str, str]:
+    return {match["key"].decode("utf-8", "replace"):
+            html.unescape((match["double"] if match["double"] is not None else match["single"]).decode("utf-8", "replace"))
+            for match in _ATTRIBUTE.finditer(attributes)}
+
+
+def element_attributes(data: bytes, element: str) -> dict[str, str] | None:
+    """The attributes of the document's element; None when it is not `<element>`."""
+    root = _root_element(data, element)
+    return None if root is None else _decoded(root["attributes"])
+
+
+def elements(data: bytes) -> Iterator[tuple[str, dict[str, str]]]:
+    """The start tags of a document with their attributes, in file order; comments and CDATA hold none."""
+    for match in _MARKUP.finditer(data):
+        if match["tag"] is not None and not match["close"]:
+            yield match["tag"].decode("utf-8", "replace"), _decoded(match["attributes"])
 
 
 def root_attributes(data: bytes) -> dict[str, str] | None:
     """The attributes of the `<root>` of a document; None when it has no such element."""
-    root = _root_element(data)
-    if root is None:
-        return None
-    return {match["key"].decode("utf-8", "replace"):
-            html.unescape((match["double"] if match["double"] is not None else match["single"]).decode("utf-8", "replace"))
-            for match in _ATTRIBUTE.finditer(root["attributes"])}
+    return element_attributes(data, "root")
 
 
 def set_root_attributes(data: bytes, values: dict[str, str]) -> bytes | None:
@@ -88,8 +102,8 @@ def _name_of(attributes: bytes) -> str:
     return ""
 
 
-def _read_scenes(data: bytes) -> list[_Scene]:
-    """The child elements of the root's first `<scenes>`, in file order."""
+def _read_scenes(data: bytes) -> list[_Scene] | None:
+    """The child elements of the root's first `<scenes>`, in file order; None when the document has no such list."""
 
     def broken(offset: int) -> SceneError:
         line = data.count(b"\n", 0, offset) + 1
@@ -129,9 +143,12 @@ def _read_scenes(data: bytes) -> list[_Scene]:
             list_depth = None
     if open_tags or roots != 1:
         raise broken(len(data))
-    if not list_seen:
-        raise SceneError(f"{XML_NAME} has no <{SCENES_TAG}>: there is no scene to leave out")
-    return scenes
+    return scenes if list_seen else None
+
+
+def scene_names(data: bytes) -> list[str]:
+    """The names of the scenes of a `SceneConfig.xml`, in file order; SceneError when it does not parse."""
+    return [scene.name for scene in _read_scenes(data) or []]
 
 
 def _find_config(config_folders: Sequence[Path]) -> Path:
@@ -151,6 +168,8 @@ def exclude_scenes(config_folders: Sequence[Path], names: Sequence[str]) -> None
     file = _find_config(config_folders)
     data = file.read_bytes()
     scenes = _read_scenes(data)
+    if scenes is None:
+        raise SceneError(f"{XML_NAME} has no <{SCENES_TAG}>: there is no scene to leave out")
     present = [scene.name for scene in scenes]
     for name in names:
         if name not in present:

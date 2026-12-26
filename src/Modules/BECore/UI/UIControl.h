@@ -56,6 +56,10 @@ namespace BECore {
      * "fraction" (0..1, where the thumb stands), "action" and "disabled". (A slider has no "value" in the tree: its number is "sliderValue"; the `ui_click` answer's "value" is the text that the click
      * emits. A button's "value" is its text in both.) A rect is {"x","y","w","h"}. An element is visible when its rect is not empty.
      *
+     * **Touch controls.** A `UITouchStickComponent` adds "axisX", "axisY" ("" for none) and "disabled", a `UITouchButtonComponent` "action" and "disabled", a `UITouchLookComponent` "sensitivity" and
+     * "disabled". `ui_click` presses and releases within one call, so it answers a touch button's "action" (empty when disabled or not in the input map) with an empty "value"; a clicker beside any of
+     * the three emits nothing. It moves nothing on a look area: that takes `drag_at` over it, then `step`.
+     *
      * **Window buttons** (a `UIWindowButtonComponent`): "window": {"open", "close"}, "" for the one it leaves alone.
      *
      * **Lists** (`UIListView`). Only the items near the view exist, so a list's "children" are those, never its item template. A list adds "list": {"bind", "count", "first", "shown",

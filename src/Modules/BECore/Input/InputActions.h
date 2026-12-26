@@ -18,7 +18,7 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(-1, 1), tooltip("How far gamepadAxis goes to press the action; the sign is the direction")) float _threshold = 0.5f;
     };
 
-    /// One source of an axis: a pair of keys, a pair of gamepad buttons or a gamepad axis
+    /// One source of an axis: a pair of keys, a pair of gamepad buttons, a gamepad axis or the movement of the mouse (`CLAUDE.md`, "Input actions")
     struct InputAxisRow {
         BE_CLASS(InputAxisRow)
 
@@ -29,6 +29,8 @@ namespace BECore {
         BE_REFLECT_FIELD String _positiveButton;
         BE_REFLECT_FIELD String _gamepadAxis;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1), tooltip("The part of gamepadAxis around its rest that reads as 0")) float _deadzone = 0.2f;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(tooltip("x or y: the axis reads how far the mouse moved along it in the last frame, +y down")) String _mouse;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(tooltip("What the mouse movement is multiplied by; negative inverts, not 0")) float _sensitivity = 1.0f;
     };
 
     /// The root of config/InputActions.xml, which a game's file replaces whole

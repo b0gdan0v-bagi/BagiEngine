@@ -21,7 +21,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `RoomProtocol` | the room messages and `SanitizePlayerName` |
 | `RoomHub` | `RoomHub` over the demo game |
 | `ControlRequest` | `ControlService::Post` |
-| `McpRequest` | the editor's MCP server without its socket |
+| `McpRequest` | the editor's MCP server without its socket, and the page server's reader and paths |
 | `HttpResponse` | the HTTP client's reader of an answer |
 | `WebUi` | `UIWebCompiler::Compile` and the XML it writes |
 | `UiTables` | the loaders of `UIStrings` and `UIThemes` |
@@ -30,7 +30,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
-| `Glb` | `ImportGlb` and the sampling of its clips |
+| `Glb` | `ImportGlb` and the sampling of its clips; `MakeModelLods` on a model that imports: the result imports and its levels come off |
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |
 | `ShaderBinary` | `ReadShaderBinary` and its write-back |
@@ -65,7 +65,7 @@ Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py`
 
 ## The corpus
 
-- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex. Real ones come from `tests/BECore/ModelData/make_sample_glb.py` (`Glb`), `tools/artgen/tests/fixtures/jpeg` (`JpegSides`) and `tests/WebGl/CookedSample` (`CookedTexture`).
+- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex. Real ones come from `tests/BECore/ModelData/make_sample_glb.py` and, for levels with their record, `MakeModelLods` (`Glb`), `tools/artgen/tests/fixtures/jpeg` (`JpegSides`) and `tests/WebGl/CookedSample` (`CookedTexture`).
 - Generated seeds come from `MakeGeneratedSeeds()` (`FuzzSeeds.cpp`), made with the engine's own writers. After a format changes, `FuzzCorpusTest.GeneratedSeedsAreTheCommittedFiles` fails: write them again with `BAGI_FUZZ_WRITE_SEEDS=<repo>/tests/Fuzz/corpus build/<preset>/bin/BagiEngineTests --gtest_filter=FuzzCorpusTest.WriteSeeds` and commit the files.
 - `.gitattributes` marks `corpus/**` binary: a seed is raw bytes, and `text=auto eol=lf` would rewrite it in the repository and break that test on a fresh checkout.
 - A finding becomes a regression seed `fix-<what>` in the folder of its target, committed with the fix and a test next to the fixed code. Seeds are never deleted to make a run pass.

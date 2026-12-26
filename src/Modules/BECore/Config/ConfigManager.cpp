@@ -13,6 +13,7 @@
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Events/ConfigEvents.h>
 #include <TaskSystem/Awaitables.h>
@@ -411,6 +412,56 @@ namespace BECore {
         return true;
     }
 
+    bool ConfigManager::CreateContentDocument(const ContentRoot& root, size_t typeIndex, StringView id, StringView text) {
+        BE_PROFILE_SCOPE("ConfigManager::CreateContentDocument");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        const String name = Format("{}/{}/{}", root.name, root.types[typeIndex].folder, id);
+        if (!doc) {
+            LOG_ERROR("[ConfigManager] CreateContentDocument: the text of '{}' does not parse, nothing is written", name);
+            return false;
+        }
+        const FileSystem& fileSystem = GetFileSystem();
+        const String base = Format("{}/{}/{}/{}", root.mount, root.folder, root.types[typeIndex].folder, id);
+        const String xmlPath = Format("{}{}", base, root.suffix);
+        PoolString interned;
+        {
+            LockGuard lock(_writeMutex);
+            if (const Optional<PoolString> known = PoolString::Find(name);
+                (known && _configs.find(*known) != _configs.end()) || fileSystem.Exists(xmlPath) || fileSystem.Exists(Format("{}{}", base, BinarySuffixOf(root.suffix)))) {
+                LOG_ERROR("[ConfigManager] CreateContentDocument: '{}' is loaded or has a file already, nothing is written", name);
+                return false;
+            }
+            const Path top = fileSystem.PathInTopLayer(xmlPath);
+            const Path target = top.Empty() ? Path() : fileSystem.WriteTarget(top);
+            if (target.Empty() || !WriteFileAtomically(target.View(), text)) {
+                LOG_ERROR("[ConfigManager] Failed to create the content document '{}' at '{}'", name, xmlPath);
+                return false;
+            }
+            // A folder spelled in another case than the disk's takes the file and lists it under its own name, which the next start would load
+            const ContentRootListing listing = ListContentRootDocuments(fileSystem, root);
+            if (eastl::none_of(listing.documents.begin(), listing.documents.end(), [&xmlPath](const ContentRootDocument& document) { return document.virtualPath == xmlPath; })) {
+                if (const auto removed = RemoveFile(target.View()); !removed) {
+                    LOG_WARNING("[ConfigManager] The new file '{}' was not removed: {}", target.View(), removed.error());
+                }
+                LOG_ERROR("[ConfigManager] CreateContentDocument: the mount does not list '{}' under this spelling, nothing is written", xmlPath);
+                return false;
+            }
+            interned = PoolString::Intern(name);
+            _configs[interned] = ConfigEntry{doc, target, HashFileText(text), {}, false, xmlPath};
+            LOG_INFO("[ConfigManager] Created content document '{}' at {}", name, target.View());
+            NoteProjectFileWritten(fileSystem, target);
+        }
+        ConfigEvents::ConfigChangedEvent::Emit(interned, ConfigEvents::ConfigChangeCause::Added);  // the lock is released: a subscriber may call the manager
+        return true;
+    }
+
+    StringView ConfigManager::GetContentDocumentPath(PoolString name) const {
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        const auto it = _configs.find(name);
+        return it != _configs.end() ? StringView(it->second.contentPath) : StringView();
+    }
+
     bool ConfigManager::ReloadConfig(PoolString name) {
         BE_PROFILE_SCOPE("ConfigManager::ReloadConfig");
         ASSERT(_initialized.load(std::memory_order_acquire));
@@ -680,6 +731,7 @@ namespace BECore {
     bool ConfigManager::AddContentDocument(const ContentRoot& root, const ContentRootDocument& document, PoolString name) {
         ConfigEntry entry;
         entry.filePath = document.realPath;
+        entry.contentPath = document.virtualPath;
         if (document.binary) {
             auto content = LoadCheckedBinary(document.realPath, root.types[document.typeIndex].cooker.rootType);
             if (!content) {

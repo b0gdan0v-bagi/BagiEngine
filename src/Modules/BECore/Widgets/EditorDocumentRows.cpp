@@ -116,6 +116,10 @@ namespace BECore {
         EditorDocumentState state = MakeDocumentRow(kind, name, dirty);
         const Vector<PoolString>& mounts = manager.GetContentMounts();
         SetConfigPaths(state, manager.GetFileSystem(), {mounts.data(), mounts.size()}, manager.GetConfigFilePath(config));
+        // A document of a content root lies in the mount of its root, not in that of the configs
+        if (const StringView content = manager.GetContentDocumentPath(config); !content.empty()) {
+            state.path = String(content);
+        }
         return state;
     }
 

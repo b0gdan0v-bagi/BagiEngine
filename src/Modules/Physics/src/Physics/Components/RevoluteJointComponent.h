@@ -23,15 +23,15 @@ namespace BECore {
 
         void BuildJoint(PhysicsJointBuilder& builder) const override;
 
-        [[nodiscard]] bool IsMotorEnabled() const {
+        BE_CPP_ONLY("a script reads the field enableMotor") [[nodiscard]] bool IsMotorEnabled() const {
             return _enableMotor;
         }
-        void SetMotorEnabled(bool enabled);
+        BE_CPP_ONLY("a script writes the field enableMotor") void SetMotorEnabled(bool enabled);
 
-        [[nodiscard]] float GetMotorSpeed() const {
+        BE_CPP_ONLY("a script reads the field motorSpeed") [[nodiscard]] float GetMotorSpeed() const {
             return _motorSpeed;
         }
-        void SetMotorSpeed(float speed);
+        BE_CPP_ONLY("a script writes the field motorSpeed") void SetMotorSpeed(float speed);
 
     private:
         BE_REFLECT_FIELD PhysicsVec3 _axis{0.0f, 0.0f, 1.0f};

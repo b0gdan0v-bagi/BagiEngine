@@ -382,6 +382,8 @@ bagi.set(total, "style.visible", false)
 
 The element is the first of that name on the canvas of the node, `nil` when there is none; the items of a list are not found. It can be kept in `self` in `start`; one that left the screen is `stale_handle`.
 
+`canvas:SetRegion("table", { x = 0, y = 0, w = 200, h = 100 })` publishes a rect, in canvas units, for the elements whose `region` is that name; `canvas:RemoveRegion("table")` and `canvas:ClearRegions()` take regions back. No field holds them and no save keeps them.
+
 ## A game of several scripts: the mine
 <!-- keywords: example game, one script on several nodes, mine, fields -->
 
@@ -494,12 +496,12 @@ A key that `config/InputActions.xml` maps to a button's `action` sends the same 
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
-`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1). Scripts know only the names, so a key, a gamepad and a button on the screen are one thing to them.
+`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1; not a mouse axis: "Mouse look"). Scripts know only the names, so a key, a gamepad and a touch control are alike.
 
 - A press: `ActionEvent` with `event.action`, once when the action goes down. There is no release event.
-- A held action: `input:down("Jump")`, true while something holds it (a button on the screen only sends the press).
-- An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards, as on the screen.
-- A name the map does not have is the error `not_found`; `script_guide()` lists the names of this app.
+- A held action: `input:down("Jump")`, true while something holds it (a click button only sends the press; a touch one holds: "Touch controls").
+- An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards.
+- A name the map does not have is the error `not_found`; `script_guide()` lists this app's names.
 
 ```lua
 local Walk = { speed = 200 }
@@ -522,7 +524,7 @@ end
 return Walk
 ```
 
-An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick) and `Jump` (Space, gamepad `a`). The app's file replaces it whole:
+An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), `LookX`, `LookY` (mouse) and `Jump` (Space, gamepad `a`). The app's file replaces it whole:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -540,7 +542,37 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 </root>
 ```
 
-A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
+A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button takes fires no `mouse` binding. A bad row is logged and skipped.
+
+## Mouse look
+<!-- keywords: mouse look, camera, cursor, capture, look around, first person, LookX, sensitivity -->
+
+A row `<item axis="LookX" mouse="x" sensitivity="1"/>` makes an axis of mouse movement: how far the mouse moved in the last frame, not -1 to 1; a negative `sensitivity` inverts it. The engine's file has `LookX` and `LookY` (+ is down). On a camera, or on the parent of one:
+
+```lua
+local Look = { yaw = 0, pitch = 0, degrees = 0.1 }
+
+function Look:start()
+    self.place = self:component("TransformComponent")
+    input:captureCursor()
+end
+
+function Look:update()
+    self.yaw -= input:axis("LookX") * self.degrees
+    self.pitch = math.clamp(self.pitch - input:axis("LookY") * self.degrees, -80, 80)
+    self.place.rotation = vector.create(self.pitch, self.yaw, 0)
+end
+
+return Look
+```
+
+Keep it as a file and give it to a node: `script_write(path="assets/scripts/look.luau", text=...)`, then `scene_add_node(name="<name>", components=[{"type": "TransformComponent"}, {"type": "ScriptComponent", "script": "assets/scripts/look.luau"}])`.
+
+- No `dt`: the value is a distance, not a speed. Read it in `update`; `fixedUpdate` can run twice a frame and would turn twice.
+- `input:captureCursor()` hides and locks the cursor, `input:releaseCursor()` gives it back. A pause only suspends the capture.
+- On a phone these axes move by a finger dragged over a look area of a canvas (`UITouchLookComponent`; topic `content`, "Touch controls"), with the same script.
+- Release before you show a menu: while captured, a click hits no element, and a modal canvas swallows it.
+- In the editor a click on the Viewport captures and Escape releases; in a browser it takes a click. With no capture the mouse still turns (drag to look).
 
 ## A new key for the app
 <!-- keywords: add a key, bind a key, new key, key binding, InputActions.xml -->
@@ -582,6 +614,92 @@ return Ball
 - `GetLinearVelocity()` is what the body has now, a push included after the next step; the field `linearVelocity` is what was written last.
 - In 3D the same calls take `z` too, and y grows upwards.
 
+## 3D rays, sweeps and overlaps
+<!-- keywords: raycast, shape cast, overlap, line of sight, PhysicsWorld3D, collision query -->
+
+The physics world of a 3D scene says what is solid where, so a script needs no collision maths:
+
+```lua
+local world = self:sceneSystem("PhysicsWorld3D")
+local hit = world:RayCast(from, to)            -- the nearest, or nil
+local hits = world:RayCastAll(from, to)        -- all, nearest first
+local first = world:ShapeCast({ kind = "Sphere", radius = 0.5 }, from, to)   -- a shape moved along it
+local near = world:Overlap({ kind = "Box", size = vector.create(2, 2, 2) }, center)
+```
+
+- `from`, `to` and `center` are vectors in scene units.
+- Shapes: `Sphere` (`radius`), `Box` (`size`, the full sides), `Capsule` (`radius`, `height` from end to end along Y). `rotation`, a `bagi.turn` table, turns a box or a capsule.
+- The optional last argument filters: `{ layers = { "Wall" }, ignoreBody = self:node() }`. `layers` names the `collisionLayer` of what counts; `ignoreBody` is a node with a rigid body or a character controller to leave out, usually the caster's.
+- A hit has `collider` (the component), `node` (its node), `bodyNode` (the body's), `point`, `normal` (towards the caster) and `distance` (how far the cast went; 0 for an overlap).
+- A list starts at 1 and is empty when nothing is met. Sensors are never met.
+- The world is as the last step left it: before the first step everything is `nil` or empty. The system is `nil` in a scene with no physics component.
+
+## Third-person hero: the walk
+<!-- keywords: third person, character controller, walk, jump, hero, CharacterControllerComponent -->
+
+The controller stops at what is solid and climbs slopes and steps. Nodes (3D: topic `scene3d`):
+
+- `World`: `PhysicsWorld3DComponent`.
+- Floor and walls: `TransformComponent`, `RigidBodyComponent` (`bodyType` `Static`), `BoxColliderComponent` (`size`), `MeshRendererComponent`.
+- `Hero`: `TransformComponent` (`y` 0.9 on a floor whose top is 0), `CharacterControllerComponent`, `CapsuleColliderComponent` (`radius` 0.3, `height` 1.8), this script, a `MeshRendererComponent` to draw it; no `RigidBodyComponent`. The node is the capsule's middle.
+
+```lua
+local Hero = { speed = 4, jump = 5 }
+
+function Hero:start()
+    self.body = self:component("CharacterControllerComponent")
+    self:on("ActionEvent", self.onAction)
+end
+
+function Hero:update()
+    -- MoveY is -1 for up: away from a camera that looks along -Z
+    local move = vector.create(input:axis("MoveX"), 0, input:axis("MoveY"))
+    if vector.magnitude(move) > 1 then move = vector.normalize(move) end
+    self.body.moveVelocity = move * self.speed
+end
+
+function Hero:onAction(event)
+    if event.action == "Jump" then
+        self.body:Jump(self.jump)   -- does nothing in the air
+    end
+end
+
+return Hero
+```
+
+- Walking is the field `moveVelocity`, units a second; its y is not used.
+- `self.body:GetGroundState()` is `"OnGround"`, `"OnSteepGround"`, `"NotSupported"` or `"InAir"`. Also `GetGroundNode`, `GetGroundNormal`, `GetVelocity` (zero against a wall).
+
+## Third-person hero: the camera
+<!-- keywords: follow camera, third person camera, camera collision, stop at walls, spring arm -->
+
+`Pivot` (`TransformComponent` with `rotation` "-15,0,0", this script) has a child `Camera` (`TransformComponent`, `Camera3DComponent`). The pivot follows `Hero`; the camera sits back along the pivot's Z, nearer when something solid is in the way.
+
+```lua
+local Follow = { height = 0.7, distance = 6, radius = 0.2 }
+
+function Follow:start()
+    self.place = self:component("TransformComponent")
+    self.camera = self:find("Pivot/Camera", "TransformComponent")
+    self.hero = self:node("Hero")
+    self.world = self:sceneSystem("PhysicsWorld3D")
+    self.shape = { kind = "Sphere", radius = self.radius }
+    self.filter = { ignoreBody = self.hero }
+end
+
+function Follow:update()
+    local from = self.hero:worldPosition() + vector.create(0, self.height, 0)
+    self.place.x, self.place.y, self.place.z = from.x, from.y, from.z
+    local far = self:node():worldPosition(vector.create(0, 0, self.distance))
+    local hit = self.world:ShapeCast(self.shape, from, far, self.filter)
+    self.camera.z = hit and hit.distance or self.distance
+end
+
+return Follow
+```
+
+- A sphere is swept, not a ray, so the view does not cut into a wall it grazes. Keep `radius` below the hero's, or the sweep can start inside a wall the hero touches.
+
 ## Sound, themes, Back
 <!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume -->
 
@@ -597,6 +715,7 @@ bagi.quality.set("low")                -- the 3D picture: "low", "medium" or "hi
 - A level outside 0 to 1 is clamped. An unknown level, theme or quality is `not_found`.
 - No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A sound level or a theme set while the editor plays stays after Stop, the quality is put back.
 - `BackEvent` is the Back of a phone that nothing before the scripts took: not a focused text field, not a window that closed. Subscribe with `self:on("BackEvent", ...)` and call `bagi.takeBack()` when the screen has something to leave: a Back that nobody takes quits the app. The first call of one Back answers true, a call outside a Back false. The Escape key of a desktop does not send it, so give the screen a button too; `ui_back` presses it.
+- An `AudioSourceComponent` of a node plays the clip of its field `clip`: `source:Play()`, `source:Stop()`, `source:IsPlaying()`.
 
 ## A dark theme with tokens
 <!-- keywords: dark theme, light theme, UIThemes, color token, palette, night mode -->
@@ -763,6 +882,31 @@ bagi.set(app, "slots[0]", 3)
 ```
 
 The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`, and `:remove()`, which does nothing).
+
+## Methods with tables, lists and nodes
+<!-- keywords: method arguments, struct, list result, out list, sceneSystem, scene system, component argument -->
+
+```lua
+local waves = self:sceneSystem("WaveSystem")        -- a system of the scene by its type name, nil while the scene has made none
+local spawned = waves:Spawn({ count = 3, at = self:node("Gate") })
+for _, enemy in spawned do enemy.visible = true end
+```
+
+The block shows the form only. `script_guide` with `type` gives a stub of each method a script can call, with the types it names; a method with no stub cannot be called.
+
+- A struct is a table by field name: a field left out keeps its default, an unknown one refuses the call. A list is a table from 1. An enum is its name, a math value as in "Values" (a `Quat` is the table here, never degrees).
+- A node is a node value, a component the object that `self:component` gives. A removed node or a component of another type is `bad_arguments`, and the method does not run.
+- A struct or a list given back is a new table, so read it directly: `hits[1].node`. Where the C++ method fills a list of its caller (the hits of a ray), that list is its result.
+- A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
+- `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
+- `board:FindItemNode(7)` is the node an `ItemBoardComponent` shows for the item of that key, `nil` for a key it does not show.
+
+## Switch off, play a clip, burst particles
+<!-- keywords: disable component, SetEnabled, play animation, clip finished, particles, burst -->
+
+- `component:SetEnabled(false)` switches a component off and `true` on again, `component:IsEnabled()` reads it. One with nothing to switch off (a transform, a rect) goes on working.
+- An `AnimatorComponent` or `SkeletonComponent` plays the clip its fields `clip`, `loop` and `speed` name: write them to start one. `animator:IsFinished("")` says that a clip without `loop` reached its end; `GetTime`, `SetTime(seconds, "")`, `Stop("")` and `SetLayerWeight(layer, weight)` take a layer by its name, `""` being the base.
+- A particle emitter takes `emitter:Play()`, `Stop()`, `Clear()` and `IsEmitting()`. `emitter:BurstAtCenter(count, tint)` or `emitter:Burst(x, y, count, tint)` of a `ParticleEmitterComponent`, and `Burst(count, tint)` of a `ParticleEmitter3DComponent`, spawn at once: a count below 0 is the effect's `burstCount`, `tint` is `{ r = 255, g = 255, b = 255, a = 255 }`.
 
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->

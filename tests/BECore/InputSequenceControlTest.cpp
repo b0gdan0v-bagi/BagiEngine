@@ -26,7 +26,7 @@ namespace BECore::Tests {
 
         constexpr StringView kBindings = R"(<root>
   <actions><item action="SequenceJump" key="Space"/></actions>
-  <axes><item axis="SequenceMove" negativeKey="Left" positiveKey="Right"/></axes>
+  <axes><item axis="SequenceMove" negativeKey="Left" positiveKey="Right"/><item axis="SequenceLook" mouse="x"/></axes>
 </root>)";
 
         constexpr StringView kCategory = "FakeScripts";
@@ -203,6 +203,7 @@ namespace BECore::Tests {
             R"({"steps":[{"key":"Space"},{"name":"NoSuchNameOfSequence"}]})",
             R"({"steps":[{"key":"Space"},{"key":"A","name":"SequenceJump"}]})",
             R"({"steps":[{"key":"Space"},{"name":"SequenceMove"}]})",
+            R"({"steps":[{"key":"Space"},{"name":"SequenceLook","value":1}]})",
             R"({"steps":[{"key":"Space"},{"name":"SequenceJump","value":1}]})",
             R"({"steps":[{"key":"Space"},{"value":1}]})",
             R"({"steps":[{"key":"Space"},{"hold":0}]})",

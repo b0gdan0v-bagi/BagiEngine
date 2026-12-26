@@ -225,7 +225,7 @@ Not every file is edited the same way. In plain words:
 
 - It does not edit a scene as a document: scenes are `scene_*`.
 - It does not write outside the project: a path outside it is refused.
-- It does not make a file. `doc_open` opens an existing one: an app with no `UIStrings.xml` has no strings document until you add the first file.
+- It does not make a file without saying so: `doc_open` opens an existing one. Only `create` makes a new screen, material, node file, bindings document, strings file or other config, and never over a file that is there. `doc_list` with `creatable` lists each kind of file, with how one is made or why it cannot be.
 - It does not touch what a document refuses: the `variants` of a screen, a field the class marks read-only, the versions in `project.xml`.
 - It does not restart the running app. A saved screen or node file shows at once in the editor and in a development build; strings and fonts are read again only when the app starts.
 

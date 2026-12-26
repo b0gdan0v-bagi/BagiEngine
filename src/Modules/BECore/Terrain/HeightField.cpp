@@ -7,15 +7,10 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kMaxRawSample = 65535.0f;
         constexpr size_t kBytesPerSample = 2;
 
         /// In cells: a world position brought into the space of a tile may miss the shared edge of two tiles by its rounding
         constexpr float kEdgeTolerance = 0.001f;
-
-        bool IsSide(uint32_t side) {
-            return side >= kMinHeightFieldSide && side <= kMaxHeightFieldSide && std::has_single_bit(side - 1);
-        }
 
         bool IsTileSize(const Vec2& size) {
             return size.IsFinite() && size.x > 0.0f && size.y > 0.0f;
@@ -23,10 +18,14 @@ namespace BECore {
 
     }  // namespace
 
+    bool IsHeightFieldSide(uint32_t side) {
+        return side >= kMinHeightFieldSide && side <= kMaxHeightFieldSide && std::has_single_bit(side - 1);
+    }
+
     std::expected<HeightField, String> HeightField::FromR16(Span<const uint8_t> bytes, const Vec2& size, float minHeight, float maxHeight) {
         const size_t count = bytes.size() / kBytesPerSample;
         const uint32_t side = static_cast<uint32_t>(std::sqrt(static_cast<double>(count)));
-        if (bytes.size() % kBytesPerSample != 0 || size_t{side} * side != count || !IsSide(side)) {
+        if (bytes.size() % kBytesPerSample != 0 || size_t{side} * side != count || !IsHeightFieldSide(side)) {
             return std::unexpected(Format("{} bytes are not n x n 16-bit samples with n = 2^m + 1 from {} to {}", bytes.size(), kMinHeightFieldSide, kMaxHeightFieldSide));
         }
         if (!std::isfinite(minHeight) || !std::isfinite(maxHeight) || maxHeight < minHeight) {
@@ -37,13 +36,13 @@ namespace BECore {
         Vector<float> samples(count);
         for (size_t i = 0; i < count; ++i) {
             const uint32_t raw = uint32_t{bytes[i * kBytesPerSample]} | (uint32_t{bytes[i * kBytesPerSample + 1]} << 8);
-            samples[i] = minHeight + static_cast<float>(raw) / kMaxRawSample * range;
+            samples[i] = minHeight + static_cast<float>(raw) / kMaxRawHeightSample * range;
         }
         return FromSamples(std::move(samples), side, size);
     }
 
     std::expected<HeightField, String> HeightField::FromSamples(Vector<float> samples, uint32_t side, const Vec2& size) {
-        if (!IsSide(side) || samples.size() != size_t{side} * side) {
+        if (!IsHeightFieldSide(side) || samples.size() != size_t{side} * side) {
             return std::unexpected(Format("{} samples are not {} x {} with a side of 2^m + 1 from {} to {}", samples.size(), side, side, kMinHeightFieldSide, kMaxHeightFieldSide));
         }
         if (!IsTileSize(size)) {

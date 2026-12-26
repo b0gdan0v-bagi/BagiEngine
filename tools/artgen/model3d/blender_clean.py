@@ -21,11 +21,13 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-COLLISION_FOLDER = str(Path(__file__).resolve().with_name("collision"))
-if COLLISION_FOLDER not in sys.path:
-    sys.path.append(COLLISION_FOLDER)
+# Blender does not put a script's folder on the path
+for folder in (str(Path(__file__).resolve().parent), str(Path(__file__).resolve().with_name("collision"))):
+    if folder not in sys.path:
+        sys.path.append(folder)
 
 import blender_collision  # noqa: E402
+from blender_gltf import import_gltf  # noqa: E402
 from collision_names import is_part  # noqa: E402
 
 REPORT_PREFIX = "ARTGEN_CLEAN "
@@ -358,7 +360,7 @@ def clean(input, output, triangles=None, settings=None, collision_parts=None):
 
 def _clean_imported(input, output, settings):
     existing = set(bpy.data.objects)
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(input)):
+    if "FINISHED" not in import_gltf(input):
         raise CleanError(f"Blender could not import {input.name}")
     objects = [obj for obj in bpy.data.objects if obj not in existing]
     meshes = [obj for obj in objects if obj.type == "MESH" and not is_part(obj)]

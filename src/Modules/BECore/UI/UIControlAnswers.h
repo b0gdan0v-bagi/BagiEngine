@@ -243,6 +243,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD Optional<PoolString> action;
         BE_REFLECT_FIELD Optional<uint32_t> anchor;
+        /// Of a touch stick: the axes it feeds, "" for none
+        BE_REFLECT_FIELD Optional<PoolString> axisX;
+        BE_REFLECT_FIELD Optional<PoolString> axisY;
         BE_REFLECT_FIELD Optional<UIBadgeAnswer> badge;
         BE_REFLECT_FIELD Optional<PoolString> bind;
         BE_REFLECT_FIELD bool blocksInput = false;
@@ -290,6 +293,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<UIScrollAnswer> scroll;
         BE_REFLECT_FIELD Optional<bool> selected;
         BE_REFLECT_FIELD Optional<TextView> selectedValue;
+        /// Of a look area: its mouse movement for each canvas unit of a drag
+        BE_REFLECT_FIELD Optional<float> sensitivity;
         BE_REFLECT_FIELD Optional<double> sliderValue;
         /// The named states that are on for this element itself, sorted by name
         BE_REFLECT_FIELD Optional<ArenaVector<PoolString>> states;

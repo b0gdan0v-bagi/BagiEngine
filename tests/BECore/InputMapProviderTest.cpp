@@ -1,15 +1,20 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/UIInputEvents.h>
@@ -44,12 +49,22 @@ namespace BECore::Tests {
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
         }
 
-        void PushFinger(SDL_EventType type) {
+        void PushMotion(uint32_t which, float dx, float dy) {
+            SDL_Event event{};
+            event.motion = Motion(10.0f, 10.0f);
+            event.motion.type = SDL_EVENT_MOUSE_MOTION;
+            event.motion.which = which;
+            event.motion.xrel = dx;
+            event.motion.yrel = dy;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushFinger(SDL_EventType type, SDL_FingerID finger = 5, float x = 0.5f) {
             SDL_Event event{};
             event.type = type;
             event.tfinger.touchID = kScreenTouch;
-            event.tfinger.fingerID = 5;
-            event.tfinger.x = 0.5f;
+            event.tfinger.fingerID = finger;
+            event.tfinger.x = x;
             event.tfinger.y = 0.5f;
             event.tfinger.windowID = kWindowId;
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
@@ -97,6 +112,72 @@ namespace BECore::Tests {
             return SDL_AttachVirtualJoystick(&desc);
         }
 
+        void PushWheel() {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.wheel.which = 1;
+            event.wheel.y = 1.0f;
+            event.wheel.mouse_x = 10.0f;
+            event.wheel.mouse_y = 10.0f;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushWindowEvent(SDL_EventType type) {
+            SDL_Event event{};
+            event.type = type;
+            event.window.windowID = kWindowId;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        /// What is on the output and nothing off it: takes every event there, as an element of the HUD under the cursor does
+        class HudElement : public IUIInputHandler {
+        public:
+            HudElement() {
+                CoreManager::GetUIInput().Register(*this, 0);
+            }
+
+            ~HudElement() override {
+                CoreManager::GetUIInput().Unregister(*this);
+            }
+
+            HudElement(const HudElement&) = delete;
+            HudElement& operator=(const HudElement&) = delete;
+
+            bool ContainsPoint(float x, float y) const override {
+                return x >= 0.0f && y >= 0.0f;
+            }
+
+            bool OnMouseButtonDown(const SDL_MouseButtonEvent&) override {
+                ++presses;
+                return true;
+            }
+
+            bool OnMouseButtonUp(const SDL_MouseButtonEvent&) override {
+                ++releases;
+                return true;
+            }
+
+            bool OnMouseMotion(const SDL_MouseMotionEvent&) override {
+                ++motions;
+                return true;
+            }
+
+            bool OnMouseWheel(const SDL_MouseWheelEvent&) override {
+                ++wheels;
+                return true;
+            }
+
+            void OnPointerLeave(uint32_t) override {
+                ++leaves;
+            }
+
+            int presses = 0;
+            int releases = 0;
+            int motions = 0;
+            int wheels = 0;
+            int leaves = 0;
+        };
+
         /// Takes every press
         class Shield : public IUIInputHandler {
         public:
@@ -114,7 +195,41 @@ namespace BECore::Tests {
             bool OnMouseButtonDown(const SDL_MouseButtonEvent&) override {
                 return true;
             }
+
+            bool OnMouseMotion(const SDL_MouseMotionEvent&) override {
+                return true;
+            }
         };
+
+        // A stick over the left half of the output, its base centred there, and a button over the right half
+        constexpr const char* kTouchScreenXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+    <elements>
+      <element type="UIElement" name="Stick" anchorMin="0,0" anchorMax="0.5,1">
+        <components><component type="UITouchStickComponent" axisX="Move"/></components>
+      </element>
+      <element type="UIElement" name="Jump" anchorMin="0.5,0" anchorMax="1,1">
+        <components><component type="UITouchButtonComponent" action="Jump"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
+
+        // The same with a look area in place of the button
+        constexpr const char* kLookScreenXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+    <elements>
+      <element type="UIElement" name="Stick" anchorMin="0,0" anchorMax="0.5,1">
+        <components><component type="UITouchStickComponent" axisX="Move"/></components>
+      </element>
+      <element type="UIElement" name="Look" anchorMin="0.5,0" anchorMax="1,1">
+        <components><component type="UITouchLookComponent"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
 
         /// What the map said when the raw key event arrived
         class KeyDownProbe : public SubscriptionHolder {
@@ -136,7 +251,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The window's events through the provider to the global map, whose bindings here are Space, the left mouse button and the pad's south button for
-    /// Jump, and the left stick for Move
+    /// Jump, the left stick for Move and the mouse's sideways movement for Look
     class InputMapProviderTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -157,9 +272,11 @@ namespace BECore::Tests {
             bindings._actions[1]._mouse = "left";
             bindings._actions[2]._action = "Jump"_intern;
             bindings._actions[2]._button = "a";
-            bindings._axes.resize(1);
+            bindings._axes.resize(2);
             bindings._axes[0]._axis = "Move"_intern;
             bindings._axes[0]._gamepadAxis = "leftx";
+            bindings._axes[1]._axis = "Look"_intern;
+            bindings._axes[1]._mouse = "x";
             Map().SetBindings(bindings);
         }
 
@@ -167,7 +284,7 @@ namespace BECore::Tests {
             _provider.Destroy();
             CoreManager::GetUIInput().GetTextInput().Release(_field);
             CoreManager::GetPause().SetPaused(false);
-            CoreManager::GetPlaySession().Reset();
+            CoreManager::GetPlaySession().Reset();  // the cursor capture with it
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             if (ImGui::GetCurrentContext() != nullptr) {
                 ImGui::DestroyContext();
@@ -188,6 +305,13 @@ namespace BECore::Tests {
         float Move() {
             _provider.ProcessEvents();
             return Map().GetAxis("Move"_intern);
+        }
+
+        /// What one game frame reads after the events that wait
+        float Look() {
+            _provider.ProcessEvents();
+            Map().LatchMouseMovement();
+            return Map().GetAxis("Look"_intern);
         }
 
         SDLEventsProvider _provider;
@@ -300,6 +424,115 @@ namespace BECore::Tests {
         const Shield late;
         ASSERT_NO_FATAL_FAILURE(PushMouse(false));
         EXPECT_FALSE(IsJumpDown());
+    }
+
+    TEST_F(InputMapProviderTest, MouseMotionFeedsItsAxisInWindowUnits) {
+        // The window has a pixel density of 2, which the positions of the UI take and the movement does not
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_PEN_MOUSEID, 1.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 7.0f);
+    }
+
+    TEST_F(InputMapProviderTest, MotionOfAGatedGameAFingerOrOverTheUiFeedsNoAxis) {
+        CoreManager::GetPause().SetPaused(true);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        _provider.ProcessEvents();
+        CoreManager::GetPause().SetPaused(false);
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "paused";
+
+        {
+            const Shield shield;
+            ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+            EXPECT_FLOAT_EQ(Look(), 0.0f) << "taken by the UI";
+        }
+
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN));
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION));
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a finger";
+
+        // Without finger events the synthesized mouse reaches the UI, and is a finger all the same
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION, false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_TOUCH_MOUSEID, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a synthesized touch";
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION, true);
+    }
+
+    TEST_F(InputMapProviderTest, ACapturedMouseMovesItsAxisPastImGuiAndTheUi) {
+        HudElement hud;
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureMouse = true;
+        CoreManager::GetCursorCapture().Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 6.0f);
+        EXPECT_EQ(hud.motions, 0);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_TOUCH_MOUSEID, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a finger never moves a mouse axis";
+    }
+
+    TEST_F(InputMapProviderTest, AClickOfACapturedCursorReachesTheBindingsAndNoElement) {
+        HudElement hud;
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureMouse = true;
+        CoreManager::GetCursorCapture().Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushMouse(true));
+        EXPECT_TRUE(IsJumpDown());
+        ASSERT_NO_FATAL_FAILURE(PushMouse(false));
+        ASSERT_NO_FATAL_FAILURE(PushWheel());
+        EXPECT_FALSE(IsJumpDown());
+        EXPECT_EQ(hud.presses + hud.releases + hud.wheels, 0);
+    }
+
+    TEST_F(InputMapProviderTest, APressBegunBeforeTheCaptureStillGetsItsRelease) {
+        HudElement hud;
+        ASSERT_NO_FATAL_FAILURE(PushMouse(true));
+        _provider.ProcessEvents();
+        ASSERT_EQ(hud.presses, 1);
+
+        CoreManager::GetCursorCapture().Request(true);
+        ASSERT_NO_FATAL_FAILURE(PushMouse(false));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(hud.releases, 1);
+    }
+
+    TEST_F(InputMapProviderTest, TheCaptureEndsTheHoverOfTheElementUnderTheCursor) {
+        HudElement hud;
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 0.0f, 0.0f));
+        _provider.ProcessEvents();
+
+        CoreManager::GetCursorCapture().Request(true);
+        _provider.ProcessEvents();
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(hud.leaves, 1);
+    }
+
+    TEST_F(InputMapProviderTest, TheViewStandsWhileARequestedCaptureIsNotInEffect) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        capture.Request(true);
+        capture.SetGranted(false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f);
+
+        // Without a request the movement is a drag to look around, and the UI's own when it takes it
+        capture.Request(false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 6.0f);
+    }
+
+    TEST_F(InputMapProviderTest, AWindowWithoutTheFocusHoldsNoCursor) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        capture.Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushWindowEvent(SDL_EVENT_WINDOW_FOCUS_LOST));
+        _provider.ProcessEvents();
+        EXPECT_FALSE(capture.IsInEffect());
+        ASSERT_NO_FATAL_FAILURE(PushWindowEvent(SDL_EVENT_WINDOW_FOCUS_GAINED));
+        _provider.ProcessEvents();
+        EXPECT_TRUE(capture.IsInEffect());
     }
 
     TEST_F(InputMapProviderTest, AnInjectedClickPressesThroughAPauseAndNotWhileTheScenesAreEdited) {
@@ -460,6 +693,71 @@ namespace BECore::Tests {
         ASSERT_TRUE(SDL_DetachVirtualJoystick(pad)) << SDL_GetError();
         EXPECT_FALSE(IsJumpDown());
         EXPECT_EQ(SDL_GetGamepadFromID(pad), nullptr);
+    }
+
+    TEST_F(InputMapProviderTest, ACancelledFingerLetsGoOfTheStickAndTheButtonItHeld) {
+        auto renderer = New<RecordingRenderer>();
+        renderer->width = 1600.0f;
+        renderer->height = 1200.0f;
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kTouchScreenXml));
+            auto scenes = New<SceneManager>();
+            scenes->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            scenes->Initialize();
+            scenes->DrawAll();
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 2, 0.75f));
+            EXPECT_GT(Move(), 0.0f);
+            EXPECT_TRUE(IsJumpDown());
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_CANCELED, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_CANCELED, 2, 0.75f));
+            EXPECT_EQ(Move(), 0.0f);
+            EXPECT_FALSE(IsJumpDown());
+            EXPECT_FALSE(Map().IsAnyHeld());
+        }
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
+    TEST_F(InputMapProviderTest, AFingerDragOnALookAreaFeedsTheMouseAxisWhileAnotherHoldsAStick) {
+        auto renderer = New<RecordingRenderer>();
+        renderer->width = 1600.0f;
+        renderer->height = 1200.0f;
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kLookScreenXml));
+            auto scenes = New<SceneManager>();
+            scenes->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            scenes->Initialize();
+            scenes->DrawAll();
+            Look();  // what an earlier case of the process moved
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 2, 0.75f));
+            EXPECT_EQ(Look(), 0.0f);
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 1, 0.1f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 2, 0.875f));
+            EXPECT_FLOAT_EQ(Look(), 100.0f) << "an eighth of the window in canvas units, which are two of its pixels at this density";
+            EXPECT_LT(Move(), 0.0f) << "the stick keeps its finger";
+
+            CoreManager::GetPause().SetPaused(true);
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 2, 0.75f));
+            _provider.ProcessEvents();
+            CoreManager::GetPause().SetPaused(false);
+            EXPECT_EQ(Look(), 0.0f) << "paused";
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP, 1, 0.1f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP, 2, 0.75f));
+            _provider.ProcessEvents();
+            Look();
+        }
+        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

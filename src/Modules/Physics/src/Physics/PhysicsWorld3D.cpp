@@ -6,6 +6,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/BoneAttachmentSystem.h>
 #include <BECore/Time/Time.h>
+#include <Generated/PhysicsWorld3D.gen.hpp>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>

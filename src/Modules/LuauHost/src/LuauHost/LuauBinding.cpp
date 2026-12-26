@@ -1,6 +1,7 @@
 #include "LuauBinding.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyPath.h>
@@ -172,11 +173,15 @@ namespace BECore {
         lua_setfield(state, -2, "store");
         lua_setglobal(state, "bagi");
 
-        lua_createtable(state, 0, 2);
+        lua_createtable(state, 0, 4);
         lua_pushcfunction(state, &Shell<&LuauBinding::InputDown>, "input.down");
         lua_setfield(state, -2, "down");
         lua_pushcfunction(state, &Shell<&LuauBinding::InputAxis>, "input.axis");
         lua_setfield(state, -2, "axis");
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputCaptureCursor>, "input.captureCursor");
+        lua_setfield(state, -2, "captureCursor");
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputReleaseCursor>, "input.releaseCursor");
+        lua_setfield(state, -2, "releaseCursor");
         lua_setglobal(state, "input");
 
         lua_getglobal(state, "bagi");
@@ -321,6 +326,22 @@ namespace BECore {
         return 1;
     }
 
+    int LuauBinding::InputCaptureCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:captureCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(true);
+        return 0;
+    }
+
+    int LuauBinding::InputReleaseCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:releaseCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(false);
+        return 0;
+    }
+
     int LuauBinding::PushInstanceMethods(lua_State* state, uint32_t id) {
         if (_instances == nullptr) {
             return 0;
@@ -334,6 +355,7 @@ namespace BECore {
         };
         push("component", &Shell<&LuauBinding::Component>);
         push("find", &Shell<&LuauBinding::Find>);
+        push("sceneSystem", &Shell<&LuauBinding::FindSystem>);
         push("on", &Shell<&LuauBinding::On>);
         push("listen", &Shell<&LuauBinding::Listen>);
         push("emit", &Shell<&LuauBinding::Emit>);
@@ -369,6 +391,15 @@ namespace BECore {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, kScriptFileNotText);
         }
         return PushComponent(state, path, *type, script);
+    }
+
+    int LuauBinding::FindSystem(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:sceneSystem takes the name of the type of a scene system");
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        return PushFoundObject(state, _instances->FindSceneSystem(instance, *name));
     }
 
     int LuauBinding::On(lua_State* state) {
@@ -627,6 +658,10 @@ namespace BECore {
             PushObject(state, *handle);
             return 1;
         }
+        if (const NodeId* node = std::get_if<NodeId>(&value)) {
+            PushNodeById(state, node->value);
+            return 1;
+        }
         if (const Optional<LeafRefusal> refusal = PushLuauValue(state, value)) {
             return PushError(state, kRaise, ScriptStatusOf(refusal->code), refusal->reason);
         }
@@ -769,18 +804,59 @@ namespace BECore {
                     arguments.push_back(ScriptValue{});
                     continue;
                 }
-                const auto value = ReadLuauValue(state, static_cast<int>(i) + 2, MathTypeOf(ValueTypeOf(*params[i].type)));
+                const int slot = static_cast<int>(i) + 2;
+                const Optional<MathType> math = MathTypeOf(ValueTypeOf(*params[i].type));
+                // A struct or a list, which the host reads out of the table itself
+                if (!math && lua_istable(state, slot)) {
+                    arguments.push_back(ScriptTable{static_cast<uint32_t>(slot)});
+                    continue;
+                }
+                const auto value = ReadLuauValue(state, slot, math);
                 if (!value) {
                     return PushError(state, kRaise, ScriptStatus::bad_arguments, Format("argument '{}': {}", params[i].name, value.error().reason));
                 }
                 arguments.push_back(*value);
             }
         }
-        const auto result = _host.Call(*object, *method, Span<const ScriptValue>(arguments.data(), arguments.size()));
+        LuauScriptValues values(state);
+        std::expected<ScriptValue, ScriptError> result;
+        const auto call = [&](ISerializer* sink) { result = _host.Call(*object, *method, Span<const ScriptValue>(arguments.data(), arguments.size()), &values, sink); };
+        bool table = false;
+        if (found) {
+            const auto pushLink = [this, state](const LuauLink& link) { return PushLink(state, link); };
+            table = PushLuauResult(state, *found.method->result, _host.Registry(), pushLink, [&call](ISerializer& sink) { call(&sink); });
+        } else {
+            // The host says that there is no such method
+            call(nullptr);
+        }
         if (!result) {
             return PushError(state, kRaise, result.error().code, result.error().message);
         }
-        return Push(state, *result);
+        return table ? 1 : Push(state, *result);
+    }
+
+    bool LuauBinding::PushLink(lua_State* state, const LuauLink& link) {
+        ILuauNodeHost* const nodes = _instances != nullptr ? _instances->GetNodeHost() : nullptr;
+        if (nodes == nullptr) {
+            return false;
+        }
+        if (const NodeId* id = std::get_if<NodeId>(&link)) {
+            PushNodeById(state, id->value);
+            return true;
+        }
+        // A result with a `const` pointee is refused before the call (`ScriptShapeOf`), so what is written here was not `const`
+        if (const auto* node = std::get_if<const SceneNode*>(&link)) {
+            const Optional<NodeId> handed = nodes->HandOutNode(const_cast<SceneNode&>(**node));
+            if (handed) {
+                PushNode(state, handed->value);
+            }
+            return handed.has_value();
+        }
+        const Optional<ScriptHandle> handle = nodes->HandOutComponent(const_cast<IComponent&>(*std::get<const IComponent*>(link)));
+        if (handle) {
+            PushObject(state, *handle);
+        }
+        return handle.has_value();
     }
 
     LuauBinding::TypeMembers& LuauBinding::MembersOf(lua_State* state, const TypeInfo& type) {
@@ -888,13 +964,13 @@ namespace BECore {
         lua_remove(state, -2);
     }
 
-    void LuauBinding::PushEventNode(lua_State* state, uint32_t instance, uint64_t node) {
+    void LuauBinding::PushNodeById(lua_State* state, uint64_t node) {
         ILuauNodeHost* const nodes = _instances != nullptr ? _instances->GetNodeHost() : nullptr;
         if (nodes == nullptr) {
             lua_pushnil(state);
             return;
         }
-        nodes->HandOutById(instance, node);
+        nodes->HandOutById(node);
         PushNode(state, node);
     }
 

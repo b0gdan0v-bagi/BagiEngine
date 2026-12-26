@@ -25,6 +25,9 @@ namespace BECore {
 
         [[nodiscard]] uint32_t ComponentCount() const;
 
+        /// The bytes of one element, without what the stride adds
+        [[nodiscard]] uint32_t ElementSize() const;
+
         /// Every component of every element into @p out (resized), element after element, a matrix column by column; refused when a float is
         /// not finite
         [[nodiscard]] std::expected<void, String> ReadFloats(Vector<float>& out) const;

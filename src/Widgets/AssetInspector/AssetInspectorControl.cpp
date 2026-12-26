@@ -7,6 +7,7 @@
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorAnswers.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/AssetInspector/TerrainFilesControl.h>
 
 namespace BECore {
 
@@ -67,12 +68,14 @@ namespace BECore {
                                              {{"path", "string", true, "The virtual path of an asset the Files panel lists, such as assets/board.png"}}});
         service.DescribeMethod(kListMethod, {"The open asset inspector windows with their unsaved flags", {}, /*quiet=*/true});
         RegisterAssetFilesControl(service, widget);
+        RegisterTerrainFilesControl(service, widget);
     }
 
     void UnregisterAssetInspectorControl(ControlService& service) {
         service.UnregisterHandler(kOpenMethod);
         service.UnregisterHandler(kListMethod);
         UnregisterAssetFilesControl(service);
+        UnregisterTerrainFilesControl(service);
     }
 
 }  // namespace BECore

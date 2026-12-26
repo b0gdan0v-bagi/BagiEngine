@@ -154,6 +154,44 @@ namespace BECore::Tests {
             EXPECT_EQ(Offers(FilterCommands("export", GetEditorCommands()), "view.export"), shipped);
             EXPECT_TRUE(IsEditorCommandAvailable("view.console"));
         }
+
+        const ScopedEngineTools tools(false);
+        Optional<StringView> ofTheMakingEditor;
+        {
+            const ScopedProjectTemplates templates(true);
+            ofTheMakingEditor = FindEditorCommandUnavailableReason("export.start");
+        }
+        const ScopedProjectTemplates templates(false);
+        const Optional<StringView> ofAnAppsEditor = FindEditorCommandUnavailableReason("export.start");
+        ASSERT_TRUE(ofTheMakingEditor && ofAnAppsEditor);
+        EXPECT_NE(ofTheMakingEditor->find("export.py"), StringView::npos) << ofTheMakingEditor->data();
+        EXPECT_NE(ofAnAppsEditor->find("plain BagiEngine editor"), StringView::npos) << ofAnAppsEditor->data();
+    }
+
+    TEST(EditorHostTest, EveryRowTheHostDoesNotOfferSaysWhy) {
+        const ScopedProjectTemplates templates(false);
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(false);
+        for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+            const ScopedEditorHost host(kind);
+            for (const EditorCommand& command : GetEditorCommands()) {
+                const StringView id = command.id.ToStringView();
+                const Optional<StringView> reason = FindEditorCommandUnavailableReason(id);
+                EXPECT_EQ(reason.has_value(), !IsEditorCommandAvailable(id)) << id.data();
+                if (reason) {
+                    EXPECT_FALSE(reason->empty()) << id.data();
+                }
+            }
+        }
+    }
+
+    TEST(EditorHostTest, APackageThatExportsByItselfOffersExportWithNoScriptAndNothingElseThatNeedsOne) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(true);
+        EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
+        EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
+        EXPECT_FALSE(IsEditorCommandAvailable("view.generate"));
     }
 
     TEST(EditorHostTest, TheEnginesCheckoutHasTheScriptsOfExportAndGenerate) {

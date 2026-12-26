@@ -58,7 +58,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 **Run state:** what a component holds outside reflected fields is in a state dump only through `SaveRunState()` / `ReadRunState()` / `StartRunState()` / `ApplyRunState()` (`Dump/CLAUDE.md`, "Run state").
 
-**Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
+**Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. One with `BE_CLASS` that answers `GetScriptObject()` with itself is open to scripts, its reflected fields and `BE_FUNCTION` methods (`self:sceneSystem`). `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
 
 **Sleeping** (`enabled="false"`, the saved, hidden field). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.
 - Off: the update lists, `SubscribeInScene` handlers, the draw pass (`OnDraw()`, quad, sprite, clip), mouse input. Read at each call: no list is rebuilt.
@@ -133,6 +133,7 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
 3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
+4. A public method is `BE_FUNCTION` (open to scripts) or `BE_CPP_ONLY("reason")` (ctest `BagiComponentApi`).
 
 ## Gotchas
 

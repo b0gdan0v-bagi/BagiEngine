@@ -28,21 +28,10 @@ The library is Luau's own, which has no file, network or process access and no w
 - **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The sandbox freezes only the library tables that are globals, so the binding makes the tables inside `bagi` read-only itself. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
 - **`setfenv` refuses level 0:** it would replace the globals that every chunk loaded later takes, other scripts and hot reloads too.
 - **Work with no safepoint is refused or cut**, since neither budget sees it (`LuauSandbox.cpp`): a search whose text length times needle or pattern length is over `kMaxSearchWork` (`string.find`, `match`, `gmatch`, `gsub`, `split`), a `table.sort` without comparator over long strings, and a library function given to `table.sort`, `foreach` or `foreachi`. Other library work is linear in what the memory cap lets a script hold. A library function set as a metamethod that native code calls is not covered.
-- **`print` and `warn`** write so many lines a frame between them (one warning then, the rest dropped) and cut each at what a log line takes.
-- A script file over `kMaxScriptSourceBytes` is not read (`ReadScriptSource`).
 
 ## Script classes
 
-A script file is a chunk that returns a table, the class:
-
-```lua
-local Spin = { speed = 90 }                 -- the class: defaults
-function Spin:start() end
-function Spin:update(dt) end                -- also fixedUpdate(dt), stop()
-function Spin:save() return {} end          -- optional, with restore: state kept over a reload and a state dump
-function Spin:restore(state) end
-return Spin
-```
+A script file is a chunk that returns a table, the class: its defaults, `start`, `update(dt)`, `fixedUpdate(dt)`, `stop`, and `save` with `restore(state)`, state kept over a reload and a state dump.
 
 C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component" and "Events") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
 
@@ -84,24 +73,15 @@ A running script takes the new text of its file, or keeps the old code: `src/Lua
 
 ## Control methods
 
-`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_guide`, `script_profile` and `script_log`.
+`ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_guide`, `script_profile` and `script_log`; why they are so:
 
-- `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.cpp`, over the `schema` answer): an index, or the annotation of one type, since every type's stubs are too large for a model. The index also names the paths to canvas elements, which are no components and whose style and colours the stubs type as `any`. An MCP server puts one line in front of the index that sends to the guide topic `scripts`, which says how a script runs.
+- `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.h`): an index, or the annotation of one type, since every type's stubs are too large for a model.
 - A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
-- A text that does not compile is written too: the client mends the file it sees.
-- `script_write` with `old` changes one place of a file, so that a fix of a line does not send the whole text again. A place that is not unique is refused, not guessed.
-- `script_state` (`ScriptState.h`) reads and writes `self` of a running instance. It works outside a protected call (`LuauVm::Access`), so it uses raw accesses alone: none raises or runs a metamethod or a function of the script.
-- `script_log` is what `log_since` does not keep: every line this module logged, `print` and `warn` included. A line is chosen by the folder of its log site, so what another module says about a script is not there. Without `mark` it is cut as `log_since` is, since the whole history is too large for a model; a mark asks for its whole span.
+- `script_log` is what `log_since` does not keep: every line this module logged, `print` and `warn` included. A line is chosen by the folder of its log site, so what another module says about a script is not there.
 
 ## Events
 
-```lua
-function Door:start()
-    self:on("ActionEvent", self.onAction)                                  -- a global event by its name
-    self:on(self:find("Board", "BoardComponent"), "changed", self.onChange) -- an event member of an object
-end
-function Door:onAction(event) end -- event.action, value, node: Events/CLAUDE.md "The node of an event"
-```
+`self:on("ActionEvent", self.onAction)` hears a global event by its name, `self:on(object, "changed", self.onChange)` an event member of an object.
 
 - The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
 - It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the app is paused, when something emits then.
@@ -130,15 +110,16 @@ bagi.vars.get("name", "")                  -- the text; the default for one nobo
 bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
 ```
 
-A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, new names past the binding's budget and a new variable in a table that holds `LuauLimits::variables` of them are `limit_exceeded`, nothing written.
+A read never interns the name. What a text field or a content file could not hold, and new names past the budgets, are `limit_exceeded`, nothing written.
 
 `bagi.charts` (`add`, `limit`, `clear`, `grid`, `cell`) feeds the series and grids a chart draws (`UIChartData`, `.claude/rules/ui-charts.md`), with the refusals of `bagi.vars` and its budget of new names.
 
-The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"):
+The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"). Its two cursor calls only set the request of mouse look (there, "Cursor capture"):
 
 ```lua
 input:down("Jump")                         -- is the action held
-input:axis("MoveX")                        -- -1 to 1
+input:axis("MoveX")                        -- -1 to 1; a mouse axis: the movement of the last frame
+input:captureCursor()                      -- and input:releaseCursor()
 ```
 
 A name the map does not have is `not_found`, not `false`: a typo must not be silent. The name is found, never interned.
@@ -153,12 +134,7 @@ bagi.store.clear()
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
-An editor completes and type-checks scripts from LuaLS stubs of the running app's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
-
-```bash
-python3 tools/schema/export_schema.py --preset macos-debug --app BagiStress --out build/schema.json
-python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi.d.lua
-```
+An editor completes and type-checks scripts from LuaLS stubs of the running app's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above.
 
 ## Values
 
@@ -171,6 +147,8 @@ python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi
 | `Vec4`, `Quat`, `Rect`, `Color`, `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` | a table with every field of the type by name |
 | `UIColor` | read: a table `r`, `g`, `b`, `a`, and `token` (no `@`) when it has one. Written as a colour text (`"#RRGGBB"`, `"@primary"`) or such a table, `token` winning |
 | object | userdata |
+| struct, list (of a method call) | a table by field name, a list from 1; given ones are read raw (`BECore/Scripting/CLAUDE.md`, "Calls") |
+| node, `NodeId`, component (of a method call) | a node value, a component its object value; a link outside the script's scene is left out of the result, a `NodeId` there is a removed node |
 | empty `Optional`, `void` | `nil`; a `nil` argument leaves an `Optional` out, and writing `nil` is `unsupported_type` |
 
 A `vector` and a table do not say which math value they are: the field, the path (`IScriptHost::MathTypeAt`) or the parameter does. The double types keep double precision, so a `vector`, which holds floats, is refused for them.
@@ -183,6 +161,6 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 ## Allocations
 
-**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find`, `input:down`, `input:axis` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
+**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. A table of a math value or of a result, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
 Tests: `tests/BECore/Luau*Test.cpp` and `Script*Test.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).

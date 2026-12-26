@@ -5,6 +5,7 @@
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scripting/ScriptArgumentReader.h>
 #include <BECore/Scripting/ScriptResultWriter.h>
 #include <BECore/Scripting/ScriptTurn.h>
@@ -38,7 +39,7 @@ namespace BECore {
         }
 
         std::unexpected<ScriptError> RefuseValue(StringView path) {
-            return RefusePath(ScriptStatus::unsupported_type, path, "no value and a handle cannot be written");
+            return RefusePath(ScriptStatus::unsupported_type, path, "no value, a handle, a node and a table cannot be written");
         }
 
         /// Why a math value does not go where @p path leads: what a read of the path says, or a mismatch with the leaf it gives
@@ -125,43 +126,6 @@ namespace BECore {
 
         /// Longer field names are still passed on, over the heap
         constexpr size_t kFieldNameCapacity = 64;
-
-        /// Whether a `ScriptValue` carries a value of @p type
-        bool IsScriptScalar(const TypeDesc& type) {
-            switch (type.kind) {
-                case TypeKind::Bool:
-                case TypeKind::Int8:
-                case TypeKind::Int16:
-                case TypeKind::Int32:
-                case TypeKind::Int64:
-                case TypeKind::UInt8:
-                case TypeKind::UInt16:
-                case TypeKind::UInt32:
-                case TypeKind::UInt64:
-                case TypeKind::Float:
-                case TypeKind::Double:
-                case TypeKind::String:
-                case TypeKind::Enum:
-                    return true;
-                default:
-                    return MathTypeOf(type).has_value();
-            }
-        }
-
-        /// A parameter or a result: a scalar, a text, an enum, a math value, or an `Optional` of one
-        bool IsScriptType(const TypeDesc& type) {
-            return IsScriptScalar(type.kind == TypeKind::Optional ? *type.element : type);
-        }
-
-        /// Whether every parameter of @p method and its result cross as a `ScriptValue`
-        bool CrossesScripts(const MethodDesc& method) {
-            for (const ParamDesc& param : method.params) {
-                if (!IsScriptType(*param.type)) {
-                    return false;
-                }
-            }
-            return method.result->kind == TypeKind::Void || IsScriptType(*method.result);
-        }
 
         std::unexpected<ScriptError> RefuseType(const TypedRef& object, const CompiledPath& compiled, StringView path) {
             return Refuse(ScriptStatus::type_mismatch, Format("path '{}': the object is a '{}', the property was resolved for '{}'", ShownName(path), object.type->Name(), compiled.root->Name()));
@@ -358,7 +322,7 @@ namespace BECore {
         return {};
     }
 
-    std::expected<ScriptValue, ScriptError> ScriptHost::Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) {
+    std::expected<ScriptValue, ScriptError> ScriptHost::Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments, IScriptValues* values, ISerializer* result) {
         const auto target = Resolve(handle);
         if (!target) {
             return std::unexpected(target.error());
@@ -372,8 +336,18 @@ namespace BECore {
             return Refuse(ScriptStatus::not_callable, Format("method '{}' cannot be called by name", desc.name));
         }
         // Before the call: the method must not run and lose what it gives
-        if (!CrossesScripts(desc)) {
+        const MethodFacts facts = FactsOf(desc);
+        if (!facts.shape.carried) {
             return Refuse(ScriptStatus::unsupported_type, Format("method '{}' takes or gives a value that a script does not carry", desc.name));
+        }
+        if (facts.shape.takesTables && values == nullptr) {
+            return Refuse(ScriptStatus::unsupported_type, Format("method '{}' takes a struct or a list, and this call gives no tables", desc.name));
+        }
+        if (facts.shape.givesTable && result == nullptr) {
+            return Refuse(ScriptStatus::unsupported_type, Format("method '{}' gives a struct or a list, and this call takes none", desc.name));
+        }
+        if (facts.shape.needsLinks && _links == nullptr) {
+            return Refuse(ScriptStatus::unsupported_type, Format("method '{}' takes or gives a node or a component, and this host has none", desc.name));
         }
         if (!desc.isConst && target->hidden) {
             return Refuse(ScriptStatus::hidden, Format("method '{}' changes the object, and the object is hidden", desc.name));
@@ -381,28 +355,45 @@ namespace BECore {
         if (!desc.isConst && target->readOnly) {
             return Refuse(ScriptStatus::read_only, Format("method '{}' changes the object, and the object is read-only", desc.name));
         }
-        if (!target->allowInterning && Interns(desc)) {
+        if (!target->allowInterning && facts.interns) {
             return Refuse(ScriptStatus::interning, Format("method '{}' takes a PoolString: it interns the text and the pool never frees", desc.name));
         }
 
         // Both are of this call alone: the method may call back into the host
-        ScriptArgumentReader reader(desc, arguments, &_internBudget);
-        ScriptResultWriter writer(*desc.result, _scratch);
-        if (const auto ran = CallMethod(target->object, method, reader, writer, _registry); !ran) {
+        ScriptArgumentReader reader(*this, desc, arguments, values);
+        ScriptResultWriter writer(*desc.result, _scratch, _links);
+        ISerializer& sink = facts.shape.givesTable ? *result : static_cast<ISerializer&>(writer);
+        if (const auto ran = CallMethod(target->object, method, reader, sink, _registry); !ran) {
             const ScriptStatus code = std::exchange(_internBudget.refused, false) ? ScriptStatus::limit_exceeded : ScriptStatusOf(ran.error().status);
             return Refuse(code, ran.error().message);
         }
         return writer.Value();
     }
 
-    bool ScriptHost::Interns(const MethodDesc& method) {
-        const auto found = _methodInterns.find(&method);
-        if (found != _methodInterns.end()) {
+    ScriptHost::MethodFacts ScriptHost::FactsOf(const MethodDesc& method) {
+        const auto found = _methods.find(&method);
+        if (found != _methods.end()) {
             return found->second;
         }
-        const bool interns = MethodInterns(method, _registry);
-        _methodInterns.emplace(&method, interns);
-        return interns;
+        const MethodFacts facts{ScriptShapeOf(method, _registry), MethodInterns(method, _registry)};
+        _methods.emplace(&method, facts);
+        return facts;
+    }
+
+    std::expected<IComponent*, ScriptError> ScriptHost::ComponentOf(ScriptHandle handle, bool writes) {
+        const auto target = Resolve(handle);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        const TypeInfo* component = _registry.Find(IComponent::GetStaticTypeMeta().typeHash);
+        const TypedRef base = component != nullptr ? target->object.Base(*component, _registry) : TypedRef{};
+        if (!base) {
+            return Refuse(ScriptStatus::type_mismatch, "the object is no component");
+        }
+        if (writes && (target->object.isConst || target->readOnly || target->hidden)) {
+            return Refuse(ScriptStatus::read_only, "the component is read-only or hidden, and the method may change it");
+        }
+        return static_cast<IComponent*>(base.object);
     }
 
     std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property) {
@@ -443,6 +434,8 @@ namespace BECore {
                 case TypeKind::List:
                 case TypeKind::Map:
                 case TypeKind::Pointer:
+                case TypeKind::Node:
+                case TypeKind::Component:
                     return RefusePath(ScriptStatus::not_a_value, property.path, "a list, a map or a pointer is not a value: name one of its members");
                 default:
                     break;

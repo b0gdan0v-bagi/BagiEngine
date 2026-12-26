@@ -1,6 +1,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/GltfLodWriter.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
@@ -16,6 +17,7 @@
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/SyntheticTree.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
@@ -162,6 +164,12 @@ namespace BECore::Tests {
                                                               R"({{"mesh":1,"translation":[0,1,0]}}])",
                                                               square, indices, triangle, coverage));
             Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("levels.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
+            Field().OnPropertyWritten("models");
+        }
+
+        /// Replaces the model with the file of @p bytes, written as @p name
+        void UseModel(const char* name, const Vector<uint8_t>& bytes) {
+            Field()._models[0].model = PoolString::Intern(StringView(_folder.Write(name, String(reinterpret_cast<const char*>(bytes.data()), bytes.size()))));
             Field().OnPropertyWritten("models");
         }
 
@@ -361,6 +369,62 @@ namespace BECore::Tests {
         EXPECT_EQ(coarse.drawDistance, 0.0f);
         GetScene().Draw();
         EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+    }
+
+    TEST_F(ModelScatterComponentTest, ATreeGivenLevelsByTheEngineIsScatteredAsThreeThatChangeByDistance) {
+        constexpr TreeShape kShape{.segments = 64, .rings = 33, .cardsPerSide = 20};
+        constexpr uint32_t kTriangles = kShape.TrunkTriangles() + kShape.CrownTriangles();
+        static_assert(kTriangles > 4 * kHeavyScatterTriangles);
+        const Vector<uint8_t> source = MakeTreeGlb(kShape);
+        const ModelLodFile made = Require(MakeModelLods({source.data(), source.size()}, {}));
+        UseModel("tree.glb", made.bytes);
+
+        // A trunk and a crown at each of the three levels
+        const Vector<InstanceSet>& sets = Fill();
+        ASSERT_EQ(sets.size(), 6u);
+        constexpr float kSizes[] = {0.0f, 0.25f, 0.125f, 0.0f};
+        uint32_t triangles[3] = {};
+        uint32_t parts[3] = {};
+        for (const InstanceSet& set : sets) {
+            const LodFade fade = Require(set.fade);
+            const auto level = static_cast<size_t>(std::find(kSizes + 1, kSizes + 4, fade.farScreenSize) - (kSizes + 1));
+            ASSERT_LT(level, 3u) << fade.farScreenSize;
+            EXPECT_EQ(fade.nearScreenSize, kSizes[level]);
+            triangles[level] += set.mesh->IndexCount() / 3;
+            ++parts[level];
+        }
+        EXPECT_EQ(parts[0], 2u);
+        EXPECT_EQ(parts[1], 2u);
+        EXPECT_EQ(triangles[0], kTriangles);
+        EXPECT_NEAR(static_cast<float>(triangles[1]) / kTriangles, 0.4f, 0.02f);
+        EXPECT_NEAR(static_cast<float>(triangles[2]) / kTriangles, 0.16f, 0.02f);
+    }
+
+    TEST_F(ModelScatterComponentTest, AHeavyModelWithNoLevelsIsAProblemAndOneLineOfTheLog) {
+        constexpr TreeShape kHeavy{.segments = 16, .rings = 6, .cardsPerSide = 14};
+        static_assert(kHeavy.TrunkTriangles() + kHeavy.CrownTriangles() > kHeavyScatterTriangles);
+        const LogRecorder log;
+        const Vector<uint8_t> light = MakeTreeGlb();
+        UseModel("light.glb", light);
+        Fill();
+        EXPECT_TRUE(Problems().empty());
+
+        const Vector<uint8_t> heavy = MakeTreeGlb(kHeavy);
+        UseModel("heavy.glb", heavy);
+        const Vector<String> problems = Problems();
+        ASSERT_EQ(problems.size(), 1u);
+        EXPECT_TRUE(StringView{problems[0]}.starts_with("models:")) << problems[0].c_str();
+        EXPECT_NE(problems[0].find("model_make_lods"), String::npos) << problems[0].c_str();
+        Fill();
+        Field().Rebuild();
+        Fill();
+
+        UseModel("levelled.glb", Require(MakeModelLods({heavy.data(), heavy.size()}, {})).bytes);
+        Fill();
+        EXPECT_TRUE(Problems().empty());
+
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"model_make_lods"}), 1u);
     }
 
     TEST_F(ModelScatterComponentTest, TheCopiesOfEveryLevelNameTheirRootAndSizeAndBendAlike) {

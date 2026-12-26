@@ -52,3 +52,8 @@ With a file chosen the slot stacks the list over its detail: name, folder, the b
 ## Commands
 
 `assetBrowser.reveal` (a virtual path of a file or folder), `filter` (an `AssetTypeFilter` name), `collapseAll` (the search goes too) and `toggleGrid` (nothing unless the filter is `Texture`) do for an agent what the controls do for a person; the search is the panel's binding `browser.search`. A text that is no listed path or no kind changes nothing and the panel's message says so, and it is never interned: it came from a client (`AssetBrowserPanelModelTest`).
+
+## The grid
+
+- **The grid** (`grid` of the view, only while the filter is `Texture`) shows the pictures of every folder that pass the search, as tiles.
+- **Only a row or a tile in view loads a texture**: what is outside the clip rect draws and loads nothing. The thumbnails are a `SpriteTextureCache` (an evicted texture is loaded again; a failed load is remembered and shows a warning icon until the catalog is made again, by a file change or Rescan). Closing the panel lets every thumbnail go. The control API finds a tile by its label `##<file name>`.

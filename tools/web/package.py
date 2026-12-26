@@ -33,6 +33,8 @@ from the app's file `--web-app web/app.json`, all keys optional: `name`, `short_
 the file, or without icons in it, the defaults are the app's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
 page with no icons is not installable on Chrome. icons/ is deleted and written again on each run. These files are listed in manifest.json
 (size and SHA-256) and have no .gz / .br copy.
+
+`--no-compressed` makes no .gz / .br copy of any file, and manifest.json then has no `gzip` / `brotli` sizes.
 """
 
 import argparse
@@ -152,6 +154,12 @@ def write_compressed_copies(path: Path, brotli_module) -> dict:
         brotli_path.write_bytes(brotli_module.compress(data, quality=BROTLI_QUALITY))
         sizes["brotli"] = brotli_path.stat().st_size
     return sizes
+
+
+def remove_compressed_copies(path: Path) -> None:
+    """Deletes the copies an earlier run left beside `path`: serve.py would send one in place of the file."""
+    for suffix in (".gz", ".br"):
+        path.with_name(path.name + suffix).unlink(missing_ok=True)
 
 
 def remove_stale_files(out_dir: Path, kept: set) -> None:
@@ -337,13 +345,14 @@ def parse_commit_arguments(values: list[str]) -> dict[str, str]:
 
 
 def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_module="auto", threads: bool = True,
-            app_file: Path | None = None, commits: dict[str, str] | None = None) -> dict:
+            app_file: Path | None = None, commits: dict[str, str] | None = None, compressed: bool = True) -> dict:
     """Copies the build output into `out_dir` and returns the manifest (also written as manifest.json).
 
     `brotli_module` is the module used for the .br copies: "auto" imports `brotli` when it is installed, None leaves them out.
     `threads` says whether the build is threaded (the manifest's `threads`, which serve.py reads to decide on the isolation headers).
     `app_file` is the app's web/app.json for the web app manifest and the icons (None: the defaults, generated icons).
     `commits` ({name: sha}) is written as the manifest's `commits`; None or empty leaves the key out, so an old manifest is unchanged.
+    Without `compressed` no file has a .gz / .br copy.
     A build with the editor marker gets `"editor": true`; PackageError when `out_dir` holds a package of the other kind."""
     commits = check_commits(commits)
     if not build_dir.is_dir():
@@ -399,8 +408,10 @@ def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_modul
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         entry = {"size": target.stat().st_size, "sha256": sha256_of(target)}
-        compressed = STREAMED_COMPRESSED_SUFFIXES if name.startswith(f"{STREAMED_FOLDER}/") else COMPRESSED_SUFFIXES
-        if target.suffix in compressed:
+        suffixes = STREAMED_COMPRESSED_SUFFIXES if name.startswith(f"{STREAMED_FOLDER}/") else COMPRESSED_SUFFIXES
+        if not compressed:
+            remove_compressed_copies(target)
+        elif target.suffix in suffixes:
             entry.update(write_compressed_copies(target, brotli_module))
         files[name] = entry
     for name in write_web_app(out_dir, settings):
@@ -425,12 +436,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="the build is the single-thread page (web-*-single-thread): the manifest says threads: false and serve.py sends no COOP / COEP for it")
     parser.add_argument("--web-app", type=Path, metavar="FILE",
                         help="the app's web/app.json: name, short_name, orientation, colors and icons of the web app manifest (optional)")
+    parser.add_argument("--no-compressed", action="store_true",
+                        help="make no .gz / .br copies, for a page that travels inside something that is compressed itself")
     parser.add_argument("--commit", action="append", default=[], metavar="NAME=SHA",
                         help="a commit the build was made from (repeatable, e.g. engine=<sha>): written as `commits` into manifest.json")
     args = parser.parse_args(argv)
     try:
         manifest = package(args.build_dir, args.out_dir, args.app, threads=not args.single_thread, app_file=args.web_app,
-                           commits=parse_commit_arguments(args.commit))
+                           commits=parse_commit_arguments(args.commit), compressed=not args.no_compressed)
     except PackageError as error:
         print(f"package.py: {error}", file=sys.stderr)
         return 1

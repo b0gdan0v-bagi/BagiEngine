@@ -14,6 +14,7 @@
 #include <Common/TestShell.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
@@ -22,6 +23,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
+#include <Widgets/Terminal/TerminalChatsHost.h>
 #include <Widgets/Terminal/TerminalChatsWidget.h>
 #include <Widgets/Terminal/TerminalSettings.h>
 #include <Widgets/Todo/TodoEvents.h>
@@ -116,6 +118,8 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget = {};
+            // Each case stands for a new process, and the seams of the chats point into this fixture
+            TerminalChatsHost::DestroyInstance();
             _index.Disarm();
             SetActiveEditorLayout(EditorLayoutKind::Desktop);
             ImGui::DestroyContext();
@@ -125,8 +129,7 @@ namespace BECore::Tests {
         /// The widget over a fake program in place of the shell and a server the test switches on and off; the settings file is the test's own
         void Start(StringView script, bool listening) {
             _listening = listening;
-            _widget = New<TerminalChatsWidget>();
-            _widget->SetSettingsFile(_file);
+            MakeWidget();
             TerminalChats& chats = _widget->GetChats();
             chats.SetProgram(TestShellArguments(script));
             chats.SetWorkingDirectory(_folder->PathOf("."));
@@ -138,6 +141,21 @@ namespace BECore::Tests {
             });
             chats.SetServerState([this] { return McpServerState{_listening, 1}; });
             chats.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
+            ASSERT_NO_FATAL_FAILURE(InitializeWidget());
+        }
+
+        /// What a switch of the run mode does after it destroyed the widgets: the chats and their seams are the host's and stay
+        void Return() {
+            MakeWidget();
+            ASSERT_NO_FATAL_FAILURE(InitializeWidget());
+        }
+
+        void MakeWidget() {
+            _widget = New<TerminalChatsWidget>();
+            _widget->SetSettingsFile(_file);
+        }
+
+        void InitializeWidget() {
             const UniquePtr<IDeserializer> deserializer = CoreManager::GetConfigManager().CreateDeserializer(kAssetConfig);
             ASSERT_TRUE(deserializer);
             ASSERT_TRUE(_widget->Initialize(*deserializer));
@@ -166,8 +184,8 @@ namespace BECore::Tests {
             return Require(_widget->GetChats().Find(id));
         }
 
-        bool ScreenHas(TerminalChatId id, StringView part) {
-            TerminalSession* const session = _widget->GetChats().GetSession(id);
+        static bool ScreenHas(TerminalChatId id, StringView part) {
+            TerminalSession* const session = HostChats().GetSession(id);
             return session != nullptr && Contains(ScreenText(session->GetView()), part);
         }
 
@@ -188,6 +206,18 @@ namespace BECore::Tests {
             ImGui::NewFrame();
             _widget->Update();
             ImGui::Render();
+        }
+
+        /// Frames with no widget, as in the Play mode: the application's frame event and nothing else
+        bool EventsUntil(FunctionRef<bool()> done) {
+            return WaitUntil([&] {
+                RenderEvents::NewFrameEvent::Emit();
+                return done();
+            });
+        }
+
+        static TerminalChats& HostChats() {
+            return TerminalChatsHost::GetInstance().GetChats();
         }
 
         void Settle() {
@@ -400,7 +430,61 @@ namespace BECore::Tests {
         EXPECT_EQ(afterClose.chats[0].title, "Shell 1");
 
         _widget = {};
-        EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 1u) << "a mode switch destroys the widget, and the windows come back at the next one";
+        EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 1u) << "a mode switch destroys the widget, and the list stays as it was";
+    }
+
+    TEST_F(TerminalChatWindowTest, ARunningChatLivesThroughAModeSwitchAndIsDrainedMeanwhile) {
+        ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
+        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
+        Require(HostChats().GetSession(id)).Paste("before-the-switch");
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "before-the-switch"); }));
+        const String clientName = Chat(id).clientName;
+
+        _widget = {};
+        Require(HostChats().GetSession(id)).Paste("during-play");
+        EXPECT_TRUE(EventsUntil([&] { return ScreenHas(id, "during-play"); })) << "nobody else drains the program";
+
+        ASSERT_NO_FATAL_FAILURE(Return());
+        Settle();
+
+        ASSERT_EQ(_widget->GetWindowCount(), 1u);
+        ASSERT_NE(_widget->FindWindow(id), nullptr);
+        EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
+        EXPECT_EQ(Chat(id).clientName, clientName);
+        EXPECT_EQ(_issued, 1) << "a returned window begins nothing";
+        EXPECT_EQ(_revoked, Vector<String>{});
+        EXPECT_TRUE(ScreenHas(id, "before-the-switch"));
+        Require(HostChats().GetSession(id)).Paste("after-the-switch");
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "after-the-switch"); }));
+    }
+
+    TEST_F(TerminalChatWindowTest, AProgramThatEndsWhileNoWidgetExistsHasItsTokenRevoked) {
+        // Ends at the first byte it is given, so it cannot end before the widget is gone
+        ASSERT_NO_FATAL_FAILURE(Start("stty -echo -icanon; echo ready; head -c 1", true));
+        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
+
+        _widget = {};
+        Require(HostChats().GetSession(id)).Paste("x");
+
+        EXPECT_TRUE(EventsUntil([&] { return !_revoked.empty(); }));
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-1"});
+    }
+
+    TEST_F(TerminalChatWindowTest, TheEndOfTheHostRevokesTheTokenOfARunningChatOnce) {
+        ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
+        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
+
+        _widget = {};
+        EXPECT_EQ(_revoked, Vector<String>{}) << "the widget's end is not the chats' end";
+        TerminalChatsHost::DestroyInstance();
+
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-1"});
     }
 
     TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindAndTheIdReachesItsProgramWithNoEnter) {

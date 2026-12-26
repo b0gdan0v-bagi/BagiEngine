@@ -17,7 +17,7 @@ namespace BECore {
 
         [[nodiscard]] ItemPlacement PlaceSlot(const ItemSlotQuery& query) const override;
 
-        void SetStep(const Vec3& step);
+        BE_CPP_ONLY("a script writes the fields stepX, stepY, stepZ") void SetStep(const Vec3& step);
 
     private:
         BE_REFLECT_FIELD float _stepX = 0.0f;

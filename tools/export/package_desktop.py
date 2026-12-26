@@ -94,7 +94,9 @@ def _same_file(first: Path, second: Path) -> bool:
 def is_within(path: Path, folder: Path) -> bool:
     """Whether `path` is `folder` or lies below it, also under another spelling of it (a link, another letter case)."""
     folder = folder.resolve()
-    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents))
+    # As written finds a link that lies in the folder, resolved one that leads into it from outside
+    resolved = path.resolve()
+    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents, resolved, *resolved.parents))
 
 
 def _check_replaceable(folder: Path) -> None:
@@ -122,6 +124,11 @@ def app_slug(target: str) -> str:
     return slug
 
 
+def replaced_folders(out: Path) -> tuple[Path, Path, Path]:
+    """The folders an export into `out` may delete with everything below them: `out` and the two partial_package works in."""
+    return out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)
+
+
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:
     """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the app would read.
 
@@ -134,7 +141,7 @@ def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, bu
             raise PackageError(f"{out} is inside the content folder {content}")
     if is_within(out, build_dir):
         raise PackageError(f"{out} is inside the build folder {build_dir}")
-    for folder in (out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)):
+    for folder in replaced_folders(out):
         _check_replaceable(folder)
 
 

@@ -464,7 +464,8 @@ namespace BECore {
                         Format("the method '{}' of '{}' cannot be called from data: a parameter or the result is one the reflection cannot read or write", method.name, object->type->Name()));
                 }
                 if (method.invokeValues == nullptr) {
-                    return std::unexpected(Format("the method '{}' of '{}' cannot be called with the values of a binding: a parameter takes its argument by move", method.name, object->type->Name()));
+                    return std::unexpected(Format("the method '{}' of '{}' cannot be called with the values of a binding: a parameter takes its argument by move, or the result is an out list",
+                                                  method.name, object->type->Name()));
                 }
                 if (method.params.size() > kMaxBindingArguments) {
                     return std::unexpected(

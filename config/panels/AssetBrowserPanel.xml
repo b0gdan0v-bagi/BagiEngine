@@ -8,7 +8,7 @@
     <element type="PanelSlot" id="kinds" name="assetKinds"/>
     <element type="PanelRow" id="toolbar">
       <elements>
-        <element type="PanelButton" id="make" icon="plus" command="assetBrowser.make" tooltip="New: make a simple picture or sound in the app's assets"/>
+        <element type="PanelButton" id="make" icon="plus" command="assetBrowser.make" tooltip="New: make a file, a simple picture or sound or a content file at its defaults"/>
         <element type="PanelButton" id="rescan" icon="refresh-cw" command="assetBrowser.rescan" tooltip="Rescan: list the content files again"/>
         <element type="PanelButton" id="rename" icon="pencil" command="assetBrowser.rename" enableWhen="browser.canChange" tooltipBind="browser.renameHint"/>
         <element type="PanelButton" id="delete" icon="trash-2" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
@@ -18,13 +18,16 @@
     <element type="PanelSeparator" id="selectionLine"/>
     <element type="PanelSlot" id="tree" name="assetTree"/>
     <element type="PanelEmptyState" id="noMatch" icon="search" text="No file to show with this search and type" visible="browser.showEmpty"/>
-    <element type="PanelPopup" id="makeAsset" title="New shape or sound" open="browser.make.open" closeCommand="assetBrowser.cancel">
+    <element type="PanelPopup" id="makeAsset" title="New file" open="browser.make.open" closeCommand="assetBrowser.cancel">
       <elements>
-        <element type="PanelCombo" id="makeKind" bind="browser.make.kind" width="16" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV"/>
-        <element type="PanelInput" id="makeName" bind="browser.make.name" width="16" focus="true" text="Name" tooltip="The new file's name without the extension"/>
-        <element type="PanelInput" id="makeFolder" bind="browser.make.folder" width="16" text="Folder" hint="by kind" tooltip="A folder under assets/; empty for assets/textures or assets/sounds"/>
+        <element type="PanelCombo" id="makeKind" bind="browser.make.kind" items="browser.make.kinds" itemField="label" separatorField="separator" enableField="enabled" tooltipField="reason" width="28" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV, a height map is a flat .r16; below them the content files"/>
+        <element type="PanelInput" id="makeName" bind="browser.make.name" width="16" focus="true" text="Name" visible="!browser.make.isContent" tooltip="The new file's name without the extension"/>
+        <element type="PanelInput" id="makeFolder" bind="browser.make.folder" width="16" text="Folder" hint="by kind" visible="!browser.make.isContent" tooltip="A folder under assets/; empty for assets/textures, assets/sounds or assets/terrain"/>
+        <element type="PanelInput" id="makePath" bind="browser.make.path" width="28" text="Path" visible="browser.make.isContent" enableWhen="browser.make.pathEditable" tooltip="The new file; a kind of one file has it fixed"/>
+        <element type="PanelCombo" id="makeShader" bind="browser.make.choice" items="browser.make.choices" width="28" text="Shader" visible="browser.make.hasChoices" tooltip="The shader the new material draws with"/>
         <element type="PanelInput" id="makeColor" bind="browser.make.color" width="16" text="Color" visible="browser.make.isPicture" tooltip="#RRGGBB, #RRGGBBAA or r,g,b,a"/>
         <element type="PanelNumber" id="makeSize" bind="browser.make.size" min="8" max="1024" width="16" text="Size" unit="px" input="true" visible="browser.make.isPicture"/>
+        <element type="PanelCombo" id="makeSide" bind="browser.make.side" items="browser.make.sides" width="16" text="Side" visible="browser.make.isHeightMap" tooltip="Samples along a side of the square height map"/>
         <element type="PanelInput" id="makeSprite" bind="browser.make.sprite" width="16" text="Sprite" hint="no sprite entry" visible="browser.make.isPicture" tooltip="The name of a sprite library entry for the whole picture"/>
         <element type="PanelNumber" id="makePitch" bind="browser.make.pitch" min="40" max="8000" step="5" width="16" text="Pitch" unit="Hz" visible="browser.make.isSound"/>
         <element type="PanelNumber" id="makeSeconds" bind="browser.make.seconds" min="0.02" max="5" step="0.01" decimals="2" width="16" text="Length" unit="s" visible="browser.make.isSound"/>

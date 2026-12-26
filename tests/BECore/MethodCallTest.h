@@ -172,7 +172,7 @@ namespace BECore::MethodCallData {
 
         BE_FUNCTION bool Initialize(IDeserializer& deserializer);
 
-        BE_FUNCTION void Fill(Vector<int32_t>& out);
+        BE_FUNCTION int32_t Fill(Vector<int32_t>& out);
 
         BE_FUNCTION McCounter* Self();
 

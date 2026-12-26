@@ -9,6 +9,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Save/ScriptStore.h>
@@ -424,6 +425,19 @@ namespace BECore::Tests {
 
         _session.Stop();
         EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kAuthoredX);
+    }
+
+    TEST_F(PlaySessionTest, AStopAndARestartOfTheRunGiveTheCursorBack) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        _session.BeginEditing();
+        _session.Play(true);
+        capture.Request(true);
+        _session.RestartRun(SceneStateSnapshot::Capture(*_manager));
+        EXPECT_FALSE(capture.IsRequested());
+
+        capture.Request(true);
+        _session.Stop();
+        EXPECT_FALSE(capture.IsRequested());
     }
 
     TEST_F(PlaySessionTest, NoRunIsRestartedWhileTheScenesAreEdited) {

@@ -21,7 +21,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 - A node file (under `nodes/` of its layer, `Scene/CLAUDE.md`, "Node files") loads as a config too but **yields its stem** to any file outside `nodes/`, since a looked-up name means a config. One that yields is not in `GetAllConfigNames()`, so prefix node files with the app name.
 - `SaveConfig` writes to the file the config was read from, the layer that won; with a content overlay into `FileSystem::WriteTarget` of it (`FileSystem/CLAUDE.md`), the original copied there first to keep the layout.
 - `GetConfig` returns an invalid `XmlNode` for an unknown name: check it.
-- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
+- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. `CreateContentDocument` is the same for a document of a content root. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
 
 ## Binary configs
 
@@ -34,7 +34,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 ## Content root documents
 
-`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The config editor's model calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk.
+`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The config editor's model calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk. `CreateContentDocument` writes a new one into the top layer of its root's mount and adds it, refusing a name that either form holds in any layer and a folder spelled in another case than the disk's, which the next start would list under another name. `GetContentDocumentPath` is its virtual path, since the file lies outside the `config` mount.
 
 ## Hot reload and `ConfigChangedEvent`
 
@@ -42,7 +42,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 - **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. The same holds for a new file that cannot be used: the name stays absent and the next change tries again.
 - **A new file** (a `.xml` or `.bin` that no loaded config owns, of a stem that is not loaded; a config that failed at start and was fixed is one) is loaded on the main thread, chosen by the rules of `Initialize()`, so it need not be the file that changed. A new file of a loaded stem is not read: the layers are read again at the next start. A removed file leaves its config loaded.
-- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`, `Added` for a new file) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
+- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `CreateContentDocument`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`, `Added` for a new file) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
 
 ## Reading values
 

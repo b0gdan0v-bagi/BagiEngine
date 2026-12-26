@@ -14,6 +14,32 @@ Entry: `editor-terminal-conpty`. Bump: minor.
 
 - The editor on Windows needs Windows 10 version 1809 or newer (it was 1803): the terminal links `CreatePseudoConsole`. Builds without the editor are not touched.
 
+## 1.69.1 - 2026-12-26 - Art generation: the second Ctrl+C stops a paid run that was started in the background
+
+Entry: `artgen-second-ctrl-c-flaky`. Bump: patch.
+
+### Changed
+
+- A paid `artgen.py generate` started as a shell's background job (`&`, where SIGINT is ignored) now ends at the second Ctrl+C, as its message says. Before, the second one was dropped and the call in flight was waited for and charged in full.
+
+## 1.69.0 - 2026-12-26 - Input: a finger on the screen turns the camera
+
+Entry: `touch-look-area`. Bump: minor.
+
+### Added
+
+- `UITouchLookComponent`: a look area on a canvas. A finger dragged over it feeds the mouse axes of the input map (`LookX`, `LookY`), so a script that turns the camera by the mouse needs no second path. It has a `sensitivity` (negative inverts), and a stick and buttons above it keep their own fingers.
+- The touch controls recipe, the guide and its example show it; the Android export's warning about touch counts it.
+
+## 1.68.0 - 2026-12-26 - Art generation: a 3D model made from a picture
+
+Entry: `artgen-model-from-picture`. Bump: minor.
+
+### Added
+
+- The reference mode `source` of a model preset makes the 3D model from a given picture, one's own or an accepted sprite, in place of a text. It has no weight, and the subject may be left out.
+- The Generate and Set tabs, `artgen_generate`, `artgen_enqueue` and `artgen.py generate --reference-mode source` take it. The presets that exist do not change.
+
 ## 1.67.0 - 2026-12-26 - 3D: decals: marks, cracks and dirt laid over a surface
 
 Entry: `render-decals`. Bump: minor.
@@ -34,6 +60,110 @@ Entry: `tests-windows-profile-editor-red`. Bump: patch.
 - Windows: `GetFileInfo` makes no heap block for a path of a usual length, so the file watch and the todo signal no longer allocate on a timer.
 - `tools/perf/perf.py` on Windows: a benchmark or a `requires` command that runs out of time is ended with its child processes, and the reason of a command that cannot start names the program.
 
+## 1.66.1 - 2026-12-26 - Export: the warning about touch knows the on-screen stick and button
+
+Entry: `touch-controls`. Merge: 2. Bump: patch.
+
+### Changed
+
+- The Android export no longer warns of an action or an axis that a `UITouchButtonComponent` or a `UITouchStickComponent` of the project feeds. A name the input map does not have, and a mouse axis, are still warned of.
+
+## 1.66.0 - 2026-12-26 - Editor: a command that is not offered says why
+
+Entry: `export-unavailable-reason`. Bump: minor.
+
+### Added
+
+- `editor_commands` with the id of a row gives `unavailable`, the reason why this editor does not offer it and what to do instead, and the refusal of such a command names it too.
+- The Build menu of an editor without Export says why and how to export the project.
+
+### Changed
+
+- The guide for agents says which editor exports and names the command that does it from a build of the engine.
+
+## 1.65.0 - 2026-12-26 - Art generation: one pipeline of the engine makes art for every project
+
+Entry: `artgen-engine-pipeline`. Bump: minor.
+
+### Added
+
+- The pipeline `artgen` of the engine's repository makes images, sounds and 3D models on the machine labelled `comfyui`, for a project whose checkout is not there. The run names the project it is for.
+- `artgen.py order` writes an order with the project's own presets, workflows and reference pictures; it travels as the text of a todo entry of the area `artgen` with the tag `engine`.
+- After the picking the run packs `picked.zip`, the picked files with their provenance, for `asset_import` in any project; `artgen.py accept --ci-run` takes the picks into an app.
+
+### Changed
+
+- The `artgen` pipeline of an app's own repository goes on working; an app may drop it and order from the engine.
+
+## 1.64.0 - 2026-12-26 - UI: an on-screen stick and button for touch screens
+
+Entry: `touch-controls`. Bump: minor.
+
+### Added
+
+- `UITouchStickComponent` feeds two axes and `UITouchButtonComponent` an action of `InputActions.xml` from a canvas, several fingers at once, so `input:axis` and `input:down` of a script work as with keys.
+- `showOn="Touch"` of a canvas shows it on a touch device only: a phone, a browser with a touch screen, a system once a finger has touched, or a touch device picked in the Viewport.
+- The guide has a recipe of touch controls for agents and a section with an example for people.
+
+## 1.63.0 - 2026-12-26 - Export: an Android app of a project without C++
+
+Entry: `export-data-project-android`. Bump: minor.
+
+### Added
+
+- The Export window and `export.start` make a signed APK of a project of data and scripts, with no Android SDK and no JDK on the machine.
+- `tools/export/export.py build --project <folder> --platform android` does the same from a checkout, from a ready player or with the SDK, the NDK and a JDK.
+- One signing key per person is made at the first export, in `BagiEngine/android-signing` of the person's data. Keep a copy: without it no installed app can be updated.
+- The export warns of the actions and axes that a touch screen cannot give.
+
+### Changed
+
+- An APK packed without `--orientation` whose window is portrait or resizable stays landscape, where it used to follow the phone. Pass `--orientation all` to keep the old behaviour.
+- The pipeline `editor` needs the Android SDK, the NDK and a JDK on its machine, and the editor's package grows by the Android player.
+
+## 1.62.2 - 2026-12-26 - Export: an app exported from the editor does not open the editor
+
+Entry: `export-app-no-editor-toggle`. Bump: patch.
+
+### Changed
+
+- Ctrl+Shift+E does nothing in an app that the editor exported. An app exported before keeps the switch until it is exported again; `--editor` on the command line still opens the editor.
+
+## 1.62.1 - 2026-12-26 - A hidden window and an offscreen renderer keep the display awake
+
+Entry: `hidden-window-keeps-display-awake`. Bump: patch.
+
+### Changed
+
+- An app started with `--hidden-window`, and an offscreen SDL GPU or WebGL renderer that starts SDL's video itself, let the display sleep; `Device::SetKeepScreenOn(true)` has no effect in a hidden window. A visible window keeps the display on as before.
+
+## 1.62.0 - 2026-12-26 - Headless: a 3D scene without a GPU device is no error in the log
+
+Entry: `headless-3d-log-level`. Bump: minor.
+
+### Added
+
+- `LogNoGpuDevice` beside `RequireGpuDevice` logs that a subject cannot draw in 3D, at the level the run calls for.
+
+### Changed
+
+- A headless run logs `cannot draw in 3D` as Info, since it has no GPU device by design; a run with a window logs an Error as before. A check of an app that expects or filters this Error in a headless run can drop it.
+
+## 1.61.0 - 2026-12-26 - Scripts: a call carries structs, lists, scene nodes and components
+
+Entry: `script-call-objects`. Bump: minor.
+
+### Added
+
+- A `BE_FUNCTION` method takes and gives reflected structs, lists, `SceneNode*` and component pointers, from Luau and through `call_method`. Maps, variants and pairs stay C++ only.
+- A `void` method whose last parameter is a non-const reference to a list gives that list as its result.
+- `self:sceneSystem("<ClassName>")` gives a script a system of its scene that opted in through `SceneSystem::GetScriptObject`.
+- `JsonDeserializer::SetNodeResolver` and `JsonStreamSerializer::SetWritesLinks` let a JSON reader and writer carry nodes and components.
+
+### Changed
+
+- A pointer to a class in a `BE_FUNCTION` signature or a `BE_REFLECT_FIELD` needs the whole class; a forward declaration alone no longer compiles. Include the header of the class; the compile error says so.
+
 ## 1.60.0 - 2026-12-26 - 3D: motion blur: what moves on the screen leaves a streak along its way
 
 Entry: `render-motion-blur`. Bump: minor.
@@ -43,6 +173,52 @@ Entry: `render-motion-blur`. Bump: minor.
 - `Camera3DComponent`: `motionBlurStrength` (the share of 1/60 s the shutter is open; 0 is off, the default) and `motionBlurMaxLength` (the longest streak, as a share of the picture's height). It needs a tonemap, costs nothing while off, and does not depend on the frame rate. An app that teleports its camera calls `CutHistory()`. An app with a `Scene3D` of its own sets `Scene3D::post.motionBlur` and `Scene3D::temporal.seconds`.
 - `config/RenderQualityConfig.xml`: `motionBlur` of a quality level; the engine's `low` draws none.
 - BagiStress: the step `motionblur` of `--stress-post`, a part of `all`.
+
+## 1.59.0 - 2026-12-26 - Editor for agents: a project of data and scripts alone is built and checked by the guide's recipes
+
+Entry: `data-only-acceptance`. Bump: minor.
+
+### Added
+
+- The ctest `BagiPlayerDataOnly` makes a project without C++ through the editor's MCP tools, by the recipes of the guide, and plays it. `BagiPlayerDataOnlySealed` (extended) does the same in the packaged editor.
+
+### Changed
+
+- The recipe of bindings calls `ui.SetVarInt` for a number and names the action the button recipe sends, so the two work together.
+- The recipe of 3D ground places the camera and the sun first and names the layer pictures after the ground.
+
+## 1.58.0 - 2026-12-26 - Input: looking around with the mouse: mouse axes and a captured cursor
+
+Entry: `input-mouse-look`. Bump: minor.
+
+### Added
+
+- An axis of `InputActions.xml` reads the movement of the mouse with `mouse="x"` or `mouse="y"` and a `sensitivity`. The engine's file has `LookX` and `LookY`.
+- `input:captureCursor()` and `input:releaseCursor()` in scripts, `CoreManager::GetCursorCapture()` in C++, hide the cursor and hold it in the window. A pause and a loss of focus suspend it.
+- In the editor a capture begins with a click on the Viewport, and Escape gives the cursor back.
+- `mouse_move` lets an agent move the mouse of a running app; the answers of the input methods say whether the cursor is captured.
+- The script guide has a recipe of a mouse look.
+
+## 1.57.0 - 2026-12-26 - Models: levels of detail for any model, made in the editor
+
+Entry: `model-lod-gen`. Bump: minor.
+
+### Added
+
+- `model_make_lods` writes levels of detail into a `.glb` of the app and removes them again; the model's window has the same as buttons. Cut-out cards, such as leaves, are thinned so that a crown keeps its area.
+- `--make-model-lods` of an engine program does it from the command line.
+- `model_check` lists the triangles and the screen size of each level.
+- A model that art generation cleans gets three levels; `lods` in a preset's `cleanup` changes that.
+- A scattered field of a model over 5000 triangles with no levels says so.
+
+## 1.56.0 - 2026-12-26 - Export: a project of data becomes a Windows app without a C++ wrapper, on a Windows PC
+
+Entry: `export-data-project-windows`. Bump: minor.
+
+### Added
+
+- On Windows, `export.py build --project <folder> --app --play` makes a folder and a zip with the app of a data-only project. The executable carries the project's name, the engine's version and the icon `windows/AppIcon.ico` of the project.
+- The export says what SmartScreen tells a person who opens an unsigned program.
 
 ## 1.55.0 - 2026-12-26 - 3D: temporal anti-aliasing and motion vectors: thin things and leaves no longer shimmer in motion
 
@@ -76,6 +252,96 @@ Entry: `editor-new-look`. Bump: minor.
 - Editor: Quit with unsaved edits asks first.
 - Editor: a click on the preview of a sprite no longer sets its rectangle to zero.
 - Editor: in the Viewport a repeated click at the same spot reaches the node below, and Move drags a node by its body.
+
+## 1.53.0 - 2026-12-26 - Export: a project of data becomes a web page without a C++ wrapper
+
+Entry: `export-data-project-web`. Bump: minor.
+
+### Added
+
+- `export.py build --project <folder> --platform web` makes a web page out of a data-only project, with its name, and the colours and the icon of its `web/app.json`.
+- The downloaded Mac editor exports the open project as a web page too, with no compiler and no Python, and Run serves the page to this machine. A project with shader sources of its own is refused.
+- `PageServer` serves the files of a folder to browsers of this machine.
+- `Sha256Hasher` hashes data that comes in parts.
+
+## 1.52.0 - 2026-12-26 - Terrain: a height map and its painting are made in the editor, by a person or an agent
+
+Entry: `agent-terrain-content`. Bump: minor.
+
+### Added
+
+- `asset_make` makes a flat height map, and `asset_import` takes a `.r16` or, with `heightMap`, a square 16-bit grayscale PNG.
+- `terrain_edit` shapes a height map with noise, hills, flat places and roads, and `terrain_paint` paints the weights of the material's layers. Loaded tiles and their colliders follow at once.
+- A `.r16` file opens in a window with its picture, the same operations and undo; a picture's window has "Make height map".
+- The guide has the way from nothing to a terrain one walks on.
+- `AssetKind::HeightMap`, `SceneSpatialSystem::ReloadHeightMaps` and `DecodeGray16Png`.
+
+## 1.51.0 - 2026-12-26 - Scripts: every method of a component is open to scripts or says why not
+
+Entry: `component-api-check`. Bump: minor.
+
+### Added
+
+- Every component gives scripts `SetEnabled` and `IsEnabled`.
+- `AudioSourceComponent` and the 2D and 3D particle emitters give scripts `Play` and `Stop`; the emitters also `Clear`, `IsEmitting` and their bursts.
+- `AnimatorComponent` and `SkeletonComponent` give scripts `Stop`, `SetLayerWeight`, `SetTime`, `GetTime` and `IsFinished`.
+- `ItemBoardComponent::FindItemNode`, the regions of `UICanvasComponent` (`SetRegion`, `RemoveRegion`, `ClearRegions`) and `RopeComponent::SetPin` are open to scripts.
+- `BE_CPP_ONLY("why")` marks a public method of a component that scripts do not get.
+
+## 1.50.1 - 2026-12-26 - Editor: a chat goes on while the person plays the app
+
+Entry: `editor-chat-survives-play`. Bump: patch.
+
+### Changed
+
+- The editor's chats go on when the editor switches to the app and back: the same windows return with their programs still running. They end when the program quits.
+
+## 1.50.0 - 2026-12-26 - Scripts: 3D ray casts, shape casts and overlaps, and the jump and ground of a character
+
+Entry: `script-physics-3d`. Bump: minor.
+
+### Added
+
+- A script gets the 3D physics of its scene with `self:sceneSystem("PhysicsWorld3D")` and calls `RayCast`, `RayCastAll`, `ShapeCast` and `Overlap`.
+- `CharacterControllerComponent` gives scripts `Jump`, `GetVelocity`, `GetGroundState`, `GetGroundNormal` and `GetGroundNode`.
+- The script guide has recipes of a third-person hero: the queries, the walk and the camera.
+
+### Changed
+
+- Experimental: `PhysicsQueryShape`, `PhysicsQueryFilter` and `PhysicsQueryHit` are reflected and no longer aggregates. Adapt: set the members one by one instead of with designated initializers.
+- Experimental: `PhysicsQueryFilter::layers` owns its names instead of viewing them, and the queries take the filter as an `Optional`. Adapt: fill `layers` with `push_back`.
+
+## 1.49.0 - 2026-12-26 - Export: a project of data becomes a Mac app without a C++ wrapper
+
+Entry: `export-data-project`. Bump: minor.
+
+### Added
+
+- `export.py build --project <folder> --app --play` makes a macOS app out of a data-only project, with the name, the start scene and the icon of the project.
+- The downloaded Mac editor has Export: it makes the app and its zip from the open project, with no compiler and no Python. The app is signed ad hoc, and a project with shader sources of its own is refused.
+- `ToolRunLimits::cancel` ends a running tool from another thread.
+- `FindManifestRoot` finds the content root that holds a project's manifest.
+
+### Changed
+
+- A packaged player takes its name and start scene from the `project.xml` of its content.
+- With a project open the Export window offers only what applies to a project.
+
+## 1.48.0 - 2026-12-26 - Editor: a new content file of any kind the engine knows can be made from nothing
+
+Entry: `content-create-any-type`. Bump: minor.
+
+### Added
+
+- `doc_open` with `create` makes a material (`material`, with `of` naming its shader) and a node file (`node`), next to a screen, bindings and a config.
+- `create: "config"` also makes `UIStrings.xml` with the language `en`, `TextConfig.xml` and a document of a content root.
+- `doc_list` with `creatable: true` lists the kinds of content file: the word that makes one and its path, or the reason why none is made.
+- The New popup of the Asset Browser offers the same kinds.
+- `ConfigManager` makes a new document of a content root.
+
+### Changed
+
+- `doc_list` rows of content root documents carry their `path`, so `doc_open` finds them by it.
 
 ## 1.47.0 - 2026-12-25 - 3D: depth of field: a camera keeps one depth sharp and blurs what is nearer and farther
 

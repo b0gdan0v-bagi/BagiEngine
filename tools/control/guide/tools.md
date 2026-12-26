@@ -233,14 +233,15 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
 - `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
+- `creatable: true` answers instead `{kinds: [{create?, path, of?, reason?}]}` sorted by `path`, whatever `kind` and `scope` say: every kind of content file. A kind with `create` is made by `doc_open` at `path` (a pattern where a name is yours), `of` the choices of its `of`; one with `reason` is not made that way, and the reason says what does.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
-<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new bindings -->
+<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new material -->
 
 Opens a content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools. Opening an open document keeps its edits.
 
-- `create` makes a file that does not exist, in the content overlay when there is one, and opens it: `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules), `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements) or `config` (`config/<Name>.xml` of a name the program has a type for, such as `AppParticlePresets`, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, and a name with no type, are refused with nothing written. There is no undo of the file.
+- `create` makes a file that does not exist, in the content overlay when there is one, and opens it. The word and the path are a row of `doc_list(creatable=true)`: `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements), `material` (`assets/[<folder>/]<name>.material.xml`; `of` is its shader, without it the engine's lit surface), `node` (`config/nodes/[<folder>/]<name>.xml`, one empty node), `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules) or `config` (a config the program has a type for, such as `AppParticlePresets`, the strings file or a content root's document, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, a name with no type, an unknown `of` and an `of` for a kind that takes none are refused with nothing written. There is no undo of the file.
 - Without `create` a file that does not exist is not made.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`, `save_failed`.
 
@@ -445,7 +446,7 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
 
 - No argument: the groups and their counts. `group` or `query`: the rows `{id, label}`, at most 50.
-- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone (their accounts and tokens, the terminal, updating the editor) is not listed.
+- `id`: one row, with `available` (when false, `unavailable`: why, and what to do), its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone (their accounts and tokens, the terminal, updating the editor) is not listed.
 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->
@@ -498,34 +499,35 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
 
 ## asset_list
-<!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
+<!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 
 The content files of the app by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
 
-- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
+- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config`, `HeightMap` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
 - `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
 - A picture's `sprites` are the sprite library entries that use the file. Scripts are not listed: `script_list`.
 - Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
 
 ## asset_import
-<!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
+<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, copy into assets -->
 
-Copies a picture, sound, font or model of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
-- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
 - `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
-- It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
+- `height_map: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
+- It never replaces a file; a failed call changes nothing. A field takes the answered `path` (`scene_set`, `doc_set`), never a path of this machine: `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_make
 <!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
 
-Makes a simple picture or sound and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder or a plain shape or blip; real art and sound are a file of the person's or their Generate panel.
+Makes a simple picture, sound or flat height map and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder, a plain shape or blip, or ground to shape; real art and sound are a file of the person's or their Generate panel.
 
-- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV.
-- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. A param of the other sort is `invalid_params`.
-- `name`, `folder` (`assets/textures` or `assets/sounds` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
+- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV; `heightmap` writes a `.r16` of sample 0, the lowest height.
+- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. Of a height map: `size`, the samples a side, `2^m + 1` from 3 to 4097, default 257. A param of another sort is `invalid_params`.
+- `name`, `folder` (`assets/textures`, `assets/sounds` or `assets/terrain` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
 - Errors: `invalid_params`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_delete
@@ -542,11 +544,54 @@ Deletes a file of the app's `assets/` for good, with no undo: `{path, lowerLayer
 ## model_check
 <!-- keywords: model_check, glb, model, check model, meshes, skins, blender export, warnings -->
 
-Reads a `.glb` with the engine's own import, as `asset_import` does, and imports nothing: `{ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}}`.
+Reads a `.glb` with the engine's own import, as `asset_import` does, and imports nothing: `{ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}}`.
 
 - `source`: the absolute path of a file on this machine, or a virtual path of the app under `assets/`. The name must end in `.glb`; at most 64 MiB.
+- `levels`: `[{triangles, screenSize}]` of the levels of detail, the full model first (one entry without levels); `triangles` beside it counts every mesh of the file, levels included.
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
+
+## model_make_lods
+<!-- keywords: model_make_lods, levels of detail, lod, simplify, heavy model, triangles, trees -->
+
+Writes levels of detail (`MSFT_lod`) into a `.glb` of the app's `assets/` in place, and the running scene takes the new file: `{path, levels: [{triangles, screenSize}], warnings}`.
+
+- `path`: the virtual path of a `.glb` under `assets/`, a file of the app's own.
+- `levels` counts the full model: 1 to 6, default 3. `levels: 1` removes the levels made this way, which is the undo (there is no other).
+- `ratios`: the triangles of each level after the first as a share of the full model's, descending, default `[0.4, 0.16]`. `screenSizes`: one per level, the share of the picture's height down to which it is drawn, default `[0.25, 0.125, 0]` (the last 0: never dropped). A list alone sets `levels` by its length.
+- Calling it again replaces the levels made before. Levels made elsewhere, a file changed since, a mesh of under 32 triangles everywhere: `unsupported_asset` with the sentence, the file as it was.
+- `warnings` name the meshes that got no levels. Morph targets are not carried into the levels.
+- Errors: `invalid_params` (a path outside `assets/`, numbers out of range), `asset_not_found`, `unsupported_asset`, `asset_protected` (a file of the engine, a link), `import_failed` (the disk).
+
+## terrain_edit
+<!-- keywords: terrain_edit, terrain, height map, hill, noise, flat ground, road bed -->
+
+Reshapes a `.r16` height map under `assets/` and writes it at once: `{path, side, lowest, highest, clipped}`. Tiles of the loaded scenes that name it follow, their colliders too. `asset_make` `heightmap` gives a flat one.
+
+- `path` as `asset_list` gives it. `tile_size` `{x, y}`, `min_height`, `max_height`: those of the tile's `TerrainComponent`, required with `ops`. The file holds no metres, so other values give other ground.
+- `ops`, 1 to 64, in order, in the tile's metres (x, z from its middle, heights above its node); a member left out has a default:
+  - `{op: "level", height}`: the whole tile.
+  - `{op: "noise", amplitude, wavelength, seed, offsetX, offsetZ}`: hills of +-amplitude added. Neighbour tiles agree if the offsets are the world x, z of their middles.
+  - `{op: "hill", x, z, radius, height}`: a smooth bell added; a negative height is a hollow.
+  - `{op: "flat", x, z, radius, blend, height}`: a site at `height`, blended back over `blend`.
+  - `{op: "road", points: [{x, y, z}], width, depth, shoulder}`: a bed along the line, `depth` below its `y`. For a road that may move use the component's `strips`.
+- Heights outside the range are held at its end and counted in `clipped`. One wrong operation refuses them all.
+- `undo: true` instead of `ops` puts back what the file held before the last edit (16 steps a file, gone when the editor quits); refused (`file_changed`) if somebody else wrote it since.
+
+## terrain_paint
+<!-- keywords: terrain_paint, weight map, splat map, paint terrain, ground layers, slope -->
+
+Writes the weight map a `Terrain` material reads as `weightMap`, from a height map and rules: `{path, resolution, shares}`, `shares` what each of the layers 0 to 3 got.
+
+- `path`: a `.png` under `assets/`; `replace: true` to write over one. `height_map`, `tile_size`, `min_height`, `max_height`: the tile's.
+- `rules`, 1 to 64: the tile starts as layer 0 and each paints `layer` over what is there, so order matters:
+  - `{layer, where: "fill"}`: all of it.
+  - `{layer, where: "slope", from, to}`: degrees from level, a ramp from nothing at `from` to all at `to`.
+  - `{layer, where: "height", from, to}`: the same by metres; `from` above `to` turns a ramp round.
+  - `{layer, where: "circle", x, z, radius, blend}`: a place.
+  - `{layer, where: "road", points: [{x, z}], width, blend}`: a band along a line.
+- `resolution`: pixels a side, a power of two from 4 to 4096, default 256.
+- A material: `doc_open(path="assets/terrain/<name>.material.xml", create="material", of="Terrain")`.
 
 ## play
 <!-- keywords: play, play, start app, run the app -->
@@ -756,12 +801,24 @@ Releases a key that `key_down` holds, by the same `key`, and answers as `key_dow
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
 
-Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers in the shape of `input_state`, but only that name and what is held now.
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. A mouse axis (mouse look) is moved by `mouse_move` instead. Answers in the shape of `input_state`, but only that name and what is held now.
 
 - `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
+
+## mouse_move
+<!-- keywords: mouse_move, mouse look, move the mouse, turn the camera, capture the cursor -->
+
+Moves the mouse for the mouse axes of `InputActions` (mouse look) and captures or releases the cursor. Answers in the shape of `input_state`, but only the mouse axes and what is held now.
+
+- `dx`, `dy`: window units, +x right and +y down. The movement is for the next game frame and adds up with what waits for it, so `step` and then read what it turned; the answer still has the old values.
+- `capture`: true asks to hide and lock the cursor, false gives it back. `cursorCaptured` says whether it is in effect: on the manual clock, or in a pause, it stays false while `cursorRequested` is true, and `dx` / `dy` reach the axes all the same.
+- In the editor a left click on the Viewport image in the Play input mode grants the capture, a person's or one sent into the editor's ImGui; Escape takes it back, one sent into ImGui too.
+- At least one of the three. A pause keeps the movement until a game frame runs.
+- Errors: `invalid_params`, `no_active_app` for a movement or `capture: true` while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
 
 ## input_play
@@ -783,7 +840,7 @@ Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->
 
-`{actions: [{down, name}], axes: [{name, value}]}`: every mapped action and axis of the app, with what is held now. A read.
+`{actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}`: every mapped action and axis of the app, with what is held now; a mouse axis has the movement of the last frame. `cursorRequested`: the app asks for the cursor, `cursorCaptured`: it has it, never on the manual clock or in a pause (`mouse_move`). A read.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->

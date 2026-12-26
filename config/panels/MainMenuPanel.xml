@@ -38,7 +38,11 @@
       </elements>
     </element>
     <element type="PanelMenu" id="agents" title="Agents" category="Agents"/>
-    <element type="PanelMenu" id="build" title="Build" category="Build"/>
+    <element type="PanelMenu" id="build" title="Build" category="Build">
+      <elements>
+        <element type="PanelText" id="noExport" bind="menu.noExportReason" style="Disabled" visible="menu.cannotExport"/>
+      </elements>
+    </element>
     <element type="PanelMenu" id="tools" title="Tools" category="Tools"/>
     <element type="PanelMenu" id="view" title="View" category="View">
       <elements>

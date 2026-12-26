@@ -25,6 +25,7 @@ namespace BECore {
         float GetPixelDensity() const override;
         float GetDisplayScale() const override;
         Rect GetSafeArea() const override;
+        bool IsTouchDevice() const override;
         void SetTitle(StringView title) override;
         void StartTextInput(const TextInputRequest& request) override;
         void StopTextInput() override;

@@ -78,40 +78,40 @@ namespace BECore {
         void OnPointerLeave(uint32_t which) override;
 
         /// Replaces the document with this markup (tests, generated screens). @return false when RmlUi refused it; the old document stays then, as after a failed Reload()
-        bool SetMarkup(const String& markup);
+        BE_CPP_ONLY("tools and tests: a document of generated markup") bool SetMarkup(const String& markup);
 
         /// Loads the document of `source` again now, replacing the one on screen (the data model and the component's fields stay; the state of the old document's elements, such as hover, does not).
         /// The old document stays when the new one cannot be loaded. @return true when a new document is in place; false also for a component without a `source`
-        bool Reload();
+        BE_CPP_ONLY("tools and tests: loads the document again") bool Reload();
 
         /// Reload() when a file the document was made of changed since it was read. @return true when a new document replaced the old one
-        bool ReloadIfChanged();
+        BE_CPP_ONLY("engine: its own hot reload") bool ReloadIfChanged();
 
         /// Lays the document out for an output of this size and runs the data-model update, as the next draw would, without drawing. For a test that reads the boxes
-        void UpdateLayout(float outputWidth, float outputHeight);
+        BE_CPP_ONLY("tools and tests: the boxes without a draw") void UpdateLayout(float outputWidth, float outputHeight);
 
-        [[nodiscard]] Rml::Context* GetContext() const {
+        BE_CPP_ONLY("a call carries no Rml::Context") [[nodiscard]] Rml::Context* GetContext() const {
             return _context;
         }
-        [[nodiscard]] Rml::ElementDocument* GetDocument() const {
+        BE_CPP_ONLY("a call carries no Rml::ElementDocument") [[nodiscard]] Rml::ElementDocument* GetDocument() const {
             return _document;
         }
 
         /// Where the top-left corner of the context is in output pixels, and its size in pixels, as of the last layout
-        [[nodiscard]] float GetOriginX() const {
+        BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] float GetOriginX() const {
             return _originX;
         }
-        [[nodiscard]] float GetOriginY() const {
+        BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] float GetOriginY() const {
             return _originY;
         }
-        [[nodiscard]] int GetContextWidth() const {
+        BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] int GetContextWidth() const {
             return _width;
         }
-        [[nodiscard]] int GetContextHeight() const {
+        BE_CPP_ONLY("tools and tests: the boxes of the last layout") [[nodiscard]] int GetContextHeight() const {
             return _height;
         }
 
-        [[nodiscard]] int GetInputOrder() const {
+        BE_CPP_ONLY("engine: the input order") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();
         }
 

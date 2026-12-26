@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/ModelCheckCommand.h>
+#include <BECore/Model/ModelLodCommand.h>
 #include <cstdio>
 
 #ifdef PLATFORM_ANDROID
@@ -206,6 +207,16 @@ int RunApplication(int argc, const char* const* argv) {
         return BECore::RunModelCheckCommand(**modelCheck);
     }
 
+    // As the check, and for art generation: it reads one file and writes one, with no content, window or GPU
+    const auto modelLods = BECore::ParseModelLodArguments(BECore::CoreManager::GetCommandLine().GetArguments());
+    if (!modelLods) {
+        std::fprintf(stderr, "%s\n", modelLods.error().c_str());  //-NoStd: the loggers are not up, the message is the program's output
+        return BECore::kModelLodExitUsage;
+    }
+    if (modelLods->has_value()) {
+        return BECore::RunModelLodCommand(**modelLods);
+    }
+
     // After the cook, which must not read an extra layer, and before the loggers open their files
     if (packaged && (packaged->editor || packaged->perAppWrites)) {
         KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
@@ -215,6 +226,7 @@ int RunApplication(int argc, const char* const* argv) {
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
     // A release build of an app that did not declare the control server refuses it; an editor build always serves it
     BECore::Application::GetInstance().SetControlServerAllowed(BECore::kEditorBuilt || BagiAppTraits::kControlServer);
+    BECore::Application::GetInstance().SetEditorSwitchAllowed(!(packaged && packaged->noEditorSwitch));
 #endif
 
     if (!BECore::Application::GetInstance().Initialize()) {

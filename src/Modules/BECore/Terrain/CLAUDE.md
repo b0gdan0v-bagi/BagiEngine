@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles).
 
 ## A tile
 
@@ -9,6 +9,7 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 - **Height map** (`heightMap`): raw little-endian 16-bit samples, no header, square, 2^m + 1 a side (`.r16`; git has to treat it as binary). A sample of 0 is `minHeight`, 65535 is `maxHeight`. The first row is the -Z edge, each row runs from -X to +X, so an image with its top toward -Z lines up with it.
 - **Loaded ahead:** `CollectAssets()` names the texture, the material file and a `.r16` height map, so a streamed piece reads them before it goes in and a web page downloads them. The attach takes the height map from the resource cache when it is there (`HeightMapResource`), else reads the file and stores nothing, so a tile outside streaming reads a rewritten file again. A height map under another name is only read at the attach.
 - **Generated ground:** `SetHeights()` takes metres instead of a file, not saved, over the same `size`.
+- **A rewritten file** is not watched: whoever writes a `.r16` calls `ReloadTerrainHeightMaps()` with the loaded scenes and the path as `heightMap` spells it. Generated ground stays.
 
 ## Streamed tiles
 
@@ -38,6 +39,20 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 - **`depth` has to exceed the rise of the road over that diagonal**, or a corner uphill of a point stands above the road there.
 - A coarse vertex takes the lowest bed sample within one stride of it, so no level of detail rises through a road.
 - A road near the border of two tiles is listed in both where its bed or shoulder reaches the border: each tile shapes its own samples only, and the border samples have to agree. A coarse vertex likewise sees only its own tile's bed (below, "Levels of detail").
+
+## Shaping
+
+`ShapeTerrain()` takes the bytes of a `.r16` and returns the new ones; it reads no file and no scene. The tile's `size`, `minHeight` and `maxHeight` come with the bytes, since the file holds none of them: with other values the same operation gives other ground.
+
+- **Units** are the tile's own metres, as a strip's points: x and z from its middle, heights above its node.
+- The operations run in order on heights in metres; only the final height is clamped to the range and counted in `clipped`, so a step may leave the range and a later one bring it back.
+- A sample no operation changed keeps its bytes. A parameter out of its domain refuses the whole call.
+- **Neighbour tiles** agree on their border only if each operation gives them the same height there: `noise` with the world (x, z) of each tile's middle as its offsets, a `hill`, `flat` or `road` with its place moved into each tile's metres.
+- A road bed in the file stays where it is; `strips` of the component are the road that may still move.
+
+## Painting
+
+`PaintTerrain()` makes the RGBA of a weight map from a height field and rules, over the tile as the height map lies (top row -Z, pixel centres inside the edges). The tile starts as layer 0 and each rule paints one layer over what is there, so the order matters and the weights of a pixel add up to one. `slope` is in degrees from level, `height` in metres above the node, both a smooth ramp from `from` to `to`, which may run downwards.
 
 ## Levels of detail
 

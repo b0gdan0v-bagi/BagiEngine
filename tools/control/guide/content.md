@@ -53,7 +53,7 @@ Layout members of an element:
 ## A UI button
 <!-- keywords: ui button, UIInputClicker, add a button, scene_put elements, button json -->
 
-A button, as an entry of `elements` for scene_put:
+A button is an entry of a canvas's `elements`. Add it with `scene_list_insert(node="<canvas>", component="UICanvasComponent", path="elements", value=...)`, `<canvas>` being the node of the canvas and `value` this:
 
 ```json
 {"type": "UIElement", "name": "Play", "anchor": "Center", "y": "60", "width": "240", "height": "72", "fontSize": 32,
@@ -63,6 +63,30 @@ A button, as an entry of `elements` for scene_put:
    {"type": "UIInputClicker", "action": "Play"}
  ]}
 ```
+
+## Touch controls
+<!-- keywords: on-screen stick, joystick, virtual button, mobile, phone, look area, swipe to look, camera -->
+
+`UITouchStickComponent` is an on-screen stick, `UITouchButtonComponent` a button that holds an action, `UITouchLookComponent` an area a finger drags to turn the view. They feed `config/InputActions.xml` names (the engine's has `MoveX`, `MoveY`, `Jump`, `LookX`, `LookY`), so a script reads `input:axis` and `input:down` as usual, several fingers at once.
+
+Give them a canvas of their own, shown on a touch device only: `scene_add_node(name="TouchControls", layer=100, components=[{"type": "UICanvasComponent", "showOn": "Touch", "useSafeArea": true}])`. Add each of these with `scene_list_insert(node="TouchControls", component="UICanvasComponent", path="elements", value=...)`, the look area first (`at` 0 in an existing canvas): it covers what is below, so a HUD canvas needs a higher `layer`.
+
+```json
+{"type": "UIElement", "name": "Look", "anchor": "TopRight", "width": "50%", "height": "100%",
+ "components": [{"type": "UITouchLookComponent", "sensitivity": 1}]}
+```
+
+```json
+{"type": "UIElement", "name": "Stick", "anchor": "BottomLeft", "x": "40", "y": "-40", "width": "220", "height": "220",
+ "components": [{"type": "UITouchStickComponent", "axisX": "MoveX", "axisY": "MoveY"}]}
+```
+
+```json
+{"type": "UIElement", "name": "Jump", "anchor": "BottomRight", "x": "-60", "y": "-60", "width": "140", "height": "140",
+ "color": "255,255,255,64", "cornerRadius": "70", "components": [{"type": "UITouchButtonComponent", "action": "Jump"}]}
+```
+
+A desktop hides it. To try it there, `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Always")`, `play` with `paused`, `step`, `ui_click` with `name` `Jump`, `drag_at` across the `outputRect` of `Look` (`ui_tree`), `step`, `stop`, then `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Touch")` and `scene_save()`. `ui_click` releases at once: `ActionEvent` of `Jump` reaches the game, `input:down` sees no hold. `input_action` drives the stick's axes.
 
 ## Hide or disable an element
 <!-- keywords: hide, hidden, show element, disable, disabled, grey out, visible -->
@@ -93,7 +117,7 @@ A click only sends the action with its `value`: a script or a rule sets the vari
 ## A key on a button
 <!-- keywords: key on a button, shortcut, keyboard button, press with key, InputActions, hotkey -->
 
-A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. doc_open(path="config/InputActions.xml"), then doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"}) and doc_save before `play`.
+A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. `doc_open(path="config/InputActions.xml")`, then `doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"})` and `doc_save(document="config:InputActions")` before `play`.
 
 The key does not go through the button: a hidden or disabled one does not stop it, and the event's `value` is empty.
 
@@ -129,14 +153,23 @@ body.angularVelocity = vector.create(0, 0, 0)
 ## Other documents
 <!-- keywords: doc_open, node file, screen, material, config, add an element to a screen, add a component to a node, other documents -->
 
-doc_list() names what can be edited besides the active scene (the app's content; `scope="editor"` lists the editor's own panel configs): node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. A new screen, bindings document or config is doc_open(path, create="screen" | "bindings" | "config"); a scene is `scene.new` and a node file `sceneEditor.newNodeFile`. A bindings document (topic `bindings`), the particle preset files (the engine's `config/ParticlePresets.xml` and an app's AppParticlePresets file: `presets` with `name` and `effect`; doc_put takes the whole `presets` list, below it doc_set a leaf) and the window config (`config/SDLWindowConfig.xml`: `window`) are edited this way. An app with no AppParticlePresets file makes it with doc_open(create="config") at the path of that name under `config/`.
+doc_list() names what can be edited besides the active scene (the app's content; `scope="editor"` lists the editor's own panel configs): node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. A new file is doc_open(path, create=...) (recipe "Make a new file"); a scene is `scene.new`. A bindings document (topic `bindings`), the particle preset files (the engine's `config/ParticlePresets.xml` and an app's AppParticlePresets file: `presets` with `name` and `effect`; doc_put takes the whole `presets` list, below it doc_set a leaf) and the window config (`config/SDLWindowConfig.xml`: `window`) are edited this way. An app with no AppParticlePresets file makes it with doc_open(create="config") at the path of that name under `config/`.
 
 Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a list or an element by JSON, all or nothing; doc_list_insert and doc_list_remove add and take out a list element. Per kind: a config (its objects and lists, and the elements of a factory list such as `sinks`) and the sprite library take all of them. A screen takes them at any depth (`elements[0].children`, `elements[0].components`, an element whole; not `variants`: edit the file). A node file takes them with `node` and `component` for a field or a list of a component, and without `component` doc_list_insert / doc_list_remove add and take out the node's `components` (a class) and `children` (a name, no children inside); `at` counts the entries of the file. A material has no list: doc_put `parameters.<name>`, `textures.<name>` or the whole object, `null` takes an item out. The scene has its own scene_put and scene_list_insert.
 
 ## Strings, fonts and the manifest
 <!-- keywords: strings, UIStrings, translation, fonts, TextConfig, manifest, startScene -->
 
-Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the app's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`; a counted word has plural forms in place of `text`, `languages[0].strings[3].few`: `zero one two few many other`, shown by `{#key|variable}`; doc_open the strings and content_validate(document="config:UIStrings") warns of every missing key and form), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running app: it reads them at its start. An app that has no strings file has no strings document, and `create` makes none.
+Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the app's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`; a counted word has plural forms in place of `text`, `languages[0].strings[3].few`: `zero one two few many other`, shown by `{#key|variable}`; doc_open the strings and content_validate(document="config:UIStrings") warns of every missing key and form), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running app: it reads them at its start. An app with no strings file makes one first (recipe "Make a new file").
+
+## Make a new file
+<!-- keywords: new file, create, creatable, new material, new strings file, new node file -->
+
+doc_list(creatable=true) lists the kinds of content file: {kinds: [{create?, path, of?, reason?}]}. A kind with `create` is made by doc_open(path, create=...) at its `path` (`<name>` is yours); one with `reason` says what makes it. The new file holds the defaults and is open as a document. No undo takes the file back.
+
+- A material: doc_open(path="assets/materials/<name>.material.xml", create="material", of="Terrain"), where `of` is a shader of the row's `of`; without it, the engine's lit surface. doc_snapshot lists the shader's parameters and textures; doc_put `parameters.<name>` or `textures.<name>`, doc_save, then name the file in a renderer's material.
+- A strings file: doc_open with create="config" at the `path` of the list's UIStrings row starts it with the language `en`; doc_list_insert(document="config:UIStrings", path="languages[0].strings", value={"key": "play", "text": "Play"}), doc_save. The app reads it at its next start.
+- A node file: create="node" at `config/nodes/<name>.xml` is one empty node; `sceneEditor.newNodeFile` makes one of a node of the scene.
 
 ## Add a sprite to the library
 <!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
@@ -151,5 +184,5 @@ doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->
 
-- content_validate(cook=True) checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
-- scene_save() writes the active scene, doc_save(document) a document. Both say which file they wrote.
+- `content_validate(cook=True)` checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
+- `scene_save()` writes the active scene, `doc_save(document)` a document. Both say which file they wrote.

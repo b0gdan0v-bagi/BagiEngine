@@ -11,6 +11,11 @@ namespace BECore {
     /// A side has 2^m + 1 samples, between these two
     constexpr uint32_t kMinHeightFieldSide = 3;
     constexpr uint32_t kMaxHeightFieldSide = 4097;
+    /// The 16-bit sample of a height map that is its highest height
+    constexpr float kMaxRawHeightSample = 65535.0f;
+
+    /// Whether a grid may have @p side samples a side
+    [[nodiscard]] bool IsHeightFieldSide(uint32_t side);
 
     /**
      * @brief A square grid of heights over a tile of ground, in metres, centred on the origin in X and Z
@@ -23,7 +28,7 @@ namespace BECore {
     public:
         HeightField() = default;  ///< empty: no samples, no point is covered
 
-        /// @p bytes are little-endian 16-bit samples, 0 for @p minHeight and 65535 for @p maxHeight, over @p size metres along X and Z
+        /// @p bytes are little-endian 16-bit samples, 0 for @p minHeight and kMaxRawHeightSample for @p maxHeight, over @p size metres along X and Z
         [[nodiscard]] static std::expected<HeightField, String> FromR16(Span<const uint8_t> bytes, const Vec2& size, float minHeight, float maxHeight);
 
         /// @p samples are @p side x @p side finite heights in metres

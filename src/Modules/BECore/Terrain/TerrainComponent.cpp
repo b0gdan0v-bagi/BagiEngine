@@ -106,17 +106,33 @@ namespace BECore {
         _inputs = inputs;
         if (isNewFile || (!_isGenerated && isFileStale)) {
             _isGenerated = false;
-            _samples.clear();
-            _side = 0;
-            if (!_heightMap.Empty()) {
-                if (const std::expected<HeightField, String> loaded = TakeHeightMap()) {
-                    _samples.assign(loaded->Samples().begin(), loaded->Samples().end());
-                    _side = loaded->Side();
-                } else {
-                    LOG_ERROR("TerrainComponent: {}", loaded.error());
-                }
-            }
+            ReadHeightMap();
         }
+        BuildField();
+        ++_revision;
+    }
+
+    void TerrainComponent::ReadHeightMap() {
+        _samples.clear();
+        _side = 0;
+        if (_heightMap.Empty()) {
+            return;
+        }
+        if (const std::expected<HeightField, String> loaded = TakeHeightMap()) {
+            _samples.assign(loaded->Samples().begin(), loaded->Samples().end());
+            _side = loaded->Side();
+        } else {
+            LOG_ERROR("TerrainComponent: {}", loaded.error());
+        }
+    }
+
+    void TerrainComponent::ReloadHeightMap() {
+        if (_isGenerated || _heightMap.Empty()) {
+            return;
+        }
+        // Not through Refresh(), which reads the file only when a field moved
+        _inputs = MakeInputs();
+        ReadHeightMap();
         BuildField();
         ++_revision;
     }
@@ -237,6 +253,16 @@ namespace BECore {
     Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z) {
         const TerrainComponent* const tile = FindTile(scene, x, z);
         return tile != nullptr ? tile->GetNormalAt(x, z) : std::nullopt;
+    }
+
+    size_t ReloadTerrainHeightMaps(Span<const IntrusivePtr<Scene>> scenes, PoolString path) {
+        size_t count = 0;
+        for (const IntrusivePtr<Scene>& scene : scenes) {
+            if (SceneSpatialSystem* const system = scene->FindSystem<SceneSpatialSystem>()) {
+                count += system->ReloadHeightMaps(path);
+            }
+        }
+        return count;
     }
 
 }  // namespace BECore

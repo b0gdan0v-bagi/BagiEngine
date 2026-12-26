@@ -1,5 +1,6 @@
 {
   "kind": "model",
+  "reference": {"source": "trellis2_model_source"},
   "prompt": ["6", "text"],
   "negative": ["7", "text"],
   "seed": [["3", "seed"], ["112", "seed"], ["119", "seed"], ["121", "seed"]],

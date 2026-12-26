@@ -96,7 +96,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `UI/UIControl` | `ui_tree`, `ui_click` (a real click), `ui_type`, `ui_back`; `ui-control-api.md` |
 | `Scene/Scene*Control` | `scene_*` (the active scene); `control-scene-api.md` |
 | `Input/InputControl` | `click_at`, `wheel_at`; `Input/CLAUDE.md` |
-| `Input/InputMapControl` | `key_down`, `key_up`, `input_action`, `input_state`; `InputMapControl.h` |
+| `Input/InputMapControl` | `key_down`, `key_up`, `input_action`, `mouse_move`, `input_state`; `InputMapControl.h` |
 | `Input/InputSequenceControl` | `input_play`; `InputSequenceControl.h` |
 | `Input/ImGuiInputControl` | `imgui_input`, `imgui_find`; `control-imgui-api.md` |
 | `Clipboard/ClipboardControl` | `clipboard_set`, `clipboard_get`, `clipboard_paste`; `Clipboard/CLAUDE.md` |

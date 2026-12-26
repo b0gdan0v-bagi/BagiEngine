@@ -84,7 +84,7 @@ The `Stress*` scenes are copies of those of the same names in `tools/stress/conf
 - **Limits of a Save of a run:** `StressPhysics` and `StressPhysics3D` write the world's scale (3D: its room for bodies) and the shaken box's pose and speed, `StressCube` its turn into the `Field` transform. What the scenes make (balls, sprites, cubes, the crowd, RmlUi nodes) is not written.
 - **The count has one setter, `DemoGame::SetStressCount`,** shared by the panel's slider and the control API: it works only while the app is active, caps the value and moves the state version when the count differs; an inspector write of the field moves none.
 - `StressCube` has no count (no panel plate, no `count` in the state, no `set_count`). `StressRmlUi` is offered (dropdown, `get_state.scenes`, `switch_scene`) only where `STRESS_WITH_RMLUI` is defined.
-- **A renderer with no 3D** (headless) logs the engine's one error per 3D scene by design; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
+- **A renderer with no 3D** logs one line per 3D scene, Info in a headless run, else an Error; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
 
 ## Control API
 

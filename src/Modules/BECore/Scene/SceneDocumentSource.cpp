@@ -198,6 +198,13 @@ namespace BECore {
         return _document.get();
     }
 
+    void SceneDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = _document->MakeState({}, false).path,
+                       .reason = "a scene is an entry of the scene config: editor_command 'scene.new' makes one",
+                       .document = EditorDocumentKind::Scene,
+                       .asset = AssetKind::Scene});
+    }
+
     ContentDocument* SceneDocumentSource::Find(StringView id) {
         const Scene* const scene = _document->FindScene();
         if (scene == nullptr) {

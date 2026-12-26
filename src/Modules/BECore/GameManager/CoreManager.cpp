@@ -27,6 +27,7 @@
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
 #include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/ImGuiInputControl.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMap.h>
@@ -148,7 +149,7 @@ namespace BECore {
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _renderQuality(MakeUnique<RenderQuality>()), _uiInput(MakeUnique<UIInput>()),
           _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiChartData(MakeUnique<UIChartData>()), _uiWindows(MakeUnique<UIWindows>()), _uiStrings(MakeUnique<UIStrings>()),
           _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _inputMap(MakeUnique<InputMap>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _cursorCapture(MakeUnique<CursorCapture>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
@@ -339,7 +340,7 @@ namespace BECore {
         _uiFileRowsHandle =
             MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_uiFileDocuments)));
         // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
-        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
+        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem, XmlShapeRegistry::GetInstance(), [] { return &GetConfigManager(); });
         _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
         _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(
             _editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_xmlShapeDocuments)));
@@ -432,6 +433,8 @@ namespace BECore {
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }
+        // Here and not with the input stage, so what was added during a pause or in the render stage reaches one game frame whole
+        _inputMap->LatchMouseMovement();
         // The game clock of the delayed tasks gets the same frame delta as the tweens below (the clamp and the manual clock apply)
         TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, _time->GetDeltaTime());
         {

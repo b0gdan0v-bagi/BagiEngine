@@ -25,6 +25,9 @@ namespace BECore {
     /// Says whether the engine's Python tools are there, for a test; nothing (the default) has the content roots asked for each script
     void SetEditorEngineTools(Optional<bool> shipped);
 
+    /// Says whether the program runs from a package that exports by itself (`GetExportPackage`), for a test; nothing (the default) has it asked
+    void SetEditorExportPackage(Optional<bool> present);
+
     /// Whether the program is a package of the editor or a release package of an app, which a developer's checkout is not; read once, the executable's folder does not move
     [[nodiscard]] bool IsEditorSealedPackage();
 
@@ -36,11 +39,16 @@ namespace BECore {
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
      * An empty or unknown id counts as available. A command of an edit layer is unavailable on a desktop,
-     * `project.*` in a program with no `templates/` below a content root, and Export and Generate Art where their script is below none (a package).
+     * `project.*` in a program with no `templates/` below a content root, and Export and Generate Art where their script is below none (a
+     * package), except Export in a package that exports by itself.
      * `help.getEditor`, the download of the plain editor, is the other side of `project.new`: offered only without it, and then only in a browser
      * or a sealed package (a developer's checkout is not sent to download an editor).
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
+
+    /// Why the host does not offer @p commandId and what to do instead, or nothing when it does (the rule is `IsEditorCommandAvailable`'s).
+    /// A static text, broken with `\n` into lines short enough for a menu
+    [[nodiscard]] Optional<StringView> FindEditorCommandUnavailableReason(StringView commandId);
 
     /// The notice of an editor with an edit layer (a browser's, a phone's): what is kept and what is not, as a window title and one paragraph
     struct ReloadNoticeContent {

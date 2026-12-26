@@ -9,6 +9,7 @@
 #include <Widgets/AssetInspector/AssetInspector.h>
 #include <Widgets/AssetInspector/AssetInspectorWindow.h>
 #include <Widgets/AssetInspector/Detail/AssetDetailSlot.h>
+#include <Widgets/AssetInspector/TerrainFileEdits.h>
 #include <cstdint>
 
 namespace BECore {
@@ -67,6 +68,18 @@ namespace BECore {
         /// Makes the cache follow the file of a virtual path at the call: the seam's eviction; else a cached texture is read again in place
         /// (`TextureHotReload::Reload`) and anything else is evicted from CoreManager's resource cache
         void Evict(StringView virtualPath);
+
+        /// After the content gained or lost a file: where no watch reports it the Files panel is told to list the files again
+        void AssetFilesChanged() const;
+
+        /// The height map edits of the control methods and of the windows, with their undo
+        [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
+            return _terrainEdits;
+        }
+
+        /// Makes a cached model follow its rewritten file at the call, telling whoever holds it: the seam's reload, else `ModelHotReload::Reload`.
+        /// An eviction would leave a running scene on the old model
+        void ReloadModel(PoolString path);
 
         /// Marks every window and the detail, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
@@ -134,15 +147,14 @@ namespace BECore {
         [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
         /// Gives @p window the inspector of its type, if one takes the file; @p detail says that another panel draws it
-        void MakeInspector(AssetInspectorWindow& window, bool detail) const;
+        void MakeInspector(AssetInspectorWindow& window, bool detail);
         /// Gives @p detail the section "As config" unless its inspector edits the file as a config
-        void MakeConfigSection(AssetInspectorDetail& detail) const;
+        void MakeConfigSection(AssetInspectorDetail& detail);
         void OnFileNotice(StringView virtualPath);
         /// Whether the file is marked: by a notice or by what its inspector wrote
         static bool TakeChange(AssetInspectorWindow& window);
         /// Makes the cache and the inspector follow the file; false when it is gone
         bool ApplyChange(AssetInspectorWindow& window);
-        void ReloadModel(PoolString path);
 
         const FileSystem* _fileSystem = nullptr;
         ContentDocuments* _documents = nullptr;
@@ -150,6 +162,7 @@ namespace BECore {
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
         ModelReload _modelReload;
+        TerrainFileEdits _terrainEdits;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
         AssetDetailSlot _detail;
         Vector<FileWatchHandle> _watches;

@@ -591,7 +591,7 @@ namespace BECore {
         // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
         if (device == nullptr && !_reportedNoDevice) {
             _reportedNoDevice = true;
-            Report(renderer.GetNoGpuDeviceReason());
+            LogNoGpuDevice(Format("Scene '{}'", _scene.GetName().ToStringView()), renderer);
         }
         return device;
     }
@@ -801,6 +801,18 @@ namespace BECore {
     void SceneSpatialSystem::RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
         _scatter.Remove(component);
         _scene3D.instanceSets.clear();  // the sets of the field are gone with it
+    }
+
+    size_t SceneSpatialSystem::ReloadHeightMaps(PoolString path) {
+        size_t count = 0;
+        for (const TerrainComponent* const tile : _terrains) {
+            if (tile->_heightMap == path) {
+                // Every tile registered itself from a non-const member: the list is const for those who only read it
+                const_cast<TerrainComponent*>(tile)->ReloadHeightMap();
+                ++count;
+            }
+        }
+        return count;
     }
 
     void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {

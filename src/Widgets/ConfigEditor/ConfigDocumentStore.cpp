@@ -17,7 +17,7 @@ namespace BECore {
 
     }  // namespace
 
-    ConfigDocumentStore::ConfigDocumentStore() : _epoch(NextEpoch()) {}
+    ConfigDocumentStore::ConfigDocumentStore(ConfigTypeRegistries types) : _types(types), _epoch(NextEpoch()) {}
 
     ConfigDocumentStore::~ConfigDocumentStore() {
         for (const auto& [name, entry] : _sessions) {
@@ -46,7 +46,7 @@ namespace BECore {
     ConfigDocumentStore::Entry& ConfigDocumentStore::FindOrOpen(PoolString name) {
         Entry& entry = _sessions[name];
         if (!entry.session) {
-            entry.session = MakeUnique<ConfigDocumentSession>(GetConfigManager(), name);
+            entry.session = MakeUnique<ConfigDocumentSession>(GetConfigManager(), name, _types.cookers, _types.roots, _types.editable);
         }
         return entry;
     }

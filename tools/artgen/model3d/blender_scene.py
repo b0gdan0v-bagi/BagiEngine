@@ -17,8 +17,10 @@ import bpy
 import numpy
 from mathutils import Euler, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().with_name("collision")))
 
+from blender_gltf import import_gltf  # noqa: E402
 from collision_names import is_part  # noqa: E402
 
 MODEL_PREFIX = "ARTGEN_SCENE_MODEL "
@@ -113,7 +115,7 @@ def import_model(entry, size, texture_size, collection):
     """Imports the model into `collection` under an empty named after its label, which alone is moved and scaled, so that the
     model's own transforms and clips stay. Raises on a file that cannot be imported or placed."""
     before = snapshot()
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=entry["file"]):
+    if "FINISHED" not in import_gltf(entry["file"]):
         raise ValueError("Blender could not import the file")
     helpers = bpy.data.collections.get(HELPERS_COLLECTION)
     hidden = set(helpers.objects) if helpers else set()

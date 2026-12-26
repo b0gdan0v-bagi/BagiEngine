@@ -5,7 +5,7 @@ it over the control API: the state, `set_count` shown in the next frame (`frame_
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `vegetation` scenario checks one error without 3D and, on a GPU window, that the plants are drawn and sway with the game clock; the `terrain` scenario the same error and, on a GPU window, that the chunks are drawn and a still camera draws the same every frame. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one line, no error, and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one line and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one line without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `vegetation` scenario checks one line without 3D and, on a GPU window, that the plants are drawn and sway with the game clock; the `terrain` scenario the same line and, on a GPU window, that the chunks are drawn and a still camera draws the same every frame. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no line about 3D and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
 `get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing, and the editor's own config files in a build without the editor, which has no type for them). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first a fresh editor shows no panel but the Viewport, and the Scene Editor opens left of it and File changes under it (a stale `imgui.ini` leaves a panel floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
@@ -59,7 +59,7 @@ PHYSICS3D_COUNT = 100
 PHYSICS3D_FLAGS = ["--stress-scene=physics3d", f"--stress-count={PHYSICS3D_COUNT}", "--stress-physics-threads=1"]
 CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
 CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
-CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
+CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one line of the cube scene where the renderer has no 3D
 CUBES_COUNT = 9
 CUBES_DRAW_CALLS = 3
 CUBES_FLAGS = ["--stress-scene=cubes", f"--stress-count={CUBES_COUNT}"]
@@ -242,7 +242,7 @@ def scenario_physics_settled(client: BagiControlClient) -> None:
 
 
 def scenario_physics3d(client: BagiControlClient) -> None:
-    """The 3D world headless: the scene draws nothing without its `meshes` field (so no 3D error and no picture to look at), and the world is read like the 2D one."""
+    """The 3D world headless: the scene draws nothing without its `meshes` field (so no line about 3D and no picture to look at), and the world is read like the 2D one."""
     check_state(client, "physics3d", PHYSICS3D_COUNT)
     check(last_frame(client)["drawCalls"] == 0, "the physics3d scene drew something without meshes")
     check_shaken_world(client, PHYSICS3D_COUNT, other_bodies=1)
@@ -264,14 +264,18 @@ def scenario_physics3d_settled(client: BagiControlClient) -> None:
     check(PHYSICS3D_COUNT + 1 <= report["bodies"] <= PHYSICS3D_COUNT + 2 and report["contacts"] > 0, f"the settled 3D world is {report}")
 
 
+def check_no_errors(client: BagiControlClient) -> None:
+    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
+    check(not errors, f"a headless game without 3D logged errors: {errors}")
+
+
 def scenario_cube(client: BagiControlClient) -> None:
-    """Headless, on the software renderer, which has no 3D: the scene says so once, however many frames run, and draws its 2D."""
+    """Headless, on the software renderer, which has no 3D: the scene says so in one line, no error, however many frames run, and draws its 2D."""
     check_state(client, "cube", CUBE_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] > 0, "the cube scene drew no 2D")
     check_not_flat(client, "cube without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CUBE_NO_3D in errors[0], f"expected the one error '{CUBE_NO_3D}', the log has {errors}")
+    check_no_errors(client)
     # Picking needs no 3D renderer: the cube is clicked where a GPU backend would show it
     answer = client.call("scene_click", {"node": "Field"})
     check(answer["consumed"] and answer["takenBy"] == "node", f"scene_click of the cube answered {answer}")
@@ -286,12 +290,11 @@ def scenario_gpu_cube(client: BagiControlClient) -> None:
 
 
 def scenario_cubes(client: BagiControlClient) -> None:
-    """The cubes without 3D: one error, however many frames run, and nothing drawn."""
+    """The cubes without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "cubes", CUBES_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the cubes scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CUBES_NO_3D in errors[0], f"expected the one error '{CUBES_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_cubes(client: BagiControlClient) -> None:
@@ -307,12 +310,11 @@ def scenario_gpu_cubes(client: BagiControlClient) -> None:
 
 
 def scenario_crowd(client: BagiControlClient) -> None:
-    """The crowd without 3D: one error, however many frames run, and nothing drawn."""
+    """The crowd without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "crowd", CROWD_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the crowd scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CROWD_NO_3D in errors[0], f"expected the one error '{CROWD_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_crowd(client: BagiControlClient) -> None:
@@ -326,12 +328,11 @@ def scenario_gpu_crowd(client: BagiControlClient) -> None:
 
 
 def scenario_vegetation(client: BagiControlClient) -> None:
-    """The field without 3D: one error, however many frames run, and nothing drawn."""
+    """The field without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "vegetation", VEGETATION_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the vegetation scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and VEGETATION_NO_3D in errors[0], f"expected the one error '{VEGETATION_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_vegetation(client: BagiControlClient) -> None:
@@ -345,12 +346,11 @@ def scenario_gpu_vegetation(client: BagiControlClient) -> None:
 
 
 def scenario_terrain(client: BagiControlClient) -> None:
-    """The tiles without 3D: one error, however many frames run, and nothing drawn."""
+    """The tiles without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "terrain", TERRAIN_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the terrain scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and TERRAIN_NO_3D in errors[0], f"expected the one error '{TERRAIN_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_terrain(client: BagiControlClient) -> None:
@@ -950,8 +950,8 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
 ]
 
 
-# The headless scenarios whose game logs an error by design
-NO_3D_ERRORS = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,)}
+# What the log of a headless scenario holds exactly once. These lines are below Warning, which `log_since` does not answer
+NO_3D_LINES = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,)}
 
 
 class BackendUnavailable(Exception):
@@ -978,8 +978,10 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
 ]
 
 
-def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, tolerated: tuple[str, ...] = (), headless: bool = True) -> None:
-    """One fresh game: the scenario, `quit`, a clean exit and a log with no problems (a line with one of the `tolerated` texts is not one). Raises SmokeFailure (PortTaken text in the message when the port was lost) and BackendUnavailable (the game logged that the backend of `flags` cannot start)."""
+def play(
+    exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, tolerated: tuple[str, ...] = (), headless: bool = True, said_once: tuple[str, ...] = ()
+) -> None:
+    """One fresh game: the scenario, `quit`, a clean exit and a log with no problems (a line with one of the `tolerated` texts is not one) that holds each of the `said_once` texts in exactly one line. Raises SmokeFailure (PortTaken text in the message when the port was lost) and BackendUnavailable (the game logged that the backend of `flags` cannot start)."""
     process = AppProcess(build_app_command(exe, port, headless=headless, manual_clock=True, extra=flags), cwd=exe.parent)
     try:
         process.start()
@@ -1002,21 +1004,27 @@ def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], No
             check(code == 0, f"the game exited with code {code} after quit")
             problems = [line for line in process.log_problems() if not any(text in line for text in tolerated)]
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
+            log_lines = process.log_path.read_text(errors="replace").splitlines()
+            for text in said_once:
+                count = sum(text in line for line in log_lines)
+                check(count == 1, f"the game's log holds '{text}' in {count} lines, not one")
         except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
             raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)
 
 
-def play_with_retry(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, name: str, tolerated: tuple[str, ...] = (), headless: bool = True) -> None:
+def play_with_retry(
+    exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, name: str, tolerated: tuple[str, ...] = (), headless: bool = True, said_once: tuple[str, ...] = ()
+) -> None:
     """play() on `port` (0: a free one); once more on another port when the game says that port was taken (free_port hands it back before the bind)."""
     try:
-        play(exe, flags, scenario, port or free_port(), tolerated, headless)
+        play(exe, flags, scenario, port or free_port(), tolerated, headless, said_once)
     except SmokeFailure as error:
         if port or PORT_TAKEN_MARKER not in str(error):
             raise
         print(f"{name}: the port was taken by another process; retrying once on another port", flush=True)
-        play(exe, flags, scenario, free_port(), tolerated, headless)
+        play(exe, flags, scenario, free_port(), tolerated, headless, said_once)
 
 
 def main() -> int:
@@ -1042,8 +1050,8 @@ def main() -> int:
                     overlay = stack.enter_context(temporary_folder())
                     flags = [*flags, f"{CONTENT_OVERLAY_FLAG}{overlay}"]
                     scenario = functools.partial(scenario, exe=exe, overlay=overlay)
-                tolerated = (NO_EDITOR_WARNING,) if is_editor else NO_3D_ERRORS.get(scenario, ())
-                play_with_retry(exe, flags, scenario, args.port, name, tolerated)
+                tolerated = (NO_EDITOR_WARNING,) if is_editor else ()
+                play_with_retry(exe, flags, scenario, args.port, name, tolerated, said_once=NO_3D_LINES.get(scenario, ()))
         except SmokeFailure as error:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED

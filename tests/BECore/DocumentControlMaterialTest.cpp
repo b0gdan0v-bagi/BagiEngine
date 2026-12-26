@@ -1,5 +1,6 @@
 // The `.material.xml` files as documents of the `doc_*` methods, over a content root and an overlay of the test's own.
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
@@ -356,6 +357,59 @@ namespace BECore::Tests {
         ASSERT_EQ(changed.size(), 1u);
         EXPECT_TRUE(changed.front().ok) << changed.front().error.c_str();
         EXPECT_EQ(material->GetAsset().cull, CullMode::None);
+    }
+
+    TEST_F(DocumentControlMaterialTest, ANewMaterialIsMadeWithItsShaderAndAResourceThatFailedToLoadBecomesLoaded) {
+        CompiledShader shader;
+        shader.name = "Toon";
+        shader.reflection.drawConstantsSize = 16;
+        shader.reflection.parameters = {{.name = "rim", .offset = 0, .components = 1}};
+        shader.reflection.textureNames = {"ramp"};
+        shader.reflection.textureSlots = 1;
+        _shaders.Add(std::move(shader));
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        constexpr StringView kNewPath = "assets/materials/fresh.material.xml";
+        // A component that named the file before it was made
+        const ResourceHandle<MaterialResource> early = CoreManager::GetResourceManager().Load<MaterialResource>(kNewPath);
+        ASSERT_TRUE(early);
+        ASSERT_EQ(early->GetState(), ResourceState::Failed);
+
+        const ControlReply made = Call("doc_open", Format(R"({{"path":"{}","create":"material","of":"Toon"}})", kNewPath));
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "id"), Format("material:{}", kNewPath));
+        EXPECT_NE(ReadFile(_base / "root" / "assets" / "materials" / "fresh.material.xml").find(R"(<Material shader="Toon")"), String::npos);
+        EXPECT_EQ(early->GetState(), ResourceState::Loaded);
+        const ControlReply whole = Call("doc_snapshot", Format(R"({{"document":"material:{}"}})", kNewPath));
+        const JsonView value = MemberOf(whole.Result(), "value");
+        EXPECT_TRUE(FindParam(MemberOf(value, "parameters"), "rim").has_value()) << whole.Text().data();
+        EXPECT_TRUE(FindParam(MemberOf(value, "textures"), "ramp").has_value()) << whole.Text().data();
+
+        const ControlReply plain = Call("doc_open", R"({"path":"assets/plain.material.xml","create":"material"})");
+        ASSERT_TRUE(plain.IsOk()) << plain.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(_base / "root" / "assets" / "plain.material.xml").find("shader"), String::npos);
+    }
+
+    TEST_F(DocumentControlMaterialTest, ARefusedNewMaterialWritesNothing) {
+        CompiledShader shader;
+        shader.name = "Toon";
+        _shaders.Add(std::move(shader));
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        for (const StringView params : {
+                 StringView(R"({"path":"assets/materials/odd.material.xml","create":"material","of":"NoSuchShader"})"),
+                 StringView(R"({"path":"assets/materials/water.material.xml","create":"material"})"),  // a layer holds it
+                 StringView(R"({"path":"config/odd.material.xml","create":"material"})"),
+                 StringView(R"({"path":"assets/materials/odd.xml","create":"material"})"),
+                 StringView(R"({"path":"assets/materials/../odd.material.xml","create":"material"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+
+        EXPECT_EQ(ReadFile(WaterFile()), kWater);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "materials" / "odd.material.xml"));
+        EXPECT_FALSE(IsFile(_base / "root" / "config" / "odd.material.xml"));
     }
 
 }  // namespace BECore::Tests

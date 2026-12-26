@@ -6,6 +6,7 @@
 
 namespace BECore {
 
+    class AssetInspectorHost;
     class ContentDocuments;
     class FileSystem;
 
@@ -15,6 +16,7 @@ namespace BECore {
         AssetKind kind = AssetKind::None;
         const FileSystem& fileSystem;  ///< the content the host lists; it outlives the inspector
         ContentDocuments& documents;   ///< the documents of the `doc_*` methods, which an inspector that edits shares; it outlives the inspector
+        AssetInspectorHost& host;      ///< for what an inspector writes itself: `Evict`, `AssetFilesChanged`, the height map edits; it outlives the inspector
         bool detail = false;           ///< the inspector draws inside another panel's window, not in one of its own
     };
 

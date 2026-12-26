@@ -16,6 +16,13 @@ namespace BECore {
     class ConfigManager;
     class IUndoTarget;
 
+    /// Where the types of the configs are registered: the program's registries, or a test's own
+    struct ConfigTypeRegistries {
+        const ContentCookRegistry& cookers = ContentCookRegistry::GetInstance();
+        const ContentRootRegistry& roots = ContentRootRegistry::GetInstance();
+        const EditableConfigRegistry& editable = EditableConfigRegistry::GetInstance();
+    };
+
     /**
      * @brief The sessions of the configs being edited, at most one per config, so every editor of a config shares its edits and steps
      *
@@ -27,7 +34,8 @@ namespace BECore {
      */
     class ConfigDocumentStore : public SubscriptionHolder {
     public:
-        ConfigDocumentStore();
+        /// Sessions open their documents as the types of @p types, which outlive the store
+        explicit ConfigDocumentStore(ConfigTypeRegistries types = {});
         /// Edits that were not saved are lost with the store (the editor is left): one warning per config that had some
         ~ConfigDocumentStore() override;
 
@@ -38,6 +46,10 @@ namespace BECore {
         void UseConfigManager(ConfigManager* manager);
 
         [[nodiscard]] ConfigManager& GetConfigManager() const;
+
+        [[nodiscard]] const ConfigTypeRegistries& GetTypes() const {
+            return _types;
+        }
 
         /// Moves when the sessions are another set altogether (another store, another manager): what was found out about the configs before is stale then.
         /// Never zero
@@ -123,6 +135,7 @@ namespace BECore {
         void DropUnwanted(PoolString name);
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
+        ConfigTypeRegistries _types;
         UnorderedPoolMap<Entry> _sessions;
         PoolString _selected;
         ConfigManager* _configManager = nullptr;  // null: CoreManager's

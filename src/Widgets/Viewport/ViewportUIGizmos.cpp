@@ -306,7 +306,7 @@ namespace BECore {
         SceneNode* const node = selected.node;
         const IntrusivePtr<UICanvasComponent>& canvas = selected.canvas;
         UIElement* const element = selected.element;
-        if (!canvas->IsEnabled() || !canvas->_visible) {
+        if (!canvas->IsEnabled() || !canvas->IsShown()) {
             return false;
         }
 

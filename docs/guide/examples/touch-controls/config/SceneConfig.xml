@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="9">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Burst">
+          <components>
+            <component type="TransformComponent" x="640" y="360" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="ParticleEmitterComponent" playOnStart="false" burstAction="Jump">
+              <effect burstCount="48" maxParticles="96" seed="5" lifetimeMin="0.8" lifetimeMax="1.4" speedMin="80" speedMax="220" gravityY="90" sizeJitter="0.4" rotationJitter="180" spriteId="DemoStar" frameClass="FiniteEffect">
+                <size from="28" to="6" />
+                <rotation from="0" to="180" />
+                <color ease="QuadIn">
+                  <from r="255" g="255" b="255" a="255" />
+                  <to r="255" g="255" b="255" a="0" />
+                </color>
+              </effect>
+            </component>
+          </components>
+        </node>
+        <node name="TouchControls" layer="100">
+          <components>
+            <component type="UICanvasComponent" showOn="Touch" useSafeArea="true">
+              <elements>
+                <element type="UIElement" name="Look" anchor="TopRight" width="50%" height="100%">
+                  <components>
+                    <component type="UITouchLookComponent" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Stick" anchor="BottomLeft" x="40" y="-40" width="220" height="220">
+                  <components>
+                    <component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Jump" anchor="BottomRight" x="-60" y="-60" width="140" height="140" color="255,255,255,64" cornerRadius="70">
+                  <components>
+                    <component type="UITouchButtonComponent" action="Jump" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>
