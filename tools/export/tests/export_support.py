@@ -19,14 +19,15 @@ def write(path: Path, text: str = "") -> Path:
 
 
 class FakeGame:
-    """A project whose game root and engine root hold content, and a build folder with the manifest of `Game` (with `version` when given)."""
+    """A project whose game root and engine root hold content, and a build folder with the manifest of `target` (with `version` when
+    given)."""
 
-    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None, target: str = TARGET):
         self.project = root / "project"
         self.engine_root = self.project / "engine"
         self.app_root = self.project / "game"
         self.build = self.project / "build" / "export" / preset
-        self.executable = write(self.build / "bin" / TARGET)
+        self.executable = write(self.build / "bin" / target)
         self.executable.chmod(0o755)
         self.notices = write(self.build / "bin" / "THIRD_PARTY_NOTICES.txt")
         self.library = write(self.build / "lib" / "libfake.2.0.dylib")
@@ -35,8 +36,8 @@ class FakeGame:
             write(content / "assets" / "art" / f"{content.name}.png")
         # A manifest of a build from before the key has no version
         versioned = {"version": version} if version else {}
-        self.manifest = write(self.build / "export" / f"{TARGET}.json", json.dumps({
-            "target": TARGET,
+        self.manifest = write(self.build / "export" / f"{target}.json", json.dumps({
+            "target": target,
             **versioned,
             "executable": str(self.executable),
             "engineRoot": str(self.engine_root),

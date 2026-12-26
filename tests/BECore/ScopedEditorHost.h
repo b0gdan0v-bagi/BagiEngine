@@ -34,6 +34,21 @@ namespace BECore::Tests {
         ScopedEngineTools& operator=(const ScopedEngineTools&) = delete;
     };
 
+    /// Says for the life of the object whether the program runs from a package that exports by itself, then lets the package say again
+    class ScopedExportPackage {
+    public:
+        explicit ScopedExportPackage(bool present) {
+            SetEditorExportPackage(present);
+        }
+
+        ~ScopedExportPackage() {
+            SetEditorExportPackage({});
+        }
+
+        ScopedExportPackage(const ScopedExportPackage&) = delete;
+        ScopedExportPackage& operator=(const ScopedExportPackage&) = delete;
+    };
+
     /// Says for the life of the object whether the program is a sealed package, then lets the marker beside the executable say again
     class ScopedSealedPackage {
     public:

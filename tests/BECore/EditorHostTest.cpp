@@ -156,6 +156,15 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorHostTest, APackageThatExportsByItselfOffersExportWithNoScriptAndNothingElseThatNeedsOne) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(true);
+        EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
+        EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
+        EXPECT_FALSE(IsEditorCommandAvailable("view.generate"));
+    }
+
     TEST(EditorHostTest, TheEnginesCheckoutHasTheScriptsOfExportAndGenerate) {
         EngineEnvironment::EnsureCoreServices();
         const ScopedEditorHost host(EditorHostKind::Desktop);

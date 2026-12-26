@@ -77,6 +77,16 @@ namespace BECore::Tests {
         EXPECT_LT(elapsed, kStoppedWellBefore);
     }
 
+    TEST(ToolProcessTest, ACancelKillsTheToolAndSaysSo) {
+        const std::atomic<bool> cancel{true};
+        const auto begin = std::chrono::steady_clock::now();
+        const auto result = RunCommand({kTool, "-E", "sleep", kLongSleepSeconds}, ToolRunLimits{.cancel = &cancel});
+        const auto elapsed = std::chrono::steady_clock::now() - begin;
+        ASSERT_FALSE(result.has_value());
+        EXPECT_NE(result.error().find("was cancelled"), String::npos) << result.error().c_str();
+        EXPECT_LT(elapsed, kStoppedWellBefore);
+    }
+
     TEST(ToolProcessTest, TwoFullPipesDoNotBlockEachOther) {
         // A pipe holds some tens of kilobytes: a reader that drains one output to its end before the other would hang here
         TestTempFolder folder("ToolProcessTest");

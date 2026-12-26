@@ -19,11 +19,12 @@ namespace BECore::Player {
     }  // namespace
 
     ProjectGame::ProjectGame() : _name(NoProjectNames::app), _startScene(NoProjectNames::scene) {
-        const Path& folder = CoreManager::GetFileSystem().GetProjectFolder();
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const Path folder = fileSystem.GetProjectFolder().Empty() ? FindManifestRoot(fileSystem.GetContentRoots()) : fileSystem.GetProjectFolder();
         if (folder.Empty()) {
             return;
         }
-        // The start-up has read it once already, so a failure here is a file that changed since
+        // The start-up has read an open project's manifest and the export a packaged one's, so a failure here is a file that changed since
         if (const auto manifest = ReadProjectManifest(folder)) {
             UseManifest(*manifest);
         } else {

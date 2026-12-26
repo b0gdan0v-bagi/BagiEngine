@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, write
+from export_support import TARGET, FakeGame, tree, write
 from fake_executable import write_executable
+from test_data_project import make_project
+from test_package_app import FakeOtool, FakeSecurity, FakeTools, MacGame
 
 import export
 
@@ -46,6 +48,96 @@ class FakeRunner:
 
 def build_arguments(game: FakeGame, *more: str, config: str = "debug") -> list[str]:
     return ["build", "--project", str(game.project), "--target", TARGET, "--config", config, *more]
+
+
+# --- a project folder --------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch) -> MacGame:
+    """A fake engine checkout with a built player, which export.py takes for its own."""
+    built = MacGame(tmp_path, preset="macos-debug-app", target="BagiPlayer")
+    write(built.engine_root / "config" / "ApplicationConfig.xml", '<root mode="Editor"/>')
+    monkeypatch.setattr(export, "ENGINE_DIR", built.project.resolve())
+    return built
+
+
+def project_arguments(folder: Path, *more: str) -> list[str]:
+    return ["build", "--project", str(folder), "--config", "debug", *more]
+
+
+def test_a_project_folder_is_made_into_an_app_by_the_engines_player(tmp_path, capsys, engine):
+    project = make_project(tmp_path / "data", name="My Game")
+    tools = FakeTools()
+    cwds = []
+
+    def runner(command, cwd, env, cancel):
+        cwds.append(cwd)
+        return tools(command, cwd)
+
+    code = export.main(project_arguments(project, "--app", "--play", "--zip-name", "mine.zip"), runner=runner, system="Darwin",
+                       otool=FakeOtool(executable="My Game"), security=FakeSecurity())
+
+    out = project.resolve() / "dist" / "My Game-app"
+    build_dir = engine.project.resolve() / "build" / "export" / "macos-debug-app"
+    assert code == 0
+    assert lines_of(capsys)[-1] == f"== export ok: {out}"
+    assert tools.calls[0][:5] == ["cmake", "--preset", "macos-debug", "-B", str(build_dir)]
+    assert tools.calls[1] == ["cmake", "--build", str(build_dir), "--target", "BagiPlayer"]
+    assert cwds[:2] == [engine.project.resolve()] * 2
+    assert (out / "My Game.app" / "Contents" / "MacOS" / "My Game").is_file()
+    assert (out / "mine.zip").is_file()
+
+
+def test_a_dry_run_of_a_project_folder_names_the_app_and_writes_nothing(tmp_path, capsys, engine):
+    project = make_project(tmp_path / "data", name="My Game")
+    before = (tree(project), tree(engine.project))
+
+    code = export.main(project_arguments(project, "--app", "--play", "--dry-run"), system="Darwin")
+
+    output = lines_of(capsys)
+    assert code == 0
+    assert any(line.endswith("--target BagiPlayer") for line in output)
+    assert f"would package BagiPlayer into {project.resolve() / 'dist' / 'My Game-app' / 'My Game.app'} and its zip" in output
+    assert (tree(project), tree(engine.project)) == before
+
+
+@pytest.mark.parametrize("more, system, fields, reason", [
+    (("--platform", "web"), "Darwin", {}, "for the web"),
+    (("--app", "--play"), "Windows", {}, "on macOS only"),
+    ((), "Darwin", {}, "add --app --play"),
+    (("--app",), "Darwin", {}, "add --app --play"),
+    (("--app", "--play"), "Darwin", {"start_scene": "Shop"}, "is no scene"),
+    (("--app", "--play"), "Darwin", {"name": "Player"}, "cannot be named"),
+    (("--app", "--play", "--out", "{project}/assets/app"), "Darwin", {}, "inside the content folder"),
+])
+def test_what_no_app_can_be_made_of_is_refused_before_any_command(tmp_path, capsys, engine, more, system, fields, reason):
+    project = make_project(tmp_path / "data", **fields)
+    runner = FakeRunner()
+
+    code = export.main(project_arguments(project, *(argument.format(project=project) for argument in more)), runner=runner, system=system)
+
+    last = lines_of(capsys)[-1]
+    assert code == 1
+    assert last.startswith("== export failed: ")
+    assert reason in last
+    assert runner.calls == []
+
+
+def test_a_project_folder_with_a_target_is_the_cmake_form(tmp_path, capsys):
+    project = make_project(tmp_path / "data")
+
+    code = export.main(["build", "--project", str(project), "--target", TARGET, "--config", "debug", "--dry-run"], system="Darwin")
+
+    assert code == 0
+    assert any(line.endswith(f"--target {TARGET}") for line in lines_of(capsys))
+
+
+def test_a_folder_without_a_manifest_needs_a_target(tmp_path):
+    with pytest.raises(SystemExit) as stopped:
+        export.main(project_arguments(tmp_path, "--app", "--play"))
+
+    assert stopped.value.code == 2
 
 
 # --- commands ----------------------------------------------------------------------------------------------

@@ -1,0 +1,27 @@
+# tools/export/windows
+
+The Windows packages of `tools/export` (`package_windows.py`); the command, the content and the rest of the layout: `tools/export/CLAUDE.md`. The folder also holds `AppIcon.ico` (the default icon) and `config/`, the platform layer.
+
+## The Windows package
+
+The same command on Windows. The build takes `windows-clang-release` (`windows-clang-debug`) with the editor on and everything inside the executable: the static release C runtime, SDL, SDL_image and its codecs (the shape of the mixin `asan-windows-crt` of `CMakePresets.json`), because a clean Windows has no compiler runtime. In `<project>/dist/<target>-app`:
+
+| In the output | What |
+|---------------|------|
+| `BagiEngine/` | `BagiEngine.exe` (the target's executable under this name), its libraries (`vulkan-1.dll`), `THIRD_PARTY_NOTICES.txt`, `bagi-package.txt` with the second line `editor`, `content/` as in the app |
+| `BagiEngine-<engine version>-windows-x64.zip` | that folder under its name; unsigned, no installer |
+| `bagi-package.txt` | the marker of `run`; its first line is the executable in the folder |
+
+1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import. Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver: the build deploys it from `VULKAN_SDK\Bin` or `external/Vulkan-Loader/Windows/Bin` (its README), and an export without one is refused. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and with `--release-url` `ReleaseConfig.xml` (the build in it is the engine's commit count, as on macOS). 6. Zip.
+
+The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player/CLAUDE.md`, "Tests", runs its layout from a build of the host); the game's zip below has (`BagiDemoWindowsPlaySmoke`).
+
+## An app's Windows package
+
+`export.py build --project . --target <T> --config debug|release --app --play` on Windows makes `<T>/` and `<T>-windows-x64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. Made as the editor's package, with these differences:
+
+- The build takes the plain preset (`windows-clang-release`: no editor) with the static definitions of the editor's, in `build/export/<preset>-play-app`; `--chat`, `--zip-name`, `--release-url` and `--require-identity` are refused.
+- `<T>/<T>.exe` (the manifest's name) with its libraries and `THIRD_PARTY_NOTICES.txt`; the first line of the top marker is `<T>/<T>.exe`, the folder's own marker of a release package has the second line `app` (a debug one has none). `content/` has `config/` and `assets/` only. A release ships the cooked config (the packaged executable cooks it), a debug one the XML and the cooked shaders.
+- `content/platform/config/ApplicationConfig.xml` is the file the app reads (the app root's, else the engine's) with `renderer` and `fallbackRenderer` of `windows/config/` and `mode="Play"`; the imports are checked as for the editor's.
+- A release package has the marker's second line `app`, so the game's saves and `engine.log` go to the user folder named after the program without `.exe` (`%APPDATA%\BagiEngine\<T>`), never into the package folder; a debug package has none and keeps writing beside the executable.
+- The executable's icon and version come from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico` else `windows/AppIcon.ico` here, and the app's `VERSION`.

@@ -99,6 +99,92 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST_F(ExportPanelModelTest, AProjectOpenInABuildIsExportedByTheScriptAsADesktopAppWithEveryScene) {
+        _fixture.WriteScenes({{"Menu", "Level"}});
+        Open();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_TRUE(View().offersScenes);
+        // What was chosen before the project was opened must not reach the export
+        View().platform = ExportPlatform::Web;
+        ASSERT_EQ(View().scenes.size(), 2u);
+        View().scenes[1].included = false;
+        const Path project = _fixture.OpenProject();
+        // A project's app does not need the program the editor runs as
+        _fixture.commandLine.SetProgramPath("");
+        ComeBack();
+        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_TRUE(View().offersConfig);
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--app", "--play", "--config", "debug",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_EQ(_fixture.launcher.serverStarts, 0);
+        const Vector<String> runPackage{_fixture.launcher.started.at(0), _fixture.script, "run", "--dir", "/pkg"};
+        EXPECT_EQ(_fixture.launcher.detached, runPackage);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageWithoutAProjectAsksToOpenOne) {
+        _model->SetPackage(Path("/editor.app/Contents/Resources"));
+        Open();
+        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_FALSE(View().offersConfig);
+
+        Run(EditorCommandIds::kExportStart);
+
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_TRUE(Contains(View().status, "Open a project first (File > Open project...)")) << View().status.c_str();
+        EXPECT_EQ(_fixture.launcher.packageStarts, 0);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageExportsTheOpenProjectItselfAndStartsItsAppWithoutTheScript) {
+        const Path package("/editor.app/Contents/Resources");
+        const Path project = _fixture.OpenProject();
+        _model->SetPackage(package);
+        View().outputDirectory = " /out ";
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.packageRequest.package, package);
+        EXPECT_EQ(_fixture.launcher.packageRequest.project, project);
+        EXPECT_EQ(_fixture.launcher.packageRequest.output, Path("/out"));
+        EXPECT_EQ(_fixture.launcher.logPath, _fixture.logPath);
+        EXPECT_EQ(_model->GetState(), ExportState::Running);
+
+        const Path made(_fixture.folder.PathOf("made"));
+        WriteFile(made / "bagi-package.txt", "My Game.app/Contents/MacOS/My Game\n");
+        _fixture.launcher.End(0, Format("== export ok: {}\n", made.View()));
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+
+        const Vector<String> open{"/usr/bin/open", "-n", String((made / "My Game.app").View())};
+        EXPECT_EQ(_fixture.launcher.detached, open);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageExportThatIsRefusedIsNoJob) {
+        _fixture.OpenProject();
+        _model->SetPackage(Path("/editor.app/Contents/Resources"));
+        ControlJobs& jobs = FollowJobs();
+        _fixture.launcher.refusal = "the project cannot be an app";
+
+        EXPECT_FALSE(StartAsJob(jobs).has_value());
+        EXPECT_TRUE(Contains(View().status, "the project cannot be an app")) << View().status.c_str();
+
+        _fixture.launcher.refusal.clear();
+        EXPECT_TRUE(StartAsJob(jobs).has_value());
+    }
+
     TEST_F(ExportPanelModelTest, StartRunsTheScriptOnceOverTheProgramWithTheChoices) {
         EXPECT_EQ(_model->GetState(), ExportState::Idle);
         EXPECT_TRUE(View().canStart);

@@ -201,6 +201,23 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ProjectFolderTest, TheHighestContentRootWithAManifestNamesAPackagedProject) {
+        const Path top = _base / "top";
+        WriteFile(_lower / "project.xml", kManifestText);
+        MakeDirectory(top / "config");
+
+        EXPECT_EQ(FindManifestRoot({_lower, _project, top}), _project);
+        EXPECT_EQ(FindManifestRoot({_project, _lower}), _lower);
+    }
+
+    TEST_F(ProjectFolderTest, ContentRootsWithoutAManifestFileNameNoProject) {
+        const Path folderNamed = _base / "folder-named";
+        MakeDirectory(folderNamed / "project.xml");
+
+        EXPECT_TRUE(FindManifestRoot({_lower, folderNamed}).Empty());
+        EXPECT_TRUE(FindManifestRoot({}).Empty());
+    }
+
     TEST_F(ProjectFolderTest, TheFlagOpensItsFolder) {
         FileSystem fileSystem;
 
