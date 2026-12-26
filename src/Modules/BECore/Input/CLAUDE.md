@@ -64,12 +64,12 @@ A game press the editor viewport gives up on (a pause, no picture to point at) i
 It only holds the state. `SDLEventsProvider` puts the focused window into SDL's relative mouse mode (the cursor hidden and locked) after the events of each pass, the idle ones of the manual clock included, and takes back only a mode it set. While in effect:
 
 - the motion of a mouse or pen feeds the mouse axes only: no UI and no app code sees it, and ImGui's capture is not asked;
-- its buttons and wheel go through `UIInput` at `kOffTheOutput`, so no element under the frozen cursor is hit, a held press still gets its up, and `InputMap` and app code hear them;
+- its buttons and wheel go through `UIInput` at `kOffTheOutput`, so no element under the frozen cursor is hit, a held press still gets its up (one the gates kept from the game, as the capturing click, gets none), and `InputMap` and app code hear them;
 - a finger points as ever.
 
 While requested and not in effect the motion feeds no axis (the view stands while the person has the cursor); with no request a motion `UIInput` did not consume does (drag to look around).
 
-The editor's Viewport holds the grant (`SetGranted`): a left click on the image in the Play input mode gives it, and Escape, a pause, a lost focus, the Edit mode or an image off the screen take it, so a game that captures at Play never takes the cursor from a person at the toolbar or one watching an agent play. While captured it sets `ImGuiConfigFlags_NoMouse`.
+The editor's Viewport holds the grant (`SetGranted`): a left click on the image in the Play input mode gives it, and Escape, a pause, a lost focus, the Edit mode or an image off the screen take it, so a game that captures at Play never takes the cursor from a person at the toolbar or one watching an agent play. While captured it sets `ImGuiConfigFlags_NoMouse` and keeps ImGui's mouse capture, so the provider keeps a finger from the game. The Escape of `imgui_key` takes the grant as a person's does.
 
 ## The point click
 

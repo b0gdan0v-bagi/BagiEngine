@@ -7,6 +7,7 @@
 #include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
+#include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
@@ -15,6 +16,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/RecordingTextWindow.h>
+#include <CoreSDL/SDLEventsProvider.h>
 #include <Events/SDLEvents.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
 #include <Widgets/Viewport/ViewportWidget.h>
@@ -218,6 +221,49 @@ namespace BECore::Tests {
         ImVec2 _onImage{0.0f, 0.0f};
     };
 
+    /// The window's events through the provider to an editor with a Viewport. ImGui's own queue is fed apart, as its backend does
+    class ViewportProviderTest : public ViewportWidgetTest {
+    protected:
+        void SetUp() override {
+            ASSERT_TRUE(SDL_Init(SDL_INIT_EVENTS));
+            SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+            ASSERT_TRUE(_provider.Initialize());
+            CoreManager::GetMainWindowManager().SetMainWindow(New<RecordingTextWindow>());
+            ViewportWidgetTest::SetUp();
+        }
+
+        void TearDown() override {
+            _provider.Destroy();
+            ViewportWidgetTest::TearDown();
+            CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
+            SDL_Quit();
+        }
+
+        void WindowButton(bool down) {
+            SDL_Event event{};
+            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.which = 1;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.down = down;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+            _provider.ProcessEvents();
+        }
+
+        void WindowFinger(SDL_EventType type) {
+            SDL_Event event{};
+            event.type = type;
+            event.tfinger.touchID = 1;
+            event.tfinger.fingerID = 1;
+            event.tfinger.x = 0.5f;
+            event.tfinger.y = 0.5f;
+            event.tfinger.windowID = 1;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+            _provider.ProcessEvents();
+        }
+
+        SDLEventsProvider _provider;
+    };
+
     TEST_F(ViewportWidgetTest, ATargetThatCannotBeMadeIsAskedForAgainUntilItIsAndLoggedOncePerSize) {
         CustomSizeToolbar toolbar;
         const ViewportToolbarHandle handle = ViewportToolbarRegistry::GetInstance().Register(toolbar);
@@ -336,6 +382,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(cursor.IsGranted());
         EXPECT_FALSE(IsImGuiMouseTaken());
 
+        // The Escape of `imgui_key`, which ImGui alone hears
+        ASSERT_TRUE(CapturedByAClick());
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+        Frame();
+        EXPECT_FALSE(cursor.IsGranted());
+        EXPECT_FALSE(IsImGuiMouseTaken());
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+        Frame();
+
         ASSERT_TRUE(CapturedByAClick());
         CoreManager::GetPause().SetPaused(true);
         Frame();
@@ -393,6 +448,45 @@ namespace BECore::Tests {
         input.LatchMouseMovement();
 
         EXPECT_FLOAT_EQ(input.GetAxis("ViewportTestLook"_intern), kMove);
+    }
+
+    TEST_F(ViewportProviderTest, TheReleaseOfTheCapturingClickDoesNotReachTheGame) {
+        const GameMouse game;
+        CursorCapture& cursor = CoreManager::GetCursorCapture();
+        cursor.Request(true);
+        ASSERT_NO_FATAL_FAILURE(HoverImage());
+
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+        LeftButton(true);
+        ASSERT_TRUE(cursor.IsInEffect());
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+        LeftButton(false);
+        EXPECT_EQ(game.downs, 0);
+        EXPECT_EQ(game.ups, 0);
+
+        // The next click is the game's, whole
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+        EXPECT_EQ(game.downs, 1);
+        EXPECT_EQ(game.ups, 1);
+    }
+
+    TEST_F(ViewportProviderTest, AFingerDuringACaptureAndAClickRightAfterItDoNotReachTheGame) {
+        const GameMouse game;
+        CursorCapture& cursor = CoreManager::GetCursorCapture();
+        cursor.Request(true);
+        ASSERT_TRUE(CapturedByAClick());
+
+        ASSERT_NO_FATAL_FAILURE(WindowFinger(SDL_EVENT_FINGER_DOWN));
+        ASSERT_NO_FATAL_FAILURE(WindowFinger(SDL_EVENT_FINGER_UP));
+        EXPECT_EQ(game.downs, 0) << "a finger";
+
+        // Before the frame that gives ImGui its mouse back
+        EmitEvent(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE);
+        ASSERT_FALSE(cursor.IsInEffect());
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+        EXPECT_EQ(game.downs, 0) << "a click after Escape";
     }
 
     TEST_F(ViewportWidgetTest, ThePassOfTheViewportLeavesTheCameraOutWhileTheScenesAreEdited) {

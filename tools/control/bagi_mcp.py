@@ -1236,9 +1236,10 @@ def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool |
     """Moves the mouse for the mouse axes of InputActions.xml (mouse look) and captures or releases the cursor. Answers in the shape of input_state.
 
     dx, dy: window units, +x right and +y down; the movement of the next game frame, added to what else waits for it, so step before reading what it turned.
-    capture: true asks to hide and lock the cursor, false gives it back; cursorCaptured of the answer says whether that is in effect (in the editor it takes a
-    person's click on the Viewport, and a movement reaches the axes without it). One of the three has to be given; a movement or capture true while the
-    scenes are edited is no_active_app.
+    capture: true asks to hide and lock the cursor, false gives it back. cursorCaptured of the answer says whether it is in effect: on the manual clock (the
+    default of launch_app) or in a pause it stays false while cursorRequested is true, and dx and dy reach the axes all the same. In the editor a left click
+    on the Viewport image in Play grants it, by a person or by imgui_click where this server has that tool. One of the three has to be given; a movement or
+    capture true while the scenes are edited is no_active_app.
     """
     return session.call("mouse_move", given(dx=dx, dy=dy, capture=capture))
 

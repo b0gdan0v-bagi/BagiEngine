@@ -101,13 +101,17 @@ namespace BECore {
             return CoreManager::GetUIInput().GetTextInput();
         }
 
-        // While the game has the cursor ImGui gets no mouse: the editor has nothing under a pointer that points at nothing
+        // While the game has the cursor ImGui gets no mouse: the editor has nothing under a pointer that points at nothing. ImGui's capture stays claimed, else the
+        // provider of the window events would hand a finger, and what comes right after a release, to the game in window coordinates
         void SetImGuiMouseTaken(bool taken) {
             if (ImGui::GetCurrentContext() == nullptr) {
                 return;
             }
             ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
             flags = taken ? flags | ImGuiConfigFlags_NoMouse : flags & ~ImGuiConfigFlags_NoMouse;
+            if (taken) {
+                ImGui::SetNextFrameWantCaptureMouse(true);
+            }
         }
 
         // The game may not capture the cursor until the next click on the image
@@ -884,7 +888,8 @@ namespace BECore {
 
         // The editor's rule of the cursor (`BECore/Input/CLAUDE.md`, "Cursor capture")
         CursorCapture& cursor = CoreManager::GetCursorCapture();
-        if (dropsGameInput || inputMode == ViewportInputMode::Edit) {
+        // ImGui's Escape is also the one of `imgui_key`, which sends no SDL event
+        if (dropsGameInput || inputMode == ViewportInputMode::Edit || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             cursor.SetGranted(false);
         }
         // A finger has no Escape to give the cursor back with, so its tap grants nothing

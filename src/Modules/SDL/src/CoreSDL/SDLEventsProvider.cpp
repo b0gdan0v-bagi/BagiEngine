@@ -232,6 +232,7 @@ namespace BECore {
         }
         _isInitialized = false;
         _wasCaptured = false;
+        _keptPresses = 0;
         _fingers = FingerPointers();
     }
 
@@ -316,22 +317,11 @@ namespace BECore {
             // Editor: ViewportWidget re-emits with viewport-local coords when the image is hovered.
             // Play: no ImGui, the positions are the output pixels (window units times the pixel density).
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (IsCaptured(sdlEvent.button.which)) {
-                    CoreManager::GetUIInput().DispatchMouseButtonDown(PointingAtNothing(sdlEvent.button));
-                } else if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
-                    CoreManager::GetUIInput().DispatchMouseButtonDown(InOutputPixels(sdlEvent.button));
-                }
+                ConvertMouseButtonDown(sdlEvent.button);
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_UP:
-                // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
-                if (IsCaptured(sdlEvent.button.which)) {
-                    CoreManager::GetUIInput().DispatchMouseButtonUp(PointingAtNothing(sdlEvent.button));
-                } else if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
-                    CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(sdlEvent.button));
-                } else {
-                    ReleaseMouseButton(sdlEvent.button.button, sdlEvent.button.which);
-                }
+                ConvertMouseButtonUp(sdlEvent.button);
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
@@ -475,6 +465,33 @@ namespace BECore {
             default:
                 break;
         }
+    }
+
+    void SDLEventsProvider::ConvertMouseButtonDown(const SDL_MouseButtonEvent& button) {
+        const bool captured = IsCaptured(button.which);
+        const bool reaches = captured || (MouseReachesGame() && !IsDuplicateOfFinger(button.which));
+        if (!IsTouchPointer(button.which)) {
+            const SDL_MouseButtonFlags bit = SDL_BUTTON_MASK(button.button);
+            _keptPresses = reaches ? _keptPresses & ~bit : _keptPresses | bit;
+        }
+        if (reaches) {
+            CoreManager::GetUIInput().DispatchMouseButtonDown(captured ? PointingAtNothing(button) : InOutputPixels(button));
+        }
+    }
+
+    // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
+    void SDLEventsProvider::ConvertMouseButtonUp(const SDL_MouseButtonEvent& button) {
+        if (IsCaptured(button.which)) {
+            // The click that captures in the editor is pressed before the capture: the game, which got no press, gets no release either
+            if ((_keptPresses & SDL_BUTTON_MASK(button.button)) == 0) {
+                CoreManager::GetUIInput().DispatchMouseButtonUp(PointingAtNothing(button));
+                return;
+            }
+        } else if (MouseReachesGame() && !IsDuplicateOfFinger(button.which)) {
+            CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(button));
+            return;
+        }
+        ReleaseMouseButton(button.button, button.which);
     }
 
     // The movement is in window units, so the same movement of the hand turns the same whatever the pixel density

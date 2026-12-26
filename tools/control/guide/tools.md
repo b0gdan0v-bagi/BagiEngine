@@ -783,7 +783,8 @@ Acts on the map by name, with no key: the way to test what a gamepad button or a
 Moves the mouse for the mouse axes of `InputActions` (mouse look) and captures or releases the cursor. Answers in the shape of `input_state`, but only the mouse axes and what is held now.
 
 - `dx`, `dy`: window units, +x right and +y down. The movement is for the next game frame and adds up with what waits for it, so `step` and then read what it turned; the answer still has the old values.
-- `capture`: true asks to hide and lock the cursor, false gives it back. In the editor it takes effect only after a person's click on the Viewport; `dx` and `dy` reach the axes without it.
+- `capture`: true asks to hide and lock the cursor, false gives it back. `cursorCaptured` says whether it is in effect: on the manual clock, or in a pause, it stays false while `cursorRequested` is true, and `dx` / `dy` reach the axes all the same.
+- In the editor a left click on the Viewport image in the Play input mode grants the capture, a person's or one sent into the editor's ImGui; Escape takes it back, one sent into ImGui too.
 - At least one of the three. A pause keeps the movement until a game frame runs.
 - Errors: `invalid_params`, `no_active_app` for a movement or `capture: true` while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
@@ -807,7 +808,7 @@ Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->
 
-`{actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}`: every mapped action and axis of the app, with what is held now; a mouse axis has the movement of the last frame. `cursorRequested`: the app asks for the cursor, `cursorCaptured`: it has it. A read.
+`{actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}`: every mapped action and axis of the app, with what is held now; a mouse axis has the movement of the last frame. `cursorRequested`: the app asks for the cursor, `cursorCaptured`: it has it, never on the manual clock or in a pause (`mouse_move`). A read.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->
