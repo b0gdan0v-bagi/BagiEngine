@@ -68,6 +68,14 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 - **The mouse** is the program's only when it asked for it (modes 1000, 1002, 1003; libvterm picks the encoding); otherwise the wheel scrolls the scrollback, which the alternate screen does not have. While the view is scrolled back nothing is reported: the cells on screen are not the ones the program has there. A terminal reset (RIS, `reset`) clears libvterm's mouse flags without a callback, so the kept mode goes stale and whether bytes went out is what counts.
 - Bold is a brighter colour; italic and blink are not drawn.
 
+On Windows the console stands between: it parses what is written back into key presses, and a program reads either those (PowerShell, `cmd`) or VT sequences the console makes of them (the agents). The terminal cannot see which.
+
+- **Named to the console.** It drops CSI u and looks a character up in the keyboard layout (with a Russian one ESC `x` is no Alt + X), so those strokes go as its own input sequence (`EncodeTerminalStroke`). Once it has read one, it holds a lone ESC and ESC DEL for the start of another, hence Escape and Alt + Backspace go that way for every program.
+- **Which program.** One that asked for bracketed paste reads VT sequences (the shells do not ask): it gets CSI u as written, since the console would turn a named Shift + Enter into CR, which submits an agent's message.
+- **What it cannot say.** Ctrl + Escape and Alt + Escape are the system's and arrive as a plain Escape. A program that reads VT sequences and did not ask for bracketed paste gets the console's legacy byte for a named stroke.
+- **Paste and mouse** pass as they are: the console hands a program's request for bracketed paste and the mouse modes to the terminal, asks for the mouse itself for a program that reads mouse records, and takes the paste markers out for one that reads keys.
+- **AltGr** is Ctrl + Alt to ImGui: a frame with both and typed characters sends the characters alone.
+
 ## PtyProcess
 
 - **Why not `ChildProcess`** (`BECore/Utils`): that is two pipes and no standard input; a PTY gives the program a controlling terminal and a window size.
@@ -86,5 +94,6 @@ On Windows the contract is the same, by other means:
 - **The job** ends what the program started only when the end was asked: a program with a window started from the shell survives `exit`. It has no kill-on-close for that reason.
 - **The bytes are the console's, not the program's:** it draws the text anew with its own cursor moves and title, so a test cannot count them.
 - **The console reads input whether the program does or not**, so the input bound holds only what it has not taken.
+- **Ctrl+C.** A process may have inherited "ignore Ctrl+C" from what launched it, and hands it on, so it is cleared before the program is made.
 - **No batch file:** `cmd.exe` would read the arguments by its own rules.
-- **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it.
+- **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it; the layers above run scripts in the shell Git brings (`tests/Common/TestShell.h`) and are skipped without it.

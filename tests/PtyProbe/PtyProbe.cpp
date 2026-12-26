@@ -83,6 +83,77 @@ namespace {
         Write(L"\r\nflood-end\r\n");
     }
 
+    /// One key press as a line `k[vk,modifiers,character]`, the numbers in hex and the modifiers as letters of `CAS`
+    void ReportKey(const KEY_EVENT_RECORD& key) {
+        const DWORD state = key.dwControlKeyState;
+        wchar_t text[64];
+        swprintf_s(text, L"k[%x,%ls%ls%ls,%x]\r\n", key.wVirtualKeyCode, (state & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0 ? L"C" : L"",
+                   (state & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED)) != 0 ? L"A" : L"", (state & SHIFT_PRESSED) != 0 ? L"S" : L"", key.uChar.UnicodeChar);
+        Write(text);
+    }
+
+    /// What a program that reads input records is given: each key that goes down, and the mouse as a line `m[column,row,buttons,flags]`
+    int ReadRecords() {
+        const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        // Without processed input Ctrl+C is a record like any other; the extended flags turn the console's own selection by mouse off
+        SetConsoleMode(input, ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS);
+        Write(L"ready\r\n");
+        const ULONGLONG start = GetTickCount64();
+        while (GetTickCount64() - start < kLifetimeMs) {
+            INPUT_RECORD record{};
+            DWORD count = 0;
+            if (!ReadConsoleInputW(input, &record, 1, &count)) {
+                return kUsageExit;
+            }
+            if (record.EventType == KEY_EVENT) {
+                const WORD vk = record.Event.KeyEvent.wVirtualKeyCode;
+                if (record.Event.KeyEvent.bKeyDown && vk != VK_SHIFT && vk != VK_CONTROL && vk != VK_MENU) {
+                    ReportKey(record.Event.KeyEvent);
+                }
+            } else if (record.EventType == MOUSE_EVENT) {
+                const MOUSE_EVENT_RECORD& mouse = record.Event.MouseEvent;
+                wchar_t text[64];
+                swprintf_s(text, L"m[%d,%d,%lx,%lx]\r\n", mouse.dwMousePosition.X, mouse.dwMousePosition.Y, mouse.dwButtonState, mouse.dwEventFlags);
+                Write(text);
+            }
+        }
+        return 0;
+    }
+
+    /// What a program that reads VT sequences is given, each UTF-16 unit in hex. @p request is written first: the modes it asks the terminal for
+    int ReadSequences(const wchar_t* request) {
+        const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD outputMode = 0;
+        GetConsoleMode(output, &outputMode);
+        SetConsoleMode(output, outputMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        SetConsoleMode(input, ENABLE_VIRTUAL_TERMINAL_INPUT);
+        Write(request);
+        Write(L"ready\r\n");
+        const ULONGLONG start = GetTickCount64();
+        while (GetTickCount64() - start < kLifetimeMs) {
+            wchar_t units[256];
+            DWORD count = 0;
+            if (!ReadConsoleW(input, units, 256, &count, nullptr)) {
+                return kUsageExit;
+            }
+            for (DWORD i = 0; i < count; ++i) {
+                wchar_t text[16];
+                swprintf_s(text, L"%02x ", units[i]);
+                Write(text);
+            }
+        }
+        return 0;
+    }
+
+    BOOL WINAPI ReportInterrupt(DWORD event) {
+        if (event != CTRL_C_EVENT) {
+            return FALSE;
+        }
+        Write(L"got-int\r\n");
+        return TRUE;
+    }
+
     /// Starts this program again, asleep and with no console, so that nothing but a job ends it
     bool SpawnSleeper() {
         wchar_t path[MAX_PATH];
@@ -141,6 +212,14 @@ int wmain(int argc, wchar_t** argv) {
         }
         line[count] = L'\0';
         Report(L"got", line);
+    } else if (wcscmp(mode, L"keys") == 0) {
+        return ReadRecords();
+    } else if (wcscmp(mode, L"vt") == 0) {
+        return ReadSequences(value);
+    } else if (wcscmp(mode, L"interrupt") == 0) {
+        SetConsoleCtrlHandler(ReportInterrupt, TRUE);
+        Write(L"ready\r\n");
+        Sleep(kLifetimeMs);
     } else if (wcscmp(mode, L"size") == 0) {
         WatchSize();
     } else if (wcscmp(mode, L"flood") == 0) {

@@ -11,6 +11,8 @@
 
 namespace BECore {
 
+    struct TerminalKeyStroke;
+
     /// What `Update` takes from the program in one call: a flood costs the frame this much and no more, the rest waits in the PTY's buffer
     inline constexpr size_t kTerminalFrameOutputBytes = 64 * 1024;
 
@@ -65,7 +67,8 @@ namespace BECore {
         /// Changes the size of the screen and of the window the program sees (SIGWINCH), only when it differs from the current one
         void Resize(uint16_t rows, uint16_t cols);
 
-        /// Typing, while the program runs: each also returns the view to the live screen. See `TerminalScreen`
+        /// Typing, while the program runs: each also returns the view to the live screen. See `TerminalScreen`, and
+        /// `EncodeTerminalStroke` for the strokes the Windows console takes in its own sequence
         void SendText(StringView utf8, uint8_t modifiers = 0);
         void SendKey(TerminalKey key, uint8_t modifiers = 0);
         void Paste(StringView text);
@@ -92,6 +95,9 @@ namespace BECore {
         }
 
     private:
+        /// Writes @p stroke as the console of this platform takes it; false when what the screen writes is right
+        bool SendForConsole(const TerminalKeyStroke& stroke);
+
         TerminalSessionState _state;
         UniquePtr<TerminalScreen> _screen;
         /// After `_screen`: it ends first, and its thread never reaches the screen

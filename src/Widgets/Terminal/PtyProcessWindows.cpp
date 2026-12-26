@@ -270,6 +270,9 @@ namespace BECore {
         Vector<wchar_t> wideCommandLine = WindowsProcessText::Wide(commandLine);
         Vector<wchar_t> block = WindowsProcessText::EnvironmentBlock(*environment);
         PROCESS_INFORMATION information{};
+        // A process may inherit "ignore Ctrl+C" from what launched it (a new process group, `start /b`), and its children inherit it in
+        // turn: a program in a terminal of its own must hear its Ctrl+C
+        SetConsoleCtrlHandler(nullptr, FALSE);
         const BOOL started = CreateProcessW(program->data(), wideCommandLine.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                                             block.data(), folder ? folder->data() : nullptr, &startup.StartupInfo, &information);
         const DWORD error = started ? ERROR_SUCCESS : GetLastError();

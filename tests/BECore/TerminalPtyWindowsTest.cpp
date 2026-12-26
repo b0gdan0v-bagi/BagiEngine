@@ -1,9 +1,11 @@
+#include <BECore/TerminalViewText.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalSession.h>
 #include <gtest/gtest.h>
 
 #if defined(SDL_PLATFORM_WINDOWS)
@@ -319,6 +321,158 @@ namespace BECore::Tests {
             PtyOptions missingFolder = ProbeOptions({"exit", "0"});
             missingFolder.workingDirectory = "C:\\bagi-no-such-folder";
             EXPECT_FALSE(PtyProcess::Start(std::move(missingFolder)).has_value());
+        }
+
+        /// Tall and wide enough that nothing a case reports scrolls away or wraps
+        constexpr uint16_t kReportRows = 200;
+
+        /// The probe in a session, so strokes go the way they go from the keyboard
+        struct ProbeSession {
+            TerminalSession session;
+
+            bool Start(StringView mode, StringView value = {}) {
+                TerminalSessionOptions options;
+                options.arguments = {String(BAGI_PTY_PROBE_PATH), String(mode), String(value)};
+                options.rows = kReportRows;
+                options.cols = kStartCols;
+                options.killGraceMs = kShortGraceMs;
+                session.Start(std::move(options));
+                return WaitForText("ready");
+            }
+
+            String Text() const {
+                return ViewText(session.GetView());
+            }
+
+            bool WaitForText(StringView needle) {
+                return WaitUntil([&] {
+                    session.Update();
+                    return Text().find(needle.data(), 0, needle.size()) != String::npos;
+                });
+            }
+
+            /// The report lines after `ready`, one record a line
+            Vector<String> Records() const {
+                const String text = Text();
+                Vector<String> records;
+                size_t at = text.find("ready");
+                while (at != String::npos && (at = text.find('\n', at)) != String::npos) {
+                    ++at;
+                    const size_t end = text.find(']', at);
+                    if (end == String::npos || (text[at] != 'k' && text[at] != 'm')) {
+                        break;
+                    }
+                    records.emplace_back(text.substr(at, end - at + 1));
+                }
+                return records;
+            }
+
+            /// Runs @p send and returns the report that came of it
+            template <typename Send>
+            String Report(Send&& send) {
+                const size_t before = Records().size();
+                send();
+                Vector<String> records;
+                WaitUntil([&] {
+                    session.Update();
+                    records = Records();
+                    return records.size() > before;
+                });
+                return records.size() > before ? records[before] : String();
+            }
+        };
+
+        TEST(TerminalPtyWindowsTest, EveryKeyReachesAProgramThatReadsKeysWithItsModifiers) {
+            struct Key {
+                TerminalKey key;
+                uint16_t virtualKey;
+            };
+            constexpr Key kKeys[] = {
+                {TerminalKey::Enter, VK_RETURN}, {TerminalKey::Tab, VK_TAB},       {TerminalKey::Backspace, VK_BACK}, {TerminalKey::Escape, VK_ESCAPE}, {TerminalKey::Up, VK_UP},
+                {TerminalKey::Down, VK_DOWN},    {TerminalKey::Left, VK_LEFT},     {TerminalKey::Right, VK_RIGHT},    {TerminalKey::Home, VK_HOME},     {TerminalKey::End, VK_END},
+                {TerminalKey::PageUp, VK_PRIOR}, {TerminalKey::PageDown, VK_NEXT}, {TerminalKey::Insert, VK_INSERT},  {TerminalKey::Delete, VK_DELETE}, {TerminalKey::F1, VK_F1},
+                {TerminalKey::F2, VK_F2},        {TerminalKey::F3, VK_F3},         {TerminalKey::F4, VK_F4},          {TerminalKey::F5, VK_F5},         {TerminalKey::F6, VK_F6},
+                {TerminalKey::F7, VK_F7},        {TerminalKey::F8, VK_F8},         {TerminalKey::F9, VK_F9},          {TerminalKey::F10, VK_F10},       {TerminalKey::F11, VK_F11},
+                {TerminalKey::F12, VK_F12},
+            };
+            constexpr Pair<uint8_t, const char*> kModifiers[] = {{0, ""}, {kTerminalModShift, "S"}, {kTerminalModCtrl, "C"}, {kTerminalModAlt, "A"}};
+            ProbeSession probe;
+            ASSERT_TRUE(probe.Start("keys")) << probe.Text().c_str();
+            for (const Key& key : kKeys) {
+                for (const auto& [modifiers, letters] : kModifiers) {
+                    const String report = probe.Report([&] { probe.session.SendKey(key.key, modifiers); });
+                    // Ctrl + Escape and Alt + Escape are the system's: the console cannot say them
+                    const bool systemChord = key.key == TerminalKey::Escape && (modifiers == kTerminalModCtrl || modifiers == kTerminalModAlt);
+                    const String expected = Format("k[{:x},{},", key.virtualKey, systemChord ? "" : letters);
+                    EXPECT_EQ(report.substr(0, expected.size()), expected) << "modifiers " << letters;
+                    ASSERT_FALSE(report.empty()) << probe.Text().c_str();
+                }
+            }
+        }
+
+        TEST(TerminalPtyWindowsTest, ChordsOfCharactersReachAProgramThatReadsKeys) {
+            struct Chord {
+                char text;
+                uint8_t modifiers;
+                const char* expected;
+            };
+            constexpr Chord kChords[] = {
+                {'a', kTerminalModCtrl, "k[41,C,1]"},  {'x', kTerminalModAlt, "k[58,A,78]"},
+                {'X', kTerminalModAlt, "k[58,AS,58]"}, {'1', kTerminalModAlt, "k[31,A,31]"},
+                {' ', kTerminalModAlt, "k[20,A,20]"},  {' ', kTerminalModCtrl, "k[20,C,20]"},
+                {'1', kTerminalModCtrl, "k[31,C,0]"},  {'.', kTerminalModCtrl, "k[be,C,0]"},
+                {']', kTerminalModCtrl, "k[dd,C,0]"},  {'[', kTerminalModCtrl | kTerminalModAlt, "k[db,CA,0]"},
+            };
+            ProbeSession probe;
+            ASSERT_TRUE(probe.Start("keys")) << probe.Text().c_str();
+            for (const Chord& chord : kChords) {
+                EXPECT_EQ(probe.Report([&] { probe.session.SendText(StringView(&chord.text, 1), chord.modifiers); }), chord.expected);
+            }
+        }
+
+        TEST(TerminalPtyWindowsTest, TypedTextOfAnyLayoutReachesTheProgram) {
+            ProbeSession probe;
+            ASSERT_TRUE(probe.Start("read")) << probe.Text().c_str();
+            probe.session.SendText("Привет, world €");
+            probe.session.SendKey(TerminalKey::Enter);
+            EXPECT_TRUE(probe.WaitForText("got[Привет, world €]")) << probe.Text().c_str();
+        }
+
+        TEST(TerminalPtyWindowsTest, CtrlCInterrupts) {
+            ProbeSession probe;
+            ASSERT_TRUE(probe.Start("interrupt")) << probe.Text().c_str();
+            probe.session.SendText("c", kTerminalModCtrl);
+            EXPECT_TRUE(probe.WaitForText("got-int")) << probe.Text().c_str();
+        }
+
+        TEST(TerminalPtyWindowsTest, AProgramThatReadsSequencesAndAsksForBracketedPasteIsGivenWhatTheTerminalWrites) {
+            ProbeSession probe;
+            ASSERT_TRUE(probe.Start("vt", "\x1b[?2004h")) << probe.Text().c_str();
+            probe.session.SendKey(TerminalKey::Enter, kTerminalModShift);
+            EXPECT_TRUE(probe.WaitForText("1b 5b 31 33 3b 32 75")) << probe.Text().c_str();
+            probe.session.Paste("a\nb");
+            EXPECT_TRUE(probe.WaitForText("1b 5b 32 30 30 7e 61 0d 62 1b 5b 32 30 31 7e")) << probe.Text().c_str();
+        }
+
+        TEST(TerminalPtyWindowsTest, TheMouseReachesAProgramThatAskedForIt) {
+            // A program that reads sequences asks in them
+            ProbeSession sequences;
+            ASSERT_TRUE(sequences.Start("vt", "\x1b[?1000h\x1b[?1006h")) << sequences.Text().c_str();
+            ASSERT_TRUE(WaitUntil([&] {
+                sequences.session.Update();
+                return sequences.session.GetMouseMode() != TerminalMouseMode::Off;
+            }));
+            EXPECT_TRUE(sequences.session.SendMouseButton(2, 4, TerminalMouseButton::Left, true));
+            EXPECT_TRUE(sequences.WaitForText("1b 5b 3c 30 3b 35 3b 33 4d")) << sequences.Text().c_str();
+
+            // One that reads records asks the console, which asks the terminal
+            ProbeSession records;
+            ASSERT_TRUE(records.Start("keys")) << records.Text().c_str();
+            ASSERT_TRUE(WaitUntil([&] {
+                records.session.Update();
+                return records.session.GetMouseMode() != TerminalMouseMode::Off;
+            }));
+            EXPECT_EQ(records.Report([&] { records.session.SendMouseButton(2, 4, TerminalMouseButton::WheelUp, true); }).substr(0, 6), "m[4,2,");
         }
 
     }  // namespace
