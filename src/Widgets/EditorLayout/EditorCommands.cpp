@@ -176,6 +176,8 @@ namespace BECore {
                 {kArtGenRun, "Generate: Run (generate, cancel)", std::nullopt, false},
                 {kArtGenAccept, "Generate: Accept (image, sound)", std::nullopt, false},
                 {kArtGenListen, "Generate: Listen As Accepted", std::nullopt, false},
+                {kArtGenPasteToken, "Generate: Paste GPU Machine Token", std::nullopt, false},
+                {kArtGenSignOut, "Generate: Sign Out of My GPU Machine", std::nullopt, false},
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
                 {kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true},
                 {kFileChangesApply, "File Changes: Apply One", std::nullopt, true},

@@ -10,6 +10,7 @@
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeArtGenGpuServer.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -284,6 +285,18 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ArtGenPanelTestModel::controlStarts, 1);
         EXPECT_TRUE(View().service.controlFailed) << "the control API is still off";
+    }
+
+    TEST_F(ArtGenPanelAssetTest, OnTheGpuMachineTheSignInTakesTheServiceLinesPlace) {
+        _session.EnableGpu(MakeUnique<FakeArtGenGpuServer>(), _dir / "user", _dir / "engine");
+        _session.SetLocalServiceAvailable(false);
+        Settle();
+
+        EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CLIPBOARD_PASTE " Paste token"));
+
+        EXPECT_TRUE(View().gpu.hasError) << "no address is typed";
+        EXPECT_EQ(View().service.line, ArtGenServiceLine::Gpu);
     }
 
     TEST_F(ArtGenPanelAssetTest, TheComboListsThePresetsAndABrokenOneCannotBePicked) {

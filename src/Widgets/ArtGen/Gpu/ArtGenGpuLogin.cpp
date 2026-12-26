@@ -21,6 +21,10 @@ namespace BECore {
             return std::unexpected(
                 String("the server's address must be https://host[:port] with no path; http:// only to localhost or 127.0.0.1, since a token must not cross a network in clear text"));
         }
+        // The HTTP client takes a name or an IPv4 address; refused here, a sign-in does not fail at its first request
+        if (address->find('[') != String::npos) {
+            return std::unexpected(String("an IPv6 address is not supported: give the server's name or its IPv4 address"));
+        }
         return std::move(*address);
     }
 

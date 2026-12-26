@@ -2,8 +2,10 @@
 
 #include <BECore/Audio/AudioClip.h>
 #include <BECore/Audio/AudioTypes.h>
+#include <BECore/Clipboard/ClipboardTypes.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceHandle.h>
@@ -62,9 +64,9 @@ namespace BECore {
         inline constexpr StringView kModel = "model";
     }  // namespace ArtGenPanelArgs
 
-    /// Which service line the panel shows: the control API is off, the bridge was started and has not polled yet, nothing polls, or a service polls
-    /// with the form's provider ready or not
-    CORE_ENUM(ArtGenServiceLine, uint8_t, ControlOff, Starting, NotConnected, Ready, NotReady)
+    /// Which service line the panel shows: the control API is off, the bridge was started and has not polled yet, nothing polls, a service polls
+    /// with the form's provider ready or not, or none of these matter because the form's run goes to "My GPU machine" (`ArtGenGpuView`)
+    CORE_ENUM(ArtGenServiceLine, uint8_t, ControlOff, Starting, NotConnected, Ready, NotReady, Gpu)
 
     /// The line above everything: whether the service talks to the editor and what the form's provider does
     struct ArtGenServiceView {
@@ -95,6 +97,29 @@ namespace BECore {
         BE_REFLECT_FIELD bool setupBusy = false;
         /// A run or a set is in work
         BE_REFLECT_FIELD bool runBusy = false;
+    };
+
+    /// "My GPU machine" as the panel shows it while the form's run goes there: its line in place of the service's, and the sign-in
+    struct ArtGenGpuView {
+        BE_CLASS(ArtGenGpuView)
+
+        BE_REFLECT_FIELD bool chosen = false;
+        BE_REFLECT_FIELD String statusText;
+        BE_REFLECT_FIELD PanelTextStyle statusStyle = PanelTextStyle::Disabled;
+        /// What the server says of the machine
+        BE_REFLECT_FIELD String note;
+        BE_REFLECT_FIELD bool hasNote = false;
+        /// Why the server cannot be used, or the last trouble with it
+        BE_REFLECT_FIELD String notice;
+        BE_REFLECT_FIELD bool hasNotice = false;
+        /// No sign-in, or the server refused its token: the address field and Paste token are shown
+        BE_REFLECT_FIELD bool needsSignIn = false;
+        BE_REFLECT_FIELD bool signedIn = false;
+        BE_REFLECT_FIELD String signedInText;
+        /// The address field; no field of the panel holds a token
+        BE_REFLECT_FIELD String address;
+        BE_REFLECT_FIELD String error;
+        BE_REFLECT_FIELD bool hasError = false;
     };
 
     /// One step of the install plan: the tooltip names its licence and where it goes
@@ -314,8 +339,15 @@ namespace BECore {
         BE_REFLECT_FIELD bool setRunning = false;
         /// That set has no job in work: it waits, for as long as what it waits for takes
         BE_REFLECT_FIELD bool setWaiting = false;
-        /// A service polls and the form's provider is not ready: Generate is off
+        /// What makes the files cannot take a run: Generate is off and `gatedText` says why
         BE_REFLECT_FIELD bool gated = false;
+        BE_REFLECT_FIELD String gatedText;
+        BE_REFLECT_FIELD String generateTip;
+        /// Where a run that is not yet in work waits
+        BE_REFLECT_FIELD String queuedText;
+        /// Of a run on "My GPU machine": what holds it up or what the server says of it, else what to know of how it ended
+        BE_REFLECT_FIELD String noteText;
+        BE_REFLECT_FIELD bool hasNote = false;
         BE_REFLECT_FIELD String requestError;
         BE_REFLECT_FIELD bool hasRequestError = false;
         BE_REFLECT_FIELD ArtGenRunState state = ArtGenRunState::Idle;
@@ -433,6 +465,7 @@ namespace BECore {
         BE_CLASS(ArtGenPanelView)
 
         BE_REFLECT_FIELD ArtGenServiceView service;
+        BE_REFLECT_FIELD ArtGenGpuView gpu;
         BE_REFLECT_FIELD ArtGenSetupView setup;
         BE_REFLECT_FIELD ArtGenPresetView preset;
         BE_REFLECT_FIELD ArtGenPresetRefView presetRef;
@@ -454,6 +487,15 @@ namespace BECore {
         MoveOnlyFunction<bool(uint16_t port, String& error)> launchBridge;
         /// Asks the application to turn the control API on. Empty: ApplicationEvents::StartControlServerRequestEvent
         MoveOnlyFunction<void()> startControl;
+        /// Reads the text clipboard for Paste token; the callback comes later, as the Clipboard's does. Empty: CoreManager's clipboard
+        MoveOnlyFunction<void(ClipboardCallback)> readClipboard;
+    };
+
+    /// A Paste token that waits for the clipboard. Its own object: the read cannot be withdrawn and may answer after the model is gone
+    struct ArtGenTokenPaste : public RefCounted {
+        /// The address field as it was at the press
+        String address;
+        Optional<ClipboardText> text;
     };
 
     /**
@@ -491,13 +533,19 @@ namespace BECore {
      * it listens; `disconnect`), `artgen.setup` (`plan`, `install`, `start`, `stop`, `cancel`, `dismiss`), `artgen.preset` (`new`, `duplicate`, `save`,
      * `saveAs`, `revert`, `resetSize`, `acceptDefaults`, `takeSlot`, `removeReference`), `artgen.saveAsOpened` (fills the Save-as name from the form),
      * `artgen.reference` (`useFile`, `clear`, `useSprite`, `useShape`), `artgen.run` (`generate`, `cancel`), `artgen.accept` (`image`, `sound`, `model`) and
-     * `artgen.listen` (plays the picked sound as Accept would write it, or stops it).
+     * `artgen.listen` (plays the picked sound as Accept would write it, or stops it), `artgen.pasteToken` (signs in to "My GPU machine" with the
+     * address field and the clipboard's text) and `artgen.signOut`.
+     *
+     * "My GPU machine" (`Gpu/CLAUDE.md`) is a row of the Provider combo: the session's target, never the preset's provider. While it is chosen the
+     * service's line and setup give way to `ArtGenGpuView`, and the model asks the server about the machine while the panel is open.
      */
     class ArtGenPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ArtGenPanelModel)
     public:
         /// Seconds a started bridge gets to make its first poll before the line says it did not come
         static constexpr double kBridgeStartSeconds = 15.0;
+        /// Seconds between two questions about "My GPU machine" while its line is on screen
+        static constexpr double kGpuStatusSeconds = 30.0;
 
         ArtGenPanelModel();
         ~ArtGenPanelModel() override;
@@ -577,6 +625,19 @@ namespace BECore {
         friend class ArtGenPanelSlots;
 
         [[nodiscard]] ControlServerStatus ControlStatus();
+        /// Monotonic seconds of the services' clock
+        [[nodiscard]] double Now();
+        /// Whether what the form generates goes to "My GPU machine"
+        [[nodiscard]] bool RunsOnGpu() const;
+        void RefreshGpu();
+        /// Asks about the machine again when the last answer is old
+        void KeepGpuStatusFresh();
+        /// Applies a pick of the Provider combo: a provider of the service, or "My GPU machine"
+        void PickProvider(int32_t row);
+        void PasteGpuToken();
+        /// Signs in once the clipboard has answered
+        void TakePastedToken();
+        void SignOutGpu();
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
         /// Moves the order on "My GPU machine", the panel open or not
         void OnNewFrame(const RenderEvents::NewFrameEvent& event);
@@ -695,6 +756,13 @@ namespace BECore {
         int32_t _shownMaxSizeIndex = -1;
         int32_t _shownRefModeIndex = -1;
         float _shownRefWeight = 0.0f;
+        // The rows of the Provider combo beyond the service's own; -1 while there is none
+        int32_t _comfyRow = -1;
+        int32_t _gpuRow = -1;
+        IntrusivePtr<ArtGenTokenPaste> _paste;
+        String _gpuAddressSeen;  // the address signed in to that the field was last filled from
+        String _signInError;
+        Optional<double> _gpuAskedAt;
         Vector<String> _workflowOfRow;  // the name of the workflow of each row of `workflows`
         uint64_t _presetVersion = 0;
         uint64_t _formRevision = 0;

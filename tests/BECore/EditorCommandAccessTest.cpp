@@ -40,8 +40,8 @@ namespace BECore::Tests {
         for (const AgentDenial& denial : GetAgentDenials()) {
             entries.emplace_back(denial.entry);
         }
-        EXPECT_EQ(entries,
-                  (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}));
+        EXPECT_EQ(entries, (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate",
+                                           "artgen.pasteToken", "artgen.signOut"}));
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {

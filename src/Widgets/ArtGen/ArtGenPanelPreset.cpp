@@ -16,6 +16,7 @@ namespace BECore {
         constexpr StringView kNotSavedYet = "not saved yet";
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
         constexpr StringView kNoSize = "(the provider's own)";
+        constexpr StringView kComfyTitle = "ComfyUI";
 
         /// Copies a text the view holds into a buffer of the form, cut at a character boundary to fit with its terminator; true when the buffer changed
         template <size_t TSize>
@@ -166,12 +167,12 @@ namespace BECore {
         touched = CopyIntoBuffer(StringView(view.title), _form.title) || touched;
         touched = CopyIntoBuffer(StringView(view.prompt), _form.prompt) || touched;
         touched = CopyIntoBuffer(StringView(view.negative), _form.negative) || touched;
-        if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < status.providers.size()) {
+        if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < view.providers.size()) {
             if (touched) {
                 _form.Touch();
             }
             // The switch drops what the new provider cannot take, so no other edit of this frame is applied
-            _form.SetProvider(status.providers[view.providerIndex], status.workflows);
+            PickProvider(view.providerIndex);
             return;
         }
         const ArtGenProvider* provider = FormProvider();
@@ -331,7 +332,8 @@ namespace BECore {
 
     void ArtGenPanelModel::RefreshProviderRows() {
         ArtGenPresetView& view = _view.preset;
-        const auto& providers = GetSession().GetServiceStatus().providers;
+        const ArtGenSession& session = GetSession();
+        const auto& providers = session.GetServiceStatus().providers;
         view.providers.clear();
         view.providerIndex = -1;
         view.providerPreview = _form.GetProvider();
@@ -345,7 +347,32 @@ namespace BECore {
                 view.providerPreview = provider.title;
             }
         }
-        view.choosesProvider = providers.size() > 1;
+        _comfyRow = -1;
+        _gpuRow = -1;
+        if (session.IsGpuEnabled()) {
+            const bool comfy = !_form.IsEmpty() && StringView(_form.GetProvider()) == kArtGenDefaultProvider;
+            const bool comfyListed = std::any_of(providers.begin(), providers.end(), [](const ArtGenProvider& provider) { return StringView(provider.name) == kArtGenDefaultProvider; });
+            // The row that goes back from "My GPU machine", where a service of this computer can be had
+            if (!comfyListed && (session.IsLocalServiceAvailable() || session.IsServiceConnected())) {
+                _comfyRow = static_cast<int32_t>(view.providers.size());
+                view.providers.emplace_back().label = String(kComfyTitle);
+                if (comfy) {
+                    view.providerIndex = _comfyRow;
+                    view.providerPreview = String(kComfyTitle);
+                }
+            }
+            if (const ArtGenProvider* gpu = session.FindProvider(kArtGenGpuProvider)) {
+                _gpuRow = static_cast<int32_t>(view.providers.size());
+                ArtGenComboRow& row = view.providers.emplace_back();
+                row.label = gpu->title;
+                row.tooltip = gpu->reason;
+                if (comfy && RunsOnGpu()) {
+                    view.providerIndex = _gpuRow;
+                    view.providerPreview = gpu->title;
+                }
+            }
+        }
+        view.choosesProvider = view.providers.size() > 1 || _gpuRow >= 0;
         _shownProviderIndex = view.providerIndex;
     }
 

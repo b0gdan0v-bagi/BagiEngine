@@ -38,7 +38,7 @@ This is the contract the server implements; a change here is a change of the ser
 
 ## The sign-in
 
-`artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path), and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.
+`artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path; any name the system resolves and any port) less an IPv6 literal, which the HTTP client cannot take, and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.
 
 ## The transport
 

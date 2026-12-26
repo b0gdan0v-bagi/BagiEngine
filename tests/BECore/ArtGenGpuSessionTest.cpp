@@ -1,7 +1,6 @@
 #include <BECore/Control/ControlService.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
-#include <BECore/Utils/Sha256.h>
+#include <Common/ArtGenGpuAnswers.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/JsonDoc.h>
@@ -19,52 +18,6 @@ namespace BECore::Tests {
         constexpr StringView kUrl = "https://build.example.org";
         constexpr StringView kReady = R"({"machine": {"state": "online"}, "presets": ["sprite"]})";
         constexpr int kFrames = 16;
-
-        /// One file of a done order: a picture of the seed
-        struct Made {
-            String name;
-            String bytes;
-            int64_t seed = 0;
-        };
-
-        String DigestOf(StringView bytes) {
-            String text;
-            for (const uint8_t byte : Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()))) {
-                text += Format("{:02x}", byte);
-            }
-            return text;
-        }
-
-        /// The answer of `GET /orders/{id}`
-        String OrderAnswer(StringView id, StringView state, const Vector<Made>& files = {}) {
-            String text;
-            JsonWriter writer(text);
-            writer.BeginObject();
-            writer.Member("id", id);
-            writer.Member("state", state);
-            writer.Member("ahead", 2);
-            writer.Member("percent", 40);
-            writer.Member("note", StringView("a video is made"));
-            writer.Key("files");
-            writer.BeginArray();
-            uint32_t n = 0;
-            for (const Made& file : files) {
-                writer.BeginObject();
-                writer.Member("n", n++);
-                writer.Member("artifact", StringView("art"));
-                writer.Member("name", StringView(file.name));
-                writer.Member("size", file.bytes.size());
-                writer.Member("sha256", StringView(DigestOf(file.bytes)));
-                writer.Key("provenance");
-                writer.BeginObject();
-                writer.Member("seed", file.seed);
-                writer.EndObject();
-                writer.EndObject();
-            }
-            writer.EndArray();
-            writer.EndObject();
-            return text;
-        }
 
         String gAcceptedPath;
 
@@ -107,8 +60,8 @@ namespace BECore::Tests {
             _session->EnableGpu(std::move(server), Path(_folder.PathOf("user")), Path(__FILE__).Parent().Parent().Parent() / "tools" / "artgen");
         }
 
-        void Serve(StringView id, StringView state, const Vector<Made>& files = {}) {
-            _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuOrderPath(id), 200, OrderAnswer(id, state, files));
+        void Serve(StringView id, StringView state, const Vector<ArtGenGpuMadeFile>& files = {}) {
+            _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuOrderPath(id), 200, ArtGenGpuOrderAnswer(id, state, files));
             for (size_t n = 0; n < files.size(); ++n) {
                 _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuFilePath(id, static_cast<uint32_t>(n)), 200, files[n].bytes);
             }

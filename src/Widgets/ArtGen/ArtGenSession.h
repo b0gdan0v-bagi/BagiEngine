@@ -271,6 +271,9 @@ namespace BECore {
         }
         /// Whether this editor can run the generation service itself, which makes it the target while nothing was chosen
         void SetLocalServiceAvailable(bool available);
+        [[nodiscard]] bool IsLocalServiceAvailable() const {
+            return _localService;
+        }
         /// Where a comfyui preset runs when a request names no target
         void SetTarget(ArtGenTarget target);
         [[nodiscard]] ArtGenTarget GetTarget() const;
