@@ -500,6 +500,10 @@ namespace BECore {
     /// The GPU device of @p renderer, or the renderer's name and why it has none, for the caller to log once instead of drawing a blank screen
     [[nodiscard]] std::expected<IGpuDevice*, String> RequireGpuDevice(IRenderer& renderer);
 
+    /// Logs that @p subject cannot draw in 3D because @p renderer has no GPU device: an Error, but Info behind a headless window, where a run
+    /// has no device by design. The caller says it once.
+    void LogNoGpuDevice(StringView subject, const IRenderer& renderer);
+
     /// Stops a renderer counting its draws for the length of a scope
     class ScopedRenderCountersPause {
     public:
