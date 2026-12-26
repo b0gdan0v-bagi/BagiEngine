@@ -41,6 +41,7 @@ from blender_clean import (  # noqa: E402
     images_of,
     load_settings,
 )
+from blender_gltf import import_gltf  # noqa: E402
 from collision_names import is_part  # noqa: E402
 
 REPORT_PREFIX = "ARTGEN_RIG "
@@ -90,7 +91,7 @@ def _import(input):
     """The mesh objects of the file, its collision parts, and the other objects and actions it brought."""
     objects = set(bpy.data.objects)
     actions = set(bpy.data.actions)
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(input)):
+    if "FINISHED" not in import_gltf(input):
         raise RigError(f"Blender could not import {input.name}")
     imported = [obj for obj in bpy.data.objects if obj not in objects]
     meshes = [obj for obj in imported if obj.type == "MESH" and not is_part(obj)]
