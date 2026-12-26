@@ -769,12 +769,23 @@ Releases a key that `key_down` holds, by the same `key`, and answers as `key_dow
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
 
-Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers in the shape of `input_state`, but only that name and what is held now.
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. A mouse axis (mouse look) is moved by `mouse_move` instead. Answers in the shape of `input_state`, but only that name and what is held now.
 
 - `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
+
+## mouse_move
+<!-- keywords: mouse_move, mouse look, move the mouse, turn the camera, capture the cursor -->
+
+Moves the mouse for the mouse axes of `InputActions` (mouse look) and captures or releases the cursor. Answers in the shape of `input_state`, but only the mouse axes and what is held now.
+
+- `dx`, `dy`: window units, +x right and +y down. The movement is for the next game frame and adds up with what waits for it, so `step` and then read what it turned; the answer still has the old values.
+- `capture`: true asks to hide and lock the cursor, false gives it back. In the editor it takes effect only after a person's click on the Viewport; `dx` and `dy` reach the axes without it.
+- At least one of the three. A pause keeps the movement until a game frame runs.
+- Errors: `invalid_params`, `no_active_app` for a movement or `capture: true` while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
 
 ## input_play
@@ -796,7 +807,7 @@ Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->
 
-`{actions: [{down, name}], axes: [{name, value}]}`: every mapped action and axis of the app, with what is held now. A read.
+`{actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}`: every mapped action and axis of the app, with what is held now; a mouse axis has the movement of the last frame. `cursorRequested`: the app asks for the cursor, `cursorCaptured`: it has it. A read.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->
