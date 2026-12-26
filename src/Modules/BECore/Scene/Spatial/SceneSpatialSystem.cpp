@@ -16,6 +16,7 @@
 #include <BECore/Scene/Spatial/DecalComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
+#include <BECore/Scene/Spatial/FrameCostSources.h>
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -115,6 +116,7 @@ namespace BECore {
         if (!Fill(*renderer)) {
             return;
         }
+        _renderer3D.RequestFrameCosts(std::move(_frameCosts));
         PassDesc pass;
         pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with
         pass.debugName = Names::pass;
@@ -262,6 +264,13 @@ namespace BECore {
         _scene3D.billboardGroups.clear();
         _scene3D.decals.clear();
         ++_fillCount;
+        if (_frameCosts && _frameCosts->GetRefCount() == 1) {
+            _frameCosts = {};
+        }
+        FrameCosts* const costs = _frameCosts.Get();
+        if (costs != nullptr) {
+            costs->Restart();
+        }
 
         const Camera3DComponent* const camera = FindShown(_cameras);
         FillTemporal(camera);
@@ -309,6 +318,7 @@ namespace BECore {
                 shared = &MakeMesh(*drawOn, key);
             }
             const Mat4 model = GetSpatialWorld(component->GetNode());
+            const size_t first = _scene3D.instances.size();
             if (shared->body) {
                 _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kBodyPart);
@@ -318,6 +328,10 @@ namespace BECore {
                 _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kFacePart);
                 _scene3D.instances.back().receiveDecals = component->_receiveDecals;
+            }
+            if (costs != nullptr) {
+                const uint32_t source = costs->FindOrAddSource(component, MakeFrameCostSource(FrameCostKind::Mesh, *component));
+                costs->NameInstances(first, _scene3D.instances.size() - first, source);
             }
         }
         for (const ModelRendererComponent* component : _modelRenderers) {
@@ -344,6 +358,14 @@ namespace BECore {
                 for (MeshInstance& instance : appended) {
                     instance.receiveDecals = component->_receiveDecals;
                 }
+                if (costs != nullptr) {
+                    // The renderers of one file are one row, named by the file and standing at the first of them
+                    FrameCostSource source = MakeFrameCostSource(FrameCostKind::Model, *component);
+                    source.name = String(resource->GetPath().ToStringView());
+                    source.model = resource->GetPath();
+                    source.levels = CountLodLevels(resource->GetData());
+                    costs->NameInstances(first, appended.size(), costs->FindOrAddSource(nullptr, std::move(source)));
+                }
             }
         }
         for (ParticleEmitter3DComponent* component : _emitters) {
@@ -363,8 +385,8 @@ namespace BECore {
             return shared->data.Get();
         };
         const auto report = [this](const String& reason) { Report(reason); };
-        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
-        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances);
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;

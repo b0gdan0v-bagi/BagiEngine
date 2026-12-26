@@ -9,6 +9,7 @@
 #include <BECore/Renderer/Render3D/DecalBatches.h>
 #include <BECore/Renderer/Render3D/DecalPass.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
+#include <BECore/Renderer/Render3D/FrameCosts.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/InstanceSetDraws.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
@@ -148,6 +149,12 @@ namespace BECore {
          * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
         [[nodiscard]] std::expected<void, String> Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base);
+
+        /// The next Render() fills @p costs (FrameCosts) and lets go of it; one that fails leaves it not done. Without a request a Render() counts
+        /// and allocates nothing for it
+        void RequestFrameCosts(IntrusivePtr<FrameCosts> costs) {
+            _frameCosts = std::move(costs);
+        }
 
         /// Lets go of the device and what was made on it
         void Reset();
@@ -340,13 +347,13 @@ namespace BECore {
         void DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
                                   const WindConstants& wind, const Vec2& jitter);
         /// Draws into the open depth-only pass @p draws over @p instances and @p setDraws over @p sets with the depth pipelines, seen through
-        /// the matrix of @p frame
+        /// the matrix of @p frame. @p costs counts them as of the shadow map; null for the occluders
         void DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
-                       const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws);
+                       const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws, FrameCosts* costs);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
         /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
-                           const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution);
+                           const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution, FrameCosts* costs);
         /// What the shadow map of @p scene looks through, its box or its cascades, into @p frustums; how many there are. After FitCascades()
         uint32_t LightFrustums(const Scene3D& scene, Array<Frustum, kMaxShadowCascades>& frustums) const;
 
@@ -408,6 +415,7 @@ namespace BECore {
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it
         bool _cullingEnabled = true;
+        IntrusivePtr<FrameCosts> _frameCosts;  ///< what the next Render() fills; null without a request
     };
 
 }  // namespace BECore

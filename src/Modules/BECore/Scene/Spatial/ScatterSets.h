@@ -18,6 +18,7 @@
 
 namespace BECore {
 
+    class FrameCosts;
     class IGpuDevice;
     class IRenderer;
     class ModelScatterComponent;
@@ -48,8 +49,9 @@ namespace BECore {
         void Add(const ModelScatterComponent& component);
         void Remove(const ModelScatterComponent& component);
 
-        /// Appends the sets of the shown fields to @p sets, placing those that are new or stale. A field already placed allocates nothing
-        void Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets);
+        /// Appends the sets of the shown fields to @p sets, placing those that are new or stale. A field already placed allocates nothing.
+        /// @p costs, when not null, is given the source of each set: a field and a model
+        void Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets, FrameCosts* costs = nullptr);
 
         /// Whether a shown field has a model to draw
         [[nodiscard]] bool ShowsDrawable() const;
@@ -67,7 +69,9 @@ namespace BECore {
             Mesh* mesh = nullptr;  // of the render data of a model of the field
             Material material;
             Vector<InstanceGroup> groups;
-            LodFade fade;  // of its level; the draw distance and the flat size are the component's, taken at every Fill()
+            PoolString model;     // the file it is of
+            uint32_t levels = 1;  // of that model
+            LodFade fade;         // of its level; the draw distance and the flat size are the component's, taken at every Fill()
             ScatterSetKind kind = ScatterSetKind::Level;
         };
 
