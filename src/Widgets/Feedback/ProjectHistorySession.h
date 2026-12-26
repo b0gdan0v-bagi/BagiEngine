@@ -56,6 +56,24 @@ namespace BECore {
             return _offReason;
         }
 
+        /// Moves whenever the points may differ from what they were, for a view to read them again
+        [[nodiscard]] uint64_t Revision() const {
+            return _revision;
+        }
+
+        /**
+         * @brief The first reason a Restore() would be refused now, of those that can be told on every frame; empty when none of them holds
+         *
+         * Allocates nothing. Unsaved documents other than the scene are told only by FindRestoreRefusal().
+         */
+        [[nodiscard]] StringView FindRestoreBlock() const;
+
+        /// Why Restore() would be refused now
+        [[nodiscard]] Optional<ControlError> FindRestoreRefusal() const;
+
+        /// What Restore() of all of @p point would do to the files as they are now, which first become a point when they are not one
+        [[nodiscard]] std::expected<ProjectRestore, ControlError> PreviewRestore(uint64_t point);
+
         /**
          * @brief ProjectHistory::Restore() under the running editor, which then takes the files in (ProjectRestoreFollow.h)
          *
@@ -66,16 +84,23 @@ namespace BECore {
         [[nodiscard]] std::expected<ProjectRestore, ControlError> Restore(uint64_t point, Span<const String> paths, StringView author);
 
     private:
-        void Capture(StringView author, StringView label);
-        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+        struct RestoreBlock {
+            StringView code;
+            StringView message;
+        };
 
-        /// Why a restore cannot run now
-        [[nodiscard]] Optional<ControlError> FindRestoreRefusal() const;
+        void Capture(StringView author, StringView label);
+        /// Takes what no call of a client has made a point of
+        void CaptureOutsideChanges();
+        /// Nothing while neither the editor's state nor the scene forbids a restore
+        [[nodiscard]] Optional<RestoreBlock> FindStateBlock() const;
+        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
         ControlService* _service = nullptr;
         Optional<ProjectHistory> _history;
         Path _folder;
         String _offReason{"The editor is not running"};
+        uint64_t _revision = 1;
         uint32_t _actingCalls = 0;
         bool _saveSeen = false;
     };

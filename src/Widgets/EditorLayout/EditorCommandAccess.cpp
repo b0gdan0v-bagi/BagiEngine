@@ -102,6 +102,8 @@ namespace BECore {
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
+            {"history.restore", Integer("the index of a restore point (`point` of its row), a whole number")},
+            {"history.restoreFile", Text("the path of a file of the open restore question")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},

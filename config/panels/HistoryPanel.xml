@@ -1,17 +1,60 @@
 <?xml version="1.0"?>
-<PanelAsset id="History" title="History" command="view.history" description="The steps of undo, to go back to any of them" category="Edit" icon="history" place="Left" open="false" window="Floating" width="480" height="360">
+<PanelAsset id="History" title="History" command="view.history" description="The steps of undo and the restore points of the project's files, to go back to any of them" category="Edit" icon="history" place="Left" open="false" window="Floating" width="480" height="360">
   <sources>
     <item name="history" model="HistoryPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelText" id="document" bind="history.document" style="Disabled" visible="history.hasDocument"/>
-    <element type="PanelEmptyState" id="nothing" icon="undo-2" text="No edit to take back" visible="!history.hasRows"/>
-    <element type="PanelTable" id="steps" source="history.rows" scrollRows="16" visible="history.hasRows">
-      <columns>
-        <item type="Button" id="jump" icon="mouse-pointer-click" tooltip="Undo or redo up to this row" command="history.jump" argument="position" enableField="canJump"/>
-        <item type="Text" id="mark" field="mark"/>
-        <item type="Text" id="step" title="Step" field="label" styleField="style"/>
-      </columns>
+    <element type="PanelTabs" id="tabs">
+      <elements>
+        <element type="PanelTab" id="stepsTab" title="Steps" icon="undo-2">
+          <elements>
+            <element type="PanelText" id="document" bind="history.document" style="Disabled" visible="history.hasDocument"/>
+            <element type="PanelEmptyState" id="nothing" icon="undo-2" text="No edit to take back" visible="!history.hasRows"/>
+            <element type="PanelTable" id="steps" source="history.rows" scrollRows="16" visible="history.hasRows">
+              <columns>
+                <item type="Button" id="jump" icon="mouse-pointer-click" tooltip="Undo or redo up to this row" command="history.jump" argument="position" enableField="canJump"/>
+                <item type="Text" id="mark" field="mark"/>
+                <item type="Text" id="step" title="Step" field="label" styleField="style"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelTab" id="filesTab" title="Project files" icon="folder-tree">
+          <elements>
+            <element type="PanelText" id="filesOff" bind="history.filesOff" wrap="true" visible="!history.hasHistory"/>
+            <element type="PanelText" id="blocked" bind="history.blocked" wrap="true" style="Disabled" visible="history.isBlocked"/>
+            <element type="PanelText" id="outcome" bind="history.outcome" wrap="true" visible="history.hasOutcome"/>
+            <element type="PanelTable" id="points" source="history.points" scrollRows="16" visible="history.hasPoints">
+              <columns>
+                <item type="Button" id="restore" icon="rotate-ccw" tooltip="Restore the files to this point" command="history.restore" argument="point" enableField="canRestore"/>
+                <item type="Text" id="time" title="Time" field="time"/>
+                <item type="Text" id="author" title="Who" field="author"/>
+                <item type="Text" id="label" title="What" field="label"/>
+                <item type="Text" id="files" title="Files" field="files"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="restoreQuestion" title="Restore project files" open="history.asking" closeCommand="history.restoreCancel">
+      <elements>
+        <element type="PanelText" id="question" bind="history.question"/>
+        <element type="PanelText" id="refusal" bind="history.refusal" style="Error" visible="history.isRefused"/>
+        <element type="PanelTable" id="changes" source="history.changes" scrollRows="12" visible="history.hasChanges">
+          <columns>
+            <item type="Button" id="restoreFile" icon="rotate-ccw" tooltip="Restore this file only" command="history.restoreFile" argument="path" enableField="canRestore"/>
+            <item type="Text" id="change" title="Change" field="change"/>
+            <item type="Text" id="name" title="File" field="name"/>
+          </columns>
+        </element>
+        <element type="PanelRow" id="answers">
+          <elements>
+            <element type="PanelButton" id="confirm" icon="rotate-ccw" text="Restore all" command="history.restoreConfirm" enableWhen="history.canConfirm"/>
+            <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="history.restoreCancel"/>
+          </elements>
+        </element>
+      </elements>
     </element>
   </elements>
 </PanelAsset>

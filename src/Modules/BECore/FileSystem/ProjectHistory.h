@@ -81,6 +81,13 @@ namespace BECore {
         [[nodiscard]] std::expected<ProjectRestore, String> Restore(uint64_t number, Span<const String> paths, StringView author, StringView label);
 
         /**
+         * @brief What Restore() of point @p number, of all the project, would do to the files the newest point has
+         *
+         * `before` is that newest point, and nothing is written or removed: Capture() first, or changes made since it are not seen.
+         */
+        [[nodiscard]] std::expected<ProjectRestore, String> Preview(uint64_t number) const;
+
+        /**
          * @brief Who made the content the file @p path has now, as the newest point knows it
          *
          * Nothing when no client did, when the content is not the one of the newest point, or when there is no such file. A restored

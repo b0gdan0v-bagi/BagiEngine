@@ -90,6 +90,8 @@ The points themselves are `ProjectHistory` (`BECore/FileSystem/CLAUDE.md`, "Proj
 - **What follows a restore** (`TakeInRestoredFiles`) does not wait for a file watch, which may be off: cached assets, configs, the services that hold a copy of one, scripts (`script_reload`) and, when `SceneConfig` or a node file changed, the whole scene list anew with the scene history emptied. Something that holds a copy of a project file and hears no `ConfigChangedEvent` gets a line there.
 - Tests: `ProjectHistoryControlTest`.
 
+The History panel's Project files tab (`HistoryPanelModel`) reads the points again only when `Revision()` moves. It asks `FindRestoreBlock()` on every frame, which allocates nothing and so leaves out unsaved documents other than the scene: those show in the restore question, from `FindRestoreRefusal()`.
+
 ## Motion
 
 - Besides the flashes above, three things move: a docked or floating asset panel fades in and out (`src/Widgets/PanelAssets/CLAUDE.md`), the list of the editor's search fades in, and the hover colour of a button blends (`IconButton`, `IconTextButton` and the asset panels' buttons, all through `BlendedButton` of `EditorLayout/EditorControls.h`). A new button of a panel goes through one of them.

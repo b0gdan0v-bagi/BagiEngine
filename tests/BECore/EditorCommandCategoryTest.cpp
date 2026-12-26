@@ -15,7 +15,7 @@ namespace BECore::Tests {
             static const Vector<CategoryRule> rules = {
                 {EditorCommandCategory::File,
                  {"file.quit", "file.restart", "file.saveAll", "project.*", "help.openRelease", "help.updateApp", "help.cancelUpdate", "help.getEditor", "editLayer.*", "document.*"}},
-                {EditorCommandCategory::Edit, {"edit.undo", "edit.redo", "view.history", "history.jump"}},
+                {EditorCommandCategory::Edit, {"edit.undo", "edit.redo", "view.history", "history.jump", "history.restore", "history.restoreFile", "history.restoreConfirm", "history.restoreCancel"}},
                 {EditorCommandCategory::Scene,
                  {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.listOpened", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard",
                   "scene.openCancel", "scene.delete", "scene.deleteConfirm", "scene.deleteCancel", "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},

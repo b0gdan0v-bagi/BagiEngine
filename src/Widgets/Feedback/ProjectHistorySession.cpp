@@ -22,6 +22,7 @@ namespace BECore {
         constexpr StringView kOpenedLabel = "Opened";
         constexpr StringView kOutsideLabel = "Changed outside the editor";
         constexpr StringView kSavedLabel = "Saved";
+        constexpr StringView kUnsavedSceneMessage = "unsaved changes would be written over the restored files by the next save: save or undo them first";
 
         /// Content older than this editor writes is migrated as at the open of the project; content it cannot read is the error
         std::expected<void, String> BringContentUpToDate(const Path& folder) {
@@ -70,8 +71,7 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &ProjectHistorySession::OnConfigChanged>(this);
         service.SetActingCallWatch({[this] {
                                         ++_actingCalls;
-                                        // A save of this frame that Update() has not come to is still the person's
-                                        Capture({}, std::exchange(_saveSeen, false) ? kSavedLabel : kOutsideLabel);
+                                        CaptureOutsideChanges();
                                     },
                                     [this](const ControlClient& client, StringView method, JsonView params) {
                                         if (_actingCalls > 0) {
@@ -96,6 +96,7 @@ namespace BECore {
         _offReason = "The editor is not running";
         _actingCalls = 0;
         _saveSeen = false;
+        ++_revision;
     }
 
     void ProjectHistorySession::Update() {
@@ -109,9 +110,17 @@ namespace BECore {
         if (!_history) {
             return;
         }
-        if (const auto made = _history->Capture(author, label); !made) {
+        const auto made = _history->Capture(author, label);
+        if (!made) {
             LOG_WARNING("Project history: no restore point: {}", made.error());
+        } else if (*made) {
+            ++_revision;
         }
+    }
+
+    void ProjectHistorySession::CaptureOutsideChanges() {
+        // A save of this frame that Update() has not come to is still the person's
+        Capture({}, std::exchange(_saveSeen, false) ? kSavedLabel : kOutsideLabel);
     }
 
     void ProjectHistorySession::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
@@ -120,25 +129,50 @@ namespace BECore {
         }
     }
 
-    Optional<ControlError> ProjectHistorySession::FindRestoreRefusal() const {
+    Optional<ProjectHistorySession::RestoreBlock> ProjectHistorySession::FindStateBlock() const {
         if (!_history) {
-            return MakeControlError(ProjectHistoryErrors::kNoHistory, String(_offReason));
+            return RestoreBlock{ProjectHistoryErrors::kNoHistory, _offReason};
         }
         if (!CoreManager::GetPlaySession().IsEditing()) {
-            return MakeControlError(ProjectHistoryErrors::kRestoreBlocked, "the app plays: stop it, then restore");
+            return RestoreBlock{ProjectHistoryErrors::kRestoreBlocked, "the app plays: stop it, then restore"};
         }
         if (RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
-            return MakeControlError(ProjectHistoryErrors::kRestoreBlocked, "the editor is attached to a running program: detach, then restore");
+            return RestoreBlock{ProjectHistoryErrors::kRestoreBlocked, "the editor is attached to a running program: detach, then restore"};
         }
-        const SceneEditHistory& history = CoreManager::GetSceneEditHistory();
-        if (history.GetOpenGroup() != nullptr) {
-            return MakeControlError(SceneControlErrors::kEditOpen, "an edit group is open: commit it or roll it back, then restore");
-        }
-        if (const Vector<String> unsaved = GetUnsavedEditIds(CoreManager::GetEditorDocuments(), history.IsDirty()); !unsaved.empty()) {
-            return MakeControlError(ProjectHistoryErrors::kUnsavedChanges,
-                                    "unsaved changes would be written over the restored files by the next save: save or undo them first ({})"_format(JoinIds(unsaved)));
+        if (CoreManager::GetSceneEditHistory().GetOpenGroup() != nullptr) {
+            return RestoreBlock{SceneControlErrors::kEditOpen, "an edit group is open: commit it or roll it back, then restore"};
         }
         return std::nullopt;
+    }
+
+    StringView ProjectHistorySession::FindRestoreBlock() const {
+        if (const Optional<RestoreBlock> block = FindStateBlock()) {
+            return block->message;
+        }
+        return CoreManager::GetSceneEditHistory().IsDirty() ? kUnsavedSceneMessage : StringView{};
+    }
+
+    Optional<ControlError> ProjectHistorySession::FindRestoreRefusal() const {
+        if (const Optional<RestoreBlock> block = FindStateBlock()) {
+            return MakeControlError(block->code, String(block->message));
+        }
+        const SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        if (const Vector<String> unsaved = GetUnsavedEditIds(CoreManager::GetEditorDocuments(), history.IsDirty()); !unsaved.empty()) {
+            return MakeControlError(ProjectHistoryErrors::kUnsavedChanges, "{} ({})"_format(kUnsavedSceneMessage, JoinIds(unsaved)));
+        }
+        return std::nullopt;
+    }
+
+    std::expected<ProjectRestore, ControlError> ProjectHistorySession::PreviewRestore(uint64_t point) {
+        if (!_history) {
+            return std::unexpected(MakeControlError(ProjectHistoryErrors::kNoHistory, String(_offReason)));
+        }
+        CaptureOutsideChanges();
+        auto preview = _history->Preview(point);
+        if (!preview) {
+            return std::unexpected(MakeControlError(ProjectHistoryErrors::kUnknownPoint, std::move(preview.error())));
+        }
+        return std::move(*preview);
     }
 
     std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths, StringView author) {
@@ -149,6 +183,7 @@ namespace BECore {
             return std::unexpected(MakeControlError(ProjectHistoryErrors::kUnknownPoint, found.error()));
         }
         auto restored = _history->Restore(point, paths, author, "Restored point {}"_format(point));
+        ++_revision;  // it makes points of its own, also when it stops half way
         if (!restored) {
             // One that stopped half way has written some of its files
             if (const auto made = _history->Capture(author, "Restore stopped"); made && *made) {

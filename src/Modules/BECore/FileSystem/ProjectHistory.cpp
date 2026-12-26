@@ -525,6 +525,19 @@ namespace BECore {
             return plan;
         }
 
+        /// Every file either of the two records names, sorted, each once
+        Vector<String> FilesOf(const HistoryRecord& target, const HistoryRecord& current) {
+            Vector<String> paths;
+            for (const Vector<HistoryFile>* files : {&target.files, &current.files}) {
+                for (const HistoryFile& file : *files) {
+                    paths.push_back(file.path);
+                }
+            }
+            std::sort(paths.begin(), paths.end());
+            paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+            return paths;
+        }
+
         /// Whether a name on the way from @p folder to @p path, the last one included, is a symbolic link
         bool IsThroughLink(const Path& folder, const Path& path) {
             for (Path step = path; step != folder && step.IsUnder(folder); step = step.Parent()) {
@@ -695,18 +708,13 @@ namespace BECore {
         const HistoryRecord& current = before->current;
 
         Vector<String> chosen(paths.begin(), paths.end());
+        for (const String& path : chosen) {
+            if (FindFile(target->files, path) == nullptr && FindFile(current.files, path) == nullptr) {
+                return refuse(Format("'{}' is a file neither of the point nor of the project now", path));
+            }
+        }
         if (chosen.empty()) {
-            for (const Vector<HistoryFile>* files : {&target->files, &current.files}) {
-                for (const HistoryFile& file : *files) {
-                    chosen.push_back(file.path);
-                }
-            }
-        } else {
-            for (const String& path : chosen) {
-                if (FindFile(target->files, path) == nullptr && FindFile(current.files, path) == nullptr) {
-                    return refuse(Format("'{}' is a file neither of the point nor of the project now", path));
-                }
-            }
+            chosen = FilesOf(*target, current);
         }
         std::sort(chosen.begin(), chosen.end());
         chosen.erase(std::unique(chosen.begin(), chosen.end()), chosen.end());
@@ -729,6 +737,28 @@ namespace BECore {
             LOG_WARNING("[ProjectHistory] The restore is done, its point is not made: {}", after.error());
         }
         return restored;
+    }
+
+    std::expected<ProjectRestore, String> ProjectHistory::Preview(uint64_t number) const {
+        const Path history = HistoryRoot(_folder);
+        const auto target = ReadRecord(history, number);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        const auto numbers = ListNumbers(history);
+        if (!numbers || numbers->empty()) {
+            return std::unexpected(Format("Restore point {} has nothing to be compared with", number));
+        }
+        const auto newest = ReadRecord(history, numbers->back());
+        if (!newest) {
+            return std::unexpected(newest.error());
+        }
+        RestorePlan plan = PlanRestore(*target, *newest, FilesOf(*target, *newest));
+        ProjectRestore preview{{}, std::move(plan.removes), std::move(plan.left), numbers->back()};
+        for (const HistoryFile& file : plan.writes) {
+            preview.written.push_back(file.path);
+        }
+        return preview;
     }
 
     Optional<String> ProjectHistory::LastAuthorOf(StringView path) const {
