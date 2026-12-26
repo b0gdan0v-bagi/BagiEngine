@@ -289,8 +289,27 @@ namespace BECore::Tests {
         _launched.clear();
         Run(EditorCommandIds::kProjectLists);
         Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+        _list->answer = Builds({"Cats"});
+        _model.Update();
         EXPECT_EQ(_fetch->started.size(), 1u) << "a version that is here runs nothing";
         EXPECT_EQ(_launched.size(), 3u);
+    }
+
+    TEST_F(ProjectsPanelTest, AFetchWhileTheListIsReadTakesTheNewOne) {
+        OpenWithBuilds(Builds({"Cats"}));
+
+        Run(EditorCommandIds::kProjectLists);
+        Run(EditorCommandIds::kProjectFetch, "Cats");
+        EXPECT_TRUE(View().busy);
+        EXPECT_TRUE(_fetch->started.empty()) << "the kept row may be replaced by the list on its way";
+
+        // The second row takes the next id
+        _list->answer = Builds({"Dogs", "Cats"});
+        _model.Update();
+
+        ASSERT_EQ(_fetch->started.size(), 1u) << View().status.c_str();
+        const Vector<String>& get = _fetch->started[0];
+        EXPECT_NE(std::find(get.begin(), get.end(), "--build=8"), get.end());
     }
 
     TEST_F(ProjectsPanelTest, ANewerProjectIsMarkedAndRefusedWithNoDownload) {

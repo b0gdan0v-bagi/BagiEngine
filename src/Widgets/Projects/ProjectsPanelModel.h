@@ -77,7 +77,8 @@ namespace BECore {
      * `project.lists.folder` (it only closes the dialog: the system one is NewAppPanelModel's), `project.lists.openLocal`,
      * `project.lists.openBuild`, `project.lists.refresh`, `project.lists.cancel` and `project.fetch`.
      * The lists are read when the dialog opens and at a refresh, never per frame. `openBuild` is a person's click and opens what it
-     * fetched; `project.fetch` opens nothing and also works on a closed dialog, reading the builds first where it has to.
+     * fetched; `project.fetch` opens nothing and also works on a closed dialog. Either waits for a list that is being read, and reads
+     * one first where the kept list does not name the project.
      */
     class ProjectsPanelModel : public IPanelModel {
         BE_CLASS(ProjectsPanelModel)

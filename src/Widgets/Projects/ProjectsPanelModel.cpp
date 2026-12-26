@@ -275,18 +275,19 @@ namespace BECore {
         if (!known) {
             // The list is older than the request, or was never read
             ReadBuilds();
-            if (_listRunner->IsRunning()) {
-                _waiting = String(project);
-                _waitingOpens = opens;
-                _view.busy = true;
-                _view.progress = 0.0f;
-                SetStatus(String(kReadingLine));
-            } else {
-                SetStatus(_view.buildsLine);
-            }
-            return;
         }
-        StartFetch(project);
+        // While a list is read, the kept one may name a version that a newer one replaced
+        if (_listRunner->IsRunning()) {
+            _waiting = String(project);
+            _waitingOpens = opens;
+            _view.busy = true;
+            _view.progress = 0.0f;
+            SetStatus(String(kReadingLine));
+        } else if (known) {
+            StartFetch(project);
+        } else {
+            SetStatus(_view.buildsLine);
+        }
     }
 
     void ProjectsPanelModel::StartFetch(StringView project) {
