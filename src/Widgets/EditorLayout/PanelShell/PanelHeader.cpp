@@ -162,6 +162,7 @@ namespace BECore {
         static const HeaderButton kButtons[] = {
             {"##panelLeft", ICON_LC_PANEL_LEFT, "Move to the left", kViewMovePanelLeft, PanelPlace::Left},
             {"##panelBottom", ICON_LC_PANEL_BOTTOM, "Move under the viewport", kViewMovePanelBottom, PanelPlace::Bottom},
+            {"##panelRight", ICON_LC_PANEL_RIGHT, "Move to the right", kViewMovePanelRight, PanelPlace::Right},
             {"##panelWindow", ICON_LC_PICTURE_IN_PICTURE_2, "Move into a window", kViewMovePanelWindow, PanelPlace::Window},
             {"##panelPin", ICON_LC_PIN, "Pin the tab on the left", kViewPinPanel, PanelPlace::Default},
         };

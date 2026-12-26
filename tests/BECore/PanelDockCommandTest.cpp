@@ -42,7 +42,8 @@ namespace BECore::Tests {
 
     TEST_F(PanelDockCommandTest, EachMoveOpensAClosedPanelAndKeepsItsPlaceOverARestart) {
         using namespace EditorCommandIds;
-        const Pair<PoolString, PanelPlace> moves[] = {{kViewMovePanelLeft, PanelPlace::Left}, {kViewMovePanelWindow, PanelPlace::Window}, {kViewMovePanelBottom, PanelPlace::Bottom}};
+        const Pair<PoolString, PanelPlace> moves[] = {
+            {kViewMovePanelLeft, PanelPlace::Left}, {kViewMovePanelRight, PanelPlace::Right}, {kViewMovePanelWindow, PanelPlace::Window}, {kViewMovePanelBottom, PanelPlace::Bottom}};
         for (const auto& [command, place] : moves) {
             _notes->open = false;
             Settle();

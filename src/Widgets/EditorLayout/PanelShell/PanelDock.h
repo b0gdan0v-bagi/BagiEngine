@@ -66,7 +66,7 @@ namespace BECore {
         /// What a press of the tab of @p id does, for a panel with no command of its own to run (a document's): opens or closes it, or brings it to the front
         void Press(PoolString id);
 
-        /// `view.movePanelLeft`, `view.movePanelBottom` and `view.movePanelWindow`: PanelShellModel::Move, carried out by the next Draw. False for a panel that has no
+        /// The `view.movePanel*` commands: PanelShellModel::Move, carried out by the next Draw. False for a panel that has no
         /// place, and then nothing changes
         [[nodiscard]] bool Move(PoolString id, PanelPlace place);
 

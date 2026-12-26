@@ -51,7 +51,7 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 ## The header of a panel
 
-`PanelHeader` draws a button for each place a panel is not at and, while it is not pinned, a pin. A catalogued panel gets them by calling `IEditorLayoutHost::DrawPanelHeader` between the `Begin` and `End` of its window, as the asset panels and the Scene Editor do.
+`PanelHeader` draws a button for each place (Left, Bottom, Right, Window) a panel is not at and, while it is not pinned, a pin. A catalogued panel gets them by calling `IEditorLayoutHost::DrawPanelHeader` between the `Begin` and `End` of its window, as the asset panels and the Scene Editor do.
 
 - **Where:** at the right end of the tab bar of a docked panel that is seen, or in the title bar of a window of its own. Closing stays ImGui's own button. None in a paged layout, on a node with a hidden tab bar or on a window `PanelCatalog` does not list.
 - **A press** emits the command of the place or `view.pinPanel` with the panel's id.

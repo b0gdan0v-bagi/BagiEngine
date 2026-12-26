@@ -660,7 +660,7 @@ namespace BECore {
         service.RegisterHandler(kSetMethod, [state](ControlCall& call) { HandleSet(call, state); });
         service.DescribeMethod(kReadMethod, {"The panels of the editor and the fields their assets name, which a person sees and edits in the panel's window. No argument: the panels you may use, and "
                                              "`places`: every panel of the editor with "
-                                             "whether it is open, pinned and in front, where it stands (Left, Bottom, Window) and the command that opens it. 'id': one "
+                                             "whether it is open, pinned and in front, where it stands (Left, Bottom, Right, Window) and the command that opens it. 'id': one "
                                              "panel's controls (bind, kind, value, enabled, shown, help, choices), its read-outs and a version. 'id' and 'bind': one binding, a table's rows too. "
                                              "'id' and 'since': waits a few frames until the version moves",
                                              {{"id", "string", false, "A panel's id, from the list"},

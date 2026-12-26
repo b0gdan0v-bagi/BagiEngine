@@ -99,6 +99,9 @@ namespace BECore {
             if (id == kViewMovePanelWindow) {
                 return PanelPlace::Window;
             }
+            if (id == kViewMovePanelRight) {
+                return PanelPlace::Right;
+            }
             return std::nullopt;
         }
 

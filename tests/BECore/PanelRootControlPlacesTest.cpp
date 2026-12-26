@@ -72,6 +72,9 @@ namespace BECore::Tests {
         EXPECT_EQ(BoolOf(notes, "pinned"), false);
         EXPECT_EQ(BoolOf(Row(moved, "Sheet"), "pinned"), true);
         EXPECT_EQ(BoolOf(Row(moved, "Sheet"), "front"), true) << "alone under the viewport now";
+
+        Run(EditorCommandIds::kViewMovePanelRight);
+        EXPECT_EQ(StringOf(Row(List(), "Notes"), "place"), "Right");
     }
 
     TEST_F(PanelRootControlPlacesTest, APagedLayoutHasNoFrontAndARefusedPanelKeepsItsRow) {

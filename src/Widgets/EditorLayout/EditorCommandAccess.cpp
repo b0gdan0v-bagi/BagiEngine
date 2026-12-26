@@ -84,6 +84,7 @@ namespace BECore {
             {"view.movePanelLeft", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"view.movePanelBottom", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"view.movePanelWindow", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
+            {"view.movePanelRight", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"view.pinPanel", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"view.unpinPanel", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"document.new", Text("the kind of the new document; its name is the `documents.newName` field of the panel")},
