@@ -64,11 +64,11 @@ A package of the editor makes the same APK with no script (`ExportAndroid` of `s
 
 ## The warning about touch
 
-A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`, which `ExportTouch` of the editor follows too). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.
+A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`, which `ExportTouch` of the editor follows too). It never stops the export. In the map in force an action has a touch form with a `mouse="left"` row (a finger is the left mouse button) or a `UITouchButtonComponent` that holds it; an axis that is not of the mouse, with a `UITouchStickComponent` that feeds it.
 
-- **What a script polls** (`input:down`, `input:axis` with the name written in the call) and has no touch form is warned of whatever is on screen: a button sends the action's event and holds nothing.
+- **What a script polls** (`input:down`, `input:axis` with the name written in the call) and has no touch form is warned of whatever else is on screen: a `UIInputClicker` sends the action's event and holds nothing.
 - **The project's own `config/InputActions.xml`**: its other actions and axes without a touch form are warned of only when no scene, node file or screen has anything that takes a press (`PRESS_COMPONENTS`, `PRESS_ELEMENTS`, `interactive`), since a button can send an action's event.
-- **Not seen:** a name built at run time, `input` under another name, an `ActionEvent` handler for an action of the engine's map, a script that reads the pointer itself, and whether the things to press lead anywhere.
+- **Not seen:** a name built at run time, `input` under another name, an `ActionEvent` handler for an action of the engine's map, a script that reads the pointer itself, and whether the things to press lead anywhere. A control that is disabled, hidden, kept off a phone by `showOn` or in a file nothing loads still counts.
 
 ## The signing key
 

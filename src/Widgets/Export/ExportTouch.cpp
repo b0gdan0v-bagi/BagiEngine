@@ -16,14 +16,22 @@ namespace BECore {
         constexpr StringView kXmlSuffixes[] = {".xml"};
         /// The mouse button a finger is (src/Modules/BECore/Input/CLAUDE.md, "Pointers and touch")
         constexpr StringView kFingerButton = "left";
+        /// The on-screen controls, which feed a name of the input map
+        constexpr StringView kTouchButton = "UITouchButtonComponent";
+        constexpr StringView kTouchStick = "UITouchStickComponent";
         /// What takes a press: the UI components that make their element a target or read the pointer (MakesInteractive, TakesPointer) and the scene components that
         /// hold a press. A bare PointerTargetComponent takes none
-        constexpr StringView kPressComponents[] = {"UIInputClicker",   "UIToggleComponent",  "UISliderComponent",    "UITextFieldComponent",  "UIWindowButtonComponent", "UITableColumnComponent",
-                                                   "UIChartComponent", "ClickableComponent", "Clickable3DComponent", "ItemGesturesComponent", "RmlUiDocumentComponent"};
+        constexpr StringView kPressComponents[] = {"UIInputClicker",         "UIToggleComponent", "UISliderComponent",  "UITextFieldComponent", "UIWindowButtonComponent",
+                                                   "UITableColumnComponent", "UIChartComponent",  "ClickableComponent", "Clickable3DComponent", "ItemGesturesComponent",
+                                                   "RmlUiDocumentComponent", kTouchButton,        kTouchStick};
         /// The element types that take a press with no component and no attribute
         constexpr StringView kPressElements[] = {"UIDropdown", "UITreeView"};
 
         bool Contains(Span<const StringView> values, StringView value) {
+            return eastl::find(values.begin(), values.end(), value) != values.end();
+        }
+
+        bool Contains(const Vector<String>& values, const String& value) {
             return eastl::find(values.begin(), values.end(), value) != values.end();
         }
 
@@ -186,6 +194,8 @@ namespace BECore {
             Vector<String> axes;
             /// The actions a finger presses
             Vector<String> finger;
+            /// The axes the mouse feeds, which take no value from a stick
+            Vector<String> mouseAxes;
         };
 
         InputMap ReadInputMap(const Path& file) {
@@ -199,30 +209,50 @@ namespace BECore {
                 }
                 if (const StringView axis = node.attribute("axis").value(); !axis.empty()) {
                     map.axes.emplace_back(axis.data(), axis.size());
+                    if (!StringView(node.attribute("mouse").value()).empty()) {
+                        map.mouseAxes.emplace_back(axis.data(), axis.size());
+                    }
                 }
             });
             return map;
         }
 
-        /// Whether a scene, a node file or a screen holds something a finger can press
-        std::expected<bool, String> TakesAPress(const Path& project) {
+        /// What the scenes, the node files and the screens give a finger
+        struct TouchContent {
+            /// Something a finger can press is there
+            bool takesPress = false;
+            /// The actions the touch buttons hold and the axes the touch sticks feed, as written
+            Vector<String> actions;
+            Vector<String> axes;
+        };
+
+        std::expected<TouchContent, String> ReadTouchContent(const Path& project) {
             const auto files = ContentFiles(project, kXmlSuffixes);
             if (!files) {
                 return std::unexpected(files.error());
             }
-            bool found = false;
+            TouchContent content;
             for (const Path& file : *files) {
-                ForEachElement(file, [&found](const pugi::xml_node& node) {
+                ForEachElement(file, [&content](const pugi::xml_node& node) {
                     const StringView tag = node.name();
                     const StringView type = node.attribute("type").value();
                     const StringView interactive = node.attribute("interactive").value();
-                    found = found || interactive == "true" || interactive == "1" || (tag == "component" && Contains(kPressComponents, type)) || (tag == "element" && Contains(kPressElements, type));
+                    content.takesPress = content.takesPress || interactive == "true" || interactive == "1" || (tag == "component" && Contains(kPressComponents, type)) ||
+                                         (tag == "element" && Contains(kPressElements, type));
+                    const auto collect = [&node](const char* attribute, Vector<String>& names) {
+                        if (const StringView name = node.attribute(attribute).value(); !name.empty()) {
+                            names.emplace_back(name.data(), name.size());
+                        }
+                    };
+                    if (tag == "component" && type == kTouchButton) {
+                        collect("action", content.actions);
+                    } else if (tag == "component" && type == kTouchStick) {
+                        collect("axisX", content.axes);
+                        collect("axisY", content.axes);
+                    }
                 });
-                if (found) {
-                    break;
-                }
             }
-            return found;
+            return content;
         }
 
     }  // namespace
@@ -231,7 +261,23 @@ namespace BECore {
         const Path own = project / kInputMap;
         const Optional<FileInfo> info = GetFileInfo(own);
         const bool hasOwn = info && info->kind == FileKind::File;
-        const InputMap map = ReadInputMap(hasOwn ? own : engine / kInputMap);
+        InputMap map = ReadInputMap(hasOwn ? own : engine / kInputMap);
+        const auto content = ReadTouchContent(project);
+        if (!content) {
+            return std::unexpected(content.error());
+        }
+        // A control holds only a name the map in force has, and a stick no axis of the mouse
+        for (const String& action : content->actions) {
+            if (Contains(map.actions, action)) {
+                map.finger.push_back(action);
+            }
+        }
+        Vector<String> fed;
+        for (const String& axis : content->axes) {
+            if (Contains(map.axes, axis) && !Contains(map.mouseAxes, axis)) {
+                fed.push_back(axis);
+            }
+        }
 
         const auto scripts = ContentFiles(project, kScriptSuffixes);
         if (!scripts) {
@@ -245,27 +291,21 @@ namespace BECore {
             }
             ForEachPoll(*text, [&](const Polled& polled) {
                 String name(polled.name.data(), polled.name.size());
-                // A button sends the event of an action and holds nothing, so no button stands in for what a script polls
-                if (polled.axis || eastl::find(map.finger.begin(), map.finger.end(), name) == map.finger.end()) {
+                // A UIInputClicker sends the event of an action and holds nothing, so it does not stand in for what a script polls
+                if (!Contains(polled.axis ? fed : map.finger, name)) {
                     names.push_back(eastl::move(name));
                 }
             });
         }
 
         // The engine's map is not a sign that the project reads any of it
-        if (hasOwn) {
-            const auto pressed = TakesAPress(project);
-            if (!pressed) {
-                return std::unexpected(pressed.error());
-            }
-            if (!*pressed) {
-                for (const String& action : map.actions) {
-                    if (eastl::find(map.finger.begin(), map.finger.end(), action) == map.finger.end()) {
-                        names.push_back(action);
-                    }
+        if (hasOwn && !content->takesPress) {
+            for (const String& action : map.actions) {
+                if (!Contains(map.finger, action)) {
+                    names.push_back(action);
                 }
-                names.insert(names.end(), map.axes.begin(), map.axes.end());
             }
+            names.insert(names.end(), map.axes.begin(), map.axes.end());
         }
 
         eastl::sort(names.begin(), names.end());

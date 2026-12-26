@@ -217,7 +217,7 @@ The folder is `dist/<Name>-android-release` inside your project. It holds `<Name
 
 **Keep your key.** The first export makes a key of your own and signs the app with it, and every later export of any of your projects uses the same one. A phone takes a new version only when it is signed with the same key. So keep a copy of the key's folder, `~/Library/Application Support/BagiEngine/android-signing`. Nothing can make the same key again. Without it, people have to remove your app, with what it saved, before they can install a new version.
 
-**Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone.
+**Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone. A stick or a button on the screen that uses the same names gives that input to a finger: see [Touch controls](input-actions.md#touch-controls).
 
 **Name, icon and orientation.** Without settings the app has the name from `project.xml`, the icon of SDL (the library the engine is built on) and a landscape screen. To change this, put a square picture at `android/icon.png` of your project, and a file `android/app.json` with any of these keys:
 
