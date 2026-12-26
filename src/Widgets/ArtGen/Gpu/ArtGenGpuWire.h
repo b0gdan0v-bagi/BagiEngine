@@ -34,6 +34,9 @@ namespace BECore {
 
     CORE_ENUM(ArtGenGpuOrderState, uint8_t, Queued, Running, Done, Failed, Canceled)
 
+    /// What a person says of a file of an order; None is undecided
+    CORE_ENUM(ArtGenGpuChoice, uint8_t, None, Chosen, Rejected)
+
     struct ArtGenGpuStatus {
         ArtGenGpuMachine machine = ArtGenGpuMachine::Unknown;
         String note;
@@ -71,6 +74,13 @@ namespace BECore {
         String sha256;
         /// The `.artgen.json` record as compact text with sorted keys; empty when there is none or it is over the cap
         String provenance;
+        ArtGenGpuChoice choice = ArtGenGpuChoice::None;
+    };
+
+    /// One file of `POST /orders/{id}/choice`
+    struct ArtGenGpuFileChoice {
+        uint32_t n = 0;
+        ArtGenGpuChoice choice = ArtGenGpuChoice::None;
     };
 
     struct ArtGenGpuOrder {
@@ -98,12 +108,21 @@ namespace BECore {
      */
     [[nodiscard]] bool IsArtGenGpuFileName(StringView name);
 
-    /// The path of an order, of its cancel and of one of its files; @p id is one IsArtGenGpuId() takes
+    /// `chosen`, `rejected` or `none`, as the API and `inbox.json` write a choice
+    [[nodiscard]] StringView ArtGenGpuChoiceWord(ArtGenGpuChoice choice);
+    /// None for another word than the three of ArtGenGpuChoiceWord()
+    [[nodiscard]] Optional<ArtGenGpuChoice> ParseArtGenGpuChoice(StringView word);
+
+    /// The path of an order, of its cancel, of its choice and of one of its files; @p id is one IsArtGenGpuId() takes
     [[nodiscard]] String ArtGenGpuOrderPath(StringView id);
+    [[nodiscard]] String ArtGenGpuChoicePath(StringView id);
     [[nodiscard]] String ArtGenGpuCancelPath(StringView id);
     [[nodiscard]] String ArtGenGpuFilePath(StringView id, uint32_t n);
 
     [[nodiscard]] String WriteArtGenGpuNewOrder(const ArtGenGpuNewOrder& order);
+
+    /// The body of `POST /orders/{id}/choice`: only the files of @p files change
+    [[nodiscard]] String WriteArtGenGpuChoices(const Vector<ArtGenGpuFileChoice>& files);
 
     [[nodiscard]] std::expected<ArtGenGpuStatus, String> ReadArtGenGpuStatus(StringView text);
 

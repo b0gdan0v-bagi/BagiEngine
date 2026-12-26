@@ -174,6 +174,31 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(picked.order).chosen, Optional<int64_t>(101));
     }
 
+    TEST_F(ArtInboxSessionTest, APickOfASetRowIsListedAtOnce) {
+        ArtGenSet set;
+        set.name = "pieces";
+        set.created = "2026-11-17T10:00:00Z";
+        set.preset = "wood";
+        ArtGenSetJob job;
+        job.name = "knight";
+        job.subject = "knight";
+        job.state = ArtGenSetJobState::Done;
+        for (const int64_t seed : {100, 101}) {
+            job.variants.push_back({seed, Format("knight/knight_{}.png", seed), Format("knight/knight_{}.artgen.json", seed), "image"});
+        }
+        job.pick = 100;
+        set.jobs.push_back(std::move(job));
+        ASSERT_TRUE(WriteManifest(_folder.Root(), set).has_value());
+        Put("pieces/knight/knight_100.png", R"({"seed":100,"subject":"knight","preset":"wood"})");
+        Put("pieces/knight/knight_101.png", R"({"seed":101,"subject":"knight","preset":"wood"})");
+        Open();
+        const String id = IdOf("knight");
+
+        ASSERT_TRUE(_session.HandlePick(JsonDoc(R"({"set":"pieces","job":"knight","seed":101})")).has_value());
+
+        EXPECT_EQ(Require(Inbox(StringView(Format(R"({{"order":"{}"}})", id))).order).chosen, Optional<int64_t>(101));
+    }
+
     TEST_F(ArtInboxSessionTest, WhatARunLeftIsThereWhenItHasEnded) {
         Open();
         ASSERT_TRUE(_session.HandlePoll(JsonDoc(R"({"state":"ready","presets":[{"name":"wood"}]})")).has_value());

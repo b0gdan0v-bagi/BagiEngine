@@ -6,13 +6,18 @@ The art that has arrived in a project, whoever made it: what the Generate panel'
 
 Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem beside it is a variant. An **order** is the variants of one preset and subject in one folder, so a folder of a CI archive or of the service holds several. Its id comes from those three alone and is stable over rescans, so it keys what the person did. A seed made twice keeps the newer file.
 
-- **A set** (a folder with `manifest.json`) gives one order per job, read from the manifest: its folder is `<set>/<job>`, its pick is the chosen variant. A record and file found elsewhere with the same bytes of the record and size of the file are the same variant (a job of "My GPU machine" lies in `gpu-<id>/`) and are not listed again.
+- **A set** (a folder with `manifest.json`) gives one order per job, read from the manifest: its folder is `<set>/<job>`, its pick is the chosen variant. A record and file found elsewhere with the same bytes of the record and size of the file are the same variant (a job of "My GPU machine" lies in `gpu-<id>/`) and are not listed again; the copy in `gpu-<id>/` says which file of which server order the set's variant is.
 - **The source** is told by the folder (`gpu-`, `ci`), else by the record.
 - A record can come from a server or an unzipped archive, so the scan is bounded (`ArtInbox.h`) and whatever does not read is left out.
 
 ## What the person did
 
-`artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, the chosen seed, the rejected seeds and the name of the last accept, plus the ids of server orders already fetched. The choice is kept on this computer only: the order API has no route for it. A row of a set keeps its pick in the manifest; a choice here overrides it (an accept from the inbox must not switch a live row).
+`artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, `chosen`, `rejected`, `server` and the name of the last accept, plus the ids of server orders already fetched.
+
+- **`chosen`** is a list, since the server may mark several files of one order; a Choose or an Accept here leaves exactly one. Absent is not empty: a row of a set then follows the manifest's pick, and an empty list takes that mark away while the manifest keeps the pick. A choice here overrides the pick (an accept from the inbox must not switch a live row); a pick made anywhere drops the override. A single number is a list of one.
+- **`server`** is per seed the word the server was last known to hold. A variant whose word differs from it is not sent yet.
+
+**The merge** with the server (`ArtInboxSync`), per variant of a server order (`gpu-<id>/`, by file name): a word said here since `server` wins, else one the server changed is taken, and it is sent to each file that holds another one. A model's files are the `.glb` and the pictures of its stem, which a web page may mark. What was sent is noted only once the server took it, and as it was sent. A word of the server goes into `inbox.json` alone, never into a set's manifest or the app.
 
 ## The server's orders
 
@@ -23,13 +28,13 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 - **When.** The list is asked at the first tick with a project and a sign-in, on a refresh, and every `kArtInboxListInterval` while the panel says it is open.
 - **Once.** An order taken or given up (gone, or no file of it usable) is noted in `inbox.json` by its id, so it is not asked for again, also after its files were deleted.
 - **Trouble.** No connection or a server error is tried again with the client's waits; a refused token stops every request until the next sign-in; a file that is not the promised one is asked again a few times and then left out, one that is gone at once. Each leaves a sentence (`notice`); a file is written only whole and checked, and is listed once its record is beside it.
-- **The choice** of such an order is kept here like any other: the API has no route for it.
+- **The choice** of such an order is merged with the server's as "What the person did" says.
 
 ## In the session
 
 `ArtGenSession` holds the one inbox (`GetInbox()`) and reads `artgen/out/` at a change of the app root, after a run ended (seen at the next `GetInbox()`, since `Gpu/` also ends runs) and on request, so a steady frame reads nothing.
 
-An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what the request leaves out comes from the variant's record (`presetData`). A row of a set the session holds is written like a drop of the variant, by the set's frame. An order whose record names another project is accepted the same and says so (`madeFor`). A choice of a set's row is `PickVariant`; the manifest cannot drop a pick, so `none` takes back only what `inbox.json` holds.
+An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what the request leaves out comes from the variant's record (`presetData`). A row of a set the session holds is written like a drop of the variant, by the set's frame. An order whose record names another project is accepted the same and says so (`madeFor`). A choice of a set's row is `PickVariant`, which tells the inbox; `rejected` and `none` stay in `inbox.json`, the manifest cannot drop a pick.
 
 `ArtGenSession` also owns the server's reader (`EnableArtInboxServer`, `TickArtInbox`), which needs `EnableGpu` for the address signed in to.
 

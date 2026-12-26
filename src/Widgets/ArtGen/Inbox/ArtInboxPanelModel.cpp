@@ -235,9 +235,11 @@ namespace BECore {
         view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, ShortDate(StringView(order->date)));
         view.madeFor = order->madeFor.empty() ? String() : Format("made for {}", order->madeFor);
         view.hasMadeFor = !view.madeFor.empty();
+        const auto chosenTiles = std::count_if(_tiles.begin(), _tiles.end(), [](const ArtInboxTile& tile) { return tile.chosen; });
         for (const ArtInboxTile& tile : _tiles) {
             if (tile.seed == _seed) {
-                view.canChoose = !tile.chosen;
+                // Of several chosen, which the server allows, Choose leaves one
+                view.canChoose = !tile.chosen || chosenTiles > 1;
                 view.canReject = !tile.rejected;
                 view.canUnmark = tile.chosen || tile.rejected;
             }
@@ -266,9 +268,8 @@ namespace BECore {
                 }
             }
         }
-        const Optional<int64_t> chosen = inbox.ChosenOf(order);
         for (ArtInboxTile& tile : _tiles) {
-            tile.chosen = chosen == tile.seed;
+            tile.chosen = inbox.IsChosen(order, tile.seed);
             tile.rejected = inbox.IsRejected(StringView(order.id), tile.seed);
         }
     }

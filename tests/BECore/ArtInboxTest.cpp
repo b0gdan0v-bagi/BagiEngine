@@ -158,6 +158,50 @@ namespace BECore::Tests {
         EXPECT_EQ(reloaded.ChosenOf(Require(reloaded.Find(StringView(id)))), Optional<int64_t>());
     }
 
+    TEST_F(ArtInboxTest, AStateWithOneChoicePerOrderStillReads) {
+        Put("x/a.png", Record(1, "s"));
+        Put("x/b.png", Record(2, "s"));
+        const String id = ScanArtInbox(_folder.Root()).front().id;
+        ASSERT_TRUE(WriteFileAtomically((Out() / "inbox.json").View(), StringView(Format(R"({{"orders":{{"{}":{{"chosen":2,"seen":true}}}}}})", id))).has_value());
+
+        ArtInbox inbox;
+        inbox.SetRoot(StringView(Root()));
+
+        EXPECT_EQ(inbox.ChosenOf(Require(inbox.Find(StringView(id)))), Optional<int64_t>(2));
+        EXPECT_TRUE(inbox.IsSeen(StringView(id)));
+    }
+
+    TEST_F(ArtInboxTest, ASetRowsMarkIsTakenAwayAndStaysAway) {
+        const String record = Record(100, "a knight");
+        ArtGenSet set;
+        set.name = "pieces";
+        set.created = "2026-11-17T10:00:00Z";
+        set.preset = "wood";
+        ArtGenSetJob job;
+        job.name = "knight";
+        job.subject = "a knight";
+        job.state = ArtGenSetJobState::Done;
+        job.variants.push_back({100, "knight/knight_100.png", "knight/knight_100.artgen.json", "image"});
+        job.pick = 100;
+        set.jobs.push_back(std::move(job));
+        ASSERT_TRUE(WriteManifest(_folder.Root(), set).has_value());
+        Put("pieces/knight/knight_100.png", record);
+        String id;
+        {
+            ArtInbox inbox;
+            inbox.SetRoot(StringView(Root()));
+            ASSERT_EQ(inbox.Orders().size(), 1u);
+            id = inbox.Orders().front().id;
+            ASSERT_TRUE(inbox.SetChoice(StringView(id), 100, ArtInboxChoice::None).has_value());
+        }
+        ArtInbox reloaded;
+        reloaded.SetRoot(StringView(Root()));
+
+        const ArtInboxOrder& order = Require(reloaded.Find(StringView(id)));
+        EXPECT_EQ(reloaded.ChosenOf(order), Optional<int64_t>());
+        EXPECT_EQ(order.setPick, Optional<int64_t>(100));
+    }
+
     TEST_F(ArtInboxTest, AStateThatDoesNotReadIsSetAside) {
         Put("x/a.png", Record(1, "s"));
         ASSERT_TRUE(WriteFileAtomically((Out() / "inbox.json").View(), StringView("oops")).has_value());

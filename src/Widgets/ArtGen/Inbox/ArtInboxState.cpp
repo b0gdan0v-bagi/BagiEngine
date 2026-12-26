@@ -20,20 +20,57 @@ namespace BECore {
             return appRoot / kArtGenOutFolder / kStateFile;
         }
 
+        void ReadSeeds(JsonView list, Vector<int64_t>& seeds) {
+            for (const JsonView item : list.Items()) {
+                if (const Optional<int64_t> seed = item.AsInt64()) {
+                    seeds.push_back(*seed);
+                }
+            }
+        }
+
+        void WriteSeeds(JsonWriter& writer, StringView key, const Vector<int64_t>& seeds) {
+            writer.Key(key);
+            writer.BeginArray();
+            for (const int64_t seed : seeds) {
+                writer.Value(seed);
+            }
+            writer.EndArray();
+        }
+
+        /// `{"<seed>": "chosen" | "rejected"}`
+        void ReadServerWords(JsonView words, ArtInboxMark& mark) {
+            String key;
+            String word;
+            for (const JsonMember member : words.Members()) {
+                if (!member.key.ReadText(key) || !member.value.ReadText(word)) {
+                    continue;
+                }
+                const Optional<int64_t> seed = StringUtils::ParseNumber<int64_t>(StringView(key));
+                const Optional<ArtInboxChoice> choice = ParseArtGenGpuChoice(StringView(word));
+                if (seed && choice) {
+                    mark.SetServerWord(*seed, *choice);
+                }
+            }
+        }
+
         ArtInboxMark ReadMark(JsonView value) {
             ArtInboxMark mark;
             if (const Optional<JsonView> seen = value.Find("seen")) {
                 mark.seen = seen->AsBool().value_or(false);
             }
             if (const Optional<JsonView> chosen = value.Find("chosen")) {
-                mark.chosen = chosen->AsInt64();
+                if (chosen->IsArray()) {
+                    ReadSeeds(*chosen, mark.chosen.emplace());
+                } else if (const Optional<int64_t> seed = chosen->AsInt64()) {
+                    // A file of an editor that held one choice per order
+                    mark.chosen = Vector<int64_t>{*seed};
+                }
             }
             if (const Optional<JsonView> rejected = value.Find("rejected"); rejected && rejected->IsArray()) {
-                for (const JsonView item : rejected->Items()) {
-                    if (const Optional<int64_t> seed = item.AsInt64()) {
-                        mark.rejected.push_back(*seed);
-                    }
-                }
+                ReadSeeds(*rejected, mark.rejected);
+            }
+            if (const Optional<JsonView> server = value.Find("server"); server && server->IsObject()) {
+                ReadServerWords(*server, mark);
             }
             if (const Optional<JsonView> accepted = value.Find("accepted")) {
                 accepted->ReadText(mark.accepted);
@@ -45,6 +82,18 @@ namespace BECore {
 
     bool ArtInboxMark::IsRejected(int64_t seed) const {
         return std::find(rejected.begin(), rejected.end(), seed) != rejected.end();
+    }
+
+    ArtInboxChoice ArtInboxMark::ServerWordOf(int64_t seed) const {
+        const auto it = std::find_if(server.begin(), server.end(), [seed](const ArtInboxWord& word) { return word.seed == seed; });
+        return it != server.end() ? it->choice : ArtInboxChoice::None;
+    }
+
+    void ArtInboxMark::SetServerWord(int64_t seed, ArtInboxChoice word) {
+        server.erase(std::remove_if(server.begin(), server.end(), [seed](const ArtInboxWord& known) { return known.seed == seed; }), server.end());
+        if (word != ArtInboxChoice::None) {
+            server.push_back(ArtInboxWord{seed, word});
+        }
     }
 
     ArtInboxState ArtInboxState::Load(const Path& appRoot) {
@@ -110,17 +159,20 @@ namespace BECore {
                 writer.Member("accepted", StringView(mark.accepted));
             }
             if (mark.chosen) {
-                writer.Member("chosen", *mark.chosen);
+                WriteSeeds(writer, "chosen", *mark.chosen);
             }
             if (!mark.rejected.empty()) {
-                writer.Key("rejected");
-                writer.BeginArray();
-                for (const int64_t seed : mark.rejected) {
-                    writer.Value(seed);
-                }
-                writer.EndArray();
+                WriteSeeds(writer, "rejected", mark.rejected);
             }
             writer.Member("seen", mark.seen);
+            if (!mark.server.empty()) {
+                writer.Key("server");
+                writer.BeginObject();
+                for (const ArtInboxWord& word : mark.server) {
+                    writer.Member(StringView(Format("{}", word.seed)), ArtGenGpuChoiceWord(word.choice));
+                }
+                writer.EndObject();
+            }
             writer.EndObject();
         }
         writer.EndObject();

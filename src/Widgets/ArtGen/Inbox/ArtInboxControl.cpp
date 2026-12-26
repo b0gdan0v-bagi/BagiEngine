@@ -53,19 +53,6 @@ namespace BECore {
             return row;
         }
 
-        Optional<ArtInboxChoice> ReadChoice(StringView text) {
-            if (text == "chosen") {
-                return ArtInboxChoice::Chosen;
-            }
-            if (text == "rejected") {
-                return ArtInboxChoice::Rejected;
-            }
-            if (text == "none") {
-                return ArtInboxChoice::None;
-            }
-            return std::nullopt;
-        }
-
     }  // namespace
 
     ArtInbox& ArtGenSession::GetInbox() {
@@ -121,12 +108,12 @@ namespace BECore {
                     break;
             }
         }
-        // The manifest holds the pick of a set's row, so an accept's override here must not outlive it
-        if (const auto done = picked ? inbox.NotePicked(orderId, *seed) : inbox.SetChoice(orderId, seed, choice); !done) {
-            return std::unexpected(MakeError(kAcceptFailedCode, done.error()));
-        }
+        // A pick is noted by PickVariant itself
         if (picked) {
-            inbox.Rescan();
+            return {};
+        }
+        if (const auto done = inbox.SetChoice(orderId, seed, choice); !done) {
+            return std::unexpected(MakeError(kAcceptFailedCode, done.error()));
         }
         return {};
     }
@@ -245,7 +232,7 @@ namespace BECore {
             return std::unexpected(InvalidParams("'order' must be a string"));
         }
         if (IsGiven(params, "choice")) {
-            const Optional<ArtInboxChoice> choice = ReadChoice(StringView(StringOr(params, "choice")));
+            const Optional<ArtInboxChoice> choice = ParseArtGenGpuChoice(StringView(StringOr(params, "choice")));
             if (!choice) {
                 return std::unexpected(InvalidParams("'choice' must be \"chosen\", \"rejected\" or \"none\""));
             }
@@ -263,10 +250,9 @@ namespace BECore {
         }
         answer.order = RowOf(inbox, *order);
         Vector<ArtInboxVariantAnswer>& variants = answer.variants.emplace();
-        const Optional<int64_t> chosen = inbox.ChosenOf(*order);
         for (const ArtInboxVariant& variant : order->variants) {
             ArtInboxVariantAnswer& row = variants.emplace_back();
-            row.chosen = chosen == variant.seed;
+            row.chosen = inbox.IsChosen(*order, variant.seed);
             row.kind = variant.kind;
             row.path = variant.path;
             if (!variant.recordPath.empty()) {
