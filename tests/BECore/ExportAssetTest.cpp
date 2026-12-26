@@ -168,7 +168,7 @@ namespace BECore::Tests {
         }
 
         /// Before the asset is prepared, which drops the button of a command the host does not offer
-        const ScopedExportUploadTool _uploadTool{true};
+        const ScopedBagiCi _bagiCi{true};
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _manager{_configFiles};
@@ -329,7 +329,7 @@ namespace BECore::Tests {
     TEST_F(ExportAssetTest, WithoutTheUploadToolNoRowOffersASend) {
         // The asset asks the host for its commands when it is prepared, so the panel is made anew
         _widget.Reset();
-        const ScopedExportUploadTool noTool{false};
+        const ScopedBagiCi noTool{false};
         ASSERT_NO_FATAL_FAILURE(OpenPanel());
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));

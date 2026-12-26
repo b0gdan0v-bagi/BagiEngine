@@ -1,21 +1,22 @@
 #include <Common/Printers.h>
 #include <Widgets/Export/Upload/ExportSend.h>
 #include <Widgets/Export/Upload/ExportUpload.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
     namespace {
 
-        /// No case of this program may see the computer's own tool: what it sends would be sent
-        class NoUploadToolEnvironment : public ::testing::Environment {
+        /// No case of this program may see the computer's own `bagi-ci`: what it sends would be sent
+        class NoBagiCiEnvironment : public ::testing::Environment {
         public:
             void SetUp() override {
-                SetExportUploadTool(String());
+                SetBagiCiForTests(std::nullopt);
             }
         };
 
-        [[maybe_unused]] const ::testing::Environment* const kNoUploadTool = ::testing::AddGlobalTestEnvironment(new NoUploadToolEnvironment());
+        [[maybe_unused]] const ::testing::Environment* const kNoBagiCi = ::testing::AddGlobalTestEnvironment(new NoBagiCiEnvironment());
 
     }  // namespace
 

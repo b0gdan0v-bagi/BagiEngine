@@ -41,7 +41,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 ProjectsPanelModel::ResetStartForTests();
-                ResetBagiCiForTests();
+                SetBagiCiForTests(std::nullopt);
                 CoreManager::GetLifecycle().Reset();
             }
 

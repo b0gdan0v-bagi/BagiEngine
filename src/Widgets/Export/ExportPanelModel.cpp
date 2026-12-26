@@ -25,6 +25,7 @@
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
 #include <Widgets/Export/ExportWeb.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore {
 
@@ -650,7 +651,7 @@ namespace BECore {
         if (_uploadTool) {
             return *_uploadTool;
         }
-        const Optional<String>& tool = GetExportUploadTool();
+        const Optional<String>& tool = GetBagiCi();
         return tool ? StringView(*tool) : StringView();
     }
 

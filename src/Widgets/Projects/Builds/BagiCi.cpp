@@ -148,10 +148,6 @@ namespace BECore {
         Found() = {true, std::move(program)};
     }
 
-    void ResetBagiCiForTests() {
-        Found() = {};
-    }
-
     Vector<String> BuildBagiCiList(StringView program) {
         return {String(program), String("builds"), String("--kind"), String("project"), String("--json")};
     }

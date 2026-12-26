@@ -96,7 +96,7 @@ namespace BECore::Tests {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
-        const ScopedExportUploadTool upload(true);
+        const ScopedBagiCi bagiCi(true);
         for (const EditorCommand& command : GetEditorCommands()) {
             const bool offered = command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport && command.id != EditorCommandIds::kHelpGetEditor;
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), offered) << command.id.ToStringView().data();
@@ -131,13 +131,12 @@ namespace BECore::Tests {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         for (const bool installed : {false, true}) {
-            SetBagiCiForTests(installed ? Optional<String>(String("bagi-ci")) : std::nullopt);
+            const ScopedBagiCi bagiCi(installed);
             EXPECT_EQ(IsEditorCommandAvailable("project.fetch"), installed);
             EXPECT_EQ(IsEditorCommandAvailable("project.lists.openBuild"), installed);
             EXPECT_TRUE(IsEditorCommandAvailable("project.lists"));
             EXPECT_TRUE(IsEditorCommandAvailable("project.lists.openLocal"));
         }
-        ResetBagiCiForTests();
     }
 
     TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAnApp) {
@@ -206,7 +205,7 @@ namespace BECore::Tests {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedEngineTools tools(true);
         {
-            const ScopedExportUploadTool upload(true);
+            const ScopedBagiCi bagiCi(true);
             EXPECT_TRUE(IsEditorCommandAvailable("export.openPage"));
             EXPECT_TRUE(IsEditorCommandAvailable("export.upload"));
         }

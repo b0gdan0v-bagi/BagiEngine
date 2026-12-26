@@ -17,9 +17,8 @@ namespace BECore {
     /// The program on this computer, or nothing. Looked for at the first call and kept for the run of the editor. Main thread only
     [[nodiscard]] const Optional<String>& GetBagiCi();
 
-    /// For tests: what GetBagiCi answers until ResetBagiCiForTests
+    /// For tests: what GetBagiCi answers from now on. Nothing brings the lookup back
     void SetBagiCiForTests(Optional<String> program);
-    void ResetBagiCiForTests();
 
     /// The arguments that list the sent projects
     [[nodiscard]] Vector<String> BuildBagiCiList(StringView program);

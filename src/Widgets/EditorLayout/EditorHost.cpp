@@ -10,7 +10,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
-#include <Widgets/Export/Upload/ExportUpload.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 
 #ifdef __APPLE__
@@ -48,7 +47,7 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
-        /// What sends a package to the builds, which takes the program of `Export/Upload`
+        /// What sends a package to the builds, which only `bagi-ci` does
         constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
@@ -221,7 +220,7 @@ namespace BECore {
                 return kNoBagiCiReason;
             }
             if (HasEngineTool(commandId)) {
-                if (IsListed(kNeedsUploadTool, commandId) && !GetExportUploadTool().has_value()) {
+                if (IsListed(kNeedsUploadTool, commandId) && !GetBagiCi()) {
                     return kNoUploadToolReason;
                 }
                 return {};
