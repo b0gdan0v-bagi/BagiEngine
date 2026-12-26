@@ -28,7 +28,7 @@ What a person can do in the editor and the app you can too, but for what this pa
 ## No 3D picture in a headless editor
 <!-- keywords: headless, 3d not drawn, renderer, black viewport, draws3D, hidden window -->
 
-- A headless editor draws no 3D: `status()` says `draws3D: false`, and `play()`, `screenshot()` and `viewport_screenshot()` carry a `note` while the scene shows a mesh, a model or particles. The log error `cannot draw in 3D` says the same. The empty picture is no fault of the scene: do not change the camera or the materials to repair it.
+- A headless editor draws no 3D: `status()` says `draws3D: false`, and `play()`, `screenshot()` and `viewport_screenshot()` carry a `note` while the scene shows a mesh, a model or particles. The log line `cannot draw in 3D` there is Info, not an error, and `log_since()` does not answer it. The empty picture is no fault of the scene: do not change the camera or the materials to repair it.
 - What you can still check: the values (`scene_get`), clicks (`scene_click`, `scene_pick`), scripts, 2D, UI and `log_since()`.
 - For the 3D picture the person restarts the editor with a window on the GPU: the usual way, or with `--control --control-port=0 --hidden-window --backend=vulkan` in place of `--headless`, which shows nothing on their screen. Ask them: `file.restart` keeps the flags the editor was started with.
 

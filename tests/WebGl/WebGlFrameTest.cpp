@@ -45,6 +45,10 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(WebGlFrameTest, AnOffscreenBackendLetsTheDisplaySleep) {
+        WithWebGlBackend(kWidth, kHeight, [](WebGlRendererBackend&) { EXPECT_TRUE(SDL_ScreenSaverEnabled()); });
+    }
+
     // A colour goes to linear light and the sRGB back buffer encodes it again: dark and middle values show a missing step
     TEST(WebGlFrameTest, EveryFrameKeepsItsColourThroughTheSrgbBackBuffer) {
         WithWebGlBackend(kWidth, kHeight, [](WebGlRendererBackend& backend) {

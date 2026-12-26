@@ -141,7 +141,7 @@ namespace BECore {
         // A headless run (the dummy driver) keeps the clipboard in the memory of SDL, so a control smoke does not touch the system one
         CoreManager::GetClipboard().SetBackend(MakePlatformClipboardBackend());
         if (!options.headless) {
-            CoreManager::GetDevice().SetBackend(New<SDLDeviceBackend>());  // a headless run has no screen and vibrates nothing
+            CoreManager::GetDevice().SetBackend(New<SDLDeviceBackend>(!options.hiddenWindow));  // a headless run has no screen and vibrates nothing
         }
 
         return true;

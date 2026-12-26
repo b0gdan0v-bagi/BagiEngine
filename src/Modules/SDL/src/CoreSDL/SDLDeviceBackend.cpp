@@ -11,7 +11,7 @@ namespace BECore {
 
     }  // namespace
 
-    SDLDeviceBackend::SDLDeviceBackend() {
+    SDLDeviceBackend::SDLDeviceBackend(bool windowSeen) : _windowSeen(windowSeen) {
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SDLDeviceBackend::Close>(this);
     }
 
@@ -67,7 +67,7 @@ namespace BECore {
 
     void SDLDeviceBackend::SetKeepScreenOn(bool keepOn) {
         // On Android SDL turns this into the window's FLAG_KEEP_SCREEN_ON
-        const bool done = keepOn ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
+        const bool done = keepOn && _windowSeen ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
         if (!done) {
             LOG_WARNING("Device: the screen setting failed: {}", SDL_GetError());
         }
