@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MotionBlurChain.h>
@@ -1229,7 +1230,9 @@ namespace BECore::Tests {
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
                                          UpscalePass::MakePipelineDesc(),
                                          AmbientOcclusionPass::MakeOcclusionPipelineDesc(),
-                                         AmbientOcclusionPass::MakeBlurPipelineDesc()};
+                                         AmbientOcclusionPass::MakeBlurPipelineDesc(),
+                                         DecalPass::MakePipelineDesc(false, BlendMode::Alpha, ColorFormat::Output),
+                                         DecalPass::MakePipelineDesc(true, BlendMode::Multiply, ColorFormat::Rgba16Float)};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();

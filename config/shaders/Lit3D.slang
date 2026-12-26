@@ -19,60 +19,21 @@
 #ifdef TERRAIN
 #include "Srgb.slangh"
 #endif
-#if defined(SHADOWED) || defined(INSTANCED)
-#include "Shadows.slangh"
-#endif
-#ifdef INSTANCED
-#include "Pbr.slangh"
-#include "Environment.slangh"
-#include "LocalLights.slangh"
-#ifndef SKINNED
+#include "LitShading.slangh"
+#if defined(INSTANCED) && !defined(SKINNED)
 #include "Wind.slangh"
-#endif
 #endif
 #ifdef FADE
 #include "LodFade.slangh"
 #endif
 
-// FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
-struct FrameConstants {
-    float4x4 viewProjection;
-    float4 lightDirection;  // unit, world space, pointing TO the light
-    float4 lightColor;      // linear
-    float4 ambientColor;    // linear
-};
-
 #ifndef INSTANCED
+// DrawConstants of Renderer3DConstants.h, field by field
 struct DrawConstants {
     float4x4 model;
     float4 tint;  // linear rgb and alpha
 };
-#endif
 
-// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment, the fog, the shadow's cascades, the wind and the ambient occlusion last
-struct FrameBlock {
-    FrameConstants lit;
-#if defined(SHADOWED) || defined(INSTANCED)
-    float4x4 lightViewProjection;
-    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units, z: the number of cascades
-#endif
-#ifdef INSTANCED
-    LocalLightData localLights[kMaxLocalLights];
-    float4 cameraPosition;  // xyz: world space
-    float4 irradiance[9];   // xyz: the environment's spherical-harmonic coefficients
-    float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
-    float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
-    float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
-    float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
-    float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
-    float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
-    float4 ambientOcclusion;              // xy: one texel of the picture in UV, z: 1 with an ambient occlusion, else 0
-#endif
-};
-
-BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
-#ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
 #if defined(FADE) && !defined(SKINNED)
@@ -294,20 +255,6 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
 }
 #endif
 
-#ifdef INSTANCED
-static const float kOpaqueAlpha = 254.5 / 255.0;  // a filtered sample of an opaque texture may come out a hair below 1
-
-// The share of the ambient light the frame's ambient occlusion lets through at the pixel `at` of the picture. A see-through pixel takes all of
-// it: the occlusion there is that of what lies behind
-float ScreenOcclusion(float2 at, float alpha) {
-    float share = 1.0;
-    if (frame.ambientOcclusion.z > 0.0 && alpha >= kOpaqueAlpha) {
-        share = ambientOcclusionMap.SampleLevel(at * frame.ambientOcclusion.xy, 0.0).r;
-    }
-    return share;
-}
-#endif
-
 #ifdef TERRAIN
 // The colour and roughness of the ground at @p uv of the tile: layer 0 takes what the weights of the others leave
 float3 MixLayers(float2 uv, out float roughness) {
@@ -395,33 +342,21 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float materialOcclusion = 1.0;
     const float3 emission = input.emissive.rgb;
 #endif
-    const float occlusion = materialOcclusion * ScreenOcclusion(input.position.xy, alpha);
-    const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, metallicRoughness.x, metallicRoughness.y);
-    const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
-    // The shadow is the sun's alone
-    const float3 sun = PbrLightResponse(pbr, normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shadow);
-    float3 color;
-    if (frame.environment.x > 0.0) {
-        // The sky turns by the yaw: the directions it is asked for turn the other way
-        const float yawCosine = frame.environment.z;
-        const float yawSine = -frame.environment.w;
-        const float3 reflected = RotateAboutY(ReflectionVector(normal, toViewer), yawCosine, yawSine);
-        const float3 irradiance = EnvironmentIrradiance(frame.irradiance, RotateAboutY(normal, yawCosine, yawSine));
-        const float3 prefiltered = environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(metallicRoughness.y, frame.environment.y)).rgb;
-        color = emission + PbrEnvironmentResponse(pbr, normal, toViewer, irradiance, prefiltered, occlusion) * frame.environment.x + sun;
-    } else {
-        color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) + sun;
-    }
+    LitPoint shaded;
+    shaded.surface = MakePbrSurface(texel.rgb * tint.rgb, metallicRoughness.x, metallicRoughness.y);
+    shaded.world = input.world;
+    shaded.normal = normal;
+    shaded.emission = emission;
+    shaded.occlusion = materialOcclusion * ScreenOcclusion(ambientOcclusionMap, input.position.xy, alpha);
+    shaded.shadow = shadow;
 #ifdef SURFACE
-    // The sun through a leaf: what reaches the side turned from the viewer
-    color += PbrTransmissionResponse(pbr, normal, frame.lit.lightDirection.xyz, input.emissive.w) * (frame.lit.lightColor.rgb * shadow);
+    shaded.translucency = input.emissive.w;
+#else
+    shaded.translucency = 0.0;
 #endif
-    BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
-    if (frame.fogColor.w > 0.0) {
-        const float3 fromCamera = input.world - frame.cameraPosition.xyz;
-        const float opticalDepth = FogOpticalDepth(frame.fogColor.w, frame.fogParams.x, frame.fogParams.y, frame.cameraPosition.y, input.world.y, length(fromCamera), frame.fogParams.z);
-        color = FogApply(color, frame.fogColor.rgb, opticalDepth);
-    }
+    shaded.lights = input.lights;
+    shaded.lightCount = input.params.w;
+    const float3 color = ApplyFrameFog(LitColor(environmentMap, shaded), input.world);
     return float4(color, alpha);
 #else
     // LambertTerm() of Renderer3DConstants.h
