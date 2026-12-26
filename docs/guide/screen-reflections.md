@@ -2,7 +2,19 @@
 
 You will turn on screen-space reflections in a 3D scene, make a surface smooth enough to reflect, tune the reflection and know what it cannot show. Without them a smooth surface reflects only the sky: a lamp beside a wet road leaves no streak in it.
 
-You need a 3D scene with a camera, and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.
+You need a 3D scene with a camera, and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers. To run the demo, build it as [Run the demo](run-the-demo.md) says.
+
+## See them in the demo
+
+<!-- command -->
+```bash
+cmake --build --preset macos-debug --target BagiDemo
+build/macos-debug/bin/BagiDemo --terrain
+```
+
+The road is wet and has puddles, and lamp posts stand beside it. Watch the road below a lamp as the camera circles: the post and its glowing head show in it, sharp in a puddle and soft on the asphalt around. The crossing, the arrows and the cracks are [decals](decals.md) and stay on the wet road.
+
+The puddles are not objects. They are a metallic-roughness map of the road's model, written by `tools/demo/assets/make_terrain.py`: smooth in a puddle, a little rougher elsewhere.
 
 ## Turn them on
 
@@ -11,11 +23,11 @@ The setting is on the camera. Select the node with the `Camera3DComponent` and s
 - **Tonemap** (`tonemap`): anything but `None`. The reflections are taken from the picture before the tonemap, and with `None` there is no such picture.
 - **Screen Reflection Strength** (`screenReflectionStrength`): 1 shows the whole reflection, 0.5 half of it, 0 is off, which is the default.
 
-In the scene file the same camera looks like this:
+In the scene file, this is the camera of the demo's road:
 
-<!-- illustration: a camera with the reflections on, to be typed into a scene of your own -->
+<!-- source: tools/demo/config/SceneConfig.xml -->
 ```xml
-<component type="Camera3DComponent" tonemap="Aces" screenReflectionStrength="1" />
+<component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" anisotropy="8" screenReflectionStrength="1" />
 ```
 
 Off, they cost nothing: nothing is made for them and nothing more is drawn.

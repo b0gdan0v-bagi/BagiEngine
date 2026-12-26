@@ -52,8 +52,9 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 `DemoTerrain` (`src/Modules/BECore/Terrain/CLAUDE.md`): two tiles side by side with a road across their border, balls resting on the collider and a camera that circles.
 
-- **`assets/make_terrain.py` writes the land**: height maps, weight maps, layers, the road's model and the tile node files `nodes/DemoTerrain*.xml`, so the road and the `strips` come from one line. Change the script, not its output; the two `.material.xml` are by hand.
+- **`assets/make_terrain.py` writes the land**: height maps, weight maps, layers, the road's model and the tile node files `nodes/DemoTerrain*.xml`, so the road and the `strips` come from one line. Change the script, not its output; the `.material.xml` files are by hand.
 - **The balls are dropped on a flat place** the script levels for them, so that they stay there.
+- **The road is wet and reflects** (`rendering-module.md`, "Screen-space reflections"): the script writes its puddles as a roughness map, and the camera has the reflections on. The lamp posts (`nodes/DemoRoadLamp`, `assets/terrain/lamp.material.xml`) are what it shows. They are low on purpose: the reflection of a high head falls past the narrow road from where the camera circles. They are placed by hand from the road's line.
 - **Decals** (the node `Decals`, `Scene/Spatial/CLAUDE.md`, "Decals"): paint, cracks and oil on the road, stains and a sticker on the ground, with the pictures and material files of `assets/make_decals.py`. Their nodes are placed by hand from the road's line: one that moves in the script leaves its marks behind. The balls and the water take none.
 
 ## The showcase scene
