@@ -1,3 +1,4 @@
+#include <BECore/PanelShellScreen.h>
 #include <BECore/WorkspaceEntries.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -18,96 +19,12 @@ namespace BECore::Tests {
         constexpr auto kTodo = "Todo"_intern;
         constexpr auto kOwn = "Experiment"_intern;  // a panel of an app that no workspace names
 
-        PanelCatalogEntry Listed(PoolString id, PanelPlace place, uint32_t pin = 0) {
-            PanelCatalogEntry entry;
-            entry.id = id;
-            entry.place = place;
-            entry.pin = pin;
-            return entry;
-        }
-
         const Vector<PanelCatalogEntry>& Panels() {
             static const Vector<PanelCatalogEntry> panels = {
                 Listed(kConsole, PanelPlace::Bottom, 5), Listed(kScene, PanelPlace::Left, 1), Listed(kFiles, PanelPlace::Left, 2), Listed(kProfiler, PanelPlace::Bottom),
                 Listed(kHistory, PanelPlace::Window),    Listed(kTodo, PanelPlace::Left, 7),  Listed(kOwn, PanelPlace::Bottom),
             };
             return panels;
-        }
-
-        Span<const PanelCatalogEntry> AsSpan(const Vector<PanelCatalogEntry>& entries) {
-            return {entries.data(), entries.size()};
-        }
-
-        /// What the dock shell does with a model: tells it the windows and carries out its orders
-        class Screen {
-        public:
-            struct Window {
-                PoolString id;
-                bool open = false;
-                PanelPlace place = PanelPlace::Bottom;
-                bool covered = false;
-                bool kept = true;
-            };
-
-            explicit Screen(const Vector<PanelCatalogEntry>& panels = Panels()) {
-                for (const PanelCatalogEntry& entry : panels) {
-                    _windows.push_back(Window{entry.id, false, entry.place});
-                }
-            }
-
-            [[nodiscard]] Window& At(PoolString id) {
-                for (Window& window : _windows) {
-                    if (window.id == id) {
-                        return window;
-                    }
-                }
-                ADD_FAILURE() << "no window " << id.CStr();
-                return _windows.front();
-            }
-
-            [[nodiscard]] bool IsOpen(PoolString id) {
-                return At(id).open;
-            }
-
-            PanelOrders Step(PanelShellModel& model) {
-                Vector<PanelSighting> sightings;
-                for (const Window& window : _windows) {
-                    PanelSighting& sighting = sightings.emplace_back();
-                    sighting.id = window.id;
-                    sighting.open = window.open;
-                    if (window.open) {
-                        sighting.place = window.place;
-                    }
-                    sighting.front = window.open && !window.covered;
-                    sighting.kept = window.kept;
-                }
-                const PanelOrders orders = model.Note({sightings.data(), sightings.size()});
-                for (const PoolString id : orders.open) {
-                    At(id).open = true;
-                    At(id).place = model.GetPlace(id);
-                }
-                for (const PoolString id : orders.close) {
-                    At(id).open = false;
-                }
-                for (const PoolString id : orders.front) {
-                    At(id).covered = false;
-                }
-                return orders;
-            }
-
-            /// The person, a command or a script opens the panel, at the place the model has for it
-            void Open(PanelShellModel& model, PoolString id) {
-                At(id).open = true;
-                At(id).place = model.GetPlace(id);
-                (void)Step(model);
-            }
-
-        private:
-            Vector<Window> _windows;
-        };
-
-        Vector<PoolString> Rail(const PanelShellModel& model) {
-            return {model.GetRail().begin(), model.GetRail().end()};
         }
 
     }  // namespace
@@ -140,7 +57,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, APanelThatTurnsOpenOnTheLeftClosesTheOtherLeftOneAndNoOther) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.Open(model, kConsole);
         screen.Open(model, kScene);
 
@@ -158,7 +75,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, AWindowThePersonDragsElsewhereIsRememberedThereAndTakesTheLeftColumnFromItsPanel) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.Open(model, kScene);
         screen.Open(model, kConsole);
 
@@ -177,7 +94,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, APanelThatOpensUnderTheViewportComesToTheFrontButNoneAtTheFirstLook) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.At(kConsole).open = true;
         EXPECT_TRUE(screen.Step(model).front.empty());
 
@@ -191,7 +108,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, APressOpensAClosedPanelBringsACoveredOneForwardAndClosesTheOneInFront) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         (void)screen.Step(model);
         EXPECT_EQ(model.Press(kConsole), Optional<PanelPress>(PanelPress::Open));
 
@@ -212,7 +129,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, TheRailHasThePinnedPanelsOfThisRunByPinAndThenTheOpenOnesInTheOrderTheyOpened) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         const Vector<PoolString> pinned = {kScene, kFiles, kConsole, kTodo};
         EXPECT_EQ(Rail(model), pinned);
 
@@ -234,7 +151,7 @@ namespace BECore::Tests {
     TEST_F(PanelShellModelTest, ARestartBringsBackPlacesOpenPanelsTheirOrderTheSizesAndTheChatColumn) {
         {
             PanelShellModel model = MakeModel(_directory);
-            Screen screen;
+            Screen screen(Panels());
             screen.Open(model, kHistory);
             screen.Open(model, kProfiler);
             screen.At(kProfiler).place = PanelPlace::Left;
@@ -251,7 +168,7 @@ namespace BECore::Tests {
         PanelShellModel model(_directory);
         ASSERT_TRUE(model.Load());
         model.SetPanels(AsSpan(Panels()));
-        Screen screen;
+        Screen screen(Panels());
         screen.At(kScene).open = true;  // as its asset says, while nothing is stored of it
         (void)screen.Step(model);
 
@@ -270,7 +187,7 @@ namespace BECore::Tests {
         PanelShellModel model(_directory);
         EXPECT_FALSE(model.Load());
         model.SetPanels(AsSpan(Panels()));
-        Screen screen;
+        Screen screen(Panels());
         screen.At(kScene).open = true;
         (void)screen.Step(model);
         (void)screen.Step(model);
@@ -362,23 +279,26 @@ namespace BECore::Tests {
         EXPECT_EQ(saved.find("ConfigEditor"), String::npos) << saved.c_str();
     }
 
-    TEST_F(PanelShellModelTest, APresetPutsOnlyItsFirstLeftPanelOnTheLeftAndClosesWhatItsReadyStateListsAsClosed) {
+    TEST_F(PanelShellModelTest, APresetGivesEveryPanelItsPlaceAndClosesWhatItsReadyStateListsAsClosed) {
         WorkspaceCatalog catalog;
-        ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Todo", "Left"}, {"Viewport", "Center"}, {"History", "Right"}})));
+        ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Todo", "Left"}, {"Viewport", "Center"}, {"History", "CenterBottom"}, {"Profiler", "Window"}})));
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.Open(model, kOwn);
         screen.Open(model, kConsole);
 
         model.ApplyPreset(catalog, WorkspaceId("Lab"_intern));
+        screen.Dock(model);
         (void)screen.Step(model);
 
         EXPECT_TRUE(screen.IsOpen(kScene));
-        EXPECT_EQ(screen.At(kScene).place, PanelPlace::Left);
-        EXPECT_TRUE(screen.IsOpen(kTodo));
-        EXPECT_EQ(screen.At(kTodo).place, PanelPlace::Bottom);
+        EXPECT_EQ(model.GetPlace(kScene), PanelPlace::Left);
+        EXPECT_FALSE(screen.IsOpen(kTodo));
+        EXPECT_EQ(model.GetPlace(kTodo), PanelPlace::Left);
         EXPECT_TRUE(screen.IsOpen(kHistory));
         EXPECT_EQ(model.GetPlace(kHistory), PanelPlace::Bottom);
+        EXPECT_TRUE(screen.IsOpen(kProfiler));
+        EXPECT_EQ(model.GetPlace(kProfiler), PanelPlace::Window);
         EXPECT_FALSE(screen.IsOpen(kConsole));
         EXPECT_TRUE(screen.IsOpen(kOwn)) << "a panel no ready state lists stays";
         EXPECT_EQ(model.GetPreset(), "Lab"_intern);
@@ -386,7 +306,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, APresetWithALeftPanelClosesTheOtherPanelThatStandsThere) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.Open(model, kOwn);
         screen.At(kOwn).place = PanelPlace::Left;
         (void)screen.Step(model);
@@ -401,7 +321,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, TheStartLayoutClosesTheEnginePanelsForgetsPlacesAndSizesAndNamesNoPreset) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.Open(model, kOwn);
         screen.Open(model, kConsole);
         screen.At(kConsole).place = PanelPlace::Window;
@@ -454,7 +374,7 @@ namespace BECore::Tests {
     TEST_F(PanelShellModelTest, APanelThatComesAndGoesByItselfKeepsItsOwnOpenFlag) {
         WriteFile(File(), R"({"panels": {"Experiment": {"open": false}}})");
         PanelShellModel model = MakeModel(_directory);
-        Screen screen;
+        Screen screen(Panels());
         screen.At(kOwn).kept = false;
         screen.At(kOwn).open = true;
 
@@ -488,7 +408,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, AnUnpinnedPanelThatIsOpenKeepsItsTabUntilItCloses) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         (void)screen.Step(model);
         screen.Open(model, kScene);
 
@@ -502,7 +422,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, AMoveStoresThePlaceOpensThePanelAndOnTheLeftClosesTheOtherOne) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         (void)screen.Step(model);
         screen.Open(model, kFiles);
         screen.Open(model, kConsole);
@@ -532,7 +452,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelShellModelTest, AMoveOpensAPanelThatKeepsItsOwnOpenFlagAndItTakesTheLeftColumnToo) {
         PanelShellModel model = MakeModel();
-        Screen screen;
+        Screen screen(Panels());
         screen.At(kOwn).kept = false;
         (void)screen.Step(model);
         screen.Open(model, kScene);

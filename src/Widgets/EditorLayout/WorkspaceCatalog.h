@@ -42,7 +42,7 @@ namespace BECore {
         bool front = false;  // asks for the tab in front of those that share its place
     };
 
-    /// The ready definition of a workspace. The `*Width` / `*Height` shares are read but not applied: the sizes of the dock are the person's
+    /// The ready definition of a workspace. The `*Width` / `*Height` shares are applied for a declared one alone: the engine's leave the sizes of the dock the person's
     struct ReadyWorkspace {
         float rightWidth = 0.0f;
         float leftWidth = 0.0f;

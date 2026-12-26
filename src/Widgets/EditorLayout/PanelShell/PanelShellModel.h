@@ -106,7 +106,7 @@ namespace BECore {
         /// Where the panel stands or will open, never `Default`
         [[nodiscard]] PanelPlace GetPlace(PoolString id) const;
 
-        /// Keeps a tab of the panel: its asset's own order when the asset pins it, else after the last pin. False for a panel this run does not have
+        /// Keeps a tab of the panel: the order its workspace or asset gives it, else after the last pin. False for a panel this run does not have
         bool Pin(PoolString id);
 
         /// Takes the tab of the pin away; an open panel keeps its tab until it closes. False for a panel this run does not have
@@ -133,7 +133,8 @@ namespace BECore {
             return _pinnedCount;
         }
 
-        /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed; `Chat` shows the chat column
+        /// Opens the panels of the workspace @p preset of @p catalog at its places and closes those its ready state lists as closed; the chat column, the pins and,
+        /// of a workspace of the app, the sizes are taken as far as it says them
         void ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset);
 
         /// The start layout: the `Chat` ready state with the default places, pins, sizes and the chat column, and every panel with a command closed, the windows of
@@ -175,7 +176,8 @@ namespace BECore {
             // Stored
             Optional<bool> open;
             Optional<PanelPlace> place;  // the person's; nothing: the default
-            Optional<uint32_t> pin;      // the person's; nothing: the default
+            Optional<uint32_t> pin;      // the person's; nothing: the workspace's, else the default
+            Optional<uint32_t> appPin;   // the last workspace's
             JsonMemberMap extra;         // members of the panel's object that this build does not read
             // Of this run
             PanelPlace defaultPlace = PanelPlace::Bottom;
@@ -186,7 +188,7 @@ namespace BECore {
             bool follows = false;    // the screen has been set by the stored flag
             bool shown = false;
             bool front = false;
-            bool frontDue = false;  // a loaded layout or a move had it in front, which is put so once its window has appeared
+            bool frontDue = false;  // stored: a workspace, a loaded layout or a move had it in front, which is put so once its window has appeared
             bool moved = false;     // by a command: the next Note opens it, whoever keeps its open flag
             Optional<PanelPlace> seenPlace;
         };
@@ -202,13 +204,20 @@ namespace BECore {
         void ReadContent(JsonView content, bool fromLayout);
 
         [[nodiscard]] static PanelPlace PlaceOf(const Record& record);
-        [[nodiscard]] static uint32_t PinOf(const Record& record);
+        [[nodiscard]] uint32_t PinOf(const Record& record) const;
+        /// The pin under the person's: the workspace's, else the asset's unless the workspace listed every pin
+        [[nodiscard]] uint32_t LowerPinOf(const Record& record) const;
+        /// The highest order a tab has or would take back
+        [[nodiscard]] uint32_t LastPin() const;
 
         /// Sets the stored flag and the order of the open panels; a first value of a flag is no change to save
         void StoreOpen(Record& record, bool open);
         /// Closes every other panel open on the left; @p onScreen: the orders of this Note close it, else the next Note does
         void TakeLeft(size_t keeper, bool onScreen);
-        /// On the way from a workspace of the app to one of the engine's: opens the documents' panels that the app's one closed
+        /// Puts the pins of @p definition over the asset's, a panel it leaves closed pinned among them: its tab is how a person reaches it
+        void ApplyPins(const ReadyWorkspace& definition);
+        /// On the way from a workspace of the app to one of the engine's: opens the documents' panels that the app's one closed, on the left only one and only
+        /// where no panel stands
         void ReopenDocumentPanels(const WorkspaceCatalog& catalog, WorkspaceId preset);
         void SetSize(float& size, float share);
         void RebuildRail();
@@ -225,6 +234,7 @@ namespace BECore {
         float _bottomHeight = kDockBottomHeight;
         float _chatWidth = kDockSideWidth;
         bool _chatShown = true;
+        bool _wholePins = false;  // the last workspace listed every pin, so an asset's own gives no tab, also to a panel that comes later
         bool _startDue = true;
         bool _railDue = false;
         /// Literals of the retired panels, each once, and how many of them were taken
