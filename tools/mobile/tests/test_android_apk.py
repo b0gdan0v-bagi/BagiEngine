@@ -358,6 +358,18 @@ def icons(options: android_apk.ApkOptions) -> list[str]:
     return [file.read_text() for file in sorted(folder.glob("mipmap-*/ic_launcher.png"))]
 
 
+@pytest.mark.parametrize("label, written", [
+    ("Sky Fort", "Sky Fort"),
+    ("@home", "\\@home"),
+    ("?!", "\\?!"),
+    ("a\\b's <\"c\">", "a\\\\b\\'s &lt;\\\"c\\\"&gt;"),
+])
+def test_a_label_is_written_so_that_aapt2_reads_it_as_it_is(tmp_path, template_resources, label, written):
+    android_apk.write_resources(tmp_path / "out", label)
+
+    assert f'<string name="app_name">{written}</string>' in (tmp_path / "out" / "values" / "strings.xml").read_text(encoding="utf-8")
+
+
 def test_an_apk_keeps_the_templates_icon_unless_one_is_given(tmp_path, java_folders, template_resources):
     options, _ = packed(tmp_path)
 

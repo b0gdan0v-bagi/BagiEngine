@@ -400,8 +400,12 @@ def manifest_text(*, package: str, library: str, orientation: str, editor: bool 
     return text
 
 
-def _xml_text(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
+def _resource_string(text: str) -> str:
+    """`text` as the value of a <string> resource that aapt2 keeps as it is."""
+    text = text.replace("\\", "\\\\")
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
+    # A string that starts with one of these is a reference to another resource
+    return "\\" + text if text.startswith(("@", "?")) else text
 
 
 def write_resources(folder: Path, label: str, icon: Path | None = None) -> None:
@@ -412,7 +416,7 @@ def write_resources(folder: Path, label: str, icon: Path | None = None) -> None:
         for template in folder.glob("mipmap-*/ic_launcher.png"):
             shutil.copyfile(icon, template)
     (folder / "values" / "strings.xml").write_text(
-        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_xml_text(label)}</string>\n</resources>\n',
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_resource_string(label)}</string>\n</resources>\n',
         encoding="utf-8")
 
 
