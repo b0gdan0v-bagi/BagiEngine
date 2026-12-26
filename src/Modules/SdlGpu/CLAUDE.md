@@ -99,7 +99,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 ## Video and drivers
 
-- A device needs the SDL video subsystem on a video driver that can serve it. The backend takes a reference on it, and starts it when nothing has: on Apple with `SDL_HINT_MAC_BACKGROUND_APP` (no Dock icon, no focus taken), elsewhere on the video driver `offscreen` (not tried on Linux or Windows). The hints are put back afterwards. A process whose video subsystem is already on `dummy` (a `--headless` app) gets `NoDriver`.
+- A device needs the SDL video subsystem on a video driver that can serve it. The backend takes a reference on it, and starts it when nothing has: on Apple with `SDL_HINT_MAC_BACKGROUND_APP` (no Dock icon, no focus taken), elsewhere on the video driver `offscreen` (not tried on Linux or Windows), and everywhere with the display free to sleep. The hints are put back afterwards. A process whose video subsystem is already on `dummy` (a `--headless` app) gets `NoDriver`.
 - Metal needs the `cocoa` video driver, so a logged-in macOS session.
 - SDL's Vulkan driver loads the loader itself and does not find the vendored one next to an executable on macOS: whoever wants it names it in `SDL_HINT_VULKAN_LIBRARY` (`tests/SdlGpu/SdlGpuTestSupport.h`).
 

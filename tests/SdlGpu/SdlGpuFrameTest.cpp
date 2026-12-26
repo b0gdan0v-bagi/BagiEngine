@@ -1,4 +1,5 @@
 #include <BECore/RefCounted/New.h>
+#include <SDL3/SDL_video.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -33,6 +34,10 @@ namespace BECore::Tests {
             EXPECT_EQ(backend.GetOutputHeight(), static_cast<float>(kHeight));
             ExpectFrameOfColour(CaptureFrame(backend, kBackground, [] {}), kWidth, kHeight, kBackground);
         });
+    }
+
+    TEST(SdlGpuFrameTest, AnOffscreenBackendLetsTheDisplaySleep) {
+        ForEachSdlGpuBackend(kWidth, kHeight, [](SdlGpuRendererBackend&, SdlGpuDriver) { EXPECT_TRUE(SDL_ScreenSaverEnabled()); });
     }
 
     TEST(SdlGpuFrameTest, MoreFramesThanAreInFlightEachHaveTheirOwnColour) {

@@ -16,7 +16,8 @@ namespace BECore {
      */
     class SDLDeviceBackend : public IDeviceBackend, public SubscriptionHolder {
     public:
-        SDLDeviceBackend();
+        /// @p windowSeen is false for a hidden window: SetKeepScreenOn(true), the default of `Device`, then leaves the display free to sleep
+        explicit SDLDeviceBackend(bool windowSeen);
         ~SDLDeviceBackend() override;
 
         [[nodiscard]] bool CanVibrate() override;
@@ -29,6 +30,7 @@ namespace BECore {
         void Close();
 
         SDL_Haptic* _haptic = nullptr;
+        bool _windowSeen;
         bool _tried = false;
         bool _subsystem = false;
     };
