@@ -65,11 +65,16 @@ A button is an entry of a canvas's `elements`. Add it with `scene_list_insert(no
 ```
 
 ## Touch controls
-<!-- keywords: touch controls, on-screen stick, joystick, virtual button, mobile, phone, tablet -->
+<!-- keywords: on-screen stick, joystick, virtual button, mobile, phone, look area, swipe to look, camera -->
 
-A `UITouchStickComponent` is an on-screen stick, a `UITouchButtonComponent` a button that holds an action. Both feed `config/InputActions.xml` names (the engine's has `MoveX`, `MoveY`, `Jump`), so a script reads `input:axis` and `input:down` as from a key, several fingers at once.
+`UITouchStickComponent` is an on-screen stick, `UITouchButtonComponent` a button that holds an action, `UITouchLookComponent` an area a finger drags to turn the view. They feed `config/InputActions.xml` names (the engine's has `MoveX`, `MoveY`, `Jump`, `LookX`, `LookY`), so a script reads `input:axis` and `input:down` as usual, several fingers at once.
 
-Give them a canvas of their own, shown on a touch device only: `scene_add_node(name="TouchControls", layer=100, components=[{"type": "UICanvasComponent", "showOn": "Touch", "useSafeArea": true}])`. Add each of these with `scene_list_insert(node="TouchControls", component="UICanvasComponent", path="elements", value=...)`:
+Give them a canvas of their own, shown on a touch device only: `scene_add_node(name="TouchControls", layer=100, components=[{"type": "UICanvasComponent", "showOn": "Touch", "useSafeArea": true}])`. Add each of these with `scene_list_insert(node="TouchControls", component="UICanvasComponent", path="elements", value=...)`, the look area first (`at` 0 in an existing canvas): it covers what is below, so a HUD canvas needs a higher `layer`.
+
+```json
+{"type": "UIElement", "name": "Look", "anchor": "TopRight", "width": "50%", "height": "100%",
+ "components": [{"type": "UITouchLookComponent", "sensitivity": 1}]}
+```
 
 ```json
 {"type": "UIElement", "name": "Stick", "anchor": "BottomLeft", "x": "40", "y": "-40", "width": "220", "height": "220",
@@ -81,7 +86,7 @@ Give them a canvas of their own, shown on a touch device only: `scene_add_node(n
  "color": "255,255,255,64", "cornerRadius": "70", "components": [{"type": "UITouchButtonComponent", "action": "Jump"}]}
 ```
 
-A desktop hides it, also in a play. To try it there, `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Always")`, run `play` with `paused`, `step`, `ui_click` with `name` `Jump`, `step` and `stop`, then `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Touch")` and `scene_save()`. `ui_click` presses and releases at once: `ActionEvent` of `Jump` reaches the game, `input:down` never sees it held. `input_action` drives the stick's axes.
+A desktop hides it. To try it there, `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Always")`, `play` with `paused`, `step`, `ui_click` with `name` `Jump`, `drag_at` across the `outputRect` of `Look` (`ui_tree`), `step`, `stop`, then `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Touch")` and `scene_save()`. `ui_click` releases at once: `ActionEvent` of `Jump` reaches the game, `input:down` sees no hold. `input_action` drives the stick's axes.
 
 ## Hide or disable an element
 <!-- keywords: hide, hidden, show element, disable, disabled, grey out, visible -->

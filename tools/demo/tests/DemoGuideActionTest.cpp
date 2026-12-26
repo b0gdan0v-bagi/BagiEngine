@@ -122,4 +122,24 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(CoreManager::GetInputMap().GetAxis("MoveX"_intern), 0.0f);
     }
 
+    TEST_F(DemoGuideTouchTest, ADragOnTheLookAreaMovesTheMouseAxisAndTheButtonAboveItKeepsItsPress) {
+        const Rect area = ElementOf(Controls(), "Look").rect;
+        const Rect button = ElementOf(Controls(), "Jump").rect;
+        const float x = area.x + area.w * 0.25f;
+        const float y = area.y + area.h * 0.25f;
+        InputMap& input = CoreManager::GetInputMap();
+        input.LatchMouseMovement();
+
+        BECore::Tests::PressLeftAt(x, y);
+        CoreManager::GetUIInput().DispatchMouseMotion(BECore::Tests::Motion(x + area.w * 0.25f, y, SDL_BUTTON_LMASK));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
+        input.LatchMouseMovement();
+        EXPECT_GT(input.GetAxis("LookX"_intern), 0.0f);
+        EXPECT_FALSE(input.IsDown("Jump"_intern));
+
+        BECore::Tests::PressLeftAt(button.x + button.w * 0.5f, button.y + button.h * 0.5f);
+        EXPECT_TRUE(input.IsDown("Jump"_intern));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(button.x, button.y, false));
+    }
+
 }  // namespace BECore::Demo::Tests

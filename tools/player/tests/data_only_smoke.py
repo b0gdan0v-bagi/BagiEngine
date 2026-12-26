@@ -267,6 +267,7 @@ class Made:
     label: str
     script: str
     source: str
+    touch_area: str
     touch_button: str
     touch_action: str
 
@@ -288,17 +289,17 @@ def add_content(recipes: dict[str, Recipe]) -> Made:
     touch = recipes["touch-controls"]
     touch.run("scene_add_node")
     elements = [json.loads(block) for block in touch.blocks.get("json", [])]
-    check(len(elements) == 2, f"{touch.name} has no two json blocks, a stick and a button")
+    check(len(elements) == 3, f"{touch.name} has no three json blocks, a look area, a stick and a button")
     for control in elements:
         touch.run("scene_list_insert", {"value": control})
-    jump = elements[1]
+    area, _stick, jump = elements
 
     look = recipes["mouse-look"]
     source = look.block("lua")
     look.run("script_write", {"text": source})
     look.run("scene_add_node", {"<name>": LOOK_NODE})
     return Made(element["name"], key.arguments("doc_list_insert")["value"]["key"], rule.arguments("scene_list_insert", fill)["value"]["name"],
-                look.arguments("script_write", {"text": source})["path"], source, jump["name"], jump["components"][0]["action"])
+                look.arguments("script_write", {"text": source})["path"], source, area["name"], jump["name"], jump["components"][0]["action"])
 
 
 def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[str, str]:
@@ -360,16 +361,24 @@ def check_and_save(recipes: dict[str, Recipe]) -> None:
     save.run("scene_save")
 
 
-def label_text(server: Server, label: str) -> str:
+def ui_element(server: Server, name: str) -> dict:
     def walk(elements: list[dict]) -> Iterator[dict]:
         for element in elements:
             yield element
             yield from walk(element.get("children", []))
 
     tree = server.ask("ui_tree")
-    found = [element for canvas in tree["canvases"] for element in walk(canvas["elements"]) if element["name"] == label]
-    check(len(found) == 1, f"ui_tree shows no one element {label!r}: {tree}")
-    return found[0].get("text", "")
+    found = [element for canvas in tree["canvases"] for element in walk(canvas["elements"]) if element["name"] == name]
+    check(len(found) == 1, f"ui_tree shows no one element {name!r}: {tree}")
+    return found[0]
+
+
+def label_text(server: Server, label: str) -> str:
+    return ui_element(server, label).get("text", "")
+
+
+def look_rotation(server: Server) -> object:
+    return server.ask("scene_get", {"node": LOOK_NODE, "component": "TransformComponent", "path": "rotation"})["value"]
 
 
 def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
@@ -399,17 +408,17 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     playing.run("key_up", {"key": made.key})
     step_and_read(f"the key {made.key}")
 
-    turned = {"node": LOOK_NODE, "component": "TransformComponent", "path": "rotation"}
-    before = server.ask("scene_get", turned)["value"]
+    before = look_rotation(server)
     playing.run("mouse_move")
     playing.run("step")
-    after = server.ask("scene_get", turned)["value"]
+    after = look_rotation(server)
     check(before != after, f"a mouse movement did not turn the node of the look script: its rotation stays {after}")
     playing.run("stop")
 
 
 def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
-    """The touch controls as their recipe tries them on a desktop: shown for the try, pressed, then left to touch devices and saved."""
+    """The touch controls as their recipe tries them on a desktop: shown for the try, pressed and dragged, then left to touch devices
+    and saved."""
     touch, playing = recipes["touch-controls"], recipes["playing"]
     touch.run("scene_set", value="Always")
     playing.run("play", paused=True)
@@ -418,6 +427,13 @@ def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     playing.run("step")
     heard = server.ask("script_state", {"node": PROBE_NODE})["state"].get("jumps")
     check(heard == 1, f"{touch.name}: a script heard the action of {made.touch_button!r} {heard} times, not once")
+    rect = ui_element(server, made.touch_area)["outputRect"]
+    start = {"x": rect["x"] + rect["w"] / 4, "y": rect["y"] + rect["h"] / 2}
+    before = look_rotation(server)
+    server.ask("drag_at", {**start, "to_x": start["x"] + rect["w"] / 2, "to_y": start["y"]}, touch.name)
+    playing.run("step")
+    after = look_rotation(server)
+    check(before != after, f"{touch.name}: a drag over {made.touch_area!r} did not turn the node of the look script: {after}")
     playing.run("stop")
     touch.run("scene_set", value="Touch")
     touch.run("scene_save")
@@ -435,7 +451,8 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
     for relative, text in ((player_smoke.SCENE_CONFIG, f'name="{made.button}"'), (player_smoke.SCENE_CONFIG, f'name="{made.label}"'),
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source),
-                           (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"')):
+                           (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"'),
+                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent")):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
     for relative, recipe in ground.items():
