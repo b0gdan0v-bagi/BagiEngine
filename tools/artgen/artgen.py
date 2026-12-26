@@ -207,18 +207,19 @@ def reference_of_args(args):
 @contextlib.contextmanager
 def soft_interrupt(cancel):
     """Yields what a paid run calls to change Ctrl+C: the first then sets `cancel`, so the call in flight, which is paid for either
-    way, is awaited; the second interrupts as usual."""
+    way, is awaited; the second raises KeyboardInterrupt."""
     usual = signal.getsignal(signal.SIGINT)
 
     def ask_to_cancel(signum, frame):
-        signal.signal(signal.SIGINT, usual)
+        # Not `usual`: a shell's `&` job starts with SIGINT ignored, which would drop the second Ctrl+C the message offers
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         cancel.set()
         print("cancelling after the paid call in flight (Ctrl+C again abandons it, charged at the estimate)", file=sys.stderr, flush=True)
 
     try:
         yield lambda: signal.signal(signal.SIGINT, ask_to_cancel)
     finally:
-        if signal.getsignal(signal.SIGINT) is ask_to_cancel:
+        if signal.getsignal(signal.SIGINT) in (ask_to_cancel, signal.default_int_handler):
             signal.signal(signal.SIGINT, usual)
 
 
