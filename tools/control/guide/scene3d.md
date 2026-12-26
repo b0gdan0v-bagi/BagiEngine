@@ -96,6 +96,37 @@ Before a model of thousands of triangles is placed many times, give it levels, t
 - `moveVelocity` walks it, in scene units a second (y not used). `maxSlope` (degrees) and `stepHeight` (scene units) say what it climbs; `gravityScale`, `mass` (kg) and `maxPushForce` (N) how it falls, weighs and pushes.
 - Walking by the keys, jumping and a camera that stops at walls take scripts: where there are script tools, the topic `scripts` has them (recipes "Third-person hero").
 
+## Dusk: the time of day on one clip
+<!-- keywords: dusk, day night, time of day, sunset, sky blend, blendWeight, blendEnvironment -->
+
+`blendEnvironment` of `EnvironmentComponent` names a second sky, `blendWeight` (0 to 1) is its share. A sky is a `.hdr` with its cooked `.env` in the project, both of one size; this editor makes no `.env`, and without skies the rest still changes.
+
+1. scene_add_node(name="Day")
+2. scene_put(node="Day", snapshot=...), beside a camera and a floor:
+
+```json
+{"children": [
+ {"name": "Sun", "components": [{"type": "TransformComponent"}, {"type": "DirectionalLightComponent"}]},
+ {"name": "Environment", "components": [{"type": "EnvironmentComponent", "fogEnabled": true}]}]}
+```
+
+3. A second scene_put(node="Day", snapshot=...) adds the player, after the nodes its tracks name:
+
+```json
+{"components": [{"type": "AnimationPlayerComponent", "clip": {"loop": true, "yoyo": true, "tracks": [
+ {"path": "child/Environment/component/EnvironmentComponent/blendWeight", "kind": "Float",
+  "keys": [{"time": 0, "value": 0}, {"time": 8, "value": 1}]},
+ {"path": "child/Sun/component/TransformComponent/rotation", "kind": "Rotation",
+  "keys": [{"time": 0, "value": -60}, {"time": 8, "value": -8, "valueY": -80}]},
+ {"path": "child/Sun/component/DirectionalLightComponent/color", "kind": "Color",
+  "keys": [{"time": 0, "color": {"r": 255, "g": 244, "b": 230, "a": 255}},
+   {"time": 8, "color": {"r": 255, "g": 135, "b": 60, "a": 255}}]}]}}]}
+```
+
+4. With the files: scene_set `environment` and `blendEnvironment` on `Day/Environment`.
+
+The fog, the sun's `intensity` and the camera's `exposure` are tracks too. A script sets the time: `self:component("AnimationPlayerComponent"):Seek(seconds)`.
+
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->
 
