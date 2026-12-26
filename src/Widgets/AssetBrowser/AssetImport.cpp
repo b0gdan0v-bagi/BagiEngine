@@ -280,6 +280,14 @@ namespace BECore {
         return plan;
     }
 
+    bool IsHeightMapPicture(StringView source) {
+        if (!AsciiText::EqualsIgnoreCase(PathExtension(source), kPngExtension)) {
+            return false;
+        }
+        const auto bytes = ReadImportSource(source);
+        return bytes && ConvertToHeightMap(source, {bytes->data(), bytes->size()}).has_value();
+    }
+
     std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library) {
         const StringView source = request.source;
         if (!PathIsAbsolute(source)) {

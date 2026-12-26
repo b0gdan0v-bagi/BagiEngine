@@ -7,6 +7,7 @@
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/AssetInspector/FontAssetInspector.h>
+#include <Widgets/AssetInspector/HeightMapAssetInspector.h>
 #include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/ModelAssetInspector.h>
 #include <Widgets/AssetInspector/NodeAssetInspector.h>
@@ -44,6 +45,7 @@ namespace BECore {
             AddBuiltIn<UIDocumentAssetInspector>(types, AssetKind::UiDocument);
             AddBuiltIn<ModelAssetInspector>(types, AssetKind::Model);
             AddBuiltIn<NodeAssetInspector>(types, AssetKind::Node);
+            AddBuiltIn<HeightMapAssetInspector>(types, AssetKind::HeightMap);
             // Not `.skeleton.bin`: its extension `.bin` would put every binary file into the Asset Browser, and a binary skeleton is cooked from the xml
             AddBuiltInSuffix<SkeletonAssetInspector>(types, ".skeleton.xml");
             AddBuiltInSuffix<MaterialAssetInspector>(types, kMaterialFileSuffix);

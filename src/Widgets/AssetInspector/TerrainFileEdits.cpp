@@ -19,7 +19,6 @@ namespace BECore {
 
         constexpr StringView kHeightMapExtension = ".r16";
         constexpr StringView kWeightMapExtension = ".png";
-        constexpr size_t kMaxHeightMapBytes = size_t{kMaxHeightFieldSide} * kMaxHeightFieldSide * sizeof(uint16_t);
 
         std::unexpected<TerrainFileError> Refuse(TerrainFileCode code, String message) {
             return std::unexpected(TerrainFileError{code, std::move(message)});

@@ -6,7 +6,6 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
-#include <Widgets/AssetInspector/TerrainFileEdits.h>
 
 namespace BECore {
 
@@ -59,12 +58,14 @@ namespace BECore {
         /// Saves `GetTextureLibrary()`: the seam's `save`, else the library's own
         [[nodiscard]] bool SaveTextureLibrary();
 
-        /// After the content gained or lost a file: where no watch reports it the Asset Browser is told to list the files again
-        void AssetFilesChanged() const;
+        /// `AssetInspectorHost::AssetFilesChanged`
+        void AssetFilesChanged() const {
+            _host.AssetFilesChanged();
+        }
 
-        /// The height map edits of the control methods and of the windows, with their undo
+        /// `AssetInspectorHost::GetTerrainEdits`
         [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
-            return _terrainEdits;
+            return _host.GetTerrainEdits();
         }
 
         /// The windows. A test sets the host's seams before the first open
@@ -84,7 +85,6 @@ namespace BECore {
         static void ShowSceneEditor();
 
         AssetInspectorHost _host;
-        TerrainFileEdits _terrainEdits;
         PoolString _focusedPath;  ///< the window that had the focus in the frame before, empty with none
         TextureLibrary* _library = nullptr;
         MoveOnlyFunction<bool()> _saveLibrary;

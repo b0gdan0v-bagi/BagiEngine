@@ -6,7 +6,11 @@
 #include <BECore/Profiler/FrameStats/FrameStatsText.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
+#include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
@@ -57,8 +61,8 @@ namespace BECore {
         }
     }
 
-    TextureAssetInspector::TextureAssetInspector(const AssetInspectorContext& context) : _path(context.path), _fileSystem(context.fileSystem) {
-        ReadFileSize();
+    TextureAssetInspector::TextureAssetInspector(const AssetInspectorContext& context) : _path(context.path), _fileSystem(context.fileSystem), _host(context.host) {
+        ReadFile();
     }
 
     TextureAssetInspector::~TextureAssetInspector() {
@@ -69,12 +73,43 @@ namespace BECore {
     void TextureAssetInspector::OnFileChanged() {
         // A picture that loaded follows the file by itself (reloaded in place or evicted); one that failed has to be forgotten
         _textures.ForgetFailed();
-        ReadFileSize();
+        ReadFile();
     }
 
-    void TextureAssetInspector::ReadFileSize() {
-        const Optional<FileInfo> info = GetFileInfo(_fileSystem.ResolvePath(_path.ToStringView()).View());
+    void TextureAssetInspector::ReadFile() {
+        const Path file = AbsoluteNormalPath(_fileSystem.ResolvePath(_path.ToStringView()));
+        const Optional<FileInfo> info = GetFileInfo(file.View());
         _fileSize = info ? FormatBytes(info->size) : String();
+        _isHeightMapPicture = IsHeightMapPicture(file.View());
+    }
+
+    void TextureAssetInspector::MakeHeightMap() {
+        AssetImportRequest request;
+        request.source = String(AbsoluteNormalPath(_fileSystem.ResolvePath(_path.ToStringView())).View());
+        request.heightMap = true;
+        // The request names no sprite, so no library is saved
+        const auto save = [] { return false; };
+        const auto evict = [this](StringView written) { _host.Evict(written); };
+        const std::expected<AssetImported, AssetImportError> made = ImportAsset(_fileSystem, request, AssetImportServices{nullptr, save, evict});
+        _isHeightMapRefused = !made;
+        _heightMapNote = made ? Format("Made '{}'", made->path) : made.error().message;
+        if (made) {
+            _host.AssetFilesChanged();
+        }
+    }
+
+    void TextureAssetInspector::DrawHeightMapButton() {
+        if (_isHeightMapPicture && IconTextButton(ICON_LC_MOUNTAIN, "Make height map", "Import this 16-bit grayscale picture as a .r16 in assets/terrain")) {
+            MakeHeightMap();
+        }
+        if (_heightMapNote.empty()) {
+            return;
+        }
+        if (_isHeightMapRefused) {
+            DrawAssetWarning(_heightMapNote);
+        } else {
+            ImGui::TextWrapped("%s", _heightMapNote.c_str());
+        }
     }
 
     void TextureAssetInspector::Draw() {
@@ -88,6 +123,7 @@ namespace BECore {
         } else {
             DrawAssetWarning("The picture could not be loaded; the log says why");
         }
+        DrawHeightMapButton();
         ImGui::SeparatorText("Sprites on this picture");
         DrawSprites();
     }

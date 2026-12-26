@@ -120,6 +120,9 @@ namespace BECore {
     /// Writes the plan's bytes into its target and, when it names a sprite (which needs its width and height), stores and saves the entry
     [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
 
+    /// Whether an import with `heightMap` would make a height map of the picture at the absolute @p source; reads the file
+    [[nodiscard]] bool IsHeightMapPicture(StringView source);
+
     /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *

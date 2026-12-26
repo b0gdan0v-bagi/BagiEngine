@@ -19,6 +19,9 @@ namespace BECore {
 
     class FileSystem;
 
+    /// The bytes of the largest `.r16`
+    inline constexpr size_t kMaxHeightMapBytes = size_t{kMaxHeightFieldSide} * kMaxHeightFieldSide * sizeof(uint16_t);
+
     CORE_ENUM(TerrainFileCode, uint8_t, InvalidParams, AssetNotFound, UnsupportedAsset, AssetExists, NothingToUndo, FileChanged, SaveFailed)
 
     struct TerrainFileError {

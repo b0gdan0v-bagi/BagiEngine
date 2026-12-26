@@ -9,6 +9,7 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/AssetInspector/AssetInspector.h>
+#include <Widgets/AssetInspector/TerrainFileEdits.h>
 #include <cstdint>
 
 namespace BECore {
@@ -85,6 +86,14 @@ namespace BECore {
         /// (`TextureHotReload::Reload`) and anything else is evicted from CoreManager's resource cache
         void Evict(StringView virtualPath);
 
+        /// After the content gained or lost a file: where no watch reports it the Asset Browser is told to list the files again
+        void AssetFilesChanged() const;
+
+        /// The height map edits of the control methods and of the windows, with their undo
+        [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
+            return _terrainEdits;
+        }
+
         /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
 
@@ -142,6 +151,7 @@ namespace BECore {
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
         ModelReload _modelReload;
+        TerrainFileEdits _terrainEdits;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
         Vector<FileWatchHandle> _watches;
         uint32_t _made = 0;
