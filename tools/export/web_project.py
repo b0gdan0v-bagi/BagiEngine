@@ -2,7 +2,7 @@
 migrated project in a pack beside it, which web/project_pack.js reads before the program starts. Standard library only (brotli
 optional). The project is read, never written.
 
-The rules, which an exporter written in C++ follows too: tools/export/web/CLAUDE.md. The command line is export.py.
+The rules: tools/export/web/CLAUDE.md. The command line is export.py.
 """
 
 from __future__ import annotations

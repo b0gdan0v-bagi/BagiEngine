@@ -1,5 +1,6 @@
 """A project folder of data (tools/player/CLAUDE.md) made into an app of its own: BagiPlayer under the project's name, over the
-project's content. Standard library only. The project is read, never written.
+project's content. Standard library only. The project is read, never written. Its web page is web_project.py's, over the same
+reading, staging and check.
 
 Reading the project and naming the app has nothing of a system in it: every system's export follows these rules, and so does an
 exporter written in C++. The command line is export.py; the rules: tools/export/CLAUDE.md, "A project's app".
@@ -120,6 +121,14 @@ def stage(project: Project, staged: Path, checkpoint: Callable[[], None]) -> Non
             shutil.copyfile(project.folder / file, staged / file)
 
 
+def check_with_player(executable: Path, staged: Path, cooked: Path, runner: Runner) -> None:
+    """Has the built player open the copy `staged` as it opens a project: it reads the manifest strictly, refuses newer content and
+    migrates older content, with the types of the program that will run it. It cooks the copy into `cooked`, shaders included."""
+    code = runner([str(executable), f"--project={staged}", f"--cook={cooked}", "--cook-verify"], cooked.parent)
+    if code != 0:
+        raise PackageError(f"the player refused the project with exit code {code}: its report is above")
+
+
 def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
             otool: package_app.Otool = package_app.otool_output, checkpoint: Callable[[], None] = lambda: None,
             identity: str | None = None, archive_name: str | None = None,
@@ -132,11 +141,7 @@ def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bo
             work = Path(temp)
             staged = work / "content"
             stage(project, staged, checkpoint)
-            # The player opens the copy as it opens a project: it reads the manifest strictly, refuses newer content and migrates
-            # older content, with the types of the program that will run it
-            code = runner([str(built.executable), f"--project={staged}", f"--cook={work / 'cooked'}", "--cook-verify"], work)
-            if code != 0:
-                raise PackageError(f"the player refused the project with exit code {code}: its report is above")
+            check_with_player(built.executable, staged, work / "cooked", runner)
             executable = work / "program" / project.name
             executable.parent.mkdir()
             shutil.copy2(built.executable, executable)

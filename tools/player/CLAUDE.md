@@ -65,7 +65,7 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 ## An app from a project
 
-On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app").
+On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app"). `--platform web` in place of `--app --play` makes its web page, on macOS or Windows (`tools/export/web/CLAUDE.md`).
 
 The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
 
@@ -76,7 +76,9 @@ python3 tools/web/build_and_deploy.py --app BagiPlayer --preset web-editor   # b
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 
-The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The packed script runs on the page, and a `script_write` goes to the same layer; nothing watches files there, so a file changed by other means is read by `script_reload` or by a Stop and a new Play. The export of those edits (`tools/webedit`) makes a package for an app's checkout, not for a project folder.
+The page of one project folder is the export's instead: this program built with `BAGI_PLAYER_WEB_BARE=ON`, which packs no project and loads the one beside the page (`tools/export/web/CLAUDE.md`).
+
+The page built above has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The packed script runs on the page, and a `script_write` goes to the same layer; nothing watches files there, so a file changed by other means is read by `script_reload` or by a Stop and a new Play. The export of those edits (`tools/webedit`) makes a package for an app's checkout, not for a project folder.
 
 ## Tests
 

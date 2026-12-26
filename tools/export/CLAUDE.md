@@ -1,6 +1,6 @@
 # tools/export
 
-Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, the macOS app of a project folder of data, or a web page. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, the macOS app of a project folder of data, or a web page of an app or of a project folder. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 
@@ -100,9 +100,13 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 - **Name** (`data_project.py`; `ExportProject.cpp` of `src/Widgets/Export/` follows it, and `tests/name_cases.json` holds both): the manifest's `name` without `/ \ : * ? " < > |` and control characters, runs of ASCII white space made one space, no spaces or dots at the ends, cut to `MAX_NAME_LENGTH` code points. Refused when empty or, in any letter case, `Player`, `Editor`, `shader-cache` (the engine's own per-user folders) or `BagiEngine` (the editor's bundle and zip name). The bundle id is made as an app's from that name; a name outside ASCII adds FNV-1a 32 of its UTF-8 bytes in hex, which the id drops. A name that gives the id of the editor or the player (`Edit or`, `BagiPlayer`) is refused too.
 - **A copy ships**, staged in a temp folder: `config/`, `assets/`, `project.xml`, `macos/AppIcon.icns`, `permissions.json`. The built player opens it first (`--project=<copy> --cook-verify`): it reads the manifest strictly, refuses newer content and migrates older content in the copy, so the source is never written.
 - `content/app` is the copy with `project.xml` at its root, from which `BagiPlayer` takes its name and start scene (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"). The player's own content does not ship: it is one `SceneConfig.xml`, which the project's replaces.
-- What the manifest, the scenes or the output folder can refuse is refused before the configure; so are the web, Windows and a missing `--app --play`.
+- What the manifest, the scenes or the output folder can refuse is refused before the configure; for the app, so are Windows and a missing `--app --play`.
 - The version is the engine's; `CFBundleVersion` counts the commits of the project folder's repository.
 - A downloaded macOS editor makes the same app with no script, in C++ (`src/Widgets/Export/CLAUDE.md`, "The export without the script"): a change of this form is made there too.
+
+## A project's web page
+
+`export.py build --project <project folder> --platform web` puts the project beside a ready web build of `BagiPlayer`: `web/CLAUDE.md` of this folder.
 
 ## The Windows package
 
