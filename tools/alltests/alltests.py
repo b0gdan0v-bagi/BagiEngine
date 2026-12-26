@@ -29,6 +29,7 @@ Exit code 0 green, 3 red, 1 an error (no result is recorded). Standard library o
 """
 
 import argparse
+import ctypes
 import datetime
 import hashlib
 import html
@@ -76,6 +77,10 @@ DEFAULT_MAX_ENTRIES = 10
 LOCK_FILE = "alltests.lock"
 # How often a run started with --wait looks whether the run ahead of it has ended
 WAIT_POLL_S = 5.0
+# Win32: the least right to ask a process anything, the exit code of one that has not ended, and the refusal to open one that exists
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+ERROR_ACCESS_DENIED = 5
 # An entry id is letters, digits, '_' and '-' (tools/todo/CLAUDE.md); a long test name is cut and keeps a hash, so two stay apart
 MAX_ID_LENGTH = 80
 ID_HASH_LENGTH = 8
@@ -661,7 +666,27 @@ class Lock:
         self.path.unlink(missing_ok=True)
 
 
+def windows_pid_alive(pid: int) -> bool:
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+    try:
+        code = ctypes.c_uint32()
+        # A process that cannot be asked counts as alive: its lock is not to be taken over
+        return not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def pid_alive(pid: int) -> bool:
+    # Signal 0 is CTRL_C_EVENT on Windows: os.kill(pid, 0) there is no question but a Ctrl+C
+    if os.name == "nt":
+        return windows_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
