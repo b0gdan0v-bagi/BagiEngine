@@ -85,7 +85,8 @@ namespace BECore {
          * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
          * lacks on @p renderer and drops those no renderer component has a use for. A wind that moves a set asks for the next frame as a
          * decorative loop. The moment of the picture (Scene3D::temporal) is the game frame, with a new cut for another view camera or its
-         * CutHistory(). A steady frame allocates nothing.
+         * CutHistory(), and its time is the game time as the screen sees it: divided by the time scale, and never going back. A steady frame
+         * allocates nothing.
          * @return false when there is nothing to draw, or nothing to draw it with
          */
         bool Fill(IRenderer& renderer);
@@ -235,9 +236,10 @@ namespace BECore {
         void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
         /// The wind of @p component (none: still). After the instance sets, which say whether it moves anything
         void FillWind(const WindComponent* component);
-        /// The moment and the cut of the picture seen through @p camera (null: none)
+        /// The moment, its time and the cut of the picture seen through @p camera (null: none)
         void FillTemporal(const Camera3DComponent* camera);
-        /// Asks for the next frame while a new moment would still refine the picture drawn
+        /// Asks for the next frame while a new moment would still change a still picture: refine an anti-aliased one, or take the streaks out of
+        /// a blurred one
         void KeepRefining();
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
@@ -276,10 +278,12 @@ namespace BECore {
         const Camera3DComponent* _viewCamera = nullptr;  // of the last Fill(); compared only
         uint32_t _viewCameraCuts = 0;                    // its GetHistoryCuts() then
         uint64_t _cut = 0;
-        uint64_t _drawnFrame = 0;    // the moment of the last picture drawn
-        uint32_t _motionOwners = 0;  // handed out so far; 0 names nobody
-        Vector<String> _reported;    // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;    // 0 is never an id
+        Optional<double> _totalTime;  // the app's total time at the last FillTemporal()
+        double _seconds = 0.0;        // TemporalFrame::seconds, summed from the growth of the app's total time
+        uint64_t _drawnFrame = 0;     // the moment of the last picture drawn
+        uint32_t _motionOwners = 0;   // handed out so far; 0 names nobody
+        Vector<String> _reported;     // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;     // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;
