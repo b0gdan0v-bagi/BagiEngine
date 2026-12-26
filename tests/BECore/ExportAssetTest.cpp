@@ -204,7 +204,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportAssetTest, TheTargetAndTheScenesOfThePanelReachTheExport) {
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
-        EXPECT_EQ(View().platform, ExportPlatform::Web);
+        EXPECT_TRUE(View().web);
         ASSERT_NO_FATAL_FAILURE(Click(kLockedScene));
         ASSERT_NO_FATAL_FAILURE(Click(kFreeScene));
         ASSERT_EQ(View().scenes.size(), 2u);
@@ -244,14 +244,16 @@ namespace BECore::Tests {
         EXPECT_NE(Find(kExportButton), nullptr);
     }
 
-    TEST_F(ExportAssetTest, AnApkIsChosenByItsRadioAndItsResultHasNoRun) {
+    TEST_F(ExportAssetTest, AnApkIsChosenByItsBoxAndItsResultHasNoRun) {
         _fixture.OpenProject();
         ExportTestModel::instance->NotePointerOver(false);
         ExportTestModel::instance->NotePointerOver(true);
         Settle();
 
         ASSERT_NO_FATAL_FAILURE(Click("Android"));
-        EXPECT_EQ(View().platform, ExportPlatform::Android);
+        ASSERT_NO_FATAL_FAILURE(Click(View().desktopLabel));
+        EXPECT_TRUE(View().android);
+        EXPECT_FALSE(View().desktop);
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         ASSERT_EQ(_fixture.launcher.starts, 1);
         _fixture.launcher.End(0, "== export ok: /apk\n");
@@ -275,6 +277,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportAssetTest, StopIsThereOnlyWhileAWebPageIsServed) {
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(View().desktopLabel));
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();

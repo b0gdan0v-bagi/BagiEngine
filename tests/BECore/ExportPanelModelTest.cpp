@@ -47,6 +47,13 @@ namespace BECore::Tests {
                 return const_cast<ExportPanelView&>(_model->GetView());
             }
 
+            /// Ticks the box of @p platform and no other
+            void Tick(ExportPlatform platform) {
+                View().desktop = platform == ExportPlatform::Desktop;
+                View().web = platform == ExportPlatform::Web;
+                View().android = platform == ExportPlatform::Android;
+            }
+
             /// A started export that ended with a package in @p folder
             void Succeed(StringView folder) {
                 Run(EditorCommandIds::kExportStart);
@@ -84,7 +91,7 @@ namespace BECore::Tests {
                 _fixture.OpenProject();
                 _model->SetPackage(_fixture.WritePackageWithWebPlayer());
                 Open();
-                View().platform = ExportPlatform::Web;
+                Tick(ExportPlatform::Web);
                 Run(EditorCommandIds::kExportStart);
                 ASSERT_EQ(_fixture.launcher.packageStarts, 1);
                 _fixture.launcher.End(0, "== export ok: /page\n");
@@ -93,7 +100,7 @@ namespace BECore::Tests {
 
             /// A succeeded web export whose server was started
             void ServeWebResult() {
-                View().platform = ExportPlatform::Web;
+                Tick(ExportPlatform::Web);
                 Succeed("/pkg");
                 Run(EditorCommandIds::kExportRun);
                 ASSERT_EQ(_fixture.launcher.serverStarts, 1);
@@ -156,7 +163,7 @@ namespace BECore::Tests {
         const Path project = _fixture.OpenProject();
         _fixture.commandLine.SetProgramPath("");
         Open();
-        View().platform = ExportPlatform::Web;
+        Tick(ExportPlatform::Web);
         View().config = ExportConfig::Release;
 
         Run(EditorCommandIds::kExportStart);
@@ -178,10 +185,9 @@ namespace BECore::Tests {
         Open();
         EXPECT_TRUE(View().offersWeb);
         EXPECT_FALSE(View().offersAndroid);
-        // Left from a project that was open: the export of the running program takes it as Desktop
-        View().platform = ExportPlatform::Android;
+        // Left from a project that was open: a box that is not offered is skipped
+        View().android = true;
         Run(EditorCommandIds::kExportStart);
-        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
         EXPECT_EQ(eastl::find(_fixture.launcher.started.begin(), _fixture.launcher.started.end(), "--platform"), _fixture.launcher.started.end());
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         _model->Update();
@@ -191,7 +197,7 @@ namespace BECore::Tests {
         ComeBack();
         EXPECT_TRUE(View().offersWeb);
         EXPECT_TRUE(View().offersAndroid);
-        View().platform = ExportPlatform::Android;
+        Tick(ExportPlatform::Android);
         Run(EditorCommandIds::kExportStart);
 
         const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--config", "debug", "--platform", "android",
@@ -222,13 +228,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().offersWeb);
         EXPECT_FALSE(View().offersConfig);
 
-        View().platform = ExportPlatform::Web;
+        View().web = true;
         Run(EditorCommandIds::kExportStart);
         EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
         _fixture.launcher.End(1);
         _model->Update();
 
-        View().platform = ExportPlatform::Android;
+        Tick(ExportPlatform::Android);
         Run(EditorCommandIds::kExportStart);
         ASSERT_EQ(_fixture.launcher.packageStarts, 2);
         EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Android);
@@ -246,11 +252,10 @@ namespace BECore::Tests {
         Open();
         EXPECT_TRUE(View().offersWeb);
         EXPECT_FALSE(View().offersAndroid);
-        View().platform = ExportPlatform::Android;
+        View().android = true;
 
         Run(EditorCommandIds::kExportStart);
 
-        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
         EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
     }
 
@@ -275,7 +280,7 @@ namespace BECore::Tests {
         _model->SetPackage(package);
         View().outputDirectory = " /out ";
         // The hidden choice of the target must not reach the package's export
-        View().platform = ExportPlatform::Web;
+        Tick(ExportPlatform::Web);
 
         Run(EditorCommandIds::kExportStart);
 
@@ -305,7 +310,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().offersPlatform);
         EXPECT_FALSE(View().offersScenes);
         EXPECT_FALSE(View().offersConfig);
-        View().platform = ExportPlatform::Web;
+        Tick(ExportPlatform::Web);
 
         Run(EditorCommandIds::kExportStart);
 
@@ -658,11 +663,11 @@ namespace BECore::Tests {
     }
 
     TEST_F(ExportPanelModelTest, RunOfAWebResultStartsOneServerAndShowsItsAddress) {
-        View().platform = ExportPlatform::Web;
+        Tick(ExportPlatform::Web);
         Succeed("/pkg");
         EXPECT_TRUE(View().canRun);
         // The result is a web package whatever is chosen for the next export
-        View().platform = ExportPlatform::Desktop;
+        Tick(ExportPlatform::Desktop);
 
         Run(EditorCommandIds::kExportRun);
         Run(EditorCommandIds::kExportRun);
@@ -726,7 +731,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportPanelModelTest, ANewExportAndTheEndOfTheModelStopTheServer) {
         ServeWebResult();
-        View().platform = ExportPlatform::Web;
+        Tick(ExportPlatform::Web);
         Run(EditorCommandIds::kExportStart);
         EXPECT_TRUE(_fixture.launcher.server.cancelled);
         EXPECT_EQ(_fixture.launcher.starts, 2);
@@ -799,6 +804,127 @@ namespace BECore::Tests {
 
         _model.reset();
         EXPECT_FALSE(progress.Collect().first);
+    }
+
+    TEST_F(ExportPanelModelTest, TheTickedTargetsAreMadeOneAfterAnotherIntoFoldersOfTheirOwn) {
+        _fixture.OpenProject();
+        Open();
+        View().android = true;
+        View().web = true;
+        View().outputDirectory = "/out";
+
+        Run(EditorCommandIds::kExportStart);
+
+        const auto output = [this] {
+            const Vector<String>& arguments = _fixture.launcher.started;
+            const auto at = eastl::find(arguments.begin(), arguments.end(), "--out");
+            return at == arguments.end() ? String() : *(at + 1);
+        };
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        EXPECT_EQ(output(), "/out/desktop");
+        EXPECT_TRUE(Contains(View().status, "(1 of 3)")) << View().status.c_str();
+        _fixture.launcher.End(0, "== export ok: /out/desktop\n");
+        _model->Update();
+        ASSERT_EQ(_fixture.launcher.starts, 2);
+        EXPECT_EQ(output(), "/out/web");
+        EXPECT_TRUE(View().running);
+        EXPECT_FALSE(View().hasResult);
+        _fixture.launcher.End(0, "== export ok: /out/web\n");
+        _model->Update();
+        EXPECT_EQ(output(), "/out/android");
+        _fixture.launcher.End(0, "== export ok: /out/android\n");
+        _model->Update();
+
+        EXPECT_EQ(_model->GetState(), ExportState::Succeeded);
+        EXPECT_EQ(View().status, "All 3 exports succeeded");
+        EXPECT_EQ(View().resultFolder, "/out/desktop");
+    }
+
+    TEST_F(ExportPanelModelTest, ATargetThatFailsOrIsRefusedDoesNotStopTheRest) {
+        _fixture.OpenProject();
+        Open();
+        View().web = true;
+        View().android = true;
+        _fixture.launcher.refusal = "no python here";
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_TRUE(StringView(View().status).starts_with("0 of 3 exports succeeded. ")) << View().status.c_str();
+        EXPECT_TRUE(Contains(View().status, "Android failed: no python here")) << View().status.c_str();
+
+        _fixture.launcher.refusal.clear();
+        Run(EditorCommandIds::kExportStart);
+        _fixture.launcher.End(1, "== export failed: no compiler\n");
+        _model->Update();
+        ASSERT_EQ(_fixture.launcher.starts, 2) << "the web follows the failed desktop";
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        _model->Update();
+        _fixture.launcher.End(1, "== export failed: no SDK\n");
+        _model->Update();
+
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_TRUE(StringView(View().status).starts_with("1 of 3 exports succeeded. ")) << View().status.c_str();
+        EXPECT_TRUE(Contains(View().status, "failed: no compiler. Android failed: no SDK")) << View().status.c_str();
+        ASSERT_TRUE(View().hasResult);
+        EXPECT_EQ(View().resultFolder, "/page");
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_EQ(_fixture.launcher.serverStarts, 1) << "the result's own platform, not the first ticked";
+    }
+
+    TEST_F(ExportPanelModelTest, CancelStopsTheTargetThatRunsAndDropsTheRestKeepingWhatIsMade) {
+        _fixture.OpenProject();
+        Open();
+        View().web = true;
+        View().android = true;
+        Run(EditorCommandIds::kExportStart);
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        _model->Update();
+
+        Run(EditorCommandIds::kExportCancel);
+        _fixture.launcher.End(kExportExitCancelled, "== export cancelled\n");
+        _model->Update();
+
+        EXPECT_EQ(_model->GetState(), ExportState::Cancelled);
+        EXPECT_EQ(_fixture.launcher.starts, 2);
+        ASSERT_TRUE(View().hasResult);
+        EXPECT_EQ(View().resultFolder, "/mac");
+    }
+
+    TEST_F(ExportPanelModelTest, ARunOfSeveralTargetsIsOneJobThatFailsWithEveryFailure) {
+        _fixture.OpenProject();
+        Open();
+        View().web = true;
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+
+        _fixture.launcher.End(1, "== export failed: no compiler\n");
+        jobs.Poll();
+        const ControlJob* job = jobs.Find(*id);
+        ASSERT_NE(job, nullptr);
+        EXPECT_EQ(job->GetState(), ControlJobState::Running) << "the second process is the same operation";
+        EXPECT_EQ(_fixture.launcher.starts, 2);
+        _fixture.launcher.End(1, "== export failed: no SDK\n");
+        jobs.Poll();
+
+        EXPECT_EQ(job->GetState(), ControlJobState::Failed);
+        EXPECT_TRUE(Contains(job->GetReading().error, "no compiler. Web failed: no SDK")) << job->GetReading().error.c_str();
+    }
+
+    TEST_F(ExportPanelModelTest, AStartWithNothingTickedFailsWithItsReason) {
+        Open();
+        View().desktop = false;
+        View().android = true;
+        _model->Update();
+        EXPECT_FALSE(View().canStart) << "a box that is not offered does not count";
+
+        Run(EditorCommandIds::kExportStart);
+
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_EQ(View().status, "Export failed: tick a target to export");
+        View().web = true;
+        _model->Update();
+        EXPECT_TRUE(View().canStart);
     }
 
     TEST_F(ExportPanelModelTest, TheJobOfAStartedExportFollowsItsOutputAndEndsWithTheFolder) {

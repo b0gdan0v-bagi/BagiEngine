@@ -13,6 +13,7 @@
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/Console/EditorLauncher.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -32,6 +33,38 @@ namespace BECore {
         constexpr StringView kExportingProgressText = "Exporting";
         constexpr StringView kCancellingProgressText = "Cancelling the export";
         constexpr StringView kBlanks = " \t";
+
+        /// A target the Export window can make. A new platform is one row, one field of the view and one check box of the asset
+        struct ExportTargetKind {
+            ExportPlatform platform;
+            /// The name shown to a person; the desktop one is `desktopLabel` of the view
+            StringView label;
+            /// The folder below a named output folder when a run makes several
+            StringView folder;
+            bool ExportPanelView::* chosen;
+            /// Null: always offered
+            bool ExportPanelView::* offered;
+        };
+
+        constexpr ExportTargetKind kTargets[] = {
+            {ExportPlatform::Desktop, "Desktop", "desktop", &ExportPanelView::desktop, nullptr},
+            {ExportPlatform::Web, "Web", "web", &ExportPanelView::web, &ExportPanelView::offersWeb},
+            {ExportPlatform::Android, "Android", "android", &ExportPanelView::android, &ExportPanelView::offersAndroid},
+        };
+
+#if defined(SDL_PLATFORM_MACOS)
+        constexpr bool kDesktopIsMac = true;
+#else
+        constexpr bool kDesktopIsMac = false;
+#endif
+
+        const ExportTargetKind& KindOf(ExportPlatform platform) {
+            return *eastl::find_if(eastl::begin(kTargets), eastl::end(kTargets), [platform](const ExportTargetKind& kind) { return kind.platform == platform; });
+        }
+
+        bool IsChosen(const ExportPanelView& view, const ExportTargetKind& kind) {
+            return view.*kind.chosen && (kind.offered == nullptr || view.*kind.offered);
+        }
 
         std::expected<void, String> OpenWithSystem(StringView url) {
             const String text(url.data(), url.size());
@@ -185,38 +218,80 @@ namespace BECore {
         // The new package replaces the folder a server may be reading
         StopServer();
         _cancelRequested = false;
+        _runNoted = false;
         _view.resultFolder.clear();
         _log.Follow({});
         RefreshFromEditor();
         CheckAssets();
-        if (auto launched = Launch(); !launched) {
-            _reason = std::move(launched.error());
+        _targets.clear();
+        _current = 0;
+        for (const ExportTargetKind& kind : kTargets) {
+            if (IsChosen(_view, kind)) {
+                _targets.push_back({.platform = kind.platform});
+            }
+        }
+        if (_targets.empty()) {
+            _reason = "tick a target to export";
             LOG_WARNING("Export: {}", _reason);
             SetState(ExportState::Failed);
             return;
         }
+        const StringView output = Trimmed(_view.outputDirectory);
+        _startedOutput.assign(output.data(), output.size());
+        _startedConfig = _view.config;
+        _startedInPackage = Package().has_value();
         SetState(ExportState::Running);
+        LaunchNext();
     }
 
-    std::expected<void, String> ExportPanelModel::Launch() {
+    void ExportPanelModel::LaunchNext() {
+        const bool several = _targets.size() > 1;
+        for (; _current < _targets.size(); ++_current) {
+            ExportTargetRun& target = _targets[_current];
+            if (several) {
+                _log.Add(Format("== {} ({} of {})", LabelOf(target.platform), _current + 1, _targets.size()));
+            }
+            auto launched = Launch(target.platform);
+            _viewStale = true;
+            if (launched) {
+                target.state = ExportTargetState::Running;
+                return;
+            }
+            target.state = ExportTargetState::Failed;
+            target.error = std::move(launched.error());
+            LOG_WARNING("Export: {}", target.error);
+            if (several) {
+                _log.Add(Format("== export failed: {}", target.error));
+            }
+        }
+        EndRun();
+    }
+
+    std::expected<void, String> ExportPanelModel::Launch(ExportPlatform platform) {
         const Path project = Files().GetProjectFolder();
         const Optional<Path>& package = Package();
-        _startedInPackage = package.has_value();
-        // The choice may be left from when its target was offered: it goes back, so the panel shows what is exported
-        if ((_view.platform == ExportPlatform::Web && !_view.offersWeb) || (_view.platform == ExportPlatform::Android && !_view.offersAndroid)) {
-            _view.platform = ExportPlatform::Desktop;
-        }
-        _startedPlatform = _view.platform;
+        const String output = OutputOf(platform);
         if (!package) {
-            return LaunchScript(project);
+            return LaunchScript(project, platform, output);
         }
         if (project.Empty()) {
             return std::unexpected(String("Open a project first (File > Open project...)"));
         }
-        return LaunchPackage(*package, project);
+        return LaunchPackage(*package, project, platform, output);
     }
 
-    std::expected<void, String> ExportPanelModel::LaunchScript(const Path& project) {
+    String ExportPanelModel::OutputOf(ExportPlatform platform) const {
+        if (_targets.size() < 2 || _startedOutput.empty()) {
+            return _startedOutput;
+        }
+        return String((Path(_startedOutput) / KindOf(platform).folder).View());
+    }
+
+    StringView ExportPanelModel::LabelOf(ExportPlatform platform) const {
+        return platform == ExportPlatform::Desktop ? StringView(_view.desktopLabel) : KindOf(platform).label;
+    }
+
+    std::expected<void, String> ExportPanelModel::LaunchScript(const Path& project, ExportPlatform platform, StringView output) {
         const Optional<Path> script = FindEngineScript(Files().GetMountLayers(MountPoints::config), kExportScript);
         if (!script) {
             return std::unexpected(Format("no {} under the content roots (a packaged build cannot export)", kExportScript));
@@ -244,22 +319,18 @@ namespace BECore {
                 }
             }
         }
-        const ExportRequest request{.executable = executable,
-                                    .project = project.View(),
-                                    .config = _view.config,
-                                    .platform = _startedPlatform,
-                                    .outputDirectory = Trimmed(_view.outputDirectory),
-                                    .excludedScenes = {excluded.data(), excluded.size()}};
+        const ExportRequest request{
+            .executable = executable, .project = project.View(), .config = _startedConfig, .platform = platform, .outputDirectory = output, .excludedScenes = {excluded.data(), excluded.size()}};
         const Vector<String> arguments = BuildExportLaunch(EnginePython(), _script, request);
         return Adopt(Launcher().Start({arguments.data(), arguments.size()}, *logPath));
     }
 
-    std::expected<void, String> ExportPanelModel::LaunchPackage(const Path& package, const Path& project) {
+    std::expected<void, String> ExportPanelModel::LaunchPackage(const Path& package, const Path& project, ExportPlatform platform, StringView output) {
         const auto logPath = StartLog();
         if (!logPath) {
             return std::unexpected(logPath.error());
         }
-        const ExportAppRequest request{.package = package, .project = project, .output = Path(Trimmed(_view.outputDirectory)), .platform = _startedPlatform};
+        const ExportAppRequest request{.package = package, .project = project, .output = Path(output), .platform = platform};
         return Adopt(Launcher().StartPackageExport(request, *logPath));
     }
 
@@ -271,7 +342,7 @@ namespace BECore {
         if (const auto emptied = MakeEmptyLog(*logPath); !emptied) {
             return std::unexpected(emptied.error());
         }
-        _log.Follow(*logPath);
+        _log.FollowNext(*logPath);
         return logPath;
     }
 
@@ -280,7 +351,10 @@ namespace BECore {
             return std::unexpected(std::move(process.error()));
         }
         _process = std::move(*process);
-        _jobKind.NoteStarted();
+        if (!_runNoted) {
+            _runNoted = true;
+            _jobKind.NoteStarted();
+        }
         return {};
     }
 
@@ -295,16 +369,48 @@ namespace BECore {
 
     void ExportPanelModel::Finish(int exitCode) {
         _process.reset();
+        ExportTargetRun& target = _targets[_current];
         if (exitCode == 0) {
-            _view.resultFolder.assign(_log.GetResultFolder().data(), _log.GetResultFolder().size());
-            SetState(ExportState::Succeeded);
+            target.state = ExportTargetState::Succeeded;
+            target.folder.assign(_log.GetResultFolder().data(), _log.GetResultFolder().size());
         } else if (exitCode == kExportExitCancelled || _cancelRequested) {
             // A script that had to be killed has no exit code of its own
-            SetState(ExportState::Cancelled);
+            target.state = ExportTargetState::Cancelled;
         } else {
-            _reason = _log.GetFailure().empty() ? Format("the export ended with exit code {}", exitCode) : String(_log.GetFailure());
-            SetState(ExportState::Failed);
+            target.state = ExportTargetState::Failed;
+            target.error = _log.GetFailure().empty() ? Format("the export ended with exit code {}", exitCode) : String(_log.GetFailure());
         }
+        ++_current;
+        if (target.state == ExportTargetState::Cancelled || (_cancelRequested && _current < _targets.size())) {
+            for (; _current < _targets.size(); ++_current) {
+                _targets[_current].state = ExportTargetState::Cancelled;
+            }
+            EndRun();
+            return;
+        }
+        LaunchNext();
+    }
+
+    void ExportPanelModel::EndRun() {
+        bool cancelled = false;
+        bool failed = false;
+        _reason.clear();
+        for (const ExportTargetRun& target : _targets) {
+            cancelled = cancelled || target.state == ExportTargetState::Cancelled;
+            if (target.state == ExportTargetState::Failed) {
+                failed = true;
+                if (_targets.size() == 1) {
+                    _reason = target.error;
+                } else {
+                    _reason += Format("{}{} failed: {}", _reason.empty() ? "" : ". ", LabelOf(target.platform), target.error);
+                }
+            }
+            if (target.state == ExportTargetState::Succeeded && _view.resultFolder.empty()) {
+                _view.resultFolder = target.folder;
+                _resultPlatform = target.platform;
+            }
+        }
+        SetState(cancelled ? ExportState::Cancelled : failed ? ExportState::Failed : ExportState::Succeeded);
     }
 
     void ExportPanelModel::OpenFolder() {
@@ -322,7 +428,7 @@ namespace BECore {
         if (!_view.offersRun) {
             return;
         }
-        if (_startedPlatform == ExportPlatform::Web) {
+        if (_resultPlatform == ExportPlatform::Web) {
             Serve();
             return;
         }
@@ -434,6 +540,8 @@ namespace BECore {
             _viewStale = true;
         }
         _shownRevision = _log.GetRevision();
+        // The boxes are written by the controls, which tell the model nothing
+        _view.canStart = _state != ExportState::Running && eastl::any_of(eastl::begin(kTargets), eastl::end(kTargets), [this](const ExportTargetKind& kind) { return IsChosen(_view, kind); });
         if (!_viewStale) {
             SyncServerView();
             return;
@@ -441,21 +549,41 @@ namespace BECore {
         _viewStale = false;
         _view.countsText = Format("Errors: {}, warnings: {}", _view.errorCount, _view.warningCount);
         _view.running = _state == ExportState::Running;
-        _view.canStart = !_view.running;
         _view.canCancel = _view.running && !_cancelRequested;
-        _view.hasResult = _state == ExportState::Succeeded && !_view.resultFolder.empty();
+        _view.hasResult = !_view.running && !_view.resultFolder.empty();
         SyncSceneRows();
+        SyncStatus();
+        SyncServerView();
+    }
+
+    void ExportPanelModel::SyncStatus() {
+        const bool several = _targets.size() > 1;
         switch (_state) {
             case ExportState::Running:
-                _view.status = _cancelRequested ? "Cancelling..." : "Exporting...";
+                if (_cancelRequested) {
+                    _view.status = "Cancelling...";
+                } else if (several && _current < _targets.size()) {
+                    _view.status = Format("Exporting {} ({} of {})...", LabelOf(_targets[_current].platform), _current + 1, _targets.size());
+                } else {
+                    _view.status = "Exporting...";
+                }
                 _view.statusStyle = PanelTextStyle::Normal;
                 break;
             case ExportState::Succeeded:
-                _view.status = _startedPlatform == ExportPlatform::Android ? "Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
+                if (several) {
+                    _view.status = Format("All {} exports succeeded", _targets.size());
+                } else {
+                    _view.status = _targets.front().platform == ExportPlatform::Android ?"Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
+                }
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
-                _view.status = Format("Export failed: {}", _reason);
+                if (several) {
+                    const auto succeeded = eastl::count_if(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.state == ExportTargetState::Succeeded; });
+                    _view.status = Format("{} of {} exports succeeded. {}", succeeded, _targets.size(), _reason);
+                } else {
+                    _view.status = Format("Export failed: {}", _reason);
+                }
                 _view.statusStyle = PanelTextStyle::Error;
                 break;
             case ExportState::Cancelled:
@@ -467,14 +595,13 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Disabled;
                 break;
         }
-        SyncServerView();
     }
 
     void ExportPanelModel::SyncServerView() {
         _view.serving = _server != nullptr;
         _view.canStop = _view.serving && !_stopRequested;
-        _view.offersRun = _view.hasResult && _startedPlatform != ExportPlatform::Android;
-        _view.canRun = _view.offersRun && (_startedPlatform == ExportPlatform::Desktop || !_view.serving);
+        _view.offersRun = _view.hasResult && _resultPlatform != ExportPlatform::Android;
+        _view.canRun = _view.offersRun && (_resultPlatform == ExportPlatform::Desktop || !_view.serving);
         const StringView url = _view.serving ? _serveLog.GetServeUrl() : StringView{};
         if (StringView(_view.serveUrl) != url) {
             _view.serveUrl.assign(url.data(), url.size());
@@ -509,6 +636,9 @@ namespace BECore {
         _view.offersPlatform = _view.offersWeb || _view.offersAndroid;
         _view.offersScenes = !packaged && !project;
         _view.offersConfig = !packaged;
+        _view.desktopLabel = packaged || (project && kDesktopIsMac) ? "Mac app" : "Desktop";
+        // With no other target there is no box to tick
+        _view.desktop = _view.desktop || !_view.offersPlatform;
     }
 
     void ExportPanelModel::RefreshUnsaved() {

@@ -342,7 +342,7 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
 
 
 def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
-    """The row of the export says whether this editor has it; where it has, the window takes the target Android. No export runs
+    """The row of the export says whether this editor has it; where it has, the window takes the box of Android alone. No export runs
     (BagiEditorExportSmoke does)."""
     rows = recipes["long-rows"]
     row = rows.run("editor_commands", id="export.start")
@@ -351,13 +351,14 @@ def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
-    target = android.arguments("editor_panel_set", bind="export.platform")
+    boxes = [android.arguments("editor_panel_set", bind=bind) for bind in ("export.android", "export.desktop")]
     opened = {panel["id"]: panel["open"] for panel in android.run("editor_panels")["panels"]}
-    check(target["id"] in opened, f"{android.name}: the editor lists no panel {target['id']}: {sorted(opened)}")
-    if not opened[target["id"]]:
+    check(boxes[0]["id"] in opened, f"{android.name}: the editor lists no panel {boxes[0]['id']}: {sorted(opened)}")
+    if not opened[boxes[0]["id"]]:
         android.run("editor_command", id="view.export")
-    chosen = server.ask("editor_panel_set", target, android.name)
-    check(chosen["value"] == target["value"], f"{android.name}: the target was not taken: {chosen}")
+    for box in boxes:
+        chosen = server.ask("editor_panel_set", box, android.name)
+        check(chosen["value"] == box["value"], f"{android.name}: the box was not taken: {chosen}")
 
 
 def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:

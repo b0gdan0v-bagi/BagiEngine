@@ -26,6 +26,18 @@ namespace BECore {
 
     CORE_ENUM(ExportState, uint8_t, Idle, Running, Succeeded, Failed, Cancelled)
 
+    CORE_ENUM(ExportTargetState, uint8_t, Waiting, Running, Succeeded, Failed, Cancelled)
+
+    /// One target of a run, in the order the run makes them
+    struct ExportTargetRun {
+        ExportPlatform platform = ExportPlatform::Desktop;
+        ExportTargetState state = ExportTargetState::Waiting;
+        /// Where the package is, once it succeeded
+        String folder;
+        /// Why it failed
+        String error;
+    };
+
     /// The lines of a server's output the model keeps: it needs the address and the reason of an end
     inline constexpr size_t kMaxExportServeLogLines = 100;
 
@@ -63,14 +75,19 @@ namespace BECore {
     /**
      * @brief What the Export window's asset binds to
      *
-     * `platform`, `config`, `outputDirectory`, `errorsOnly` and the `included` of a scene are written by the controls of the panel; the rest is written
-     * by the model. The choices are read when an export starts. A condition of an asset is one bool or one comparison, so every state the panel shows
+     * `desktop`, `web`, `android`, `config`, `outputDirectory`, `errorsOnly` and the `included` of a scene are written by the controls of the panel;
+     * the rest is written by the model. The choices are read when an export starts. A condition of an asset is one bool or one comparison, so every state the panel shows
      * is a field of its own.
      */
     struct ExportPanelView {
         BE_CLASS(ExportPanelView)
 
-        BE_REFLECT_FIELD ExportPlatform platform = ExportPlatform::Desktop;
+        /// The targets the next export makes; a ticked one that is not offered is skipped
+        BE_REFLECT_FIELD bool desktop = true;
+        BE_REFLECT_FIELD bool web = false;
+        BE_REFLECT_FIELD bool android = false;
+        /// What the desktop export makes: "Mac app" or "Desktop"
+        BE_REFLECT_FIELD String desktopLabel = "Desktop";
         BE_REFLECT_FIELD ExportConfig config = ExportConfig::Debug;
         /// The folder of the package; empty is the export's default, a folder of `dist/` in the project
         BE_REFLECT_FIELD String outputDirectory;
@@ -89,7 +106,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool running = false;
         BE_REFLECT_FIELD bool canStart = true;
         BE_REFLECT_FIELD bool canCancel = false;
-        /// The last export succeeded, so there is a package to open and to run
+        /// A target of the last export succeeded and nothing runs, so there is a package to open and to run
         BE_REFLECT_FIELD bool hasResult = false;
         BE_REFLECT_FIELD String resultFolder;
         /// The result is one this computer can run: an APK is not
@@ -125,13 +142,12 @@ namespace BECore {
      * What is exported: the running app; with a project open, the project, as an app of its own, its web page or its APK. The export is the script's, except
      * in a package of the editor that can export by itself (`GetExportPackage`), which exports the open project only: as its app, or as its web page or APK
      * when the package carries that player (`FindExportWebPlayer`, `FindExportAndroidPlayer`).
-     * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
-     * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no
-     * new output allocates nothing.
-     * The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export
-     * starts. The assets are checked on command and at each start; a finding never stops an export.
+     * One export at a time, which makes the ticked targets one after another: a target that fails or is refused does not stop the rest. The process runs on while the panel is closed; its end and the
+     * rest of its output are taken by the next `Update` or `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update`
+     * with no new output allocates nothing. The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export starts.
+     * The assets are checked on command and at each start; a finding never stops an export.
      *
-     * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves when a process is launched, so only a start that took is a job.
+     * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves once, when the run launches its first process, so only a start that took is a job.
      *
      * Running a web result starts a server with a log of its own: `export.stop`, a new export and the model's end stop it, closing the panel does
      * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
@@ -230,11 +246,18 @@ namespace BECore {
 
     private:
         void Start();
-        /// What `Start` does once nothing runs; the error is why no process was started
-        [[nodiscard]] std::expected<void, String> Launch();
-        [[nodiscard]] std::expected<void, String> LaunchScript(const Path& project);
-        [[nodiscard]] std::expected<void, String> LaunchPackage(const Path& package, const Path& project);
-        /// Makes the export's log anew and follows it; its path
+        /// Starts the targets from `_current` on until one takes, and ends the run when none is left
+        void LaunchNext();
+        /// The error is why no process was started
+        [[nodiscard]] std::expected<void, String> Launch(ExportPlatform platform);
+        [[nodiscard]] std::expected<void, String> LaunchScript(const Path& project, ExportPlatform platform, StringView output);
+        [[nodiscard]] std::expected<void, String> LaunchPackage(const Path& package, const Path& project, ExportPlatform platform, StringView output);
+        /// The folder of the target @p platform: below the named one when the run has several, since an export replaces its folder whole
+        [[nodiscard]] String OutputOf(ExportPlatform platform) const;
+        [[nodiscard]] StringView LabelOf(ExportPlatform platform) const;
+        /// The state, the reason and the result of the run from its targets
+        void EndRun();
+        /// Makes the export's log anew and follows it, keeping the lines of the run; its path
         [[nodiscard]] std::expected<String, String> StartLog();
         /// Takes the process of a start that took
         [[nodiscard]] std::expected<void, String> Adopt(std::expected<UniquePtr<IExportProcess>, String> process);
@@ -258,6 +281,7 @@ namespace BECore {
         void ShowProblem(String problem);
         /// Makes the strings and the counts again when the output or the state moved
         void SyncView();
+        void SyncStatus();
         void SyncServerView();
         /// The file the export writes its output to; an error when there is no folder for it
         [[nodiscard]] std::expected<String, String> ExportLogPath() const;
@@ -287,6 +311,13 @@ namespace BECore {
         Optional<Path> _package;
         /// Why the export failed
         String _reason;
+        /// The targets of the last run
+        Vector<ExportTargetRun> _targets;
+        /// The target that runs, an index into `_targets`
+        size_t _current = 0;
+        /// The named output folder and the configuration the run started with
+        String _startedOutput;
+        ExportConfig _startedConfig = ExportConfig::Debug;
         FolderOpener _folderOpener;
         GameScenes _gameScenes;
         /// The scenes the user left out, kept while the list cannot be read
@@ -299,14 +330,16 @@ namespace BECore {
         const FileSystem* _fileSystem = nullptr;
         const EditorDocuments* _documents = nullptr;
         ExportState _state = ExportState::Idle;
-        /// What the last export was started for; the choice of the view may have moved since
-        ExportPlatform _startedPlatform = ExportPlatform::Desktop;
+        /// The platform of `resultFolder`
+        ExportPlatform _resultPlatform = ExportPlatform::Desktop;
         /// The last export was the package's own, so its app is started without the script
         bool _startedInPackage = false;
         bool _stopRequested = false;
         uint32_t _shownRevision = 0;
         bool _viewStale = true;
         bool _cancelRequested = false;
+        /// The run made its job: one run is one operation of the job kind, however many processes it starts
+        bool _runNoted = false;
         bool _editorStale = true;
         bool _pointerOver = false;
         EditorProgressHandle _progressSource;

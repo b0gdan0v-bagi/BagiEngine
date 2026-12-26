@@ -191,11 +191,13 @@ The app has no certificate. It opens on your Mac as it is, but a person who down
 
 The Windows editor has no **Export**, so it cannot make an app of your project.
 
+To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window names the result of each. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
+
 ### A web page of your project
 
 The same window makes a page that runs in a browser, with no compiler and no Python either:
 
-1. Pick **Web** at **Target**.
+1. At **Targets**, tick **Web** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Run**. The editor serves the page to your Mac only and opens your browser; **Stop** ends it.
 
@@ -207,11 +209,11 @@ A project with shaders of its own cannot be made into a page here, since the edi
 
 The same window makes an APK, the file an Android phone installs. It needs no Android Studio, no Java and no compiler. **Only the phone that the Android SDK imitates was tried**, not a real one.
 
-1. Pick **Android** at **Target**.
+1. At **Targets**, tick **Android** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Open folder**.
 
-The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Target** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
+The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Targets** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
 
 **Put it on a phone.** Copy the `.apk` file to the phone, for example over a cable or through your cloud drive, and tap it there. The first time, the phone asks you to allow installs from the app you opened it with: allow it, then tap the file again and press **Install**.
 

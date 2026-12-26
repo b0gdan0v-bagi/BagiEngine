@@ -16,7 +16,7 @@ Only where `editor_commands(id="project.new")` says `available`. Make one: `edit
 Only where `editor_commands(id="export.start")` says `available` (else tell the person what `unavailable` says), with a project open; save your edits first. The downloaded Mac editor needs no SDK, JDK or Python. The settings ("An Android app" above) are optional files of the project, written with your own file tool if you have one; raise `versionCode` in `android/app.json` for each update.
 
 1. `editor_panels()`: if `ExportPanel` is not `open`, `editor_command(id="view.export")` (on an open one it closes it).
-2. `editor_panel_set(id="ExportPanel", bind="export.platform", value="Android")`.
+2. Tick the box of Android alone: `editor_panel_set(id="ExportPanel", bind="export.android", value=true)` and `editor_panel_set(id="ExportPanel", bind="export.desktop", value=false)`.
 3. `editor_command(id="export.start")`, then `job_status(id, wait=30)` with its `job` until it ends; `<Name>.apk` is in `result.folder`. No `job`: `editor_panels(id="ExportPanel")` says why in `export.status`.
 
 Tell the person to copy the APK to the phone and open it there, and to keep a copy of the signing key's folder `BagiEngine/android-signing` (on a Mac in `~/Library/Application Support/`): without it no update of their apps installs.

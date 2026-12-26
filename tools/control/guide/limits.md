@@ -21,7 +21,7 @@ What a person can do in the editor and the app you can too, but for what this pa
 ## Export
 <!-- keywords: export, build the app, apk, web page, windows -->
 
-- The downloaded Mac editor exports the open project (`export.start`) as a Mac app, web page or APK (`ExportPanel`: `export.platform`; `export.run` tries no APK).
+- The downloaded Mac editor exports the open project (`export.start`) as a Mac app, web page or APK (`ExportPanel`: a box per target, `export.desktop`, `export.web`, `export.android`; `export.run` tries no APK).
 - The downloaded Windows editor, the demo's editor app, a browser and a phone export nothing: `editor_commands(id="export.start")` says `available: false` and `unavailable`, and the window `ExportPanel` is `unknown_panel`. Say so at once, with the way around.
 - The way around is the Mac editor (Mac app, web page, APK) or a build of the engine's sources: `python3 tools/export/export.py build --project <folder> --config release`, plus `--app --play` (the system's own app), `--platform web` or `--platform android`.
 - A demo editor has no project to export: the person makes their app in the plain BagiEngine editor first.
