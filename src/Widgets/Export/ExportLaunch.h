@@ -10,6 +10,7 @@
 namespace BECore {
 
     struct ExportAppRequest;
+    struct ExportDeviceRunRequest;
 
     /// The export script, relative to the engine checkout; its command line, output and exit codes: `tools/export/CLAUDE.md`
     inline constexpr StringView kExportScript = "tools/export/export.py";
@@ -51,8 +52,8 @@ namespace BECore {
     /// started by a bare name from PATH cannot say where it is
     [[nodiscard]] std::expected<String, String> ResolveExportExecutable(StringView programPath);
 
-    /// A started export or server. Destroying a running one cancels it; only an export of the package is waited for, and its running tool is
-    /// killed first
+    /// A started export, server or run on a device. Destroying a running one cancels it; only what runs on a thread of the editor (an export of the
+    /// package, a run on a device and its list) and a send are waited for, their running tool being killed first
     class IExportProcess {
     public:
         virtual ~IExportProcess() = default;
@@ -64,7 +65,8 @@ namespace BECore {
         /// Asks the process to give up; `Poll` tells when it has
         virtual void Cancel() = 0;
 
-        /// The line a send ends with (`Upload/ExportUpload.h`), empty until it came and for every other process
+        /// The line a send ends with (`Upload/ExportUpload.h`) or a run on a device or its list (`Device/ExportDeviceRun.h`), empty until it came
+        /// and for every other process
         [[nodiscard]] virtual StringView GetReport() const {
             return {};
         }
@@ -99,6 +101,13 @@ namespace BECore {
 
         /// Starts a send of packages (`StartExportUpload`), with its lines written to the file @p log, which is replaced
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) = 0;
+
+        /// Starts a list of the devices of @p adb (`RunExportDeviceList`) on a thread of its own, with its lines written to the file @p log, which
+        /// is replaced. The process must not outlive the launcher
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView adb, StringView log) = 0;
+
+        /// The same for a run of an APK on a device (`RunExportDevice`)
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest& request, StringView log) = 0;
 
         /// Starts @p arguments with no standard streams and forgets them: nothing tells how they ended
         [[nodiscard]] virtual std::expected<void, String> StartDetached(Span<const String> arguments) = 0;

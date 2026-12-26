@@ -45,6 +45,12 @@ namespace BECore {
         bool emulator = false;
     };
 
+    /// The word `adb` has for @p state
+    [[nodiscard]] StringView ExportAdbStateWord(ExportAdbState state);
+
+    /// The state of the word of `adb` @p word
+    [[nodiscard]] ExportAdbState ExportAdbStateOfWord(StringView word);
+
     /// What the person has to do before a run on a device in @p state; empty for one that is ready
     [[nodiscard]] StringView ExportAdbStateAdvice(ExportAdbState state);
 

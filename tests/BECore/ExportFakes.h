@@ -85,6 +85,22 @@ namespace BECore::Tests {
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
         }
 
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView, StringView) override {
+            return StartDevice();
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest&, StringView) override {
+            return StartDevice();
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartDevice() {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            device = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(device));
+        }
+
         /// Writes the address at once, as the real server does
         std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
             if (!refusal.empty()) {
@@ -153,6 +169,8 @@ namespace BECore::Tests {
         String uploadLogPath;
         FakeExportRun upload;
         int uploadStarts = 0;
+        /// The list of devices or the run on one, whichever was started last
+        FakeExportRun device;
         /// The folder of the last `StartPageServer`
         String servedFolder;
         FakeExportRun run;

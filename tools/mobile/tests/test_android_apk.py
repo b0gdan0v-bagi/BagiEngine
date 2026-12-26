@@ -564,3 +564,11 @@ def test_the_activity_turns_the_frame_report_extra_into_the_engines_argument():
     source = (android_apk.ENGINE_ANDROID / "java" / "dev" / "bagi" / "engine" / "BagiActivity.java").read_text(encoding="utf-8")
     assert '"dev.bagi.frameReport"' in source
     assert '"--frame-report="' in source
+
+
+def test_the_editor_starts_an_apk_with_the_extra_the_activity_reads():
+    engine = android_apk.ENGINE_ANDROID.parents[1]
+    header = (engine / "src" / "Widgets" / "Export" / "Device" / "ExportDeviceRun.h").read_text(encoding="utf-8")
+    named = re.search(r'kExportDeviceFramesExtra = "([^"]+)"', header)
+    activity = (android_apk.ENGINE_ANDROID / "java" / "dev" / "bagi" / "engine" / "BagiActivity.java").read_text(encoding="utf-8")
+    assert named and f'FRAME_REPORT_KEY = "{named.group(1)}"' in activity

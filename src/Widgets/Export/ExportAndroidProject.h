@@ -51,4 +51,7 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<ExportAndroidSettings, String> ReadExportAndroidSettings(const ExportProject& project);
 
+    /// Whether @p text is an Android package name; one that is holds nothing a shell of a device reads as its own
+    [[nodiscard]] bool IsExportAndroidPackageName(StringView text);
+
 }  // namespace BECore

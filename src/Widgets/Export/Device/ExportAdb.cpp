@@ -50,13 +50,6 @@ namespace BECore {
             return word;
         }
 
-        ExportAdbState StateOfWord(StringView word) {
-            if (word == "device") {
-                return ExportAdbState::Device;
-            }
-            return word == "unauthorized" ? ExportAdbState::Unauthorized : ExportAdbState::Offline;
-        }
-
     }  // namespace
 
     ExportAdbSources ReadExportAdbSources() {
@@ -97,6 +90,27 @@ namespace BECore {
         AdbOfTest() = eastl::move(adb);
     }
 
+    StringView ExportAdbStateWord(ExportAdbState state) {
+        switch (state) {
+            case ExportAdbState::Device:
+                return "device";
+            case ExportAdbState::Unauthorized:
+                return "unauthorized";
+            case ExportAdbState::Offline:
+                return "offline";
+        }
+        return {};
+    }
+
+    ExportAdbState ExportAdbStateOfWord(StringView word) {
+        for (const ExportAdbState state : {ExportAdbState::Device, ExportAdbState::Unauthorized}) {
+            if (word == ExportAdbStateWord(state)) {
+                return state;
+            }
+        }
+        return ExportAdbState::Offline;
+    }
+
     StringView ExportAdbStateAdvice(ExportAdbState state) {
         switch (state) {
             case ExportAdbState::Device:
@@ -125,7 +139,7 @@ namespace BECore {
             }
             ExportAdbDevice& device = devices.emplace_back();
             device.serial.assign(serial.data(), serial.size());
-            device.state = StateOfWord(state);
+            device.state = ExportAdbStateOfWord(state);
             device.emulator = serial.starts_with(kEmulatorSerialPrefix);
             while (!line.empty()) {
                 const StringView word = TakeWord(line);
