@@ -18,7 +18,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | The editor | A project open | What is exported |
 |------------|----------------|------------------|
 | run from a build | no | the running program, by the script (`--exe`), desktop or web |
-| run from a build | yes (`FileSystem::GetProjectFolder`) | the project as an app of its own, by the script (`--project --app --play`); desktop only, every scene |
+| run from a build | yes (`FileSystem::GetProjectFolder`) | by the script, every scene: the project as an app of its own (`--project --app --play`), or its web page (`--project --platform web`, `tools/export/web/CLAUDE.md`) |
 | a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp` |
 | such a package | no | nothing: the export fails and asks to open a project |
 
@@ -74,7 +74,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 ## Window
 
-`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Target and Scenes are hidden for a project's app, the configuration too in a package (`offersPlatform`, `offersScenes`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
+`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Scenes are hidden for a project, Target and the configuration in a package (`offersScenes`, `offersPlatform`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
 
 ## Tests
 

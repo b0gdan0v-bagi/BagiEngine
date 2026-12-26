@@ -207,8 +207,11 @@ namespace BECore {
         } else {
             arguments.emplace_back("--project");
             arguments.emplace_back(request.project.data(), request.project.size());
-            arguments.emplace_back("--app");
-            arguments.emplace_back("--play");
+            // A project's web page is no app: the script makes it from the folder alone
+            if (request.platform == ExportPlatform::Desktop) {
+                arguments.emplace_back("--app");
+                arguments.emplace_back("--play");
+            }
         }
         arguments.emplace_back("--config");
         arguments.emplace_back(request.config == ExportConfig::Release ? "release" : "debug");

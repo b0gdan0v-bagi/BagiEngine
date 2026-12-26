@@ -75,6 +75,12 @@ namespace BECore::Tests {
         EXPECT_EQ(arguments, expected);
     }
 
+    TEST(ExportLaunchTest, AProjectsWebPageIsAskedForWithoutTheAppOfTheDesktop) {
+        const Vector<String> arguments = BuildExportLaunch("python3", "/e/export.py", {.project = "/my game", .platform = ExportPlatform::Web});
+        const Vector<String> expected{"python3", "/e/export.py", "build", "--project", "/my game", "--config", "debug", "--platform", "web", "--cancel-on-stdin-close"};
+        EXPECT_EQ(arguments, expected);
+    }
+
     TEST(ExportLaunchTest, RunAndServeNameThePackageFolderAndAWebExportItsPlatform) {
         const Vector<String> expected{"python3", "/e/export.py", "run", "--dir", "/my game/dist"};
         EXPECT_EQ(BuildPackageRunLaunch("python3", "/e/export.py", "/my game/dist"), expected);

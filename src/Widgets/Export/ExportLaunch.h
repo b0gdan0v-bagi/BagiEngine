@@ -29,7 +29,7 @@ namespace BECore {
     struct ExportRequest {
         /// The running program, which names the game to export; not used with a @ref project
         StringView executable;
-        /// A project folder of data to make into an app of its own instead
+        /// A project folder of data to export instead: on the desktop as an app of its own, for the web as its page
         StringView project;
         ExportConfig config = ExportConfig::Debug;
         ExportPlatform platform = ExportPlatform::Desktop;

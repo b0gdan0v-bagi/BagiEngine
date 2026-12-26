@@ -104,15 +104,14 @@ namespace BECore::Tests {
         Open();
         EXPECT_TRUE(View().offersPlatform);
         EXPECT_TRUE(View().offersScenes);
-        // What was chosen before the project was opened must not reach the export
-        View().platform = ExportPlatform::Web;
+        // A scene left out before the project was opened must not reach the export
         ASSERT_EQ(View().scenes.size(), 2u);
         View().scenes[1].included = false;
         const Path project = _fixture.OpenProject();
         // A project's app does not need the program the editor runs as
         _fixture.commandLine.SetProgramPath("");
         ComeBack();
-        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_TRUE(View().offersPlatform);
         EXPECT_FALSE(View().offersScenes);
         EXPECT_TRUE(View().offersConfig);
 
@@ -129,6 +128,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_fixture.launcher.serverStarts, 0);
         const Vector<String> runPackage{_fixture.launcher.started.at(0), _fixture.script, "run", "--dir", "/pkg"};
         EXPECT_EQ(_fixture.launcher.detached, runPackage);
+    }
+
+    TEST_F(ExportPanelModelTest, AProjectOpenInABuildIsExportedAsItsWebPageAndServed) {
+        const Path project = _fixture.OpenProject();
+        _fixture.commandLine.SetProgramPath("");
+        Open();
+        View().platform = ExportPlatform::Web;
+        View().config = ExportConfig::Release;
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--config", "release", "--platform", "web",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        const Vector<String> served{_fixture.launcher.started.at(0), _fixture.script, "serve", "--dir", "/pkg", "--open", "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.served, served);
     }
 
     TEST_F(ExportPanelModelTest, APackageWithoutAProjectAsksToOpenOne) {
@@ -151,6 +172,8 @@ namespace BECore::Tests {
         const Path project = _fixture.OpenProject();
         _model->SetPackage(package);
         View().outputDirectory = " /out ";
+        // The hidden choice of the target must not reach the package's export
+        View().platform = ExportPlatform::Web;
 
         Run(EditorCommandIds::kExportStart);
 

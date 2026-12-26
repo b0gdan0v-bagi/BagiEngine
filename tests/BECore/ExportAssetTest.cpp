@@ -230,12 +230,13 @@ namespace BECore::Tests {
         ExportTestModel::instance->NotePointerOver(false);
         ExportTestModel::instance->NotePointerOver(true);
         Settle();
-        EXPECT_EQ(Find("Web"), nullptr);
+        EXPECT_NE(Find("Web"), nullptr);
         EXPECT_EQ(Find("Scenes"), nullptr);
         EXPECT_NE(Find("Release"), nullptr);
 
         ExportTestModel::instance->SetPackage(Path("/editor.app/Contents/Resources"));
         Settle();
+        EXPECT_EQ(Find("Web"), nullptr);
         EXPECT_EQ(Find("Release"), nullptr);
         EXPECT_NE(Find(kExportButton), nullptr);
     }

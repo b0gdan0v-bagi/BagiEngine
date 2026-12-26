@@ -74,8 +74,9 @@ namespace BECore {
         BE_REFLECT_FIELD ExportConfig config = ExportConfig::Debug;
         /// The folder of the package; empty is the export's default, a folder of `dist/` in the project
         BE_REFLECT_FIELD String outputDirectory;
-        /// The export takes a choice of the target and of the scenes: not one of a project's app
+        /// The export takes a choice of the target: not one by a package of the editor, which makes only its own system's app
         BE_REFLECT_FIELD bool offersPlatform = true;
+        /// The export takes a choice of the scenes: a project is exported with all of them
         BE_REFLECT_FIELD bool offersScenes = true;
         /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
         BE_REFLECT_FIELD bool offersConfig = true;
@@ -115,7 +116,7 @@ namespace BECore {
     /**
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
-     * What is exported: the running app; with a project open, the project as an app of its own. The export is the script's, except in a package
+     * What is exported: the running app; with a project open, the project, as an app of its own or its web page. The export is the script's, except in a package
      * of the editor that can export by itself (`GetExportPackage`), which exports the open project only.
      * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
      * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no

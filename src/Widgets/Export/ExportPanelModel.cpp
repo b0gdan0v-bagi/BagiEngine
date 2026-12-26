@@ -199,8 +199,8 @@ namespace BECore {
         const Path project = Files().GetProjectFolder();
         const Optional<Path>& package = Package();
         _startedInPackage = package.has_value();
-        // A project's app is made as a desktop one, whatever the hidden choice was left at
-        _startedPlatform = _startedInPackage || !project.Empty() ? ExportPlatform::Desktop : _view.platform;
+        // A package makes its own system's app, whatever the hidden choice was left at
+        _startedPlatform = _startedInPackage ? ExportPlatform::Desktop : _view.platform;
         if (!package) {
             return LaunchScript(project);
         }
@@ -470,9 +470,8 @@ namespace BECore {
 
     void ExportPanelModel::RefreshOffers() {
         const bool packaged = Package().has_value();
-        const bool appOfProject = packaged || !Files().GetProjectFolder().Empty();
-        _view.offersPlatform = !appOfProject;
-        _view.offersScenes = !appOfProject;
+        _view.offersPlatform = !packaged;
+        _view.offersScenes = !packaged && Files().GetProjectFolder().Empty();
         _view.offersConfig = !packaged;
     }
 

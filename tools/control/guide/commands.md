@@ -14,7 +14,7 @@ Menus, toolbar, palette and hotkeys run one row table. `editor_commands()` lists
 
 Over many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (the panel's progress fields) and, when the panel took the command, `job`, an id; no `job`: it refused (a run is going), see `watch`. `export.check` ends in one frame, no job.
 
-Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` is the panel's Cancel. An export lands in `result.folder` (a project's: `<project>/dist/<Name>-app`).
+Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` is the panel's Cancel. An export lands in `result.folder` (a project's: under `<project>/dist/`).
 
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->
