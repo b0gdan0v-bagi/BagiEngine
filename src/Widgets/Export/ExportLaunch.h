@@ -51,8 +51,8 @@ namespace BECore {
     /// started by a bare name from PATH cannot say where it is
     [[nodiscard]] std::expected<String, String> ResolveExportExecutable(StringView programPath);
 
-    /// A started export or server. Destroying a running one cancels it; only an export of the package is waited for, which may take as long as
-    /// the tool it runs
+    /// A started export or server. Destroying a running one cancels it; only an export of the package is waited for, and its running tool is
+    /// killed first
     class IExportProcess {
     public:
         virtual ~IExportProcess() = default;
