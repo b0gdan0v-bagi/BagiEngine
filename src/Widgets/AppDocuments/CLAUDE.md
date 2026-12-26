@@ -40,6 +40,10 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 - **Unsaved changes are never dropped silently.** `RequestNew`, `RequestOpen` and `RequestClose` over a dirty document only wait (`HasQuestion`) for `AnswerSave`, `AnswerDiscard` or `AnswerCancel`; a failed Save keeps the question.
 - **Undo.** A successful New or Open makes the document the undo target (`EditorUndoRegistry`), Close gives it back, and `Step` acts only while it is the target (`src/Widgets/EditorLayout/CLAUDE.md`, "Undo targets").
 
+## At the start
+
+A product whose editor is for its documents names one in `EditorConfig.xml`, `startDocument="kind/name"`: a first start opens it, a later one the document open last (`StartDocument.h`), so the panels of a document are on screen at once. It happens once a run, before the first frame, also behind a hidden window; `AppDocuments::TakeStart` keeps a mode switch from doing it again.
+
 ## The dialog
 
 `config/panels/AppDocumentsPanel.xml` (a `Dialogs` host) over `AppDocumentsModel` runs the `document.*` rows (`EditorCommands.h`, `showPanels` apart), the commands of the kinds and `edit.undo` / `edit.redo` while the open document is the undo target. A request from anywhere else goes through `AppDocuments` too, and the model shows its question. A refusal is the sentence of the dialog that is up, else a toast.
