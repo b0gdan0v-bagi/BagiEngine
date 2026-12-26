@@ -172,7 +172,7 @@ python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi
 | `UIColor` | read: a table `r`, `g`, `b`, `a`, and `token` (no `@`) when it has one. Written as a colour text (`"#RRGGBB"`, `"@primary"`) or such a table, `token` winning |
 | object | userdata |
 | struct, list (of a method call) | a table by field name, a list from 1; given ones are read raw (`BECore/Scripting/CLAUDE.md`, "Calls") |
-| node, `NodeId`, component (of a method call) | a node value, a component its object value; only of the script's scene, else left out of the result |
+| node, `NodeId`, component (of a method call) | a node value, a component its object value; a link outside the script's scene is left out of the result, a `NodeId` there is a removed node |
 | empty `Optional`, `void` | `nil`; a `nil` argument leaves an `Optional` out, and writing `nil` is `unsupported_type` |
 
 A `vector` and a table do not say which math value they are: the field, the path (`IScriptHost::MathTypeAt`) or the parameter does. The double types keep double precision, so a `vector`, which holds floats, is refused for them.
