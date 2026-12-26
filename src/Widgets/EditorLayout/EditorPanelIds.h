@@ -14,6 +14,7 @@ namespace BECore {
         inline constexpr auto kProfiler = "Profiler"_intern;
         inline constexpr auto kPoolStrings = "PoolStrings"_intern;
         inline constexpr auto kGenerate = "Generate"_intern;
+        inline constexpr auto kArtInbox = "ArtInbox"_intern;
         inline constexpr auto kAppPanel = "AppPanel"_intern;
         inline constexpr auto kFileChanges = "FileChanges"_intern;
         inline constexpr auto kFieldHelp = "FieldHelp"_intern;

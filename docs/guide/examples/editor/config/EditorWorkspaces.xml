@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<root>
+    <workspaces>
+        <item name="Lab" chat="false" leftWidth="0.2" rightWidth="0.22" centerBottomHeight="0.28" rightBottomHeight="0.5">
+            <panels>
+                <item panel="Viewport" slot="Center"/>
+                <item panel="SceneEditor" slot="Left"/>
+                <item panel="AssetBrowser" slot="Left" open="false"/>
+                <item panel="Console" slot="CenterBottom" front="true"/>
+                <item panel="History" slot="Right"/>
+            </panels>
+            <pins><item panel="SceneEditor"/><item panel="AssetBrowser"/><item panel="Console"/></pins>
+        </item>
+    </workspaces>
+</root>

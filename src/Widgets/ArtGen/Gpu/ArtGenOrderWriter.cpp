@@ -13,6 +13,7 @@
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
+#include <Widgets/ArtGen/Sets/ArtGenSet.h>
 
 namespace BECore {
 
@@ -41,8 +42,8 @@ namespace BECore {
             String name;
             String data;  // CompactObject() of its file or draft
             String workflow;
-            bool carried = false;  // the machine does not have it
-            bool isImage = false;
+            bool carried = false;                 // the machine does not have it
+            String kind;                          // of its workflow
             Optional<ArtGenReference> reference;  // its own
         };
 
@@ -51,7 +52,7 @@ namespace BECore {
             String graph;
             String inputs;
             bool carried = false;
-            bool isImage = false;
+            String kind;
             Vector<String> mapped;  // of its `reference` map
         };
 
@@ -270,8 +271,7 @@ namespace BECore {
             JsonTape tape;
             static_cast<void>(tape.Parse(workflow.inputs));
             const JsonView root(tape, 0);
-            const Optional<String> kind = GetParamString(root, "kind");
-            workflow.isImage = !kind || *kind == "image";
+            workflow.kind = GetParamString(root, "kind").value_or(String(kKindImage));
             if (const Optional<JsonView> map = FindParam(root, "reference")) {
                 for (const JsonMember member : map->Members()) {
                     String mapped;
@@ -315,7 +315,7 @@ namespace BECore {
             if (!workflow) {
                 return std::unexpected(workflow.error());
             }
-            preset.isImage = workflow->isImage;
+            preset.kind = workflow->kind;
             if (const Optional<JsonView> reference = FindParam(root, "reference")) {
                 auto read = ReadArtGenReference(*reference);
                 if (!read) {
@@ -455,10 +455,34 @@ namespace BECore {
             return reference;
         }
 
+        /// The reference @p preset is run with: the run's replaces its own
+        const Optional<ArtGenReference>& ReferenceOf(const Order& order, const Preset& preset) {
+            return order.reference ? order.reference : preset.reference;
+        }
+
+        bool IsSource(const Optional<ArtGenReference>& reference) {
+            return reference && StringView(reference->mode) == kArtGenReferenceSourceMode;
+        }
+
+        /// A model is made from a `source` picture, and only a picture follows one by another mode. A wrong pair is refused here, before
+        /// the picture leaves this computer for a server that refuses it
+        std::expected<void, String> CheckReferenceKind(const Preset& preset, const Optional<ArtGenReference>& reference) {
+            if (!reference || preset.kind == (IsSource(reference) ? kKindModel : kKindImage)) {
+                return {};
+            }
+            if (preset.kind == kKindModel) {
+                return std::unexpected(Format("the preset '{}' makes a 3D model, which takes only a '{}' picture, not a '{}' one", preset.name, kArtGenReferenceSourceMode, reference->mode));
+            }
+            if (IsSource(reference)) {
+                return std::unexpected(Format("the preset '{}' makes no 3D model, so it takes no '{}' picture", preset.name, kArtGenReferenceSourceMode));
+            }
+            return std::unexpected(Format("the preset '{}' makes no picture, so it takes no reference", preset.name));
+        }
+
         /// The reference pictures of the presets, then the sketches of the objects
         std::expected<void, String> TakePictures(const Folders& folders, Order& order) {
             for (const Preset& preset : order.presets) {
-                const Optional<ArtGenReference>& reference = order.reference ? order.reference : preset.reference;
+                const Optional<ArtGenReference>& reference = ReferenceOf(order, preset);
                 if (!reference) {
                     continue;
                 }
@@ -474,7 +498,7 @@ namespace BECore {
             for (const ArtGenOrderItem& item : order.items) {
                 const StringView wanted = item.preset.empty() ? StringView(order.presets.front().name) : StringView(item.preset);
                 const auto chosen = std::find_if(order.presets.begin(), order.presets.end(), [&](const Preset& preset) { return preset.name == wanted; });
-                if (item.name.empty() || !chosen->isImage) {
+                if (item.name.empty() || chosen->kind != kKindImage) {
                     continue;
                 }
                 const String sketch = Format("{}/{}.png", kSketchesFolder, item.name);
@@ -658,9 +682,6 @@ namespace BECore {
 
             if (request.reference) {
                 for (Preset& each : order.presets) {
-                    if (!each.isImage) {
-                        return std::unexpected(Format("the preset '{}' makes no picture, so it takes no reference", each.name));
-                    }
                     // An engine preset too: the order's copy is what holds the reference
                     each.carried = true;
                 }
@@ -669,6 +690,11 @@ namespace BECore {
                     return std::unexpected(std::move(reference.error()));
                 }
                 order.reference = std::move(*reference);
+            }
+            for (const Preset& each : order.presets) {
+                if (const auto fits = CheckReferenceKind(each, ReferenceOf(order, each)); !fits) {
+                    return std::unexpected(fits.error());
+                }
             }
 
             if (const auto taken = TakeWorkflows(folders, order); !taken) {
@@ -700,15 +726,17 @@ namespace BECore {
         if (!order) {
             return std::unexpected(order.error());
         }
+        const bool fromPicture = std::any_of(order->presets.begin(), order->presets.end(), [&](const Preset& preset) { return IsSource(ReferenceOf(*order, preset)); });
+        const size_t limit = fromPicture ? kMaxArtGenSourceOrderBytes : kMaxArtGenOrderBytes;
         String text = OrderText(*order);
-        while (text.size() > kMaxArtGenOrderBytes) {
+        while (text.size() > limit) {
             const auto halved = HalveLargestArtGenOrderPicture(order->pictures);
             if (!halved) {
                 return std::unexpected(halved.error());
             }
             if (!*halved) {
                 return std::unexpected(Format("the order is {} bytes, at most {}, and no picture above {} px is left to make smaller (pictures: {}): order fewer objects or shorten the texts",
-                                              text.size(), kMaxArtGenOrderBytes, kMinArtGenOrderShrunkSide, DescribeArtGenOrderPictures(order->pictures)));
+                                              text.size(), limit, kMinArtGenOrderShrunkSide, DescribeArtGenOrderPictures(order->pictures)));
             }
             text = OrderText(*order);
         }

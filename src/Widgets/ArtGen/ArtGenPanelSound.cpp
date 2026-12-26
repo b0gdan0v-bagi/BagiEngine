@@ -3,22 +3,15 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr size_t kWaveformBuckets = 110;
         constexpr StringView kPlaceholderName = "<name>";
         constexpr StringView kUseOnSelectedTip = "Put the clip on the AudioSourceComponent of the node selected in the Scene Editor";
         constexpr StringView kSelectANodeTip = "Select a node in the Scene Editor first";
-
-        DecodedAudio DecodedOf(const AudioClip& clip) {
-            DecodedAudio audio;
-            audio.format = clip.GetFormat();
-            audio.samples.assign(clip.GetSamples().begin(), clip.GetSamples().end());
-            return audio;
-        }
 
         String RateText(uint32_t rate) {
             return rate == 0 ? String("the file's") : Format("{} Hz", rate);
@@ -149,7 +142,7 @@ namespace BECore {
             return;
         }
         if (!_preview) {
-            auto processed = ProcessArtGenSound(DecodedOf(*clip), _soundSettings);
+            auto processed = ProcessArtGenSound(DecodedOfArtGenClip(*clip), _soundSettings);
             if (processed) {
                 _preview = AudioClip::Create("artgen-preview"_intern, std::move(*processed));
                 _previewError.clear();
@@ -239,8 +232,8 @@ namespace BECore {
         }
         for (SoundRow& row : _sounds) {
             if (!row.measured && row.clip && row.clip->GetState() == ResourceState::Loaded) {
-                const DecodedAudio audio = DecodedOf(*row.clip);
-                row.waveform = BuildArtGenWaveform(audio, kWaveformBuckets);
+                const DecodedAudio audio = DecodedOfArtGenClip(*row.clip);
+                row.waveform = BuildArtGenWaveform(audio, kArtGenWaveformBuckets);
                 row.stats = MeasureArtGenSound(audio);
                 row.measured = true;
             }

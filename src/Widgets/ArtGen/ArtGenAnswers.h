@@ -122,6 +122,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<uint32_t> height;
         BE_REFLECT_FIELD Optional<uint32_t> images;
         BE_REFLECT_FIELD Optional<uint32_t> joints;
+        BE_REFLECT_FIELD Optional<String> madeFor;  // an inbox accept of another project's order: the app its record names
         BE_REFLECT_FIELD Optional<uint32_t> materials;
         BE_REFLECT_FIELD Optional<uint32_t> meshes;
         BE_REFLECT_FIELD Optional<String> model;

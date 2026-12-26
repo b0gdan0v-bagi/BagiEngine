@@ -66,6 +66,7 @@ namespace BECore {
             {"history", ICON_LC_HISTORY},
             {"image", ICON_LC_IMAGE},
             {"image-plus", ICON_LC_IMAGE_PLUS},
+            {"inbox", ICON_LC_INBOX},
             {"info", ICON_LC_INFO},
             {"languages", ICON_LC_LANGUAGES},
             {"layers", ICON_LC_LAYERS},

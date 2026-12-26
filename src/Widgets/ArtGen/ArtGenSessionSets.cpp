@@ -188,6 +188,7 @@ namespace BECore {
             _run = ArtGenRun{};
         }
         _appRoot = String(root);
+        _inbox.SetRoot(StringView(_appRoot));
         _sets.clear();
         _setQueue.clear();
         if (!_appRoot.empty()) {
@@ -756,6 +757,14 @@ namespace BECore {
         return reply;
     }
 
+    void ArtGenSession::NoteInboxPick(StringView set, StringView job, int64_t seed) {
+        // The manifest has the pick already, so a state that cannot be written only keeps an old mark
+        if (const auto noted = _inbox.NotePicked(set, job, seed); !noted) {
+            LOG_WARNING("Art inbox: the pick of the job '{}' is not noted: {}", job, noted.error());
+        }
+        AskGpuFrame();  // the server's reader sends it
+    }
+
     ArtGenSetEdit ArtGenSession::PickVariant(StringView setName, StringView jobName, int64_t seed, ArtGenSwitch* write) {
         ArtGenSet* set = MutableSet(setName);
         ArtGenSetJob* job = set != nullptr ? FindJob(*set, jobName) : nullptr;
@@ -767,15 +776,21 @@ namespace BECore {
         }
         if (job->accepted && job->accepted->kept) {
             // A kept row is final; a manifest from before Keep trimmed the variants may still list others
-            return job->pick == seed ? ArtGenSetEdit::Ok : ArtGenSetEdit::NoVariant;
+            if (job->pick != seed) {
+                return ArtGenSetEdit::NoVariant;
+            }
+            NoteInboxPick(setName, jobName, seed);
+            return ArtGenSetEdit::Ok;
         }
         if (!IsLive(*job)) {
             BECore::PickVariant(*job, seed);
             SaveSet(*set);
             ++_version;
+            NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
         if (job->pick == seed) {
+            NoteInboxPick(setName, jobName, seed);
             return ArtGenSetEdit::Ok;
         }
 
@@ -808,6 +823,7 @@ namespace BECore {
         job->accepted->date = NewAcceptDate(*set, name);
         SaveSet(*set);
         ++_version;
+        NoteInboxPick(setName, jobName, seed);
         if (write != nullptr) {
             write->answer = std::move(*answer);
         }
@@ -815,6 +831,10 @@ namespace BECore {
     }
 
     std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptSetVariant(StringView setName, StringView jobName, int64_t seed, StringView sprite) {
+        return WriteSetVariant(setName, jobName, seed, sprite, nullptr);
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::WriteSetVariant(StringView setName, StringView jobName, int64_t seed, StringView sprite, SceneNode* node) {
         const ArtGenSet* set = FindSet(setName);
         const ArtGenSetJob* job = set != nullptr ? FindJob(*set, jobName) : nullptr;
         if (job == nullptr) {
@@ -842,7 +862,7 @@ namespace BECore {
             // Not accepted as a whole yet: the preset's settings, a frame of this image's own. A legacy set keeps the identity plan
             plan.settings = ImageSettingsOf(StringView(set->presetData), StringView(set->preset));
         }
-        return _acceptor(*variant, sprite, plan, nullptr);
+        return _acceptor(*variant, sprite, plan, node);
     }
 
     void ArtGenSession::RegisterSetControl(ControlService& service) {
@@ -1199,6 +1219,7 @@ namespace BECore {
         Vector<Written> written;
         auto markRow = [&](ArtGenSetJob& job, int64_t seed) {
             job.pick = seed;
+            NoteInboxPick(StringView(set->name), StringView(job.name), seed);
             job.accepted = ArtGenSetAccepted{job.name, NewAcceptDate(*set, job.name), false};
             // The frame is kept with the first row written, so a refusal or a failed first row leaves the set as it was
             if (image && !set->processing) {

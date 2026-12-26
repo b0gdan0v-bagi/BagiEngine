@@ -273,7 +273,54 @@ The app lands in the same folder, and what is said above about your key, touch a
 
 ## 7. Order art from your GPU machine
 
-The **Generate** panel can order pictures, sounds and 3D models from a PC of yours that runs ComfyUI, with no Python on this computer. It needs a server between the two, which takes the order and gives it to the PC. The package does not bring one: ask whoever runs your machine for the server's address and a token of yours. The editor is only tried against a stand-in server, not yet against a real one.
+The **Generate** panel can order pictures, sounds and 3D models from a PC of yours that runs ComfyUI, with no Python on this computer. A small server on that PC takes the orders: the generation service. You set it up there once, then sign in from the editor.
+
+The service and the editor were tried together on a Mac, with a test generator that draws placeholders. They have not been run on a real PC with a graphics card yet, and the start with Windows has not been run on Windows.
+
+### Set up the PC with the graphics card
+
+The package does not bring the service. The PC needs the sources of the engine and [Python](https://www.python.org/downloads/) 3.10 or newer. Run the commands from the folder of the engine.
+
+First install ComfyUI and its models. This downloads several gigabytes and asks before it starts:
+
+<!-- command -->
+```bash
+python tools/artgen/artgen_setup.py install
+```
+
+Add `--audio` for sounds and `--model` for 3D models ([what they need](../../tools/artgen/comfyui/CLAUDE.md#models)). A 3D model also needs [Blender](https://www.blender.org/download/) on the PC and an NVIDIA card.
+
+Issue a token. It is your password for the service and is shown only once, so copy it somewhere safe:
+
+<!-- command -->
+```bash
+python tools/artgen/artgen_server.py token issue --name mac
+```
+
+Make the service start each time you sign in to Windows:
+
+<!-- command -->
+```bash
+python tools/artgen/artgen_server.py autostart install
+```
+
+It starts at your next sign-in, with no window. To start it now, run this and leave the window open:
+
+<!-- command -->
+```bash
+python tools/artgen/artgen_server.py serve
+```
+
+The service answers only to its own PC. So that your other computer can reach it, put a private network between the two, for example [Tailscale](https://tailscale.com/download) with both computers signed in to one account. Then run this on the PC:
+
+<!-- command -->
+```bash
+tailscale serve --bg 8791
+```
+
+It prints an address that starts with `https://`. That is the server's address.
+
+### Sign in and order
 
 Sign in once. Only you do this; an agent cannot.
 
@@ -281,9 +328,15 @@ Sign in once. Only you do this; an agent cannot.
 2. Type the server's address into **Server**. It starts with `https://`, and may have a port. `http://` works only for a server on this computer.
 3. Copy your token, then press **Paste token**. The token is never shown. It stays in a file of the editor's own folder that only you can read, not in your project.
 
-Then pick a preset, type what you want into the subject field and press **Generate**. The panel shows your place in the queue and the progress, and **Cancel** stops the order. A machine that is off keeps your order until it is on. Pick the variant you like and accept it: it becomes a file of your project, in `assets/artgen`. You can close the editor while you wait: it finds the order again when you open the project.
+Then pick a preset, type what you want into the subject field and press **Generate**. The panel shows your place in the queue and the progress, and **Cancel** stops the order. While the PC is off, your order waits. Pick the variant you like and accept it: it becomes a file of your project, in `assets/artgen`. You can close the editor while you wait: it finds the order again when you open the project.
+
+A 3D model can also be made from a picture, such as one you accepted. Pick the preset `model`, type the picture's path into **File** (an accepted sprite lies in `assets/artgen`), and press **Use file**.
 
 **Sign out** forgets the token. An agent you connected (step 5) can order, follow, cancel and accept for you once you have signed in: ask it, for example, "make me a sprite of a red apple".
+
+### What has arrived
+
+**Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. For an order of your server the choice travels both ways: what you choose or reject here is sent to the server, also after you were offline, and what was marked there, on a web page for instance, shows here after **Refresh**. A connected agent can do the same.
 
 ## Update it
 
@@ -315,7 +368,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - A shader that your project adds is not compiled: the package has no shader tools.
 - The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
-- The **Generate** panel orders only from your own GPU machine, behind a server ([step 7](#7-order-art-from-your-gpu-machine)). A generator on this computer and the paid ones need Python and the sources of the engine.
+- The **Generate** panel orders only from your own GPU machine, through its service ([step 7](#7-order-art-from-your-gpu-machine)). A generator on this computer and the paid ones need Python and the sources of the engine.
 - The Windows editor and the demo's editor app have no **Export**, and their **Build** menu says why.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

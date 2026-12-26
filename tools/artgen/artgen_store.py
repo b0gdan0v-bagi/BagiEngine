@@ -17,6 +17,9 @@ HOME_ENV = "BAGI_CI_HOME"
 RUN_ENV = "CI_RUN_ID"
 # The read size of a file that is hashed: a model is large
 HASH_BLOCK = 1 << 20
+# Windows refuses to rename over a file another program has open: a reader of it, a virus scanner, an indexer
+REPLACE_ATTEMPTS = 50
+REPLACE_WAIT_SECONDS = 0.02
 # A folder of the root that is no app's: what a person puts there is read by a run, never written
 INBOX = "inbox"
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -41,6 +44,18 @@ def file_sha256(path):
         while block := file.read(HASH_BLOCK):
             digest.update(block)
     return digest.hexdigest()
+
+
+def replace_file(source, target):
+    """`os.replace` that waits for whoever holds one of the two files; the last refusal is raised."""
+    for attempt in range(1, REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS:
+                raise
+            time.sleep(REPLACE_WAIT_SECONDS)
 
 
 def root(environ=None):

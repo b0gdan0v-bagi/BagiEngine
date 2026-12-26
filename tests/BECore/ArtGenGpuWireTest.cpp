@@ -183,9 +183,24 @@ namespace BECore::Tests {
         EXPECT_EQ(WriteArtGenGpuNewOrder(order), R"({"app":"chess","count":4,"key":"k-1","order":"artgen-order: 1\n{\"preset\": \"coin\"}\n","preset":"coin"})");
     }
 
+    TEST(ArtGenGpuWireTest, AFilesChoiceIsReadAndAnotherWordIsUndecided) {
+        const ArtGenGpuOrder order = ReadOrder(DoneOrder(Format("{},{},{},{}", FileRow(0, "a.png", 1, kDigest, R"(, "choice": "chosen")"), FileRow(1, "b.png", 1, kDigest, R"(, "choice": "rejected")"),
+                                                                FileRow(2, "c.png", 1, kDigest, R"(, "choice": "starred")"), FileRow(3, "d.png"))));
+        ASSERT_EQ(order.files.size(), 4u);
+        EXPECT_EQ(order.files[0].choice, ArtGenGpuChoice::Chosen);
+        EXPECT_EQ(order.files[1].choice, ArtGenGpuChoice::Rejected);
+        EXPECT_EQ(order.files[2].choice, ArtGenGpuChoice::None);
+        EXPECT_EQ(order.files[3].choice, ArtGenGpuChoice::None);
+    }
+
+    TEST(ArtGenGpuWireTest, TheChoiceBodyNamesTheFilesByNumber) {
+        EXPECT_EQ(WriteArtGenGpuChoices({{2, ArtGenGpuChoice::Chosen}, {0, ArtGenGpuChoice::Rejected}, {1, ArtGenGpuChoice::None}}), R"({"files":{"2":"chosen","0":"rejected","1":"none"}})");
+    }
+
     TEST(ArtGenGpuWireTest, TheRequestPathsNameTheOrder) {
         EXPECT_EQ(ArtGenGpuOrderPath("o1"), "/api/art/v1/orders/o1");
         EXPECT_EQ(ArtGenGpuCancelPath("o1"), "/api/art/v1/orders/o1/cancel");
+        EXPECT_EQ(ArtGenGpuChoicePath("o1"), "/api/art/v1/orders/o1/choice");
         EXPECT_EQ(ArtGenGpuFilePath("o1", 3), "/api/art/v1/orders/o1/files/3");
     }
 

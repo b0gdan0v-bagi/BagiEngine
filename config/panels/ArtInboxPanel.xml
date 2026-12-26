@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<PanelAsset id="ArtInbox" title="Art Inbox" command="view.artInbox" description="The art that has arrived in the project, from every source: look, choose, reject and accept" category="Assets" icon="inbox" place="Left" open="false" width="520" height="700">
+  <sources>
+    <item name="inbox" model="ArtInboxPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelRow" id="toolbar">
+      <elements>
+        <element type="PanelButton" id="refresh" icon="refresh-cw" text="Refresh" command="artInbox.refresh" tooltip="Read artgen/out again and ask My GPU machine for its orders"/>
+        <element type="PanelText" id="count" bind="inbox.countText" style="Disabled" visible="inbox.hasOrders"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="notice" icon="circle-alert" bind="inbox.notice" style="Warning" wrap="true" visible="inbox.hasNotice"/>
+    <element type="PanelEmptyState" id="nothing" icon="inbox" text="No art has arrived yet. What Generate makes, the orders done on My GPU machine and the archive of a CI run unzipped under artgen/out/ show here" visible="inbox.empty"/>
+    <element type="PanelTable" id="orders" source="inbox.orders" scrollRows="8" visible="inbox.hasOrders">
+      <columns>
+        <item type="Text" id="newMark" field="newMark"/>
+        <item type="Selectable" id="subject" title="Subject" field="subject" selectedField="selected" command="artInbox.select" argument="id"/>
+        <item type="Text" id="source" title="Source" field="source"/>
+        <item type="Text" id="date" title="Date" field="date"/>
+        <item type="Text" id="kind" title="Kind" field="kind"/>
+        <item type="Text" id="count" title="Count" field="count"/>
+        <item type="Text" id="madeFor" title="Project" field="madeFor"/>
+      </columns>
+    </element>
+    <element type="PanelSeparator" id="remoteLine" title="Waiting on My GPU machine" visible="inbox.hasRemote"/>
+    <element type="PanelTable" id="remote" source="inbox.remote" scrollRows="4" visible="inbox.hasRemote">
+      <columns>
+        <item type="Button" id="get" icon="download" tooltip="Get files: take this order's files into the project" command="artInbox.get" argument="id" enableField="canGet"/>
+        <item type="Text" id="id" title="Order" field="id"/>
+        <item type="Text" id="madeFor" title="Project" field="madeFor"/>
+        <item type="Text" id="state" title="State" field="state"/>
+      </columns>
+    </element>
+    <element type="PanelSeparator" id="pickedLine" visible="inbox.picked.has"/>
+    <element type="PanelText" id="pickedTitle" bind="inbox.picked.title" wrap="true" visible="inbox.picked.has"/>
+    <element type="PanelText" id="pickedDetails" bind="inbox.picked.details" style="Disabled" wrap="true" visible="inbox.picked.has"/>
+    <element type="PanelRow" id="marks" visible="inbox.picked.has">
+      <elements>
+        <element type="PanelButton" id="choose" icon="check" text="Choose" command="artInbox.choose" enableWhen="inbox.picked.canChoose"/>
+        <element type="PanelButton" id="reject" icon="x" text="Reject" command="artInbox.reject" enableWhen="inbox.picked.canReject"/>
+        <element type="PanelButton" id="unmark" icon="rotate-ccw" text="Unmark" command="artInbox.unmark" enableWhen="inbox.picked.canUnmark" tooltip="Take back the choice or the rejection of the picked variant"/>
+        <element type="PanelButton" id="rejectOrder" icon="trash-2" text="Reject order" command="artInbox.rejectOrder" tooltip="Reject every variant of this order; the files stay"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="listenRow" visible="inbox.picked.has and inbox.picked.isSound">
+      <elements>
+        <element type="PanelButton" id="play" icon="play" text="Play" command="artInbox.listen" enableWhen="inbox.picked.canListen" visible="!inbox.picked.playing" tooltip="Listen to the picked sound (the editor's Ui bus)"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop" command="artInbox.listen" visible="inbox.picked.playing"/>
+      </elements>
+    </element>
+    <element type="PanelSeparator" id="acceptLine" title="Accept" visible="inbox.picked.has"/>
+    <element type="PanelInput" id="name" bind="inbox.picked.name" text="Name" visible="inbox.picked.has" tooltip="The sprite, sound or model the variant becomes in the project: 1 to 64 of A-Z a-z 0-9 _ -"/>
+    <element type="PanelCheckbox" id="useOnSelected" bind="inbox.picked.useOnSelected" text="Use on selected" enableWhen="inbox.picked.haveNode" visible="inbox.picked.has" tooltip="Put it on the node selected in the Scene Editor too"/>
+    <element type="PanelRow" id="acceptRow" visible="inbox.picked.has">
+      <elements>
+        <element type="PanelButton" id="accept" icon="check-check" text="Accept" command="artInbox.accept" enableWhen="inbox.picked.canAccept" tooltip="Write the picked variant into the project"/>
+        <element type="PanelText" id="acceptMadeFor" bind="inbox.picked.madeFor" style="Warning" visible="inbox.picked.hasMadeFor"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="saved" bind="inbox.picked.message" style="Success" wrap="true" visible="inbox.picked.hasMessage and !inbox.picked.failed"/>
+    <element type="PanelText" id="failed" bind="inbox.picked.message" style="Error" wrap="true" visible="inbox.picked.hasMessage and inbox.picked.failed"/>
+    <element type="PanelSlot" id="variants" name="artInboxVariants" visible="inbox.picked.has"/>
+  </elements>
+</PanelAsset>

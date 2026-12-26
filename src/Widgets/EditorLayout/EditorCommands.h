@@ -140,11 +140,12 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewLayoutPhone, "view.layoutPhone", CATEGORY = View);
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         BE_EDITOR_COMMAND(kPhoneOpen, "phone.open", CATEGORY = View);
-        /// Send a panel of the dock to the column on the left, under the viewport or into a window of its own, and keep its tab in the rail or drop it; the argument
+        /// Send a panel of the dock to the column on the left or on the right, under the viewport or into a window of its own, and keep its tab in the rail or drop it; the argument
         /// is the panel's id. EditorLayoutWidget runs them; a paged layout has none of those places
         BE_EDITOR_COMMAND(kViewMovePanelLeft, "view.movePanelLeft", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewMovePanelBottom, "view.movePanelBottom", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewMovePanelWindow, "view.movePanelWindow", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewMovePanelRight, "view.movePanelRight", CATEGORY = View);
         /// Opens "All", the popup with every panel of the dock (PanelShell/PanelAll.h). EditorLayoutWidget runs it; a paged layout has none
         BE_EDITOR_COMMAND(kViewAllPanels, "view.allPanels", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewPinPanel, "view.pinPanel", CATEGORY = View);
@@ -273,6 +274,19 @@ namespace BECore {
         /// Sign in to and out of "My GPU machine" in the Generate panel: the token comes from the clipboard. Both are the person's (EditorCommandAccess)
         BE_EDITOR_COMMAND(kArtGenPasteToken, "artgen.pasteToken", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtGenSignOut, "artgen.signOut", CATEGORY = Assets);
+        /// Shows and hides the Art Inbox panel: the `command` of config/panels/ArtInboxPanel.xml
+        BE_EDITOR_COMMAND(kViewArtInbox, "view.artInbox", CATEGORY = Assets);
+        /// The Art Inbox panel's buttons: ArtInboxPanelModel runs them only while its panel is open. The argument of `select` is the id of an order,
+        /// of `get` the id of a remote one; the others act on the picked order or variant
+        BE_EDITOR_COMMAND(kArtInboxRefresh, "artInbox.refresh", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxSelect, "artInbox.select", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxGet, "artInbox.get", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxChoose, "artInbox.choose", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxReject, "artInbox.reject", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxUnmark, "artInbox.unmark", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu

@@ -36,11 +36,18 @@ namespace BECore::Tests {
         constexpr int kSettleFrames = 4;
         constexpr const char* kPanelName = "Number###NumberPanel";
         constexpr const char* kOtherName = "Other";
+        constexpr const char* kSecondName = "Second###SecondPanel";
 
         constexpr const char* kPanelAsset = R"(<PanelAsset id="NumberPanel" title="Number" width="300" height="200">
   <elements>
     <element type="PanelButton" id="add" text="Add two" command="number.add" argument="2"/>
     <element type="PanelButton" id="close" text="Put it away" command="document.close"/>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kSecondAsset = R"(<PanelAsset id="SecondPanel" title="Second" width="300" height="200">
+  <elements>
+    <element type="PanelButton" id="add" text="Add one" command="number.add" argument="1"/>
   </elements>
 </PanelAsset>)";
 
@@ -66,13 +73,17 @@ namespace BECore::Tests {
             IntrusivePtr<AppDocumentsModel> _model = New<AppDocumentsModel>();
         };
 
-        /// A host that answers where a document's panel is placed as the layout widget does, from its dock
+        /// A host that answers where a document's panel is placed and stands as the layout widget does, from its dock
         class PlacingHost : public ProbeEditorLayoutHost {
         public:
             PlacingHost(const Path& folder, const PanelDock& dock) : ProbeEditorLayoutHost(folder), _dock(dock) {}
 
             [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override {
                 return _dock.FindPlacedPanelOpen(panel);
+            }
+
+            [[nodiscard]] Optional<PanelPlace> FindPanelColumn(PoolString panel) const override {
+                return _dock.FindPanelColumn(panel);
             }
 
         private:
@@ -90,6 +101,7 @@ namespace BECore::Tests {
                 MakeEmptyDirectory(_dir);
                 WriteFile(_dir / "NumberPanel.xml", kPanelAsset);
                 WriteFile(_dir / "NumberPalette.xml", kPaletteAsset);
+                WriteFile(_dir / "SecondPanel.xml", kSecondAsset);
                 ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
                 _configs.Initialize();
 
@@ -139,16 +151,45 @@ namespace BECore::Tests {
                 ASSERT_EQ(_widget->GetPanels().size(), _document->panels.size());
             }
 
-            /// The editor of an app whose workspace `Lab` docks the document's panel on the left and whose `Bench` does not dock it
+            /// The editor of an app whose workspace `Lab` docks the document's panel on the left and whose `Bench` does not dock it. `Pair` puts two panels on
+            /// the left, `Front` two under the viewport with the first in front
             void StartPlacing(WorkspaceId firstStart) {
                 WorkspaceCatalog catalog;
                 catalog.Add(MakeWorkspaceEntry("Lab", {{"NumberPanel", "Left"}}));
                 catalog.Add(MakeWorkspaceEntry("Bench", {}));
-                const PoolString documentPanels[] = {"NumberPanel"_intern, "NumberPalette"_intern};
+                catalog.Add(MakeWorkspaceEntry("Pair", {{"NumberPanel", "Left"}, {"SecondPanel", "Left"}}));
+                catalog.Add(MakeWorkspaceEntry("Front", {{"NumberPanel", "CenterBottom", {}, true}, {"SecondPanel", "CenterBottom"}}));
+                const PoolString documentPanels[] = {"NumberPanel"_intern, "NumberPalette"_intern, "SecondPanel"_intern};
                 catalog.SetDocumentPanels(documentPanels);
                 _dock.emplace(_dir, std::move(catalog), firstStart);
                 _placingHost.emplace(_dir, *_dock);
                 _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_placingHost);
+                Settle();
+            }
+
+            /// The editor's end and its next start over the same folder
+            void Restart(WorkspaceId firstStart) {
+                ASSERT_NO_FATAL_FAILURE(Close());
+                _dock->Shutdown();
+                _hostHandle.Reset();
+                _placingHost.reset();
+                _dock.reset();
+                ImGui::DockContextClearNodes(ImGui::GetCurrentContext(), 0, true);
+                StartPlacing(firstStart);
+            }
+
+            void OpenPair() {
+                _document->panels.push_back("SecondPanel");
+                StartPlacing(WorkspaceId("Pair"_intern));
+                ASSERT_NO_FATAL_FAILURE(Open());
+            }
+
+            [[nodiscard]] bool IsOpen(size_t panel) const {
+                return _widget->GetPanels()[panel]->IsOpen();
+            }
+
+            void ShowPanels() {
+                EditorCommandEvent::Emit(EditorCommandIds::kDocumentShowPanels);
                 Settle();
             }
 
@@ -446,6 +487,71 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Open());
 
         EXPECT_TRUE(Panel().IsOpen());
+    }
+
+    TEST_F(AppDocumentPanelsTest, OfTwoPanelsOfTheLeftColumnOneOpensAndTheOtherKeepsATab) {
+        ASSERT_NO_FATAL_FAILURE(OpenPair());
+
+        EXPECT_TRUE(IsDockedLeft());
+        EXPECT_FALSE(IsOpen(1));
+        const Span<const PoolString> rail = _dock->GetModel().GetRail();
+        EXPECT_NE(eastl::find(rail.begin(), rail.end(), PoolString("SecondPanel"_intern)), rail.end()) << "its tab is how it is reached";
+    }
+
+    TEST_F(AppDocumentPanelsTest, ShowPanelsLeavesThePanelThatStandsInTheColumnAndOpensTheFirstAtAnEmptyOne) {
+        ASSERT_NO_FATAL_FAILURE(OpenPair());
+        _dock->Press("SecondPanel"_intern);
+        Settle();
+        ASSERT_TRUE(IsOpen(1));
+        ASSERT_FALSE(IsOpen(0));
+
+        ShowPanels();
+
+        EXPECT_TRUE(IsOpen(1));
+        EXPECT_FALSE(IsOpen(0));
+
+        _widget->GetPanels()[1]->SetOpen(false);
+        Settle();
+        ShowPanels();
+
+        EXPECT_TRUE(IsOpen(0));
+        EXPECT_FALSE(IsOpen(1));
+    }
+
+    TEST_F(AppDocumentPanelsTest, AfterARestartTheColumnHoldsThePanelThePersonLeftThere) {
+        ASSERT_NO_FATAL_FAILURE(OpenPair());
+        _dock->Press("SecondPanel"_intern);
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Restart(WorkspaceId("Pair"_intern)));
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_FALSE(IsOpen(0));
+        EXPECT_TRUE(IsOpen(1));
+        const ImGuiWindow* const second = ImGui::FindWindowByName(kSecondName);
+        ASSERT_NE(second, nullptr);
+        ASSERT_NE(second->DockNode, nullptr);
+        EXPECT_EQ(second->DockNode->Pos.x, ImGui::DockBuilderGetNode(_dockspace)->Pos.x);
+    }
+
+    TEST_F(AppDocumentPanelsTest, AWorkspacesFrontPanelGetsItsTabWhenTheDocumentOpens) {
+        _document->panels.push_back("SecondPanel");
+        StartPlacing(WorkspaceId("Front"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        const ImGuiWindow* const first = ImGui::FindWindowByName(kPanelName);
+        ASSERT_NE(first, nullptr);
+        ASSERT_NE(first->DockNode, nullptr);
+        EXPECT_EQ(first->DockNode->VisibleWindow, first) << "the second one is drawn later and would take the tab";
+    }
+
+    TEST_F(AppDocumentPanelsTest, AFloatingPanelOfADocumentCanBeNamedByAWorkspaceToo) {
+        _document->panels.push_back("NumberPalette");
+
+        const Vector<PoolString> ids = FindDocumentPanelIds(_configs);
+
+        EXPECT_NE(eastl::find(ids.begin(), ids.end(), PoolString("NumberPanel"_intern)), ids.end());
+        EXPECT_NE(eastl::find(ids.begin(), ids.end(), PoolString("NumberPalette"_intern)), ids.end());
     }
 
 }  // namespace BECore::Tests

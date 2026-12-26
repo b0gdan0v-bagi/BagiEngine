@@ -50,6 +50,7 @@ class Order:
     subject: str
     state: str = "queued"
     files: list = field(default_factory=list)  # (artifact, name, bytes, seed)
+    choices: dict = field(default_factory=dict)  # file number -> "chosen" or "rejected"; an undecided file has no key
 
 
 class FakeArtServer:
@@ -103,7 +104,27 @@ class FakeArtServer:
                  "provenance": {"seed": seed, "preset": order.preset, "subject": order.subject}}
                 for n, (artifact, name, data, seed) in enumerate(order.files)
             ]
+            for row in answer["files"]:
+                if row["n"] in order.choices:
+                    row["choice"] = order.choices[row["n"]]
         return answer
+
+    def _choose(self, order: Order, body: dict) -> tuple[int, dict]:
+        """All of the named files or none of them."""
+        if order.state != "done":
+            return 409, {"detail": "only the files of a done order are chosen"}
+        words = body.get("files")
+        if not isinstance(words, dict) or not all(word in ("chosen", "rejected", "none") for word in words.values()):
+            return 422, {"detail": "\"files\" must give each file number one of: chosen, rejected, none"}
+        numbers = {str(n): n for n in range(len(order.files))}
+        if words.keys() - numbers.keys():
+            return 404, {"detail": "the order has no file of this number"}
+        for n, word in words.items():
+            if word == "none":
+                order.choices.pop(numbers[n], None)
+            else:
+                order.choices[numbers[n]] = word
+        return 200, {}
 
     def answer(self, method: str, path: str, body: bytes) -> tuple[int, dict | bytes]:
         """The status and the JSON, or the bytes of a file, for a request below `BASE` that carried the token."""
@@ -122,6 +143,8 @@ class FakeArtServer:
                 return 200, self._look(order)
             if method == "GET" and len(parts) == 4 and parts[2] == "files":
                 return 200, order.files[int(parts[3])][2]
+            if method == "POST" and parts[2:] == ["choice"]:
+                return self._choose(order, json.loads(body))
             if method == "POST" and parts[2:] == ["cancel"]:
                 order.state = "canceled" if order.state == "queued" else order.state
                 return 200, {}

@@ -1,13 +1,8 @@
 #include "ArtGenGpuClient.h"
 
-#include <BECore/Control/ControlParams.h>
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonView.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
-#include <BECore/Utils/AsciiText.h>
-#include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <random>
 
@@ -16,17 +11,8 @@ namespace BECore {
     namespace {
 
         constexpr StringView kOutputFolder = "artgen/out";
-        constexpr StringView kRecordSuffix = ".artgen.json";
-        constexpr StringView kModelSuffix = ".glb";
-        /// The generator's own file of a cleaned model (`RAW_SUFFIX` of artgen_service.py): no variant
-        constexpr StringView kRawModelSuffix = ".raw.glb";
-        constexpr StringView kSoundSuffix = ".flac";
-        constexpr StringView kPictureSuffixes[] = {".png", ".jpg", ".jpeg", ".webp"};
-
         constexpr StringView kNoOrders = "the server takes no art orders yet";
         constexpr int kKeyWords = 4;
-        constexpr int kRecordIndent = 2;
-        constexpr size_t kReadChunkBytes = 64 * 1024;
 
         constexpr int kStatusUnauthorized = 401;
         constexpr int kStatusForbidden = 403;
@@ -59,84 +45,13 @@ namespace BECore {
             return key;
         }
 
-        /// None for a file the editor has no use for
-        Optional<StringView> KindOfFile(StringView name) {
-            if (AsciiText::EndsWithIgnoreCase(name, kRawModelSuffix)) {
-                return std::nullopt;
-            }
-            if (AsciiText::EndsWithIgnoreCase(name, kModelSuffix)) {
-                return kKindModel;
-            }
-            if (AsciiText::EndsWithIgnoreCase(name, kSoundSuffix)) {
-                return kKindAudio;
-            }
-            for (const StringView suffix : kPictureSuffixes) {
-                if (AsciiText::EndsWithIgnoreCase(name, suffix)) {
-                    return kKindImage;
-                }
-            }
-            return std::nullopt;
-        }
-
-        Optional<int64_t> SeedOf(StringView provenance) {
-            JsonTape tape;
-            if (provenance.empty() || !tape.Parse(provenance)) {
-                return std::nullopt;
-            }
-            const Optional<int64_t> seed = GetParamInt(JsonView(tape, 0), "seed");
-            return seed && *seed >= 0 ? seed : std::nullopt;
-        }
-
         ArtGenVariant VariantAt(const Path& folder, StringView name, int64_t seed) {
             ArtGenVariant variant;
             variant.seed = seed;
             variant.path = String((folder / name).View());
-            variant.provenancePath = String((folder / Format("{}{}", PathStem(name), kRecordSuffix)).View());
-            variant.kind = String(KindOfFile(name).value_or(kKindImage));
+            variant.provenancePath = String((folder / Format("{}{}", PathStem(name), kArtGenGpuRecordSuffix)).View());
+            variant.kind = String(ArtGenGpuKindOfFile(name).value_or(kKindImage));
             return variant;
-        }
-
-        String HexOf(const Sha256Digest& digest) {
-            String text;
-            for (const uint8_t byte : digest) {
-                text += Format("{:02x}", byte);
-            }
-            return text;
-        }
-
-        /// Whether the file at @p path is there with these bytes, read in pieces
-        bool FileHolds(const Path& path, uint64_t size, StringView sha256) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            if (!info || info->size != size) {
-                return false;
-            }
-            auto file = File::Open(path.View(), FileMode::Read);
-            if (!file) {
-                return false;
-            }
-            Sha256Hasher hasher;
-            Vector<uint8_t> chunk(kReadChunkBytes);
-            while (true) {
-                const auto read = file->Read(chunk.data(), chunk.size());
-                if (!read) {
-                    return false;
-                }
-                if (*read == 0) {
-                    return HexOf(hasher.Finish()) == sha256;
-                }
-                hasher.Update(Span<const uint8_t>(chunk.data(), *read));
-            }
-        }
-
-        /// The `.artgen.json` as the service writes one
-        String RecordText(StringView provenance) {
-            JsonTape tape;
-            static_cast<void>(tape.Parse(provenance));
-            String text;
-            JsonWriter writer(text, kRecordIndent);
-            WriteJsonSorted(writer, JsonView(tape, 0));
-            text += '\n';
-            return text;
         }
 
         ArtGenGpuPhase PhaseOf(ArtGenGpuEnd end) {
@@ -393,7 +308,7 @@ namespace BECore {
         }
         // One file a call, so that hashing what is there already never holds a frame for the whole order
         const ArtGenGpuFile& file = _fetch[_fetchIndex];
-        if (!FileHolds(ArtGenGpuOutputFolder(_root, order.id) / file.name, file.size, file.sha256)) {
+        if (!ArtGenGpuFileHolds(ArtGenGpuOutputFolder(_root, order.id) / file.name, file.size, file.sha256)) {
             Send(ArtGenGpuAsked::File, ArtGenGpuMethod::Get, ArtGenGpuFilePath(order.id, file.n));
         } else if (const auto taken = Take(file); !taken) {
             Wait(taken.error(), now);
@@ -575,14 +490,14 @@ namespace BECore {
             return;
         }
         const Span<const uint8_t> bytes(reinterpret_cast<const uint8_t*>(reply.body.data()), reply.body.size());
-        if (bytes.size() != file.size || HexOf(Sha256(bytes)) != file.sha256) {
+        if (!ArtGenGpuBytesMatch(file, bytes)) {
             BadFile("it is not the file the server described", now);
             return;
         }
         const Path folder = ArtGenGpuOutputFolder(_root, _orders.open->id);
         auto written = CreateDirectories(folder.View());
         if (written) {
-            written = WriteFileAtomically((folder / file.name).View(), bytes);
+            written = WriteArtGenGpuBytes(folder, file, bytes);
         }
         if (written) {
             written = Take(file);
@@ -651,9 +566,6 @@ namespace BECore {
     }
 
     void ArtGenGpuClient::StartFetch(ArtGenGpuOrder& answer) {
-        // The pictures of a run that made models only show them
-        const bool models = std::any_of(answer.files.begin(), answer.files.end(), [](const ArtGenGpuFile& file) { return KindOfFile(file.name) == kKindModel; });
-        _fetch.clear();
         _fetchIndex = 0;
         _fileAttempts = 0;
         _skipReason.clear();
@@ -661,31 +573,19 @@ namespace BECore {
         _view.ahead.reset();
         _view.percent.reset();
         _view.skippedFiles = answer.refusedFiles;
-        for (ArtGenGpuFile& file : answer.files) {
-            const Optional<StringView> kind = KindOfFile(file.name);
-            if (AsciiText::EndsWithIgnoreCase(file.name, kRawModelSuffix) || (models && kind != kKindModel)) {
-                continue;
-            }
-            if (!kind) {
-                Skip(file, "it is no picture, sound or model");
-            } else if (!SeedOf(file.provenance)) {
-                Skip(file, "it has no provenance with a seed");
-            } else {
-                _fetch.push_back(std::move(file));
-            }
-        }
+        _fetch = SelectArtGenGpuFiles(answer, [this](const ArtGenGpuFile& file, StringView why) { Skip(file, why); });
         if (_fetch.empty()) {
             Finish(ArtGenGpuEnd::Failed, _skipReason.empty() ? String("the order brought no file") : Format("the order brought no file the editor can use: {}", _skipReason));
         }
     }
 
     std::expected<void, String> ArtGenGpuClient::Take(const ArtGenGpuFile& file) {
-        // StartFetch() took only files with a seed
-        ArtGenVariant variant = VariantAt(ArtGenGpuOutputFolder(_root, _orders.open->id), file.name, *SeedOf(file.provenance));
-        if (auto written = WriteFileAtomically(variant.provenancePath, StringView(RecordText(file.provenance))); !written) {
+        const Path folder = ArtGenGpuOutputFolder(_root, _orders.open->id);
+        if (auto written = WriteArtGenGpuRecord(folder, file); !written) {
             return written;
         }
-        _view.variants.push_back(std::move(variant));
+        // StartFetch() took only files with a seed
+        _view.variants.push_back(VariantAt(folder, file.name, *ArtGenGpuSeedOf(file.provenance)));
         return {};
     }
 

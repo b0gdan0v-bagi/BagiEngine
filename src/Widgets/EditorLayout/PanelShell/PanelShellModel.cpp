@@ -19,13 +19,17 @@ namespace BECore {
         constexpr StringView kLeftWidthKey = "leftWidth";
         constexpr StringView kBottomHeightKey = "bottomHeight";
         constexpr StringView kChatWidthKey = "chatWidth";
+        constexpr StringView kRightBottomHeightKey = "rightBottomHeight";
         constexpr StringView kOrderKey = "order";
         constexpr StringView kPanelsKey = "panels";
         constexpr StringView kStartDueKey = "startDue";  // written only while the start layout is due
         constexpr StringView kOpenKey = "open";
         constexpr StringView kPlaceKey = "place";
         constexpr StringView kPinKey = "pin";
-        constexpr StringView kFrontKey = "front";  // of a layout's state alone
+        constexpr StringView kAppPinKey = "appPin";
+        constexpr StringView kFrontDueKey = "frontDue";
+        constexpr StringView kWholePinsKey = "wholePins";  // written only while a workspace's pins are all there are
+        constexpr StringView kFrontKey = "front";          // of a layout's state alone
 
         /// The section of a saved layout, after ImGui's own, and the one line it holds: compact JSON has no line break
         constexpr StringView kLayoutSection = "[PanelShell][State]";
@@ -63,6 +67,16 @@ namespace BECore {
             return layoutText.substr(start, end == StringView::npos ? StringView::npos : end - start);
         }
 
+        PanelPlace PlaceOfSlot(WorkspaceSlot slot) {
+            if (slot == WorkspaceSlot::Left) {
+                return PanelPlace::Left;
+            }
+            if (slot == WorkspaceSlot::Right) {
+                return PanelPlace::Right;
+            }
+            return slot == WorkspaceSlot::Window ? PanelPlace::Window : PanelPlace::Bottom;
+        }
+
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
             map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
@@ -98,7 +112,7 @@ namespace BECore {
             return false;
         }
         const JsonView content(tape, 0);
-        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey, kStartDueKey});
+        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kRightBottomHeightKey, kOrderKey, kPanelsKey, kStartDueKey, kWholePinsKey});
         ReadContent(content, false);
         _startDue = false;
         if (const Optional<JsonView> due = FindParam(content, kStartDueKey)) {
@@ -149,10 +163,13 @@ namespace BECore {
             return false;
         }
         _preset = PoolString();
-        ReadContent(JsonView(tape, 0), true);
+        // The workspace's layer and the waiting tabs are part of the layout as a whole, unmentioned panels' too
+        _wholePins = false;
         for (Record& record : _records) {
+            record.appPin.reset();
             record.frontDue = false;
         }
+        ReadContent(JsonView(tape, 0), true);
         if (const Optional<JsonView> front = FindParam(JsonView(tape, 0), kFrontKey); front && front->IsArray()) {
             String text;
             for (const JsonView item : front->Items()) {
@@ -187,9 +204,17 @@ namespace BECore {
                 WarnWrongType(kPresetKey, "a text");
             }
         }
+        if (const Optional<JsonView> whole = FindParam(content, kWholePinsKey)) {
+            if (const Optional<bool> value = whole->AsBool()) {
+                _wholePins = *value;
+            } else {
+                WarnWrongType(kWholePinsKey, "true or false");
+            }
+        }
         ReadShare(content, kLeftWidthKey, _leftWidth);
         ReadShare(content, kBottomHeightKey, _bottomHeight);
         ReadShare(content, kChatWidthKey, _chatWidth);
+        ReadShare(content, kRightBottomHeightKey, _rightBottomHeight);
 
         if (const Optional<JsonView> panels = FindParam(content, kPanelsKey)) {
             if (!panels->IsObject()) {
@@ -221,7 +246,7 @@ namespace BECore {
                             _order.erase(found);
                         }
                     }
-                    record.extra.Assign(member.value, {kOpenKey, kPlaceKey, kPinKey});
+                    record.extra.Assign(member.value, {kOpenKey, kPlaceKey, kPinKey, kAppPinKey, kFrontDueKey});
                     if (const Optional<JsonView> open = FindParam(member.value, kOpenKey)) {
                         record.open = open->AsBool();
                         if (!record.open) {
@@ -235,14 +260,25 @@ namespace BECore {
                         if (place->IsString() && read && *read != PanelPlace::Default) {
                             record.place = read;
                         } else {
-                            WarnWrongType(kPlaceKey, "Left, Bottom or Window");
+                            WarnWrongType(kPlaceKey, "Left, Bottom, Window or Right");
                         }
                     }
-                    if (const Optional<JsonView> pin = FindParam(member.value, kPinKey)) {
-                        if (const Optional<uint64_t> number = pin->AsUint64()) {
-                            record.pin = static_cast<uint32_t>(*number);
+                    const auto readPin = [&member](StringView key, Optional<uint32_t>& pin) {
+                        if (const Optional<JsonView> value = FindParam(member.value, key)) {
+                            if (const Optional<uint64_t> number = value->AsUint64()) {
+                                pin = static_cast<uint32_t>(*number);
+                            } else {
+                                WarnWrongType(key, "a number from 0");
+                            }
+                        }
+                    };
+                    readPin(kPinKey, record.pin);
+                    readPin(kAppPinKey, record.appPin);
+                    if (const Optional<JsonView> due = FindParam(member.value, kFrontDueKey)) {
+                        if (const Optional<bool> value = due->AsBool()) {
+                            record.frontDue = *value;
                         } else {
-                            WarnWrongType(kPinKey, "a number from 0");
+                            WarnWrongType(kFrontDueKey, "true or false");
                         }
                     }
                 }
@@ -296,6 +332,12 @@ namespace BECore {
             if (record.pin) {
                 SetValue(entry, kPinKey, *record.pin);
             }
+            if (record.appPin) {
+                SetValue(entry, kAppPinKey, *record.appPin);
+            }
+            if (record.frontDue) {
+                SetValue(entry, kFrontDueKey, true);
+            }
             if (!entry.Empty()) {
                 panels.SetWith(record.id.ToStringView(), [&](JsonWriter& writer) { entry.Write(writer); });
             }
@@ -306,12 +348,16 @@ namespace BECore {
         if (_startDue) {
             SetValue(content, kStartDueKey, true);
         }
+        if (_wholePins) {
+            SetValue(content, kWholePinsKey, true);
+        }
         if (!_preset.Empty()) {
             SetValue(content, kPresetKey, _preset.ToStringView());
         }
         SetValue(content, kLeftWidthKey, _leftWidth);
         SetValue(content, kBottomHeightKey, _bottomHeight);
         SetValue(content, kChatWidthKey, _chatWidth);
+        SetValue(content, kRightBottomHeightKey, _rightBottomHeight);
         content.SetWith(kOrderKey, [&](JsonWriter& writer) {
             writer.BeginArray();
             for (const PoolString& id : _order) {
@@ -357,8 +403,12 @@ namespace BECore {
         _orders.open.clear();
         _orders.close.clear();
         _orders.front.clear();
-        Optional<size_t> keeper;   // the panel that takes the left column: of those that came there, the one opened last
-        bool keeperMoved = false;  // a command's move wins over the order of opening
+        // The panel that takes a column, by its place: of those that came there, the one opened last
+        struct Taker {
+            Optional<size_t> panel;
+            bool moved = false;  // by a command, which wins over the order of opening
+        };
+        Array<Taker, EnumUtils<PanelPlace>::Count()> takers;
         for (const PanelSighting& sighting : sightings) {
             const Optional<size_t> index = FindIndex(sighting.id);
             if (!index || !_records[*index].listed) {
@@ -386,14 +436,14 @@ namespace BECore {
                 }
                 arrived = true;
             }
+            // Closed while it waited for its window: the tab is wanted no more
+            if (record.shown && !open && record.frontDue) {
+                record.frontDue = false;
+                _changed = true;
+            }
             StoreOpen(record, open);
             record.shown = open;
             record.front = sighting.open && sighting.front;
-            // Not in the frame that opens it: a window that appears takes the tab itself
-            if (record.frontDue && sighting.open) {
-                record.frontDue = false;
-                _orders.front.push_back(record.id);
-            }
             // A window that has no place for a frame, as in the middle of a move, still counts from the one it had
             if (!sighting.open || sighting.place) {
                 record.seenPlace = sighting.open ? sighting.place : std::nullopt;
@@ -402,21 +452,34 @@ namespace BECore {
             if (reopened && PlaceOf(record) == PanelPlace::Bottom) {
                 _orders.front.push_back(record.id);
             }
-            if (open && arrived && PlaceOf(record) == PanelPlace::Left && !keeperMoved) {
-                if (moved || !keeper || eastl::find(_order.begin(), _order.end(), _records[*keeper].id) < eastl::find(_order.begin(), _order.end(), record.id)) {
-                    keeper = *index;
-                    keeperMoved = moved;
+            if (const PanelPlace place = PlaceOf(record); open && arrived && IsDockColumn(place)) {
+                Taker& taker = takers[static_cast<size_t>(place)];
+                if (!taker.moved && (moved || !taker.panel || eastl::find(_order.begin(), _order.end(), _records[*taker.panel].id) < eastl::find(_order.begin(), _order.end(), record.id))) {
+                    taker = {*index, moved};
                 }
             }
         }
-        if (keeper) {
-            TakeLeft(*keeper, true);
+        for (const Taker& taker : takers) {
+            if (taker.panel) {
+                TakeColumn(*taker.panel, true);
+            }
         }
 
         for (const PanelSighting& sighting : sightings) {
             const Record* const record = Find(sighting.id);
             if (record != nullptr && record->listed && record->shown != sighting.open) {
                 (record->shown ? _orders.open : _orders.close).push_back(record->id);
+            }
+        }
+        // A window that appears takes the tab of its node, so the tab a panel is owed waits for its own window and for those still to be opened
+        if (_orders.open.empty()) {
+            for (const PanelSighting& sighting : sightings) {
+                const Optional<size_t> index = FindIndex(sighting.id);
+                if (index && _records[*index].frontDue && _records[*index].listed && sighting.open && sighting.place) {
+                    _records[*index].frontDue = false;
+                    _changed = true;
+                    _orders.front.push_back(sighting.id);
+                }
             }
         }
         if (_railDue) {
@@ -448,14 +511,9 @@ namespace BECore {
         if (PinOf(_records[*index]) != 0) {
             return true;
         }
-        Optional<uint32_t> pin;  // nothing: the asset's own order
-        if (_records[*index].defaultPin == 0) {
-            // An unpinned panel of an asset keeps its order free to come back to
-            uint32_t last = 0;
-            for (const Record& record : _records) {
-                last = eastl::max(last, eastl::max(PinOf(record), record.defaultPin));
-            }
-            pin = last + 1;
+        Optional<uint32_t> pin;  // nothing: the order of the workspace or the asset
+        if (LowerPinOf(_records[*index]) == 0) {
+            pin = LastPin() + 1;
         }
         _records[*index].pin = pin;
         _changed = true;
@@ -472,7 +530,7 @@ namespace BECore {
         if (PinOf(record) == 0) {
             return true;
         }
-        record.pin = record.defaultPin != 0 ? Optional<uint32_t>(0) : std::nullopt;
+        record.pin = LowerPinOf(record) != 0 ? Optional<uint32_t>(0) : std::nullopt;
         _changed = true;
         RebuildRail();
         return true;
@@ -503,8 +561,8 @@ namespace BECore {
         // Where the window stands until the screen follows is no move of the person
         record.seenPlace.reset();
         _changed = true;
-        if (place == PanelPlace::Left) {
-            TakeLeft(*index, false);
+        if (IsDockColumn(place)) {
+            TakeColumn(*index, false);
         }
         if (_railDue) {
             RebuildRail();
@@ -522,11 +580,19 @@ namespace BECore {
         return record != nullptr ? PlaceOf(*record) : PanelPlace::Bottom;
     }
 
+    bool PanelShellModel::IsPutInWindow(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr && record->place == Optional<PanelPlace>(PanelPlace::Window);
+    }
+
     void PanelShellModel::ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset) {
         const WorkspaceState ready = catalog.MakeReadyState(preset);
-        ReopenDocumentPanels(catalog, preset);
+        const ReadyWorkspace definition = catalog.GetReady(preset);
+        _wholePins = false;
         for (Record& record : _records) {
             record.moved = false;
+            record.appPin.reset();
+            record.frontDue = false;
         }
         for (const auto& [panel, open] : ready.open) {
             // The viewport is the middle of the editor, no panel beside it
@@ -536,32 +602,86 @@ namespace BECore {
                 record.follows = false;
             }
         }
-        Optional<PoolString> left;
-        for (const WorkspaceDock& dock : catalog.GetReady(preset).docks) {
+        Array<Optional<PoolString>, EnumUtils<PanelPlace>::Count()> columns;  // the panel each column is given to
+        for (const WorkspaceDock& dock : definition.docks) {
             if (dock.panel == EditorPanelIds::kViewport) {
                 continue;
             }
             Record& record = Obtain(dock.panel);
-            const bool takesLeft = dock.slot == WorkspaceSlot::Left && !left;
-            if (takesLeft) {
-                left = dock.panel;
+            record.place = PlaceOfSlot(dock.slot);
+            record.follows = false;
+            if (!dock.open) {
+                continue;
             }
-            record.place = takesLeft ? PanelPlace::Left : PanelPlace::Bottom;
+            // Closed first, so that the tabs take the order of the workspace
             StoreOpen(record, false);
             StoreOpen(record, true);
-            record.follows = false;
-        }
-        if (left) {
-            const size_t keeper = *FindIndex(*left);
-            if (_records[keeper].listed) {
-                TakeLeft(keeper, false);
+            if (IsDockColumn(*record.place)) {
+                columns[static_cast<size_t>(*record.place)] = dock.panel;
+            } else {
+                record.frontDue = dock.front;
             }
         }
-        _chatShown = _chatShown || preset == WorkspaceId(EditorWorkspace::Chat);
+        for (const Optional<PoolString>& panel : columns) {
+            if (panel) {
+                const size_t keeper = *FindIndex(*panel);
+                if (_records[keeper].listed) {
+                    TakeColumn(keeper, false);
+                }
+            }
+        }
+        ApplyPins(definition);
+        ReopenDocumentPanels(catalog, preset);
+        if (definition.chat) {
+            _chatShown = *definition.chat;
+        } else if (preset == WorkspaceId(EditorWorkspace::Chat)) {
+            _chatShown = true;
+        }
+        // The sizes of the engine's workspaces stay the person's; a size of 0 is one the app's does not say
+        if (catalog.IsDeclared(preset)) {
+            if (definition.leftWidth > 0.0f) {
+                SetLeftWidth(definition.leftWidth);
+            }
+            if (definition.rightWidth > 0.0f) {
+                SetChatWidth(definition.rightWidth);
+            }
+            if (definition.centerBottomHeight > 0.0f) {
+                SetBottomHeight(definition.centerBottomHeight);
+            }
+            if (definition.rightBottomHeight > 0.0f) {
+                SetRightBottomHeight(definition.rightBottomHeight);
+            }
+        }
         _preset = preset.name;
         _startDue = false;
         _changed = true;
         RebuildRail();
+    }
+
+    void PanelShellModel::ApplyPins(const ReadyWorkspace& definition) {
+        if (definition.pins) {
+            _wholePins = true;
+            for (Record& record : _records) {
+                record.pin.reset();
+            }
+            uint32_t order = 0;
+            for (const PoolString id : *definition.pins) {
+                Obtain(id).appPin = ++order;
+            }
+        }
+        for (const WorkspaceDock& dock : definition.docks) {
+            if (dock.open || dock.panel == EditorPanelIds::kViewport) {
+                continue;
+            }
+            Record& record = Obtain(dock.panel);
+            // The person's unpin would leave the closed panel with no tab
+            if (record.pin == Optional<uint32_t>(0)) {
+                record.pin.reset();
+            }
+            if (PinOf(record) == 0) {
+                record.appPin = LastPin() + 1;
+            }
+        }
     }
 
     void PanelShellModel::ReopenDocumentPanels(const WorkspaceCatalog& catalog, WorkspaceId preset) {
@@ -569,13 +689,28 @@ namespace BECore {
         if (_preset.Empty() || !catalog.IsDeclared(left) || catalog.IsDeclared(preset)) {
             return;
         }
-        // The engine's workspaces list no document panel, so one the app's workspace closed would stay closed with nobody having closed it
-        for (const auto& [panel, open] : catalog.MakeReadyState(left).open) {
-            if (!open && catalog.IsDocumentPanel(panel)) {
-                Record& record = Obtain(panel);
-                StoreOpen(record, true);
-                record.follows = false;
+        Array<bool, EnumUtils<PanelPlace>::Count()> held = {};  // by a place: a panel is open there
+        for (const Record& record : _records) {
+            if (record.listed && record.open.value_or(false)) {
+                held[static_cast<size_t>(PlaceOf(record))] = true;
             }
+        }
+        // The engine's workspaces list no document panel, so one the app's workspace closed would stay closed with nobody having closed it
+        const WorkspaceState closed = catalog.MakeReadyState(left);
+        for (const PoolString panel : catalog.GetNamedPanels()) {
+            const auto found = closed.open.find(panel);
+            if (found == closed.open.end() || found->second || !catalog.IsDocumentPanel(panel)) {
+                continue;
+            }
+            Record& record = Obtain(panel);
+            if (const PanelPlace place = PlaceOf(record); IsDockColumn(place)) {
+                if (held[static_cast<size_t>(place)]) {
+                    continue;
+                }
+                held[static_cast<size_t>(place)] = true;
+            }
+            StoreOpen(record, true);
+            record.follows = false;
         }
     }
 
@@ -587,6 +722,7 @@ namespace BECore {
         _leftWidth = kDockLeftWidth;
         _bottomHeight = kDockBottomHeight;
         _chatWidth = kDockSideWidth;
+        _rightBottomHeight = kDockRightBottomHeight;
         // The ready state closes the docked panels only
         for (Record& record : _records) {
             if (record.listed && record.byCommand) {
@@ -613,6 +749,10 @@ namespace BECore {
 
     void PanelShellModel::SetChatWidth(float share) {
         SetSize(_chatWidth, share);
+    }
+
+    void PanelShellModel::SetRightBottomHeight(float share) {
+        SetSize(_rightBottomHeight, share);
     }
 
     Optional<size_t> PanelShellModel::FindIndex(PoolString id) const {
@@ -642,8 +782,21 @@ namespace BECore {
         return record.place.value_or(record.defaultPlace);
     }
 
-    uint32_t PanelShellModel::PinOf(const Record& record) {
-        return record.pin.value_or(record.defaultPin);
+    uint32_t PanelShellModel::PinOf(const Record& record) const {
+        return record.pin.value_or(LowerPinOf(record));
+    }
+
+    uint32_t PanelShellModel::LowerPinOf(const Record& record) const {
+        return record.appPin.value_or(_wholePins ? 0 : record.defaultPin);
+    }
+
+    uint32_t PanelShellModel::LastPin() const {
+        uint32_t last = 0;
+        for (const Record& record : _records) {
+            // Also the order an unpinned panel would take back, which stays free
+            last = eastl::max(last, eastl::max(PinOf(record), LowerPinOf(record)));
+        }
+        return last;
     }
 
     void PanelShellModel::StoreOpen(Record& record, bool open) {
@@ -661,10 +814,11 @@ namespace BECore {
         }
     }
 
-    void PanelShellModel::TakeLeft(size_t keeper, bool onScreen) {
+    void PanelShellModel::TakeColumn(size_t keeper, bool onScreen) {
+        const PanelPlace column = PlaceOf(_records[keeper]);
         for (size_t i = 0; i < _records.size(); ++i) {
             Record& record = _records[i];
-            if (i == keeper || !record.listed || !record.open.value_or(false) || PlaceOf(record) != PanelPlace::Left) {
+            if (i == keeper || !record.listed || !record.open.value_or(false) || PlaceOf(record) != column) {
                 continue;
             }
             StoreOpen(record, false);

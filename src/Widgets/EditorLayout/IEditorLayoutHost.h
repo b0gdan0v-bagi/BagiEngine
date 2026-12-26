@@ -12,6 +12,7 @@
 
 namespace BECore {
 
+    class PanelShellModel;
     class PhoneLayoutModel;
 
     /**
@@ -50,6 +51,11 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The column @p panel stands in, where opening one panel closes the other; nothing for a panel that stands in none, and in a paged layout
+        [[nodiscard]] virtual Optional<PanelPlace> FindPanelColumn(PoolString /*panel*/) const {
+            return std::nullopt;
+        }
+
         /// For the command of an open panel, which closes it: true when @p panel is behind another tab of its dock node, and then it is brought to the front instead
         [[nodiscard]] virtual bool BringCoveredPanelToFront(PoolString /*panel*/) {
             return false;
@@ -61,6 +67,11 @@ namespace BECore {
         /// Every row of the list of all panels as it stands now; empty when the host has none. Valid until the next call
         [[nodiscard]] virtual Span<const PanelListRow> GetPanelPlaces() {
             return {};
+        }
+
+        /// The state of the dock that `layout` of `editor_panels` answers: the workspace, the chat column, the sizes and the rail; null when the host has none
+        [[nodiscard]] virtual const PanelShellModel* GetPanelShellModel() {
+            return nullptr;
         }
 
         /// Whether this editor has a chat column: it can make chats or a change of an agent is pending, and its layout has room

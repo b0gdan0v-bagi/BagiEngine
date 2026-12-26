@@ -13,8 +13,9 @@ namespace BECore {
     /// In the editor's user folder, one for every project of this person
     inline constexpr StringView kArtGenGpuOrdersFile = "artgen-gpu-orders.json";
 
-    /// A larger file is moved aside without being read
-    inline constexpr size_t kMaxArtGenGpuOrdersFileBytes = 4 * 1024 * 1024;
+    /// A larger file is moved aside without being read. An order not sent yet is kept with its text, up to kMaxArtGenSourceOrderBytes, and
+    /// several projects may each hold one
+    inline constexpr size_t kMaxArtGenGpuOrdersFileBytes = 16 * 1024 * 1024;
 
     /// The projects the file remembers; over it the longest unchanged one with no open order goes first
     inline constexpr size_t kMaxArtGenGpuProjects = 32;

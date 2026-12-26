@@ -14,6 +14,9 @@ namespace BECore {
     inline constexpr StringView kArtGenOrderMarker = "artgen-order: 1";
     /// `MAX_ORDER_BYTES` of the Python writer: the CI hands on a little more of an entry, its title among it
     inline constexpr size_t kMaxArtGenOrderBytes = 60 * 1024;
+    /// Of an order with a `source` reference, the picture a model is made from: it goes to the server alone, whose limit this is, never
+    /// through an entry of the CI
+    inline constexpr size_t kMaxArtGenSourceOrderBytes = 1024 * 1024;
     inline constexpr size_t kMaxArtGenOrderFiles = 64;
 
     /// An object an order makes: one without a name is the order's only subject
@@ -49,7 +52,9 @@ namespace BECore {
      * @brief The order of @p request: the presets, workflows and pictures the run reads from the project and the machine does not have
      *
      * Every file of the project is followed through its links and one that leads out of the project is not read: what an order carries
-     * leaves this computer. A text over kMaxArtGenOrderBytes has its pictures halved until it fits. The error is a sentence for the person.
+     * leaves this computer. A text over its limit (kMaxArtGenOrderBytes, or kMaxArtGenSourceOrderBytes with a `source` reference) has its
+     * pictures halved until it fits. A `source` reference fits a preset of models alone, any other mode one of images. The error is a
+     * sentence for the person.
      */
     [[nodiscard]] std::expected<String, String> WriteArtGenOrder(const ArtGenOrderRequest& request);
 

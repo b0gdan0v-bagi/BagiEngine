@@ -18,6 +18,13 @@ namespace BECore {
             return host != nullptr && document.GetViewportTool() != nullptr ? host->GetPhonePages() : nullptr;
         }
 
+        /// The column @p panel stands in, where opening it closes another; nothing elsewhere and with no layout widget
+        Optional<PanelPlace> ColumnOf(const AssetPanelWidget& panel) {
+            const IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+            const PanelAsset* const asset = panel.GetHolder().Current().Get();
+            return host != nullptr && asset != nullptr ? host->FindPanelColumn(PoolString::Intern(StringView(asset->id))) : std::nullopt;
+        }
+
         /// Keeps @p panel from taking the Viewport away from the tool. A docked one is told to the pages at once, or the next `SetOpenPanels` would find it new and turn
         /// to it; a floating one would cover the whole page of a paged layout
         void KeepOffTheViewport(AssetPanelWidget& panel, PhoneLayoutModel& pages) {
@@ -44,7 +51,7 @@ namespace BECore {
                 PanelAssetHolder holder;
                 holder.Load(configs, name, {});
                 const PanelAsset* const asset = holder.Current().Get();
-                if (asset != nullptr && asset->window == PanelWindowKind::Docked) {
+                if (asset != nullptr && (asset->window == PanelWindowKind::Docked || asset->window == PanelWindowKind::Floating)) {
                     ids.push_back(PoolString::Intern(StringView(asset->id)));
                 }
             }
@@ -109,10 +116,24 @@ namespace BECore {
         if (event.commandId.ToStringView() != EditorCommandIds::kDocumentShowPanels.View()) {
             return;
         }
+        // Opening a second panel of a column would close the one that stands there
+        Vector<PanelPlace> taken;
         for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
-            if (!panel->IsOpen()) {
-                panel->SetOpen(true);
+            if (const Optional<PanelPlace> column = panel->IsOpen() ? ColumnOf(*panel) : std::nullopt) {
+                taken.push_back(*column);
             }
+        }
+        for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
+            if (panel->IsOpen()) {
+                continue;
+            }
+            if (const Optional<PanelPlace> column = ColumnOf(*panel)) {
+                if (eastl::find(taken.begin(), taken.end(), *column) != taken.end()) {
+                    continue;
+                }
+                taken.push_back(*column);
+            }
+            panel->SetOpen(true);
         }
     }
 

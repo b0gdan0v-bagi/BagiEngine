@@ -466,7 +466,7 @@ Runs a command row as a click does and answers after the frame it ran in: `{comm
 
 The editor's panels and their fields. Workflows are in `panels`.
 
-- No argument: the panels `{id, open, title}`. A panel for the person alone (the chats, which run any program) is not listed. `places` lists every panel of the editor's layout: `id`, `title`, `open`, and where they apply `place` (`Left`, `Bottom`, `Window`), `pinned`, `front` and `command`.
+- No argument: the panels `{id, open, title}`. A panel for the person alone (the chats, which run any program) is not listed. `places` lists every panel of the editor's layout: `id`, `title`, `open`, and where they apply `place` (`Left`, `Bottom`, `Right`, `Window`), `pinned`, `front` and `command`. `layout` is `workspace`, `chatShown`, `leftWidth`, `rightWidth` (the chats and the right column), `bottomHeight`, `rightBottomHeight` (shares of the dock) and `rail`, the ids of the tabs in order; without an editor it is left out.
 - `id`: the controls (`bind`, `kind`, `value`, `enabled`, `shown`, `help`), the read-outs, the state and a `version`.
 - `bind`: one binding, a table's first rows too. `since`: a version; the answer comes at once when it differs, else after a few frames as `{changed: false}`.
 
@@ -880,7 +880,19 @@ Cancels the run or order in work; of a set, its running job only. Errors: `artge
 ## artgen_accept
 <!-- keywords: artgen_accept, accept variant, sprite, sound, model -->
 
-Writes one variant of the current run into the app: a picture needs `sprite`, a model `name`, a sound `name` or `clip` (the virtual path of an app's sound to replace). Answers what was written (`sprite` and `texturePath`, `clip`, or `model`, and `usedOn`).
+Writes one variant of the current run, or with `order` of an order of `artgen_inbox`, into the app: a picture needs `sprite`, a model `name`, a sound `name` or `clip` (the virtual path of an app's sound to replace). Answers what was written (`sprite` and `texturePath`, `clip`, or `model`, and `usedOn`).
 
 - `use_on_selected=true`: onto the selected node's sprite, sound or model component, as one step of the scene history; the files are no step, `undo` leaves them.
-- Errors: `artgen_no_variant`, `invalid_params`, `artgen_accept_failed` (a bad name, no sprite library, no selected node or component).
+- With `order`: what the request leaves out comes from the variant's record; a picture of a set keeps the set's frame and leaves the manifest, as a drop does. `madeFor`: the other project the order was made for.
+- Errors: `artgen_no_variant`, `artgen_no_order`, `invalid_params`, `artgen_accept_failed` (a bad name, no sprite library, no selected node or component).
+
+## artgen_inbox
+<!-- keywords: artgen_inbox, inbox, arrived art, choose, reject, remote order -->
+
+The art under `artgen/out/`, from every source, and the finished orders of the GPU machine's server.
+
+- Without `order`: `{orders: [{id, subject, preset, source, date, kind, count, seen, chosen?, accepted?, set?, job?, madeFor?}], total, remote?: [{id, madeFor?, fetching}], notice?}`, the newest first; a long list is cut and `total` counts all. `refresh=true` reads the files and asks the server again.
+- With `order`: `order` (its row) and `variants: [{seed, path, kind, provenance?, chosen, rejected}]`.
+- `choice` (`chosen`, `rejected`, `none`) goes with `order` and `seed`; without `seed`, `rejected` and `none` take the whole order. A choice on a server's order is sent to the server and read back; any other stays on this computer. `none` on the pick of a set's row takes its mark away in the inbox, while the manifest keeps the pick.
+- `remote`: done orders of the server that are not here. This project's are taken by themselves (`fetching`); another project's only by `get="<id>"`, without `order`. `notice`: why the server gave nothing.
+- Errors: `artgen_no_order`, `artgen_no_variant`, `invalid_params`, `artgen_accept_failed` (the choice could not be written).

@@ -107,6 +107,10 @@
     <widget
       type="AssetPanelWidget"
       asset="GeneratePanel" />
+    <!-- After the Generate panel, whose model installs the acceptors and the app root -->
+    <widget
+      type="AssetPanelWidget"
+      asset="ArtInboxPanel" />
     <widget
       type="AssetPanelWidget"
       asset="AssetBrowserPanel" />

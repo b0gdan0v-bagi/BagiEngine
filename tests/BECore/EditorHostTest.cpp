@@ -47,19 +47,10 @@ namespace BECore::Tests {
 
     TEST(EditorHostTest, ABrowserDoesNotOfferWhatNeedsAProcessAFileWatchOrAFileToTakeAway) {
         const ScopedEditorHost host(EditorHostKind::Browser);
-        for (const StringView id : {"view.generate",      "artgen.run",
-                                    "artgen.accept",      "view.export",
-                                    "export.start",       "view.fileChanges",
-                                    "fileChanges.apply",  "profiler.trace",
-                                    "view.attach",        "remote.attach",
-                                    "remote.detach",      "project.new",
-                                    "project.new.create", "view.todo",
-                                    "todo.send",          "terminal.newChat",
-                                    "terminal.begin",     "view.mcpConnect",
-                                    "mcpConnect.start",   "workspace.agents",
-                                    "terminal.fileTodo",  "todo.entries.startAgent",
-                                    "workspace.chat",     "help.updateApp",
-                                    "help.cancelUpdate"}) {
+        for (const StringView id :
+             {"view.generate",  "artgen.run",      "artgen.accept",    "view.export",      "view.artInbox",     "artInbox.choose",         "export.start",   "view.fileChanges", "fileChanges.apply",
+              "profiler.trace", "view.attach",     "remote.attach",    "remote.detach",    "project.new",       "project.new.create",      "view.todo",      "todo.send",        "terminal.newChat",
+              "terminal.begin", "view.mcpConnect", "mcpConnect.start", "workspace.agents", "terminal.fileTodo", "todo.entries.startAgent", "workspace.chat", "help.updateApp",   "help.cancelUpdate"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "play.pause", "workspace.profiling", "help.getEditor"}) {
@@ -200,7 +191,7 @@ namespace BECore::Tests {
             for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
                 const ScopedEditorHost host(kind);
                 const bool desktop = kind == EditorHostKind::Desktop;
-                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut"}) {
+                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut", "view.artInbox", "artInbox.choose"}) {
                     EXPECT_EQ(IsEditorCommandAvailable(id), desktop && (shipped || BE_WITH_REMOTE_CONTROL)) << id.data() << shipped << static_cast<int>(desktop);
                 }
                 for (const StringView id : {"artgen.service", "artgen.setup"}) {

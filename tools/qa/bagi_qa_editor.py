@@ -124,6 +124,7 @@ PANELS = (
     Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
+    Panel("Assets", "Art Inbox", "Art Inbox"),
     Panel("Tools", "Profiler", "Profiler"),
     Panel("Tools", "Field Help", "Field Help"),
 )

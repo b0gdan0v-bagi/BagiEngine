@@ -1,4 +1,5 @@
 #include <BECore/File/File.h>
+#include <BECore/Utils/Base64.h>
 #include <Common/JsonDoc.h>
 #include <Common/PngBuilder.h>
 #include <Common/Printers.h>
@@ -145,6 +146,62 @@ namespace BECore::Tests {
         const auto preset = Require(Require(body.Root().Find("presets")).Find("sprite"));
         EXPECT_EQ(Require(Require(preset.Find("workflow")).Text()), "sdxl_cutout");
         EXPECT_TRUE(preset.Find("reference").has_value());
+    }
+
+    TEST_F(ArtGenOrderWriterTest, AModelIsOrderedFromAPictureWhoseOrderMayBeLarger) {
+        const String picture = Noise(600, 1);
+        Put("art/idol.png", picture);
+        const String whole = Base64Encode(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(picture.data()), picture.size()));
+        ASSERT_GT(whole.size(), kMaxArtGenOrderBytes);
+
+        // The run's reference, to an engine preset: the order's copy of it holds the reference, the engine's workflow stays behind
+        ArtGenOrderRequest run = Request("model");
+        run.reference = ArtGenReference{String("source"), String("art/idol.png"), std::nullopt, {}};
+        const String ordered = Require(WriteArtGenOrder(run));
+        const JsonDoc body{StringView(Body(ordered))};
+        const auto reference = Require(Require(Require(body.Root().Find("presets")).Find("model")).Find("reference"));
+        EXPECT_EQ(Require(Require(reference.Find("mode")).Text()), "source");
+        EXPECT_EQ(Require(Require(Require(body.Root().Find("files")).Find("art/idol.png")).Text()), whole);
+        EXPECT_FALSE(Holds(ordered, "\"workflows\""));
+
+        // The preset's own reference, and a project's workflow for it
+        for (const char* file : {"trellis2_model_source.json", "trellis2_model_source.inputs.json"}) {
+            const auto engine = ReadTextFile((EngineArtGen() / "workflows" / file).View());
+            ASSERT_TRUE(engine.has_value());
+            Put(Format("artgen/workflows/{}", file), *engine);
+        }
+        Put("artgen/presets/idol.json", R"({"preset":1,"workflow":"trellis2_model","prompt":"{subject}","reference":{"mode":"source","image":"art/idol.png"}})");
+        const JsonDoc own{StringView(Body(Require(WriteArtGenOrder(Request("idol")))))};
+        EXPECT_EQ(Require(Require(Require(own.Root().Find("files")).Find("art/idol.png")).Text()), whole);
+        EXPECT_TRUE(Require(own.Root().Find("workflows")).Find("trellis2_model_source").has_value());
+    }
+
+    TEST_F(ArtGenOrderWriterTest, APictureToMakeAModelFromIsHalvedOnlyOverTheServersLimit) {
+        Put("art/big.png", Noise(1024, 1));
+        ArtGenOrderRequest request = Request("model");
+        request.reference = ArtGenReference{String("source"), String("art/big.png"), std::nullopt, {}};
+
+        const String order = Require(WriteArtGenOrder(request));
+        EXPECT_LE(order.size(), kMaxArtGenSourceOrderBytes);
+        // Halved once, to what the server takes, not down to the CI's limit
+        EXPECT_GT(order.size(), kMaxArtGenOrderBytes);
+    }
+
+    TEST_F(ArtGenOrderWriterTest, AReferenceOfAModeThePresetDoesNotTakeIsRefused) {
+        Put("art/a.png", Picture());
+        const auto refusal = [this](StringView preset, StringView mode) {
+            ArtGenOrderRequest request = Request(preset);
+            request.reference = ArtGenReference{String(mode), String("art/a.png"), std::nullopt, {}};
+            return Refusal(request);
+        };
+        EXPECT_TRUE(Holds(refusal("sprite", "source"), "makes no 3D model"));
+        EXPECT_TRUE(Holds(refusal("sfx", "source"), "makes no 3D model"));
+        EXPECT_TRUE(Holds(refusal("sfx", "init"), "makes no picture"));
+        EXPECT_TRUE(Holds(refusal("model", "init"), "takes only a 'source' picture"));
+
+        // A preset's own reference is held to the same
+        PutPreset("wrong", R"(,"reference":{"mode":"source","image":"art/a.png"})");
+        EXPECT_TRUE(Holds(Refusal(Request("wrong")), "makes no 3D model"));
     }
 
     TEST_F(ArtGenOrderWriterTest, ASeedTravelsOnlyWhenTheRunHasOne) {
