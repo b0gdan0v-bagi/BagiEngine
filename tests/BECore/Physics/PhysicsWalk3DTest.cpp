@@ -33,9 +33,14 @@ namespace BECore::Tests {
 
         class PhysicsWalk3DTest : public PhysicsContactScene3DTest {
         protected:
-            /// The floor, the hero and @p nodes, stepped once so that the character is there
-            void LoadOnFloor(StringView nodes = {}) {
+            /// The floor, the hero and @p nodes, not stepped: the world is not built yet
+            void LoadFloor(StringView nodes) {
                 ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, ContactFloor3D(), HeroNode(), nodes)));
+            }
+
+            /// LoadFloor() stepped once so that the character is there
+            void LoadOnFloor(StringView nodes = {}) {
+                ASSERT_NO_FATAL_FAILURE(LoadFloor(nodes));
                 Step();
             }
 
@@ -226,8 +231,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsWalk3DTest, FollowingAPathAllocatesNothingOfTheEngines) {
-        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Wall()));
+        ASSERT_NO_FATAL_FAILURE(LoadFloor(Wall()));
+        // Blocks that a worker's thread asks for are not on the counter of this one
         Physics3D().SetThreadCount(1);
+        Step();
         CharacterWalkOptions slow;
         slow.speed = 1.0f;
         ASSERT_TRUE(Hero().WalkTo({6.0f, 0.0f, 0.0f}, slow));
