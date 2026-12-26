@@ -167,11 +167,14 @@ namespace BECore::VulkanSwapchainPolicy {
         }
     }
 
-    /// The present mode of a swapchain. Not uncapped: MAILBOX, else FIFO (always offered, waits for the display). Uncapped (a
-    /// benchmark that must not wait for the display): IMMEDIATE, else the not-uncapped choice.
+    /// The present mode of a swapchain. Not uncapped: FIFO (always offered), the one that paces the loop by the display; MAILBOX
+    /// would draw frames nobody sees. Uncapped (a benchmark that must not wait for the display): IMMEDIATE, else MAILBOX, else FIFO.
     [[nodiscard]] constexpr VkPresentModeKHR ChoosePresentMode(Span<const VkPresentModeKHR> modes, bool uncapped) {
         const auto offers = [&modes](VkPresentModeKHR wanted) { return std::find(modes.begin(), modes.end(), wanted) != modes.end(); };
-        if (uncapped && offers(VK_PRESENT_MODE_IMMEDIATE_KHR)) {
+        if (!uncapped) {
+            return VK_PRESENT_MODE_FIFO_KHR;
+        }
+        if (offers(VK_PRESENT_MODE_IMMEDIATE_KHR)) {
             return VK_PRESENT_MODE_IMMEDIATE_KHR;
         }
         return offers(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
