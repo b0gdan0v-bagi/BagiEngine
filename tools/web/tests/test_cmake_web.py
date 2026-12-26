@@ -292,7 +292,7 @@ class WebThreadsTextTest(unittest.TestCase):
 
     def test_an_edit_of_a_pre_js_script_relinks(self):
         text = self.cmake_text("BagiWeb.cmake")
-        for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS"):
+        for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS", "BE_WEB_PROJECT_PACK_JS"):
             self.assertRegex(text, r'LINK_DEPENDS[^\n]*"\$\{' + name + r'\}"')
 
     def test_an_edit_of_the_edits_scripts_relinks_an_editor_page_only(self):

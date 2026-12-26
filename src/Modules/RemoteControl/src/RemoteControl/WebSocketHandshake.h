@@ -25,6 +25,10 @@ namespace BECore {
     /// `[::1]`, each optionally followed by `:port`. A server of the loopback asks it of `Host`, which defeats DNS rebinding
     [[nodiscard]] bool IsLoopbackAuthority(StringView authority);
 
+    /// Whether @p origin (an `Origin` header) is an `http(s)://` page of this machine, by IsLoopbackAuthority(). The `null`
+    /// origin of a file page is not
+    [[nodiscard]] bool IsLoopbackOrigin(StringView origin);
+
     /// How much of a text of the peer an error message repeats
     inline constexpr size_t kMaxQuotedBytes = 100;
 

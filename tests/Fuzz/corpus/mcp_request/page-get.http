@@ -1,0 +1,4 @@
+GET /streamed/project/a%20b.ogg?v=1 HTTP/1.1
+Host: 127.0.0.1:8080
+Origin: http://127.0.0.1:8080
+

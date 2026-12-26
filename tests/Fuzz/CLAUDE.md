@@ -21,7 +21,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `RoomProtocol` | the room messages and `SanitizePlayerName` |
 | `RoomHub` | `RoomHub` over the demo game |
 | `ControlRequest` | `ControlService::Post` |
-| `McpRequest` | the editor's MCP server without its socket |
+| `McpRequest` | the editor's MCP server without its socket, and the page server's reader and paths |
 | `HttpResponse` | the HTTP client's reader of an answer |
 | `WebUi` | `UIWebCompiler::Compile` and the XML it writes |
 | `UiTables` | the loaders of `UIStrings` and `UIThemes` |

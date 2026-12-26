@@ -1,9 +1,9 @@
+#include <BECore/ExportTrees.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
-#include <EASTL/sort.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <gtest/gtest.h>
@@ -11,30 +11,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        using Tree = Vector<Pair<String, String>>;
-
-        /// Every file below @p folder with its bytes, sorted by path
-        Tree ReadTree(const Path& folder) {
-            Tree tree;
-            const auto walked = WalkDirectory(folder.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
-                if (kind == FileKind::File) {
-                    tree.emplace_back(String(relative.data(), relative.size()), ReadFile(folder / relative));
-                }
-                return true;
-            });
-            EXPECT_TRUE(walked.has_value()) << folder.CStr();
-            eastl::sort(tree.begin(), tree.end());
-            return tree;
-        }
-
-        Vector<String> Names(const Tree& tree) {
-            Vector<String> names;
-            for (const auto& [name, text] : tree) {
-                names.push_back(name);
-            }
-            return names;
-        }
 
         /// chmod, codesign and ditto: keeps each command and makes the zip
         struct FakeTools {
@@ -168,33 +144,33 @@ namespace BECore::Tests {
 #else
         WriteFile(_project / "assets" / "linked" / "sound.wav", "boom");
 #endif
-        const Tree projectBefore = ReadTree(_project / "config");
-        const Tree assetsBefore = ReadTree(_project / "assets" / "art");
+        const ExportTree projectBefore = ReadExportTree(_project / "config");
+        const ExportTree assetsBefore = ReadExportTree(_project / "assets" / "art");
 
         ASSERT_EQ(Export(), 0) << _log.c_str();
 
         const Path out = Output();
         const Path app = out / "My Game.app" / "Contents";
-        EXPECT_EQ(Names(ReadTree(out)), (Vector<String>{
-                                            "My Game-macos-arm64.zip",
-                                            "My Game.app/Contents/Info.plist",
-                                            "My Game.app/Contents/MacOS/My Game",
-                                            "My Game.app/Contents/MacOS/libSDL3.0.dylib",
-                                            "My Game.app/Contents/Resources/AppIcon.icns",
-                                            "My Game.app/Contents/Resources/THIRD_PARTY_NOTICES.txt",
-                                            "My Game.app/Contents/Resources/bagi-package.txt",
-                                            "My Game.app/Contents/Resources/content/app/assets/art/hero.png",
-                                            "My Game.app/Contents/Resources/content/app/assets/linked/sound.wav",
-                                            "My Game.app/Contents/Resources/content/app/config/ApplicationConfig.xml",
-                                            "My Game.app/Contents/Resources/content/app/config/SceneConfig.xml",
-                                            "My Game.app/Contents/Resources/content/app/project.xml",
-                                            "My Game.app/Contents/Resources/content/engine/assets/fonts/a.ttf",
-                                            "My Game.app/Contents/Resources/content/engine/config/ApplicationConfig.xml",
-                                            "My Game.app/Contents/Resources/content/engine/config/shaders/quad.shaderbin",
-                                            "My Game.app/Contents/Resources/content/engine/config/shaders/quad.slang",
-                                            "My Game.app/Contents/Resources/content/platform/config/ApplicationConfig.xml",
-                                            "bagi-package.txt",
-                                        }));
+        EXPECT_EQ(ExportTreeNames(ReadExportTree(out)), (Vector<String>{
+                                                            "My Game-macos-arm64.zip",
+                                                            "My Game.app/Contents/Info.plist",
+                                                            "My Game.app/Contents/MacOS/My Game",
+                                                            "My Game.app/Contents/MacOS/libSDL3.0.dylib",
+                                                            "My Game.app/Contents/Resources/AppIcon.icns",
+                                                            "My Game.app/Contents/Resources/THIRD_PARTY_NOTICES.txt",
+                                                            "My Game.app/Contents/Resources/bagi-package.txt",
+                                                            "My Game.app/Contents/Resources/content/app/assets/art/hero.png",
+                                                            "My Game.app/Contents/Resources/content/app/assets/linked/sound.wav",
+                                                            "My Game.app/Contents/Resources/content/app/config/ApplicationConfig.xml",
+                                                            "My Game.app/Contents/Resources/content/app/config/SceneConfig.xml",
+                                                            "My Game.app/Contents/Resources/content/app/project.xml",
+                                                            "My Game.app/Contents/Resources/content/engine/assets/fonts/a.ttf",
+                                                            "My Game.app/Contents/Resources/content/engine/config/ApplicationConfig.xml",
+                                                            "My Game.app/Contents/Resources/content/engine/config/shaders/quad.shaderbin",
+                                                            "My Game.app/Contents/Resources/content/engine/config/shaders/quad.slang",
+                                                            "My Game.app/Contents/Resources/content/platform/config/ApplicationConfig.xml",
+                                                            "bagi-package.txt",
+                                                        }));
         EXPECT_EQ(ReadFile(app / "MacOS" / "My Game"), "the player");
         EXPECT_EQ(ReadFile(out / "bagi-package.txt"), "My Game.app/Contents/MacOS/My Game\n");
         EXPECT_EQ(ReadFile(app / "Resources" / "bagi-package.txt"), "My Game\napp\n");
@@ -212,8 +188,8 @@ namespace BECore::Tests {
             EXPECT_NE(plist.find(part), String::npos) << part.c_str() << " in " << plist.c_str();
         }
         EXPECT_EQ(plist.find("NSDocumentsFolderUsageDescription"), String::npos);
-        EXPECT_EQ(ReadTree(_project / "config"), projectBefore);
-        EXPECT_EQ(ReadTree(_project / "assets" / "art"), assetsBefore);
+        EXPECT_EQ(ReadExportTree(_project / "config"), projectBefore);
+        EXPECT_EQ(ReadExportTree(_project / "assets" / "art"), assetsBefore);
         EXPECT_TRUE(Logged(Format("== export ok: {}\n", out.View()))) << _log.c_str();
     }
 
@@ -272,7 +248,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Export(), 0) << _log.c_str();
         Project("assets/art/hero.png", "a new hero");
         ASSERT_EQ(Export(), 0) << _log.c_str();
-        const Tree package = ReadTree(Output());
+        const ExportTree package = ReadExportTree(Output());
         const Path hero = Output() / "My Game.app" / "Contents" / "Resources" / "content" / "app" / "assets" / "art" / "hero.png";
         EXPECT_EQ(ReadFile(hero), "a new hero");
 
@@ -283,7 +259,7 @@ namespace BECore::Tests {
             EXPECT_EQ(Export(), 1);
             EXPECT_TRUE(Logged("the tool said no")) << _log.c_str();
             EXPECT_TRUE(Logged("== export failed: ")) << _log.c_str();
-            EXPECT_EQ(ReadTree(Output()), package);
+            EXPECT_EQ(ReadExportTree(Output()), package);
             EXPECT_FALSE(PathExists(Path(Format("{}.partial", Output().View()))));
         }
 
@@ -292,7 +268,7 @@ namespace BECore::Tests {
         _tools.cancelAt = &_cancel;
         EXPECT_EQ(Export(), kExportExitCancelled);
         EXPECT_TRUE(Logged("== export cancelled\n")) << _log.c_str();
-        EXPECT_EQ(ReadTree(Output()), package);
+        EXPECT_EQ(ReadExportTree(Output()), package);
         EXPECT_FALSE(PathExists(Path(Format("{}.partial", Output().View()))));
     }
 
@@ -321,7 +297,7 @@ namespace BECore::Tests {
         WriteFile(work / "link" / "letter.txt", "mine");
 #endif
         const Path bundle = _contents.Parent();
-        const Tree before = ReadTree(_folder.PathOf(""));
+        const ExportTree before = ReadExportTree(_folder.PathOf(""));
 
         for (const Path& output : {work / "full", work / "file", work / "beside", work / "older", work / "link", _project, work.Parent(), _project / "assets" / "app", _project / "config",
                                    bundle / "Contents" / "out", bundle, _contents / "Resources" / "content" / "engine" / "assets" / "out"}) {
@@ -329,7 +305,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(plan.has_value()) << output.CStr();
         }
 
-        EXPECT_EQ(ReadTree(_folder.PathOf("")), before);
+        EXPECT_EQ(ReadExportTree(_folder.PathOf("")), before);
         EXPECT_TRUE(Plan(work / "empty").has_value());
         EXPECT_TRUE(Plan(work / "new").has_value());
     }

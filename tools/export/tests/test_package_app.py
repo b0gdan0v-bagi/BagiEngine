@@ -247,6 +247,61 @@ def test_an_engine_root_without_a_version_is_refused_before_anything_is_written(
     assert tree(tmp_path) == before
 
 
+def make_web_player(root: Path, game: MacGame) -> Path:
+    write(game.engine_root / "web" / "config" / "ApplicationConfig.xml", "the web overlay's")
+    for name in ("index.html", "manifest.json", "icons/icon-192.png"):
+        write(root / "player" / name)
+    return root / "player"
+
+
+class SigningWitness(FakeTools):
+    """Whether the player's page was in the bundle when the bundle was signed."""
+
+    player_at_signing = None
+
+    def __call__(self, command, cwd):
+        if command[:2] == ["codesign", "--force"] and command[-1].endswith(".app"):
+            self.player_at_signing = (Path(command[-1]) / "Contents/Resources/web-player/page/index.html").is_file()
+        return super().__call__(command, cwd)
+
+
+def test_the_editors_app_carries_the_web_player_it_is_given_and_is_signed_over_it(tmp_path):
+    game = MacGame(tmp_path)
+    page = make_web_player(tmp_path, game)
+    plain = make(game, tmp_path / "plain")
+    tools = SigningWitness()
+
+    out = make(game, tmp_path / "out", tools=tools, web_player=page)
+
+    contents = out / "BagiEngine.app" / "Contents"
+    assert files_of(contents) - files_of(plain / "BagiEngine.app" / "Contents") == {
+        "Resources/web-player/page/index.html", "Resources/web-player/page/manifest.json",
+        "Resources/web-player/page/icons/icon-192.png", "Resources/web-player/ApplicationConfig.xml",
+    }
+    assert (contents / "Resources/web-player/ApplicationConfig.xml").read_text(encoding="utf-8") == "the web overlay's"
+    assert tools.player_at_signing is True
+
+
+@pytest.mark.parametrize("missing", ["player/index.html", "player/manifest.json", "project/engine/web/config/ApplicationConfig.xml"])
+def test_a_web_player_that_lacks_a_file_is_refused_before_anything_is_written(tmp_path, missing):
+    game = MacGame(tmp_path)
+    page = make_web_player(tmp_path, game)
+    (tmp_path / missing).unlink()
+    before = tree(tmp_path)
+
+    with pytest.raises(PackageError, match="web player"):
+        make(game, tmp_path / "out", web_player=page)
+
+    assert tree(tmp_path) == before
+
+
+def test_a_games_app_carries_no_web_player(tmp_path):
+    game = MacGame(tmp_path)
+
+    with pytest.raises(PackageError, match="web player"):
+        make(game, tmp_path / "out", play=True, web_player=make_web_player(tmp_path, game))
+
+
 def last_line(capsys) -> str:
     return capsys.readouterr().out.strip().splitlines()[-1]
 
@@ -267,6 +322,8 @@ def last_line(capsys) -> str:
     ["--app", "--zip-name", "..\\a.zip"],
     ["--app", "--zip-name", ".zip"],
     ["--require-identity"],
+    ["--web-player"],
+    ["--app", "--play", "--web-player"],
 ])
 def test_a_command_line_that_makes_no_app_is_refused(extra):
     with pytest.raises(SystemExit) as refused:

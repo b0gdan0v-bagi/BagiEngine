@@ -4,6 +4,7 @@
 #include <BECore/Cook/EditableConfigs.h>
 #include <BECore/MainWindow/WindowTitle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Save/SaveStorage.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <CoreSDL/SDLUtils.h>
 #include <CoreSDL/SDLWebCanvas.h>
@@ -154,8 +155,9 @@ namespace BECore {
         flags = (flags & ~SDL_WINDOW_VULKAN) | SDL_WINDOW_OPENGL;
 #endif
 
-        // The first title; Application sets the composed one once the game is known
-        const String firstTitle = ComposeWindowTitle(windowConfig._title, {}, false);
+        // The first title; Application sets the composed one once the game is known. A page filled from a pack has a title of its own
+        // (tools/export/web), which any title of the window would replace in the tab: SDL writes none for an empty one
+        const String firstTitle = IsProjectFromPagePack() ? String() : ComposeWindowTitle(windowConfig._title, {}, false);
         // The dummy driver has no density, so its window is as big as the output in pixels
         _simulation = WindowSimulation{.width = windowConfig._width, .height = windowConfig._height};
         if (_headless && (_startSize || _startDensity)) {
@@ -266,7 +268,7 @@ namespace BECore {
     }
 
     void SDLMainWindow::SetTitle(StringView title) {
-        if (_window == nullptr) {
+        if (_window == nullptr || IsProjectFromPagePack()) {
             return;
         }
         const String text(title.data(), title.size());  // SDL wants a terminated string

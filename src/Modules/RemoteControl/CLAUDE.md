@@ -2,7 +2,7 @@
 
 ## Overview
 
-The WebSocket transport, both halves, an HTTP client, a small HTTP server of the loopback, and the editor's MCP server over it. The transports do not know what a message means.
+The WebSocket transport, both halves, an HTTP client, a small HTTP server of the loopback, and over it the editor's MCP server and a server of the files of a page. The transports do not know what a message means.
 
 - **Server half:** `WebSocketListener` (accept thread, connections, limits, handshake policy). The control API's server (`WebSocketServer`) is a listener on `127.0.0.1` whose `onMessage` is `ControlService::Post()` (the text passes as it is; checking is the control service's, `BECore/Control/CLAUDE.md`), posted as the connection's `ControlClient` (opened in `onOpen`, closed in `onClosed`; `.claude/rules/control-activity.md`), and whose event sink is a broadcast. A loopback development tool, off by default: `--control` (`Control/CLAUDE.md`, "Starting the API").
 - **Client half:** `WebSocketClient` (`ws://`, and `wss://` through `Tls/`, `Tls/CLAUDE.md`).
@@ -32,6 +32,16 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 - **Framing is strict**, so that whatever follows the body is never read as another request: one connection carries one request.
 - **Stop with a waiting handler:** a handler usually waits for the main thread, which stops the server. So `Stop()` calls the handler's `wake()` before it joins (`HttpServerHandler`).
 - **Stop with an answer under way:** a request that is read is answered before its connection is cut, within `stopGrace`: the call that ends or restarts the editor was answered just before.
+
+## The page server
+
+`PageServer` serves one folder to the browsers of this machine, so that a web page can be tried before it is put on a host: `HttpServer` under the `Pages` kind of `HttpLocalPolicy`.
+
+- **A browser holds no token**, so it reads and nothing else: `GET` and `HEAD`, no body. `Host` must name this machine (DNS rebinding), and an `Origin`, when there is one, must be a loopback page. The `Tool` kind, the default, stays as strict as above.
+- **A path is judged before the disk is asked** (`PagePathOfTarget()`: each segment decoded alone), and then by its canonical form, so a link that leads out of the folder is a 404 like a `..`.
+- **A file is never read whole** (`HttpResponse::file`): a project's pack is as large as its content, and the send deadline is long for the same reason.
+- **Types** are those of `tools/web/serve.py`, so a page tried here behaves as on that server; `application/wasm` is what lets the browser compile while it downloads. `Cache-Control: no-cache`: the names are the same in every export.
+- **No isolation headers:** the carried player is single-thread. A threaded page needs `serve.py`.
 
 ## The HTTP client
 
@@ -77,6 +87,6 @@ One text message is one request, one response is one text message, JSON (`Contro
 
 ## Tests
 
-`tests/BECore/`, a `<Name>Test` per class. `HttpClientTest` runs a scripted loopback server and, like the `wss://` cases of `WebSocketClientTest`, uses the fake TLS backend for `https`; `WebSocketServerTest`'s thread plays the main thread and calls `Drain()`. The TLS tests: `Tls/CLAUDE.md`.
+`tests/BECore/`, a `<Name>Test` per class; the rules of the page policy are in `HttpRequestTest`. `HttpClientTest` runs a scripted loopback server and, like the `wss://` cases of `WebSocketClientTest`, uses the fake TLS backend for `https`; `WebSocketServerTest`'s thread plays the main thread and calls `Drain()`. The TLS tests: `Tls/CLAUDE.md`.
 
 **Not yet run on Windows:** the client and `AnyAddress` / peer-address paths of `Socket.cpp`, `WebSocketClient`, `WebSocketListener` / `WebSocketConnection`, the room server and `HttpClient`; never checked there: `smoke.py --window`, the Vulkan backend.

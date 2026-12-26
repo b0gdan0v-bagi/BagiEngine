@@ -8,7 +8,7 @@
       <elements>
         <element type="PanelText" id="targetLabel" text="Target"/>
         <element type="PanelRadio" id="desktop" bind="export.platform" value="Desktop" text="Desktop" enableWhen="export.canStart" tooltip="A folder with the program of this computer's system"/>
-        <element type="PanelRadio" id="web" bind="export.platform" value="Web" text="Web" enableWhen="export.canStart" tooltip="A web page. It needs the Emscripten SDK in the engine checkout"/>
+        <element type="PanelRadio" id="web" bind="export.platform" value="Web" text="Web" enableWhen="export.canStart" tooltip="A web page. An editor run from a build compiles it with the Emscripten SDK, which CI/scripts/setup_emsdk.py installs"/>
       </elements>
     </element>
     <element type="PanelRow" id="configuration" visible="export.offersConfig">
@@ -44,7 +44,7 @@
     </element>
     <element type="PanelRow" id="actions">
       <elements>
-        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the app and put it into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
+        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the package and put it into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
         <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.hasResult" tooltip="Show the package in the file manager"/>
         <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.hasResult" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>

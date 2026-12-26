@@ -46,6 +46,9 @@ namespace BECore::Tests {
     /// Starts nothing: keeps what it was asked to start, and one export and one server at a time
     class FakeExportLauncher final : public IExportLauncher {
     public:
+        /// The address its page server says it listens on
+        static constexpr StringView kServedUrl = "http://127.0.0.1:8123/";
+
         std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
             if (!refusal.empty()) {
                 return std::unexpected(refusal);
@@ -73,6 +76,19 @@ namespace BECore::Tests {
             logPath.assign(log.data(), log.size());
             run = {};
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
+        }
+
+        /// Writes the address at once, as the real server does
+        std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++serverStarts;
+            servedFolder.assign(folder.data(), folder.size());
+            serveLogPath.assign(log.data(), log.size());
+            server = {};
+            WriteServer(Format("== serve: {}\n", kServedUrl));
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(server));
         }
 
         std::expected<void, String> StartDetached(Span<const String> arguments) override {
@@ -107,6 +123,8 @@ namespace BECore::Tests {
         Vector<String> served;
         String logPath;
         String serveLogPath;
+        /// The folder of the last `StartPageServer`
+        String servedFolder;
         FakeExportRun run;
         FakeExportRun server;
         int starts = 0;
@@ -154,6 +172,7 @@ namespace BECore::Tests {
             model.SetDocuments(documents);
             model.SetFolderOpener([this](StringView url) -> std::expected<void, String> {
                 openedUrl.assign(url.data(), url.size());
+                ++openedUrls;
                 if (!openerRefusal.empty()) {
                     return std::unexpected(openerRefusal);
                 }
@@ -175,6 +194,16 @@ namespace BECore::Tests {
             return files.GetProjectFolder();
         }
 
+        /// The resources of an editor package that carries the web player, as far as the window looks
+        Path WritePackageWithWebPlayer() const {
+            const Path package(folder.PathOf("editor.app/Contents/Resources"));
+            MakeDirectory(package / "web-player" / "page");
+            WriteFile(package / "web-player" / "ApplicationConfig.xml", "<ApplicationConfig/>\n");
+            WriteFile(package / "web-player" / "page" / "manifest.json", "{}\n");
+            WriteFile(package / "web-player" / "page" / "index.html", "<title>Player</title>\n");
+            return package;
+        }
+
         /// The scene file of the content root, with an empty scene of each of @p names
         void WriteScenes(Span<const StringView> names) const {
             String text = "<SceneManager>\n  <scenes>\n";
@@ -194,6 +223,7 @@ namespace BECore::Tests {
         String openedUrl;
         String openerRefusal;
         bool dirty = false;
+        int openedUrls = 0;
         CommandLine commandLine;
         FileSystem files;
         EditorDocuments documents;

@@ -89,7 +89,7 @@ The file is input nobody trusts: a player edits it, a disk damages it, an update
   | `--content-overlay=<dir>` | `<dir>/saves`, so a test run leaves the person's values alone |
   | else | `saves` in the person's folder (`PackageUserDirectory`): the player's when a project is open, so the editor and the player share it, else the program's |
 
-  A project has a slot of its own, named by a hash of its canonical folder: two projects of one name share nothing, and a moved or renamed one starts empty. Nothing is written into the project.
+  A project has a slot of its own, named by a hash of its canonical folder: two projects of one name share nothing, and a moved or renamed one starts empty. Nothing is written into the project. A page filled from a pack (`web/CLAUDE.md`, "A packed project") holds every project at one path, so there the hash is of the manifest's name, and games of one origin keep their values apart.
 - **When.** A file is read once, at the first use of its side. `CoreManager` writes a change at the end of its frame or idle cycle without a disk sync (`Flushed`) and syncs once at quit. A failed write is not tried again before the next change. `Clear()` deletes the file at once. The editor and the player that share a file each read it once and write it whole: with both open on one project the last writer drops the other's values and can bring back what `play.clearSaves` removed.
 - **A damaged file** is one warning and an empty store, and stays on disk until the next change; an entry over a limit is dropped. The file is the envelope with the game `BagiScriptStore`.
 

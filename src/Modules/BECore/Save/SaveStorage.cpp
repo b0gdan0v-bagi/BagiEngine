@@ -29,6 +29,12 @@ namespace BECore {
             }) != 0;
         }
 
+        bool PageLoadedProjectPack() {
+            return EM_ASM_INT({
+                return Module.bagiProjectPack ? 1 : 0;
+            }) != 0;
+        }
+
         void MarkPageDirty() {
             EM_ASM({
                 var saves = Module.bagiSaves;
@@ -56,6 +62,15 @@ namespace BECore {
         return PageSavesArePersistent() ? SaveStorageState::Persistent : SaveStorageState::NotRemembered;
 #else
         return SaveStorageState::NotApplicable;
+#endif
+    }
+
+    bool IsProjectFromPagePack() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return PageLoadedProjectPack();
+#else
+        return false;
 #endif
     }
 

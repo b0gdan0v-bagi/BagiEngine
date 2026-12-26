@@ -74,8 +74,9 @@ namespace BECore {
         BE_REFLECT_FIELD ExportConfig config = ExportConfig::Debug;
         /// The folder of the package; empty is the export's default, a folder of `dist/` in the project
         BE_REFLECT_FIELD String outputDirectory;
-        /// The export takes a choice of the target and of the scenes: not one of a project's app
+        /// The export takes a choice of the target: a package of the editor takes one only when it carries the web player
         BE_REFLECT_FIELD bool offersPlatform = true;
+        /// The export takes a choice of the scenes: a project is exported with all of them
         BE_REFLECT_FIELD bool offersScenes = true;
         /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
         BE_REFLECT_FIELD bool offersConfig = true;
@@ -115,8 +116,9 @@ namespace BECore {
     /**
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
-     * What is exported: the running app; with a project open, the project as an app of its own. The export is the script's, except in a package
-     * of the editor that can export by itself (`GetExportPackage`), which exports the open project only.
+     * What is exported: the running app; with a project open, the project, as an app of its own or its web page. The export is the script's, except in a package
+     * of the editor that can export by itself (`GetExportPackage`), which exports the open project only: as its app, or as its web page when the
+     * package carries the web player (`FindExportWebPlayer`).
      * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
      * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no
      * new output allocates nothing.
@@ -125,8 +127,8 @@ namespace BECore {
      *
      * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves when a process is launched, so only a start that took is a job.
      *
-     * Running a web result starts a server, a second process with a log of its own: `export.stop`, a new export and the model's end stop it, closing
-     * the panel does not.
+     * Running a web result starts a server with a log of its own: `export.stop`, a new export and the model's end stop it, closing the panel does
+     * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
      * `export.stop` and `export.check`.
@@ -136,7 +138,7 @@ namespace BECore {
         friend class ExportJobKind;
 
     public:
-        /// Shows the folder a `file://` URL names
+        /// Opens a URL with the system: the `file://` one of a folder, or the address of a served page
         using FolderOpener = MoveOnlyFunction<std::expected<void, String>(StringView url)>;
         /// Adds the scenes the registered games ask for
         using GameScenes = MoveOnlyFunction<void(Vector<PoolString>& names)>;
@@ -237,6 +239,10 @@ namespace BECore {
         void RunPackage();
         /// Starts the server of the web result
         void Serve();
+        /// The script's server, or the package's own, with its output in @p log
+        [[nodiscard]] std::expected<UniquePtr<IExportProcess>, String> StartServer(const String& log);
+        /// Opens the address the package's server wrote, in a run a person sees
+        void OpenServedPage();
         /// Asks the server to end; `Update` takes the end
         void StopServer();
         void FinishServer(int exitCode);

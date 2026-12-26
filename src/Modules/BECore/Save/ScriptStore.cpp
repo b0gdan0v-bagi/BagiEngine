@@ -138,6 +138,11 @@ namespace BECore {
             return Format("project-{:016x}", StringUtils::GetHash(canonical ? StringView(*canonical) : projectFolder.View()));
         }
 
+        /// Every packed page holds its project at one path, and the pages of one origin share the save folder
+        String PackedProjectSlot(StringView name) {
+            return Format("packed-{:016x}", StringUtils::GetHash(name));
+        }
+
     }  // namespace
 
     ScriptStoreLocation ResolveScriptStoreLocation(const ScriptStoreSurroundings& surroundings, FunctionRef<Path(const char* application)> userDirectory) {
@@ -146,7 +151,7 @@ namespace BECore {
             return {};
         }
         const bool hasProject = !surroundings.projectFolder.Empty();
-        String slot = hasProject ? ProjectSlot(surroundings.projectFolder) : String(kSharedSlot);
+        String slot = !surroundings.packedName.empty() ? PackedProjectSlot(surroundings.packedName) : hasProject ? ProjectSlot(surroundings.projectFolder) : String(kSharedSlot);
         if (!surroundings.webDirectory.Empty()) {
             return {surroundings.webDirectory, std::move(slot)};
         }

@@ -321,4 +321,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(ResolveScriptStoreLocation(ScriptStoreSurroundings{}, noUserDirectory).directory.Empty());
     }
 
+    TEST_F(ScriptStoreTest, APackedPageNamesItsSlotByTheProjectsName) {
+        const auto userDirectory = [this](const char* application) { return _base / application; };
+        const auto slotOf = [&userDirectory](const ScriptStoreSurroundings& surroundings) { return ResolveScriptStoreLocation(surroundings, userDirectory).slot; };
+        // What every packed page says: the same folder for every project, and one save folder for the pages of an origin
+        ScriptStoreSurroundings surroundings;
+        surroundings.webDirectory = Path("/bagi/saves");
+        surroundings.projectFolder = Path("/bagi/project");
+        const String byFolder = slotOf(surroundings);
+
+        surroundings.packedName = "Lantern Row";
+        const String lanterns = slotOf(surroundings);
+        surroundings.packedName = "Rain Barrel";
+        const String barrel = slotOf(surroundings);
+
+        EXPECT_NE(lanterns, barrel);
+        EXPECT_NE(lanterns, byFolder);
+        EXPECT_TRUE(SaveGameService::IsValidSlotName(lanterns));
+    }
+
 }  // namespace BECore::Tests

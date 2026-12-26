@@ -45,6 +45,7 @@ namespace BECore {
         Path webDirectory;        ///< PersistentSaveDirectory()
         Path contentOverlay;      ///< the folder of `--content-overlay`, empty without the flag
         Path projectFolder;       ///< empty without a project
+        StringView packedName;    ///< the manifest's name of a project that came as a pack beside the page, empty elsewhere
         StringView programPath;   ///< CommandLine::GetProgramPath()
     };
 

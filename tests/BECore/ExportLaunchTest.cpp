@@ -1,9 +1,11 @@
+#include <BECore/HttpTestClient.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Widgets/EditorLayout/EngineTools.h>
 #include <Widgets/Export/ExportLaunch.h>
+#include <Widgets/Export/ExportLog.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -75,6 +77,12 @@ namespace BECore::Tests {
         EXPECT_EQ(arguments, expected);
     }
 
+    TEST(ExportLaunchTest, AProjectsWebPageIsAskedForWithoutTheAppOfTheDesktop) {
+        const Vector<String> arguments = BuildExportLaunch("python3", "/e/export.py", {.project = "/my game", .platform = ExportPlatform::Web});
+        const Vector<String> expected{"python3", "/e/export.py", "build", "--project", "/my game", "--config", "debug", "--platform", "web", "--cancel-on-stdin-close"};
+        EXPECT_EQ(arguments, expected);
+    }
+
     TEST(ExportLaunchTest, RunAndServeNameThePackageFolderAndAWebExportItsPlatform) {
         const Vector<String> expected{"python3", "/e/export.py", "run", "--dir", "/my game/dist"};
         EXPECT_EQ(BuildPackageRunLaunch("python3", "/e/export.py", "/my game/dist"), expected);
@@ -102,6 +110,54 @@ namespace BECore::Tests {
         const auto bare = ResolveExportExecutable("no_such_program_of_the_export_test");
         ASSERT_FALSE(bare.has_value());
         EXPECT_NE(bare.error().find("no_such_program_of_the_export_test"), String::npos) << bare.error().c_str();
+    }
+
+    TEST(ExportLaunchTest, ThePageServerAnswersOnTheAddressItWritesAndEndsWhenCancelled) {
+        const TestTempFolder folder("export_serve");
+        folder.Write("page/index.html", "<p>the page</p>");
+        const UniquePtr<IExportLauncher> launcher = MakeExportLauncher();
+        const String logPath = folder.PathOf("serve.log");
+
+        const auto server = launcher->StartPageServer(folder.PathOf("page"), logPath);
+        ASSERT_TRUE(server.has_value()) << server.error().c_str();
+
+        ExportLog log;
+        log.Follow(logPath);
+        log.Read();
+        constexpr StringView kAddress = "http://127.0.0.1:";
+        const StringView url = log.GetServeUrl();
+        ASSERT_TRUE(url.starts_with(kAddress)) << ReadFile(Path(logPath)).c_str();
+        uint16_t port = 0;
+        for (const char digit : url.substr(kAddress.size(), url.size() - kAddress.size() - 1)) {
+            port = static_cast<uint16_t>(port * 10 + (digit - '0'));
+        }
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(Format("GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", port))));
+        const String answer = ReadToEnd(client);
+        EXPECT_NE(answer.find("<p>the page</p>"), String::npos) << answer.c_str();
+        EXPECT_FALSE((*server)->Poll().has_value());
+
+        (*server)->Cancel();
+        const Optional<int> code = (*server)->Poll();
+        ASSERT_TRUE(code.has_value());
+        EXPECT_EQ(*code, kExportExitCancelled);
+    }
+
+    TEST(ExportLaunchTest, APageServerThatCannotListenSaysWhyInItsLogAndHasEnded) {
+        const TestTempFolder folder("export_serve_none");
+        const UniquePtr<IExportLauncher> launcher = MakeExportLauncher();
+        const String logPath = folder.PathOf("serve.log");
+
+        const auto server = launcher->StartPageServer(folder.PathOf("no page"), logPath);
+        ASSERT_TRUE(server.has_value()) << server.error().c_str();
+
+        const Optional<int> code = (*server)->Poll();
+        ASSERT_TRUE(code.has_value());
+        EXPECT_EQ(*code, 1);
+        ExportLog log;
+        log.Follow(logPath);
+        log.Read();
+        EXPECT_NE(log.GetFailure().find("no page"), StringView::npos) << ReadFile(Path(logPath)).c_str();
     }
 
     TEST_F(ExportProcessTest, BothStreamsReachTheLogAndACancelIsToldOnTheInput) {

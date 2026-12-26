@@ -1,11 +1,9 @@
 #include "ExportApp.h"
 
-#include <BECore/Config/XmlDocument.h>
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <EASTL/sort.h>
-#include <Widgets/Export/ExportLaunch.h>
 
 namespace BECore {
 
@@ -19,192 +17,29 @@ namespace BECore {
         /// The folder of a project that holds its own icon
         constexpr StringView kProjectMacFolder = "macos";
         constexpr StringView kApplicationConfig = "config/ApplicationConfig.xml";
-        constexpr StringView kContentMounts[] = {"config", "assets"};
-        /// What the app takes of the package's platform file; the rest is the project's or the engine's
-        constexpr StringView kRendererAttributes[] = {"renderer", "fallbackRenderer"};
-        constexpr StringView kPartialSuffix = ".partial";
-        constexpr StringView kPreviousSuffix = ".previous";
 
-        constexpr StringView kChmod = "/bin/chmod";
         constexpr StringView kCodesign = "/usr/bin/codesign";
-        constexpr StringView kDitto = "/usr/bin/ditto";
         constexpr StringView kOpen = "/usr/bin/open";
 
         /// The program of the editor's package that can export
         constexpr StringView kPlayerProgram = "BagiPlayer";
 
-        constexpr int kStepCount = 3;
-        /// Of one tool: `ditto` and `codesign` take as long as the project is large, far past the default, and a cancel does not wait for it
-        constexpr uint32_t kToolTimeoutMs = 30 * 60 * 1000;
-
-        using Outcome = std::expected<void, String>;
-
-        bool IsFileAt(const Path& path) {
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
-
-        Path WithoutTrailingSeparator(const Path& path) {
-            StringView text = path.View();
-            while (text.size() > 1 && PathIsSeparator(text.back())) {
-                text.remove_suffix(1);
-            }
-            return Path(text);
-        }
-
-        Path Sibling(const Path& folder, StringView suffix) {
-            return Path(Format("{}{}", folder.View(), suffix));
-        }
-
-        Path CanonicalOr(const Path& path) {
-            auto canonical = WeaklyCanonicalPath(path.View());
-            return canonical ? Path(eastl::move(*canonical)) : path;
-        }
-
-        /// Whether @p path is @p folder or lies below it, also under another spelling of it (a link, another letter case)
-        bool IsWithin(const Path& path, const Path& folder) {
-            const Path target = CanonicalOr(folder);
-            Path candidate = path;
-            while (!candidate.Empty()) {
-                if (candidate == target || IsSameFile(candidate.View(), target.View()).value_or(false)) {
-                    return true;
-                }
-                const Path parent = candidate.Parent();
-                if (parent == candidate) {
-                    return false;
-                }
-                candidate = parent;
-            }
-            return false;
-        }
-
-        /// A folder the export may delete: missing, empty, or a package (it has the marker)
-        Outcome CheckReplaceable(const Path& folder) {
-            if (IsSymbolicLink(folder.View())) {
-                return std::unexpected(Format("'{}' is a link: choose a folder", folder.View()));
-            }
-            const auto info = GetFileInfo(folder);
-            if (!info) {
-                return {};
-            }
-            if (info->kind != FileKind::Directory) {
-                return std::unexpected(Format("'{}' exists and is not a folder", folder.View()));
-            }
-            if (IsFileAt(folder / PackageLayout::kMarkerFile)) {
-                return {};
-            }
-            const auto empty = IsEmptyDirectory(folder.View());
-            if (!empty) {
-                return std::unexpected(empty.error());
-            }
-            if (!*empty) {
-                return std::unexpected(Format("'{}' is not empty and is no package (no {}): choose an empty or a new folder", folder.View(), PackageLayout::kMarkerFile));
-            }
-            return {};
-        }
-
-        std::expected<Path, String> ResolveOutput(const Path& requested, const ExportProject& project, const PackagedContentRoots& roots, const Path& bundle) {
-            Path raw = requested.Empty() ? project.folder / "dist" / Format("{}-app", project.name) : requested;
-            if (!raw.IsAbsolute()) {
-                const auto current = CurrentDirectory();
-                if (!current) {
-                    return std::unexpected(current.error());
-                }
-                raw = Path(*current) / raw;
-            }
-            raw = WithoutTrailingSeparator(raw);
-            // Asked before the links are resolved, which would hide the one this is
-            if (IsSymbolicLink(raw.View())) {
-                return std::unexpected(Format("'{}' is a link: choose a folder", raw.View()));
-            }
-            const auto canonical = WeaklyCanonicalPath(raw.View());
-            if (!canonical) {
-                return std::unexpected(canonical.error());
-            }
-            const Path output(*canonical);
-
-            const Path* contentRoots[] = {&project.folder, &roots.engine, &roots.app, &roots.platform};
-            for (const Path* root : contentRoots) {
-                // A package without a platform folder: an empty path would mean the working folder
-                if (root->Empty()) {
-                    continue;
-                }
-                if (IsWithin(CanonicalOr(*root), output)) {
-                    return std::unexpected(Format("'{}' is or contains '{}': choose a folder of its own", output.View(), root->View()));
-                }
-                for (const StringView mount : kContentMounts) {
-                    if (IsWithin(output, *root / mount)) {
-                        return std::unexpected(Format("'{}' is inside the content folder '{}'", output.View(), (*root / mount).View()));
-                    }
-                }
-            }
-            if (IsWithin(output, bundle)) {
-                return std::unexpected(Format("'{}' is inside the editor itself ('{}')", output.View(), bundle.View()));
-            }
-            for (const Path& folder : {output, Sibling(output, kPartialSuffix), Sibling(output, kPreviousSuffix)}) {
-                if (auto replaceable = CheckReplaceable(folder); !replaceable) {
-                    return std::unexpected(replaceable.error());
-                }
-            }
-            return output;
-        }
-
-        /// The application config the app reads, the project's or else the engine's, with the package's renderers and `mode="Play"`
+        /// The application config the app reads, the project's or else the engine's, as the package's player plays it
         std::expected<String, String> PlayApplicationConfig(const Path& project, const PackagedContentRoots& roots) {
             Path source = project / kApplicationConfig;
             if (!IsFileAt(source)) {
                 source = roots.engine / kApplicationConfig;
             }
-            XmlDocument document;
-            if (!document.LoadFromFile(source)) {
-                return std::unexpected(Format("'{}' cannot be read as XML", source.View()));
-            }
-            pugi::xml_node root = document.GetRoot().GetPugiNode();
-            if (StringView(root.name()) != "root") {
-                return std::unexpected(Format("'{}' has no <root> element", source.View()));
-            }
-            const Path overlayFile = roots.platform / kApplicationConfig;
-            XmlDocument overlay;
-            if (roots.platform.Empty() || !overlay.LoadFromFile(overlayFile)) {
+            // An empty platform folder would name a file below the working folder
+            if (roots.platform.Empty()) {
                 return std::unexpected(Format("the package has no readable platform/{}", kApplicationConfig));
             }
-            const auto set = [&root](StringView name, StringView value) {
-                pugi::xml_attribute attribute = FindXmlAttribute(root, name);
-                if (!attribute) {
-                    attribute = root.append_attribute(String(name.data(), name.size()).c_str());
-                }
-                attribute.set_value(value.data(), value.size());
-            };
-            for (const StringView name : kRendererAttributes) {
-                const Optional<StringView> value = overlay.GetRoot().GetAttribute(name);
-                if (!value) {
-                    return std::unexpected(Format("'{}' names no {}", overlayFile.View(), name));
-                }
-                set(name, *value);
-            }
-            set("mode", "Play");
-            return document.ToText();
-        }
-
-        String EscapedXmlText(StringView text) {
-            String escaped;
-            for (const char byte : text) {
-                if (byte == '&') {
-                    escaped += "&amp;";
-                } else if (byte == '<') {
-                    escaped += "&lt;";
-                } else if (byte == '>') {
-                    escaped += "&gt;";
-                } else {
-                    escaped.push_back(byte);
-                }
-            }
-            return escaped;
+            return RewritePlayConfig(source, roots.platform / kApplicationConfig);
         }
 
         /// The keys of `package_app.info_plist` for an app. CFBundleVersion is 1: a friend's Mac has no `git` to count commits with
         String InfoPlist(const ExportProject& project) {
-            const String name = EscapedXmlText(StringView(project.name.data(), project.name.size()));
+            const String name = EscapeMarkup(StringView(project.name.data(), project.name.size()));
             String plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n";
@@ -221,7 +56,7 @@ namespace BECore {
             add("CFBundleVersion", "1");
             add("LSMinimumSystemVersion", kMinimumSystem);
             for (const ExportUsageText& usage : project.usage) {
-                add(usage.key, EscapedXmlText(StringView(usage.text.data(), usage.text.size())));
+                add(usage.key, EscapeMarkup(StringView(usage.text.data(), usage.text.size())));
             }
             plist += "  <key>NSHighResolutionCapable</key>\n  <true/>\n</dict>\n</plist>\n";
             return plist;
@@ -242,123 +77,33 @@ namespace BECore {
             return libraries;
         }
 
-        /// One run of a plan: what it says goes to the log, and its partial folder is its own to remove
+        /// The steps of one run of a plan
         class AppExport {
         public:
-            AppExport(const ExportAppPlan& plan, File& log, ExportToolRunner runTool, const std::atomic<bool>& cancel)
-                : _plan(plan), _log(log), _runTool(runTool), _cancel(cancel), _partial(Sibling(plan.output, kPartialSuffix)) {}
+            AppExport(const ExportAppPlan& plan, File& log, ExportToolRunner runTool, const std::atomic<bool>& cancel) : _plan(plan), _run(plan.output, log, runTool, cancel) {}
 
             int Run() {
-                const Outcome made = Make();
-                if (_ownsPartial && GetFileInfo(_partial)) {
-                    if (const auto removed = RemoveTree(_partial.View()); !removed) {
-                        Say(Format("warning: {}", removed.error()));
-                    }
-                }
-                if (made) {
-                    Say(Format("== export ok: {}", _plan.output.View()));
-                    return 0;
-                }
-                if (_cancel.load()) {
-                    Say("== export cancelled");
-                    return kExportExitCancelled;
-                }
-                String reason = made.error();
-                eastl::replace(reason.begin(), reason.end(), '\n', ' ');
-                Say(Format("== export failed: {}", reason));
-                return 1;
+                return _run.Finish(Make());
             }
 
         private:
-            void Write(StringView text) {
-                // Nothing can be told about a log that cannot be written
-                (void)_log.Write(text);
-                (void)_log.Flush();
-            }
-
-            void Say(StringView line) {
-                Write(line);
-                Write("\n");
-            }
-
-            /// An error once the export was cancelled, which ends it at the next file or tool
-            Outcome Checkpoint() const {
-                if (_cancel.load()) {
-                    return std::unexpected(String("cancelled"));
-                }
-                return {};
-            }
-
-            void Step(int number, StringView name) {
-                Say(Format("== step {}/{}: {}", number, kStepCount, name));
-            }
-
-            /// The tool's exit code; an error for a tool that cannot run
-            std::expected<int, String> Tool(Span<const StringView> argv) {
-                String command("$");
-                for (const StringView argument : argv) {
-                    command += argument.find(' ') == StringView::npos ? Format(" {}", argument) : Format(" \"{}\"", argument);
-                }
-                Say(command);
-                const auto result = _runTool(argv, ToolRunLimits{.timeoutMs = kToolTimeoutMs, .cancel = &_cancel});
-                if (!result) {
-                    Say(result.error());
-                    return std::unexpected(result.error());
-                }
-                for (const String* output : {&result->standardOutput, &result->standardError}) {
-                    Write(*output);
-                    if (!output->empty() && output->back() != '\n') {
-                        Write("\n");
-                    }
-                }
-                return result->exitCode;
-            }
-
-            Outcome RequireTool(Span<const StringView> argv) {
-                if (auto checked = Checkpoint(); !checked) {
-                    return checked;
-                }
-                const auto code = Tool(argv);
-                if (!code) {
-                    return std::unexpected(code.error());
-                }
-                if (*code != 0) {
-                    return std::unexpected(Format("{} failed with exit code {}", argv.front(), *code));
-                }
-                return {};
-            }
-
-            Outcome Copy(const Path& from, const Path& to) {
-                if (auto checked = Checkpoint(); !checked) {
-                    return checked;
-                }
-                return CopyFileTo(from.View(), to.View());
-            }
-
             /// The content folder @p from as a package takes it, into @p to
-            Outcome CopyContent(const Path& from, const Path& to) {
+            ExportOutcome CopyContent(const Path& from, const Path& to) {
                 if (auto made = CreateDirectories(to.View()); !made) {
                     return made;
                 }
-                return WalkExportContent(from, [this, &from, &to](const Path& relative, FileKind kind) -> Outcome {
+                return WalkExportContent(from, [this, &from, &to](const Path& relative, FileKind kind) -> ExportOutcome {
                     if (kind == FileKind::Directory) {
                         return CreateDirectories((to / relative).View());
                     }
                     if (kind != FileKind::File) {
                         return std::unexpected(Format("'{}' cannot be read: is it a link that leads nowhere?", (from / relative).View()));
                     }
-                    return Copy(from / relative, to / relative);
+                    return _run.Copy(from / relative, to / relative);
                 });
             }
 
-            Outcome WriteText(const Path& file, StringView text) {
-                if (auto made = CreateDirectories(file.Parent().View()); !made) {
-                    return made;
-                }
-                return WriteFileAtomically(file.View(), text, WriteDurability::Flushed);
-            }
-
-            Outcome Assemble(const Path& app) {
+            ExportOutcome Assemble(const Path& app) {
                 const Path contents = app / "Contents";
                 const Path binaries = contents / "MacOS";
                 const Path resources = contents / "Resources";
@@ -372,45 +117,45 @@ namespace BECore {
                 if (auto copied = CopyContent(_plan.engineContent, content / PackageLayout::kEngineFolder); !copied) {
                     return copied;
                 }
-                for (const StringView mount : kContentMounts) {
+                for (const StringView mount : kExportContentMounts) {
                     if (const Path from = _plan.project.folder / mount; IsDirectory(from.View())) {
                         if (auto copied = CopyContent(from, appContent / mount); !copied) {
                             return copied;
                         }
                     }
                 }
-                if (auto copied = Copy(_plan.project.folder / kProjectManifestFile, appContent / kProjectManifestFile); !copied) {
+                if (auto copied = _run.Copy(_plan.project.folder / kProjectManifestFile, appContent / kProjectManifestFile); !copied) {
                     return copied;
                 }
-                if (auto written = WriteText(content / PackageLayout::kPlatformFolder / kApplicationConfig, _plan.applicationConfig); !written) {
+                if (auto written = _run.WriteText(content / PackageLayout::kPlatformFolder / kApplicationConfig, _plan.applicationConfig); !written) {
                     return written;
                 }
                 const String marker = Format("{}\n{}\n", _plan.project.name, PackageLayout::kBundleLine);
-                if (auto written = WriteText(resources / PackageLayout::kMarkerFile, marker); !written) {
+                if (auto written = _run.WriteText(resources / PackageLayout::kMarkerFile, marker); !written) {
                     return written;
                 }
-                if (auto copied = Copy(_plan.notices, resources / kNoticesFile); !copied) {
+                if (auto copied = _run.Copy(_plan.notices, resources / kNoticesFile); !copied) {
                     return copied;
                 }
-                if (auto copied = Copy(_plan.icon, resources / kIconFile); !copied) {
+                if (auto copied = _run.Copy(_plan.icon, resources / kIconFile); !copied) {
                     return copied;
                 }
                 // Copied by the engine, byte by byte: a tool that copies files would take the editor's quarantine attribute along
                 for (const String& library : _plan.libraries) {
-                    if (auto copied = Copy(_plan.binaries / library, binaries / library); !copied) {
+                    if (auto copied = _run.Copy(_plan.binaries / library, binaries / library); !copied) {
                         return copied;
                     }
                 }
-                if (auto copied = Copy(_plan.binaries / _plan.program, binaries / _plan.project.name); !copied) {
+                if (auto copied = _run.Copy(_plan.binaries / _plan.program, binaries / _plan.project.name); !copied) {
                     return copied;
                 }
-                return WriteText(contents / "Info.plist", _plan.infoPlist);
+                return _run.WriteText(contents / "Info.plist", _plan.infoPlist);
             }
 
             /// The folders the engine makes are closed to other users and its copies are not executable
-            Outcome SetModes(const Path& app) {
-                const StringView readable[] = {kChmod, "-R", "a+rX", _partial.View()};
-                if (auto done = RequireTool(readable); !done) {
+            ExportOutcome SetModes(const Path& app) {
+                const StringView readable[] = {kExportChmod, "-R", "a+rX", _run.GetPartial().View()};
+                if (auto done = _run.RequireTool(readable); !done) {
                     return done;
                 }
                 Vector<Path> binaries;
@@ -418,95 +163,46 @@ namespace BECore {
                     binaries.push_back(app / "Contents" / "MacOS" / library);
                 }
                 binaries.push_back(app / "Contents" / "MacOS" / _plan.project.name);
-                Vector<StringView> argv{kChmod, "a+x"};
+                Vector<StringView> argv{kExportChmod, "a+x"};
                 for (const Path& binary : binaries) {
                     argv.push_back(binary.View());
                 }
-                return RequireTool({argv.data(), argv.size()});
+                return _run.RequireTool({argv.data(), argv.size()});
             }
 
             /// Ad hoc: the libraries, then the bundle, whose signature seals its resources. An app that cannot be signed still runs on this Mac
-            Outcome Sign(const Path& app) {
+            ExportOutcome Sign(const Path& app) {
                 Vector<Path> targets;
                 for (const String& library : _plan.libraries) {
                     targets.push_back(app / "Contents" / "MacOS" / library);
                 }
                 targets.push_back(app);
                 for (const Path& target : targets) {
-                    if (auto checked = Checkpoint(); !checked) {
+                    if (auto checked = _run.Checkpoint(); !checked) {
                         return checked;
                     }
                     const StringView argv[] = {kCodesign, "--force", "--sign", "-", "--timestamp=none", target.View()};
-                    const auto code = Tool(argv);
+                    const auto code = _run.Tool(argv);
                     if (!code || *code != 0) {
                         // A cancel ends the tool too, and that is no app that cannot be signed
-                        if (auto cancelled = Checkpoint(); !cancelled) {
+                        if (auto cancelled = _run.Checkpoint(); !cancelled) {
                             return cancelled;
                         }
-                        Say(Format("warning: cannot sign {}: the app is not signed and runs on this Mac only", target.View()));
+                        _run.Say(Format("warning: cannot sign {}: the app is not signed and runs on this Mac only", target.View()));
                         return {};
                     }
                 }
                 const StringView verify[] = {kCodesign, "--verify", "--deep", "--strict", app.View()};
-                return RequireTool(verify);
+                return _run.RequireTool(verify);
             }
 
-            Outcome Replace() {
-                const Path previous = Sibling(_plan.output, kPreviousSuffix);
-                // Asked again: the export took a while, and a person may have put files there
-                for (const Path* folder : {&_plan.output, &previous}) {
-                    if (auto replaceable = CheckReplaceable(*folder); !replaceable) {
-                        return replaceable;
-                    }
-                }
-                if (GetFileInfo(previous)) {
-                    if (auto removed = RemoveTree(previous.View()); !removed) {
-                        return removed;
-                    }
-                }
-                const bool hadOutput = GetFileInfo(_plan.output).has_value();
-                if (hadOutput) {
-                    if (auto moved = RenameFile(_plan.output.View(), previous.View()); !moved) {
-                        return moved;
-                    }
-                }
-                if (auto moved = RenameFile(_partial.View(), _plan.output.View()); !moved) {
-                    if (hadOutput) {
-                        if (const auto back = RenameFile(previous.View(), _plan.output.View()); !back) {
-                            Say(Format("warning: the old package stays in {}: {}", previous.View(), back.error()));
-                        }
-                    }
-                    return moved;
-                }
-                // The new package is in place: a file of the old one that cannot be removed does not fail the export
-                if (hadOutput) {
-                    if (const auto removed = RemoveTree(previous.View()); !removed) {
-                        Say(Format("warning: {}", removed.error()));
-                    }
-                }
-                return {};
-            }
-
-            Outcome Make() {
+            ExportOutcome Make() {
                 const String bundle = Format("{}.app", _plan.project.name);
-                const Path app = _partial / bundle;
+                const Path app = _run.GetPartial() / bundle;
 
-                Step(1, "copy");
-                if (auto checked = Checkpoint(); !checked) {
-                    return checked;
-                }
-                if (auto replaceable = CheckReplaceable(_partial); !replaceable) {
-                    return replaceable;
-                }
-                if (GetFileInfo(_partial)) {
-                    if (auto removed = RemoveTree(_partial.View()); !removed) {
-                        return removed;
-                    }
-                }
-                _ownsPartial = true;
-                // First: it makes what a killed export leaves behind replaceable
-                if (auto written = WriteText(_partial / PackageLayout::kMarkerFile, Format("{}/Contents/MacOS/{}\n", bundle, _plan.project.name)); !written) {
-                    return written;
+                _run.Step(1, "copy");
+                if (auto opened = _run.OpenPartial(Format("{}/Contents/MacOS/{}\n", bundle, _plan.project.name)); !opened) {
+                    return opened;
                 }
                 if (auto assembled = Assemble(app); !assembled) {
                     return assembled;
@@ -515,30 +211,23 @@ namespace BECore {
                     return modes;
                 }
 
-                Step(2, "sign");
+                _run.Step(2, "sign");
                 if (auto signedApp = Sign(app); !signedApp) {
                     return signedApp;
                 }
 
-                Step(3, "zip");
+                _run.Step(3, "zip");
                 // ditto, not a zip library: it keeps the executable bits and the signature
-                const Path archive = _partial / Format("{}-macos-arm64.zip", _plan.project.name);
-                const StringView zip[] = {kDitto, "-c", "-k", "--keepParent", app.View(), archive.View()};
-                if (auto zipped = RequireTool(zip); !zipped) {
+                const Path archive = _run.GetPartial() / Format("{}-macos-arm64.zip", _plan.project.name);
+                const StringView zip[] = {kExportDitto, "-c", "-k", "--keepParent", app.View(), archive.View()};
+                if (auto zipped = _run.RequireTool(zip); !zipped) {
                     return zipped;
                 }
-                if (auto checked = Checkpoint(); !checked) {
-                    return checked;
-                }
-                return Replace();
+                return _run.ReplaceOutput();
             }
 
             const ExportAppPlan& _plan;
-            File& _log;
-            ExportToolRunner _runTool;
-            const std::atomic<bool>& _cancel;
-            Path _partial;
-            bool _ownsPartial = false;
+            ExportRun _run;
         };
 
     }  // namespace
@@ -608,7 +297,7 @@ namespace BECore {
             return std::unexpected(libraries.error());
         }
         plan.libraries = eastl::move(*libraries);
-        auto output = ResolveOutput(request.output, plan.project, *roots, contents.Parent());
+        auto output = ResolveExportOutput(request.output, plan.project.folder / "dist" / Format("{}-app", plan.project.name), plan.project.folder, *roots, contents.Parent());
         if (!output) {
             return std::unexpected(output.error());
         }

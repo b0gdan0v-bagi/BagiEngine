@@ -370,6 +370,21 @@ if(NOT index_path MATCHES "\"${BE_WEB_STREAMED_INDEX}\"")
     message(FATAL_ERROR "RemoteContent.cpp reads the index elsewhere than ${BE_WEB_STREAMED_INDEX}: ${index_path}")
 endif()
 
+# --- the project pack: web/project_pack.js is linked only by be_web_load_project_pack, and writes where this build opens and reads
+check_equal("project pack script" "${BE_WEB_PROJECT_PACK_JS}" "${BAGI_ENGINE_DIR}/web/project_pack.js")
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_PROJECT_PACK_JS}\"" index)
+    if(NOT index EQUAL -1)
+        message(FATAL_ERROR "${list_name}: every page would load a project from beside it: ${${list_name}}")
+    endif()
+endforeach()
+file(STRINGS "${BE_WEB_PROJECT_PACK_JS}" pack_roots REGEX "var k(ProjectRoot|StreamedIndexPath) = ")
+foreach(path "${BE_WEB_PROJECT_ROOT}" "${BE_WEB_STREAMED_INDEX}")
+    if(NOT pack_roots MATCHES "\"${path}\"")
+        message(FATAL_ERROR "web/project_pack.js writes elsewhere than ${path}: ${pack_roots}")
+    endif()
+endforeach()
+
 # --- the edit layer: web/edits_package.js and then web/edits.js are linked after saves.js only for EDITOR, in both lists (edits.js reads the
 # name the writer defines), and a page without the editor has no trace of either
 check_equal("edits script" "${BE_WEB_EDITS_JS}" "${BAGI_ENGINE_DIR}/web/edits.js")

@@ -181,6 +181,18 @@ The app has no certificate. It opens on your Mac as it is, but a person who down
 
 The Windows editor has no **Export**, so it cannot make an app of your project.
 
+### A web page of your project
+
+The same window makes a page that runs in a browser, with no compiler and no Python either:
+
+1. Pick **Web** at **Target**.
+2. Press **Export**. The last line starts with `== export ok:`.
+3. Press **Run**. The editor serves the page to your Mac only and opens your browser; **Stop** ends it.
+
+The folder is `dist/<Name>-web-release` inside your project. Give a friend the file `<Name>-web.zip` of it: a host that takes a web game as a zip takes it as it is. What the folder holds, what a host has to do, and the file `app.json` for the name, colours and icon of the page are in [A page of a project folder](web-build.md#10-a-page-of-a-project-folder).
+
+A project with shaders of its own cannot be made into a page here, since the editor has no shader tools.
+
 ## Update it
 
 When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
@@ -209,7 +221,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It makes an app of your project for a Mac only, from the Mac editor (step 6). A Windows app or a web page needs a build of the engine.
+- It makes no Windows app of your project: that needs a build of the engine. The Mac editor makes a Mac app and a web page (step 6).
 - The **Generate** panel is not there: it needs Python.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

@@ -4,7 +4,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kBlockSize = 64;
+        constexpr size_t kBlockSize = Sha256Hasher::kBlockSize;
         constexpr size_t kLengthFieldSize = 8;  // the message length in bits, big-endian, closes the last block
         constexpr size_t kWordBytes = 4;
         constexpr size_t kWordsPerBlock = 16;
@@ -76,7 +76,7 @@ namespace BECore {
         }
 
         /// Hashes @p data and the padding into @p state, which has already taken @p hashedBytes (whole blocks) of the same message
-        Sha256Digest Finish(State state, Span<const uint8_t> data, size_t hashedBytes) {
+        Sha256Digest PadAndDigest(State state, Span<const uint8_t> data, size_t hashedBytes) {
             const size_t fullBlocks = data.size() / kBlockSize;
             for (size_t i = 0; i < fullBlocks; ++i) {
                 ProcessBlock(state, data.data() + i * kBlockSize);
@@ -121,8 +121,42 @@ namespace BECore {
 
     }  // namespace
 
+    Sha256Hasher::Sha256Hasher() : _state(kInitialState) {}
+
+    void Sha256Hasher::Update(Span<const uint8_t> data) {
+        if (data.empty()) {
+            return;
+        }
+        size_t taken = 0;
+        if (_pendingSize > 0) {
+            taken = eastl::min(data.size(), kBlockSize - _pendingSize);
+            std::memcpy(_pending.data() + _pendingSize, data.data(), taken);
+            _pendingSize += taken;
+            if (_pendingSize < kBlockSize) {
+                return;
+            }
+            ProcessBlock(_state, _pending.data());
+            _hashedBytes += kBlockSize;
+            _pendingSize = 0;
+        }
+        for (; data.size() - taken >= kBlockSize; taken += kBlockSize) {
+            ProcessBlock(_state, data.data() + taken);
+            _hashedBytes += kBlockSize;
+        }
+        _pendingSize = data.size() - taken;
+        if (_pendingSize > 0) {
+            std::memcpy(_pending.data(), data.data() + taken, _pendingSize);
+        }
+    }
+
+    Sha256Digest Sha256Hasher::Finish() const {
+        return PadAndDigest(_state, Span<const uint8_t>(_pending.data(), _pendingSize), _hashedBytes);
+    }
+
     Sha256Digest Sha256(Span<const uint8_t> data) {
-        return Finish(kInitialState, data, 0);
+        Sha256Hasher hasher;
+        hasher.Update(data);
+        return hasher.Finish();
     }
 
     Sha256Digest HmacSha256(Span<const uint8_t> key, Span<const uint8_t> data) {
@@ -134,8 +168,8 @@ namespace BECore {
         } else if (!key.empty()) {
             std::memcpy(keyBlock.data(), key.data(), key.size());
         }
-        const Sha256Digest inner = Finish(KeyedState(keyBlock, kInnerPad), data, kBlockSize);
-        return Finish(KeyedState(keyBlock, kOuterPad), Span<const uint8_t>(inner.data(), inner.size()), kBlockSize);
+        const Sha256Digest inner = PadAndDigest(KeyedState(keyBlock, kInnerPad), data, kBlockSize);
+        return PadAndDigest(KeyedState(keyBlock, kOuterPad), Span<const uint8_t>(inner.data(), inner.size()), kBlockSize);
     }
 
     bool ConstantTimeEquals(Span<const uint8_t> a, Span<const uint8_t> b) {

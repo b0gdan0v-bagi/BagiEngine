@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
 Exports an app for the desktop or the web: configures and builds it in a build folder of the export's own and packages the
-result (package_desktop.py, package_app.py, package_windows.py, package_web.py). The editor's Export panel starts this script and reads its
-output; a person can run it too. The command line, the output lines and the cancel contract: tools/export/CLAUDE.md. Standard library only.
+result (package_desktop.py, package_app.py, package_windows.py, package_web.py, web_project.py). The editor's Export panel starts
+this script and reads its output; a person can run it too. The command line, the output lines and the cancel contract:
+tools/export/CLAUDE.md. Standard library only.
 
     python3 tools/export/export.py build --project . --target BagiStress --config release
     python3 tools/export/export.py build --exe build/macos-debug/bin/BagiStress --config debug
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity
+    python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --play
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --app --play
+    python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform web
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
 """
@@ -19,16 +22,18 @@ output; a person can run it too. The command line, the output lines and the canc
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import platform
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parents[2]
@@ -47,6 +52,7 @@ import pe_imports  # noqa: E402
 import scenes  # noqa: E402
 import shader_cook  # noqa: E402
 import serve as web_server  # noqa: E402
+import web_project  # noqa: E402
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -84,6 +90,10 @@ APP_DEFINITIONS = {
 APP_BUILD_SUFFIX = "-app"
 # An app's own Windows app has no editor, and the editor's `-app` folder keeps BE_WITH_EDITOR=ON in its cache
 PLAY_BUILD_SUFFIX = "-play-app"
+# The page of a project folder: the engine's player built with no project, in a build folder of its own
+PLAYER_BUILD_SUFFIX = "-player"
+BARE_PLAYER_DEFINITION = "-DBAGI_PLAYER_WEB_BARE=ON"
+PAGE_TEMP_PREFIX = "bagi-export-page-"
 # The content folders of a web page: empty for the sources, else what takes the place of their config/ (cmake/BagiWeb.cmake)
 WEB_CONTENT_DEFINITION = "-DENGINE_WEB_COOKED_DIR="
 # The page has no shader tools: the shaders a desktop build cooked (tools/web/shader_cook.py), kept by both configures
@@ -289,11 +299,84 @@ def is_data_project(args: argparse.Namespace) -> bool:
 def check_data_project_form(args: argparse.Namespace, system: str) -> None:
     """Refuses what a project folder cannot be exported as."""
     if args.platform == WEB:
-        raise ExportError("a project folder cannot be exported for the web, only as a macOS app (--app --play)")
+        if args.exclude_scene:
+            raise ExportError("the page of a project folder takes every scene: --exclude-scene is for the app of a CMake project")
+        if args.shader_dir:
+            raise ExportError("the shaders of a project folder are cooked by the export, with its own: --shader-dir is for the app of "
+                              "a CMake project")
+        return
     if system != MAC_APP_SYSTEM:
-        raise ExportError("a project folder can be made into an app on macOS only")
+        raise ExportError("a project folder can be made into a desktop app on macOS only; --platform web makes its page")
     if not (args.app and args.play):
-        raise ExportError("a project folder is exported as its own app: add --app --play")
+        raise ExportError("for the desktop a project folder is exported as its own app: add --app --play")
+
+
+def build_player_page(page: Path, *, build_dir: Path, preset: str, system: str, dry_run: bool, run: package_desktop.Runner,
+                      run_step: Callable[[str, list[str]], None], announce: Callable[[int], None] = lambda _number: None,
+                      after_cook: Callable[[str], None] = lambda _host: None, package_options: tuple[str, ...] = ()) -> None:
+    """Has `package.py` write into `page` the web page of the engine's player with no project in it: the release preset of the host
+    cooks its shaders, then `preset` builds it in `build_dir`. `after_cook` gets that host preset, whose desktop player is built by
+    then. A dry run writes no page."""
+    target = data_project.PLAYER_TARGET
+    try:
+        host = shader_cook.host_preset(system)
+        shader_dir = shader_cook.cook_shader_dir(ENGINE_DIR, target, host, run, dry_run)
+    except shader_cook.ShaderCookError as error:
+        raise ExportError(str(error)) from None
+    after_cook(host)
+    configure, build = build_commands(build_dir, preset, target, WEB, shader_dir, (BARE_PLAYER_DEFINITION,))
+    run_step("configure", configure)
+    announce(2)
+    run_step("build", build)
+    announce(3)
+    if dry_run:
+        return
+    command = [sys.executable, str(package_web.PACKAGE_SCRIPT), str(build_dir / "bin"), str(page), "--app", target]
+    if build_and_deploy.SINGLE_THREAD_SUFFIX in preset:
+        command.append("--single-thread")
+    run_step("package", [*command, *package_options])
+
+
+def export_project_page(project: data_project.Project, out: Path, *, build_dir: Path, preset: str, system: str, dry_run: bool,
+                        run: package_desktop.Runner, run_step: Callable[[str, list[str]], None], announce: Callable[[int], None],
+                        cancel: Cancel) -> None:
+    """The steps of a web export of a project folder, the first of them announced already: the desktop player cooks the shaders and
+    checks a copy of the project, the player is built for the web with no project and web_project.py puts the copy beside it."""
+    target = data_project.PLAYER_TARGET
+    with tempfile.TemporaryDirectory(prefix=PAGE_TEMP_PREFIX) as temp:
+        work = Path(temp)
+        staged, cooked, page = work / "content", work / "cooked", work / "page"
+
+        def check_project(host: str) -> None:
+            if dry_run:
+                return
+            # The configure of the cook wrote the manifest of the desktop player
+            player = package_desktop.read_manifest(ENGINE_DIR / "build" / host / "export" / f"{target}.json")
+            data_project.stage(project, staged, cancel.check)
+            data_project.check_with_player(player.executable, staged, cooked, run)
+
+        build_player_page(page, build_dir=build_dir, preset=preset, system=system, dry_run=dry_run, run=run, run_step=run_step,
+                          announce=announce, after_cook=check_project)
+        if dry_run:
+            say(f"would package {target} and the project into {out}")
+            return
+        web_project.package(project, page, staged, cooked, out, build_dir=build_dir, engine_dir=ENGINE_DIR, checkpoint=cancel.check)
+
+
+@contextlib.contextmanager
+def carried_player(wanted: bool, *, system: str, dry_run: bool, run: package_desktop.Runner,
+                   run_step: Callable[[str, list[str]], None]) -> Iterator[Path | None]:
+    """The page an editor's app carries, in a temp folder that lasts as long as the block; None when it is not `wanted`. It is a
+    release page whatever the app's --config: the Export window of a package offers no configuration."""
+    if not wanted:
+        yield None
+        return
+    preset = f"{WEB}-release{build_and_deploy.SINGLE_THREAD_SUFFIX}"
+    with tempfile.TemporaryDirectory(prefix=PAGE_TEMP_PREFIX) as temp:
+        page = Path(temp) / "page"
+        build_player_page(page, build_dir=ENGINE_DIR / "build" / "export" / (preset + PLAYER_BUILD_SUFFIX), preset=preset,
+                          system=system, dry_run=dry_run, run=run, run_step=run_step, package_options=("--no-compressed",))
+        yield page
 
 
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
@@ -301,8 +384,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     """Runs the steps of `build` and returns the package folder."""
     if is_data_project(args):
         check_data_project_form(args, system)
-    if (args.chat or args.zip_name is not None or args.require_identity) and system != MAC_APP_SYSTEM:
-        raise ExportError("--chat, --zip-name and --require-identity are the macOS app's")
+    if (args.chat or args.zip_name is not None or args.require_identity or args.web_player) and system != MAC_APP_SYSTEM:
+        raise ExportError("--chat, --zip-name, --require-identity and --web-player are the macOS app's")
     if args.play and system not in PLAY_APP_SYSTEMS:
         raise ExportError("--app --play makes an app's own app, on macOS or Windows")
     if args.app and system not in APP_PRESETS:
@@ -319,18 +402,27 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if not project.is_dir():
         raise ExportError(f"no project folder {project}")
     web = args.platform == WEB
-    if args.app and not args.play:
+    project_page = web and data is not None
+    if project_page:
+        # One page for every host: a plain static server, with no isolation headers, is enough
+        preset = args.preset or f"{WEB}-{args.config}{build_and_deploy.SINGLE_THREAD_SUFFIX}"
+    elif args.app and not args.play:
         preset = args.preset or APP_PRESETS[system][args.config]
     else:
         preset = args.preset or (f"{WEB}-{args.config}" if web else preset_for(args.config, system))
-    # Only the editor's Windows build defines BE_WITH_EDITOR, so only there the plain build needs a folder of its own
-    suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
-    build_dir = project / "build" / "export" / (preset + suffix if args.app else preset)
+    if args.app:
+        # Only the editor's Windows build defines BE_WITH_EDITOR, so only there the plain build needs a folder of its own
+        suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
+    else:
+        suffix = PLAYER_BUILD_SUFFIX if project_page else ""
+    build_dir = project / "build" / "export" / (preset + suffix)
     name = f"{target}-app" if args.app else f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
-    default_out = data.folder / "dist" / f"{data.name}-app" if data else project / "dist" / name
+    default_out = project / "dist" / name
+    if data:
+        default_out = data.folder / "dist" / (f"{data.name}-{WEB}-{args.config}" if web else f"{data.name}-app")
     out = (args.out.expanduser() if args.out else default_out).resolve()
     if data:
-        data_project.check_output(data, out, project, build_dir)
+        (web_project if web else data_project).check_output(data, out, project, build_dir)
     manifest_file = build_dir / "export" / f"{target}.json"
     env = dev.tool_env(project)
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
@@ -354,8 +446,12 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         identity = signer_of_the_app(env, args.require_identity, security)
 
     announce(1)
-    if web and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
+    if (web or args.web_player) and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
         raise ExportError(build_and_deploy.SDK_MISSING_MESSAGE)
+    if project_page:
+        export_project_page(data, out, build_dir=build_dir, preset=preset, system=system, dry_run=args.dry_run, run=run,
+                            run_step=run_step, announce=announce, cancel=cancel)
+        return out
     shader_dir = None
     if web:
         # The page has no shader tools: a desktop build of the game cooks them first, in the project's own build folder of that preset
@@ -389,29 +485,30 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     announce(2)
     run_step("build", build)
 
-    announce(3)
-    if args.dry_run:
-        if args.play:
-            app_name = target if system == "Windows" else f"{data.name if data else target}.app"
+    with carried_player(args.web_player, system=system, dry_run=args.dry_run, run=run, run_step=run_step) as player_page:
+        announce(3)
+        if args.dry_run:
+            if args.play:
+                app_name = target if system == "Windows" else f"{data.name if data else target}.app"
+            else:
+                app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
+            say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
+        elif data:
+            data_project.package(data, manifest_file, out, release=args.config == "release", runner=run, otool=otool, checkpoint=cancel.check,
+                                 identity=identity, archive_name=args.zip_name)
+        elif args.app and system == "Windows":
+            package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
+                                    checkpoint=cancel.check, play=args.play, release=args.config == "release")
+        elif args.app:
+            package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
+                                release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
+                                checkpoint=cancel.check, identity=identity, web_player=player_page)
+        elif web:
+            package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
+                                project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
         else:
-            app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
-        say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
-    elif data:
-        data_project.package(data, manifest_file, out, release=args.config == "release", runner=run, otool=otool, checkpoint=cancel.check,
-                             identity=identity, archive_name=args.zip_name)
-    elif args.app and system == "Windows":
-        package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
-                                checkpoint=cancel.check, play=args.play, release=args.config == "release")
-    elif args.app:
-        package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
-                            release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
-                            checkpoint=cancel.check, identity=identity)
-    elif web:
-        package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
-                            project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
-    else:
-        package_desktop.package(manifest_file, out, release=args.config == "release", project_dir=project, runner=run,
-                                checkpoint=cancel.check, excluded_scenes=args.exclude_scene)
+            package_desktop.package(manifest_file, out, release=args.config == "release", project_dir=project, runner=run,
+                                    checkpoint=cancel.check, excluded_scenes=args.exclude_scene)
     return out
 
 
@@ -489,12 +586,15 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     source = build.add_mutually_exclusive_group(required=True)
     source.add_argument("--exe", type=Path, help="the app's executable in a build folder: names the project and the target")
     source.add_argument("--project", type=Path, help="the CMake project of the app (with --target), or a project folder of data "
-                        f"({package_app.PROJECT_MANIFEST}), which BagiPlayer is made into an app with (--app --play, macOS)")
+                        f"({package_app.PROJECT_MANIFEST}), which BagiPlayer is made into an app with (--app --play, macOS) or a web page "
+                        "(--platform web)")
     build.add_argument("--target", help="the app executable's target (with --project)")
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB), default=DESKTOP, help="what to export for (default desktop)")
-    build.add_argument("--out", type=Path, help="the package folder (default <project>/dist/<target>-[web-]<config>)")
-    build.add_argument("--preset", help="the configure preset (default: the host's Ninja preset of --config, or web-<config>)")
+    build.add_argument("--out", type=Path, help="the package folder (default <project>/dist/<target>-[web-]<config>, the target of a "
+                       "project folder being its name)")
+    build.add_argument("--preset", help="the configure preset (default: the host's Ninja preset of --config, or web-<config>, "
+                       "web-<config>-single-thread for a project folder)")
     build.add_argument("--shader-dir", type=Path, help="web: a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go "
                        "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
     build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app) or "
@@ -504,6 +604,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
     build.add_argument("--chat", action="store_true", help="with --app, the editor's: it opens the Chat workspace")
     build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")
+    build.add_argument("--web-player", action="store_true", help="with --app, the editor's of the engine's BagiPlayer, on macOS: the app "
+                       "carries the ready web player, which needs the Emscripten SDK")
     build.add_argument("--require-identity", action="store_true", help="with --app, on macOS: fail when the keychain lacks the signing "
                        "identity, instead of signing ad hoc")
     build.add_argument("--exclude-scene", action="append", default=[], metavar="NAME",
@@ -535,6 +637,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
             build.error("--chat goes with --app, the editor's: an app's macOS app only starts the app")
         if args.require_identity and not args.app:
             build.error("--require-identity goes with --app")
+        if args.web_player:
+            if not args.app or args.play:
+                build.error("--web-player goes with --app, the editor's")
+            if args.target != data_project.PLAYER_TARGET or not (args.project.is_dir() and args.project.samefile(ENGINE_DIR)):
+                build.error(f"--web-player is the engine's editor: --project <the engine> --target {data_project.PLAYER_TARGET}")
         if args.zip_name is not None:
             if not args.app:
                 build.error("--zip-name goes with --app")

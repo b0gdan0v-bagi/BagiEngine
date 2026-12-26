@@ -103,7 +103,10 @@ def test_a_dry_run_of_a_project_folder_names_the_app_and_writes_nothing(tmp_path
 
 
 @pytest.mark.parametrize("more, system, fields, reason", [
-    (("--platform", "web"), "Darwin", {}, "for the web"),
+    (("--platform", "web", "--exclude-scene", "Level"), "Darwin", {}, "takes every scene"),
+    (("--platform", "web", "--shader-dir", "{project}/cooked"), "Darwin", {}, "cooked by the export"),
+    (("--platform", "web"), "Darwin", {"start_scene": "Shop"}, "is no scene"),
+    (("--platform", "web", "--out", "{project}/assets/page"), "Darwin", {}, "inside the content folder"),
     (("--app", "--play"), "Windows", {}, "on macOS only"),
     ((), "Darwin", {}, "add --app --play"),
     (("--app",), "Darwin", {}, "add --app --play"),
@@ -122,6 +125,110 @@ def test_what_no_app_can_be_made_of_is_refused_before_any_command(tmp_path, caps
     assert last.startswith("== export failed: ")
     assert reason in last
     assert runner.calls == []
+
+
+class PageRunner:
+    """Does what the steps of a project's web page leave behind: the cook's folder and the player's page; `fail` is a word of the
+    command that exits with an error."""
+
+    def __init__(self, engine_dir: Path, fail: str = ""):
+        self.engine_dir = engine_dir
+        self.fail = fail
+        self.calls = []
+
+    def __call__(self, command, cwd, env, cancel) -> int:
+        self.calls.append(command)
+        if self.fail and self.fail in command:
+            return 1
+        if command[-1] == "BagiPlayerCook":
+            write(self.engine_dir / "build" / "macos-release" / "cooked" / "BagiPlayer" / "layer0" / "config" / "shaders" / "X.shaderbin")
+        if str(export.package_web.PACKAGE_SCRIPT) in command:
+            page = Path(command[3])
+            write(page / "index.html", "<title>BagiEngine</title>")
+            write(page / "manifest.json", '{"game": "BagiPlayer", "threads": false, "files": {}}')
+        return 0
+
+
+@pytest.fixture
+def page_engine(engine, tmp_path, monkeypatch) -> Path:
+    """The fake engine with a desktop player, its web overlay and an installed Emscripten SDK."""
+    root = engine.project.resolve()
+    write(root / "build" / "macos-release" / "export" / "BagiPlayer.json", engine.manifest.read_text(encoding="utf-8"))
+    write(root / "web" / "config" / "ApplicationConfig.xml", '<root renderer="A" fallbackRenderer="B"/>')
+    for name in export.build_and_deploy.SDK_FILES:
+        write(tmp_path / "emsdk" / name)
+    return root
+
+
+def web_arguments(project: Path, *more: str) -> list[str]:
+    return ["build", "--project", str(project), "--config", "release", "--platform", "web", *more]
+
+
+@pytest.mark.parametrize("system, host", [("Darwin", "macos-release"), ("Windows", "windows-clang-release")])
+def test_a_project_folders_web_page_is_the_bare_player_with_the_project_beside_it(tmp_path, capsys, page_engine, system, host):
+    project = make_project(tmp_path / "data", name="My Game")
+    before = tree(project)
+    runner = PageRunner(page_engine)
+    write(page_engine / "build" / host / "export" / "BagiPlayer.json",
+          (page_engine / "build" / "macos-release" / "export" / "BagiPlayer.json").read_text(encoding="utf-8"))
+    write(page_engine / "build" / host / "cooked" / "BagiPlayer" / "layer0" / "config" / "shaders" / "X.shaderbin")
+
+    code = export.main(web_arguments(project), runner=runner, system=system, emsdk_dir=tmp_path / "emsdk")
+
+    out = project.resolve() / "dist" / "My Game-web-release"
+    output = lines_of(capsys)
+    assert code == 0, output
+    assert output[-1] == f"== export ok: {out}"
+    assert [line for line in output if line.startswith("== step")] == ["== step 1/3: configure", "== step 2/3: build", "== step 3/3: package"]
+    cook_configure, cook, check, configure, build, package = runner.calls
+    assert cook_configure == ["cmake", "--preset", host]
+    assert cook[-1] == "BagiPlayerCook"
+    assert check[0].endswith("BagiPlayer") and check[1].startswith("--project=") and check[-1] == "--cook-verify"
+    build_dir = str(page_engine / "build" / "export" / "web-release-single-thread-player")
+    assert configure[:5] == ["cmake", "--preset", "web-release-single-thread", "-B", build_dir]
+    assert f"-DENGINE_WEB_SHADER_DIR={page_engine / 'build' / host / 'cooked' / 'BagiPlayer'}" in configure
+    assert "-DBAGI_PLAYER_WEB_BARE=ON" in configure
+    assert build == ["cmake", "--build", build_dir, "--target", "BagiPlayer"]
+    assert package[2] == str(Path(build_dir) / "bin") and package[-3:] == ["--app", "BagiPlayer", "--single-thread"]
+    assert (out / "project.data").is_file() and (out / "My Game-web.zip").is_file()
+    assert {name: data for name, data in tree(project).items() if not name.startswith("dist")} == before
+
+
+def test_a_dry_run_of_a_projects_web_page_names_the_commands_and_writes_nothing(tmp_path, capsys, page_engine):
+    project = make_project(tmp_path / "data", name="My Game")
+    before = (tree(project), tree(page_engine))
+
+    code = export.main(web_arguments(project, "--dry-run"), system="Darwin", emsdk_dir=tmp_path / "no sdk")
+
+    output = lines_of(capsys)
+    assert code == 0, output
+    commands = [line for line in output if line.startswith("$ ")]
+    assert "--target BagiPlayerCook" in commands[1] and "-DBAGI_PLAYER_WEB_BARE=ON" in commands[2]
+    assert f"would package BagiPlayer and the project into {project.resolve() / 'dist' / 'My Game-web-release'}" in output
+    assert (tree(project), tree(page_engine)) == before
+
+
+def test_a_projects_web_page_needs_the_sdk_before_any_command(tmp_path, capsys, page_engine):
+    project = make_project(tmp_path / "data")
+    runner = PageRunner(page_engine)
+
+    code = export.main(web_arguments(project), runner=runner, system="Darwin", emsdk_dir=tmp_path / "no sdk")
+
+    assert code == 1
+    assert "Emscripten" in lines_of(capsys)[-1]
+    assert runner.calls == []
+
+
+def test_a_project_the_player_refuses_is_not_built_for_the_web(tmp_path, capsys, page_engine):
+    project = make_project(tmp_path / "data")
+    runner = PageRunner(page_engine, fail="--cook-verify")
+
+    code = export.main(web_arguments(project), runner=runner, system="Darwin", emsdk_dir=tmp_path / "emsdk")
+
+    assert code == 1
+    assert "refused the project" in lines_of(capsys)[-1]
+    assert not any("web-release-single-thread" in command for command in runner.calls)
+    assert not (project / "dist").exists()
 
 
 def test_a_project_folder_with_a_target_is_the_cmake_form(tmp_path, capsys):
@@ -241,6 +348,80 @@ def test_a_wrong_command_line_exits_with_usage(arguments):
         export.main(arguments)
 
     assert stopped.value.code == 2
+
+
+# --- the web player of the editor's app --------------------------------------------------------------------
+
+
+@pytest.fixture
+def player_engine(page_engine, engine) -> Path:
+    """`page_engine` with the web overlay in the content root the built editor names."""
+    write(engine.engine_root / "web" / "config" / "ApplicationConfig.xml", '<root renderer="WebGpu" mode="Play"/>')
+    return page_engine
+
+
+def player_arguments(root: Path, *more: str, config: str = "debug") -> list[str]:
+    return ["build", "--project", str(root), "--target", "BagiPlayer", "--config", config, "--app", "--web-player", *more]
+
+
+def test_the_editors_app_is_given_the_bare_release_player_as_a_page_without_compressed_copies(tmp_path, capsys, player_engine):
+    page, tools = PageRunner(player_engine), FakeTools()
+
+    def runner(command, cwd, env, cancel):
+        return page(command, cwd, env, cancel) or tools(command, cwd)
+
+    code = export.main(player_arguments(player_engine), runner=runner, system="Darwin", emsdk_dir=tmp_path / "emsdk",
+                       otool=FakeOtool(executable="BagiPlayer"), security=FakeSecurity())
+
+    output = lines_of(capsys)
+    assert code == 0, output
+    assert [line for line in output if line.startswith("== step")] == ["== step 1/3: configure", "== step 2/3: build", "== step 3/3: package"]
+    app_build, cook_configure, cook, configure, build, package = page.calls[1:7]
+    assert app_build[:2] == ["cmake", "--build"] and app_build[2].endswith("macos-debug-app")
+    assert cook_configure == ["cmake", "--preset", "macos-release"]
+    assert cook[-1] == "BagiPlayerCook"
+    build_dir = str(player_engine / "build" / "export" / "web-release-single-thread-player")
+    assert configure[:5] == ["cmake", "--preset", "web-release-single-thread", "-B", build_dir]
+    assert "-DBAGI_PLAYER_WEB_BARE=ON" in configure
+    assert build == ["cmake", "--build", build_dir, "--target", "BagiPlayer"]
+    assert package[-4:] == ["--app", "BagiPlayer", "--single-thread", "--no-compressed"]
+    carried = player_engine / "dist" / "BagiPlayer-app" / "BagiEngine.app" / "Contents" / "Resources" / "web-player"
+    assert (carried / "page" / "index.html").is_file() and (carried / "ApplicationConfig.xml").is_file()
+
+
+def test_a_dry_run_with_the_web_player_names_its_build_and_writes_nothing(tmp_path, capsys, player_engine):
+    before = tree(player_engine)
+
+    code = export.main(player_arguments(player_engine, "--dry-run"), system="Darwin", emsdk_dir=tmp_path / "no sdk")
+
+    output = lines_of(capsys)
+    assert code == 0, output
+    commands = [line for line in output if line.startswith("$ ")]
+    assert any(line.endswith("--target BagiPlayerCook") for line in commands)
+    assert any("web-release-single-thread" in line and "-DBAGI_PLAYER_WEB_BARE=ON" in line for line in commands)
+    assert tree(player_engine) == before
+
+
+@pytest.mark.parametrize("system, sdk, reason", [("Darwin", "no sdk", "Emscripten"), ("Windows", "emsdk", "macOS app's")])
+def test_a_web_player_that_cannot_be_made_is_refused_before_any_command(tmp_path, capsys, player_engine, system, sdk, reason):
+    runner = FakeRunner()
+
+    code = export.main(player_arguments(player_engine), runner=runner, system=system, emsdk_dir=tmp_path / sdk, security=FakeSecurity())
+
+    assert code == 1
+    assert reason in lines_of(capsys)[-1]
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("project, target", [("other", "BagiPlayer"), ("engine", TARGET)])
+def test_only_the_engines_player_is_given_the_web_player(tmp_path, capsys, player_engine, project, target):
+    folder = player_engine if project == "engine" else tmp_path
+
+    with pytest.raises(SystemExit) as refused:
+        export.main(["build", "--project", str(folder), "--target", target, "--config", "release", "--app", "--web-player"])
+
+    assert refused.value.code == 2
+    assert "--web-player is the engine's editor" in capsys.readouterr().err
 
 
 # --- --exe -------------------------------------------------------------------------------------------------

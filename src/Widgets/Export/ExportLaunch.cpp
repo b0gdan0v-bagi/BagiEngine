@@ -7,6 +7,10 @@
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
 #include <Widgets/Export/ExportApp.h>
+#include <Widgets/Export/ExportWeb.h>
+#if BE_WITH_REMOTE_CONTROL
+#include <RemoteControl/PageServer.h>
+#endif
 
 namespace BECore {
 
@@ -80,11 +84,14 @@ namespace BECore {
             bool _killed = false;
         };
 
+        /// What runs a planned export of a package to its exit code
+        using PackageExport = MoveOnlyFunction<int(File& log, const std::atomic<bool>& cancel)>;
+
         /// The export of a package on a thread of its own
         class PackageExportProcess final : public IExportProcess {
         public:
-            PackageExportProcess(ExportAppPlan plan, File log, ExportStoredRunner& runTool) : _plan(std::move(plan)), _log(std::move(log)), _runTool(runTool) {
-                _thread = Thread("ExportApp", [this] { Run(); });
+            PackageExportProcess(PackageExport run, File log) : _run(std::move(run)), _log(std::move(log)) {
+                _thread = Thread("ExportPackage", [this] { Run(); });
             }
 
             ~PackageExportProcess() override {
@@ -115,20 +122,50 @@ namespace BECore {
             static constexpr int kStillRunning = -1;
 
             void Run() {
-                const int code = RunExportApp(_plan, _log, _runTool, _cancel);
+                const int code = _run(_log, _cancel);
                 // Every line was flushed as it was written, so a close that fails loses nothing
                 static_cast<void>(_log.Close());
                 // Last: who reads the code reads the whole log after it
                 _exitCode.store(code, std::memory_order_release);
             }
 
-            const ExportAppPlan _plan;
+            PackageExport _run;
             File _log;
-            ExportStoredRunner& _runTool;
             std::atomic<bool> _cancel{false};
             std::atomic<int> _exitCode{kStillRunning};
             Thread _thread;
         };
+
+#if BE_WITH_REMOTE_CONTROL
+        /// The server of a page folder as a process: it runs while the server listens
+        class PageServerProcess final : public IExportProcess {
+        public:
+            /// Listens on a free port of this machine; the line of the address, or of why there is none
+            [[nodiscard]] String Listen(StringView folder) {
+                const auto port = _server.Start(folder, 0);
+                if (!port) {
+                    _exitCode = 1;
+                    return Format("== export failed: {}\n", port.error().message);
+                }
+                return Format("== serve: http://127.0.0.1:{}/\n", *port);
+            }
+
+            Optional<int> Poll() override {
+                return _exitCode;
+            }
+
+            void Cancel() override {
+                if (!_exitCode) {
+                    _server.Stop();
+                    _exitCode = kExportExitCancelled;
+                }
+            }
+
+        private:
+            PageServer _server;
+            Optional<int> _exitCode;
+        };
+#endif
 
         class SdlExportLauncher final : public IExportLauncher {
         public:
@@ -142,15 +179,18 @@ namespace BECore {
                 if constexpr (!Thread::kAvailable) {
                     return std::unexpected(String("this build has no thread to export on"));
                 }
-                auto plan = PlanExportApp(request);
-                if (!plan) {
-                    return std::unexpected(std::move(plan.error()));
+                if (request.platform == ExportPlatform::Web) {
+                    auto page = PlanExportWeb(request);
+                    if (!page) {
+                        return std::unexpected(std::move(page.error()));
+                    }
+                    return StartOnThread([this, plan = std::move(*page)](File& file, const std::atomic<bool>& cancel) { return RunExportWeb(plan, file, _runTool, cancel); }, log);
                 }
-                auto file = File::Open(log, FileMode::Write);
-                if (!file) {
-                    return std::unexpected(std::move(file.error()));
+                auto app = PlanExportApp(request);
+                if (!app) {
+                    return std::unexpected(std::move(app.error()));
                 }
-                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(*plan), std::move(*file), _runTool));
+                return StartOnThread([this, plan = std::move(*app)](File& file, const std::atomic<bool>& cancel) { return RunExportApp(plan, file, _runTool, cancel); }, log);
             }
 
             std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
@@ -180,11 +220,41 @@ namespace BECore {
                 return UniquePtr<IExportProcess>(MakeUnique<SdlExportProcess>(process, _killGraceMs));
             }
 
+            std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
+#if BE_WITH_REMOTE_CONTROL
+                auto file = File::Open(log, FileMode::Write);
+                if (!file) {
+                    return std::unexpected(std::move(file.error()));
+                }
+                auto server = MakeUnique<PageServerProcess>();
+                const String line = server->Listen(folder);
+                if (const auto written = file->Write(line); !written) {
+                    return std::unexpected(written.error());
+                }
+                if (const auto closed = file->Close(); !closed) {
+                    return std::unexpected(closed.error());
+                }
+                return UniquePtr<IExportProcess>(std::move(server));
+#else
+                static_cast<void>(folder);
+                static_cast<void>(log);
+                return std::unexpected(String("this build has no server to try the page with"));
+#endif
+            }
+
             std::expected<void, String> StartDetached(Span<const String> arguments) override {
                 return StartDetachedProgram(arguments);
             }
 
         private:
+            static std::expected<UniquePtr<IExportProcess>, String> StartOnThread(PackageExport run, StringView log) {
+                auto file = File::Open(log, FileMode::Write);
+                if (!file) {
+                    return std::unexpected(std::move(file.error()));
+                }
+                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(run), std::move(*file)));
+            }
+
             ExportStoredRunner _runTool;
             uint64_t _killGraceMs = 0;
         };
@@ -207,8 +277,11 @@ namespace BECore {
         } else {
             arguments.emplace_back("--project");
             arguments.emplace_back(request.project.data(), request.project.size());
-            arguments.emplace_back("--app");
-            arguments.emplace_back("--play");
+            // A project's web page is no app: the script makes it from the folder alone
+            if (request.platform == ExportPlatform::Desktop) {
+                arguments.emplace_back("--app");
+                arguments.emplace_back("--play");
+            }
         }
         arguments.emplace_back("--config");
         arguments.emplace_back(request.config == ExportConfig::Release ? "release" : "debug");

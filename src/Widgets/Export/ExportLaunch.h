@@ -29,7 +29,7 @@ namespace BECore {
     struct ExportRequest {
         /// The running program, which names the game to export; not used with a @ref project
         StringView executable;
-        /// A project folder of data to make into an app of its own instead
+        /// A project folder of data to export instead: on the desktop as an app of its own, for the web as its page
         StringView project;
         ExportConfig config = ExportConfig::Debug;
         ExportPlatform platform = ExportPlatform::Desktop;
@@ -77,12 +77,20 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) = 0;
 
         /**
-         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`), with its lines written to the file @p log, which is
-         * replaced
+         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`, or `ExportWeb.h` for the web platform), with its lines
+         * written to the file @p log, which is replaced
          *
          * Main thread: everything that can be refused is found here, so a refusal is a failed start. The process must not outlive the launcher.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) = 0;
+
+        /**
+         * @brief Serves the web page in @p folder to this machine from within this program, for a package that has no script to serve it
+         *
+         * The file @p log is replaced with the script's line of the address, or of the reason when the server cannot listen; the process
+         * then ends at once with exit code 1. Else it lives until it is cancelled.
+         */
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) = 0;
 
         /// Starts @p arguments with no standard streams and forgets them: nothing tells how they ended
         [[nodiscard]] virtual std::expected<void, String> StartDetached(Span<const String> arguments) = 0;
