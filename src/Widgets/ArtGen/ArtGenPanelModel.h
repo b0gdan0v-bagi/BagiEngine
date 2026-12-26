@@ -301,8 +301,10 @@ namespace BECore {
         /// Not below 0; sent only without a random seed
         BE_REFLECT_FIELD int64_t seed = 0;
         BE_REFLECT_FIELD bool keepVariants = false;
-        /// The preset makes images: the Reference section is shown
+        /// The preset makes images: the reference has a mode and a weight
         BE_REFLECT_FIELD bool images = true;
+        /// The preset makes images or models: the Reference section is shown
+        BE_REFLECT_FIELD bool takesReference = true;
         BE_REFLECT_FIELD bool canGenerate = false;
         /// A run of this tab is in work: Cancel is shown
         BE_REFLECT_FIELD bool singleRunInWork = false;
@@ -625,6 +627,8 @@ namespace BECore {
         /// The price view of the next Generate, every frame without a string built
         void UpdatePrice();
         [[nodiscard]] bool IsGenerateGated() const;
+        /// Generate has something to make from: a subject, or for a model preset the picture in the slot
+        [[nodiscard]] bool HasRunInput() const;
         /// `image`, `audio` or `model` (ArtGenSet's kinds): the workflow's, or the only one of a provider without workflows
         [[nodiscard]] StringView PresetKind() const;
         [[nodiscard]] bool PresetMakesImages() const;

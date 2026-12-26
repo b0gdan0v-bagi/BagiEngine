@@ -1206,6 +1206,30 @@ namespace BECore::Tests {
         EXPECT_TRUE(Accept().hasMessage) << "picking the same variant keeps the answer";
     }
 
+    TEST_F(ArtGenPanelModelTest, AModelPresetIsGeneratedFromTheSlotsPictureWithoutASubject) {
+        Call("artgen_poll", kModelPoll);
+        EXPECT_FALSE(RunView().canGenerate) << "neither a subject nor a picture";
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Idle);
+
+        const ArtGenReference slot{"structure", "assets/artgen/white_knight.png", Optional<double>(0.9)};
+        session.SetReferenceSlot(slot);
+        EXPECT_TRUE(RunView().canGenerate);
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Queued);
+        EXPECT_EQ(session.GetRun().reference, Optional<ArtGenReference>(ArtGenReference{"source", "assets/artgen/white_knight.png", {}}));
+        EXPECT_EQ(session.GetRun().subject, "white_knight");
+        EXPECT_EQ(session.GetReferenceSlot(), Optional<ArtGenReference>(slot)) << "the slot keeps its own mode and weight";
+    }
+
+    TEST_F(ArtGenPanelModelTest, APictureInTheSlotDoesNotStandInForTheSubjectOfAnImagePreset) {
+        Catalog();
+        session.SetReferenceSlot(ArtGenReferenceOfSprite("knight"));
+        EXPECT_FALSE(RunView().canGenerate);
+        Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Idle);
+    }
+
     TEST_F(ArtGenPanelModelTest, ARunOfModelsIsListedPreviewedAndAcceptedByName) {
         const TempGame game;
         session.SetModelAcceptor(&FakeModelAcceptor);
@@ -1213,7 +1237,8 @@ namespace BECore::Tests {
         Call("artgen_poll", kModelPoll);
         EXPECT_TRUE(Preset().isModel);
         EXPECT_FALSE(Preset().isAudio);
-        EXPECT_FALSE(RunView().images) << "no reference for a model";
+        EXPECT_FALSE(RunView().images) << "a model's picture has no mode and no weight";
+        EXPECT_TRUE(RunView().takesReference);
 
         const Path crate = game.Root() / "crate.glb";
         const Path broken = game.Root() / "broken.glb";
