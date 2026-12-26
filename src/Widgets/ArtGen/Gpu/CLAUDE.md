@@ -26,3 +26,11 @@ This is the contract the server implements; a change here is a change of the ser
 - **An order state this build does not know is still waiting**; an unknown machine state forbids nothing.
 - **Caps** (`kMaxArtGenGpu*`): presets, rows of the list, files and their size; a text is cut at a character boundary. An id is never cut. A `provenance` over its cap is left out and its file kept.
 - **A file row is refused** (counted, one warning) for a `name` that is absolute, holds `..`, a separator or a drive, starts or ends with a dot or a space, is a Windows device or has a character beyond ASCII letters, digits and `_ - . ( ) +` and space; a bad `sha256`, `size` or `n`; a second row of one `n` or one name in any case.
+
+## The sign-in
+
+`artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path), and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.
+
+## The transport
+
+`IArtGenGpuTransport` sends one request at a time off the main thread, is polled by its owner and wakes the main loop when a reply waits; a reply is told apart by its tag. A request of a file has a longer limit and deadline than one of JSON. A build without sockets answers Offline. Tests give the code `FakeArtGenGpuServer` (`tests/Common/`) as its transport.
