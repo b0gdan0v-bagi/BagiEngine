@@ -57,11 +57,12 @@ namespace BECore {
     };
 
     /**
-     * @brief A small HTTP/1.1 server on 127.0.0.1 for the tools of this machine: an accept thread, a bounded number of
+     * @brief A small HTTP/1.1 server on 127.0.0.1 for the tools and the browser of this machine: an accept thread, a bounded number of
      * connections, one request per connection, which is closed after its answer.
      *
      * A request is read by HttpRequestReader under the policy of the server, so handler.answer() only sees requests the policy
-     * admits. Start() and Stop() belong to one thread. It binds the loopback only.
+     * admits. The answer to a `HEAD` is its head alone, whatever body handler.answer() gave. Start() and Stop() belong to one
+     * thread. It binds the loopback only.
      */
     class HttpServer {
     public:
@@ -107,7 +108,7 @@ namespace BECore {
         void ReapAndCutConnections();
         void RunConnection(Connection& connection);
         void ServeRequest(Connection& connection);
-        void SendResponse(Connection& connection, const HttpResponse& response);
+        void SendResponse(Connection& connection, HttpResponse response, bool headOnly = false);
 
         const HttpServerSettings _settings;
         const HttpLocalPolicy _policy;

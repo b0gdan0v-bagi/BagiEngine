@@ -1,5 +1,7 @@
 #include "HttpResponse.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
@@ -41,6 +43,8 @@ namespace BECore {
             return text.find_first_of("\r\n") != StringView::npos;
         }
 
+        constexpr StringView kCacheControl = "Cache-Control";
+
     }  // namespace
 
     HttpResponse MakeErrorResponse(const HttpError& error) {
@@ -50,14 +54,17 @@ namespace BECore {
         if (error.status == HttpStatus::kUnauthorized) {
             response.headers.push_back({"WWW-Authenticate", "Bearer"});
         } else if (error.status == HttpStatus::kMethodNotAllowed) {
-            response.headers.push_back({"Allow", "POST"});
+            response.headers.push_back({"Allow", String(error.allow.data(), error.allow.size())});
         }
         response.body = error.message;
         return response;
     }
 
-    String BuildHttpResponse(const HttpResponse& response) {
-        String text = Format("HTTP/1.1 {} {}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: {}\r\n", response.status, ReasonPhrase(response.status), response.body.size());
+    String BuildHttpResponseHead(const HttpResponse& response) {
+        const uint64_t length = response.file ? response.file->size : response.body.size();
+        const bool ownCacheControl = std::any_of(response.headers.begin(), response.headers.end(), [](const HttpHeader& header) { return AsciiText::EqualsIgnoreCase(header.name, kCacheControl); });
+        String text =
+            Format("HTTP/1.1 {} {}\r\nConnection: close\r\n{}Content-Length: {}\r\n", response.status, ReasonPhrase(response.status), ownCacheControl ? "" : "Cache-Control: no-store\r\n", length);
         for (const HttpHeader& header : response.headers) {
             if (HasLineBreak(header.name) || HasLineBreak(header.value)) {
                 continue;
@@ -68,7 +75,14 @@ namespace BECore {
             text.append("\r\n");
         }
         text.append("\r\n");
-        text.append(response.body);
+        return text;
+    }
+
+    String BuildHttpResponse(const HttpResponse& response) {
+        String text = BuildHttpResponseHead(response);
+        if (!response.file) {
+            text.append(response.body);
+        }
         return text;
     }
 

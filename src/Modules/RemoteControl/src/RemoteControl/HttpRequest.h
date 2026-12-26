@@ -50,9 +50,16 @@ namespace BECore {
     /// that was never made admits nobody
     [[nodiscard]] bool IsSameSecret(StringView given, StringView secret);
 
-    /// Who may post to the local server, and where
+    /// Who the local server is for, so what a request has to show to be admitted
+    CORE_ENUM(HttpPolicyKind, uint8_t,
+              Tool,   ///< a program of this machine that posts, with a token
+              Pages)  ///< a browser of this machine that reads files
+
+    /// Who may ask the local server, and for what
     struct HttpLocalPolicy {
-        /// The one target served
+        HttpPolicyKind kind = HttpPolicyKind::Tool;
+
+        /// The one target a Tool may post to. Pages admit every target: what it names is for the handler to judge
         String path = "/mcp";
 
         /// Whether a bearer token may post; asked only with a token that is not empty, on the thread that reads the request (so
@@ -65,9 +72,10 @@ namespace BECore {
      * @brief Judges a request by its head; nullopt when it may send its body.
      *
      * In this order, so that a stranger learns nothing about the protocol: `Host` names this machine (403; 400 without one),
-     * there is no `Origin` at all (403: only a browser sends it, and no page is a client of this server), the bearer token is
-     * accepted (401), the target is the path of the policy (404), the method is `POST` (405), and the body has a length (411)
-     * of at most kMaxHttpBodyBytes (413).
+     * which defeats DNS rebinding, and then by the kind of the policy. A Tool: there is no `Origin` at all (403: only a browser
+     * sends it, and no page is a client of this server), the bearer token is accepted (401), the target is the path of the
+     * policy (404), the method is `POST` (405), and the body has a length (411) of at most kMaxHttpBodyBytes (413). Pages: an
+     * `Origin`, when there is one, is a page of this machine (403), the method is `GET` or `HEAD` (405), and there is no body (413).
      */
     [[nodiscard]] Optional<HttpError> CheckLocalRequest(const HttpRequest& request, const HttpLocalPolicy& policy);
 

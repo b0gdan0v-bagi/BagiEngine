@@ -11,6 +11,32 @@ namespace BECore {
         /// How long a client gets to close after its answer, so that what it still sends does not reset the connection (Socket::FinishSending)
         constexpr std::chrono::milliseconds kDrainLimit{1000};
         constexpr size_t kReadChunkSize = 16 * 1024;
+        /// How much of a file is in memory at a time, the head of its answer included
+        constexpr size_t kFilePieceSize = 64 * 1024;
+        constexpr StringView kHeadMethod = "HEAD";
+
+        /// Sends @p head and then @p body in pieces; false when the connection or the file ends before the announced size. The
+        /// head goes with the first piece: a small write of its own would hold the next one back for the client's acknowledgement
+        bool SendWithFile(Socket& socket, StringView head, HttpFileBody& body, StringView logName) {
+            Vector<uint8_t> piece(std::max(kFilePieceSize, head.size()));
+            std::copy(head.begin(), head.end(), piece.begin());
+            size_t filled = head.size();
+            uint64_t left = body.size;
+            do {
+                const auto wanted = static_cast<size_t>(std::min<uint64_t>(left, piece.size() - filled));
+                const auto read = body.file.Read(piece.data() + filled, wanted);
+                if (!read || *read != wanted) {
+                    LOG_WARNING("{}: a file could not be read whole, its answer is cut: {}", logName, read ? StringView("it got shorter") : StringView(read.error()));
+                    return false;
+                }
+                left -= wanted;
+                if (!socket.SendAll(Span<const uint8_t>(piece.data(), filled + wanted))) {
+                    return false;
+                }
+                filled = 0;
+            } while (left != 0);
+            return true;
+        }
 
     }  // namespace
 
@@ -175,13 +201,21 @@ namespace BECore {
         if (_stopping) {
             return;
         }
-        SendResponse(connection, _handler.answer(reader.GetRequest()));
+        const bool headOnly = StringView(reader.GetRequest().method) == kHeadMethod;
+        SendResponse(connection, _handler.answer(reader.GetRequest()), headOnly);
     }
 
-    void HttpServer::SendResponse(Connection& connection, const HttpResponse& response) {
-        const String text = BuildHttpResponse(response);
+    void HttpServer::SendResponse(Connection& connection, HttpResponse response, bool headOnly) {
         connection.cutAt = std::chrono::steady_clock::now() + _settings.sendTimeout;
-        if (connection.socket.SendAll(AsBytes(text))) {
+        bool sent = false;
+        if (headOnly) {
+            sent = connection.socket.SendAll(AsBytes(BuildHttpResponseHead(response)));
+        } else if (response.file) {
+            sent = SendWithFile(connection.socket, BuildHttpResponseHead(response), *response.file, _settings.logName);
+        } else {
+            sent = connection.socket.SendAll(AsBytes(BuildHttpResponse(response)));
+        }
+        if (sent) {
             connection.socket.FinishSending(kDrainLimit);
         }
     }
