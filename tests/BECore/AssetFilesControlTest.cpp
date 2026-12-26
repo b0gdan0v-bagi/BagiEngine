@@ -79,31 +79,8 @@ namespace BECore::Tests {
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
-        /// A flat square of enough triangles to thin out
         String GridModelBytes() {
-            constexpr uint16_t kCells = 8;
-            Vector<float> positions;
-            Vector<uint16_t> indices;
-            for (uint16_t y = 0; y <= kCells; ++y) {
-                for (uint16_t x = 0; x <= kCells; ++x) {
-                    for (const float value : {static_cast<float>(x), static_cast<float>(y), 0.0f}) {
-                        positions.push_back(value);
-                    }
-                }
-            }
-            for (uint16_t y = 0; y < kCells; ++y) {
-                for (uint16_t x = 0; x < kCells; ++x) {
-                    const auto corner = static_cast<uint16_t>(y * (kCells + 1) + x);
-                    const auto above = static_cast<uint16_t>(corner + kCells + 1);
-                    for (const uint16_t index : {corner, static_cast<uint16_t>(corner + 1), static_cast<uint16_t>(above + 1), corner, static_cast<uint16_t>(above + 1), above}) {
-                        indices.push_back(index);
-                    }
-                }
-            }
-            GlbBuilder glb;
-            const uint32_t position = glb.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
-            const uint32_t index = glb.Accessor<uint16_t>("SCALAR", Span<const uint16_t>(indices.data(), indices.size()));
-            const Vector<uint8_t> bytes = glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", position, index));
+            const Vector<uint8_t> bytes = MakeGridGlb();
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
