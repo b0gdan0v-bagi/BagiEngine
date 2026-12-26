@@ -78,6 +78,7 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        void AppendNewKinds(Vector<NewContentKind>& out) override;
 
         [[nodiscard]] SpriteLibraryDocument& GetDocument() {
             return _document;

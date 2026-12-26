@@ -8,7 +8,9 @@ A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or 
 
 - macOS keeps an app's permissions over a new build that meets the app's designated requirement, `identifier "<bundle id>" and certificate root = H"<hash>"` (`codesign -d -r-`, printed by an export that signs with a certificate). So every CI Mac has the same certificate, and a new certificate means every installed app is installed again by hand.
 - The apps signed ad hoc before never update themselves: the first build with the certificate is installed by hand. No hardened runtime (its library validation needs a Team ID) and nothing is notarised: a downloaded app is opened past Gatekeeper by hand.
-- The key is in no repository, worker or commit, and a loop never signs with it.
+- The key is in no repository, worker or commit, and a loop never signs with it. `export.py` takes it from the keychain by itself, so a loop runs it with `BAGIENGINE_MAC_IDENTITY=-`.
+- Ad hoc signing needs no developer tools: `/usr/bin/codesign --force --sign -` signs a program and a bundle with `DEVELOPER_DIR=/var/empty` and `CODESIGN_ALLOCATE=/usr/bin/false`, under which the Xcode shims (`/usr/bin/codesign_allocate` is one) fail. A Mac that never had the tools was not tried.
+- A made app's executable, copied into another bundle with another `Info.plist` and not signed again, starts (run directly and by `open`), although `codesign --verify` refuses that bundle. Not tried on a downloaded, quarantined app.
 
 ## Publish and bundle ids
 

@@ -158,6 +158,29 @@ If you prefer the agent in your own terminal, press **Start MCP** and then **Cop
 
 The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 
+## 6. Make an app of your project (Mac)
+
+The Mac editor turns your project into an app that runs by itself. It needs no compiler and no Python, and the person you give the app to needs no editor.
+
+1. Open your project and save your work: the export reads the saved files.
+2. Open **Build**, then **Export**.
+3. Press **Export**. The window shows each step, and the last line starts with `== export ok:`.
+4. Press **Run** to try the app, or **Open folder** to find it.
+
+The folder is `dist/<Name>-app` inside your project, unless you named another one in the window. `<Name>` comes from the name in `project.xml`, without the signs a file name cannot hold. It holds:
+
+| File | What it is |
+|------|------------|
+| `<Name>.app` | your app: it starts on the start scene of the project |
+| `<Name>-macos-arm64.zip` | the same app, ready to send |
+| `bagi-package.txt` | a marker for the next export, which replaces the folder |
+
+The app gets the icon `macos/AppIcon.icns` of your project, when there is one. Its program is the editor's own, so **Ctrl+Shift+E** opens the editor over your app.
+
+The app has no certificate. It opens on your Mac as it is, but a person who downloads it goes through step 3 once, with the name of your app in the place of `BagiEngine`.
+
+The Windows editor has no **Export**, so it cannot make an app of your project.
+
 ## Update it
 
 When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
@@ -186,8 +209,8 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It cannot export your app. That needs a build of the engine.
-- The panels that need Python (Export, Generate Art) are not there.
+- It makes an app of your project for a Mac only, from the Mac editor (step 6). A Windows app or a web page needs a build of the engine.
+- The **Generate** panel is not there: it needs Python.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 
@@ -195,4 +218,4 @@ When something goes wrong after a double click, the log is `engine.log`. It lies
 
 ## What you did
 
-You made a zip of the editor, opened it on another computer, made a project outside the package and connected an agent to it.
+You made a zip of the editor, opened it on another computer, made a project outside the package and connected an agent to it. On a Mac, you turned the project into an app.

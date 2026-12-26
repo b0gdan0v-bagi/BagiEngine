@@ -87,6 +87,8 @@ namespace BECore {
         XmlShapeCheck check;
         StringView saveNote;  ///< A line every save of the file adds to the notes it answers (what a save does not do: reload a running game), or empty
         XmlShapeWarningCheck warnings;
+        StringView newText;      ///< What `create` writes as a new file of the stem, or empty when it makes none
+        StringView noNewReason;  ///< Why `create` makes none and what does, for an entry without `newText`
     };
 
     /**

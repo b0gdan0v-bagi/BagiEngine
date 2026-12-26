@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/XmlShape.h>
@@ -24,8 +25,9 @@ namespace BECore {
      */
     class XmlShapeDocumentSource final : public ContentDocumentSource {
     public:
-        /// @p fileSystem and @p registry outlive the source; the built-in shapes are added to @p registry
-        explicit XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry = XmlShapeRegistry::GetInstance());
+        /// @p fileSystem and @p registry outlive the source; the built-in shapes are added to @p registry. `create` makes a file through @p configs, so
+        /// the manager knows the new config; without it, none is made
+        explicit XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry = XmlShapeRegistry::GetInstance(), ConfigManagerProvider configs = {});
         ~XmlShapeDocumentSource() override;
 
         [[nodiscard]] EditorDocumentKind GetKind() const override {
@@ -35,6 +37,9 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        void AppendNewKinds(Vector<NewContentKind>& out) override;
+        /// The word `config` at the file of a shape
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request) override;
 
         /// Appends the `editor_state` row of every open document with unsaved edits
         void AppendUnsaved(Vector<EditorDocumentState>& out) const;
@@ -42,6 +47,8 @@ namespace BECore {
     private:
         /// The name of the document of @p entry: the stem, or the project file without its extension
         [[nodiscard]] static String NameOf(const XmlShapedConfigEntry& entry);
+        /// Why `create` makes no file of @p entry, empty when it does
+        [[nodiscard]] StringView NoNewFileReason(const XmlShapedConfigEntry& entry) const;
         /// The file of @p entry now, or why there is none to edit
         [[nodiscard]] std::expected<Path, String> FindFileOf(const XmlShapedConfigEntry& entry) const;
         /// The row of @p entry as a document that is not open, or none when its file does not exist
@@ -50,6 +57,7 @@ namespace BECore {
 
         const FileSystem& _fileSystem;
         XmlShapeRegistry& _registry;
+        ConfigManagerProvider _configs;
         Vector<UniquePtr<XmlShapeDocument>> _documents;  // in the order they were opened
     };
 

@@ -867,26 +867,27 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 
 @server.tool()
 @reports_errors
-def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
+def doc_list(kind: str | None = None, scope: str | None = None, creatable: bool | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
     kind keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). scope keeps `app` (the app's content, the default here), `editor` (the
-    editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
+    editor's own panel configs) or `all`. creatable=true lists instead the kinds of content file, {kinds: [{create?, path, of?, reason?}]}: a kind with `create` is
+    made by doc_open, the others say why not. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind)})
+    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind, creatable=creatable)})
 
 
 @server.tool()
 @reports_errors
-def doc_open(path: str, create: str | None = None) -> dict[str, Any]:
+def doc_open(path: str, create: str | None = None, of: str | None = None) -> dict[str, Any]:
     """Opens a content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
-    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "bindings"
-    (`config/<Name>.xml`, a context with the level `ui` and no rules), "screen" (`assets/.../<name>.ui.xml` with no elements) or "config"
-    (`config/<Name>.xml` of a type the program knows by that name, at its defaults). It refuses a path or a config name that is taken, and writes nothing
-    then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind, invalid_params, save_failed.
+    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "screen", "material",
+    "node", "bindings" or "config", as doc_list(creatable=true) pairs each with its path. `of` is a material's shader. It refuses a path or a config name that
+    is taken, and writes nothing then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind,
+    invalid_params, save_failed.
     """
-    return session.call("doc_open", {"path": path, **given(create=create)})
+    return session.call("doc_open", {"path": path, **given(create=create, of=of)})
 
 
 @server.tool()

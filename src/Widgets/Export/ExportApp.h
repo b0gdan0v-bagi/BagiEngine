@@ -1,0 +1,71 @@
+#pragma once
+
+#include <BECore/File/File.h>
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/ToolProcess.h>
+#include <Widgets/Export/ExportProject.h>
+#include <atomic>
+#include <expected>
+
+namespace BECore {
+
+    // The export a downloaded macOS editor makes by itself: a project folder into an app of the package's own player, with no compiler and
+    // no Python. `tools/export/data_project.py` with `package_app.py` makes the same app out of a build
+
+    /// Runs one tool of the system: `RunTool`, or a test's stand-in
+    using ExportToolRunner = FunctionRef<std::expected<ToolResult, String>(Span<const StringView> argv, const ToolRunLimits& limits)>;
+
+    struct ExportAppRequest {
+        /// The folder of the editor's package, `<bundle>.app/Contents/Resources`
+        Path package;
+        Path project;
+        /// Empty: `<project>/dist/<Name>-app`. A relative one is below the working folder
+        Path output;
+    };
+
+    /// What an export was found to need before anything is written
+    struct ExportAppPlan {
+        ExportProject project;
+        /// The package's `content/engine`, its cooked shaders among it
+        Path engineContent;
+        /// The package's `Contents/MacOS`
+        Path binaries;
+        /// The package's program in @ref binaries, renamed in the app
+        String program;
+        /// The other files of @ref binaries
+        Vector<String> libraries;
+        Path notices;
+        Path icon;
+        /// Canonical; the package replaces this folder as a whole
+        Path output;
+        String applicationConfig;
+        String infoPlist;
+    };
+
+    /// The folder of the package around the program in @p executableDirectory when that package can export by itself: the resources of a macOS
+    /// bundle of the editor whose program is the player, the one program that takes its name and start scene from a `project.xml`
+    [[nodiscard]] Optional<Path> FindExportPackage(const Path& executableDirectory);
+
+    /// `FindExportPackage` of the running program, asked once: the executable's folder does not move
+    [[nodiscard]] const Optional<Path>& GetExportPackage();
+
+    /// The arguments that start the app of the finished export in @p folder; an error when the folder's marker names none
+    [[nodiscard]] std::expected<Vector<String>, String> BuildExportedAppRunLaunch(StringView folder);
+
+    /// Everything that can be refused: the project, the package's files and the output folder. Writes nothing. Main thread: it reads XML
+    [[nodiscard]] std::expected<ExportAppPlan, String> PlanExportApp(const ExportAppRequest& request);
+
+    /**
+     * @brief Makes the app and its zip into the plan's output folder, with the lines of the export script in @p log (`tools/export/CLAUDE.md`,
+     * "Output")
+     *
+     * A failure or a cancel leaves the package that was there. Only copies files and runs tools, so any thread may call it; it blocks until it
+     * ends. @p cancel is looked at between two files or tools, and a running tool gets it in its limits.
+     *
+     * @return the script's exit code: 0, 1 or `kExportExitCancelled`
+     */
+    [[nodiscard]] int RunExportApp(const ExportAppPlan& plan, File& log, ExportToolRunner runTool, const std::atomic<bool>& cancel);
+
+}  // namespace BECore

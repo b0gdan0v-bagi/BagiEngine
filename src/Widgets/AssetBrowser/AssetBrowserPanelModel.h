@@ -6,6 +6,7 @@
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/AssetBrowser/AssetBrowserSlots.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -54,17 +55,38 @@ namespace BECore {
         BE_REFLECT_FIELD String problem;
     };
 
-    /// The popup of the New button (`AssetMake.h`). The fields of the sort that `kind` is not are hidden and not sent
+    /// A row of the Kind combo of the New popup
+    struct AssetMakeRow {
+        BE_CLASS(AssetMakeRow)
+
+        BE_REFLECT_FIELD String label;
+        BE_REFLECT_FIELD bool separator = false;
+        BE_REFLECT_FIELD bool enabled = true;
+        /// Why a disabled row is made elsewhere; empty for one that can be picked
+        BE_REFLECT_FIELD String reason;
+    };
+
+    /// The popup of the New button: a shape or sound (`AssetMake.h`) or a content file (`ContentDocuments.h`). The fields `kind` does not take are hidden and not sent
     struct AssetMakeView {
         BE_CLASS(AssetMakeView)
 
         BE_REFLECT_FIELD bool open = false;
-        BE_REFLECT_FIELD AssetMakeKind kind = AssetMakeKind::Circle;
+        /// An index into `kinds`: the values of `AssetMakeKind` in order, then a separator and the content kinds
+        BE_REFLECT_FIELD int32_t kind = 0;
+        BE_REFLECT_FIELD Vector<AssetMakeRow> kinds;
         BE_REFLECT_FIELD String name;
         /// Empty: the folder of the kind
         BE_REFLECT_FIELD String folder;
         BE_REFLECT_FIELD bool isPicture = true;
         BE_REFLECT_FIELD bool isSound = false;
+        BE_REFLECT_FIELD bool isContent = false;
+        /// A content file's virtual path; a kind of one file has it fixed
+        BE_REFLECT_FIELD String path;
+        BE_REFLECT_FIELD bool pathEditable = false;
+        /// What `of` may name, the first choice naming nothing; empty for a kind without choices
+        BE_REFLECT_FIELD bool hasChoices = false;
+        BE_REFLECT_FIELD Vector<String> choices;
+        BE_REFLECT_FIELD int32_t choice = 0;
         BE_REFLECT_FIELD String color = "#FFFFFF";
         BE_REFLECT_FIELD int32_t size = static_cast<int32_t>(kDefaultMakeSize);
         /// Empty: no sprite entry
@@ -120,7 +142,7 @@ namespace BECore {
      * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
      *
-     * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and selects the file, a refusal stays in the popup.
+     * `assetBrowser.make` opens the popup of a new file; `confirm` makes it and selects it, a refusal stays in the popup.
      */
     class AssetBrowserPanelModel : public IPanelModel {
         BE_CLASS(AssetBrowserPanelModel)
@@ -147,6 +169,8 @@ namespace BECore {
         void SetEviction(Eviction eviction);
         /// Asks @p documents for unsaved changes instead of CoreManager's; it must outlive the model
         void SetDocuments(const EditorDocuments& documents);
+        /// Lists and makes content files through @p documents instead of CoreManager's; it must outlive the model
+        void SetContentDocuments(ContentDocuments& documents);
         /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
         void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
 
@@ -209,10 +233,18 @@ namespace BECore {
         void Evict(StringView virtualPath);
         /// After the panel's own write or removal of @p virtualPath, which the watch may report late or never
         void EvictOwnChange(StringView virtualPath);
+        [[nodiscard]] ContentDocuments& Contents() const;
         void OpenMake();
+        /// Makes the rows of the Kind combo again, keeping the picked one when it is still offered
+        void ListMakeKinds();
+        /// The content kind of the picked row; null for a shape or a sound
+        [[nodiscard]] const NewContentKind* FindPickedContent() const;
         /// The fields of the picked kind's sort
         void ShowMakeKind();
         void ConfirmMake();
+        void ConfirmContent(const NewContentKind& kind);
+        void ShowMadeFile(StringView path);
+        void ShowMakeProblem(String problem);
         void RebuildCatalog();
         void RebuildShown();
         void SetSelection(const AssetFile* file);
@@ -239,8 +271,11 @@ namespace BECore {
         Eviction _eviction;
         TextureLibrary* _library = nullptr;
         SaveLibrary _saveLibrary;
-        /// The kind the popup's fields are of
-        Optional<AssetMakeKind> _shownMakeKind;
+        ContentDocuments* _contentDocuments = nullptr;
+        /// The content kinds of the rows after the separator, in their order
+        Vector<NewContentKind> _contentKinds;
+        /// The row the popup's fields are of
+        Optional<int32_t> _shownMakeKind;
         Vector<FileWatchHandle> _watches;
         AssetBrowserSlots _slots{*this};
         Optional<PoolString> _clickedFolder;  ///< the empty string is the root, so "no click" is the empty optional

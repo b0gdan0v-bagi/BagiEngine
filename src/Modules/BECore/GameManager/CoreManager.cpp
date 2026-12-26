@@ -323,7 +323,7 @@ namespace BECore {
         _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
         _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
         // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
-        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
+        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem, XmlShapeRegistry::GetInstance(), [] { return &GetConfigManager(); });
         _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
         _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });

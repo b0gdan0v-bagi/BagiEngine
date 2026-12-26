@@ -11,6 +11,7 @@ output; a person can run it too. The command line, the output lines and the canc
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --play
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
+    python3 tools/export/export.py build --project tools/player/projects/sample --config release --app --play
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
 """
@@ -36,6 +37,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "dev"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "web"))
 
 import build_and_deploy  # noqa: E402
+import data_project  # noqa: E402
 import dev  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
@@ -279,17 +281,39 @@ def signer_of_the_app(env: dict, required: bool, security: package_app.Security)
     return None
 
 
+def is_data_project(args: argparse.Namespace) -> bool:
+    """Whether `--project` names a project folder of data and not the CMake project of `--target`."""
+    return args.project is not None and args.target is None
+
+
+def check_data_project_form(args: argparse.Namespace, system: str) -> None:
+    """Refuses what a project folder cannot be exported as."""
+    if args.platform == WEB:
+        raise ExportError("a project folder cannot be exported for the web, only as a macOS app (--app --play)")
+    if system != MAC_APP_SYSTEM:
+        raise ExportError("a project folder can be made into an app on macOS only")
+    if not (args.app and args.play):
+        raise ExportError("a project folder is exported as its own app: add --app --play")
+
+
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
            otool: package_app.Otool, imports: package_windows.Imports, security: package_app.Security) -> Path:
     """Runs the steps of `build` and returns the package folder."""
+    if is_data_project(args):
+        check_data_project_form(args, system)
     if (args.chat or args.zip_name is not None or args.require_identity) and system != MAC_APP_SYSTEM:
         raise ExportError("--chat, --zip-name and --require-identity are the macOS app's")
     if args.play and system not in PLAY_APP_SYSTEMS:
         raise ExportError("--app --play makes an app's own app, on macOS or Windows")
     if args.app and system not in APP_PRESETS:
         raise ExportError("--app makes the editor's package for the host, on macOS or Windows")
+    data = None
     if args.exe:
         project, target = resolve_executable(args.exe)
+    elif is_data_project(args):
+        data = data_project.read_project(args.project)
+        # What is built is the engine's player; the project only names the app and fills it
+        project, target = ENGINE_DIR, data_project.PLAYER_TARGET
     else:
         project, target = args.project.resolve(), args.target
     if not project.is_dir():
@@ -303,7 +327,10 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
     build_dir = project / "build" / "export" / (preset + suffix if args.app else preset)
     name = f"{target}-app" if args.app else f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
-    out = (args.out.expanduser() if args.out else project / "dist" / name).resolve()
+    default_out = data.folder / "dist" / f"{data.name}-app" if data else project / "dist" / name
+    out = (args.out.expanduser() if args.out else default_out).resolve()
+    if data:
+        data_project.check_output(data, out, project, build_dir)
     manifest_file = build_dir / "export" / f"{target}.json"
     env = dev.tool_env(project)
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
@@ -365,10 +392,13 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     announce(3)
     if args.dry_run:
         if args.play:
-            app_name = target if system == "Windows" else f"{target}.app"
+            app_name = target if system == "Windows" else f"{data.name if data else target}.app"
         else:
             app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
         say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
+    elif data:
+        data_project.package(data, manifest_file, out, release=args.config == "release", runner=run, otool=otool, checkpoint=cancel.check,
+                             identity=identity, archive_name=args.zip_name)
     elif args.app and system == "Windows":
         package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
                                 checkpoint=cancel.check, play=args.play, release=args.config == "release")
@@ -458,7 +488,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build = commands.add_parser("build", help="build the app and package it")
     source = build.add_mutually_exclusive_group(required=True)
     source.add_argument("--exe", type=Path, help="the app's executable in a build folder: names the project and the target")
-    source.add_argument("--project", type=Path, help="the CMake project of the app (with --target)")
+    source.add_argument("--project", type=Path, help="the CMake project of the app (with --target), or a project folder of data "
+                        f"({package_app.PROJECT_MANIFEST}), which BagiPlayer is made into an app with (--app --play, macOS)")
     build.add_argument("--target", help="the app executable's target (with --project)")
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB), default=DESKTOP, help="what to export for (default desktop)")
@@ -487,8 +518,10 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     web.add_argument("--open", action="store_true", help="open the page in the system browser")
     web.add_argument("--cancel-on-stdin-close", action="store_true", help="stop on a `cancel` line or the end of stdin")
     args = parser.parse_args(argv)
-    if args.command == "build" and bool(args.target) != bool(args.project):
-        build.error("--target goes with --project, and --project needs it")
+    if args.command == "build" and args.target and not args.project:
+        build.error("--target goes with --project")
+    if args.command == "build" and is_data_project(args) and not (args.project / package_app.PROJECT_MANIFEST).is_file():
+        build.error(f"--project needs --target, unless its folder is a project with a {package_app.PROJECT_MANIFEST}")
     if args.command == "build":
         if args.app and args.platform != DESKTOP:
             build.error("--app is a desktop package")

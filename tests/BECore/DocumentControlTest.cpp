@@ -1,10 +1,12 @@
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
+#include <EASTL/sort.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/MemoryDocuments.h>
 #include <gtest/gtest.h>
@@ -54,6 +56,8 @@ namespace BECore::Tests {
                 out.push_back(_document.GetInfo());
             }
 
+            void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
             [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override {
                 return StringView(_document.GetInfo().path) == path ? &_document : nullptr;
             }
@@ -64,6 +68,37 @@ namespace BECore::Tests {
 
         private:
             BareDocument _document;
+        };
+
+        /// A source that declares a kind with choices and one with none made, and takes no path
+        class DeclaringSource final : public ContentDocumentSource {
+        public:
+            [[nodiscard]] EditorDocumentKind GetKind() const override {
+                return EditorDocumentKind::Material;
+            }
+
+            void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+                return nullptr;
+            }
+
+            [[nodiscard]] ContentDocument* Find(StringView /*id*/) override {
+                return nullptr;
+            }
+
+            void AppendNewKinds(Vector<NewContentKind>& out) override {
+                out.push_back({.create = "thing", .path = "assets/<name>.thing", .of = {"Lit"_intern}});
+                out.push_back({.create = "plain", .path = "config/<name>.plain"});
+                out.push_back({.path = "config/Hand.xml", .reason = "written by hand", .document = EditorDocumentKind::Config});
+            }
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request) override {
+                lastOf = String(request.of);
+                return nullptr;
+            }
+
+            String lastOf;
         };
 
         Vector<String> TextsOf(JsonView documents, StringView key) {
@@ -263,6 +298,47 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"name","value":"a text no pool holds yet"})").ErrorCode(), "interning");
         EXPECT_FALSE(document.info.dirty);
         EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "save_failed");
+    }
+
+    TEST_F(DocumentControlTest, TheCreatableListHasWhatIsMadeAndWhyTheRestIsNotSortedByPath) {
+        DeclaringSource source;
+        const ContentDocumentsHandle handle = _documents.Add(source);
+
+        // The MCP server always sends a scope
+        const ControlReply reply = Call("doc_list", R"({"creatable":true,"kind":"no kind","scope":"no scope"})");
+
+        const JsonView kinds = MemberOf(reply.Result(), "kinds");
+        const Vector<String> paths = TextsOf(kinds, "path");
+        EXPECT_TRUE(eastl::is_sorted(paths.begin(), paths.end()));
+        size_t fromSwitches = 0;
+        for (const JsonView row : kinds.Items()) {
+            EXPECT_NE(FindParam(row, "create").has_value(), FindParam(row, "reason").has_value()) << StringOf(row, "path").c_str();
+            fromSwitches += StringOf(row, "reason").find("asset_import") != String::npos ? 1 : 0;
+            if (StringOf(row, "create") == "thing") {
+                EXPECT_EQ(RawOf(row, "of"), R"(["Lit"])");
+            } else {
+                EXPECT_FALSE(FindParam(row, "of").has_value());
+            }
+        }
+        EXPECT_GT(fromSwitches, 0u) << "the kinds that are no document answer beside the sources";
+        EXPECT_TRUE(MemberOf(Call("doc_list", R"({"creatable":false})").Result(), "documents").IsArray());
+        EXPECT_EQ(Call("doc_list", R"({"creatable":"yes"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(DocumentControlTest, ACreateThatNothingMakesSaysWhatIsOrWhyNot) {
+        DeclaringSource source;
+        const ContentDocumentsHandle handle = _documents.Add(source);
+
+        const ControlReply unknown = Call("doc_open", R"({"path":"config/a.plain","create":"nothing"})");
+        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
+        EXPECT_NE(unknown.ErrorMessage().find("plain, thing"), String::npos) << unknown.ErrorMessage().c_str();
+        // By the name of the kind of a document and of an asset
+        EXPECT_NE(Call("doc_open", R"({"path":"config/Hand.xml","create":"config"})").ErrorMessage().find("written by hand"), String::npos);
+        EXPECT_NE(Call("doc_open", R"({"path":"assets/a.png","create":"texture"})").ErrorMessage().find("asset_make"), String::npos);
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/a.plain","create":"plain","of":"Lit"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_open", R"({"path":"assets/a.thing","create":"thing","of":1})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_open", R"({"path":"assets/a.thing","create":"thing","of":"Lit"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(source.lastOf, "Lit");
     }
 
     TEST_F(DocumentControlTest, ADocumentOfAKindWithNoSourceIsUnsupported) {

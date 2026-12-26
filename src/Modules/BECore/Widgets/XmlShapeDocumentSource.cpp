@@ -1,5 +1,6 @@
 #include "XmlShapeDocumentSource.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -30,7 +31,8 @@ namespace BECore {
 
     }  // namespace
 
-    XmlShapeDocumentSource::XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry) : _fileSystem(fileSystem), _registry(registry) {
+    XmlShapeDocumentSource::XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry, ConfigManagerProvider configs)
+        : _fileSystem(fileSystem), _registry(registry), _configs(std::move(configs)) {
         AddBuiltInShapes(_registry);
     }
 
@@ -126,6 +128,57 @@ namespace BECore {
             }
             _documents.push_back(eastl::move(document));
             return _documents.back().get();
+        }
+        return nullptr;
+    }
+
+    StringView XmlShapeDocumentSource::NoNewFileReason(const XmlShapedConfigEntry& entry) const {
+        if (!entry.stem.empty() && !entry.newText.empty() && _configs) {
+            return {};
+        }
+        return !entry.noNewReason.empty() ? entry.noNewReason : StringView("a hand-read file whose registration gives no text of a new one");
+    }
+
+    void XmlShapeDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
+            NewContentKind kind{.path = entry->stem.empty() ? String(entry->projectFile) : ConfigPathOf(*entry),
+                                .document = EditorDocumentKind::Config,
+                                .asset = AssetKind::Config,
+                                .taken = FindFileOf(*entry).has_value()};
+            if (const StringView reason = NoNewFileReason(*entry); reason.empty()) {
+                kind.create = NewContentWords::kConfig;
+                kind.suggested = kind.path;
+            } else {
+                kind.reason = String(reason);
+            }
+            out.push_back(std::move(kind));
+        }
+    }
+
+    std::expected<ContentDocument*, ControlError> XmlShapeDocumentSource::Create(const NewContentRequest& request) {
+        if (request.create != NewContentWords::kConfig) {
+            return nullptr;
+        }
+        const StringView path = request.path;
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
+            if (entry->stem.empty() ? path != entry->projectFile : path != StringView(ConfigPathOf(*entry))) {
+                continue;
+            }
+            if (const StringView reason = NoNewFileReason(*entry); !reason.empty()) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not made by 'create': {}", path, reason)));
+            }
+            ConfigManager* const configs = _configs();
+            if (configs == nullptr) {
+                return nullptr;
+            }
+            // A config is found by its stem, whichever folder holds it, and an open document outlives its file
+            if (FindOpen(NameOf(*entry)) != nullptr || configs->HasConfig(entry->stem) || _fileSystem.Exists(path)) {
+                return RefuseTakenPath(path);
+            }
+            if (!configs->CreateConfig(PoolString::Intern(entry->stem), entry->newText)) {
+                return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("'{}' cannot be written: the log says why", path)));
+            }
+            return Open(path);
         }
         return nullptr;
     }

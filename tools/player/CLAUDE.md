@@ -42,7 +42,7 @@ An app template is data and scripts only, with its own names and art, a script o
 
 ## The app
 
-`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the app starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
+`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's, and `startScene` is the scene a run of the app starts with. The manifest is the open project's, else the one in the highest content root (an app packaged from a project, `src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"); without either the app is `Player`. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
 
 The control method `reset` starts the run again (`PlaySession::RestartRun`): the game keeps what every loaded scene held as it started and brings that back, the scene it started on shown. So it is no reload of the files: what an editor had not saved at Play is still there.
 
@@ -62,6 +62,12 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 ## Cook
 
 `--cook=DIR` with `--project` writes the project's configs as the last `layer<k>` of `DIR`. Bindings documents stay XML: the program cannot know their names in advance. Scripts are assets, which are not cooked.
+
+## An app from a project
+
+On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app").
+
+The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
 
 ## Web page
 
@@ -84,6 +90,10 @@ ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows
 
 ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor workspace: Chat` and `Editor layout: Desktop` and no `MCP: listening` line. The other smokes make the app without `--chat`, because their menu clicks need the Scene workspace.
 
-The three are registered only in a build with the editor, so not in `macos-profile`: an app smoke has nothing to check without one, and a skipped smoke test reddens a full run (`tools/alltests`).
+ctest `BagiPlayerProjectAppSmoke` (the same script with `--project-app`, macOS, label `extended`) makes the app of a project folder ("An app from a project") from an older copy of the sample and plays it as a friend's Mac would, started with no flag that names a project.
+
+ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way.
+
+The five are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.

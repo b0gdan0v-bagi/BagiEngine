@@ -1,10 +1,13 @@
 """Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke), the same app made with `--chat` as the pipeline
 `macos` makes it (BagiEditorChatAppSmoke) and the flat folder of the Windows package (BagiEditorFlatAppSmoke); tools/export/CLAUDE.md,
-"The macOS app" and "The Windows package".
+"The macOS app" and "The Windows package". And of the macOS app of a project folder of data, made by the script (ctest
+BagiPlayerProjectAppSmoke; "A project's app") or by the Export button of the editor's app (BagiEditorExportSmoke).
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
     python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat workspace, nothing connected
     python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
+    python tools/player/tests/app_smoke.py --project-app --exe build/macos-debug/bin/BagiPlayer   # an app of a copy of the sample
+    python tools/player/tests/app_smoke.py --editor-export --exe build/macos-debug/bin/BagiPlayer   # the same app, exported in the editor
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
 
@@ -14,6 +17,11 @@ migrated and backed up, the program logs a newer release of a `file://` address,
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
 intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must open the Chat workspace
 of the Desktop layout with no MCP server listening. A package that exists is never written to: its copy gets the release address.
+
+The app of `--project-app` is made from an older copy of the sample and started with no flag that names the project: it plays under the
+name and on the start scene of the manifest, switches scenes, keeps a script's value and its log in the per-user folder and draws over
+Metal, while the source folder and the bundle stay byte for byte. `--editor-export` checks the same of the app that the editor's own app
+makes of that project with `export.start`, on the friend's machine too, and that the editor's package stays byte for byte.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -28,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -37,10 +46,12 @@ ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.envi
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
 
+import data_project  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_windows  # noqa: E402
 import player_smoke  # noqa: E402  (also puts tools/control on the path)
+import scenes  # noqa: E402
 from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
@@ -50,6 +61,11 @@ RELEASE_LINK = "https://example.invalid/releases/latest"
 RELEASE_LINE = f"Editor: Version {NEWER_VERSION} is available: {RELEASE_LINK}"
 METAL_LINE = "SdlGpuRendererBackend: Initialized on metal"
 EDITOR_RUN_MODE = "Editor"
+PLAY_RUN_MODE = "Play"
+# Neither the sample's name nor its first scene, so that only reading the manifest answers with them
+PROJECT_APP_NAME = "Проба: игра"
+PROJECT_APP_SCENE = "Level"
+STORE_LINE = 'bagi.store.set("smoke", true)'
 CHAT_WORKSPACE_LINE = "Editor workspace: Chat"
 DESKTOP_LAYOUT_LINE = "Editor layout: Desktop"
 CHAT_STARTUP_FRAMES = 10  # enough frames for anything that would start the MCP server by itself
@@ -57,6 +73,8 @@ POLLS = 200  # frames waited for the answer of the release address: curl reads a
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
 MCP_TIMEOUT_SECONDS = 30.0
 MCP_PROTOCOL = "2025-03-26"
+EXPORT_TIMEOUT_SECONDS = 180.0  # of the editor's own export: the copy, the signing and the zip
+JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
 # else, the developer's tools among it, is gone
@@ -115,6 +133,28 @@ def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: 
     return bundle_of(out / package_app.BUNDLE_NAME)
 
 
+def make_source_project(work: Path) -> Path:
+    """An older copy of the sample with its own name and start scene, whose level's script keeps a value."""
+    project = player_smoke.copy_sample(work / "source")
+    player_smoke.turn_back(project)
+    edits = ((package_app.PROJECT_MANIFEST, 'name="Sample" startScene="Menu"', f'name="{PROJECT_APP_NAME}" startScene="{PROJECT_APP_SCENE}"'),
+             (player_smoke.SCRIPT, "function Level:start()\n", f"function Level:start()\n    {STORE_LINE}\n"))
+    for relative, old, new in edits:
+        path = project / relative
+        text = path.read_text(encoding="utf-8")
+        check(old in text, f"{relative} of the sample has no {old!r} to change")
+        path.write_text(text.replace(old, new), encoding="utf-8")
+    return project
+
+
+def make_project_app(exe: Path, project: Path, work: Path) -> Package:
+    """The app `export.py --project` makes of `project` in a release, from the manifest of the build that made `exe`."""
+    manifest = exe.parent.parent / "export" / f"{exe.name}.json"
+    read = data_project.read_project(project)
+    out = data_project.package(read, manifest, work / "package", release=True, runner=tool)
+    return bundle_of(out / f"{read.name}.app")
+
+
 def copy_package(given: Path, work: Path, release_address: str) -> Package:
     """A copy of the package `given` that asks `release_address`: the given one stays as it is."""
     copy = work / "package" / given.name
@@ -131,8 +171,12 @@ def copy_package(given: Path, work: Path, release_address: str) -> Package:
     return package
 
 
+def files_under(folder: Path) -> dict[Path, bytes]:
+    return {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
 def package_files(package: Package) -> dict[Path, bytes]:
-    return {path: path.read_bytes() for path in package.root.rglob("*") if path.is_file()}
+    return files_under(package.root)
 
 
 def check_untouched(package: Package, before: dict[Path, bytes], what: str) -> None:
@@ -239,10 +283,9 @@ def check_without_project(package: Package, work: Path) -> None:
     check_untouched(package, before, "a new game and a save without a project")
 
 
-def check_window(package: Package, work: Path, picture: Path | None) -> None:
+def check_window(package: Package, work: Path, picture: Path | None, flags: list[str], run_mode: str = EDITOR_RUN_MODE) -> None:
     before = package_files(package)
-    project = player_smoke.copy_sample(work / "window")
-    with running(package, work, ["--hidden-window", "--manual-clock", f"--project={project}"]) as (client, process):
+    with running(package, work, ["--hidden-window", "--manual-clock", *flags], run_mode) as (client, process):
         client.call("step", {"frames": 5})
         check(METAL_LINE in process.log_path.read_text(errors="replace"), f"the app's log has no line {METAL_LINE!r}")
         shot = client.call("screenshot", {"maxSize": SCREENSHOT_SIZE})
@@ -252,6 +295,52 @@ def check_window(package: Package, work: Path, picture: Path | None) -> None:
         colors = len(read_png(png).colors())
         check(colors >= MIN_SCREENSHOT_COLORS, f"the screenshot of the window has {colors} colours")
     check_untouched(package, before, "a run in a window")
+
+
+def check_project_app(package: Package, work: Path, source: Path, source_before: dict[Path, bytes]) -> None:
+    before = package_files(package)
+    with running(package, work, ["--headless", "--manual-clock"], PLAY_RUN_MODE) as (client, _process):
+        games = client.call("list_apps")
+        check([game["name"] for game in games["apps"]] == [PROJECT_APP_NAME] and games.get("active") == PROJECT_APP_NAME,
+              f"list_apps does not name the project: {games}")
+        player_smoke.check_shown(client, PROJECT_APP_SCENE, "Back")
+        player_smoke.click(client, "Back", "SampleMenu")
+        player_smoke.check_shown(client, "Menu", "Play")
+    check_untouched(package, before, "a play of the app")
+    kept = [path for path in (work / "user" / "saves").rglob("*") if path.is_file()]
+    check(bool(kept), f"the script's value is not under {work / 'user' / 'saves'}")
+    check(files_under(source) == source_before, f"making and running the app changed the project {source}")
+
+
+def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
+    """Exports `project` with `export.start` of the editor's package and answers the folder the job names."""
+    before = package_files(editor)
+    with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, _process):
+        client.call("step", {"frames": 2})
+        client.call("editor_command", {"id": "view.export"})
+        started = client.call("editor_command", {"id": "export.start"})
+        check("job" in started, f"export.start started no job: {started}")
+        deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
+        job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+        while job["state"] == "running":
+            check(time.monotonic() < deadline, f"the export did not end in {EXPORT_TIMEOUT_SECONDS} s")
+            job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+        lines = "\n".join(line["text"] for line in job["lines"])
+        check(job["state"] == "succeeded", f"the export ended {job['state']}: {job.get('error')}\n{lines}")
+    check_untouched(editor, before, "an export")
+    return Path(job["result"]["folder"])
+
+
+def check_editor_export(editor: Package, work: Path, source: Path, picture: Path | None) -> None:
+    folder = export_in_editor(editor, work, source)
+    name = data_project.read_project(source).name
+    check(folder == source / "dist" / f"{name}-app", f"the export wrote into {folder}")
+    check((folder / f"{name}-macos-arm64.zip").is_file(), f"there is no zip of the app in {folder}")
+    # After the export: the open of the older project migrated it, and the package lies in its dist folder
+    source_before = files_under(source)
+    app = bundle_of(folder / f"{name}.app")
+    check_project_app(app, work, source, source_before)
+    check_window(app, work, picture, [], PLAY_RUN_MODE)
 
 
 def check_chat_at_start(package: Package, work: Path) -> None:
@@ -272,12 +361,19 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--app", type=Path, help="a package that exists: the app, or the BagiEngine folder of the Windows one")
     parser.add_argument("--flat", action="store_true", help="with --exe: make the layout of the Windows package, not the app")
     parser.add_argument("--chat", action="store_true", help="with --exe: make the app as `export.py --app --chat` does and check its start")
+    parser.add_argument("--project-app", action="store_true", help="with --exe: make an app of a project folder and play it")
+    parser.add_argument("--editor-export", action="store_true",
+                        help="with --exe: make the editor's app, export a project folder in it and play the exported app")
     parser.add_argument("--picture", type=Path, help="the app only: where to keep the screenshot of the window")
     args = parser.parse_args(argv)
     if args.flat and args.app:
         parser.error("--flat goes with --exe: the layout of --app is seen in its folder")
     if args.chat and (args.app or args.flat):
         parser.error("--chat goes with --exe and makes the macOS app: the layout of --app is seen in its folder")
+    if args.project_app and (args.app or args.flat or args.chat):
+        parser.error("--project-app goes with --exe alone and makes the macOS app of a project")
+    if args.editor_export and (args.app or args.flat or args.chat or args.project_app):
+        parser.error("--editor-export goes with --exe alone: the editor's macOS app makes the app of a project")
     given = (args.app or args.exe).expanduser().resolve()
     if not given.exists():
         print(f"SKIPPED: there is no {given}")
@@ -295,24 +391,39 @@ def main(argv: list[str] | None = None) -> int:
         answer = work / "latest.json"
         answer.write_text(json.dumps({"version": NEWER_VERSION, "url": RELEASE_LINK}), encoding="utf-8")
         try:
-            package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             picture = args.picture.resolve() if args.picture else None
+            if args.project_app:
+                source = make_source_project(work)
+                source_before = files_under(source)
+                package = make_project_app(given, source, work)
+            elif args.editor_export:
+                source = make_source_project(work)
+                package = make_package(given, work, answer.as_uri(), flat=False)
+            else:
+                package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             friend_environment(work)
-            # The app of --chat opens the Chat workspace and connects nothing by itself: it has its own step only
-            steps: list[tuple[str, Callable[[], None]]] = [("chat at start", lambda: check_chat_at_start(package, work))] if args.chat else [
-                ("older project and release", lambda: check_release_and_migration(package, work)),
-                ("MCP", lambda: check_mcp(package, work)),
-                ("without a project", lambda: check_without_project(package, work)),
-            ]
-            if package.bundle and not args.chat:  # the line it looks for is Metal's
-                steps.append(("window", lambda: check_window(package, work, picture)))
+            steps: list[tuple[str, Callable[[], None]]]
+            if args.project_app:
+                steps = [("a project's app", lambda: check_project_app(package, work, source, source_before)),
+                         ("window", lambda: check_window(package, work, picture, [], PLAY_RUN_MODE))]
+            elif args.editor_export:
+                steps = [("export in the editor", lambda: check_editor_export(package, work, source, picture))]
+            elif args.chat:  # the app of --chat opens the Chat workspace and connects nothing by itself: it has its own step only
+                steps = [("chat at start", lambda: check_chat_at_start(package, work))]
+            else:
+                steps = [("older project and release", lambda: check_release_and_migration(package, work)),
+                         ("MCP", lambda: check_mcp(package, work)),
+                         ("without a project", lambda: check_without_project(package, work))]
+                if package.bundle:  # the line it looks for is Metal's
+                    project = player_smoke.copy_sample(work / "window")
+                    steps.append(("window", lambda: check_window(package, work, picture, [f"--project={project}"])))
             for name, step in steps:
                 print(f"{name}: running", flush=True)
                 step()
         except Skipped as reason:
             print(f"SKIPPED: {reason}")
             return EXIT_SKIPPED
-        except (SmokeFailure, AppLaunchError, package_desktop.PackageError) as error:
+        except (SmokeFailure, AppLaunchError, package_desktop.PackageError, scenes.SceneError) as error:
             print(f"FAILED: {error}")
             return EXIT_FAILED
     print("PASSED")

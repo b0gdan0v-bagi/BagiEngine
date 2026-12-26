@@ -36,13 +36,15 @@ A `slot` is `Left`, `LeftBottom`, `Center`, `CenterBottom`, `Right` or `RightBot
 | **Viewport** | middle | the scene as the app draws it; its own toolbar for the size of the picture, the move, rotate, scale and collider handles and where a click goes | nothing |
 | **Config Editor** | bottom left | any config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it | that config's own file, on Save |
 | **Sprite Library** | right | the sprites of the app: name, texture, the rectangle of the texture each one uses | the app's sprite library, on Save |
-| **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; **New** makes a simple shape or sound as a file, and it can rename and delete a file |
+| **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; **New** makes a file (below), and it can rename and delete a file |
 | **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
 | **Particle Editor** | hidden; `Scene` menu | the effect of the picked node's `ParticleEmitterComponent` as rows, with a live preview in the viewport and a list of presets | the scene's effect on Save of the Scene Editor; a preset of your own goes into the app's file `AppParticlePresets.xml` |
 | **Chat** windows | none until you press **New chat** in the toolbar or use `Agents` menu, New Chat... | a shell or an agent such as Claude Code, which edits the content of the app through the MCP server (below) | nothing itself; the agent's edits are changes of the scene, unsaved until you ask it to save |
 | **MCP** | hidden; `Agents` menu, MCP | the editor's MCP server (on and off), who holds a token for it, and the text that connects an agent (below) | the preference Autostart MCP |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **App** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running app offers | nothing |
+
+**New** in the Asset Browser makes a file. Pick its kind in the list. A shape or a sound takes a name, and draws or synthesizes a placeholder. The kinds below the line are content files at their defaults: a screen, a material, a node file, a config. Such a kind takes a path (a file of which there is only one has it filled in), and a material also takes a shader. A kind that is made some other way is greyed out, and its tooltip says how. A file that is there already is not offered. The new file is selected, and its window opens.
 
 A double click on a file in the Asset Browser opens a window about that file. It lists the saved content files that name it, with the line, and **Check again** looks again after you saved something. Dock several windows side by side to compare files. A double click on the scene file shows the Scene Editor instead.
 

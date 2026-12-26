@@ -85,6 +85,8 @@ namespace BECore::Tests {
 
         void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
 
+        void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
             return &_document;
         }
@@ -476,6 +478,29 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(others.Close("nodeFile:nodes/Box"));
         EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ANodeFileMadeFromNothingIsAnOpenEmptyNodeOfItsName) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+
+        const ControlReply made = Call("doc_open", R"({"path":"config/nodes/hud/Panel.xml","create":"node"})");
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "id"), "nodeFile:nodes/hud/Panel");
+        const String text = ReadFile(_base / "overlay" / "config" / "nodes" / "hud" / "Panel.xml");
+        EXPECT_NE(text.find(Format(R"(<node name="Panel" contentVersion="{}")", kContentVersion)), String::npos) << text.c_str();
+        EXPECT_TRUE(Call("doc_list_insert", R"({"document":"nodeFile:nodes/hud/Panel","path":"components","type":"TransformComponent"})").IsOk());
+
+        for (const StringView params : {
+                 StringView(R"({"path":"config/nodes/Box.xml","create":"node"})"),
+                 StringView(R"({"path":"config/nodes/hud/Panel.xml","create":"node"})"),
+                 StringView(R"({"path":"config/Loose.xml","create":"node"})"),
+                 StringView(R"({"path":"config/nodes/a b.xml","create":"node"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        EXPECT_EQ(ReadFile(NodeFile()), _original);
+        EXPECT_FALSE(IsFile(_base / "root" / "config" / "Loose.xml"));
     }
 
 }  // namespace BECore::Tests

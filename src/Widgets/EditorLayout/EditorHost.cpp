@@ -8,6 +8,7 @@
 #include <BECore/Utils/EngineTools.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
 
 #ifdef __APPLE__
@@ -81,10 +82,26 @@ namespace BECore {
             return shipped;
         }
 
-        /// Whether the script of every tool that @p commandId runs lies below a content root, which a package's content does not
+        Optional<bool>& ExportPackageOfTest() {
+            static Optional<bool> present;
+            return present;
+        }
+
+        bool HasExportPackage() {
+            if (const Optional<bool> present = ExportPackageOfTest()) {
+                return *present;
+            }
+            return GetExportPackage().has_value();
+        }
+
+        /// Whether the script of every tool that @p commandId runs lies below a content root, which a package's content does not. An export
+        /// needs no script in a package that exports by itself
         bool HasEngineTool(StringView commandId) {
             const bool exports = IsListed(kNeedsExportScript, commandId);
             if (!exports && !IsListed(kNeedsArtGenBridge, commandId)) {
+                return true;
+            }
+            if (exports && HasExportPackage()) {
                 return true;
             }
             if (const Optional<bool> shipped = EngineToolsOfTest()) {
@@ -118,6 +135,10 @@ namespace BECore {
 
     void SetEditorEngineTools(Optional<bool> shipped) {
         EngineToolsOfTest() = shipped;
+    }
+
+    void SetEditorExportPackage(Optional<bool> present) {
+        ExportPackageOfTest() = present;
     }
 
     bool IsEditorSealedPackage() {

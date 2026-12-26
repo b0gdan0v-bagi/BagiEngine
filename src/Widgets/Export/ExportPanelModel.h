@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlJobs.h>
+#include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
@@ -71,8 +72,13 @@ namespace BECore {
 
         BE_REFLECT_FIELD ExportPlatform platform = ExportPlatform::Desktop;
         BE_REFLECT_FIELD ExportConfig config = ExportConfig::Debug;
-        /// The folder of the package; empty is the script's default
+        /// The folder of the package; empty is the export's default, a folder of `dist/` in the project
         BE_REFLECT_FIELD String outputDirectory;
+        /// The export takes a choice of the target and of the scenes: not one of a project's app
+        BE_REFLECT_FIELD bool offersPlatform = true;
+        BE_REFLECT_FIELD bool offersScenes = true;
+        /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
+        BE_REFLECT_FIELD bool offersConfig = true;
         BE_REFLECT_FIELD String status;
         BE_REFLECT_FIELD PanelTextStyle statusStyle = PanelTextStyle::Normal;
         BE_REFLECT_FIELD bool running = false;
@@ -109,8 +115,10 @@ namespace BECore {
     /**
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
+     * What is exported: the running app; with a project open, the project as an app of its own. The export is the script's, except in a package
+     * of the editor that can export by itself (`GetExportPackage`), which exports the open project only.
      * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
-     * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the script decides the state. A steady `Update` with no
+     * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no
      * new output allocates nothing.
      * The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export
      * starts. The assets are checked on command and at each start; a finding never stops an export.
@@ -148,6 +156,12 @@ namespace BECore {
         /// Starts processes with @p launcher instead of SDL; it must outlive the model
         void SetLauncher(IExportLauncher& launcher) {
             _launcher = &launcher;
+        }
+
+        /// Exports as the package in @p folder does, instead of asking what the running program is in
+        void SetPackage(const Path& folder) {
+            _package = folder;
+            _editorStale = true;
         }
 
         /// Writes the output to @p path instead of `export.log` in the editor's user folder; a server's output goes beside it
@@ -210,6 +224,12 @@ namespace BECore {
         void Start();
         /// What `Start` does once nothing runs; the error is why no process was started
         [[nodiscard]] std::expected<void, String> Launch();
+        [[nodiscard]] std::expected<void, String> LaunchScript(const Path& project);
+        [[nodiscard]] std::expected<void, String> LaunchPackage(const Path& package, const Path& project);
+        /// Makes the export's log anew and follows it; its path
+        [[nodiscard]] std::expected<String, String> StartLog();
+        /// Takes the process of a start that took
+        [[nodiscard]] std::expected<void, String> Adopt(std::expected<UniquePtr<IExportProcess>, String> process);
         void Cancel();
         /// Reads the new output of the export, and its end once it has one
         void PollExport();
@@ -229,8 +249,10 @@ namespace BECore {
         void SyncServerView();
         /// The file the export writes its output to; an error when there is no folder for it
         [[nodiscard]] std::expected<String, String> ExportLogPath() const;
-        /// Reads again what the user may have changed elsewhere in the editor: the unsaved documents and the scenes
+        /// Reads again what the user may have changed elsewhere in the editor: the project, the unsaved documents and the scenes
         void RefreshFromEditor();
+        /// What the choices of the view can be for what would be exported now
+        void RefreshOffers();
         void RefreshUnsaved();
         /// Lists the scenes again, keeping the choice by name
         void RefreshScenes();
@@ -239,6 +261,8 @@ namespace BECore {
         void CheckAssets();
         [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] IExportLauncher& Launcher();
+        /// The folder of the editor's package when it exports by itself
+        [[nodiscard]] const Optional<Path>& Package() const;
 
         ExportPanelView _view;
         ExportLog _log;
@@ -247,6 +271,8 @@ namespace BECore {
         String _logPath;
         /// The export script the last export was started with
         String _script;
+        /// Set by `SetPackage`
+        Optional<Path> _package;
         /// Why the export failed
         String _reason;
         FolderOpener _folderOpener;
@@ -263,6 +289,8 @@ namespace BECore {
         ExportState _state = ExportState::Idle;
         /// What the last export was started for; the choice of the view may have moved since
         ExportPlatform _startedPlatform = ExportPlatform::Desktop;
+        /// The last export was the package's own, so its app is started without the script
+        bool _startedInPackage = false;
         bool _stopRequested = false;
         uint32_t _shownRevision = 0;
         bool _viewStale = true;

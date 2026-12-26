@@ -33,6 +33,10 @@ namespace BECore {
         constexpr bool kHasProcesses = true;
 #endif
 
+        bool IsCancelled(const ToolRunLimits& limits) {
+            return limits.cancel != nullptr && limits.cancel->load();
+        }
+
 #if !defined(SDL_PLATFORM_WINDOWS)
         /// One output of the tool: bytes are appended until the stream ends or the limit is crossed
         struct Pipe {
@@ -254,6 +258,10 @@ namespace BECore {
                     Stop(process.Get());
                     return std::unexpected(Format("{} did not end in {} ms and was stopped", program, limits.timeoutMs));
                 }
+                if (IsCancelled(limits)) {
+                    Stop(process.Get());
+                    return std::unexpected(Format("{} was cancelled and stopped", program));
+                }
             }
             DWORD exitCode = 0;
             GetExitCodeProcess(process.Get(), &exitCode);
@@ -342,6 +350,11 @@ namespace BECore {
                 Stop(process);
                 SDL_DestroyProcess(process);
                 return std::unexpected(Format("{} did not end in {} ms and was stopped", program, limits.timeoutMs));
+            }
+            if (IsCancelled(limits)) {
+                Stop(process);
+                SDL_DestroyProcess(process);
+                return std::unexpected(Format("{} was cancelled and stopped", program));
             }
             SDL_Delay(kPollIntervalMs);
         }
