@@ -200,13 +200,14 @@ def test_a_hostile_order_is_refused_with_the_reason(change, reason):
 
 
 @pytest.mark.parametrize("body, reason", [
-    ("{", "not one JSON object"),
-    ("{} {}", "not one JSON object"),
-    ("[]", "must be a JSON object"),
-    ("[" * 100_000, "not one JSON object"),
-    (json.dumps({"preset": "p", "subject": "s", "presets": {"p": {"a": [[[[[[[[[[[[[[1]]]]]]]]]]]]]]}}}), "nested more than"),
-    ('{"preset": "p", "subject": "s", "presets": {"p": {"params": {"cfg": NaN}}}}', "not finite"),
-    ('{"preset": "p", "subject": "a \\ud800 gem"}', "surrogate"),
+    pytest.param("{", "not one JSON object", id="cut off"),
+    pytest.param("{} {}", "not one JSON object", id="two objects"),
+    pytest.param("[]", "must be a JSON object", id="a list"),
+    pytest.param("[" * 100_000, "not one JSON object", id="100000 brackets"),
+    pytest.param(json.dumps({"preset": "p", "subject": "s", "presets": {"p": {"a": [[[[[[[[[[[[[[1]]]]]]]]]]]]]]}}}),
+                 "nested more than", id="deep nesting"),
+    pytest.param('{"preset": "p", "subject": "s", "presets": {"p": {"params": {"cfg": NaN}}}}', "not finite", id="NaN"),
+    pytest.param('{"preset": "p", "subject": "a \\ud800 gem"}', "surrogate", id="lone surrogate"),
 ])
 def test_a_text_that_is_no_order_object_is_refused(body, reason):
     with pytest.raises(artgen_order.OrderError) as refusal:
