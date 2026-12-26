@@ -77,6 +77,29 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(Row(List(), "Notes"), "place"), "Right");
     }
 
+    TEST_F(PanelRootControlPlacesTest, TheLayoutNamesTheWorkspaceTheChatColumnTheSizesAndTheTabsInOrder) {
+        Run(EditorCommandIds::kWorkspaceScene);
+        Run(EditorCommandIds::kViewPinPanel, "Sheet");
+        _notes->open = true;
+        Settle();
+
+        const ControlReply reply = List();
+        const JsonView layout = MemberOf(reply.Result(), "layout");
+
+        EXPECT_EQ(StringOf(layout, "workspace"), "Scene");
+        EXPECT_EQ(BoolOf(layout, "chatShown"), true);
+        for (const char* const size : {"leftWidth", "rightWidth", "bottomHeight", "rightBottomHeight"}) {
+            const Optional<double> share = MemberOf(layout, size).AsDouble();
+            ASSERT_TRUE(share.has_value()) << size;
+            EXPECT_GT(*share, 0.0) << size;
+        }
+        Vector<String> rail;
+        for (const JsonView id : MemberOf(layout, "rail").Items()) {
+            rail.emplace_back(id.Text().value_or(StringView()));
+        }
+        EXPECT_EQ(rail, (Vector<String>{"Sheet", "Notes"})) << "the pinned one first, then the open one";
+    }
+
     TEST_F(PanelRootControlPlacesTest, APagedLayoutHasNoFrontAndARefusedPanelKeepsItsRow) {
         WindowedPanel chat("NewChatPanel"_intern);
         AssetFakePanel refused("NewChatPanel", "", kChatAsset);

@@ -708,6 +708,10 @@ namespace BECore {
         return _places.GetRows();
     }
 
+    const PanelShellModel* EditorLayoutWidget::GetPanelShellModel() {
+        return _dock ? &_dock->SyncModel() : nullptr;
+    }
+
     bool EditorLayoutWidget::HasChatColumn() const {
         // Without a maker of chats the column is there for the cards of what agents changed
         return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasPending()) && !IsPagedLayout(GetActiveEditorLayout());

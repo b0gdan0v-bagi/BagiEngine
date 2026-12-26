@@ -12,6 +12,7 @@
 
 namespace BECore {
 
+    class PanelShellModel;
     class PhoneLayoutModel;
 
     /**
@@ -66,6 +67,11 @@ namespace BECore {
         /// Every row of the list of all panels as it stands now; empty when the host has none. Valid until the next call
         [[nodiscard]] virtual Span<const PanelListRow> GetPanelPlaces() {
             return {};
+        }
+
+        /// The state of the dock that `layout` of `editor_panels` answers: the workspace, the chat column, the sizes and the rail; null when the host has none
+        [[nodiscard]] virtual const PanelShellModel* GetPanelShellModel() {
+            return nullptr;
         }
 
         /// Whether this editor has a chat column: it can make chats or a change of an agent is pending, and its layout has room

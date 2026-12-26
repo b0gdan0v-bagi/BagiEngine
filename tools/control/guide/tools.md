@@ -466,7 +466,7 @@ Runs a command row as a click does and answers after the frame it ran in: `{comm
 
 The editor's panels and their fields. Workflows are in `panels`.
 
-- No argument: the panels `{id, open, title}`. A panel for the person alone (the chats, which run any program) is not listed. `places` lists every panel of the editor's layout: `id`, `title`, `open`, and where they apply `place` (`Left`, `Bottom`, `Right`, `Window`), `pinned`, `front` and `command`.
+- No argument: the panels `{id, open, title}`. A panel for the person alone (the chats, which run any program) is not listed. `places` lists every panel of the editor's layout: `id`, `title`, `open`, and where they apply `place` (`Left`, `Bottom`, `Right`, `Window`), `pinned`, `front` and `command`. `layout` is `workspace`, `chatShown`, `leftWidth`, `rightWidth` (the chats and the right column), `bottomHeight`, `rightBottomHeight` (shares of the dock) and `rail`, the ids of the tabs in order; without an editor it is left out.
 - `id`: the controls (`bind`, `kind`, `value`, `enabled`, `shown`, `help`), the read-outs, the state and a `version`.
 - `bind`: one binding, a table's first rows too. `since`: a version; the answer comes at once when it differs, else after a few frames as `{changed: false}`.
 

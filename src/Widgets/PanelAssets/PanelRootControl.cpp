@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelAccess.h>
+#include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 
 namespace BECore {
 
@@ -139,6 +140,25 @@ namespace BECore {
             writer.EndObject();
         }
 
+        /// The member `layout`: what a workspace sets, as the dock has it now
+        void WriteLayout(JsonWriter& writer, const PanelShellModel& model) {
+            writer.Key("layout");
+            writer.BeginObject();
+            writer.Member("bottomHeight", model.GetBottomHeight());
+            writer.Member("chatShown", model.IsChatShown());
+            writer.Member("leftWidth", model.GetLeftWidth());
+            writer.Key("rail");
+            writer.BeginArray();
+            for (const PoolString id : model.GetRail()) {
+                writer.Value(id.ToStringView());
+            }
+            writer.EndArray();
+            writer.Member("rightBottomHeight", model.GetRightBottomHeight());
+            writer.Member("rightWidth", model.GetChatWidth());
+            writer.Member("workspace", model.GetPreset().ToStringView());
+            writer.EndObject();
+        }
+
         void AnswerList(ControlCall& call) {
             call.Reply([](JsonWriter& writer) {
                 uint64_t total = 0;
@@ -158,10 +178,14 @@ namespace BECore {
                     ++total;
                 }
                 writer.EndArray();
+                IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+                if (const PanelShellModel* const model = host != nullptr ? host->GetPanelShellModel() : nullptr) {
+                    WriteLayout(writer, *model);
+                }
                 // Every panel a person sees in the list of all panels, also one whose fields are refused to an agent: it holds no binding and no value
                 writer.Key("places");
                 writer.BeginArray();
-                if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+                if (host != nullptr) {
                     for (const PanelListRow& row : host->GetPanelPlaces()) {
                         WritePlace(writer, row);
                     }
@@ -660,7 +684,8 @@ namespace BECore {
         service.RegisterHandler(kSetMethod, [state](ControlCall& call) { HandleSet(call, state); });
         service.DescribeMethod(kReadMethod, {"The panels of the editor and the fields their assets name, which a person sees and edits in the panel's window. No argument: the panels you may use, and "
                                              "`places`: every panel of the editor with "
-                                             "whether it is open, pinned and in front, where it stands (Left, Bottom, Right, Window) and the command that opens it. 'id': one "
+                                             "whether it is open, pinned and in front, where it stands (Left, Bottom, Right, Window) and the command that opens it; and `layout`: the workspace shown, "
+                                             "the chat column, the sizes as shares of the dock and the ids of the tabs in their order. 'id': one "
                                              "panel's controls (bind, kind, value, enabled, shown, help, choices), its read-outs and a version. 'id' and 'bind': one binding, a table's rows too. "
                                              "'id' and 'since': waits a few frames until the version moves",
                                              {{"id", "string", false, "A panel's id, from the list"},

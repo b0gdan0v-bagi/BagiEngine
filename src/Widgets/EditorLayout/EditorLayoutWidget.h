@@ -84,6 +84,7 @@ namespace BECore {
         [[nodiscard]] bool BringCoveredPanelToFront(PoolString panel) override;
         void DrawPanelHeader(PoolString panel) override;
         [[nodiscard]] Span<const PanelListRow> GetPanelPlaces() override;
+        [[nodiscard]] const PanelShellModel* GetPanelShellModel() override;
         [[nodiscard]] bool HasChatColumn() const override;
         [[nodiscard]] bool IsChatColumnShown() const override;
         void ShowChatColumn() override;

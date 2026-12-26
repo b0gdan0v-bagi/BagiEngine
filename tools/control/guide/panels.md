@@ -36,3 +36,34 @@ Out of reach: a table's cells, and what a panel draws by hand (the string table'
 <!-- keywords: string key, add a string, StringTablePanel, strings.keyInput, example -->
 
 Adding a string key: `editor_command(id="view.stringTable")` if the panel is closed, `editor_panel_set(id="StringTablePanel", bind="strings.keyInput", value="menu.play")`, `editor_command(id="stringTable.addKey")`, then `editor_panels(id="StringTablePanel", bind="strings.dirty")` reads true. Save it with `editor_command(id="stringTable.save")` only when asked. A counted word: `stringTable.select` (argument: the key), then `stringTable.makePlural`, gives the key a form per plural category; the cells are no control of `editor_panels`, so write the forms with doc_set on `config:UIStrings` (topic `content`), after a Save of the panel or before an edit in it.
+
+## Lay out the editor
+<!-- keywords: layout, workspace, EditorWorkspaces, EditorConfig, arrange panels, right column, pins, reset layout -->
+
+A project says how its editor is laid out in the file `EditorWorkspaces.xml` in its `config` folder. No tool here writes it: use your own file tool, or ask the person.
+
+```xml
+<root><workspaces>
+    <item name="Lab" chat="false" leftWidth="0.2" rightWidth="0.22" centerBottomHeight="0.28" rightBottomHeight="0.5">
+        <panels>
+            <item panel="Viewport" slot="Center"/>
+            <item panel="SceneEditor" slot="Left"/>
+            <item panel="AssetBrowser" slot="Left" open="false"/>
+            <item panel="Console" slot="CenterBottom" front="true"/>
+            <item panel="History" slot="Right"/>
+        </panels>
+        <pins><item panel="SceneEditor"/><item panel="AssetBrowser"/><item panel="Console"/></pins>
+    </item>
+</workspaces></root>
+```
+
+- `panel` is an `id` of `places`. `slot`: `Left`, `Right`, `CenterBottom` (under the Viewport), `Window`, and `Center` for the Viewport. `Left` and `Right` show one panel at a time; `open="false"` leaves one closed, `front="true"` picks the tab in front.
+- `pins` are the tabs of the rail, in order; a closed panel is always pinned. Sizes are shares of the dock. What is not said (`pins`, a size, `chat`) stays as the person has it.
+
+To give it at a first start and at `view.resetLayout`, name it in `config/EditorConfig.xml`:
+
+```xml
+<root layout="Auto" workspace="Lab"/>
+```
+
+The files are read at start: `editor_command(id="file.restart")`, then `editor_command(id="workspace.app.Lab")` (a person who has a layout of their own keeps it until they ask) and check `editor_panels()`: `places` and `layout`.
