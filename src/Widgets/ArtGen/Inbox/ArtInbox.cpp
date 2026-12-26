@@ -7,8 +7,8 @@
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
-#include <Widgets/ArtGen/Inbox/ArtInboxFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 
@@ -86,7 +86,7 @@ namespace BECore {
         /// Two records with the same key are copies of one variant
         String CopyKey(const Record& record, uint64_t fileSize) {
             const Sha256Digest digest = Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(record.bytes.data()), record.bytes.size()));
-            String key = ArtInboxHexOf(digest);
+            String key = ArtGenGpuHexOf(digest);
             key += Format(":{}", fileSize);
             return key;
         }
@@ -194,7 +194,7 @@ namespace BECore {
             Vector<String> records;
             size_t entries = 0;
             const auto listed = WalkDirectory(outRoot.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
-                if (kind == FileKind::File && relative.ends_with(kArtInboxRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
+                if (kind == FileKind::File && relative.ends_with(kArtGenGpuRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
                     static_cast<size_t>(std::count(relative.begin(), relative.end(), '/')) < kArtInboxMaxDepth) {
                     records.emplace_back(relative);
                 }
@@ -211,12 +211,12 @@ namespace BECore {
         }
 
         void AddRecord(const Path& outRoot, StringView relative, const HashSet<String>& copies, Collector& collector) {
-            const StringView stem = relative.substr(0, relative.size() - kArtInboxRecordSuffix.size());
+            const StringView stem = relative.substr(0, relative.size() - kArtGenGpuRecordSuffix.size());
             Path file;
             Optional<FileInfo> info;
-            for (const StringView suffix : kArtInboxVariantSuffixes) {
+            for (const StringView suffix : kArtGenGpuVariantSuffixes) {
                 const String name = Format("{}{}", stem, suffix);
-                if (AsciiText::EndsWithIgnoreCase(StringView(name), kArtInboxRawModelSuffix)) {
+                if (AsciiText::EndsWithIgnoreCase(StringView(name), kArtGenGpuRawModelSuffix)) {
                     continue;
                 }
                 file = outRoot / StringView(name);
@@ -236,7 +236,7 @@ namespace BECore {
             }
             const size_t slash = relative.rfind('/');
             const StringView folder = slash == StringView::npos ? StringView() : relative.substr(0, slash);
-            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtInboxKindOfFile(file.View()).value_or(kKindImage)),
+            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtGenGpuKindOfFile(file.View()).value_or(kKindImage)),
                                     record->date.empty() ? DateOfFile(*info) : record->date};
             collector.Add(folder, StringView(record->preset), StringView(record->subject), std::move(variant), record);
         }

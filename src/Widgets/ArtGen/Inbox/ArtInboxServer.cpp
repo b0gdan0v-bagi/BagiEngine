@@ -1,8 +1,8 @@
 #include "ArtInboxServer.h"
 
 #include <BECore/File/File.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Inbox/ArtInbox.h>
-#include <Widgets/ArtGen/Inbox/ArtInboxFiles.h>
 
 namespace BECore {
 
@@ -193,7 +193,7 @@ namespace BECore {
 
     void ArtInboxServer::StartFile(ArtGenGpuClock::time_point now) {
         const ArtGenGpuFile& file = _files[_fileIndex];
-        if (ArtInboxFileHolds(ArtGenGpuOutputFolder(Path(StringView(_root)), _current) / file.name, file.size, file.sha256)) {
+        if (ArtGenGpuFileHolds(ArtGenGpuOutputFolder(Path(StringView(_root)), _current) / file.name, file.size, file.sha256)) {
             Take(now);
         } else {
             Send(ArtInboxAsked::File, ArtGenGpuContent::File, ArtGenGpuFilePath(_current, file.n));
@@ -294,12 +294,14 @@ namespace BECore {
             ++_version;
             return;
         }
-        ArtInboxSelection selection = SelectArtInboxFiles(*answer);
-        _files = std::move(selection.files);
         _fileIndex = 0;
         _fileAttempts = 0;
-        _skipped = selection.skipped;
-        _skipReason = std::move(selection.reason);
+        _skipped = answer->refusedFiles;
+        _skipReason.clear();
+        _files = SelectArtGenGpuFiles(*answer, [this](const ArtGenGpuFile& file, StringView why) {
+            ++_skipped;
+            _skipReason = Format("{}: {}", file.name, why);
+        });
         if (_files.empty()) {
             _problem = Format("the order {} brought no file the editor can use{}{}", _current, _skipReason.empty() ? "" : ": ", _skipReason);
             Close(_current);
@@ -318,11 +320,11 @@ namespace BECore {
         }
         const ArtGenGpuFile& file = _files[_fileIndex];
         const Span<const uint8_t> bytes(reinterpret_cast<const uint8_t*>(reply.body.data()), reply.body.size());
-        if (!ArtInboxBytesMatch(file, bytes)) {
+        if (!ArtGenGpuBytesMatch(file, bytes)) {
             BadFile("it is not the file the server described", now);
             return;
         }
-        if (const auto written = WriteArtInboxBytes(ArtGenGpuOutputFolder(Path(StringView(_root)), _current), file, bytes); !written) {
+        if (const auto written = WriteArtGenGpuBytes(ArtGenGpuOutputFolder(Path(StringView(_root)), _current), file, bytes); !written) {
             Wait(Format("{} cannot be written: {}", file.name, written.error()), now);
             return;
         }
@@ -372,7 +374,7 @@ namespace BECore {
 
     void ArtInboxServer::Take(ArtGenGpuClock::time_point now) {
         const ArtGenGpuFile& file = _files[_fileIndex];
-        if (const auto written = WriteArtInboxRecord(ArtGenGpuOutputFolder(Path(StringView(_root)), _current), file); !written) {
+        if (const auto written = WriteArtGenGpuRecord(ArtGenGpuOutputFolder(Path(StringView(_root)), _current), file); !written) {
             Wait(Format("{} cannot be written: {}", file.name, written.error()), now);
             return;
         }

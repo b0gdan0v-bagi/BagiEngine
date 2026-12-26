@@ -23,7 +23,6 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 - **When.** The list is asked at the first tick with a project and a sign-in, on a refresh, and every `kArtInboxListInterval` while the panel says it is open.
 - **Once.** An order taken or given up (gone, or no file of it usable) is noted in `inbox.json` by its id, so it is not asked for again, also after its files were deleted.
 - **Trouble.** No connection or a server error is tried again with the client's waits; a refused token stops every request until the next sign-in; a file that is not the promised one is asked again a few times and then left out, one that is gone at once. Each leaves a sentence (`notice`); a file is written only whole and checked, and is listed once its record is beside it.
-- **The rules of taking a file** (`ArtInboxFiles`) repeat what `ArtGenGpuClient` keeps to itself: a change of one is a change of both.
 - **The choice** of such an order is kept here like any other: the API has no route for it.
 
 ## In the session
