@@ -16,15 +16,16 @@ SCRIPT_SUFFIXES = (".luau", ".lua")
 # The mouse button a finger is (src/Modules/BECore/Input/CLAUDE.md, "Pointers and touch")
 FINGER_BUTTON = "left"
 TRUE_VALUES = ("true", "1")
-# The on-screen controls, which feed a name of the input map
+# The on-screen controls: a button and a stick feed a name of the input map, a look area the movement of the mouse
 TOUCH_BUTTON = "UITouchButtonComponent"
 TOUCH_STICK = "UITouchStickComponent"
+TOUCH_LOOK = "UITouchLookComponent"
 # What takes a press: the UI components that make their element a target or read the pointer (MakesInteractive, TakesPointer) and
 # the scene components that hold a press. A bare PointerTargetComponent takes none
 PRESS_COMPONENTS = frozenset({
     "UIInputClicker", "UIToggleComponent", "UISliderComponent", "UITextFieldComponent", "UIWindowButtonComponent",
     "UITableColumnComponent", "UIChartComponent", "ClickableComponent", "Clickable3DComponent", "ItemGesturesComponent",
-    "RmlUiDocumentComponent", TOUCH_BUTTON, TOUCH_STICK,
+    "RmlUiDocumentComponent", TOUCH_BUTTON, TOUCH_STICK, TOUCH_LOOK,
 })
 # The element types that take a press with no component and no attribute
 PRESS_ELEMENTS = frozenset({"UIDropdown", "UITreeView"})
@@ -71,10 +72,11 @@ def _input_map(path: Path) -> tuple[set[str], set[str], set[str], set[str]]:
     return actions, axes, finger, mouse_axes
 
 
-def _touch_content(content: Path) -> tuple[bool, set[str], set[str]]:
-    """Whether a scene, a node file or a screen holds something a finger can press, the actions its touch buttons hold and the axes
-    its touch sticks feed."""
+def _touch_content(content: Path) -> tuple[bool, set[str], set[str], bool]:
+    """Whether a scene, a node file or a screen holds something a finger can press, the actions its touch buttons hold, the axes
+    its touch sticks feed and whether a look area is there."""
     takes_press = False
+    looks = False
     actions: set[str] = set()
     axes: set[str] = set()
     for file in _files(content, (".xml",)):
@@ -87,7 +89,9 @@ def _touch_content(content: Path) -> tuple[bool, set[str], set[str]]:
                 actions.add(attributes.get("action", ""))
             elif tag == "component" and kind == TOUCH_STICK:
                 axes.update((attributes.get("axisX", ""), attributes.get("axisY", "")))
-    return takes_press, actions - {""}, axes - {""}
+            elif tag == "component" and kind == TOUCH_LOOK:
+                looks = True
+    return takes_press, actions - {""}, axes - {""}, looks
 
 
 def without_touch(content: Path, engine_dir: Path) -> list[str]:
@@ -95,10 +99,12 @@ def without_touch(content: Path, engine_dir: Path) -> list[str]:
     to warn of."""
     own = content / INPUT_MAP
     actions, axes, finger, mouse_axes = _input_map(own if own.is_file() else engine_dir / INPUT_MAP)
-    takes_press, held, fed = _touch_content(content)
+    takes_press, held, fed, looks = _touch_content(content)
     # A control holds only a name the map in force has, and a stick no axis of the mouse
     finger |= held & actions
     fed = (fed & axes) - mouse_axes
+    if looks:
+        fed |= mouse_axes
     # A UIInputClicker sends the event of an action and holds nothing, so it does not stand in for what a script polls
     names = {name for method, name in _polled(content) if name not in (fed if method == "axis" else finger)}
     # The engine's map is not a sign that the project reads any of it
