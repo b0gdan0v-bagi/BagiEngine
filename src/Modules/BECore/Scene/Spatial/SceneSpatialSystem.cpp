@@ -714,7 +714,18 @@ namespace BECore {
         _scene3D.instanceSets.clear();  // the sets of the field are gone with it
     }
 
-    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+    size_t SceneSpatialSystem::ReloadHeightMaps(PoolString path) {
+        size_t count = 0;
+        for (TerrainComponent* const tile : _terrains) {
+            if (tile->_heightMap == path) {
+                tile->ReloadHeightMap();
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    void SceneSpatialSystem::AddTerrain(TerrainComponent& component, PassKey<TerrainComponent>) {
         _terrains.push_back(&component);
         _terrainSets.Add(component);
     }

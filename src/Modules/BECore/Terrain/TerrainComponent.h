@@ -4,6 +4,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
@@ -54,6 +55,9 @@ namespace BECore {
          */
         [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
 
+        /// Reads the file `_heightMap` names again, after it was rewritten. Heights of SetHeights() stay; a file that no longer reads leaves no ground
+        void ReloadHeightMap();
+
         /// The height in the world of the ground of this tile under (@p x, @p z) of the world; nothing off the tile
         BE_FUNCTION [[nodiscard]] Optional<float> GetHeightAt(float x, float z) const;
         /// The normal of the ground where GetHeightAt() answers
@@ -100,6 +104,8 @@ namespace BECore {
         [[nodiscard]] Inputs MakeInputs() const;
         /// Makes the height field again when the fields it is made from differ from the last time
         void Refresh();
+        /// Takes the samples of the file `_heightMap` names, none without a name or for one that does not read
+        void ReadHeightMap();
         void LoadMaterial();
         /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
@@ -120,5 +126,8 @@ namespace BECore {
 
     /// The normal of the ground where FindTerrainHeight() answers
     [[nodiscard]] Optional<Vec3> FindTerrainNormal(const Scene& scene, float x, float z);
+
+    /// ReloadHeightMap() of every attached tile of @p scenes whose `heightMap` is @p path, as written; the number of those tiles
+    size_t ReloadTerrainHeightMaps(Span<const IntrusivePtr<Scene>> scenes, PoolString path);
 
 }  // namespace BECore
