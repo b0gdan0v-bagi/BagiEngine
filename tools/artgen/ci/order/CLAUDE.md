@@ -1,6 +1,6 @@
 # An order
 
-One text in which a project hands the engine's pipeline (`../CLAUDE.md`, "The engine's pipeline") its own preset, workflow and pictures, so that the machine with ComfyUI needs no checkout of the project. It travels as the body of a todo entry, the only multi-line input the CI has. `tools/artgen/artgen_order.py` reads it: `parse_order` holds the text to this page and `materialise` lays it out as an app's `artgen/` in an empty folder.
+One text in which a project hands the engine's pipeline (`../CLAUDE.md`, "The engine's pipeline") its own preset, workflow and pictures, so that the machine with ComfyUI needs no checkout of the project. It travels as the body of a todo entry, the only multi-line input the CI has. `tools/artgen/artgen_order.py` reads it: `parse_order` holds the text to this page and `materialise` lays it out as an app's `artgen/` in an empty folder. `artgen_order_write.py` writes it from an app.
 
 ## Format
 
@@ -19,6 +19,19 @@ artgen-order: 1
 - `app` (optional) names the project the order was written from, under the rule of the page's parameter (`artgen_store.is_app_name`).
 - `presets` and `workflows` are what `<app>/artgen/presets/<name>.json` and `<app>/artgen/workflows/<name>.json` with its `.inputs.json` hold. They win over the engine's of the same name. `files` are the pictures a preset or a sketch needs, by the path they have in the app.
 - A line that is `artgen-order: <number>` alone makes the text an order: another number is refused, never read as a subject. No other key is allowed at any level this page names.
+
+## Writing one
+
+```bash
+python <engine>/tools/artgen/artgen.py order --app-root . --preset <name> (--subject "..." | --subjects-file <file>) [--app NAME] [--out <file>]
+```
+
+`--subjects-file` is a listed subject file (`../CLAUDE.md`, "Many objects in one run"). The order carries what the run reads from the app and the engine does not have: the app's own presets that are used, its own workflows they run (also under an engine starter) with those of their reference maps, their reference pictures and the listed objects' sketches. `--app` defaults to the app folder's name made to fit (`artgen_store.fitted_app_name`); the page's `app` takes the same word.
+
+- A reference picture by an absolute path is refused: the order can carry only what is in the app.
+- A text over `MAX_ORDER_BYTES` (the CI hands on 64 KiB of an entry) has its pictures halved, the largest first, each said on stderr; grey opaque ones become greyscale. When no picture is left to halve, the order is refused.
+- Before anything is written the text is parsed, laid out in a temporary folder and its presets loaded as the run does it, so what the run would refuse is refused here.
+- The text goes to `--out` or stdout; stderr gets the `todo.py add` that files it (area `artgen`, tag `engine`).
 
 ## The run
 

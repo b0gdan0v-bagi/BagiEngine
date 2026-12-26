@@ -4,9 +4,11 @@ import base64
 import copy
 import hashlib
 import json
+import random
 import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -14,9 +16,12 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen  # noqa: E402
+import artgen_alpha  # noqa: E402
 import artgen_comfyui  # noqa: E402
 import artgen_cutout  # noqa: E402
 import artgen_order  # noqa: E402
+import artgen_order_write  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_store  # noqa: E402
@@ -305,3 +310,180 @@ def test_the_orders_folder_is_removed_when_the_run_fails(checkout, monkeypatch):
     monkeypatch.setattr(artgen_service, "generate", fail)
     assert run(checkout, good_order()) == ci_generate.EXIT_FAILED
     assert seen and not temporary_files(checkout)
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else json.dumps(content).encode("utf-8"))
+
+
+def add_workflow(app, name, content):
+    write(app / "artgen" / "workflows" / f"{name}.json", content["graph"])
+    write(app / "artgen" / "workflows" / f"{name}.inputs.json", content["inputs"])
+
+
+def small_png():
+    return artgen_cutout.encode_png(2, 2, bytes(12))
+
+
+def noise(count, seed):
+    return random.Random(seed).randbytes(count)
+
+
+def png_kind(content):
+    """(width, height, colour type) of a PNG."""
+    return (*struct.unpack(">II", content[16:24]), content[25])
+
+
+@pytest.fixture
+def app(tmp_path):
+    """An app with a preset over its own graphs, its own copy of the graph the engine's `sprite` runs, and sketches."""
+    root = tmp_path / "My Game"
+    plain = engine_workflow("sdxl_basic")
+    plain["inputs"]["reference"] = {"structure": "gem_edges"}
+    add_workflow(root, "gem_plain", plain)
+    add_workflow(root, "gem_edges", engine_workflow("sdxl_controlnet"))
+    add_workflow(root, "sdxl_cutout", engine_workflow("sdxl_cutout"))
+    add_workflow(root, "unused", engine_workflow("sdxl_basic"))
+    write(root / "art" / "shape.png", small_png())
+    write(root / "artgen" / "presets" / "gem.json", {
+        "preset": 1, "workflow": "gem_plain", "prompt": "{subject}, a gem", "size": [64, 64],
+        "reference": {"mode": "structure", "image": "art/shape.png"}})
+    write(root / "artgen" / "presets" / "other.json", {"preset": 1, "workflow": "gem_plain", "prompt": "{subject}"})
+    for name in ("gem", "unused"):
+        write(root / SKETCH.replace("gem", name), small_png())
+    write(tmp_path / "subjects.txt", "gems\n\nsubjects:\n- gem: a red gem\n- rock [sprite]: a  rock\n".encode("utf-8"))
+    return root
+
+
+def order_command(app, *extra, what=None):
+    out = app.parent / "order.txt"
+    what = what or ["--subjects-file", str(app.parent / "subjects.txt")]
+    return artgen.main(["order", "--app-root", str(app), "--preset", "gem", "--out", str(out), *what, *extra]), out
+
+
+def test_an_apps_order_carries_what_the_run_needs_and_runs(app, checkout, capsys, monkeypatch):
+    code, out = order_command(app)
+    assert code == artgen.EXIT_OK
+    order = artgen_order.parse_order(out.read_text(encoding="utf-8"))
+    assert (order.app, order.preset) == ("My_Game", "gem")
+    assert [tuple(item) for item in order.items] == [("gem", "", "a red gem"), ("rock", "sprite", "a rock")]
+    assert sorted(order.presets) == ["gem"], "an engine starter is only named, an unused preset stays"
+    assert sorted(order.workflows) == ["gem_edges", "gem_plain", "sdxl_cutout"]
+    assert sorted(order.files) == ["art/shape.png", SKETCH]
+    told = capsys.readouterr()
+    assert not told.out and "--area artgen --tag engine" in told.err and "app = My_Game" in told.err
+    monkeypatch.setenv(ci_generate.APP_ENV, "My_Game")
+    assert ci_generate.main(["--app-root", str(checkout), "--any-app", "--preset", "sprite", "--count", "1", "--generator",
+                             "fake", "--subject-file", str(out)]) == ci_generate.EXIT_OK
+    made = records(checkout)
+    assert (made["gem"]["reference"]["image"], made["gem"]["workflow"]) == (SKETCH, "gem_edges")
+    assert (made["rock"]["preset"], made["rock"]["app"]) == ("sprite", "My_Game")
+
+
+def test_an_order_without_out_goes_to_stdout_and_takes_the_given_app(app, capsysbinary):
+    assert artgen.main(["order", "--app-root", str(app), "--preset", "gem", "--subject", "a \u00e9 gem", "--app",
+                        "game"]) == artgen.EXIT_OK
+    order = artgen_order.parse_order(capsysbinary.readouterr().out.decode("utf-8"))
+    assert (order.app, [item.text for item in order.items]) == ("game", ["a \u00e9 gem"])
+    assert sorted(order.files) == ["art/shape.png"]
+
+
+def test_pictures_of_a_text_over_the_limit_are_halved_until_it_fits(app, capsys):
+    side = 301
+    grey = bytes(value & 0x3F for value in noise(side * side, 1))
+    write(app / SKETCH, artgen_cutout.encode_png(side, side, bytes(value for value in grey for _ in range(3))))
+    write(app / "art" / "shape.png", artgen_cutout.encode_png(280, 280, bytes(3 * 280 * 280),
+                                                          bytes(value & 0x3F for value in noise(280 * 280, 2))))
+    code, out = order_command(app)
+    assert code == artgen.EXIT_OK
+    assert out.stat().st_size <= artgen_order_write.MAX_ORDER_BYTES
+    assert capsys.readouterr().err.count("shrunk ") == 2
+    files = artgen_order.parse_order(out.read_text(encoding="utf-8")).files
+    assert png_kind(files["art/shape.png"]) == (140, 140, artgen_alpha.COLOUR_RGBA)
+    sketch = files[SKETCH]
+    assert png_kind(sketch) == (151, 151, artgen_alpha.COLOUR_GREY)
+    length = struct.unpack(">I", sketch[33:37])[0]
+    rows = zlib.decompress(sketch[41:41 + length])
+    # The mean of a 2x2 block, and of the odd last column counted twice
+    assert rows[1] == (grey[0] + grey[1] + grey[side] + grey[side + 1] + 2) // 4
+    assert rows[151] == (grey[side - 1] + grey[2 * side - 1] + 1) // 2
+
+
+def huge_noise(app):
+    write(app / SKETCH, artgen_cutout.encode_png(600, 600, noise(3 * 600 * 600, 3)))
+
+
+def unreadable_big_picture(app):
+    write(app / SKETCH, png_header(600, 600) + noise(80_000, 4))
+
+
+def preset_change(**keys):
+    def change(app):
+        path = app / "artgen" / "presets" / "gem.json"
+        write(path, {**json.loads(path.read_text(encoding="utf-8")), **keys})
+
+    return change
+
+
+def subfolder_prefix(app):
+    content = engine_workflow("sdxl_basic")
+    content["graph"]["9"]["inputs"]["filename_prefix"] = "gems/%date%"
+    content["inputs"]["reference"] = {"structure": "gem_edges"}
+    add_workflow(app, "gem_plain", content)
+
+
+def no_structure_mode(app):
+    content = engine_workflow("sdxl_basic")
+    del content["inputs"]["reference"]
+    add_workflow(app, "gem_plain", content)
+    path = app / "artgen" / "presets" / "gem.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["reference"]
+    write(path, data)
+
+
+def listed(*lines):
+    return lambda app: write(app.parent / "subjects.txt", "\n".join(lines).encode("utf-8"))
+
+
+@pytest.mark.parametrize("change, reason", [
+    (huge_noise, "no picture above 256 px is left"),
+    (unreadable_big_picture, "cannot be read to make it smaller"),
+    (preset_change(reference={"mode": "structure", "image": str(ARTGEN_DIR / "shape.png")}), "copy it into the app"),
+    (subfolder_prefix, "plain name"),
+    (no_structure_mode, "cannot run the reference mode 'structure'"),
+    (preset_change(workflow="missing"), "no workflow 'missing'"),
+    (lambda app: write(app / SKETCH, b"not a picture"), "is not a PNG, JPEG or WebP"),
+    (listed("subjects:", "- gem [sprite_gemini]: a gem"), "paid provider"),
+    (listed("subjects:", "- gem [missing]: a gem"), "no preset 'missing'"),
+    (listed("subjects:", "- gem: a gem", "- ball [model]: a ball"), "not both"),
+    (listed("subjects:", "gem, a gem"), "must be `- name: text`"),
+    (listed("a red gem"), "lists no objects"),
+])
+def test_an_order_the_run_would_refuse_is_not_written(app, capsys, change, reason):
+    change(app)
+    code, out = order_command(app)
+    assert code == artgen.EXIT_USAGE and not out.exists()
+    assert reason in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra, reason", [
+    (["--app", "inbox"], "\"app\" must be"),
+    (["--app", "my game"], "\"app\" must be"),
+])
+def test_an_order_of_a_bad_app_name_is_not_written(app, capsys, extra, reason):
+    code, out = order_command(app, *extra)
+    assert code == artgen.EXIT_USAGE and not out.exists()
+    assert reason in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("folder, name", [
+    ("BagiEngine-Match3", "BagiEngine-Match3"),
+    ("_My Game.old", "My_Game_old"),
+    ("con", "app-con"),
+    ("...", "app"),
+    ("x" * 60, "x" * 40),
+])
+def test_an_app_folders_name_is_made_one_the_page_takes(folder, name):
+    assert artgen_store.fitted_app_name(folder) == name and artgen_store.is_app_name(name)

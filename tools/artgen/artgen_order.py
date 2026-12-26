@@ -169,7 +169,7 @@ def _items(data):
     return tuple(items)
 
 
-def _picture_size(data):
+def picture_size(data):
     """(width, height) of a PNG or a JPEG, None for anything else and for a file that states a size more than once: a later
     decoder may take the other one."""
     size = None
@@ -239,7 +239,7 @@ def _files(data):
             content = base64.b64decode(encoded, validate=True)
         except ValueError as error:
             raise OrderError(f"the file '{path}' is not base64: {error}") from error
-        size = _picture_size(content)
+        size = picture_size(content)
         if size is None or min(size) < 1:
             raise OrderError(f"the file '{path}' is no PNG or JPEG picture")
         if max(size) > MAX_SIDE:

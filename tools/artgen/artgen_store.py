@@ -58,6 +58,12 @@ def is_app_name(name):
     return bool(APP_NAME.fullmatch(name)) and name.casefold() != INBOX and not is_device_name(name)
 
 
+def fitted_app_name(name):
+    """`name` made into one that `is_app_name` takes, for a project that gives no name of its own."""
+    fitted = re.sub(r"[^A-Za-z0-9_-]", "_", name).lstrip("_-")[:40] or "app"
+    return fitted if is_app_name(fitted) else f"app-{fitted}"[:40]
+
+
 def _safe(text):
     """`text` as one folder name, "" when nothing of it can be one."""
     name = UNSAFE.sub("_", text)

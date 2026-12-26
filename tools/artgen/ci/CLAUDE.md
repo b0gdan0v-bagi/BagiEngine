@@ -1,6 +1,6 @@
 # Art from the owner's CI
 
-A person orders a batch of pictures, sounds or 3D models from the CI page (the pipeline `artgen` of an app or of the engine), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`, `artgen_order.py`); this folder holds only this contract, and `order/CLAUDE.md` that of an order. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+A person orders a batch of pictures, sounds or 3D models from the CI page (the pipeline `artgen` of an app or of the engine), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`, `artgen_order.py`, `artgen_order_write.py`); this folder holds only this contract, and `order/CLAUDE.md` that of an order. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
 
 ## The pipeline
 
