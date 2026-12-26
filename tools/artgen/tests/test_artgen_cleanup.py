@@ -17,6 +17,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 import artgen  # noqa: E402
 import artgen_blender  # noqa: E402
 import artgen_bridge  # noqa: E402
+import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_service  # noqa: E402
@@ -35,6 +36,17 @@ CLEANS = (
     "print('noise before')\n"
     "print('ARTGEN_CLEAN ' + %r)\n"
 ) % (CLEANED, json.dumps(REPORT))
+
+
+LEVELS = [{"triangles": 800, "screenSize": 0.25}, {"triangles": 320, "screenSize": 0.125}, {"triangles": 128, "screenSize": 0.0}]
+LEVELLED = CLEANED + b" with levels"
+# What the engine does for `--make-model-lods`: it writes `--model-lods-out` and prints one line
+MAKES_LODS = (
+    "open(sys.argv[2].partition('=')[2], 'ab').write(b' with levels')\n"
+    "print(%r)"
+) % json.dumps({"ok": True, "levels": LEVELS, "warnings": []})
+REFUSES_LODS = 'print(\'{"ok": false, "error": "nothing to simplify"}\'); sys.exit(1)'
+NO_LODS = {"cleanup": {"lods": {"levels": 1}}}
 
 
 def blender_in(folder, body=CLEANS):
@@ -220,7 +232,14 @@ def test_a_model_preset_may_ask_for_a_cleanup(game, cleanup):
     ({"triangles": True}, 'must be an integer from 1 to'),
     ({"collisionParts": artgen_preset.MAX_COLLISION_PARTS + 1}, 'must be an integer from 0 to'),
     ({"collisionParts": "8"}, 'must be an integer from 0 to'),
-    ({"joints": 64}, "has no key 'joints' \\(it has: triangles, collisionParts\\)"),
+    ({"joints": 64}, "has no key 'joints' \\(it has: triangles, collisionParts, lods\\)"),
+    ({"lods": 3}, '"lods" must be an object'),
+    ({"lods": {"count": 3}}, "has no key 'count'"),
+    ({"lods": {"levels": 7}}, '"levels" must be an integer from 1 to 6'),
+    ({"lods": {"ratios": [0.4, 0.4]}}, '"ratios" must be'),
+    ({"lods": {"ratios": [1.0]}}, '"ratios" must be'),
+    ({"lods": {"screenSizes": [0.1, 0.2]}}, '"screenSizes" must be'),
+    ({"lods": {"levels": 3, "ratios": [0.5]}}, "disagree on the count"),
     (True, "must be an object"),
 ])
 def test_a_bad_cleanup_is_refused_with_the_file_named(game, cleanup, message):
@@ -240,19 +259,26 @@ def test_a_picture_or_a_sound_has_no_cleanup(starter):
 
 
 class Spy:
-    """A stand-in engine that writes the path it is asked about to a file."""
+    """A stand-in engine that writes the arguments of each run to a file, and answers the check and the levels of detail."""
 
-    def __init__(self, folder, verdict=READS):
+    def __init__(self, folder, verdict=READS, lods=MAKES_LODS):
         self.log = folder / "asked.txt"
-        self.program = stand_in(folder / "engine_dir", f'open(r"{self.log}", "a").write(sys.argv[1] + "\\n")\n{verdict}')
+        indented = "".join(f"    {line}\n" for line in lods.splitlines())
+        self.program = stand_in(folder / "engine_dir", f'open(r"{self.log}", "a").write(" ".join(sys.argv[1:]) + "\\n")\n'
+                                f'if sys.argv[1].startswith("--make-model-lods="):\n{indented}    sys.exit(0)\n{verdict}')
 
     def asked(self):
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
 
 
-def spy_in(tmp_path, verdict=READS):
+def spy_in(tmp_path, verdict=READS, lods=MAKES_LODS):
     (tmp_path / "engine_dir").mkdir()
-    return Spy(tmp_path, verdict)
+    return Spy(tmp_path, verdict, lods)
+
+
+def lods_call(path, *flags):
+    target = path.resolve()
+    return " ".join([f"--make-model-lods={target}", f"--model-lods-out={target}", *flags])
 
 
 @pytest.fixture
@@ -269,13 +295,41 @@ def test_a_cleanup_writes_the_raw_file_then_the_cleaned_one_and_judges_the_clean
     made, events = run(cleaning_game, tmp_path / "out", engine_program=spy.program, blender_program=blender_in(folder))
     assert sorted(path.name for path in (tmp_path / "out").iterdir()) == ["rook_7.artgen.json", "rook_7.glb", "rook_7.raw.glb"]
     cleaned, raw = tmp_path / "out" / "rook_7.glb", tmp_path / "out" / "rook_7.raw.glb"
-    assert made[0].path == cleaned and cleaned.read_bytes() == CLEANED
+    assert made[0].path == cleaned and cleaned.read_bytes() == LEVELLED
     assert raw.read_bytes().startswith(b"glTF")
     record = json.loads(made[0].provenance_path.read_text(encoding="utf-8"))
     assert record["cleanup"]["raw"] == {"file": "rook_7.raw.glb", "bytes": raw.stat().st_size, "sha256": hashlib.sha256(raw.read_bytes()).hexdigest()}
     assert record["cleanup"]["ok"] is True and record["cleanup"]["triangles"] == REPORT["triangles"]
-    assert record["checks"]["passed"] is True and spy.asked() == [f"--check-model={cleaned.resolve()}"]
+    assert record["cleanup"]["lods"] == {"ok": True, "levels": LEVELS, "warnings": []}
+    # The levels first, so that the verdict is on the file the variant keeps
+    assert record["checks"]["passed"] is True and spy.asked() == [lods_call(cleaned), f"--check-model={cleaned.resolve()}"]
     assert events[0]["checks"] == {"passed": True, "failed": []} and events[0]["path"] == str(cleaned)
+
+
+def test_the_levels_of_the_preset_reach_the_engine(game, tmp_path):
+    write_model_preset(game, cleanup={"lods": {"ratios": [0.5, 0.2], "screenSizes": [0.3, 0.1, 0]}})
+    spy = spy_in(tmp_path)
+    run(game, tmp_path / "out", engine_program=spy.program, blender_program=blender_in(tmp_path))
+    flags = ["--model-lods-ratios=0.5,0.2", "--model-lods-screens=0.3,0.1,0"]
+    assert spy.asked()[0] == lods_call(tmp_path / "out" / "rook_7.glb", *flags)
+
+
+def test_a_preset_of_one_level_asks_the_engine_for_none_and_needs_no_program(game, tmp_path):
+    write_model_preset(game, **NO_LODS)
+    spy = spy_in(tmp_path)
+    blender = blender_in(tmp_path)
+    made, _ = run(game, tmp_path / "out", engine_program=spy.program, blender_program=blender)
+    assert made[0].path.read_bytes() == CLEANED and "lods" not in made[0].provenance["cleanup"]
+    assert spy.asked() == [f"--check-model={made[0].path.resolve()}"]
+    assert "lods" not in run(game, tmp_path / "other", blender_program=blender)[0][0].provenance["cleanup"]
+
+
+def test_levels_that_cannot_be_made_leave_the_cleaned_model_and_say_why(cleaning_game, tmp_path):
+    spy = spy_in(tmp_path, lods=REFUSES_LODS)
+    made, _ = run(cleaning_game, tmp_path / "out", engine_program=spy.program, blender_program=blender_in(tmp_path))
+    assert made[0].path.read_bytes() == CLEANED
+    assert made[0].provenance["cleanup"]["lods"] == {"ok": False, "error": "nothing to simplify"}
+    assert made[0].provenance["cleanup"]["ok"] is True and made[0].provenance["checks"]["passed"] is True
 
 
 def test_the_numbers_of_the_preset_reach_the_script(game, tmp_path):
@@ -308,7 +362,9 @@ def test_a_cleanup_without_the_engine_program_has_no_verdict_of_the_engine(clean
     folder = tmp_path / "blender"
     folder.mkdir()
     made, events = run(cleaning_game, tmp_path / "out", blender_program=blender_in(folder))
-    assert "cleanup" in made[0].provenance and "checks" not in made[0].provenance and "checks" not in events[0]
+    assert "checks" not in made[0].provenance and "checks" not in events[0]
+    # The default levels are skipped and the record says so
+    assert made[0].provenance["cleanup"]["lods"] == {"ok": False, "error": artgen_model.NO_PROGRAM_FOR_LODS}
 
 
 def test_a_preset_that_asks_for_a_cleanup_is_refused_before_anything_without_blender(cleaning_game, tmp_path):
@@ -324,6 +380,14 @@ def test_a_preset_that_asks_for_a_cleanup_is_refused_before_anything_without_ble
     with pytest.raises(RequestError, match="asks for a cleanup in Blender and none is found.*--blender.*blenderProgram"):
         artgen_service.generate(request, Watching())
     assert opened == [] and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("lods", [{}, {"levels": 2}, {"ratios": [0.5]}, {"screenSizes": [0.2, 0]}])
+def test_a_preset_that_names_levels_is_refused_before_anything_without_an_engine_program(game, tmp_path, lods):
+    write_model_preset(game, cleanup={"lods": lods})
+    with pytest.raises(RequestError, match="asks for levels of detail.*--engine.*engineProgram"):
+        run(game, tmp_path / "out", blender_program=blender_in(tmp_path))
+    assert not (tmp_path / "out").exists()
 
 
 def test_a_preset_without_the_key_is_as_in_slice_one(game, tmp_path):
@@ -420,9 +484,18 @@ def test_clean_cleans_the_file_and_says_what_changed_and_what_the_engine_says(gl
     out = tmp_path / "out.glb"
     assert clean_cli(glb, "--out", str(out), "--blender", str(blender), "--engine", str(spy.program)) == 0
     printed = capsys.readouterr().out.splitlines()
-    assert printed == [f"{out}: triangles 9000 -> 800, joints 3 -> 3", f"{out}: passed"]
-    assert out.read_bytes() == CLEANED and glb.read_bytes() == tiny_glb((1, 2, 3))
-    assert spy.asked() == [f"--check-model={out.resolve()}"]
+    assert printed == [f"{out}: triangles 9000 -> 800, joints 3 -> 3", f"{out}: levels of detail: 800, 320, 128 triangles", f"{out}: passed"]
+    assert out.read_bytes() == LEVELLED and glb.read_bytes() == tiny_glb((1, 2, 3))
+    assert spy.asked() == [lods_call(out), f"--check-model={out.resolve()}"]
+
+
+def test_clean_takes_the_count_of_levels_from_its_flag(glb, tmp_path, capsys):
+    spy = spy_in(tmp_path)
+    flags = ["--blender", str(blender_in(tmp_path)), "--engine", str(spy.program)]
+    assert clean_cli(glb, "--out", str(tmp_path / "two.glb"), *flags, "--lods", "2") == 0
+    assert spy.asked()[0] == lods_call(tmp_path / "two.glb", "--model-lods-levels=2")
+    assert clean_cli(glb, "--out", str(tmp_path / "one.glb"), *flags, "--lods", "1") == 0
+    assert (tmp_path / "one.glb").read_bytes() == CLEANED
 
 
 def test_clean_without_an_engine_program_says_it_did_not_check(glb, tmp_path, capsys):
@@ -434,7 +507,8 @@ def test_clean_json_holds_the_report_and_the_verdict(glb, tmp_path, capsys):
     out = tmp_path / "out.glb"
     assert clean_cli(glb, "--out", str(out), "--blender", str(blender_in(tmp_path)), "--engine", str(spy_in(tmp_path).program), "--json") == 0
     answer = json.loads(capsys.readouterr().out)
-    assert answer["ok"] is True and answer["out"] == str(out) and answer["report"] == REPORT and answer["checks"]["passed"] is True
+    assert answer["ok"] is True and answer["out"] == str(out) and answer["checks"]["passed"] is True
+    assert answer["report"] == {**REPORT, "lods": {"ok": True, "levels": LEVELS, "warnings": []}}
 
 
 def test_clean_exits_1_when_the_cleanup_fails_or_the_engine_refuses(glb, tmp_path, capsys):
@@ -457,6 +531,8 @@ def test_clean_refuses_what_it_can_see_is_wrong_with_exit_2(glb, tmp_path, place
         ([str(glb), "--out", str(tmp_path / "o.txt"), "--blender", blender], "must name a .glb"),
         ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--triangles", "0"], "--triangles must be 1 to"),
         ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--collision-parts", "-1"], "--collision-parts must be 0 to"),
+        ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--lods", "7"], "--lods must be 1 to"),
+        ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--lods", "3"], "--lods needs an engine program"),
         ([str(glb), "--out", str(tmp_path / "o.glb")], "no Blender found"),
     ]
     for arguments, said in cases:
