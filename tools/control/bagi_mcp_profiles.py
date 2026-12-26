@@ -480,11 +480,21 @@ def make_art_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("artgen_cancel", {})
 
     @reports_refusals
-    def artgen_accept(seed: int, sprite: str | None = None, name: str | None = None, clip: str | None = None, use_on_selected: bool | None = None) -> dict[str, Any]:
-        """Writes a variant of the run into the app's assets. A picture takes `sprite`, a sound `name` or `clip`, a model `name`."""
-        return call("artgen_accept", bagi_mcp.given(seed=seed, sprite=sprite, name=name, clip=clip, useOnSelected=use_on_selected))
+    def artgen_accept(
+        seed: int, sprite: str | None = None, name: str | None = None, clip: str | None = None, use_on_selected: bool | None = None, order: str | None = None
+    ) -> dict[str, Any]:
+        """Writes a variant of the run, or of an `order` of artgen_inbox, into the app's assets. A picture takes `sprite`, a sound `name` or `clip`, a model `name`."""
+        return call("artgen_accept", bagi_mcp.given(seed=seed, sprite=sprite, name=name, clip=clip, useOnSelected=use_on_selected, order=order))
 
-    return {"artgen_state": artgen_state, "artgen_generate": artgen_generate, "artgen_cancel": artgen_cancel, "artgen_accept": artgen_accept}
+    @reports_refusals
+    def artgen_inbox(order: str | None = None, seed: int | None = None, choice: str | None = None, refresh: bool | None = None, get: str | None = None) -> dict[str, Any]:
+        """Art that has arrived in the app: its orders, or the variants of one `order`; `choice` chooses, rejects or takes that back.
+
+        refresh: read the files and ask the server again. get: the id of a `remote` order to take. choice: "chosen", "rejected" or "none".
+        """
+        return call("artgen_inbox", bagi_mcp.given(order=order, seed=seed, choice=choice, refresh=refresh, get=get))
+
+    return {"artgen_state": artgen_state, "artgen_generate": artgen_generate, "artgen_cancel": artgen_cancel, "artgen_accept": artgen_accept, "artgen_inbox": artgen_inbox}
 
 
 def make_list_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

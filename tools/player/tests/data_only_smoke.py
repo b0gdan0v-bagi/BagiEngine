@@ -32,7 +32,7 @@ import app_smoke  # noqa: E402  (puts tools/control and tools/export on the path
 import player_smoke  # noqa: E402
 from app_process import AppLaunchError, free_port  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
-from fake_art_server import HELD_SUBJECT, TOKEN, FakeArtServer  # noqa: E402
+from fake_art_server import HELD_SUBJECT, TOKEN, FakeArtServer, Order, picture  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 # (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
@@ -53,6 +53,7 @@ FOLLOWED = (
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
+    ("art", "what-has-arrived"),
 )
 
 PROJECT_NAME = "Data only"
@@ -100,6 +101,8 @@ ART = (
     ("sfx", "a short tone", "name", "tone", "assets/artgen/tone.wav"),
     ("model", "a small rig", "name", "rig", "assets/artgen/rig.glb"),
 )
+# The done order another computer left on the server: (id, subject, seed, the sprite it is accepted as)
+ARRIVED = ("order-elsewhere", "a blue ring", 7, "ring")
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
@@ -404,6 +407,28 @@ def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) ->
     return [file for *_, file in ART]
 
 
+def accept_arrived(server: Server, recipe: Recipe, art: FakeArtServer) -> str:
+    """A done order this editor never made, found, listed and accepted by the recipe. Answers the file the project has to hold."""
+    order_id, subject, seed, name = ARRIVED
+    # An order of another project is only listed as remote, so it carries the app the editor's own orders sent
+    app = next(iter(art.orders.values())).app
+    art.orders[order_id] = Order(order_id, order_id, app, "sprite", subject, "done", [("art", f"sprite_{seed}.png", picture(), seed)])
+
+    deadline = time.monotonic() + ART_SECONDS
+    while True:
+        listed = recipe.run("artgen_inbox", refresh=True)
+        found = [order for order in listed["orders"] if order["subject"] == subject]
+        if found:
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: the server's order is not listed in {ART_SECONDS} s: {listed}")
+        time.sleep(POLL_SECONDS)
+    fill = {"<order>": found[0]["id"], "<name>": name}
+    variants = recipe.run("artgen_inbox", fill, order="<order>")["variants"]
+    check([variant["seed"] for variant in variants] == [seed], f"{recipe.name}: the order holds other variants: {variants}")
+    recipe.run("artgen_accept", {**fill, "seed": seed}, sprite="<name>")
+    return f"assets/artgen/{name}.png"
+
+
 def sign_in(editor_folder: Path, url: str) -> None:
     """The login file as the panel's "Paste token" writes it."""
     editor_folder.mkdir(exist_ok=True)
@@ -534,10 +559,11 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play_touch(server, recipes, made)
             check_export(server, recipes)
             accepted = order_art(server, recipes, art)
+            accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
             check_logs(server)
     check_saved(project, made, ground)
     for relative in accepted:
-        check((project / relative).is_file(), f"the recipe art/accept-a-variant: the project has no {relative}")
+        check((project / relative).is_file(), f"the recipes of art: the project has no {relative}")
 
 
 def main(argv: list[str] | None = None) -> int:

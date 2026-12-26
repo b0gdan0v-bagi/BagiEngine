@@ -214,8 +214,9 @@ TEXTS: dict[str, Text] = {
     "artgen_cancel": Text("Cancels the art run in work."),
     "artgen_accept": Text(
         "Writes a variant into the app: a picture as `sprite`, else `name`.",
-        {"seed": "of run.variants", "clip": "an app's sound to replace"},
+        {"clip": "an app's sound to replace"},
     ),
+    "artgen_inbox": Text("Art that has arrived; first guide(\"art\").", {"choice": "chosen, rejected, none"}),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
         {"paused": "true holds it, false releases"},
