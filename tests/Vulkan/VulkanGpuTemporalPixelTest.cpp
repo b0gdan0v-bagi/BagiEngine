@@ -1,4 +1,5 @@
 #include <Common/GpuMotionCases.h>
+#include <Common/GpuTemporalCases.h>
 #include <Vulkan/VulkanTestSupport.h>
 
 namespace BECore::Tests {
@@ -33,6 +34,30 @@ namespace BECore::Tests {
 
     TEST(VulkanGpuTemporalPixelTest, ParticlesAndSeeThroughMeshesAreReactive) {
         ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuMotion::ExpectParticlesAndSeeThroughMeshesToBeReactive(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, ASlantedEdgeGetsIntermediateLevels) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectASlantedEdgeToGetIntermediateLevels(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, AThinBarHoldsUnderASlowPan) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectAThinBarToHoldUnderASlowPan(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, AFastBarLeavesNoTrail) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectAFastBarToLeaveNoTrail(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, UncoveredBackgroundIsFresh) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectUncoveredBackgroundToBeFresh(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, AColorChangeIsFollowed) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectAColorChangeToBeFollowed(backend); });
+    }
+
+    TEST(VulkanGpuTemporalPixelTest, MomentsAreRepeatable) {
+        ForEachTemporalBackend([](VulkanRendererBackend& backend) { GpuTemporal::ExpectMomentsToBeRepeatable(backend); });
     }
 
 }  // namespace BECore::Tests

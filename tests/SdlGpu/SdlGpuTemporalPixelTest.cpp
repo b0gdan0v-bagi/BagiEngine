@@ -1,4 +1,5 @@
 #include <Common/GpuMotionCases.h>
+#include <Common/GpuTemporalCases.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -33,6 +34,30 @@ namespace BECore::Tests {
 
     TEST(SdlGpuTemporalPixelTest, ParticlesAndSeeThroughMeshesAreReactive) {
         ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuMotion::ExpectParticlesAndSeeThroughMeshesToBeReactive(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, ASlantedEdgeGetsIntermediateLevels) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectASlantedEdgeToGetIntermediateLevels(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, AThinBarHoldsUnderASlowPan) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectAThinBarToHoldUnderASlowPan(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, AFastBarLeavesNoTrail) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectAFastBarToLeaveNoTrail(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, UncoveredBackgroundIsFresh) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectUncoveredBackgroundToBeFresh(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, AColorChangeIsFollowed) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectAColorChangeToBeFollowed(backend); });
+    }
+
+    TEST(SdlGpuTemporalPixelTest, MomentsAreRepeatable) {
+        ForEachTemporalBackend([](SdlGpuRendererBackend& backend) { GpuTemporal::ExpectMomentsToBeRepeatable(backend); });
     }
 
 }  // namespace BECore::Tests

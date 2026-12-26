@@ -1,4 +1,5 @@
 #include <Common/GpuMotionCases.h>
+#include <Common/GpuTemporalCases.h>
 #include <WebGl/WebGlTestSupport.h>
 
 // The cases need no shader of their own: the shaders of the motion vectors come cooked from the desktop build, as for GpuHdr's tonemap cases
@@ -35,6 +36,30 @@ namespace BECore::Tests {
 
     TEST(WebGlTemporalPixelTest, ParticlesAndSeeThroughMeshesAreReactive) {
         WithTemporalBackend([](WebGlRendererBackend& backend) { GpuMotion::ExpectParticlesAndSeeThroughMeshesToBeReactive(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, ASlantedEdgeGetsIntermediateLevels) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectASlantedEdgeToGetIntermediateLevels(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, AThinBarHoldsUnderASlowPan) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectAThinBarToHoldUnderASlowPan(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, AFastBarLeavesNoTrail) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectAFastBarToLeaveNoTrail(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, UncoveredBackgroundIsFresh) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectUncoveredBackgroundToBeFresh(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, AColorChangeIsFollowed) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectAColorChangeToBeFollowed(backend); });
+    }
+
+    TEST(WebGlTemporalPixelTest, MomentsAreRepeatable) {
+        WithTemporalBackend([](WebGlRendererBackend& backend) { GpuTemporal::ExpectMomentsToBeRepeatable(backend); });
     }
 
 }  // namespace BECore::Tests
