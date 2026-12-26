@@ -1,6 +1,7 @@
 #include "LuauBinding.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyPath.h>
@@ -172,11 +173,15 @@ namespace BECore {
         lua_setfield(state, -2, "store");
         lua_setglobal(state, "bagi");
 
-        lua_createtable(state, 0, 2);
+        lua_createtable(state, 0, 4);
         lua_pushcfunction(state, &Shell<&LuauBinding::InputDown>, "input.down");
         lua_setfield(state, -2, "down");
         lua_pushcfunction(state, &Shell<&LuauBinding::InputAxis>, "input.axis");
         lua_setfield(state, -2, "axis");
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputCaptureCursor>, "input.captureCursor");
+        lua_setfield(state, -2, "captureCursor");
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputReleaseCursor>, "input.releaseCursor");
+        lua_setfield(state, -2, "releaseCursor");
         lua_setglobal(state, "input");
 
         lua_getglobal(state, "bagi");
@@ -319,6 +324,22 @@ namespace BECore {
         }
         lua_pushnumber(state, map.GetAxis(*axis));
         return 1;
+    }
+
+    int LuauBinding::InputCaptureCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:captureCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(true);
+        return 0;
+    }
+
+    int LuauBinding::InputReleaseCursor(lua_State* state) {
+        if (!lua_istable(state, 1)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:releaseCursor is called with ':'");
+        }
+        CoreManager::GetCursorCapture().Request(false);
+        return 0;
     }
 
     int LuauBinding::PushInstanceMethods(lua_State* state, uint32_t id) {

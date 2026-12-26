@@ -174,7 +174,8 @@ def test_every_root_is_an_overload_of_bagi_root(stubs):
 
 def test_the_input_library_is_declared(stubs):
     # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
-    for line in ("---@class inputlib", "input = {}", "function input:down(action) end", "function input:axis(axis) end"):
+    methods = ("down(action)", "axis(axis)", "captureCursor()", "releaseCursor()")
+    for line in ("---@class inputlib", "input = {}", *(f"function input:{method} end" for method in methods)):
         assert line in lines_of(stubs)
 
 

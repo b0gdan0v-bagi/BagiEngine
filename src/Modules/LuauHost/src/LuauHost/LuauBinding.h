@@ -18,7 +18,8 @@ namespace BECore {
 
     /**
      * @brief The globals `bagi` and `input` and the object values of one Lua state; `bagi` is over a script host, `bagi.store` over
-     * `CoreManager::GetScriptStore()`, `input` over `CoreManager::GetInputMap()`
+     * `CoreManager::GetScriptStore()`, `input` over `CoreManager::GetInputMap()` and
+     * `CoreManager::GetCursorCapture()`
      *
      * Every Lua function of it is `Shell` around a member that returns the number of its results, or `kRaise` with the message
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
@@ -102,6 +103,10 @@ namespace BECore {
         int InputDown(lua_State* state);
         /// `input:axis(name)`
         int InputAxis(lua_State* state);
+        /// `input:captureCursor()`
+        int InputCaptureCursor(lua_State* state);
+        /// `input:releaseCursor()`
+        int InputReleaseCursor(lua_State* state);
 
         /// `self:component(type, script)`: the number of the instance is the upvalue
         int Component(lua_State* state);

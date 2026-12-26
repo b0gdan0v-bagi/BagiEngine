@@ -2,6 +2,7 @@
 
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/ScriptSceneFixture.h>
@@ -28,6 +29,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 CoreManager::GetInputMap().ReleaseAll();
+                CoreManager::GetCursorCapture().Reset();
                 ScriptSceneTest::TearDown();
             }
 
@@ -71,6 +73,59 @@ end)");
         Frame();
         EXPECT_FLOAT_EQ(X("Actor"), 10.0f);
         EXPECT_EQ(TakeNotes(), "");
+    }
+
+    TEST_F(ScriptComponentInputTest, AScriptAsksForTheCursorAndGivesItBack) {
+        WriteScriptWithCode("cursor.luau", R"(
+function S:start() self:on("ActionEvent", self.onAction) end
+function S:onAction()
+    if input:down("Jump") then input:captureCursor() end
+end
+function S:update()
+    if input:axis("MoveX") > 0 then input:releaseCursor() end
+    if not self.tried then
+        self.tried = true
+        self:note(code(function() input.captureCursor() end))
+        self:note(code(function() input.releaseCursor() end))
+    end
+end)");
+        Load(ScriptNode("Actor", "cursor.luau"));
+        Frame();
+        EXPECT_EQ(TakeNotes(), "bad_arguments bad_arguments");
+        EXPECT_FALSE(CoreManager::GetCursorCapture().IsRequested());
+
+        Press(SDL_SCANCODE_SPACE, SDLK_SPACE);
+        EXPECT_TRUE(CoreManager::GetCursorCapture().IsRequested());
+
+        Press(SDL_SCANCODE_RIGHT, SDLK_RIGHT);
+        Frame();
+        EXPECT_FALSE(CoreManager::GetCursorCapture().IsRequested());
+        EXPECT_EQ(Script("Actor")._error, "");
+    }
+
+    TEST_F(ScriptComponentInputTest, TheSameMouseMovementTurnsAsFarOverFramesOfAnyLength) {
+        WriteScript("look.luau", R"(
+function S:update(dt)
+    local t = self:component("TransformComponent")
+    t.x = t.x + input:axis("LookX")
+end)");
+        Load(ScriptNode("Actor", "look.luau"));
+        const auto move = [this](float dx, double dt) {
+            CoreManager::GetInputMap().AddMouseMovement(dx, 0.0f);
+            CoreManager::GetInputMap().LatchMouseMovement();
+            CoreManager::GetTime().Advance(dt);
+            Require(_manager).UpdateAll();
+        };
+
+        move(12.0f, kStep * 8.0);
+        EXPECT_FLOAT_EQ(X("Actor"), 12.0f);
+
+        for (int i = 0; i < 3; ++i) {
+            move(4.0f, kStep);
+        }
+        move(0.0f, kStep);
+        EXPECT_FLOAT_EQ(X("Actor"), 24.0f);
+        EXPECT_EQ(Script("Actor")._error, "");
     }
 
     TEST_F(ScriptComponentInputTest, ANameThatIsNotMappedAndANonTextAreRefused) {

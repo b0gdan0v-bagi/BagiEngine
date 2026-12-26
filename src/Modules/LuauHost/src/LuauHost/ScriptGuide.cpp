@@ -34,10 +34,16 @@ input = {}
 ---@return boolean
 function input:down(action) end
 
----The value of the axis, from -1 to 1.
+---The value of the axis, from -1 to 1. A mouse axis (`mouse` in InputActions) is instead the units the mouse moved in the last frame: do not multiply it by dt.
 ---@param axis string
 ---@return number
 function input:axis(axis) end
+
+---Asks to hide and lock the cursor, for mouse look; a pause or a lost focus only suspends it. In the editor it takes a click on the Viewport.
+function input:captureCursor() end
+
+---Gives the cursor back.
+function input:releaseCursor() end
 )";
         constexpr StringView kStoreHead = "\n### `bagi.store`: values kept between launches\n\n";
         /// The annotations of `bagi.store`, the same bytes `tools/schema/schema_to_luals.py` writes

@@ -69,9 +69,9 @@ A key or a gamepad button sends the same name as the pad, with a file and no C++
 
 A row is one **action** and one source: a `key` (the name of a place on a US keyboard, so it works in any layout), a `mouse` button (`left`, `right`, `middle`), a gamepad `button`, or a `gamepadAxis` with a `threshold`. Several rows may name one action. The emitter did not change: it still waits for `Pop`, and does not know who sent it.
 
-Your file replaces the engine's whole. The engine's own has `Jump` (Space, gamepad `a`), `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), so with this example they are gone. Keep the rows you still want.
+Your file replaces the engine's whole. The engine's own has `Jump` (Space, gamepad `a`), `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), `LookX` and `LookY` (the mouse, below), so with this example they are gone. Keep the rows you still want.
 
-A press is one `ActionEvent`, at the moment the action goes down. To know whether it is still held, or how far a stick is pushed, a script asks: `input:down("Pop")` is true while the key or the button is held, and `input:axis` gives a number from -1 to 1 for an axis, such as `MoveX` of the engine's file. An axis has its own rows, in `<axes>`: a pair of keys or buttons, or a `gamepadAxis`. In C++ the same two questions are `IsDown` and `GetAxis` of `CoreManager::GetInputMap()`.
+A press is one `ActionEvent`, at the moment the action goes down. To know whether it is still held, or how far a stick is pushed, a script asks: `input:down("Pop")` is true while the key or the button is held, and `input:axis` gives a number from -1 to 1 for an axis, such as `MoveX` of the engine's file. An axis has its own rows, in `<axes>`: a pair of keys or buttons, a `gamepadAxis`, or the movement of the mouse (below). In C++ the same two questions are `IsDown` and `GetAxis` of `CoreManager::GetInputMap()`.
 
 A Python script presses a key with `key_down` and lets go with `key_up`. Each answers the actions and axes the key is bound to, with whatever else is held at that moment, so you can check a binding with no hands. `input_state` answers the whole map:
 
@@ -93,6 +93,20 @@ released: [{'down': False, 'name': 'Pop'}]
 ```
 
 The whole script, `docs/guide/scripts/input_actions.py`, starts the demo on a copy of the example and checks that the sparks changed the picture. `input_action` presses an action by its name with no key, the way to test what a gamepad does when you have none.
+
+## Look around with the mouse
+
+An axis can also be the movement of the mouse. The engine's file has two:
+
+<!-- source: config/InputActions.xml -->
+```xml
+<item axis="LookX" mouse="x" />
+<item axis="LookY" mouse="y" />
+```
+
+Such an axis reads how far the mouse moved in the last frame, in the units of the window. It does not stop at 1, and you do not multiply it by the frame time: a longer frame already has more movement in it. `y` grows downwards. A `sensitivity` on the row multiplies the value, and a negative one turns it around. An axis takes mouse rows or other rows, not both, so a stick that looks around is another axis.
+
+A game that looks around also wants the cursor out of the way. A script asks with `input:captureCursor()` and gives it back with `input:releaseCursor()`; C++ calls `Request` of `CoreManager::GetCursorCapture()`. The cursor is then hidden and locked while the game plays and its window has the focus. A pause or a switch to another program only suspends it. In the editor the cursor stays yours until you click the Viewport in Play, and Escape takes it back. In a browser it takes a click too. While it is captured a click hits no button of a screen, so release the cursor before you show a menu.
 
 ## The same in C++
 
