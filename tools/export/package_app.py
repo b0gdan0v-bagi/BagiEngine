@@ -260,16 +260,21 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: boo
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
     shutil.copyfile(app_icon(manifest.app_root), resources / ICON_FILE)
     if play:
-        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
-            package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
-        project_manifest = manifest.app_root / PROJECT_MANIFEST
-        if project_manifest.is_file():
-            shutil.copyfile(project_manifest, resources / CONTENT_FOLDER / APP_FOLDER / PROJECT_MANIFEST)
+        copy_app_content(manifest, resources / CONTENT_FOLDER, checkpoint)
     else:
         copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
         if web_player:
             _copy_web_player(web_player, manifest.engine_root, resources / WEB_PLAYER_FOLDER, checkpoint)
     return binaries
+
+
+def copy_app_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
+    """Copies into `content` what an app's own app takes of the two roots, the manifest of a project among it."""
+    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
+        package_desktop.copy_content(root, content / name, checkpoint)
+    project_manifest = manifest.app_root / PROJECT_MANIFEST
+    if project_manifest.is_file():
+        shutil.copyfile(project_manifest, content / APP_FOLDER / PROJECT_MANIFEST)
 
 
 def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:

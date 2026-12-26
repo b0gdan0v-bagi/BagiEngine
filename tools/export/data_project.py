@@ -1,6 +1,6 @@
-"""A project folder of data (tools/player/CLAUDE.md) made into an app of its own: BagiPlayer under the project's name, over the
-project's content. Standard library only. The project is read, never written. Its web page is web_project.py's, over the same
-reading, staging and check.
+"""A project folder of data (tools/player/CLAUDE.md) made into an app of its own, for macOS or Windows: BagiPlayer under the
+project's name, over the project's content. Standard library only. The project is read, never written. Its web page is
+web_project.py's, over the same reading, staging and check.
 
 Reading the project and naming the app has nothing of a system in it: every system's export follows these rules, and so does an
 exporter written in C++. The command line is export.py; the rules: tools/export/CLAUDE.md, "A project's app".
@@ -17,6 +17,9 @@ from pathlib import Path
 import app_permissions
 import package_app
 import package_desktop
+import package_windows
+import pe_imports
+import pe_resources
 import scenes
 from package_desktop import PackageError, Runner
 
@@ -38,6 +41,10 @@ TAKEN_BUNDLE_IDS = (package_app.BUNDLE_ID, package_app.play_bundle_id(PLAYER_TAR
 FNV_OFFSET = 0x811C9DC5
 FNV_PRIME = 0x01000193
 TEMP_PREFIX = "bagi-export-project-"
+# Windows takes a file of one of these names, whatever follows its first dot, for the device
+WINDOWS_DEVICE_NAMES = ("CON", "PRN", "AUX", "NUL", *(f"{port}{number}" for port in ("COM", "LPT") for number in range(1, 10)))
+# A project's own icon of its Windows app, where an app of the engine keeps it (cmake/BagiWindowsResource.cmake)
+WINDOWS_ICON = Path("windows") / "AppIcon.ico"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -111,6 +118,28 @@ def check_output(project: Project, out: Path, engine_dir: Path, build_dir: Path)
     package_desktop.check_output(out, (engine_dir, engine_dir / PLAYER_ROOT, project.folder), project.folder, build_dir)
 
 
+def _windows_icon(project: Project) -> bytes | None:
+    """The project's own icon for its Windows app, None without one; PackageError for a file that is no icon."""
+    file = project.folder / WINDOWS_ICON
+    if not file.is_file():
+        return None
+    try:
+        icon = file.read_bytes()
+        pe_resources.icon_images(icon)
+    except (OSError, ValueError) as error:
+        raise PackageError(f"{file}: {error}") from error
+    return icon
+
+
+def check_windows(project: Project) -> None:
+    """Refuses before anything is built what only the Windows app of `project` cannot take."""
+    device = project.name.split(".")[0].rstrip(" ").upper()
+    if device in WINDOWS_DEVICE_NAMES:
+        raise PackageError(f"Windows keeps the name {device} for a device, so no file can be named {project.name!r}: "
+                           f"rename the project in {package_app.PROJECT_MANIFEST}")
+    _windows_icon(project)
+
+
 def stage(project: Project, staged: Path, checkpoint: Callable[[], None]) -> None:
     """Copies into `staged` (not there yet) what of the project an app takes."""
     package_desktop.copy_content(project.folder, staged, checkpoint)
@@ -150,5 +179,31 @@ def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bo
                                        build_number=lambda _root: build_number(project.folder),
                                        manifest=dataclasses.replace(built, executable=executable, app_root=staged),
                                        bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root))
+    except OSError as error:
+        raise PackageError(f"cannot make the app of {project.folder}: {error}") from error
+
+
+def package_windows_app(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
+                        imports: package_windows.Imports = pe_imports.imported_libraries,
+                        checkpoint: Callable[[], None] = lambda: None) -> Path:
+    """Makes the Windows app of `project` out of the built player whose manifest is `manifest_file`, and returns `out_dir`, resolved.
+    The other arguments are package_windows.package's."""
+    built = package_desktop.read_manifest(manifest_file)
+    try:
+        with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as temp:
+            work = Path(temp)
+            staged = work / "content"
+            stage(project, staged, checkpoint)
+            check_with_player(built.executable, staged, work / "cooked", runner)
+            executable = work / "program" / f"{project.name}.exe"
+            executable.parent.mkdir()
+            shutil.copy2(built.executable, executable)
+            # The build gave the copy the player's name and the engine's icon
+            pe_resources.brand(executable, name=project.name, version=package_app.engine_version(built.engine_root),
+                               icon=_windows_icon(project))
+            return package_windows.package(manifest_file, out_dir, project_dir=project.folder, runner=runner, imports=imports,
+                                           checkpoint=checkpoint, play=True, release=release,
+                                           manifest=dataclasses.replace(built, executable=executable, app_root=staged),
+                                           build_folder=built.executable.parent, sources=(project.folder, built.app_root))
     except OSError as error:
         raise PackageError(f"cannot make the app of {project.folder}: {error}") from error

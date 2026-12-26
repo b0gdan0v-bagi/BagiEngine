@@ -1,6 +1,6 @@
 # tools/export
 
-Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, the macOS app of a project folder of data, or a web page of an app or of a project folder. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, a macOS or Windows app of a project folder of data, or a web page of an app or of a project folder. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 
@@ -90,18 +90,18 @@ The order of the steps matters:
 
 **Publish, bundle ids and signing** (the certificate, `--require-identity`, the site's pages and their ids): `macos/CLAUDE.md`.
 
-**The icon** of either app is `<app root>/macos/AppIcon.icns` when the app has one, else `macos/AppIcon.icns` here, copied before the bundle is signed. The Windows executable gets its icon and its version resource from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico`, else `windows/AppIcon.ico` here, made once from the macOS icon's PNG sizes up to 256 px.
+**The icon** of either app is `<app root>/macos/AppIcon.icns` when the app has one, else `macos/AppIcon.icns` here, copied before the bundle is signed. The Windows executable gets its icon and its version resource from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico`, else `windows/AppIcon.ico` here.
 
 ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
 ## A project's app
 
-`export.py build --project <project folder> --config debug|release --app --play` (macOS; `--out` and `--zip-name` as above) makes a project folder of data (`tools/player/CLAUDE.md`) into `<Name>.app` and `<Name>-macos-arm64.zip` in `<project>/dist/<Name>-app`. It is this form for a `--project` with a `project.xml` and no `--target`. The engine's `BagiPlayer` is built in `<engine>/build/export/<preset>-app` and packaged as an app's macOS app, with these differences:
+`export.py build --project <project folder> --config debug|release --app --play` makes a project folder of data (`tools/player/CLAUDE.md`), a `--project` with a `project.xml` and no `--target`, into an app in `<project>/dist/<Name>-app`: `<Name>.app` and `<Name>-macos-arm64.zip` on macOS, on Windows as `windows/CLAUDE.md`, "A project's app". For macOS the engine's `BagiPlayer` is built in `<engine>/build/export/<preset>-app` and packaged as an app's macOS app, with these differences:
 
 - **Name** (`data_project.py`; `ExportProject.cpp` of `src/Widgets/Export/` follows it, and `tests/name_cases.json` holds both): the manifest's `name` without `/ \ : * ? " < > |` and control characters, runs of ASCII white space made one space, no spaces or dots at the ends, cut to `MAX_NAME_LENGTH` code points. Refused when empty or, in any letter case, `Player`, `Editor`, `shader-cache` (the engine's own per-user folders) or `BagiEngine` (the editor's bundle and zip name). The bundle id is made as an app's from that name; a name outside ASCII adds FNV-1a 32 of its UTF-8 bytes in hex, which the id drops. A name that gives the id of the editor or the player (`Edit or`, `BagiPlayer`) is refused too.
 - **A copy ships**, staged in a temp folder: `config/`, `assets/`, `project.xml`, `macos/AppIcon.icns`, `permissions.json`. The built player opens it first (`--project=<copy> --cook-verify`): it reads the manifest strictly, refuses newer content and migrates older content in the copy, so the source is never written.
 - `content/app` is the copy with `project.xml` at its root, from which `BagiPlayer` takes its name and start scene (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"). The player's own content does not ship: it is one `SceneConfig.xml`, which the project's replaces.
-- What the manifest, the scenes or the output folder can refuse is refused before the configure; for the app, so are Windows and a missing `--app --play`.
+- What the manifest, the scenes or the output folder can refuse is refused before the configure; for the app, so is a missing `--app --play`.
 - The version is the engine's; `CFBundleVersion` counts the commits of the project folder's repository.
 - A downloaded macOS editor makes the same app with no script, in C++ (`src/Widgets/Export/CLAUDE.md`, "The export without the script"): a change of this form is made there too.
 

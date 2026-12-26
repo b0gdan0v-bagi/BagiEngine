@@ -78,6 +78,9 @@ APP_PRESETS = {
     "Windows": {"release": "windows-clang-release", "debug": "windows-clang-debug"},
 }
 EDITOR_DEFINITION = "-DBE_WITH_EDITOR=ON"
+# Said of every Windows app: nothing of it is signed. The editor's panel reads the output, so it holds no mark of an error or a warning
+UNSIGNED_WINDOWS_NOTE = ('the program has no signature: on another PC Windows may show "Windows protected your PC" '
+                         "(More info, then Run anyway)")
 STATIC_DEFINITIONS = ("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON",
                       "-DSDLIMAGE_DEPS_SHARED=OFF", "-DSDLIMAGE_WEBP_SHARED=OFF", "-DSDLIMAGE_TIF_SHARED=OFF")
 APP_DEFINITIONS = {
@@ -305,8 +308,8 @@ def check_data_project_form(args: argparse.Namespace, system: str) -> None:
             raise ExportError("the shaders of a project folder are cooked by the export, with its own: --shader-dir is for the app of "
                               "a CMake project")
         return
-    if system != MAC_APP_SYSTEM:
-        raise ExportError("a project folder can be made into a desktop app on macOS only; --platform web makes its page")
+    if system not in PLAY_APP_SYSTEMS:
+        raise ExportError("a project folder can be made into a desktop app on macOS or Windows; --platform web makes its page")
     if not (args.app and args.play):
         raise ExportError("for the desktop a project folder is exported as its own app: add --app --play")
 
@@ -423,6 +426,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     out = (args.out.expanduser() if args.out else default_out).resolve()
     if data:
         (web_project if web else data_project).check_output(data, out, project, build_dir)
+        if system == "Windows" and not web:
+            data_project.check_windows(data)
     manifest_file = build_dir / "export" / f"{target}.json"
     env = dev.tool_env(project)
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
@@ -489,10 +494,14 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         announce(3)
         if args.dry_run:
             if args.play:
-                app_name = target if system == "Windows" else f"{data.name if data else target}.app"
+                app = data.name if data else target
+                app_name = app if system == "Windows" else f"{app}.app"
             else:
                 app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
             say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
+        elif data and system == "Windows":
+            data_project.package_windows_app(data, manifest_file, out, release=args.config == "release", runner=run, imports=imports,
+                                             checkpoint=cancel.check)
         elif data:
             data_project.package(data, manifest_file, out, release=args.config == "release", runner=run, otool=otool, checkpoint=cancel.check,
                                  identity=identity, archive_name=args.zip_name)
@@ -509,6 +518,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         else:
             package_desktop.package(manifest_file, out, release=args.config == "release", project_dir=project, runner=run,
                                     checkpoint=cancel.check, excluded_scenes=args.exclude_scene)
+    if args.app and system == "Windows" and not args.dry_run:
+        say(UNSIGNED_WINDOWS_NOTE)
     return out
 
 
@@ -586,8 +597,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     source = build.add_mutually_exclusive_group(required=True)
     source.add_argument("--exe", type=Path, help="the app's executable in a build folder: names the project and the target")
     source.add_argument("--project", type=Path, help="the CMake project of the app (with --target), or a project folder of data "
-                        f"({package_app.PROJECT_MANIFEST}), which BagiPlayer is made into an app with (--app --play, macOS) or a web page "
-                        "(--platform web)")
+                        f"({package_app.PROJECT_MANIFEST}), which BagiPlayer is made into an app with (--app --play, macOS or "
+                        "Windows) or a web page (--platform web)")
     build.add_argument("--target", help="the app executable's target (with --project)")
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB), default=DESKTOP, help="what to export for (default desktop)")

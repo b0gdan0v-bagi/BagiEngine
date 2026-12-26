@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, tree, write
+from export_support import TARGET, FakeGame, pe_file, tree, write
 from fake_executable import write_executable
-from test_data_project import make_project
+from test_data_project import make_project, windows_player
 from test_package_app import FakeOtool, FakeSecurity, FakeTools, MacGame
+from test_package_windows import FakeCook, imports_of
 
 import export
 
@@ -89,17 +90,60 @@ def test_a_project_folder_is_made_into_an_app_by_the_engines_player(tmp_path, ca
     assert (out / "mine.zip").is_file()
 
 
-def test_a_dry_run_of_a_project_folder_names_the_app_and_writes_nothing(tmp_path, capsys, engine):
+def test_on_windows_a_project_folder_is_made_into_an_app_from_the_build_without_the_editor(tmp_path, capsys, monkeypatch):
+    built = windows_player(tmp_path, preset="windows-clang-release-play-app")
+    monkeypatch.setattr(export, "ENGINE_DIR", built.project.resolve())
+    project = make_project(tmp_path / "data", name="My Game")
+    cook = FakeCook()
+    commands = []
+
+    def runner(command, cwd, env, cancel):
+        commands.append(command)
+        # The configure and the build are stood in for by the fake game, whose manifest is already there
+        return 0 if command[0] == "cmake" else cook(command, cwd)
+
+    code = export.main(["build", "--project", str(project), "--config", "release", "--app", "--play"], runner=runner, system="Windows",
+                       imports=imports_of())
+
+    out = project.resolve() / "dist" / "My Game-app"
+    build_dir = built.project.resolve() / "build" / "export" / "windows-clang-release-play-app"
+    output = lines_of(capsys)
+    assert code == 0
+    assert commands[0][:5] == ["cmake", "--preset", "windows-clang-release", "-B", str(build_dir)]
+    assert "-DENGINE_STATIC_SDL=ON" in commands[0] and "-DBE_WITH_EDITOR=ON" not in commands[0]
+    assert commands[1] == ["cmake", "--build", str(build_dir), "--target", "BagiPlayer"]
+    assert (out / "My Game" / "My Game.exe").is_file() and (out / "My Game-windows-x64.zip").is_file()
+    assert "Windows protected your PC" in output[-2]
+    assert output[-1] == f"== export ok: {out}"
+
+
+@pytest.mark.parametrize("system, app", [("Darwin", "My Game.app"), ("Windows", "My Game")])
+def test_a_dry_run_of_a_project_folder_names_the_app_and_writes_nothing(tmp_path, capsys, engine, system, app):
     project = make_project(tmp_path / "data", name="My Game")
     before = (tree(project), tree(engine.project))
 
-    code = export.main(project_arguments(project, "--app", "--play", "--dry-run"), system="Darwin")
+    code = export.main(project_arguments(project, "--app", "--play", "--dry-run"), system=system)
 
     output = lines_of(capsys)
     assert code == 0
     assert any(line.endswith("--target BagiPlayer") for line in output)
-    assert f"would package BagiPlayer into {project.resolve() / 'dist' / 'My Game-app' / 'My Game.app'} and its zip" in output
+    assert f"would package BagiPlayer into {project.resolve() / 'dist' / 'My Game-app' / app} and its zip" in output
     assert (tree(project), tree(engine.project)) == before
+
+
+def test_a_windows_icon_that_is_none_is_refused_before_any_command(tmp_path, capsys, engine):
+    project = make_project(tmp_path / "data")
+    (project / "windows").mkdir()
+    # An executable is no icon, whatever its name says
+    (project / "windows" / "AppIcon.ico").write_bytes(pe_file())
+    runner = FakeRunner()
+
+    code = export.main(project_arguments(project, "--app", "--play"), runner=runner, system="Windows")
+
+    last = lines_of(capsys)[-1]
+    assert code == 1
+    assert "AppIcon.ico: no .ico file" in last
+    assert runner.calls == []
 
 
 @pytest.mark.parametrize("more, system, fields, reason", [
@@ -107,7 +151,9 @@ def test_a_dry_run_of_a_project_folder_names_the_app_and_writes_nothing(tmp_path
     (("--platform", "web", "--shader-dir", "{project}/cooked"), "Darwin", {}, "cooked by the export"),
     (("--platform", "web"), "Darwin", {"start_scene": "Shop"}, "is no scene"),
     (("--platform", "web", "--out", "{project}/assets/page"), "Darwin", {}, "inside the content folder"),
-    (("--app", "--play"), "Windows", {}, "on macOS only"),
+    (("--app", "--play"), "Linux", {}, "on macOS or Windows"),
+    (("--app",), "Windows", {}, "add --app --play"),
+    (("--app", "--play"), "Windows", {"name": "Con"}, "for a device"),
     ((), "Darwin", {}, "add --app --play"),
     (("--app",), "Darwin", {}, "add --app --play"),
     (("--app", "--play"), "Darwin", {"start_scene": "Shop"}, "is no scene"),
