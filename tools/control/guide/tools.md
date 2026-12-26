@@ -641,6 +641,17 @@ What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas,
 - It times the whole editor frame, panels included, and `frameMs` also waits for the display: compare `cpuMs` and `drawCalls` of one scene before and after a change, while it plays.
 - Times mean something only in an optimized build; the allocation numbers only when `allocTracking`.
 
+## frame_costs
+<!-- keywords: frame_costs, heavy scene, triangles by model, draw calls by source, slow 3d, shadow cost -->
+
+What is heavy in one drawn frame of the 3D of the active scene: `{drawn, note?, scene, quality, frame, passes: {main, shadow}, sources, total, truncated?}`. The call waits that frame.
+
+- A source is a model, a scatter field per model, a mesh renderer, a terrain tile or all particles: `{kind, name, node, model?, instances, levels?, triangles, drawCalls, shadowTriangles, shadowDrawCalls}`. `node` is the path of one node of it, `levels` the levels of detail of its model (1: none).
+- What the device is asked for is counted, not the pixels: `instances` are the copies drawn in the picture, and a draw shared by several sources is a draw call of each, so the rows' `drawCalls` can add up to more than `passes`. `frame` holds the whole frame, panels and 2D included.
+- Heaviest first by the picture and the shadow map together; `sort` is `triangles` (default) or `drawCalls`, `limit` 1 to 100, default 10.
+- `drawn: false` is no error: `note` says why no 3D was drawn (a headless editor, a hidden Viewport, no camera) and what to do.
+- Errors: `invalid_params`, `no_scene`.
+
 ## script_profile
 <!-- keywords: script_profile, slow script, performance, hot function, profiling -->
 

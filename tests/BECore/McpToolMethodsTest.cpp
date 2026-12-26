@@ -13,7 +13,9 @@
 #include <BECore/Input/InputMapControl.h>
 #include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Mcp/McpTable.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -26,6 +28,7 @@
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Scene/Spatial/FrameCostControl.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIControl.h>
@@ -81,6 +84,7 @@ namespace BECore::Tests {
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
         RegisterScenePickControl(service, scene, [] { return false; });
         RegisterSceneClickControl(service, scene);
+        RegisterFrameCostControl(service, scene, CoreManager::GetRenderQuality(), CoreManager::GetFrameStats());
         RegisterAudioControl(service, audio);
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
         RegisterDocumentControl(service, documents, panels, editor);

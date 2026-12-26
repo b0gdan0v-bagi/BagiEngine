@@ -23,3 +23,13 @@ After the height map and weight map:
 6. A walker above the ground: `scene_add_node(name="Hero", components=[{"type": "TransformComponent", "y": 8}, {"type": "CharacterControllerComponent"}, {"type": "CapsuleColliderComponent", "radius": 0.3, "height": 1.8}])`.
 
 `scene_save` keeps the scene; a script places things with `GetHeightAt(x, z)` of the `TerrainComponent`.
+
+## Finding what makes a 3D scene heavy
+<!-- keywords: heavy scene, slow 3d, frame_costs, too many triangles, draw calls, shadow cost, optimize -->
+
+While the scene is shown in the Viewport (`play()` first for what only the running app spawns):
+
+1. `frame_costs(limit=10)`: the heaviest sources with their nodes. `drawn: false` carries a `note` with what to change first.
+2. Many `triangles` of one model with `levels: 1`: give it levels (topic `scene3d`, "Levels of detail for a heavy model"), then `frame_costs` again.
+3. Many `drawCalls`: `frame_costs(sort="drawCalls")`. Copies of one mesh or model with one material are drawn together, so give the look-alikes one material.
+4. Large `shadowTriangles`: on the `DirectionalLightComponent` lower `shadowCascades` or `shadowDistance` with `scene_set` (`castShadow` false takes the shadow map away) and compare.

@@ -77,6 +77,7 @@
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Scene/Spatial/FrameCostControl.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Tests/TestManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
@@ -318,6 +319,7 @@ namespace BECore {
         RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
         RegisterRenderQualityControl(*_controlService, *_renderQuality);
+        RegisterFrameCostControl(*_controlService, activeScene, *_renderQuality, *_frameStats);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);

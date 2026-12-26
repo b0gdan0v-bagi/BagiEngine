@@ -231,6 +231,7 @@ TEXTS: dict[str, Text] = {
     "state_load": Text("Returns the app to a state_dump file."),
     "status": Text("Clock, playState, runMode, window and log counts."),
     "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
+    "frame_costs": Text("The heaviest sources of one 3D frame.", {"sort": "triangles or drawCalls"}),
     "script_profile": Text("Where scripts spend time, while enabled."),
     "script_state": Text(
         "Reads or sets a running script's self.",

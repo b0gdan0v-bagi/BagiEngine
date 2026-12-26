@@ -118,6 +118,7 @@ EDITOR_RUN_TOOLS = (
     "state_load",
     "status",
     "frame_stats",
+    "frame_costs",
     "script_profile",
     "script_state",
     "screenshot",

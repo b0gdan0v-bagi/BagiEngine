@@ -56,6 +56,7 @@ FOLLOWED = (
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
     ("panels", "lay-out-the-editor"),
+    ("scene3d", "finding-what-makes-a-3d-scene-heavy"),
 )
 
 PROJECT_NAME = "Data only"
@@ -446,6 +447,12 @@ def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
     login.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
 
 
+def check_frame_costs(recipe: Recipe) -> None:
+    """A headless editor draws no 3D, which the recipe's call has to say rather than fail on."""
+    costs = recipe.run("frame_costs", limit=10)
+    check(costs["drawn"] is False and "draws no 3D" in costs.get("note", ""), f"{recipe.name}: the ground's scene answers {costs}")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -580,6 +587,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
+            check_frame_costs(recipes["finding-what-makes-a-3d-scene-heavy"])
             check_and_save(recipes)
             play(server, recipes, made)
             play_touch(server, recipes, made)

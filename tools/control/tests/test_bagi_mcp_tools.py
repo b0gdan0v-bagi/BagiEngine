@@ -130,7 +130,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     jobs = ("job_status", "job_cancel", "job_list")
     assets = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check", "model_make_lods", "terrain_edit", "terrain_paint")
     run = (
-        "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
+        "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "frame_costs", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
         "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "log_mark", "log_since",
     )  # fmt: skip
     art = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox")

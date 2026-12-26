@@ -578,6 +578,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("frame_stats", bagi_mcp.given(frames=frames))
 
     @reports_refusals
+    def frame_costs(limit: int | None = None, sort: str | None = None) -> dict[str, Any]:
+        """What is heavy in one drawn frame of the 3D, by source, heaviest first: {drawn, note?, frame, passes, sources, total, truncated?}."""
+        return call("frame_costs", bagi_mcp.given(limit=limit, sort=sort))
+
+    @reports_refusals
     def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
         """Where the time of scripts goes: {enabled, functions, hooks}, hottest first. Off at start: enable=True, play, step, then call again."""
         return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
@@ -717,7 +722,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, frame_costs, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 
