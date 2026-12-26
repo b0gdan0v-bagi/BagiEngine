@@ -635,10 +635,11 @@ The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, 
 ## frame_stats
 <!-- keywords: frame_stats, performance, frame time, fps, draw calls, allocations -->
 
-What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, pools}`.
+What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, gpuTime: {measured, note?}, pools}`.
 
-- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (0: no value), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
+- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (null: not measured; 0: no value yet), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
 - It times the whole editor frame, panels included, and `frameMs` also waits for the display: compare `cpuMs` and `drawCalls` of one scene before and after a change, while it plays.
+- `gpuTime.measured` false: this renderer cannot time the GPU (the SDL ones, a headless editor among them, do not), so `gpuMs` is null and no sign of a cheap GPU; `note` says what to compare instead.
 - Times mean something only in an optimized build; the allocation numbers only when `allocTracking`.
 
 ## frame_costs

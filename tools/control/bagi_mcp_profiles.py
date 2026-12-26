@@ -574,7 +574,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def frame_stats(frames: int | None = None) -> dict[str, Any]:
-        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, pools}. frames: 1 to 240, default 1."""
+        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, gpuTime, pools}. frames: 1 to 240, default 1."""
         return call("frame_stats", bagi_mcp.given(frames=frames))
 
     @reports_refusals

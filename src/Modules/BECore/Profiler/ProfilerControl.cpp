@@ -11,6 +11,7 @@
 #include <BECore/Profiler/MemorySnapshot.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/ProfilerAnswers.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -24,6 +25,8 @@ namespace BECore {
         constexpr int64_t kDefaultMemoryFrames = 60;
         constexpr StringView kSortByBytes = "bytes";
         constexpr StringView kSortByCount = "count";
+        constexpr StringView kGpuTimeNotMeasured = "not measured: this renderer gives no GPU time. Compare cpuMs and stagesMs (an SDL renderer waits for the GPU inside Present), or run with "
+                                                   "--backend=vulkan for a GPU time";
 
         /// Writes an object of @p count members whose names @p nameOf gives in no particular order, in byte order of the names
         /// (the bytes a client has always seen). Up to kInlineMembers names sort on the stack
@@ -44,7 +47,7 @@ namespace BECore {
             writer.EndObject();
         }
 
-        void WriteFrame(JsonWriter& writer, const FrameStats& stats) {
+        void WriteFrame(JsonWriter& writer, const FrameStats& stats, bool gpuMeasured) {
             writer.BeginObject();
             writer.Member("allocBytes", stats.allocBytes);
             writer.Member("allocCount", stats.allocCount);
@@ -66,7 +69,12 @@ namespace BECore {
             writer.Member("frame", stats.frame);
             writer.Member("frameMs", stats.frameMs);
             writer.Member("geometryUploadBytes", stats.draws.geometryUploadBytes);
-            writer.Member("gpuMs", stats.gpuMs);
+            writer.Key("gpuMs");
+            if (gpuMeasured) {
+                writer.Value(stats.gpuMs);
+            } else {
+                writer.Null();
+            }
             writer.Member("groupedInstances", stats.draws.groupedInstances);
             writer.Member("lightLimitedInstances", stats.draws.lightLimitedInstances);
             writer.Member("liveBytes", stats.liveBytes);
@@ -166,6 +174,8 @@ namespace BECore {
             const Vector<FrameStats> history = CoreManager::GetFrameStats().GetHistory(static_cast<size_t>(*frames));
             const Vector<ArenaStatsEntry> arenas = AllocTracker::GetArenaStats();
             const Vector<PoolStatsEntry> pools = AllocTracker::GetPoolStats();
+            const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+            const bool gpuMeasured = renderer && renderer->MeasuresGpuTime();
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("allocTracking", AllocTracker::kEnabled);
@@ -174,9 +184,16 @@ namespace BECore {
                 writer.Key("frames");
                 writer.BeginArray();
                 for (const FrameStats& stats : history) {
-                    WriteFrame(writer, stats);
+                    WriteFrame(writer, stats, gpuMeasured);
                 }
                 writer.EndArray();
+                writer.Key("gpuTime");
+                writer.BeginObject();
+                writer.Member("measured", gpuMeasured);
+                if (!gpuMeasured) {
+                    writer.Member("note", kGpuTimeNotMeasured);
+                }
+                writer.EndObject();
                 writer.Key("pools");
                 WritePools(writer, pools);
                 writer.Key("tags");
