@@ -14,8 +14,22 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 
 `artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, the chosen seed, the rejected seeds and the name of the last accept, plus the ids of server orders already fetched. The choice is kept on this computer only: the order API has no route for it. A row of a set keeps its pick in the manifest; a choice here overrides it (an accept from the inbox must not switch a live row).
 
+## The server's orders
+
+`ArtInboxServer` takes the done orders of the server of "My GPU machine" (`Gpu/CLAUDE.md`, "The server's API") that are not here into `artgen/out/gpu-<id>/`, so an order that finished while the editor was closed, or that another computer made with the same token, is in the inbox. It only reads: `GET /orders`, `GET /orders/{id}` and its files.
+
+- **Beside the client**, with a transport of its own, one request at a time. The order the client has open for the project (by id, or by key while its `POST` is unanswered) is the client's and is left alone.
+- **Whose order.** One of this project is taken by itself; another project's is listed as remote and taken only when asked (`get`), so one project's folder does not fill with another's art.
+- **When.** The list is asked at the first tick with a project and a sign-in, on a refresh, and every `kArtInboxListInterval` while the panel says it is open.
+- **Once.** An order taken or given up (gone, or no file of it usable) is noted in `inbox.json` by its id, so it is not asked for again, also after its files were deleted.
+- **Trouble.** No connection or a server error is tried again with the client's waits; a refused token stops every request until the next sign-in; a file that is not the promised one is asked again a few times and then left out, one that is gone at once. Each leaves a sentence (`notice`); a file is written only whole and checked, and is listed once its record is beside it.
+- **The rules of taking a file** (`ArtInboxFiles`) repeat what `ArtGenGpuClient` keeps to itself: a change of one is a change of both.
+- **The choice** of such an order is kept here like any other: the API has no route for it.
+
 ## In the session
 
 `ArtGenSession` holds the one inbox (`GetInbox()`) and reads `artgen/out/` at a change of the app root, after a run ended (seen at the next `GetInbox()`, since `Gpu/` also ends runs) and on request, so a steady frame reads nothing.
 
 An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what the request leaves out comes from the variant's record (`presetData`). A row of a set the session holds is written like a drop of the variant, by the set's frame. An order whose record names another project is accepted the same and says so (`madeFor`). A choice of a set's row is `PickVariant`; the manifest cannot drop a pick, so `none` takes back only what `inbox.json` holds.
+
+`ArtGenSession` also owns the server's reader (`EnableArtInboxServer`, `TickArtInbox`), which needs `EnableGpu` for the address signed in to.

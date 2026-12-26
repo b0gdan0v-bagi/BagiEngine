@@ -60,12 +60,23 @@ namespace BECore {
         BE_REFLECT_FIELD int64_t seed = 0;
     };
 
-    /// `artgen_inbox`: `orders` and `total` without `order`, else `order` and its `variants`
+    /// A done order of the server of "My GPU machine" whose files are not here
+    struct ArtInboxRemoteAnswer {
+        BE_CLASS(ArtInboxRemoteAnswer)
+
+        BE_REFLECT_FIELD bool fetching = false;  // on the way, or taken by itself soon
+        BE_REFLECT_FIELD String id;              // what `get` takes
+        BE_REFLECT_FIELD Optional<String> madeFor;
+    };
+
+    /// `artgen_inbox`: `orders`, `total` and `remote` without `order`, else `order` and its `variants`
     struct ArtInboxAnswer {
         BE_CLASS(ArtInboxAnswer)
 
+        BE_REFLECT_FIELD Optional<String> notice;  // of the server's reader
         BE_REFLECT_FIELD Optional<ArtInboxRowAnswer> order;
         BE_REFLECT_FIELD Optional<Vector<ArtInboxRowAnswer>> orders;
+        BE_REFLECT_FIELD Optional<Vector<ArtInboxRemoteAnswer>> remote;
         BE_REFLECT_FIELD Optional<uint64_t> total;
         BE_REFLECT_FIELD Optional<Vector<ArtInboxVariantAnswer>> variants;
     };

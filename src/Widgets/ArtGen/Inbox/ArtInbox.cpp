@@ -8,6 +8,7 @@
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 
@@ -15,16 +16,12 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kRecordSuffix = ".artgen.json";
         constexpr StringView kGpuFolderPrefix = "gpu-";
         constexpr StringView kCiFolder = "ci";
         constexpr StringView kCiFolderPrefix = "ci-";
         constexpr StringView kGpuTitle = "My GPU machine";
         constexpr StringView kCiTitle = "CI";
         constexpr StringView kComputerTitle = "This computer";
-        // A run that made a model gives the model: the picture beside it only shows it
-        constexpr StringView kVariantSuffixes[] = {".glb", ".flac", ".png", ".jpg", ".jpeg", ".webp"};
-        constexpr StringView kRawModelSuffix = ".raw.glb";
         constexpr size_t kTimestampDateLength = 19;  // `2026-11-17T12:34:56`
         constexpr size_t kOrderHashBytes = 4;
 
@@ -39,13 +36,6 @@ namespace BECore {
             String date;  // empty when it holds none that reads
             bool fromCiStore = false;
         };
-
-        StringView KindOfName(StringView name) {
-            if (AsciiText::EndsWithIgnoreCase(name, ".glb")) {
-                return kKindModel;
-            }
-            return AsciiText::EndsWithIgnoreCase(name, ".flac") ? kKindAudio : kKindImage;
-        }
 
         /// The first 19 characters of an ISO time in UTC as `ArtGenTimestamp` writes it; empty for any other text
         String NormalizedDate(StringView text) {
@@ -96,10 +86,7 @@ namespace BECore {
         /// Two records with the same key are copies of one variant
         String CopyKey(const Record& record, uint64_t fileSize) {
             const Sha256Digest digest = Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(record.bytes.data()), record.bytes.size()));
-            String key;
-            for (const uint8_t byte : digest) {
-                key += Format("{:02x}", byte);
-            }
+            String key = ArtInboxHexOf(digest);
             key += Format(":{}", fileSize);
             return key;
         }
@@ -207,7 +194,7 @@ namespace BECore {
             Vector<String> records;
             size_t entries = 0;
             const auto listed = WalkDirectory(outRoot.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
-                if (kind == FileKind::File && relative.ends_with(kRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
+                if (kind == FileKind::File && relative.ends_with(kArtInboxRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
                     static_cast<size_t>(std::count(relative.begin(), relative.end(), '/')) < kArtInboxMaxDepth) {
                     records.emplace_back(relative);
                 }
@@ -224,12 +211,12 @@ namespace BECore {
         }
 
         void AddRecord(const Path& outRoot, StringView relative, const HashSet<String>& copies, Collector& collector) {
-            const StringView stem = relative.substr(0, relative.size() - kRecordSuffix.size());
+            const StringView stem = relative.substr(0, relative.size() - kArtInboxRecordSuffix.size());
             Path file;
             Optional<FileInfo> info;
-            for (const StringView suffix : kVariantSuffixes) {
+            for (const StringView suffix : kArtInboxVariantSuffixes) {
                 const String name = Format("{}{}", stem, suffix);
-                if (AsciiText::EndsWithIgnoreCase(StringView(name), kRawModelSuffix)) {
+                if (AsciiText::EndsWithIgnoreCase(StringView(name), kArtInboxRawModelSuffix)) {
                     continue;
                 }
                 file = outRoot / StringView(name);
@@ -249,7 +236,8 @@ namespace BECore {
             }
             const size_t slash = relative.rfind('/');
             const StringView folder = slash == StringView::npos ? StringView() : relative.substr(0, slash);
-            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(KindOfName(file.View())), record->date.empty() ? DateOfFile(*info) : record->date};
+            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtInboxKindOfFile(file.View()).value_or(kKindImage)),
+                                    record->date.empty() ? DateOfFile(*info) : record->date};
             collector.Add(folder, StringView(record->preset), StringView(record->subject), std::move(variant), record);
         }
 
@@ -298,14 +286,17 @@ namespace BECore {
 
     void ArtInbox::Rescan() {
         _orders = _appRoot.empty() ? Vector<ArtInboxOrder>() : ScanArtInbox(Path(StringView(_appRoot)));
-        const Path root{StringView(_appRoot)};
         for (ArtInboxOrder& order : _orders) {
-            // The service names a project by its folder, an order of the machine by the same name made fit for the server
-            if (!order.app.empty() && order.app != _appName && StringView(order.app) != root.Filename().View()) {
+            if (IsAnotherApp(StringView(order.app))) {
                 order.madeFor = order.app;
             }
         }
         ++_version;
+    }
+
+    bool ArtInbox::IsAnotherApp(StringView app) const {
+        // The service names a project by its folder, an order of the machine by the same name made fit for the server
+        return !app.empty() && app != StringView(_appName) && app != Path(StringView(_appRoot)).Filename().View();
     }
 
     const ArtInboxOrder* ArtInbox::Find(StringView id) const {
@@ -332,6 +323,11 @@ namespace BECore {
     std::expected<void, String> ArtInbox::Save() {
         ++_version;
         return _state.Save(Path(StringView(_appRoot)));
+    }
+
+    std::expected<void, String> ArtInbox::NoteFetched(StringView serverId) {
+        _state.NoteFetched(serverId);
+        return Save();
     }
 
     std::expected<void, String> ArtInbox::MarkSeen(StringView id) {

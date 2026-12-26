@@ -68,6 +68,13 @@ namespace BECore {
         /// Reads `artgen/out/` again
         void Rescan();
 
+        /// The app root; empty: none
+        [[nodiscard]] const String& GetRoot() const {
+            return _appRoot;
+        }
+        /// Whether @p app, as a record or a server's order names it, is another project than this one; an empty name says nothing
+        [[nodiscard]] bool IsAnotherApp(StringView app) const;
+
         [[nodiscard]] const Vector<ArtInboxOrder>& Orders() const {
             return _orders;
         }
@@ -80,6 +87,8 @@ namespace BECore {
         [[nodiscard]] Optional<int64_t> ChosenOf(const ArtInboxOrder& order) const;
         [[nodiscard]] bool IsRejected(StringView id, int64_t seed) const;
 
+        /// The order @p serverId of the server is taken or given up, so it is not asked for again
+        std::expected<void, String> NoteFetched(StringView serverId);
         std::expected<void, String> MarkSeen(StringView id);
         /// @p seed none is for Rejected only (the whole order); None takes back the choice and the rejection of @p seed, or of the order
         std::expected<void, String> SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice);

@@ -20,6 +20,7 @@
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
 #include <cmath>

@@ -30,6 +30,7 @@ namespace BECore {
     struct ArtInboxAcceptRequest;
     struct ArtInboxAnswer;
     struct ArtInboxFound;
+    class ArtInboxServer;
     class TodoSecret;
     struct ArtGenSessionGpu;
     struct ArtGenSoundTarget;
@@ -371,6 +372,14 @@ namespace BECore {
         /// The art of the app that has arrived from every source (Inbox/CLAUDE.md). Read from disk at a change of the app root and again,
         /// here, after a run or a set job ended; else nothing is read
         [[nodiscard]] ArtInbox& GetInbox();
+        /// Gives the inbox its reader of the server of "My GPU machine" (Inbox/CLAUDE.md, "The server's orders"); the first call counts
+        void EnableArtInboxServer(UniquePtr<IArtGenGpuTransport> transport, const Path& userDirectory);
+        /// Moves that reader, for the project of the inbox and the address signed in to; every frame, whether or not a panel is open
+        void TickArtInbox(std::chrono::steady_clock::time_point now);
+        /// Null before EnableArtInboxServer()
+        [[nodiscard]] ArtInboxServer* GetArtInboxServer() const {
+            return _inboxServer.get();
+        }
         /// Chooses, rejects or takes back (@p seed none: the whole order). A choice of a row of a set is its pick, so a live row switches
         /// the app (PickVariant)
         std::expected<void, ControlError> SetInboxChoice(StringView order, Optional<int64_t> seed, ArtInboxChoice choice);
@@ -598,7 +607,8 @@ namespace BECore {
         ArtGenRun _lastSingleRun;  // moved here when a set's job takes `_run`, so a job that follows the single run still reads its end
         Optional<ArtGenReference> _referenceSlot;
         ArtInbox _inbox;
-        uint32_t _inboxRunId = 0;  // the run the inbox was last scanned for, and whether it had ended
+        UniquePtr<ArtInboxServer> _inboxServer;  // none before EnableArtInboxServer()
+        uint32_t _inboxRunId = 0;                // the run the inbox was last scanned for, and whether it had ended
         bool _inboxRunEnded = false;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;

@@ -6,6 +6,8 @@
 #include <Generated/ArtInboxControl.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 
 namespace BECore {
 
@@ -75,6 +77,20 @@ namespace BECore {
             _inbox.Rescan();
         }
         return _inbox;
+    }
+
+    void ArtGenSession::EnableArtInboxServer(UniquePtr<IArtGenGpuTransport> transport, const Path& userDirectory) {
+        if (!_inboxServer) {
+            _inboxServer = MakeUnique<ArtInboxServer>(_inbox, std::move(transport), userDirectory);
+        }
+    }
+
+    void ArtGenSession::TickArtInbox(std::chrono::steady_clock::time_point now) {
+        if (_inboxServer) {
+            // The client's version moves with every sign-in, which the address alone does not show
+            const ArtGenGpuClient* client = GetGpuClient();
+            _inboxServer->Tick(now, GetGpuAddress(), client != nullptr ? client->GetVersion() : 0);
+        }
     }
 
     std::expected<void, ControlError> ArtGenSession::SetInboxChoice(StringView orderId, Optional<int64_t> seed, ArtInboxChoice choice) {
@@ -184,9 +200,37 @@ namespace BECore {
         ArtInbox& inbox = GetInbox();
         if (GetParamBool(params, "refresh").value_or(false)) {
             inbox.Rescan();
+            if (_inboxServer) {
+                _inboxServer->Refresh();
+                AskGpuFrame();
+            }
+        }
+        if (IsGiven(params, "get")) {
+            const auto remote = GetParamString(params, "get");
+            if (!remote || hasOrder) {
+                return std::unexpected(InvalidParams("'get' is the id of a remote order, without 'order'"));
+            }
+            if (!_inboxServer || !_inboxServer->Get(StringView(*remote))) {
+                return std::unexpected(MakeError(kArtInboxNoOrderCode, Format("no remote order '{}' (artgen_inbox lists them)", *remote)));
+            }
+            AskGpuFrame();
         }
         ArtInboxAnswer answer;
+        if (_inboxServer && !_inboxServer->GetNotice().empty()) {
+            answer.notice = _inboxServer->GetNotice();
+        }
         if (!hasOrder) {
+            if (_inboxServer && !_inboxServer->Remote().empty()) {
+                Vector<ArtInboxRemoteAnswer>& remote = answer.remote.emplace();
+                for (const ArtInboxRemoteOrder& order : _inboxServer->Remote()) {
+                    ArtInboxRemoteAnswer& row = remote.emplace_back();
+                    row.fetching = order.IsTaken();
+                    row.id = order.id;
+                    if (!order.ofThisApp && !order.app.empty()) {
+                        row.madeFor = order.app;
+                    }
+                }
+            }
             Vector<ArtInboxRowAnswer>& rows = answer.orders.emplace();
             const size_t count = std::min(inbox.Orders().size(), kArtInboxMaxRows);
             for (size_t index = 0; index < count; ++index) {
@@ -237,11 +281,14 @@ namespace BECore {
     void ArtGenSession::RegisterInboxControl(ControlService& service) {
         Register<&ArtGenSession::HandleInbox>(service, *this, "artgen_inbox");
         service.DescribeMethod(
-            "artgen_inbox", ControlMethodInfo{"The art that has arrived in the app, from every source (artgen/out): without order the orders newest first; with order its variants; with choice also "
-                                              "chooses, rejects or takes that back. artgen_accept with order writes a variant into the app",
-                                              {ControlParamInfo{"order", "string", false, "the id of an order of the list"},
-                                               ControlParamInfo{"seed", "integer", false, "a variant of the order; missing with choice rejected or none: the whole order"},
-                                               ControlParamInfo{"choice", "string", false, "chosen, rejected or none"}, ControlParamInfo{"refresh", "boolean", false, "read artgen/out again"}}});
+            "artgen_inbox",
+            ControlMethodInfo{"The art that has arrived in the app, from every source (artgen/out): without order the orders newest first, and as remote the done ones of the GPU "
+                              "server that are not here; with order its variants; with choice also chooses, rejects or takes that back. artgen_accept with order writes a variant "
+                              "into the app",
+                              {ControlParamInfo{"order", "string", false, "the id of an order of the list"},
+                               ControlParamInfo{"seed", "integer", false, "a variant of the order; missing with choice rejected or none: the whole order"},
+                               ControlParamInfo{"choice", "string", false, "chosen, rejected or none"}, ControlParamInfo{"refresh", "boolean", false, "read artgen/out again and ask the server"},
+                               ControlParamInfo{"get", "string", false, "the id of a remote order whose files are to be taken"}}});
     }
 
 }  // namespace BECore
