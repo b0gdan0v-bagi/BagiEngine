@@ -166,12 +166,27 @@ namespace BECore::Tests {
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_MenuBar;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
                 if (ImGui::BeginMenuBar()) {
+                    if (_captureText) {
+                        ImGui::LogToBuffer();
+                    }
                     PanelBarsRegistry::Draw(kAsset);
+                    if (_captureText) {
+                        _drawnText = ImGui::GetCurrentContext()->LogBuffer.c_str();
+                        ImGui::LogFinish();
+                    }
                     ImGui::EndMenuBar();
                 }
             }
             ImGui::End();
             ImGui::Render();
+        }
+
+        /// The text the bar and its open menus draw in one more frame: a text of a menu is no item of the index
+        String DrawnText() {
+            _captureText = true;
+            Frame();
+            _captureText = false;
+            return _drawnText;
         }
 
         void Settle() {
@@ -235,6 +250,8 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         CommandRecorder _commands;
+        bool _captureText = false;
+        String _drawnText;
     };
 
     TEST_F(MainMenuAssetTest, TheMenusAreTitlesInTheBarAndQuitRunsItsCommandAfterFileOpens) {
@@ -621,6 +638,32 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Find("file"), nullptr);
         EXPECT_EQ(Find("view"), nullptr);
+    }
+
+    TEST_F(MainMenuAssetTest, TheBuildMenuSaysWhyThereIsNoExport) {
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(false);
+        const ScopedProjectTemplates templates(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("view.export");
+        ASSERT_TRUE(reason);
+        const StringView firstLine = reason->substr(0, reason->find('\n'));
+
+        ASSERT_NO_FATAL_FAILURE(Click("build"));
+        const String drawn = DrawnText();
+        EXPECT_NE(drawn.find(firstLine.data(), 0, firstLine.size()), String::npos) << drawn.c_str();
+    }
+
+    TEST_F(MainMenuAssetTest, TheBuildMenuGivesNoReasonWhereExportIsOffered) {
+        const ScopedEngineTools tools(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("build"));
+
+        const String drawn = DrawnText();
+        const EditorCommand* const row = FindEditorCommand(EditorCommandIds::kViewExport);
+        ASSERT_NE(row, nullptr);
+        EXPECT_NE(drawn.find(row->title.data(), 0, row->title.size()), String::npos) << drawn.c_str();
+        EXPECT_EQ(drawn.find("export tool"), String::npos) << drawn.c_str();
     }
 
     TEST_F(MainMenuAssetTest, ASteadyFrameWithACategoryMenuOpenAllocatesNothing) {
