@@ -1,4 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
+#include <BECore/Input/InputActions.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/PointerTargetComponentTest.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -52,6 +55,19 @@ namespace BECore::Tests {
         constexpr float kGroundY = 400.0f;
         constexpr uint8_t kMiddleButton = 2;
 
+        /// A handler that answers every motion, as the holder of a drag does
+        class MotionTaker final : public IUIInputHandler {
+        public:
+            bool OnMouseMotion(const SDL_MouseMotionEvent&) override {
+                return true;
+            }
+            void OnPointerLeave(uint32_t /*which*/) override {
+                ++leaves;
+            }
+
+            int leaves = 0;
+        };
+
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
@@ -104,6 +120,26 @@ namespace BECore::Tests {
             _manager->DrawAll();  // the layout exists after one draw
 
             _sink = [this](const ViewportEditClickEvent& click) { _editClicks.push_back(click); };
+
+            InputActions bindings;
+            InputAxisRow& row = bindings._axes.emplace_back();
+            row._axis = "ViewportTestLook"_intern;
+            row._mouse = "x";
+            CoreManager::GetInputMap().SetBindings(bindings);
+        }
+
+        void TearDown() override {
+            CoreManager::GetCursorCapture().Reset();
+            CoreManager::GetInputMap().ReleaseAll();
+            CoreManager::GetInputMap().Reload();
+            UISceneFixture::TearDown();
+        }
+
+        /// What the mouse axis reads in the game frame that follows @p frame
+        float LookAfter(const ViewportPointerFrame& frame) {
+            Send(frame, ViewportInputMode::Play);
+            CoreManager::GetInputMap().LatchMouseMovement();
+            return CoreManager::GetInputMap().GetAxis("ViewportTestLook"_intern);
         }
 
         // The pointer arrived at (x, y), over the image
@@ -180,6 +216,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsBoxSelectDrag(10.0f, 10.0f, 10.0f + kBoxSelectMinDrag, 10.0f));
         EXPECT_TRUE(IsBoxSelectDrag(10.0f, 10.0f, 10.0f, 10.0f - kBoxSelectMinDrag));
         EXPECT_TRUE(IsBoxSelectDrag(0.0f, 0.0f, 1.0f, 2.0f, 2.0f));
+    }
+
+    TEST_F(ViewportInputTest, AMouseOrPenMotionMovesTheMouseAxisInWindowUnitsWhileNoCaptureIsAsked) {
+        ViewportPointerFrame frame = At(kGroundX, kGroundY);
+        frame.deltaX = 5.0f;
+        frame.moveX = 10.0f;
+        EXPECT_FLOAT_EQ(LookAfter(frame), 10.0f);
+
+        frame.source = ViewportPointerSource::Pen;
+        EXPECT_FLOAT_EQ(LookAfter(frame), 10.0f);
+        frame.source = ViewportPointerSource::Touch;
+        EXPECT_FLOAT_EQ(LookAfter(frame), 0.0f);
+
+        frame.source = ViewportPointerSource::Mouse;
+        CoreManager::GetCursorCapture().Request(true);
+        EXPECT_FLOAT_EQ(LookAfter(frame), 0.0f);
+    }
+
+    TEST_F(ViewportInputTest, AMotionAHandlerTakesMovesNoMouseAxisAndACapturedPointerLeavesTheHandler) {
+        MotionTaker taker;
+        CoreManager::GetUIInput().Register(taker, 100);
+
+        ViewportPointerFrame frame = At(kGroundX, kGroundY);
+        frame.moveX = 10.0f;
+        EXPECT_FLOAT_EQ(LookAfter(frame), 0.0f);
+
+        _pointer.PointAtNothing(CoreManager::GetUIInput());
+        _pointer.PointAtNothing(CoreManager::GetUIInput());
+        EXPECT_EQ(taker.leaves, 1);
+
+        CoreManager::GetUIInput().Unregister(taker);
     }
 
     TEST_F(ViewportInputTest, PlayClickOnAButtonFiresItAndTheGameSeesNoPress) {

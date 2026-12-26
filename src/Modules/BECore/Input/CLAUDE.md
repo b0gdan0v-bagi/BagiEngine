@@ -69,6 +69,8 @@ It only holds the state. `SDLEventsProvider` puts the focused window into SDL's 
 
 While requested and not in effect the motion feeds no axis (the view stands while the person has the cursor); with no request a motion `UIInput` did not consume does (drag to look around).
 
+The editor's Viewport holds the grant (`SetGranted`): a left click on the image in the Play input mode gives it, and Escape, a pause, a lost focus, the Edit mode or an image off the screen take it, so a game that captures at Play never takes the cursor from a person at the toolbar or one watching an agent play. While captured it sets `ImGuiConfigFlags_NoMouse`.
+
 ## The point click
 
 `click_at` and `ui_click` move, press and release through `UIInput` with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`). "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
