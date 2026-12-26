@@ -7,8 +7,10 @@
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIStrings.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -354,13 +356,18 @@ namespace BECore {
         }
     }
 
-    bool ViewportUIDebug::DrawFindingsWindow() {
+    bool ViewportUIDebug::DrawFindingsWindow(const Optional<ImVec2>& topRight) {
         bool open = true;
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         if (!BeginPhonePage(kFindingsWindowId, PhoneWindowRole::Floating, flags)) {
             return open;
         }
         SetNextDesktopWindowSize(kFindingsWindowSize);
+        if (topRight && !IsPagedLayout(GetActiveEditorLayout())) {
+            ImGui::SetNextWindowPos(*topRight, ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
+            // A position set on a docked window undocks it
+            ImGui::GetCurrentContext()->NextWindowData.PosUndock = false;
+        }
         if (!ImGui::Begin(kFindingsWindowTitle, &open, flags)) {
             ImGui::End();
             return open;

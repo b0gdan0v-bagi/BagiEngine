@@ -399,6 +399,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(siblings.issues.empty()) << Joined(siblings.issues);
     }
 
+    TEST(PanelAssetLoadTest, OverflowIsForTheLastElementOfARowWithNoSpacerAndNoPopup) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(
+            R"(<element type="PanelRow" id="r"><elements><element type="PanelButton" id="b" command="a.b"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" icon="box" overflow="true"/>)", "d", "overflow is for the last element of a row");
+        ExpectSingleIssue(R"(<element type="PanelRow" id="r"><elements><element type="PanelDropdown" id="d" icon="box" overflow="true"/><element type="PanelButton" id="b" command="a.b"/>
+                                </elements></element>)",
+                          "d", "overflow is for the last element of a row");
+        ExpectSingleIssue(R"(<element type="PanelRow" id="r"><elements><element type="PanelSpacer" id="s"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)",
+                          "d", "holds no spacer and no popup");
+        ExpectSingleIssue(
+            R"(<element type="PanelRow" id="r"><elements><element type="PanelPopup" id="p" open="a.b"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)", "d",
+            "holds no spacer and no popup");
+    }
+
     TEST(PanelAssetLoadTest, PopupsAreCounted) {
         String popups;
         for (size_t i = 0; i < PanelAssetLimits::kMaxPopups; ++i) {

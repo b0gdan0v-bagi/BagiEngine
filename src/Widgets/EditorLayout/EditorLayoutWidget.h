@@ -110,7 +110,7 @@ namespace BECore {
         void RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change);
         /// Keeps the preview choice of the viewport in the preferences and saves them
         void OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event);
-        /// Keeps the viewport's input mode (Play or Edit) in the preferences and saves them
+        /// Keeps the viewport's input mode (clicks to the app or to the editor) in the preferences and saves them
         void OnViewportInputModeChanged(const ViewportInputModeChangedEvent& event);
         /// Appends the command to the saved Console history and saves the preferences
         void OnConsoleCommandSubmitted(const ConsoleCommandSubmittedEvent& event);

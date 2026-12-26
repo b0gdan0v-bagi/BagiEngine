@@ -1,0 +1,27 @@
+<PanelAsset id="Overflow" title="Overflow">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelButton" id="move" icon="box" command="scene.save" enableWhen="tb.on" disabledTooltip="Off"/>
+        <element type="PanelDropdown" id="more" icon="box" overflow="true" disabledTooltip="Off">
+          <elements>
+            <element type="PanelText" id="note" text="Note"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelRow" id="bad">
+      <elements>
+        <element type="PanelDropdown" id="early" icon="box" overflow="true"/>
+        <element type="PanelSpacer" id="gap"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="spaced">
+      <elements>
+        <element type="PanelSpacer" id="room"/>
+        <element type="PanelDropdown" id="last" icon="box" overflow="true"/>
+      </elements>
+    </element>
+    <element type="PanelDropdown" id="alone" icon="box" overflow="true"/>
+  </elements>
+</PanelAsset>

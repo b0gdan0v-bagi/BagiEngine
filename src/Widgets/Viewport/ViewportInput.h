@@ -10,7 +10,7 @@ namespace BECore {
     class InputMap;
     class UIInput;
 
-    /// What a press in the editor viewport is for: Play hands it to the game as the window would, Edit keeps it for the editor
+    /// What a press in the editor viewport is for, "Clicks: App / Editor" to a person: Play hands it to the game as the window would, Edit keeps it for the editor
     CORE_ENUM(ViewportInputMode, uint8_t, Play, Edit)
 
     /// Where one press goes

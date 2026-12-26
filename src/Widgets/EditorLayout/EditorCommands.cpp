@@ -133,7 +133,7 @@ namespace BECore {
                 {kPlayClearSaves, "Clear Saved Data", std::nullopt, false},
                 InMenu({kPlaySaveState, "Save State", std::nullopt, true}),
                 InMenu({kPlayLoadState, "Load State", std::nullopt, true}),
-                {kViewportInputMode, "Toggle Viewport Input: Edit / Play", kF8, true},
+                {kViewportInputMode, "Toggle Viewport Clicks: App / Editor", kF8, true},
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},
                 {kViewportToolScale, "Viewport Tool: Scale", std::nullopt, true},
