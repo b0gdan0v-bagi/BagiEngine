@@ -18,6 +18,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Generated/PhysicsQueries3D.gen.hpp>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderTag3D.h>
@@ -252,6 +253,12 @@ namespace BECore {
             }
         }
 
+        /// What a query given @p filter leaves out; one given none leaves out nothing
+        const PhysicsQueryFilter& FilterOf(const Optional<PhysicsQueryFilter>& filter) {
+            static const PhysicsQueryFilter kEveryCollider;
+            return filter ? *filter : kEveryCollider;
+        }
+
         void CastRay(const PhysicsWorld3DState& state, const QuerySegment& segment, const PhysicsQueryFilter& filter, JPH::CastRayCollector& collector) {
             const IgnoredBodyFilter ignored(filter.ignoreBody);
             state.world.GetSystem().GetNarrowPhaseQueryNoLock().CastRay(JPH::RRayCast(JPH::RVec3(segment.start), segment.step), JPH::RayCastSettings(), collector, JPH::BroadPhaseLayerFilter(),
@@ -260,22 +267,23 @@ namespace BECore {
 
     }  // namespace
 
-    Optional<PhysicsQueryHit> PhysicsWorld3D::RayCast(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter) const {
+    Optional<PhysicsQueryHit> PhysicsWorld3D::RayCast(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter) const {
         const PhysicsWorld3DState& state = *_state;
+        const PhysicsQueryFilter& applied = FilterOf(filter);
         const Optional<QuerySegment> segment = MakeSegment(state, from, to);
         if (!segment) {
             return {};
         }
-        const QueriedColliders3D colliders(state, filter.layers);
+        const QueriedColliders3D colliders(state, applied.layers);
         NearestRayCollector collector(colliders);
-        CastRay(state, *segment, filter, collector);
+        CastRay(state, *segment, applied, collector);
         if (!collector.nearest) {
             return {};
         }
         return MakeRayHit(state, *segment, *collector.nearest);
     }
 
-    void PhysicsWorld3D::RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const {
+    void PhysicsWorld3D::RayCastAll(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const {
         out.clear();
         PhysicsWorld3DState& state = *_state;
         const Optional<QuerySegment> segment = MakeSegment(state, from, to);
@@ -283,22 +291,24 @@ namespace BECore {
             return;
         }
         state.queryHits.clear();
-        const QueriedColliders3D colliders(state, filter.layers);
+        const PhysicsQueryFilter& applied = FilterOf(filter);
+        const QueriedColliders3D colliders(state, applied.layers);
         AllRayCollector collector(colliders, state.queryHits);
-        CastRay(state, *segment, filter, collector);
+        CastRay(state, *segment, applied, collector);
         KeepNearestPerCollider(state.queryHits);
         for (const PhysicsQueryRawHit3D& raw : state.queryHits) {
             out.push_back(MakeRayHit(state, *segment, raw));
         }
     }
 
-    Optional<PhysicsQueryHit> PhysicsWorld3D::ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter) const {
+    Optional<PhysicsQueryHit> PhysicsWorld3D::ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter) const {
         const PhysicsWorld3DState& state = *_state;
         const Optional<QuerySegment> segment = MakeSegment(state, from, to);
         if (!segment) {
             return {};
         }
-        const QueriedColliders3D colliders(state, filter.layers);
+        const PhysicsQueryFilter& applied = FilterOf(filter);
+        const QueriedColliders3D colliders(state, applied.layers);
         NearestShapeCollector collector(colliders, -segment->step.Normalized());
         WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
             const JPH::RShapeCast cast(&jolt, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(ToJoltRotation(shape.rotation), JPH::RVec3(segment->start)), segment->step);
@@ -306,7 +316,7 @@ namespace BECore {
             // A cast that starts in overlap is a hit whichever way it goes, with the axis that leads out
             settings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
             settings.mReturnDeepestPoint = true;
-            const IgnoredBodyFilter ignored(filter.ignoreBody);
+            const IgnoredBodyFilter ignored(applied.ignoreBody);
             state.world.GetSystem().GetNarrowPhaseQueryNoLock().CastShape(cast, settings, JPH::RVec3::sZero(), collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), ignored);
         });
         if (!collector.nearest) {
@@ -317,7 +327,7 @@ namespace BECore {
         return hit;
     }
 
-    void PhysicsWorld3D::Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const {
+    void PhysicsWorld3D::Overlap(const PhysicsQueryShape& shape, const Vec3& center, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const {
         out.clear();
         PhysicsWorld3DState& state = *_state;
         if (!state.world.IsBuilt()) {
@@ -328,10 +338,11 @@ namespace BECore {
             return;
         }
         state.queryHits.clear();
-        const QueriedColliders3D colliders(state, filter.layers);
+        const PhysicsQueryFilter& applied = FilterOf(filter);
+        const QueriedColliders3D colliders(state, applied.layers);
         AllOverlapCollector collector(colliders, state.queryHits);
         WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
-            const IgnoredBodyFilter ignored(filter.ignoreBody);
+            const IgnoredBodyFilter ignored(applied.ignoreBody);
             state.world.GetSystem().GetNarrowPhaseQueryNoLock().CollideShape(&jolt, JPH::Vec3::sReplicate(1.0f),
                                                                              JPH::RMat44::sRotationTranslation(ToJoltRotation(shape.rotation), JPH::RVec3(position)), JPH::CollideShapeSettings(),
                                                                              JPH::RVec3::sZero(), collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), ignored);
