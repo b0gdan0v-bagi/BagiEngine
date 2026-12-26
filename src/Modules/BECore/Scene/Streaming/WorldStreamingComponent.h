@@ -78,11 +78,11 @@ namespace BECore {
         /// Takes out the dumped piece nodes that no piece here holds: a piece half in or half out streams anew
         void ApplyRunState(const IComponent& dumped) override;
 
-        [[nodiscard]] Span<const WorldPiece> GetPieces() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const WorldPiece> GetPieces() const {
             return {_pieces.data(), _pieces.size()};
         }
         /// The authored instance that is the piece of this index (`Scene/Streaming/CLAUDE.md`, "Opened pieces"); null without one
-        [[nodiscard]] SceneNode* FindOpened(size_t piece) const;
+        BE_CPP_ONLY("tools and tests: the editor of world pieces") [[nodiscard]] SceneNode* FindOpened(size_t piece) const;
 
         /// Appends a piece: the ones loaded stay
         BE_FUNCTION void AddPiece(PoolString node, const Vec3d& place, float radius);
@@ -104,8 +104,8 @@ namespace BECore {
         BE_FUNCTION [[nodiscard]] bool IsSettled() const;
 
         /// For an app that makes its world at run time. A list that starts with the whole of the one before keeps what is loaded, any other drops all
-        void SetPieces(Span<const WorldPiece> pieces);
-        void SetPath(Span<const Vec3d> path);
+        BE_CPP_ONLY("a call carries no Span") void SetPieces(Span<const WorldPiece> pieces);
+        BE_CPP_ONLY("a call carries no Span") void SetPath(Span<const Vec3d> path);
 
     private:
         struct PieceRun {

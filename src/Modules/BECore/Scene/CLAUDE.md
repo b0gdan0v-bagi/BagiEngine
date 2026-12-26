@@ -133,6 +133,7 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
 3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
+4. A public method is `BE_FUNCTION` (open to scripts) or `BE_CPP_ONLY("reason")` (ctest `BagiComponentApi`).
 
 ## Gotchas
 

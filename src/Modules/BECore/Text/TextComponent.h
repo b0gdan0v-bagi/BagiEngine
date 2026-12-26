@@ -43,18 +43,18 @@ namespace BECore {
         void OnAttached() override;
         void OnDraw() override;
 
-        void SetText(StringView text);
+        BE_CPP_ONLY("a script writes the field text") void SetText(StringView text);
 
         /// Loads the fonts again. A changed path, family or weight is noticed by the next draw by itself; call this to read the file again
-        void ReloadFont();
+        BE_CPP_ONLY("tools and tests: reads the font file again") void ReloadFont();
 
         /// The layout that the last draw used (empty before the first draw)
-        [[nodiscard]] const TextLayoutResult& GetLastLayout() const {
+        BE_CPP_ONLY("a call carries no TextLayoutResult") [[nodiscard]] const TextLayoutResult& GetLastLayout() const {
             return _layoutCache.GetLast();
         }
 
         /// How many times the text was laid out
-        [[nodiscard]] uint32_t GetLayoutCount() const {
+        BE_CPP_ONLY("tools and tests: the count of layouts") [[nodiscard]] uint32_t GetLayoutCount() const {
             return _layoutCache.GetLayoutCount();
         }
 

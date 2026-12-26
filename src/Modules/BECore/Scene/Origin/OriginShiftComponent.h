@@ -24,7 +24,7 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
 
-        [[nodiscard]] float GetShiftDistance() const {
+        BE_CPP_ONLY("a script reads the field shiftDistance") [[nodiscard]] float GetShiftDistance() const {
             return _shiftDistance;
         }
 

@@ -29,7 +29,7 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// The wind of the fields at @p time, in seconds
-        [[nodiscard]] Wind3D MakeWind(double time) const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Wind3D MakeWind(double time) const;
 
         /// Degrees about +Y: 0 blows toward +X, positive turns toward -Z (`Wind3D::yawRadians`)
         BE_REFLECT_FIELD float _yawDegrees = 0.0f;

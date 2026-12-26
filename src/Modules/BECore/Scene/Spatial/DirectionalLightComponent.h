@@ -27,8 +27,8 @@ namespace BECore {
         void OnDetached() override;
 
         /// Travels along the node's -Z; the fixed shadow box is centered on the node's place in the world. Needs a node
-        [[nodiscard]] DirectionalLight MakeLight() const;
-        [[nodiscard]] Ambient MakeAmbient() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] DirectionalLight MakeLight() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Ambient MakeAmbient() const;
 
         BE_REFLECT_FIELD Color _color{255, 255, 255, 255};
         BE_REFLECT_FIELD float _intensity = 1.0f;

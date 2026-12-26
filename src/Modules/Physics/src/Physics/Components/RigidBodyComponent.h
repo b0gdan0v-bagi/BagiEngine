@@ -77,30 +77,30 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] RigidBodyType GetBodyType() const {
+        BE_CPP_ONLY("a script reads the field bodyType") [[nodiscard]] RigidBodyType GetBodyType() const {
             return _bodyType;
         }
-        [[nodiscard]] float GetLinearDamping() const {
+        BE_CPP_ONLY("a script reads the field linearDamping") [[nodiscard]] float GetLinearDamping() const {
             return _linearDamping;
         }
-        [[nodiscard]] float GetAngularDamping() const {
+        BE_CPP_ONLY("a script reads the field angularDamping") [[nodiscard]] float GetAngularDamping() const {
             return _angularDamping;
         }
-        [[nodiscard]] float GetGravityScale() const {
+        BE_CPP_ONLY("a script reads the field gravityScale") [[nodiscard]] float GetGravityScale() const {
             return _gravityScale;
         }
-        [[nodiscard]] bool IsRotationFixed() const {
+        BE_CPP_ONLY("a script reads the field fixedRotation") [[nodiscard]] bool IsRotationFixed() const {
             return _fixedRotation;
         }
         /// True for a fast body that must not pass through other moving ones
-        [[nodiscard]] bool IsBullet() const {
+        BE_CPP_ONLY("a script reads the field bullet") [[nodiscard]] bool IsBullet() const {
             return _bullet;
         }
-        [[nodiscard]] bool IsSleepAllowed() const {
+        BE_CPP_ONLY("a script reads the field sleepAllowed") [[nodiscard]] bool IsSleepAllowed() const {
             return _sleepAllowed;
         }
         /// Writes the field and the body; switching it off wakes a sleeping one
-        void SetSleepAllowed(bool allowed);
+        BE_CPP_ONLY("a script writes the field sleepAllowed") void SetSleepAllowed(bool allowed);
 
         void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         bool ReadRunState(IDeserializer& deserializer) override;
@@ -125,13 +125,13 @@ namespace BECore {
         BE_FUNCTION void AddTorque(const Vec3& torque);
 
         /// What waits for a step, which the call forgets; for the step of the running world
-        [[nodiscard]] Optional<RigidBodyPushes> TakePushes() {
+        BE_CPP_ONLY("engine: the step of the physics world takes them") [[nodiscard]] Optional<RigidBodyPushes> TakePushes() {
             Optional<RigidBodyPushes> pushes = _pushes;
             _pushes.reset();
             return pushes;
         }
 
-        [[nodiscard]] RigidBodySettings GetSettings() const {
+        BE_CPP_ONLY("engine: the physics worlds make and update the body") [[nodiscard]] RigidBodySettings GetSettings() const {
             return {_bodyType, _linearVelocity, _angularVelocity, _linearDamping, _angularDamping, _gravityScale, _fixedRotation, _bullet, _sleepAllowed};
         }
 
@@ -139,14 +139,14 @@ namespace BECore {
         // drops it too
 
         /// What a body is made of: GetSettings() with the velocities that were left in place of the fields
-        [[nodiscard]] RigidBodySettings GetStartSettings() const;
-        [[nodiscard]] Optional<Vec3> GetHeldLinearVelocity() const {
+        BE_CPP_ONLY("engine: the physics worlds make the body from them") [[nodiscard]] RigidBodySettings GetStartSettings() const;
+        BE_CPP_ONLY("engine: the physics worlds give a loaded velocity to the body") [[nodiscard]] Optional<Vec3> GetHeldLinearVelocity() const {
             return _heldLinear ? Optional<Vec3>(_heldLinear->velocity) : Optional<Vec3>();
         }
-        [[nodiscard]] Optional<Vec3> GetHeldAngularVelocity() const {
+        BE_CPP_ONLY("engine: the physics worlds give a loaded velocity to the body") [[nodiscard]] Optional<Vec3> GetHeldAngularVelocity() const {
             return _heldAngular ? Optional<Vec3>(_heldAngular->velocity) : Optional<Vec3>();
         }
-        void DropHeldVelocities() {
+        BE_CPP_ONLY("engine: the physics worlds drop them once given") void DropHeldVelocities() {
             _heldLinear.reset();
             _heldAngular.reset();
         }

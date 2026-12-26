@@ -25,10 +25,10 @@ namespace BECore {
         ~ModelColliderComponent() override = default;
 
         /// The file the field names; empty follows the renderer of the node
-        [[nodiscard]] PoolString GetModel() const {
+        BE_CPP_ONLY("a script reads the field model") [[nodiscard]] PoolString GetModel() const {
             return _model;
         }
-        void SetModel(PoolString model);
+        BE_CPP_ONLY("a script writes the field model") void SetModel(PoolString model);
 
         /// The field when set, else the model of the ModelRendererComponent on @p node (not above it), else empty
         [[nodiscard]] PoolString GetModelPath(const SceneNode& node) const override;

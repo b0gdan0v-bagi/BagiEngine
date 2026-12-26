@@ -30,11 +30,11 @@ namespace BECore {
         void OnDetached() override;
 
         /// At the node's place in the world, looking along its -Z with its +Y up. Needs a node
-        [[nodiscard]] Camera3D MakeCamera() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Camera3D MakeCamera() const;
 
         /// What follows the 3D pass of this camera (`Scene3D::post`), but for `ldr.grade.lut`: the camera holds only the path of the strip, the
         /// texture is the system's (it needs the renderer and is lost with the device)
-        [[nodiscard]] PostSettings MakePostSettings() const {
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] PostSettings MakePostSettings() const {
             PostSettings settings{_tonemap, _exposure, BloomSettings{_bloomStrength, _bloomThreshold, _bloomKnee, _bloomLevels}};
             settings.ldr.fxaa = _fxaa;
             settings.ldr.grade.strength = _lutStrength;
@@ -42,7 +42,7 @@ namespace BECore {
             return settings;
         }
 
-        [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
             return {_ambientOcclusionStrength, _ambientOcclusionRadius, _ambientOcclusionQuality};
         }
 

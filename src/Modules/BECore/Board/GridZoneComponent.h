@@ -22,13 +22,13 @@ namespace BECore {
         /// Every cell of the declared rows, and those of items beyond them; a grid that grows has the rows in use and one more
         [[nodiscard]] int32_t CountSlots(const ItemSlotQuery& query) const override;
 
-        void SetGrid(int32_t columns, int32_t rows);
-        void SetFlip(bool flipX, bool flipY);
+        BE_CPP_ONLY("a script writes the fields columns, rows") void SetGrid(int32_t columns, int32_t rows);
+        BE_CPP_ONLY("a script writes the fields flipX, flipY") void SetFlip(bool flipX, bool flipY);
 
-        [[nodiscard]] bool IsFlippedX() const {
+        BE_CPP_ONLY("a script reads the field flipX") [[nodiscard]] bool IsFlippedX() const {
             return _flipX;
         }
-        [[nodiscard]] bool IsFlippedY() const {
+        BE_CPP_ONLY("a script reads the field flipY") [[nodiscard]] bool IsFlippedY() const {
             return _flipY;
         }
 

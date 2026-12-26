@@ -34,7 +34,7 @@ namespace BECore {
         void OnOriginShift(const OriginShift& shift) override;
 
         /// Spawn @p count particles now in the emitter's shape; -1 is the effect's `burstCount`. @p tint multiplies their color
-        void Burst(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
+        BE_FUNCTION void Burst(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
 
         /// The live particles as one group of billboards, built now into the component's own memory: good until the next update or call
         [[nodiscard]] BillboardGroup BuildGroup(PassKey<SceneSpatialSystem>);

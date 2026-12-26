@@ -47,22 +47,22 @@ namespace BECore {
         }
 
         /// Takes the model `_model` names, at rest, and the material `_materialPath` names: for code that writes either
-        void ReloadModel();
+        BE_CPP_ONLY("engine: SceneSpatialSystem and the Generate panel") void ReloadModel();
 
         /// OverrideModelMaterials() with the material of `_materialPath` over @p instances, what the model appended; nothing without one
-        void OverrideMaterials(Span<MeshInstance> instances) const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") void OverrideMaterials(Span<MeshInstance> instances) const;
 
         /// Empty while `_model` names no model that loaded
-        [[nodiscard]] const IntrusivePtr<ModelResource>& GetModel() const {
+        BE_CPP_ONLY("a call carries no ModelResource") [[nodiscard]] const IntrusivePtr<ModelResource>& GetModel() const {
             return _resource;
         }
 
         /// How often a model was taken (ReloadModel()). Each time the pose is at rest again, so what drives it compares this
-        [[nodiscard]] uint32_t GetLoadCount() const {
+        BE_CPP_ONLY("engine: the animator and the ropes") [[nodiscard]] uint32_t GetLoadCount() const {
             return _loadCount;
         }
 
-        [[nodiscard]] const ModelPose& GetPose() const {
+        BE_CPP_ONLY("a call carries no ModelPose") [[nodiscard]] const ModelPose& GetPose() const {
             return _pose;
         }
 
@@ -70,20 +70,20 @@ namespace BECore {
          * @brief Shows the model in @p pose, the only way to move its nodes. Allocates nothing.
          * @param pose of this model (ResetToRest() of its data sizes one); another one, or any without a model, is ignored
          */
-        void SetPose(const ModelPose& pose);
+        BE_CPP_ONLY("a call carries no ModelPose") void SetPose(const ModelPose& pose);
 
         /// From the space of each node to that of the model, in the pose; empty without a model
-        [[nodiscard]] Span<const Mat4> GetNodeMatrices() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Mat4> GetNodeMatrices() const {
             return {_nodeMatrices.data(), _nodeMatrices.size()};
         }
 
         /// ComputeSkinPalette() of each skin of the model in the pose; empty without a model
-        [[nodiscard]] Span<const Vector<Mat4>> GetSkinPalettes() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Vector<Mat4>> GetSkinPalettes() const {
             return {_palettes.data(), _palettes.size()};
         }
 
         /// A box around what is drawn, in the space of the model, made at the first call after a pose; empty without anything to draw
-        [[nodiscard]] const Optional<ModelBounds>& GetPoseBounds() const;
+        BE_CPP_ONLY("a call carries no ModelBounds") [[nodiscard]] const Optional<ModelBounds>& GetPoseBounds() const;
 
         BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Model)) PoolString _model;  ///< empty shows nothing
         /// A `.material.xml` every primitive is drawn with; empty: the materials of the model

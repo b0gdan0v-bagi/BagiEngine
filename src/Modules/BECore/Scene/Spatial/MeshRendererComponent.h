@@ -58,15 +58,15 @@ namespace BECore {
         }
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
-        [[nodiscard]] SpatialMeshKey GetMeshKey() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] SpatialMeshKey GetMeshKey() const;
 
         /// Loads the textures and material files of the materials again: for code that writes a sprite id, a texture path or a material path
-        void ReloadTextures();
+        BE_CPP_ONLY("tools and tests: a reload after code wrote the materials") void ReloadTextures();
 
         /// What the renderer draws the body of a box, or a plane, with
-        [[nodiscard]] Material MakeBodyMaterial() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Material MakeBodyMaterial() const;
         /// What the renderer draws the face of a box with. Like MakeBodyMaterial() it prepares a material file at its first use
-        [[nodiscard]] Material MakeFaceMaterial() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Material MakeFaceMaterial() const;
 
         BE_REFLECT_FIELD MeshShape _shape = MeshShape::Box;
         BE_REFLECT_FIELD Vec3 _size{1.0f, 1.0f, 1.0f};                  ///< world units before the node's scale; a plane reads x and z, a sphere fills it

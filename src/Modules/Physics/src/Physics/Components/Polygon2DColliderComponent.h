@@ -21,7 +21,7 @@ namespace BECore {
         ~Polygon2DColliderComponent() override = default;
 
         /// In scene units, before the scale of the node
-        [[nodiscard]] Span<const Vec2> GetPoints() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Vec2> GetPoints() const {
             return {_points.data(), _points.size()};
         }
 

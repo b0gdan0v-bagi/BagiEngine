@@ -23,7 +23,7 @@ namespace BECore {
 
         [[nodiscard]] ItemPlacement PlaceSlot(const ItemSlotQuery& query) const override;
 
-        void SetAlign(RowZoneAlign align);
+        BE_CPP_ONLY("a script writes the field align") void SetAlign(RowZoneAlign align);
 
     private:
         BE_REFLECT_FIELD RowZoneAlign _align = RowZoneAlign::Start;
