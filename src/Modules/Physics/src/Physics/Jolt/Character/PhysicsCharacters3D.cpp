@@ -125,8 +125,8 @@ namespace BECore {
             record.seen = record.inputs;
         }
 
-        /// The velocity of the step, as CharacterVirtual.h describes above ExtendedUpdate()
-        JPH::Vec3 VelocityOf(const PhysicsCharacterRecord3D& record, const JPH::Vec3& gravity, float unitsPerMeter, float deltaTime) {
+        /// The velocity of the step, as CharacterVirtual.h describes above ExtendedUpdate(); @p move is what it walks with, in metres a second
+        JPH::Vec3 VelocityOf(const PhysicsCharacterRecord3D& record, const JPH::Vec3& move, const JPH::Vec3& gravity, float unitsPerMeter, float deltaTime) {
             JPH::CharacterVirtual& character = *record.character;
             const JPH::Vec3 up = character.GetUp();
             // The platform may have been driven since the contacts were taken
@@ -140,7 +140,6 @@ namespace BECore {
                 velocity += up * eastl::min(record.jumpSpeed / unitsPerMeter, PhysicsLimits::kMaxSpeed);
             }
             velocity += gravity * deltaTime;
-            const JPH::Vec3 move = ToJolt(record.values.moveVelocity);
             velocity += move - up * move.Dot(up);
             return velocity;
         }
@@ -174,7 +173,8 @@ namespace BECore {
             JPH::CharacterVirtual& character = *record.character;
             const float unitsPerMeter = state.built.unitsPerMeter;
             const JPH::Vec3 gravity = ToJolt(state.built.gravity) * record.values.gravityScale;
-            character.SetLinearVelocity(VelocityOf(record, gravity, unitsPerMeter, deltaTime));
+            const JPH::Vec3 move = record.walk.state == CharacterWalkState::Walking ? FindPhysicsWalkVelocity3D(state, record, deltaTime) : ToJolt(record.values.moveVelocity);
+            character.SetLinearVelocity(VelocityOf(record, move, gravity, unitsPerMeter, deltaTime));
             JPH::CharacterVirtual::ExtendedUpdateSettings settings;
             const float step = record.values.stepHeight;
             settings.mStickToFloorStepDown = -character.GetUp() * step;
@@ -317,6 +317,7 @@ namespace BECore {
             }
             if (deltaTime > 0.0f) {
                 Move(state, record, deltaTime, queries);
+                AdvancePhysicsWalk3D(state, record, deltaTime);
             }
             record.jumpSpeed = 0.0f;
         }
@@ -349,6 +350,7 @@ namespace BECore {
         record.ground = nullptr;
         record.velocity = {};
         record.jumpSpeed = 0.0f;
+        StopPhysicsWalk3D(record.walk);
     }
 
 }  // namespace BECore

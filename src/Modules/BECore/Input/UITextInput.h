@@ -9,6 +9,7 @@
 
 namespace BECore {
 
+    class IInputObserver;
     class UIInput;
 
     namespace ClipboardEvents {
@@ -60,6 +61,11 @@ namespace BECore {
      */
     class UITextInput : private SubscriptionHolder {
     public:
+        /// Tells @p observer of the typed text and the keys of the holder, null for nobody; UIInput::SetObserver() sets it
+        void SetObserver(IInputObserver* observer) {
+            _observer = observer;
+        }
+
         /// Gives the focus to @p handler; the one that held it gets OnTextFocusLost. The holder asking again changes nothing
         void Focus(IUITextHandler& handler);
 
@@ -110,6 +116,7 @@ namespace BECore {
         void OnPaste(const ClipboardEvents::PasteEvent& event);
 
         IUITextHandler* _handler = nullptr;
+        IInputObserver* _observer = nullptr;
         Optional<TextInputRequest> _sent;  ///< in window units; empty when the window was asked for nothing
         Optional<TextOutputPlacement> _placement;
         uint32_t _claims = 0;

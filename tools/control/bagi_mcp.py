@@ -19,6 +19,7 @@ from pydantic import PlainValidator, WithJsonSchema
 
 import bagi_guide
 import bagi_hints
+import bagi_mcp_scenarios
 import bagi_project
 import bagi_scripts
 from bagi_control_client import ControlError
@@ -1472,6 +1473,14 @@ def state_load(path: str) -> dict[str, Any]:
 def quit_app() -> dict[str, Any]:
     """Quits the app and waits for it to exit. Answers the exit code of an app that launch_app started."""
     return session.quit()
+
+
+def _call_app(method: str, params: dict[str, Any]) -> Any:
+    return session.call(method, params)
+
+
+for _tool in (*bagi_mcp_scenarios.make_scenario_tools(_call_app).values(), bagi_mcp_scenarios.make_job_status(_call_app)):
+    server.tool()(reports_errors(_tool))
 
 
 def main() -> None:

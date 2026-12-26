@@ -17,6 +17,8 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/Render3D/RenderQualityControl.h>
+#include <BECore/Scenario/EngineScenarioHost.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -41,6 +43,7 @@
 #include <Common/EngineEnvironment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Physics/PhysicsWalkControl.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
@@ -112,10 +115,13 @@ namespace BECore::Tests {
         RegisterAgentChangesControl(service, changes);
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
+        RegisterPhysicsWalkControl(service);
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
         RegisterTerrainFilesControl(service, *assets);
         artGen.RegisterControl(service);
+        EngineScenarioHost scenarioHost([] { return RunMode::Editor; });
+        const ScenarioControl scenarios(service, scenarioHost, CoreManager::GetFileSystem());
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {

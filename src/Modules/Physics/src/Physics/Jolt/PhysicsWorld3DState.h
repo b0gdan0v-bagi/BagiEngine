@@ -17,6 +17,7 @@
 #include <Physics/Jolt/JoltJointFilter.h>
 #include <Physics/Jolt/JoltWorld.h>
 #include <Physics/Jolt/ModelShapeCache3D.h>
+#include <Physics/Jolt/Navigation/NavSearch3D.h>
 #include <Physics/Jolt/PhysicsContactListener3D.h>
 #include <Physics/Jolt/PhysicsJointConstraints3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
@@ -126,6 +127,8 @@ namespace BECore {
         Vector<PhysicsVisitor3D> keptVisitors;         // scratch of the update of the sensors
         Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
         Vector<PhysicsQueryRawHit3D> queryHits;        // scratch of the queries
+        NavSearch3D navSearch;                         // scratch of the search of a path
+        uint32_t lastWalkSerial = 0;                   // of the walks of the characters
         RopeObstacles3D ropeObstacles;                 // scratch of the step of a rope
         PhysicsRopeSkinScratch3D ropeSkinScratch;      // of the joints a rope drives
         PhysicsRopePreview3D ropePreview;              // of the debug draw without a world

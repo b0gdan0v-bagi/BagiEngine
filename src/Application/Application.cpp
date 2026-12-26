@@ -51,6 +51,7 @@
 #include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
 #include <Physics/PhysicsSimulationControl.h>
+#include <Physics/PhysicsWalkControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/McpServer.h>
@@ -348,6 +349,7 @@ namespace BECore {
         // Here and not in CoreManager with the other methods: BECore knows nothing of the physics or the scripts
         RegisterPhysicsDebugControl(CoreManager::GetControlService());
         RegisterPhysicsSimulationControl(CoreManager::GetControlService());
+        RegisterPhysicsWalkControl(CoreManager::GetControlService());
         RegisterScriptControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the app reads its configs and registers control methods.

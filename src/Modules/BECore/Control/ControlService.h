@@ -20,6 +20,7 @@ namespace BECore {
     class ControlActivity;
     class ControlCall;
     class ControlJobs;
+    class IControlCallObserver;
     class ControlLog;
     class ControlRoots;
     class ControlTouches;
@@ -136,6 +137,11 @@ namespace BECore {
 
         [[nodiscard]] const ControlActivity& Activity() const {
             return *_activity;
+        }
+
+        /// Tells @p observer of every call from now on, null for nobody; it outlives the setting of another. Main thread
+        void SetCallObserver(IControlCallObserver* observer) {
+            _callObserver = observer;
         }
 
         /// Which nodes, components and fields clients touched (ReportTouch), for the editor. Main thread only
@@ -453,13 +459,14 @@ namespace BECore {
         Fifo<UniquePtr<Request>> _inbox;  // taken from _queue, in order, waiting for the barrier
         Vector<ClientNotice> _notices;    // taken from _queuedNotices, empty between two Drain() calls; the two swap, so both keep their capacity
         HashMap<String, HandlerEntry> _handlers;
-        UniquePtr<ControlRoots> _roots;                    // behind a pointer so this header does not pull in the reflection registry
-        UniquePtr<ControlLog> _log;                        // behind a pointer so this header does not pull in the logger
-        UniquePtr<ControlActivity> _activity;              // behind a pointer for the same reason
-        UniquePtr<ControlTouches> _touches;                // behind a pointer for the same reason
-        UniquePtr<ControlFileTouches> _fileTouches;        // behind a pointer for the same reason
-        UniquePtr<ControlJobs> _jobs;                      // behind a pointer for the same reason; declared before the hooks that poll it
-        ControlCall* _currentCall = nullptr;               // whose handler or done runs now
+        UniquePtr<ControlRoots> _roots;              // behind a pointer so this header does not pull in the reflection registry
+        UniquePtr<ControlLog> _log;                  // behind a pointer so this header does not pull in the logger
+        UniquePtr<ControlActivity> _activity;        // behind a pointer for the same reason
+        UniquePtr<ControlTouches> _touches;          // behind a pointer for the same reason
+        UniquePtr<ControlFileTouches> _fileTouches;  // behind a pointer for the same reason
+        UniquePtr<ControlJobs> _jobs;                // behind a pointer for the same reason; declared before the hooks that poll it
+        ControlCall* _currentCall = nullptr;         // whose handler or done runs now
+        IControlCallObserver* _callObserver = nullptr;
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
         uint64_t _methodsVersion = 0;
         // Before _pending: a deferred call that owns an observer (run_until) removes it when it dies with the service

@@ -28,9 +28,12 @@ namespace BECore::Tests {
         // `render_quality_preview` has its own: what a weaker device draws shows in no other call, and no row had prose left to cut for it.
         // `artgen_sources` has its own: which place makes the art has no other read or write.
         // `device_screenshot` has its own: a picture reaches a client only as a tool's image, and no row had prose left to cut for it.
-        constexpr size_t kToolsListBudget = 27200;
+        // The three `scenario_*` have theirs: a project of data and scripts has no Python and no other way to write or run a playtest of its own
+        // `walk_to` has its own: a person walks a hero by the keys while they look, which takes an agent a call per turn of the way and a wall between
+        // takes its own steering; the other rows have no prose left that the guide could take
+        constexpr size_t kToolsListBudget = 28400;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 28450;
+        constexpr size_t kTotalBudget = 29650;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

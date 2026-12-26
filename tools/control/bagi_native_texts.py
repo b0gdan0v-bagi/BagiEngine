@@ -155,6 +155,14 @@ TEXTS: dict[str, Text] = {
     "script_reload": Text("Reloads changed scripts."),
     "script_log": Text("Reads script output and errors.", {"mark": "`next` of an answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
+    "scenario_list": Text("Lists playtest scenarios; `name` reads one."),
+    "scenario_write": Text("Writes a scenario; first guide(\"playtest\").", {"text": "the whole file"}),
+    "scenario_run": Text(
+        "Plays one scenario, or all; answers `job`.",
+        {"name": "none: all", "update": "writes reference pictures"},
+        next="job_status(id, wait=30) on `job`; its `result` is the report.",
+        next_when="job",
+    ),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
     "editor_changes": Text("Lists agent changes nobody has kept or reverted."),
@@ -200,7 +208,7 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(
-        "Reads a job of editor_command.",
+        "Reads a job of editor_command or scenario_run.",
         {"wait": "seconds to wait"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
@@ -227,6 +235,10 @@ TEXTS: dict[str, Text] = {
     "step": Text(
         "Runs frames. The app runs between calls unless play(paused=true) holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
+    ),
+    "walk_to": Text(
+        "Walks a character there, running frames.",
+        {"target": "or give `to`", "to": "{x,y,z}", "timeout": "game s, 30, max 60"},
     ),
     "state_dump": Text("Saves the playing app's moment to a file.", {"path": "ends in .state.xml"}),
     "state_load": Text("Returns the app to a state_dump file."),

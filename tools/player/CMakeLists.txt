@@ -71,7 +71,8 @@ if(ENGINE_BUILD_TESTS)
             RESOURCE_LOCK bagi_control_smoke
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )
-        set_tests_properties(BagiPlayerDataOnly PROPERTIES TIMEOUT 120 LABELS "smoke")
+        # It plays and walks in the time of a debug build, beside every other test of the run
+        set_tests_properties(BagiPlayerDataOnly PROPERTIES TIMEOUT 240 LABELS "smoke")
         set_tests_properties(BagiPlayerDataOnlySealed PROPERTIES TIMEOUT 300 LABELS "smoke;extended")
     elseif(NOT BE_EDITOR_ENABLED)
         # A skip of a smoke test would redden a full run (tools/alltests), so they are left out instead

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scenario/ScenarioPicture.h>
 
 namespace BECore {
 
@@ -44,6 +45,9 @@ namespace BECore {
      * that is empty or whose pixels do not fill `width * height * 4` bytes.
      */
     [[nodiscard]] std::expected<PngImage, String> EncodePng(const PixelBuffer& image, uint32_t maxSide);
+
+    /// The decoder and encoder a run of scenarios compares pictures with
+    [[nodiscard]] ScenarioPictureCodec MakeScenarioPictureCodec();
 
     /**
      * @brief Calls @p done at the end of the frame, or of a later one: of the first at whose end @p answered says true, and at the latest

@@ -58,6 +58,7 @@ The 3D twin of the 2D world, for the same `RigidBodyComponent` and sphere, box a
   - A body far easier to turn than to move (a small ball on a long arm) can stop short of a limit or a target and fall asleep there, with Jolt's default solver steps.
 - **Not there yet:** the pose of an animated model, async cooking, interpolation (2D has none either). The engine decomposes nothing at run time: the collision parts of a concave dynamic body come from the model cleanup (`tools/artgen/model3d/collision/CLAUDE.md`) or from a person.
 - **Queries** (ray casts over the built world) and the scene's pick of colliders: `Query/CLAUDE.md`.
+- **Paths** on foot over the built world (`FindPath()`): `Navigation/CLAUDE.md`.
 - **Characters** (`CharacterControllerComponent`): `Character/CLAUDE.md`.
 - **Ropes** (`RopeComponent`): `Rope/CLAUDE.md`.
 - **Findings.** `content_validate` runs the 3D rules when the scene's `FindWorldKind` is 3D, or none for a 3D-only collider (a node file): the same refusals as a run, values in metres, a 2D shape, a mask naming the layer of no collider and the model colliders' (no model, a file that does not load, the reason for a hull or mesh it cannot build, a mesh on a dynamic body or as a sensor, `density` on a mesh).

@@ -103,6 +103,8 @@ namespace BECore {
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
+            {"scenario.run", Text("the name of a scenario (`name` of its row on the Scenarios panel, `scenario_list` gives them)")},
+            {"scenario.record", OptionalText("the name of the new scenario; without one the panel's name field")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},
@@ -142,6 +144,8 @@ namespace BECore {
 
         constexpr StringView kProjectSendWatch[] = {"send.status", "send.progress", "send.sent"};
 
+        constexpr StringView kScenarioWatch[] = {"scenarios.status", "scenarios.error", "scenarios.report"};
+
         constexpr EditorLongRow kLongRows[] = {
             {"export.start", {}, kExportStartWatch, "export"},
             {"export.check", {}, kExportCheckWatch, {}},
@@ -154,6 +158,10 @@ namespace BECore {
             {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},
             {"project.fetch", {}, kProjectFetchWatch, {}},
             {"project.send.start", {}, kProjectSendWatch, {}},
+            {"scenario.run", {}, kScenarioWatch, "scenario"},
+            {"scenario.runAll", {}, kScenarioWatch, "scenario"},
+            {"scenario.record", {}, kScenarioWatch, {}},
+            {"scenario.stopRecording", {}, kScenarioWatch, {}},
         };
 
         bool Matches(StringView entry, StringView id) {

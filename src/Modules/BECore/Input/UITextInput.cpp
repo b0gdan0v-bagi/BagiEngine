@@ -1,6 +1,7 @@
 #include "UITextInput.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputObserver.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Events/ClipboardEvents.h>
 #include <imgui.h>
@@ -65,6 +66,9 @@ namespace BECore {
         if (_handler == nullptr) {
             return false;
         }
+        if (_observer != nullptr) {
+            _observer->OnTextTyped(utf8);
+        }
         _handler->OnTextInput(utf8);
         return true;
     }
@@ -80,6 +84,9 @@ namespace BECore {
     bool UITextInput::DispatchKeyDown(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         if (_handler == nullptr) {
             return false;
+        }
+        if (_observer != nullptr) {
+            _observer->OnTextKey(key, mod);
         }
         _handler->OnTextKey(key, mod, repeat);
         return true;

@@ -131,7 +131,7 @@ def test_the_window_screenshot_is_an_image_with_the_size_renamed():
 def test_a_play_a_stop_a_load_a_command_and_the_changes_tools_end_an_open_edit_group_and_no_other_new_tool_does():
     ending = {tool["name"] for tool in table()["tools"] if tool["endsGroup"]}
     assert ending == set(GROUP_ENDING_TOOLS) & set(APP_TOOLS) | set(NATIVE_GROUP_ENDING_TOOLS)
-    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle"}
+    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "scenario_run", "editor_command", "editor_changes", "editor_change_settle"}
 
 
 def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
@@ -180,14 +180,14 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate", "scenario_run"}
 
 
 def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
     tools = {tool["name"]: tool for tool in table()["tools"]}
     assert {name for name, tool in tools.items() if "next" in tool} == NEXT_ROWS
-    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command"}
-    assert tools["editor_command"]["nextWhen"] == "started"
+    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command", "scenario_run"}
+    assert tools["editor_command"]["nextWhen"] == "started" and tools["scenario_run"]["nextWhen"] == "job"
     for name in NEXT_ROWS:
         assert 0 < len(tools[name]["next"]) <= bagi_native_texts.MAX_NEXT, name
 

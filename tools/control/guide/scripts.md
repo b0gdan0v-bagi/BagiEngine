@@ -670,6 +670,41 @@ return Hero
 - Walking is the field `moveVelocity`, units a second; its y is not used.
 - `self.body:GetGroundState()` is `"OnGround"`, `"OnSteepGround"`, `"NotSupported"` or `"InAir"`. Also `GetGroundNode`, `GetGroundNormal`, `GetVelocity` (zero against a wall).
 
+## Walk a character to a point
+<!-- keywords: WalkTo, FindPath, GetWalkState, pathfinding, walk to a point, navigation, npc -->
+
+`WalkTo(point)` of a `CharacterControllerComponent` walks it on foot around what is solid and static; its `moveVelocity` is ignored until the walk ends. Here the nodes `Hero` (a walker, "Third-person hero: the walk") and `Shop` (a `TransformComponent` alone) stand on a `Static` floor:
+
+```lua
+local GoToShop = {}
+
+function GoToShop:start()
+    self.hero = self:node("Hero")
+    self.shop = self:node("Shop")
+    self.body = self:find("Hero", "CharacterControllerComponent")
+    self.world = self:sceneSystem("PhysicsWorld3D")
+    self.asked = false
+end
+
+function GoToShop:update()
+    if not self.asked and self.body:GetGroundState() == "OnGround" then
+        self.asked = true
+        local to = self.shop:worldPosition()
+        self.points = #self.world:FindPath(self.hero:worldPosition(), to)
+        self.walking = self.body:WalkTo(to)
+    end
+    self.state = self.body:GetWalkState()
+end
+
+return GoToShop
+```
+
+Give it to a node of its own: `script_write(path="assets/scripts/go_to_shop.luau", text=...)`, then `scene_add_node(name="GoToShop", components=[{"type": "ScriptComponent", "script": "assets/scripts/go_to_shop.luau"}])`.
+
+- `WalkTo` answers false before the first step of the physics and when there is no path. `GetWalkState()` is `"Idle"`, `"Walking"`, `"Arrived"` or `"Stuck"`; `StopWalk()` ends a walk.
+- `FindPath(from, to)` answers the points of a way at foot height, none when there is no way. It searches at each call: ask when you need it, not every frame.
+- `WalkTo(point, { speed = 2, reach = 1 })`: units a second and how near ends the walk.
+
 ## Third-person hero: the camera
 <!-- keywords: follow camera, third person camera, camera collision, stop at walls, spring arm -->
 
