@@ -22,9 +22,9 @@ class WindowsGame(FakeGame):
     """A FakeGame built for Windows: the executable is an .exe, the one library is the Vulkan loader; with the engine's version header
     and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
-        super().__init__(root, preset, version)
-        self.executable = self.executable.rename(self.executable.with_name(f"{TARGET}.exe"))
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None, target: str = TARGET):
+        super().__init__(root, preset, version, target)
+        self.executable = self.executable.rename(self.executable.with_name(f"{target}.exe"))
         self.library = self.library.rename(self.library.with_name("vulkan-1.dll"))
         # Through the data: a path of a Windows host has backslashes in the JSON text
         data = json.loads(self.manifest.read_text(encoding="utf-8"))

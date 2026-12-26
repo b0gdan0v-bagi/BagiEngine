@@ -14,6 +14,8 @@ The same command on Windows. The build takes `windows-clang-release` (`windows-c
 
 1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import. Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver: the build deploys it from `VULKAN_SDK\Bin` or `external/Vulkan-Loader/Windows/Bin` (its README), and an export without one is refused. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and with `--release-url` `ReleaseConfig.xml` (the build in it is the engine's commit count, as on macOS). 6. Zip.
 
+Every Windows `--app` export says before its result that the program has no signature and what Windows may show on another PC. The line holds no mark of an error or a warning, which the editor's panel would count (`src/Widgets/Export/ExportLog.cpp`).
+
 The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player/CLAUDE.md`, "Tests", runs its layout from a build of the host); the game's zip below has (`BagiDemoWindowsPlaySmoke`).
 
 ## An app's Windows package
@@ -25,6 +27,15 @@ The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player
 - `content/platform/config/ApplicationConfig.xml` is the file the app reads (the app root's, else the engine's) with `renderer` and `fallbackRenderer` of `windows/config/` and `mode="Play"`; the imports are checked as for the editor's.
 - A release package has the marker's second line `app`, so the game's saves and `engine.log` go to the user folder named after the program without `.exe` (`%APPDATA%\BagiEngine\<T>`), never into the package folder; a debug package has none and keeps writing beside the executable.
 - The executable's icon and version come from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico` else `windows/AppIcon.ico` here, and the app's `VERSION`.
+
+## A project's app
+
+`export.py build --project <project folder> --config debug|release --app --play` on Windows makes `<Name>/<Name>.exe` and `<Name>-windows-x64.zip` in `<project>/dist/<Name>-app`, with no wrapper of the project's own. The name and the staged copy the player checks: `tools/export/CLAUDE.md`, "A project's app". The layout is that of an app's Windows package above, with these differences:
+
+- What is built is the engine's `BagiPlayer`, in `<engine>/build/export/<preset>-play-app`; the imports are checked against that build's folder.
+- The built program is copied as `<Name>.exe` (a name with a dot stays whole) and gets the name, the engine's version, since a project has none of its own, and `<project>/windows/AppIcon.ico` when there is one; without it the engine's icon of the build stays.
+- `content/app/` holds the project's `config/`, `assets/` and `project.xml`.
+- A name whose part before the first dot is a device name of Windows (`CON`, `NUL`, `COM1`, ...), which no file can have, and an icon file that does not parse are refused before the configure. The macOS app of such a project is not affected.
 
 ## The name and the icon of a built executable
 
