@@ -299,6 +299,7 @@
     <item component="UIToggleComponent" field="offValue" text="The value a click on an on toggle asks for." />
     <item component="UIToggleComponent" field="onValue" text="The value of the variable that means on." />
     <item component="UITouchButtonComponent" field="action" text="The action of the input map this button holds down while a finger is on it." />
+    <item component="UITouchLookComponent" field="sensitivity" text="The mouse movement a finger dragged over the element gives for each canvas unit it goes; negative inverts both directions." />
     <item component="UITouchStickComponent" field="axisX" text="The axis of the input map the horizontal offset of the finger feeds; empty for none." />
     <item component="UITouchStickComponent" field="axisY" text="The axis of the input map the vertical offset of the finger feeds, positive downwards; empty for none." />
     <item component="UITouchStickComponent" field="baseColor" text="The colour of the round base; transparent takes a translucent white." />

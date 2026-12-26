@@ -42,7 +42,7 @@ A project folder is made into an APK by the downloaded Mac editor (its Export wi
 - `android/icon.png`: the icon, a square PNG.
 - `permissions.json`: what the app adds to the permissions and features of the engine's own manifest (`android.permission.VIBRATE` is there already, and naming it again is refused), as `{"android": {"permissions": [{"name": "android.permission.CAMERA"}], "features": []}}`.
 
-A phone has no keys and no gamepad. Give the app things to press, or a `mouse="left"` row in its `config/InputActions.xml` for an action. An on-screen stick or button gives a script its axis or action (topic `content`, "Touch controls"). A script that polls a name with none of these gets nothing there, and the export warns of each such name.
+A phone has no keys and no gamepad. Give the app things to press, or a `mouse="left"` row in its `config/InputActions.xml` for an action. An on-screen stick, button or look area gives a script its axis, its action or the mouse movement (topic `content`, "Touch controls"). A script that polls a name with none of these gets nothing there, and the export warns of each such name.
 
 ## Versions
 <!-- keywords: version, contentVersion, older project, .bagi-backup, newer project -->

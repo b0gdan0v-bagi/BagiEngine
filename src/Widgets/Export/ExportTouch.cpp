@@ -16,14 +16,26 @@ namespace BECore {
         constexpr StringView kXmlSuffixes[] = {".xml"};
         /// The mouse button a finger is (src/Modules/BECore/Input/CLAUDE.md, "Pointers and touch")
         constexpr StringView kFingerButton = "left";
-        /// The on-screen controls, which feed a name of the input map
+        /// The on-screen controls: a button and a stick feed a name of the input map, a look area the movement of the mouse
         constexpr StringView kTouchButton = "UITouchButtonComponent";
         constexpr StringView kTouchStick = "UITouchStickComponent";
+        constexpr StringView kTouchLook = "UITouchLookComponent";
         /// What takes a press: the UI components that make their element a target or read the pointer (MakesInteractive, TakesPointer) and the scene components that
         /// hold a press. A bare PointerTargetComponent takes none
-        constexpr StringView kPressComponents[] = {"UIInputClicker",         "UIToggleComponent", "UISliderComponent",  "UITextFieldComponent", "UIWindowButtonComponent",
-                                                   "UITableColumnComponent", "UIChartComponent",  "ClickableComponent", "Clickable3DComponent", "ItemGesturesComponent",
-                                                   "RmlUiDocumentComponent", kTouchButton,        kTouchStick};
+        constexpr StringView kPressComponents[] = {"UIInputClicker",
+                                                   "UIToggleComponent",
+                                                   "UISliderComponent",
+                                                   "UITextFieldComponent",
+                                                   "UIWindowButtonComponent",
+                                                   "UITableColumnComponent",
+                                                   "UIChartComponent",
+                                                   "ClickableComponent",
+                                                   "Clickable3DComponent",
+                                                   "ItemGesturesComponent",
+                                                   "RmlUiDocumentComponent",
+                                                   kTouchButton,
+                                                   kTouchStick,
+                                                   kTouchLook};
         /// The element types that take a press with no component and no attribute
         constexpr StringView kPressElements[] = {"UIDropdown", "UITreeView"};
 
@@ -224,6 +236,8 @@ namespace BECore {
             /// The actions the touch buttons hold and the axes the touch sticks feed, as written
             Vector<String> actions;
             Vector<String> axes;
+            /// A look area is there
+            bool looks = false;
         };
 
         std::expected<TouchContent, String> ReadTouchContent(const Path& project) {
@@ -249,6 +263,8 @@ namespace BECore {
                     } else if (tag == "component" && type == kTouchStick) {
                         collect("axisX", content.axes);
                         collect("axisY", content.axes);
+                    } else if (tag == "component" && type == kTouchLook) {
+                        content.looks = true;
                     }
                 });
             }
@@ -277,6 +293,9 @@ namespace BECore {
             if (Contains(map.axes, axis) && !Contains(map.mouseAxes, axis)) {
                 fed.push_back(axis);
             }
+        }
+        if (content->looks) {
+            fed.insert(fed.end(), map.mouseAxes.begin(), map.mouseAxes.end());
         }
 
         const auto scripts = ContentFiles(project, kScriptSuffixes);
