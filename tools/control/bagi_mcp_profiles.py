@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bagi_guide  # noqa: E402
 import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
+import bagi_mcp_scenarios  # noqa: E402
 import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_mcp_tools import (  # noqa: E402
@@ -775,6 +776,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_asset_tools(current_link),
         **make_list_tools(current_link),
         **make_run_tools(current_link),
+        **{name: reports_refusals(tool) for name, tool in bagi_mcp_scenarios.make_scenario_tools(link_call(current_link)).items()},
     }
     guide = make_guide_tool(profile.guide)
     howto = make_howto_tool(profile.guide)

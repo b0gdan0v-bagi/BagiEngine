@@ -14,6 +14,8 @@
 #include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Scenario/EngineScenarioHost.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -105,6 +107,8 @@ namespace BECore::Tests {
         RegisterAssetFilesControl(service, *assets);
         RegisterTerrainFilesControl(service, *assets);
         artGen.RegisterControl(service);
+        EngineScenarioHost scenarioHost([] { return RunMode::Editor; });
+        const ScenarioControl scenarios(service, scenarioHost, CoreManager::GetFileSystem());
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {

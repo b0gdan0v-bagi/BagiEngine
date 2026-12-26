@@ -406,6 +406,21 @@ The Luau script API of this app. How a script runs, with a worked example, is gu
 - With no `type`: a line that names that topic, then the index: the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
+## scenario_list
+<!-- keywords: scenario_list, scenarios, playtest, list tests -->
+
+The playtest scenarios of the project (topic `playtest`): `{scenarios: [{name, title?, error?}]}` by name; `error` says why a file cannot run. With `name`: `{name, text, title?, error?}`. Errors: `unknown_scenario`, `invalid_params`.
+
+## scenario_write
+<!-- keywords: scenario_write, write scenario, new test, playtest -->
+
+Replaces `scenarios/<name>.jsonl` with `text` and answers `{name, path, steps}`. `name`: 1 to 64 of letters, digits, `_` and `-`. The file is checked before anything is written. Errors: `bad_scenario` (with the line), `invalid_params`.
+
+## scenario_run
+<!-- keywords: scenario_run, run scenarios, playtest, report -->
+
+Starts the run and answers `{job, scenarios}` at once; without `name` every scenario, one after the other. Follow it with `job_status(id, wait=30)`; `job_cancel(id)` ends it. It ends an open edit group. `update`: writes reference pictures, changes no expectation. Errors: `unknown_scenario`, `not_editor`, `playing`, `busy`, `invalid_params`.
+
 ## editor_selection
 <!-- keywords: editor_selection, selection, selected node, this, what the person means -->
 
@@ -481,7 +496,7 @@ Sets one field of an open panel as typing in it does and answers after the frame
 ## job_status
 <!-- keywords: job_status, job, wait, progress, export, generate, long work, poll -->
 
-Reads a job that `editor_command` started (an export, a generation, a setup run): `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
+Reads a job that `editor_command` started (an export, a generation, a setup run) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
 
 - `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants).
 - `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.
@@ -496,7 +511,7 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 ## job_list
 <!-- keywords: job_list, jobs, running jobs, list jobs, what is running -->
 
-`{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
+`{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` or a `scenario_run` started is a job: an export the person started with the button is not listed.
 
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->

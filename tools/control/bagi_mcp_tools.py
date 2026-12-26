@@ -83,6 +83,9 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save")
 # What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py)
 SCRIPT_TOOLS = ("script_guide",)
 
+# The playtest scenarios of the project, control methods of the same names (`control-scenario-api.md`). Editor-only: the gateway runs nothing
+SCENARIO_TOOLS = ("scenario_list", "scenario_write", "scenario_run")
+
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
@@ -141,9 +144,9 @@ EDITOR_RUN_TOOLS = (
     "log_since",
 )
 
-# What else ends an open edit group of a client of the editor's own server: a Play commits it, a load of a dump drops the edits of the run, a
+# What else ends an open edit group of a client of the editor's own server: a Play (a scenario run plays) commits it, a load of a dump drops the edits of the run, a
 # command may do either, and an open group is neither listed nor reverted by the changes tools
-NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle")
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "scenario_run", "editor_command", "editor_changes", "editor_change_settle")
 
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
 # at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
@@ -164,6 +167,7 @@ NATIVE_OMITTED_TOOLS = ("schema",)
 APP_TOOLS = (
     tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
     + SCRIPT_TOOLS
+    + SCENARIO_TOOLS
     + ASSET_TOOLS
     + CHANGE_TOOLS
     + EDITOR_CONTEXT_TOOLS

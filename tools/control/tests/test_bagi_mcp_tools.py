@@ -135,7 +135,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     )  # fmt: skip
     art = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept", "artgen_inbox", "artgen_sources")
     changes = ("editor_changes", "editor_change_settle")
-    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
+    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + ("scenario_list", "scenario_write", "scenario_run") + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
     assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
 

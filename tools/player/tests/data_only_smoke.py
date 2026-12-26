@@ -50,6 +50,7 @@ FOLLOWED = (
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
     ("commands", "playing"),
+    ("playtest", "write-and-run-a-scenario"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
     ("art", "accept-a-variant"),
@@ -64,6 +65,7 @@ TEMPLATE = "Empty project"  # the manifest name of the template `empty`, which t
 BINDINGS = "AppBindings"  # the bindings document of that template
 CANVAS = "Screen"  # its node with a UICanvasComponent
 LABEL_SHOWN = "1"  # the label of the rule's recipe once the rule ran
+LABEL_MISSED = "2"  # a text the label never shows, for a scenario that has to fail
 LOOK_NODE = "Look"
 GROUND = "ground"  # the file name of the terrain
 GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks about
@@ -110,6 +112,7 @@ ART_FROM_PICTURE = "idol"  # the name of the model ordered from the first of ART
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
+SCENARIO_SECONDS = 120.0
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
 
@@ -549,6 +552,33 @@ def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     touch.run("scene_save")
 
 
+def run_scenario(recipe: Recipe, name: str, text: str) -> dict:
+    """The ended job of the scenario `name`, written and run by the recipe."""
+    recipe.run("scenario_write", {"<name>": name, "text": text})
+    started = recipe.run("scenario_run", {"<name>": name})
+    deadline = time.monotonic() + SCENARIO_SECONDS
+    while True:
+        job = recipe.run("job_status", {"id": started["job"]})
+        if job["state"] != "running":
+            return job
+        check(time.monotonic() < deadline, f"{recipe.name}: the run has not ended in {SCENARIO_SECONDS} s: {job}")
+
+
+def play_scenario(recipes: dict[str, Recipe], made: Made) -> None:
+    """The recipe's scenario over the project's button passes; the same one expecting another text fails and says both texts."""
+    recipe = recipes["write-and-run-a-scenario"]
+    written = recipe.block("jsonl").replace("<app>", PROJECT_NAME).replace("<button>", made.button).replace("<label>", made.label)
+
+    passed = run_scenario(recipe, "click", written.replace("<text>", LABEL_SHOWN))
+    check(passed["state"] == "succeeded" and passed["result"]["passed"] == 1, f"{recipe.name}: the scenario did not pass: {passed}")
+
+    failed = run_scenario(recipe, "click", written.replace("<text>", LABEL_MISSED))
+    rows = failed.get("result", {}).get("scenarios", [])
+    check(failed["state"] == "failed" and len(rows) == 1 and not rows[0]["passed"], f"{recipe.name}: the scenario did not fail: {failed}")
+    check(LABEL_MISSED in rows[0].get("expected", "") and LABEL_SHOWN in rows[0].get("actual", ""),
+          f"{recipe.name}: the report does not say what was expected and what came: {rows[0]}")
+
+
 def write_layout(project: Path, recipe: Recipe) -> None:
     """The two files the recipe shows, written as an agent's own file tool writes them."""
     workspaces, config = recipe.blocks.get("xml", ["", ""])
@@ -601,6 +631,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             check_and_save(recipes)
             play(server, recipes, made)
             play_touch(server, recipes, made)
+            play_scenario(recipes, made)
             check_export(server, recipes)
             choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)

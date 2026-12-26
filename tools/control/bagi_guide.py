@@ -82,6 +82,7 @@ TOPICS = {
     "scenes": Topic("the scenes of the app: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
     "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
+    "playtest": Topic("playtest scenarios: write one, run it, read the report", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
     "limits": Topic("what is the person's alone (accounts, tokens, money), what nothing here does, and what to tell them", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),

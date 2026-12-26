@@ -155,6 +155,14 @@ TEXTS: dict[str, Text] = {
     "script_reload": Text("Reloads changed scripts."),
     "script_log": Text("Reads script output and errors.", {"mark": "`next` of an answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
+    "scenario_list": Text("Lists playtest scenarios; `name` reads one."),
+    "scenario_write": Text("Writes a scenario; first guide(\"playtest\").", {"text": "the whole file"}),
+    "scenario_run": Text(
+        "Plays one scenario, or all; answers `job`.",
+        {"name": "none: all", "update": "writes reference pictures"},
+        next="job_status(id, wait=30) on `job`; its `result` is the report.",
+        next_when="job",
+    ),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
     "editor_changes": Text("Lists agent changes nobody has kept or reverted."),
@@ -200,7 +208,7 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(
-        "Reads a job of editor_command.",
+        "Reads a job of editor_command or scenario_run.",
         {"wait": "seconds to wait"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
