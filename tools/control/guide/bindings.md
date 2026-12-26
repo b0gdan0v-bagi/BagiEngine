@@ -5,7 +5,9 @@ A bindings document says "on this event, when this holds, call this method", whi
 ## Add a rule
 <!-- keywords: add rule, add binding, doc_list_insert, bindings document, doc_save, link -->
 
-doc_list(scope="app") names the document (`config:<Name>`); doc_open(path="config/<Name>.xml") opens it if the list does not show it open. doc_list_insert(document="config:<Name>", path="bindings", value={"id": "OnPlay", "on": "ActionEvent", "when": "event.action == 'play'", "call": "ui.SetVar", "args": "'score', 1"}) adds a rule at the end (`when` is optional); `machines` takes a machine the same way. doc_set changes one attribute (`machines[0].states[0].transitions[0].to`), doc_save writes the file.
+`doc_list(scope="app")` names the document (`config:<Name>`); `doc_open(path="config/<Name>.xml")` opens it if the list does not show it open. `doc_list_insert(document="config:<Name>", path="bindings", value={"id": "OnPlay", "on": "ActionEvent", "when": "event.action == 'Play'", "call": "ui.SetVarInt", "args": "'score', 1"})` adds a rule at the end (`when` is optional); `machines` takes a machine the same way. `doc_set` changes one attribute (`machines[0].states[0].transitions[0].to`), `doc_save(document="config:<Name>")` writes the file.
+
+A label that shows the variable, on the node of a canvas: `scene_list_insert(node="<canvas>", component="UICanvasComponent", path="elements", value={"type": "UIElement", "name": "Score", "anchor": "Top", "y": "40", "width": "320", "height": "64", "components": [{"type": "UITextComponent", "text": "{score}", "align": "Center"}]})`, then `scene_save()`.
 
 - A document that does not link is refused at doc_save: `save_failed`, the message reads `Bindings 'the document': <where>: <what>` and the file stays as it was. content_validate lists the same problem.
 - A save writes the edited element whole, so the layout of its lines is the serializer's, not the file's.

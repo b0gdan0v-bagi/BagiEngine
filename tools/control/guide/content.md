@@ -53,7 +53,7 @@ Layout members of an element:
 ## A UI button
 <!-- keywords: ui button, UIInputClicker, add a button, scene_put elements, button json -->
 
-A button, as an entry of `elements` for scene_put:
+A button is an entry of a canvas's `elements`. Add it with `scene_list_insert(node="<canvas>", component="UICanvasComponent", path="elements", value=...)`, `<canvas>` being the node of the canvas and `value` this:
 
 ```json
 {"type": "UIElement", "name": "Play", "anchor": "Center", "y": "60", "width": "240", "height": "72", "fontSize": 32,
@@ -93,7 +93,7 @@ A click only sends the action with its `value`: a script or a rule sets the vari
 ## A key on a button
 <!-- keywords: key on a button, shortcut, keyboard button, press with key, InputActions, hotkey -->
 
-A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. doc_open(path="config/InputActions.xml"), then doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"}) and doc_save before `play`.
+A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. `doc_open(path="config/InputActions.xml")`, then `doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"})` and `doc_save(document="config:InputActions")` before `play`.
 
 The key does not go through the button: a hidden or disabled one does not stop it, and the event's `value` is empty.
 
@@ -160,5 +160,5 @@ doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->
 
-- content_validate(cook=True) checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
-- scene_save() writes the active scene, doc_save(document) a document. Both say which file they wrote.
+- `content_validate(cook=True)` checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
+- `scene_save()` writes the active scene, `doc_save(document)` a document. Both say which file they wrote.
