@@ -79,9 +79,10 @@ namespace BECore {
          *
          * Refused during a Play, with an open edit group, unsaved documents or an attached program, so that no Save writes the undone state back.
          * Content older than this editor writes is migrated; a point it cannot read is undone again and refused. Not to be called while a scene
-         * updates or draws.
+         * updates or draws. Run from a call of a control client, by whatever way it came, it is that client's: the points it makes have it as their
+         * author and the files it writes or deletes are reported as its touches. A person's own restore has neither.
          */
-        [[nodiscard]] std::expected<ProjectRestore, ControlError> Restore(uint64_t point, Span<const String> paths, StringView author);
+        [[nodiscard]] std::expected<ProjectRestore, ControlError> Restore(uint64_t point, Span<const String> paths);
 
     private:
         struct RestoreBlock {

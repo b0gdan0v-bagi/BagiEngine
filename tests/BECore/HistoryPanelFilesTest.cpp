@@ -1,5 +1,7 @@
 // The History panel's Project files tab: its rows over the restore points of a project folder, a restore through the panel's commands, and the refusals.
 
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -9,6 +11,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -23,6 +26,7 @@ namespace BECore::Tests {
 
         constexpr StringView kFirst = "assets/scripts/a.luau";
         constexpr StringView kSecond = "assets/scripts/b.luau";
+        constexpr StringView kAdded = "assets/scripts/c.luau";
         constexpr int kSteadyFrames = 8;
 
         class HistoryPanelModelFilesTest : public ::testing::Test {
@@ -70,6 +74,28 @@ namespace BECore::Tests {
                 return owned;
             }
 
+            /// Run() inside a control call of @p client, which is where `editor_command` emits a row
+            template <class TCommand>
+            void RunAs(const IntrusivePtr<ControlClient>& client, const TCommand& command, StringView argument = {}) {
+                _service.RegisterHandler("panel_command", [this, &command, argument](ControlCall& call) {
+                    EXPECT_TRUE(_model->RunCommand(command.View(), argument));
+                    call.ReplyEmpty();
+                });
+                _service.Post(MakeRequestText(1, "panel_command", {}), [](const String&) {}, client);
+                _service.Drain();
+                _service.UnregisterHandler("panel_command");
+                _model->Update();
+            }
+
+            [[nodiscard]] static String NewestAuthor() {
+                const ProjectHistory* const history = ProjectHistorySession::GetInstance().FindHistory();
+                if (history == nullptr) {
+                    return "<off>";
+                }
+                const auto points = history->Points();
+                return points && !points->empty() ? points->front().author : String("<none>");
+            }
+
             const HistoryPanelView& View() const {
                 return _model->GetView();
             }
@@ -113,6 +139,28 @@ namespace BECore::Tests {
             EXPECT_EQ(Read(kFirst), "return 1");
             EXPECT_EQ(Read(kSecond), "return 1");
             EXPECT_EQ(View().points.size(), 3u);
+            EXPECT_EQ(NewestAuthor(), "") << "the person's own restore is no client's";
+            EXPECT_EQ(_service.FileTouches().Size(), 0u);
+        }
+
+        TEST_F(HistoryPanelModelFilesTest, ARestoreAnAgentRunsIsItsOwnAndListed) {
+            Connect();
+            const String opened = View().points.front().point;
+            WriteFile(_project / kAdded, "return 3");
+            const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+
+            RunAs(agent, EditorCommandIds::kHistoryRestore, opened);
+            ASSERT_TRUE(View().canConfirm);
+            RunAs(agent, EditorCommandIds::kHistoryRestoreConfirm);
+
+            EXPECT_EQ(Read(kFirst), "return 1");
+            EXPECT_EQ(NewestAuthor(), "agent");
+            bool removedListed = false;
+            const ControlFileTouches& touches = _service.FileTouches();
+            for (size_t i = 0; i < touches.Size(); ++i) {
+                removedListed = removedListed || (StringView(touches.At(i).path) == kAdded && touches.At(i).pastUndo);
+            }
+            EXPECT_TRUE(removedListed);
         }
 
         TEST_F(HistoryPanelModelFilesTest, OneListedFileIsRestoredAloneAndACancelRestoresNothing) {

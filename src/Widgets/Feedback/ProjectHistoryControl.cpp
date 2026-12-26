@@ -6,7 +6,6 @@
 #include <BECore/Control/ControlService.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ProjectHistoryControl.gen.hpp>
-#include <Widgets/Feedback/ControlClientLabel.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
 #include <chrono>
 
@@ -145,7 +144,7 @@ namespace BECore {
             return paths;
         }
 
-        void HandleRestore(ControlCall& call, ControlService& service, ProjectHistorySession& session) {
+        void HandleRestore(ControlCall& call, ProjectHistorySession& session) {
             const auto point = ReadCount(call.Params(), "point");
             if (!point || !*point) {
                 call.Fail(ControlErrors::kInvalidParams, "'point' has to be the number of a restore point (project_history lists them)");
@@ -156,19 +155,10 @@ namespace BECore {
                 call.Fail(paths.error());
                 return;
             }
-            Array<char, kControlClientLabelSize> buffer{};
-            const StringView author = call.GetClient() != nullptr ? ControlClientLabel(call.GetClient(), buffer) : StringView();
-            const auto restored = session.Restore(**point, *paths, author);
+            const auto restored = session.Restore(**point, *paths);
             if (!restored) {
                 call.Fail(restored.error());
                 return;
-            }
-            // The person sees the files an agent's restore changed
-            for (const String& path : restored->written) {
-                service.ReportFileTouch(path);
-            }
-            for (const String& path : restored->removed) {
-                service.ReportFileTouch(path, ControlFileChange::PastUndo);
             }
             ProjectRestoreAnswer answer;
             answer.point = **point;
@@ -186,7 +176,7 @@ namespace BECore {
 
     void RegisterProjectHistoryControl(ControlService& service, ProjectHistorySession& session) {
         service.RegisterHandler(kHistoryMethod, [&session](ControlCall& call) { HandleHistory(call, session); });
-        service.RegisterHandler(kRestoreMethod, [&service, &session](ControlCall& call) { HandleRestore(call, service, session); });
+        service.RegisterHandler(kRestoreMethod, [&session](ControlCall& call) { HandleRestore(call, session); });
         service.DescribeMethod(kHistoryMethod, {"The restore points of the open project's files, newest first, or with point what one of them changed",
                                                 {{"point", "integer", false, "A point to show the files of"}, {"limit", "integer", false, "Most points to list"}},
                                                 /*quiet=*/true});

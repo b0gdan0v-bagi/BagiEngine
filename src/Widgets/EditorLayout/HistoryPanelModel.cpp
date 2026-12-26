@@ -164,7 +164,7 @@ namespace BECore {
 
     void HistoryPanelModel::Restore(Span<const String> paths) {
         const uint64_t point = _asked;
-        const auto restored = ProjectHistorySession::GetInstance().Restore(point, paths, {});
+        const auto restored = ProjectHistorySession::GetInstance().Restore(point, paths);
         CloseQuestion();
         if (!restored) {
             SetOutcome(restored.error().message);

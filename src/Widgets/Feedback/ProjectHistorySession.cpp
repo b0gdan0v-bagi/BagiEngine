@@ -40,6 +40,16 @@ namespace BECore {
             return MigrateProjectContent(folder, folder / kProjectBackupFolder / "content-{}"_format(found.oldest));
         }
 
+        /// Nothing is recorded for a restore no client asked for (ControlService::ReportFileTouch)
+        void ReportRestored(ControlService& service, const Vector<String>& written, const Vector<String>& removed) {
+            for (const String& path : written) {
+                service.ReportFileTouch(path);
+            }
+            for (const String& path : removed) {
+                service.ReportFileTouch(path, ControlFileChange::PastUndo);
+            }
+        }
+
         String JoinIds(const Vector<String>& ids) {
             String joined;
             for (const String& id : ids) {
@@ -175,13 +185,16 @@ namespace BECore {
         return std::move(*preview);
     }
 
-    std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths, StringView author) {
+    std::expected<ProjectRestore, ControlError> ProjectHistorySession::Restore(uint64_t point, Span<const String> paths) {
         if (Optional<ControlError> refusal = FindRestoreRefusal()) {
             return std::unexpected(std::move(*refusal));
         }
         if (const auto found = _history->Point(point); !found) {
             return std::unexpected(MakeControlError(ProjectHistoryErrors::kUnknownPoint, found.error()));
         }
+        Array<char, kControlClientLabelSize> buffer{};
+        const ControlClient* const client = _service->GetCurrentClient();
+        const StringView author = client != nullptr ? ControlClientLabel(client, buffer) : StringView{};
         auto restored = _history->Restore(point, paths, author, "Restored point {}"_format(point));
         ++_revision;  // it makes points of its own, also when it stops half way
         if (!restored) {
@@ -191,6 +204,7 @@ namespace BECore {
                     Vector<String> written = stopped->added;
                     written.insert(written.end(), stopped->changed.begin(), stopped->changed.end());
                     TakeInRestoredFiles(*_service, written, stopped->removed);
+                    ReportRestored(*_service, written, stopped->removed);
                 }
             }
             return std::unexpected(MakeControlError(ProjectHistoryErrors::kRestoreFailed, std::move(restored.error())));
@@ -203,6 +217,7 @@ namespace BECore {
         }
         Capture(author, "Migrated point {}"_format(point));  // nothing new unless the content was older
         TakeInRestoredFiles(*_service, restored->written, restored->removed);
+        ReportRestored(*_service, restored->written, restored->removed);
         _saveSeen = false;
         return std::move(*restored);
     }
