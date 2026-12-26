@@ -51,6 +51,9 @@ class ServerTestCase(unittest.TestCase):
         options.update(self.server_options(root))
         self.server = serve.make_server(self.dist, "127.0.0.1", 0, self.cross_origin_isolation, **options)
         self.port = self.server.server_address[1]
+        # server_close() then joins the request threads, so none of them is still at work in the temp folder when it is removed. It
+        # waits for ever for a client that keeps its connection, so every case closes its own.
+        self.server.daemon_threads = False
         thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()
         self.addCleanup(self.stop_server, thread)
@@ -297,6 +300,81 @@ class RoutingTest(ServerTestCase):
             self.assertEqual(response.status, 200)
         finally:
             connection.close()
+
+
+class ServedFileTest(ServerTestCase):
+    """The file behind an answer. Windows cannot remove or replace an open one, and whoever holds a whole answer may do either at once
+    (`test_web_smoke.py` removes a folder of a running server)."""
+
+    def before_each_write(self, call):
+        """Has `call(data)` run before every write of the server to a connection it takes from now on."""
+        handler = self.server.RequestHandlerClass
+        setup = handler.setup
+
+        def watched_setup(this):
+            setup(this)
+            write = this.wfile.write
+
+            def watched(data):
+                call(data)
+                return write(data)
+
+            this.wfile.write = watched
+
+        patch = unittest.mock.patch.object(handler, "setup", watched_setup)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_no_file_is_open_at_the_write_that_completes_the_answer(self):
+        large = os.urandom(2 * serve.COPY_CHUNK + 5)
+        (self.dist / "large.bin").write_bytes(large)
+        (self.dist / "empty.bin").write_bytes(b"")
+        etag = self.request("/large.bin").headers["etag"]
+        opened, open_at_write = [], []
+        self.before_each_write(lambda data: open_at_write.append(any(not stream.closed for stream in opened)))
+        open_path = Path.open
+
+        def collected(path, *args, **kwargs):
+            opened.append(open_path(path, *args, **kwargs))
+            return opened[-1]
+
+        cases = (("a body in several pieces", "GET", "/large.bin", {}, 200, large),
+                 ("HEAD", "HEAD", "/large.bin", {}, 200, b""),
+                 ("304", "GET", "/large.bin", {"If-None-Match": etag}, 304, b""),
+                 ("an empty file", "GET", "/empty.bin", {}, 200, b""))
+        with unittest.mock.patch.object(Path, "open", collected):
+            for name, method, path, headers, status, body in cases:
+                with self.subTest(name):
+                    opened.clear()
+                    open_at_write.clear()
+                    response = self.request(path, method=method, headers=headers)
+                    self.assertEqual((response.status, len(response.body)), (status, len(body)))
+                    self.assertTrue(response.body == body, "the body is not the file")
+                    self.assertTrue(opened, "no file was opened through Path.open, so nothing was watched")
+                    self.assertFalse(open_at_write[-1])
+
+    def test_a_file_that_changed_size_after_the_headers_gives_no_more_than_they_said(self):
+        path = self.dist / "changing.bin"
+        replacement = []
+
+        def replace_after_the_headers(data):
+            if data.startswith(b"HTTP/"):
+                path.write_bytes(replacement[0])
+
+        self.before_each_write(replace_after_the_headers)
+        # a file that grew is cut at the length of the headers; one that shrank ends the connection, which a client would else wait on
+        for name, after, header, body in (("grew", b"0123456789", "Connection: close\r\n", b"01234"), ("shrank", b"01", "", b"01")):
+            with self.subTest(name):
+                path.write_bytes(b"01234")
+                replacement[:] = [after]
+                with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+                    connection.sendall(f"GET /changing.bin HTTP/1.1\r\nHost: x\r\n{header}\r\n".encode())
+                    received = b""
+                    while chunk := connection.recv(65536):
+                        received += chunk
+                head, _, sent = received.partition(b"\r\n\r\n")
+                self.assertIn(b"Content-Length: 5\r\n", head)
+                self.assertEqual(sent, body)
 
 
 class CrossOriginIsolationTest(ServerTestCase):

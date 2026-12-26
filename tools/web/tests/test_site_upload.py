@@ -4,6 +4,7 @@ No network and no real site. Every exception a test provokes goes through `refus
 token in the text and the `repr` of each of them and in everything the module printed."""
 
 import contextlib
+import errno
 import gzip
 import hashlib
 import http.client
@@ -31,6 +32,11 @@ MARKER = "TOKENMARKER7f3a"
 TOKEN = f"{MARKER}-abc123"
 SHA = hashlib.sha256(b"x").hexdigest()
 TLS_DATA = Path(__file__).resolve().parents[3] / "tests" / "BECore" / "Tls" / "data"
+# how long a "hang" server holds a request without an answer
+HANG_SECONDS = 10
+# The client's timeout against such a server, below the hold. It bounds the connect too, and a connect that times out is tried again,
+# so it leaves a loaded machine the time to make one.
+ANSWER_TIMEOUT_SECONDS = 3
 
 
 class SiteHandler(http.server.BaseHTTPRequestHandler):
@@ -57,7 +63,7 @@ class SiteHandler(http.server.BaseHTTPRequestHandler):
             return
         elif mode == "hang":
             record["body"] = self.rfile.read(length)
-            server.release.wait(10)
+            server.release.wait(HANG_SECONDS)
             return
         body = server.answer
         self.send_response(status)
@@ -457,8 +463,8 @@ class UploadPutTest(SiteUploadTestCase):
         tar_path, sha = self.tar_of(self.make_package())
         server = self.start_server()
         server.mode = "hang"
-        error = self.refused(self.upload, server, tar_path, sha, timeout=0.5)
-        self.assertIn("0.5", str(error))
+        error = self.refused(self.upload, server, tar_path, sha, timeout=ANSWER_TIMEOUT_SECONDS)
+        self.assertIn(f"did not answer within {ANSWER_TIMEOUT_SECONDS} s", str(error))
 
     def test_a_site_that_drops_the_connection_without_an_answer_is_an_error(self) -> None:
         tar_path, sha = self.tar_of(self.make_package(), size_hint=24 * site_upload.PIECE_BYTES)
@@ -566,7 +572,7 @@ class UploadPutTest(SiteUploadTestCase):
         tar_path, sha = self.tar_of(self.make_package())
         server = self.start_server()
         server.mode = "hang"
-        self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.refused(self.upload, server, tar_path, sha, timeout=ANSWER_TIMEOUT_SECONDS)
         self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
@@ -756,6 +762,56 @@ class DriveUploadTest(SiteUploadTestCase):
                      sleep=self.slept.append, which=self.which, runner=self.bagi_ci)
         self.assertEqual(len(tries), len(site_upload.RETRY_WAIT_SECONDS) + 1)
 
+    def test_a_connect_that_times_out_is_a_failed_connect_and_is_tried_again(self) -> None:
+        tar_path, sha = self.package()
+        failures = {"the socket's timeout": TimeoutError("timed out"),
+                    "the system's": OSError(errno.ETIMEDOUT, "the connection attempt timed out")}
+        routes = {"upload": (site_upload.upload, {"which": self.which, "runner": self.bagi_ci}),
+                  "upload_put": (site_upload.upload_put, {})}
+        for name, failure in failures.items():
+            for route, (call, extra) in routes.items():
+                with self.subTest(failure=name, route=route):
+                    self.slept.clear()
+                    tries: list[str] = []
+                    error = self.refused(call, SITE, PAGE, tar_path, sha, TOKEN, connect=self.failing(failure, tries),
+                                         sleep=self.slept.append, **extra)
+                    self.assertIn(f"cannot connect to {SITE}: TimeoutError", str(error))
+                    self.assertEqual(len(tries), len(site_upload.RETRY_WAIT_SECONDS) + 1)
+                    self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS))
+
+    def test_a_connection_the_system_gave_up_is_posted_again(self) -> None:
+        tar_path, sha = self.package()
+        for step in ("send", "getresponse"):
+            with self.subTest(step):
+                self.slept.clear()
+                server = self.start_server()
+                server.answers(200, {"page": PAGE})
+                failures = [OSError(errno.ETIMEDOUT, "the connection timed out")]
+                connect = self.given_up_once(server, step, failures)
+                self.assertEqual(site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append,
+                                                    which=self.which, runner=self.bagi_ci), {"page": PAGE})
+                self.assertEqual(failures, [])
+                self.assertEqual(self.slept, [site_upload.RETRY_WAIT_SECONDS[0]])
+
+    @staticmethod
+    def given_up_once(server: RecordingServer, step: str, failures: list[OSError]):
+        """A `connect` to `server` whose method `step` raises the failure of `failures` the first time it is called."""
+
+        class GivenUp(http.client.HTTPConnection):
+            pass
+
+        def fail_first(self, *args):
+            if failures:
+                if self.sock is None:
+                    self.connect()
+                # nothing more comes on a connection the system gave up, so the read for an early answer must not wait for one
+                self.sock.shutdown(socket.SHUT_RDWR)
+                raise failures.pop()
+            return getattr(http.client.HTTPConnection, step)(self, *args)
+
+        setattr(GivenUp, step, fail_first)
+        return lambda host, timeout: GivenUp("127.0.0.1", server.port, timeout=timeout)
+
     def failing(self, failure: OSError, tries: list[str]):
         """A `connect` whose connections fail with `failure` when they are made; `tries` gets the host of each."""
 
@@ -835,7 +891,7 @@ class DriveUploadTest(SiteUploadTestCase):
         tar_path, sha = self.package()
         server = self.start_server()
         server.mode = "hang"
-        self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.refused(self.upload, server, tar_path, sha, timeout=ANSWER_TIMEOUT_SECONDS)
         self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
