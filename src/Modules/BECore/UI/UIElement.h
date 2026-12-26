@@ -321,8 +321,8 @@ namespace BECore {
         /// text of a button's children follow it
         [[nodiscard]] UIStateLook::State GetVisualState() const;
 
-        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, `HoldsPointer()`, is a `stateOwner`, or is a control that
-        /// reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
+        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, `HoldsPointer()`, is a `stateOwner`, or is a
+        /// control that reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
         [[nodiscard]] virtual bool OwnsState() const;
 
         /// Runtime, called by the canvas before it draws the element: the state of the nearest ancestor that `OwnsState()`, null for none. Ignored by an element that `OwnsState()`. Not

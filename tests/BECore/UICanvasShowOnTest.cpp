@@ -6,6 +6,10 @@
 #include <BECore/Input/PointerId.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Scene/ScenePick.h>
+#include <BECore/Tutorial/TutorialData.h>
+#include <BECore/Tutorial/TutorialHost.h>
+#include <BECore/Tutorial/TutorialTarget.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <Common/ControlTestSupport.h>
@@ -50,6 +54,14 @@ namespace BECore::Tests {
         public:
             bool IsTouchDevice() const override {
                 return true;
+            }
+        };
+
+        /// A target that names a canvas element asks the game nothing
+        class SilentTutorialGame : public ITutorialHost {
+        public:
+            const Context* GetTutorialContext() override {
+                return nullptr;
             }
         };
 
@@ -129,6 +141,25 @@ namespace BECore::Tests {
         Draw();
         EXPECT_FALSE(_canvas->IsShown());
         EXPECT_FALSE(IsJumpDown());
+    }
+
+    TEST_F(UICanvasShowOnTest, TheLayoutOfAHiddenTouchCanvasIsNoTargetOfAPickOrATutorial) {
+        Scene& scene = Require(_manager->GetSceneByName("Main"_intern));
+        TutorialTarget target;
+        target.canvas = "Pad";
+        target.element = "Jump";
+        SilentTutorialGame game;
+        String scratch;
+        Environment().SetTouchDeviceOverride(true);
+        Draw();
+        EXPECT_NE(ScenePick::PickAt(scene, 50.0f, 50.0f).element, nullptr);
+        EXPECT_TRUE(FindTutorialTargetRect(scene, target, game, scratch).has_value());
+
+        Environment().SetTouchDeviceOverride(false);
+        Draw();
+        ASSERT_TRUE(_canvas->GetLayout().HasLayout());
+        EXPECT_EQ(ScenePick::PickAt(scene, 50.0f, 50.0f).node, nullptr);
+        EXPECT_FALSE(FindTutorialTargetRect(scene, target, game, scratch).has_value());
     }
 
     TEST_F(UICanvasShowOnTest, AFingerOnTheWindowOrATouchWindowShowsItWhileNoOverrideSaysOtherwise) {

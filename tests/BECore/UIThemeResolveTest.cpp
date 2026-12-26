@@ -17,10 +17,10 @@
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
-#include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
+#include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindowLayer.h>
