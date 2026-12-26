@@ -221,7 +221,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It makes no Windows app of your project: that needs a build of the engine. The Mac editor makes a Mac app and a web page (step 6).
+- The package makes no Windows app of your project: the Mac editor makes a Mac app and a web page (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The **Generate** panel is not there: it needs Python.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

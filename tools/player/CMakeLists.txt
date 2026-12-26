@@ -65,4 +65,17 @@ if(ENGINE_BUILD_TESTS)
         # A skip of a smoke test would redden a full run (tools/alltests), so they are left out instead
         message(STATUS "BagiPlayer: the smoke tests of the editor's packages need the editor, none is registered in this build")
     endif()
+    # BagiPlayerWindowsProjectSmoke: the Windows zip of a project folder from the real release export (a build of its own in
+    # build/export/), run as on a friend's PC (tools/export/windows/CLAUDE.md, "A project's app"). The export needs no editor. The first
+    # run is a full release build, hence the TIMEOUT; the lock is the build folder it shares with BagiDemoWindowsPlaySmoke
+    if(WIN32 AND Python3_FOUND AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES)
+        add_test(NAME BagiPlayerWindowsProjectSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_project_smoke.py)
+        set_tests_properties(BagiPlayerWindowsProjectSmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 3000
+            RESOURCE_LOCK bagi_windows_export_build
+            LABELS "smoke;extended"
+            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+        )
+    endif()
 endif()

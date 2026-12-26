@@ -37,6 +37,8 @@ The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player
 - `content/app/` holds the project's `config/`, `assets/` and `project.xml`.
 - A name whose part before the first dot is a device name of Windows (`CON`, `NUL`, `COM1`, ...), which no file can have, and an icon file that does not parse are refused before the configure. The macOS app of such a project is not affected.
 
+ctest `BagiPlayerWindowsProjectSmoke` (`tools/player/CLAUDE.md`, "Tests") runs this app for real.
+
 ## The name and the icon of a built executable
 
 `pe_resources.brand` rewrites the caller's copy of a PE32+ executable on any host: its version resource (the fields of `cmake/BagiWindowsResource.cmake`) and, given an `.ico`, its icons; every other resource keeps its bytes.

@@ -65,7 +65,7 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 ## An app from a project
 
-On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app"). `--platform web` in place of `--app --play` makes its web page, on macOS or Windows (`tools/export/web/CLAUDE.md`).
+On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app"). On Windows the same command makes `<Name>/<Name>.exe` and `<Name>-windows-x64.zip` there (`tools/export/windows/CLAUDE.md`, "A project's app"). `--platform web` in place of `--app --play` makes its web page, on macOS or Windows (`tools/export/web/CLAUDE.md`).
 
 The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
 
@@ -99,3 +99,5 @@ ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, la
 The five are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.
+
+ctest `BagiPlayerWindowsProjectSmoke` (`tests/windows_project_smoke.py`, Windows, label `extended`) makes the Windows zip of such a copy, with an icon of its own, by the real release export and plays it as a friend's PC would ("An app from a project"). It is the only check that Windows loads an executable whose resources the export has rewritten. It needs no editor in the build; the export makes its own.
