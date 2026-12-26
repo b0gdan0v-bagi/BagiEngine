@@ -35,7 +35,7 @@ namespace BECore {
         [[nodiscard]] Optional<std::expected<Path, String>> Poll();
 
         [[nodiscard]] float GetProgress() const {
-            return _reading.IsRunning() ? 1.0f : _runner->GetProgress();
+            return _reading.IsRunning() ? 1.0f : _runner->GetProgress().fraction;
         }
 
         /// The answer is then that the download was cancelled. A project that was downloaded all the same stays, with its record

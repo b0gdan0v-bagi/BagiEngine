@@ -87,9 +87,25 @@ namespace BECore::Tests {
         }
 
         TEST(BagiCiTest, ProgressIsThatOfTheLastLineWhateverTheName) {
-            EXPECT_EQ(ParseBagiCiProgress("[1/2] my project.zip 40%\n"), Optional<float>(0.2f));
-            EXPECT_EQ(ParseBagiCiProgress("[1/2] ?? ??.zip 100%\r\n[2/2] unpacking 50%\r\nnoise\n"), Optional<float>(0.75f));
+            const auto first = ParseBagiCiProgress("[1/2] my project.zip 40%\n");
+            ASSERT_TRUE(first);
+            EXPECT_FLOAT_EQ(first->fraction, 0.2f);
+            EXPECT_FALSE(first->packing);
+            const auto last = ParseBagiCiProgress("[1/2] ?? ??.zip 100%\r\n[2/2] unpacking 50%\r\nnoise\n");
+            ASSERT_TRUE(last);
+            EXPECT_FLOAT_EQ(last->fraction, 0.75f);
+            EXPECT_FALSE(last->packing);
             EXPECT_FALSE(ParseBagiCiProgress("[3/2] x 10%\n[1/2] x 101%\nbagi-ci: 5%\n"));
+        }
+
+        TEST(BagiCiTest, ProgressOfAPutSaysWhetherItStillPacks) {
+            const auto packing = ParseBagiCiProgress("[1/1] packing 100%\nbagi-ci: packed\n");
+            ASSERT_TRUE(packing);
+            EXPECT_TRUE(packing->packing);
+            const auto sending = ParseBagiCiProgress("[1/1] packing 100%\nbagi-ci: packed\n[1/1] packing-project.zip 30%\n");
+            ASSERT_TRUE(sending);
+            EXPECT_FALSE(sending->packing);
+            EXPECT_FLOAT_EQ(sending->fraction, 0.3f);
         }
 
 #if !defined(SDL_PLATFORM_WINDOWS) && !defined(SDL_PLATFORM_EMSCRIPTEN)

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_stdinc.h>
 
@@ -12,6 +13,10 @@ namespace BECore {
 
         constexpr size_t kMaxLineBytes = 300;
         constexpr float kPercent = 100.0f;
+        /// In code points: what the server keeps of a note
+        constexpr size_t kMaxNoteCodePoints = 300;
+        /// The name a progress line gives while the files are packed; a file that is sent has an extension
+        constexpr StringView kPackingName = "packing";
         constexpr StringView kUnreadable = "bagi-ci answered nothing the editor can read";
         constexpr StringView kNoReason = "bagi-ci gave no reason";
 
@@ -100,8 +105,14 @@ namespace BECore {
             return true;
         }
 
-        /// The root of the report of @p answer when the program says it did what it was asked, else why not
-        std::expected<JsonView, String> ReadReport(const BagiCiAnswer& answer, JsonTape& tape) {
+        /// The `error` of @p object for the person
+        String ReportedReason(JsonView object) {
+            const Optional<String> error = GetParamString(object, "error");
+            return error && !error->empty() ? ShownLine(*error) : String(kNoReason);
+        }
+
+        /// The root of the report of @p answer, which says with `ok` how it went
+        std::expected<JsonView, String> ParseReport(const BagiCiAnswer& answer, JsonTape& tape) {
             if (answer.report.empty()) {
                 String reason = LastBagiCiLine(answer.errorTail);
                 if (reason.empty()) {
@@ -113,13 +124,17 @@ namespace BECore {
                 return std::unexpected(String(kUnreadable));
             }
             const JsonView root(tape, 0);
-            const Optional<bool> ok = root.IsObject() ? GetParamBool(root, "ok") : std::nullopt;
-            if (!ok) {
+            if (!root.IsObject() || !GetParamBool(root, "ok")) {
                 return std::unexpected(String(kUnreadable));
             }
-            if (!*ok) {
-                const Optional<String> error = GetParamString(root, "error");
-                return std::unexpected(error && !error->empty() ? ShownLine(*error) : String(kNoReason));
+            return root;
+        }
+
+        /// ParseReport of a command that says `ok` only when it did what it was asked
+        std::expected<JsonView, String> ReadReport(const BagiCiAnswer& answer, JsonTape& tape) {
+            auto root = ParseReport(answer, tape);
+            if (root && !*GetParamBool(*root, "ok")) {
+                return std::unexpected(ReportedReason(*root));
             }
             return root;
         }
@@ -157,6 +172,33 @@ namespace BECore {
         return {String(program), String("get"), Format("--into={}", folder), Format("--build={}", build), String("--"), String(project)};
     }
 
+    Vector<String> BuildBagiCiPut(StringView program, StringView folder, StringView note) {
+        return {String(program), String("put"), Format("--project={}", folder), Format("--note={}", note)};
+    }
+
+    String BuildBagiCiNote(StringView text, Optional<int64_t> from) {
+        const String suffix = from ? Format(" (from #{})", *from) : String();
+        String note(text);
+        for (char& symbol : note) {
+            if (static_cast<uint8_t>(symbol) < 0x20 || symbol == '\x7F') {
+                symbol = ' ';
+            }
+        }
+        size_t end = 0;
+        for (size_t count = suffix.size(); end < note.size() && count < kMaxNoteCodePoints; ++count) {
+            Utf8::DecodeNext(note, end);
+        }
+        note.resize(end);
+        while (!note.empty() && note.back() == ' ') {
+            note.pop_back();
+        }
+        if (note.empty() && !suffix.empty()) {
+            return String(StringView(suffix).substr(1));
+        }
+        note += suffix;
+        return note;
+    }
+
     std::expected<BagiCiList, String> ReadBagiCiList(const BagiCiAnswer& answer) {
         JsonTape tape;
         const auto root = ReadReport(answer, tape);
@@ -190,8 +232,36 @@ namespace BECore {
         return fetched;
     }
 
-    Optional<float> ParseBagiCiProgress(StringView errorTail) {
-        Optional<float> progress;
+    std::expected<BagiCiSent, String> ReadBagiCiPut(const BagiCiAnswer& answer) {
+        JsonTape tape;
+        const auto root = ParseReport(answer, tape);
+        if (!root) {
+            return std::unexpected(root.error());
+        }
+        const Optional<JsonView> builds = FindParam(*root, "builds");
+        if (!builds || !builds->IsArray()) {
+            return std::unexpected(String(kUnreadable));
+        }
+        if (builds->Size() == 0) {
+            // Failed or stopped before the project
+            return std::unexpected(*GetParamBool(*root, "ok") ? String(kUnreadable) : ReportedReason(*root));
+        }
+        // The row's own status counts: a send that was stopped afterwards is sent all the same
+        const JsonView row = *builds->Items().begin();
+        const Optional<String> status = row.IsObject() ? GetParamString(row, "status") : std::nullopt;
+        if (status && *status == "failed") {
+            return std::unexpected(ReportedReason(row));
+        }
+        BagiCiSent sent;
+        if (!status || (*status != "sent" && *status != "already") || !ReadBuild(row, sent.build)) {
+            return std::unexpected(String(kUnreadable));
+        }
+        sent.already = *status == "already";
+        return sent;
+    }
+
+    Optional<BagiCiProgress> ParseBagiCiProgress(StringView errorTail) {
+        Optional<BagiCiProgress> progress;
         ForEachLineBackwards(errorTail, [&progress](StringView line) {
             if (!line.starts_with('[') || !line.ends_with('%')) {
                 return true;
@@ -209,7 +279,8 @@ namespace BECore {
             if (!index || !count || !percent || *index == 0 || *index > *count || static_cast<float>(*percent) > kPercent) {
                 return true;
             }
-            progress = (static_cast<float>(*index - 1) + static_cast<float>(*percent) / kPercent) / static_cast<float>(*count);
+            const float fraction = (static_cast<float>(*index - 1) + static_cast<float>(*percent) / kPercent) / static_cast<float>(*count);
+            progress = BagiCiProgress{fraction, TrimmedLine(line.substr(close + 1, space - close - 1)) == kPackingName};
             return false;
         });
         return progress;

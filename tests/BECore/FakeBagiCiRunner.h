@@ -29,7 +29,7 @@ namespace BECore::Tests {
             return ended;
         }
 
-        float GetProgress() const override {
+        BagiCiProgress GetProgress() const override {
             return progress;
         }
 
@@ -44,7 +44,7 @@ namespace BECore::Tests {
         Vector<Vector<String>> started;
         MoveOnlyFunction<void(const Vector<String>&)> onStart;
         Optional<BagiCiAnswer> answer;
-        float progress = 0.0f;
+        BagiCiProgress progress;
         bool running = false;
         bool cancelled = false;
     };

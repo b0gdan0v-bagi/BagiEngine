@@ -26,6 +26,13 @@ namespace BECore {
     /// The arguments that put build @p build of @p project into @p folder, which must not exist
     [[nodiscard]] Vector<String> BuildBagiCiGet(StringView program, StringView folder, int64_t build, StringView project);
 
+    /// The arguments that send the project folder @p folder with @p note
+    [[nodiscard]] Vector<String> BuildBagiCiPut(StringView program, StringView folder, StringView note);
+
+    /// The note of a send: @p text as one line, ending in the version the folder came from when @p from names one. The whole is as long as
+    /// the server keeps, so it is @p text that is cut
+    [[nodiscard]] String BuildBagiCiNote(StringView text, Optional<int64_t> from);
+
     /// One sent build as the program names it. Every text is the server's and may hold anything
     struct BagiCiBuild {
         int64_t id = 0;
@@ -51,6 +58,13 @@ namespace BECore {
         BagiCiBuild build;
     };
 
+    /// What a `put` of a project ended with: the build the server keeps for the files that were sent
+    struct BagiCiSent {
+        BagiCiBuild build;
+        /// The same files were sent before: the build is that one, with the new note
+        bool already = false;
+    };
+
     /// How a run of the program ended
     struct BagiCiAnswer {
         int exitCode = 0;
@@ -66,8 +80,18 @@ namespace BECore {
     /// What a `get` put where, or why it did not
     [[nodiscard]] std::expected<BagiCiFetched, String> ReadBagiCiFetched(const BagiCiAnswer& answer);
 
-    /// How far a whole `get` is, 0 to 1, by the last line `[k/n] ... <percent>%` of @p errorTail; nothing without one
-    [[nodiscard]] Optional<float> ParseBagiCiProgress(StringView errorTail);
+    /// What a `put` sent, or why it did not
+    [[nodiscard]] std::expected<BagiCiSent, String> ReadBagiCiPut(const BagiCiAnswer& answer);
+
+    struct BagiCiProgress {
+        /// 0 to 1, of the packing while `packing`, else of the whole transfer
+        float fraction = 0.0f;
+        /// A `put` packs the files before it sends them. True until the program says anything
+        bool packing = true;
+    };
+
+    /// How far a `get` or a `put` is, by the last line `[k/n] ... <percent>%` of @p errorTail; nothing without one
+    [[nodiscard]] Optional<BagiCiProgress> ParseBagiCiProgress(StringView errorTail);
 
     /// The last line of @p text that is not blank, as one line for the person: control characters as blanks, cut
     [[nodiscard]] String LastBagiCiLine(StringView text);

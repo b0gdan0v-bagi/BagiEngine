@@ -17,8 +17,8 @@ namespace BECore {
         /// The end of the command, answered once; nothing while it runs and when none does
         [[nodiscard]] virtual Optional<BagiCiAnswer> Poll() = 0;
 
-        /// How far the running command says it is, 0 to 1, as of the last Poll
-        [[nodiscard]] virtual float GetProgress() const = 0;
+        /// How far the running command says it is, as of the last Poll
+        [[nodiscard]] virtual BagiCiProgress GetProgress() const = 0;
 
         /// Asks the command to end; Poll still answers its end
         virtual void Cancel() = 0;

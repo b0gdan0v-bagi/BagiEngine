@@ -327,7 +327,7 @@ namespace BECore::Tests {
     TEST_F(ProjectsPanelTest, ClosingTheDialogLeavesADownloadThatOnlyCancelStops) {
         OpenWithBuilds(Builds({"Cats"}));
         Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
-        _fetch->progress = 0.5f;
+        _fetch->progress = {0.5f, false};
         _model.Update();
         EXPECT_NE(View().status.find("50%"), String::npos) << View().status.c_str();
 

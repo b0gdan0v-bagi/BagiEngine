@@ -30,7 +30,7 @@ namespace BECore {
                 }
                 _child = std::move(*child);
                 _report.clear();
-                _progress = 0.0f;
+                _progress = {};
                 _readProgressAt = 0;
                 return {};
             }
@@ -55,7 +55,7 @@ namespace BECore {
                 return answer;
             }
 
-            float GetProgress() const override {
+            BagiCiProgress GetProgress() const override {
                 return _progress;
             }
 
@@ -76,7 +76,7 @@ namespace BECore {
                     return;
                 }
                 _readProgressAt = now + kProgressPeriodMs;
-                if (const Optional<float> progress = ParseBagiCiProgress(_child->GetErrorTail())) {
+                if (const Optional<BagiCiProgress> progress = ParseBagiCiProgress(_child->GetErrorTail())) {
                     _progress = *progress;
                 }
             }
@@ -84,7 +84,7 @@ namespace BECore {
             UniquePtr<ChildProcess> _child;
             Vector<String> _lines;
             String _report;
-            float _progress = 0.0f;
+            BagiCiProgress _progress;
             uint64_t _readProgressAt = 0;
         };
 
