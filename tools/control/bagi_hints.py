@@ -82,6 +82,9 @@ HINTS: dict[str, str] = {
     "not_editable": "This kind takes no edit this way; the message says why (the scene: scene_put and scene_list_*; a material has no list: doc_put its items; a screen's `variants`: edit the file; a file with no document: guide topic content). A panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the message says why (a check of the document names what to fix; otherwise the program's log).",
+    # What agents changed
+    "unknown_change": f"editor_changes lists the ids as they are now ({NATIVE_ONLY}): a group that grew, was settled or was undone has another id or none.",
+    "revert_blocked": "The message says why: do that first, or keep the change.",
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
@@ -153,6 +156,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed"),
     "deleting a file": ("asset_not_found", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
+    "what agents changed": ("unknown_change", "revert_blocked"),
     "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
     "a script alone": ("script_not_started", "stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
     "an app and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),

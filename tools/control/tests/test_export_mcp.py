@@ -17,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_mcp_profiles  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
+from bagi_mcp_tools import APP_TOOLS, CHANGE_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -27,7 +27,9 @@ def table() -> dict:
 
 
 def sample(schema: dict):
-    """A value of the first type the parameter takes that is not null; a schema with no type takes any JSON (`doc_put.value`)."""
+    """A value of the first type the parameter takes that is not null, the first of an enum's; a schema with no type takes any JSON (`doc_put.value`)."""
+    if "enum" in schema:
+        return schema["enum"][0]
     if "type" not in schema and "anyOf" not in schema:
         return {"a": 1}
     return SAMPLES[next(option["type"] for option in schema.get("anyOf", [schema]) if option["type"] != "null")]
@@ -124,10 +126,10 @@ def test_the_window_screenshot_is_an_image_with_the_size_renamed():
     assert tool["run"] == export_mcp.RUN_IMAGE and tool["renames"] == {"max_size": "maxSize"}
 
 
-def test_a_play_a_stop_a_load_and_a_command_end_an_open_edit_group_and_no_other_new_tool_does():
+def test_a_play_a_stop_a_load_a_command_and_the_changes_tools_end_an_open_edit_group_and_no_other_new_tool_does():
     ending = {tool["name"] for tool in table()["tools"] if tool["endsGroup"]}
     assert ending == set(GROUP_ENDING_TOOLS) & set(APP_TOOLS) | set(NATIVE_GROUP_ENDING_TOOLS)
-    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "editor_command"}
+    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle"}
 
 
 def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
@@ -136,6 +138,15 @@ def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
         assert name in COMMAND_TOOLS and tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and not tools[name]["endsGroup"], name
     assert tools["editor_panel_set"]["inputSchema"]["required"] == ["id", "bind", "value"]
     assert "required" not in tools["editor_panels"]["inputSchema"]
+
+
+def test_the_changes_tools_are_in_the_table_and_open_no_edit_group():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    for name in CHANGE_TOOLS:
+        assert tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and tools[name]["endsGroup"], name
+    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["id", "action"]
+    assert tools["editor_change_settle"]["inputSchema"]["properties"]["action"]["enum"] == ["keep", "revert"]
+    assert "required" not in tools["editor_changes"]["inputSchema"]
 
 
 def test_the_job_tools_are_in_the_table_edit_no_scene_and_bound_the_wait_below_the_call_timeout():

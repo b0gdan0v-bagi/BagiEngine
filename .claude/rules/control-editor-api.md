@@ -84,6 +84,14 @@ Registered by `ViewportWidget` (`src/Widgets/Viewport/ViewportControl.{h,cpp}`) 
 - **One capture waits at a time**, the hotkey's `viewport.capture` (which saves a file) or a call's, in the widget's `ViewportCaptureSlot`; no `Update` ends with a request still held.
 - **Errors:** `invalid_params` (`maxSize`); `viewport_not_shown` (the message says why: closed, showing an attached program, collapsed or off the screen; no toast); `capture_failed` (the renderer's own text, or a frame that took no pass); `capture_busy` while another capture waits.
 
+## `editor_changes`, `editor_change_settle`: what agents changed
+
+Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/AgentChangesControl.{h,cpp}`) for as long as it lives (`unknown_method` in the Play run mode), over the list the person sees (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes"), and served over the editor's MCP as tools of the same names, which commit the server's open group first, so the writes made just before are listed. A client settles any card, not only its own.
+
+- **`editor_changes {}`** to `{files: [{author, id, path}], groups: [{author, document?, id, revert: {possible, why?}, rows: [{action, after?, before?, component?, componentIndex?, cut?, field?, label?, node?}], total, warnings}], total, truncated?}`. `groups` are newest first; `document` is absent for the scene's card; `before` and `after` are there for a write of one value. At most `kMaxChangeGroups` cards, `kMaxChangeRows` rows of each (`total` of a card counts all) and `kMaxChangeFiles` file rows. A read: described as quiet.
+- **`editor_change_settle {id, action}`** to `{action, id}`, `action` `keep` or `revert`. An id is of a card or of a file row and names it as it was read: a card that grew is another id.
+- **Errors:** `invalid_params`; `unknown_change` (no card or file row has the id now); `edit_open` for a revert of the scene's card while an edit group is open, its owner's too, as `undo`; `revert_blocked` for every other refusal, the message the sentence the card shows (a newer step on top, a Play, another scene, a remote program, a file row, a history that did not take it).
+
 ## What an agent may run
 
 `EditorCommandAccess.h` (no ImGui) is the agent's view of the command table: `FindAgentRefusal(id)` says why a row is denied, `FindCommandArgument(id)` what its argument is, `GetCommandGroup(id)` its group (the id before the first dot).

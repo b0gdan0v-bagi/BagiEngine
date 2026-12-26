@@ -10,6 +10,7 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 | `ToastOverlay.{h,cpp}` | the toasts on screen; ImGui |
 | `EditorProgress.{h,cpp}` | `EditorProgressRegistry`: the sources of the status bar's progress strip; no ImGui |
 | `AgentChanges.{h,cpp}` | the cards of what agents changed and the person has not decided on, with Keep and Revert; no ImGui |
+| `AgentChangesControl.{h,cpp}` | `editor_changes` and `editor_change_settle`, the same list for a control client (`.claude/rules/control-editor-api.md`) |
 | `ActivityPanelModel.{h,cpp}` | the model of the Activity panel (`config/panels/ActivityPanel.xml`): the control journal as rows; no ImGui |
 | `UIMotion.{h,cpp}` | what moves by the frame's time: `Fade`, `HoverBlendTable`, the durations; no ImGui |
 | `TouchHighlights.{h,cpp}` | the flashes and the "who changed it" marks of what control API clients touched; no ImGui |
@@ -68,6 +69,7 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 - **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes").
 - **In a Play** the scene history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
 - Files an agent wrote with its own tools are in no history and in no row.
+- `EditorLayoutWidget` connects the list, updates it before the panels are drawn and resets it when it dies, as `TouchHighlights`.
 - `Update` reads the cards only when a history, the active scene, an open group, a remote program, a trial or the file record moved, and reads no content file: it takes `PeekSteps`, so a change of a document's file on disk shows at the next operation on it, which drops the steps.
 
 ## Motion
