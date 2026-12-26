@@ -73,17 +73,24 @@ def _chunk(kind, body):
     return struct.pack("!I", len(body)) + kind + body + struct.pack("!I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
 
-def encode_png(width, height, rgb, alpha=None):
-    """An 8-bit PNG of `rgb` (three bytes per pixel): RGB, or RGBA with `alpha` (one byte per pixel)."""
-    colour, pixel_bytes, pixels = artgen_alpha.COLOUR_RGB, 3, rgb
-    if alpha is not None:
-        colour, pixel_bytes = artgen_alpha.COLOUR_RGBA, 4
-        pixels = _interleave([rgb[0::3], rgb[1::3], rgb[2::3], alpha])
+def _png(width, height, colour, pixel_bytes, pixels):
     stride = width * pixel_bytes
     rows = b"".join(bytes((artgen_alpha.FILTER_NONE,)) + pixels[y * stride:(y + 1) * stride] for y in range(height))
     header = struct.pack("!IIBBBBB", width, height, 8, colour, 0, 0, artgen_alpha.INTERLACE_NONE)
     return (artgen_alpha.PNG_SIGNATURE + _chunk(b"IHDR", header) + _chunk(b"IDAT", zlib.compress(rows))
             + _chunk(b"IEND", b""))
+
+
+def encode_png(width, height, rgb, alpha=None):
+    """An 8-bit PNG of `rgb` (three bytes per pixel): RGB, or RGBA with `alpha` (one byte per pixel)."""
+    if alpha is None:
+        return _png(width, height, artgen_alpha.COLOUR_RGB, 3, rgb)
+    return _png(width, height, artgen_alpha.COLOUR_RGBA, 4, _interleave([rgb[0::3], rgb[1::3], rgb[2::3], alpha]))
+
+
+def encode_grey_png(width, height, grey):
+    """An 8-bit greyscale PNG of `grey`, one byte per pixel."""
+    return _png(width, height, artgen_alpha.COLOUR_GREY, 1, grey)
 
 
 def _dominance(key, red, green, blue):

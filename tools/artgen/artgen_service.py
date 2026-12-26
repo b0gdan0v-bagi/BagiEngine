@@ -57,6 +57,7 @@ class Request:
     max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
     engine_program: str | Path | None = None  # judges the files of a model preset (artgen_model.py); None: no verdict
     blender_program: str | Path | None = None  # cleans the files of a model preset with a `cleanup` (artgen_blender.py)
+    app: str = ""  # the project the files are for, when the checkout that makes them is not it
 
 
 @dataclass
@@ -215,6 +216,8 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
     }
     if request.name:
         record["name"] = request.name
+    if request.app:
+        record["app"] = request.app
     if cost is not None:
         record["cost"] = artgen_spend.cost_record(cost)
     if reference:

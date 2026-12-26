@@ -18,6 +18,9 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--engine <an app executable>]
     python3 tools/artgen/artgen.py pipeline --app-root <app repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
+    python3 tools/artgen/artgen.py pipeline --engine [--check <pipelines.toml>]
+    python3 tools/artgen/artgen.py order    --app-root <app repository> --preset <name> (--subject "a red gem" | --subjects-file <file>)
+                                            [--app NAME] [--out <file>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --app-root <app repository> [--exe <the app's Debug editor>]
                                             [--into <folder>] [--models <folder>] [--name a,b,c] [--replace] [--dry-run]
                                             [--bagi-ci <program>]
@@ -52,6 +55,12 @@ each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML ne
 `--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
 from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
 holds either form without it.
+`--engine` is the engine's own pipeline `artgen` instead, which any project orders from: it prints that block, and with `--check`
+compares the file's pipeline with it key by key. It takes none of the app's options.
+
+`order` writes the text by which the app orders from the engine's pipeline: its own presets, workflows, reference pictures and
+sketches that the run needs, as one todo entry's body (tools/artgen/ci/order/CLAUDE.md). The text goes to `--out`, else to stdout;
+what was made smaller to fit and the command that files the entry go to stderr. Exit 0, 2 (a refusal: nothing is written).
 
 `accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the app: `bagi-ci picks N --into <folder>`
 (default `<app root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
@@ -103,6 +112,7 @@ import artgen_checks  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_import  # noqa: E402
 import artgen_model  # noqa: E402
+import artgen_order  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
@@ -354,10 +364,43 @@ def cmd_pipeline(args):
         if sys.version_info < (3, 11):
             print("skipped: reading pipelines.toml needs Python 3.11")
             return EXIT_SKIPPED
-        problems = artgen_ci.check(args.check, args.app_root, args.engine_dir, args.name, args.todo_tag)
+        if args.engine:
+            problems = artgen_ci.check_engine(args.check)
+        else:
+            problems = artgen_ci.check(args.check, args.app_root, args.engine_dir, args.name, args.todo_tag)
         print("\n".join(problems) if problems else "ok")
         return EXIT_FAILED if problems else EXIT_OK
-    print(artgen_ci.block(args.app_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
+    if args.engine:
+        print(artgen_ci.engine_block(), end="")
+    else:
+        print(artgen_ci.block(args.app_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
+    return EXIT_OK
+
+
+def cmd_order(args):
+    """The order of an app as a text (tools/artgen/ci/order/CLAUDE.md) and, on stderr, how it is filed."""
+    import artgen_order_write  # it builds on ci_generate, which builds on this module
+
+    def say(line):
+        print(line, file=sys.stderr, flush=True)
+
+    try:
+        text = artgen_order_write.write_order(args.app_root, args.preset, args.subject, args.subjects_file, args.app, say)
+        data = text.encode("utf-8")
+        app = artgen_order.parse_order(text).app
+        if args.out:
+            Path(args.out).write_bytes(data)
+        else:
+            sys.stdout.buffer.write(data)
+            sys.stdout.flush()
+    except (artgen_order.OrderError, OSError) as error:
+        say(f"error: {error}")
+        return EXIT_USAGE
+    todo = Path(__file__).resolve().parents[1] / "todo" / "todo.py"
+    body = Path(args.out).resolve() if args.out else "<the text above, as a file>"
+    say(f"the order is {len(data)} bytes. File it (the first order of a store adds `--new-tag engine`):\n"
+        f"  python3 \"{todo}\" add <id> --area artgen --tag engine --title \"Art order: {app}\" --body-file \"{body}\"\n"
+        f"then run the engine's pipeline `artgen` with app = {app} and subject = todo:<id>")
     return EXIT_OK
 
 
@@ -621,12 +664,22 @@ def main(argv=None):
     check.add_argument("--app-root", help="the app repository, to find the preset")
     check.add_argument("--json", action="store_true")
     pipeline = sub.add_parser("pipeline", help="print or check the artgen block of an app's pipelines.toml")
-    pipeline.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
+    whose = pipeline.add_mutually_exclusive_group(required=True)
+    whose.add_argument("--app-root", help="the app repository (its artgen/presets/)")
+    whose.add_argument("--engine", action="store_true", help="the engine's own pipeline; the options of an app's block are not read")
     pipeline.add_argument("--engine-dir", default="engine", help="where the app's CI steps find the engine (default engine)")
     pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
     pipeline.add_argument("--title", help="the app's name in the pipeline's title (default: the app folder's name)")
     pipeline.add_argument("--todo-tag", metavar="TAG", help="the subject may be an open todo entry of the area artgen with this tag (printed form; with --check, demanded)")
     pipeline.add_argument("--check", metavar="FILE", help="check this pipelines.toml against the presets instead of printing the block")
+    order = sub.add_parser("order", help="write the order by which an app has the engine's pipeline make its art")
+    order.add_argument("--app-root", required=True, help="the app repository (its artgen/)")
+    order.add_argument("--preset", required=True, help="a preset name of the app or the engine")
+    what = order.add_mutually_exclusive_group(required=True)
+    what.add_argument("--subject", help="what to make")
+    what.add_argument("--subjects-file", metavar="FILE", help="a subject file with a `subjects:` list of objects")
+    order.add_argument("--app", help="the app's name as the page's `app` takes it (default: the app folder's name)")
+    order.add_argument("--out", metavar="FILE", help="where the text is written (default: stdout)")
     accept = sub.add_parser("accept", help="take the picks of a CI run into the app through the editor's Accept")
     accept.add_argument("--ci-run", type=int, required=True, metavar="N", help="the run of the CI server (bagi-ci picks N)")
     accept.add_argument("--app-root", required=True, help="the app repository")
@@ -660,7 +713,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "rig": cmd_rig,
-                    "pipeline": cmd_pipeline,
+                    "pipeline": cmd_pipeline, "order": cmd_order,
                     "accept": cmd_accept, "stock": cmd_stock, "views": model_views.run_command, "scene": model_scene.run_command,
                     "source": cmd_source}
         return commands[args.command](args)
