@@ -2,6 +2,7 @@
 """
 Exports an app for the desktop, the web or an Android phone: configures and builds it in a build folder of the export's own and
 packages the result (package_desktop.py, package_app.py, package_windows.py, package_web.py, web_project.py, android_project.py).
+`android-player` makes the ready Android player of the checkout instead (android_player.py).
 The editor's Export panel starts this script and reads its output; a person can run it too. The command line, the output lines
 and the cancel contract: tools/export/CLAUDE.md. Standard library only.
 
@@ -16,6 +17,7 @@ and the cancel contract: tools/export/CLAUDE.md. Standard library only.
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --app --play
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform web
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android
+    python3 tools/export/export.py android-player
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
 """
@@ -44,6 +46,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "web"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "mobile"))
 
 import android_apk  # noqa: E402
+import android_player  # noqa: E402
 import android_project  # noqa: E402
 import android_signing  # noqa: E402
 import build_and_deploy  # noqa: E402
@@ -353,6 +356,36 @@ def check_android_form(args: argparse.Namespace, system: str) -> None:
                           "CMake project")
 
 
+class Steps:
+    """The commands and the step lines of one export: its build commands run in `project`, with the tools of `project`."""
+
+    def __init__(self, project: Path, cancel: Cancel, runner: Runner, tool_runner: ToolRunner, dry_run: bool):
+        self.project = project
+        self.env = dev.tool_env(project)
+        self.cancel = cancel
+        self.runner = runner
+        self.tool_runner = tool_runner
+        self.dry_run = dry_run
+
+    def run(self, command: list[str], cwd: Path) -> int:
+        say(f"$ {subprocess.list2cmdline(command)}")
+        return 0 if self.dry_run else self.runner(command, cwd, self.env, self.cancel)
+
+    def run_step(self, step: str, command: list[str]) -> None:
+        code = self.run(command, self.project)
+        if code != 0:
+            raise ExportError(f"{step} failed with exit code {code}")
+
+    def announce(self, number: int) -> None:
+        self.cancel.check()
+        say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
+
+    def run_tool(self, command: list[str]) -> subprocess.CompletedProcess:
+        say(f"$ {subprocess.list2cmdline(command)}")
+        # The environment of this process, not the build's: finding the JDK puts JAVA_HOME there
+        return self.tool_runner(list(command), dict(os.environ), self.cancel)
+
+
 def check_project_copy(project: data_project.Project, host: str, staged: Path, cooked: Path, run: package_desktop.Runner,
                        cancel: Cancel) -> None:
     """Copies the project into `staged` and has the desktop player of the preset `host`, which is built by now, open and cook that
@@ -411,6 +444,26 @@ def export_project_page(project: data_project.Project, out: Path, *, build_dir: 
         web_project.package(project, page, staged, cooked, out, build_dir=build_dir, engine_dir=ENGINE_DIR, checkpoint=cancel.check)
 
 
+def cook_player_on_host(system: str, run: package_desktop.Runner, dry_run: bool) -> tuple[str, Path]:
+    """Has the release desktop preset of `system` build the player and cook its shaders: a phone has no shader tool. Returns that
+    preset and the folder of the cook."""
+    try:
+        host = shader_cook.host_preset(system)
+        return host, shader_cook.cook_shader_dir(ENGINE_DIR, data_project.PLAYER_TARGET, host, run, dry_run)
+    except shader_cook.ShaderCookError as error:
+        raise ExportError(str(error)) from None
+
+
+def build_android_library(build_dir: Path, preset: str, run_step: Callable[[str, list[str]], None],
+                          announce: Callable[[int], None]) -> None:
+    """The steps `configure` and `build` of the player for Android; announces the one that follows."""
+    configure, build = build_commands(build_dir, preset, data_project.PLAYER_TARGET, DESKTOP)
+    run_step("configure", configure)
+    announce(2)
+    run_step("build", build)
+    announce(3)
+
+
 def export_android_app(project: data_project.Project, out: Path, *, release: bool, build_dir: Path, preset: str, system: str,
                        dry_run: bool, run: package_desktop.Runner, run_step: Callable[[str, list[str]], None],
                        announce: Callable[[int], None], cancel: Cancel,
@@ -425,21 +478,13 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
     tools = None if dry_run else android_project.find_tools()
     with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
-        try:
-            host = shader_cook.host_preset(system)
-            shader_cook.cook_shader_dir(ENGINE_DIR, target, host, run, dry_run)
-        except shader_cook.ShaderCookError as error:
-            raise ExportError(str(error)) from None
+        host, _ = cook_player_on_host(system, run, dry_run)
         if not dry_run:
             check_project_copy(project, host, staged, cooked, run, cancel)
             unplayable = touch_controls.without_touch(staged, ENGINE_DIR)
             if unplayable:
                 say(f"warning: no touch control for {', '.join(unplayable)}: on a phone nothing presses or moves them")
-        configure, build = build_commands(build_dir, preset, target, DESKTOP)
-        run_step("configure", configure)
-        announce(2)
-        run_step("build", build)
-        announce(3)
+        build_android_library(build_dir, preset, run_step, announce)
         if dry_run:
             say(f"would pack {target} and the project into {out / (project.name + android_project.APK_SUFFIX)}, signed with the key "
                 f"in {key_folder}")
@@ -448,6 +493,29 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
         key = android_signing.signing_key(key_folder, log=say)
         android_project.package(project, settings, app, staged, cooked, out, release=release, tools=tools, key=key,
                                 build_dir=build_dir, engine_dir=ENGINE_DIR, runner=run_tool, checkpoint=cancel.check, log=say)
+
+
+def make_android_player(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, tool_runner: ToolRunner) -> Path:
+    """Runs the steps of `android-player` and returns the player file."""
+    if system not in PLAY_APP_SYSTEMS:
+        raise ExportError("the Android player is made on macOS or Windows")
+    out = (args.out.expanduser() if args.out else android_player.default_path(ENGINE_DIR)).resolve()
+    # Before the long builds: a file the player would replace and a missing tool are told at once
+    android_player.check_out(out)
+    tools = None if args.dry_run else android_project.find_tools()
+    preset = f"{ANDROID}-release"
+    build_dir = ENGINE_DIR / "build" / "export" / (preset + PLAYER_BUILD_SUFFIX)
+    steps = Steps(ENGINE_DIR, cancel, runner, tool_runner, args.dry_run)
+    steps.announce(1)
+    _, cooked = cook_player_on_host(system, steps.run, args.dry_run)
+    build_android_library(build_dir, preset, steps.run_step, steps.announce)
+    if args.dry_run:
+        say(f"would write the Android player {out}")
+        return out
+    app = android_apk.read_build(build_dir / "android" / f"{data_project.PLAYER_TARGET}.json")
+    android_player.write(out, app, cooked, tools=tools, engine_dir=ENGINE_DIR, runner=steps.run_tool, checkpoint=cancel.check, log=say)
+    say(f"player: {out} ({out.stat().st_size / 1024 / 1024:.1f} MB)")
+    return out
 
 
 @contextlib.contextmanager
@@ -522,31 +590,14 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         if system == "Windows" and not (web or android):
             data_project.check_windows(data)
     manifest_file = build_dir / "export" / f"{target}.json"
-    env = dev.tool_env(project)
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
-
-    def run(command: list[str], cwd: Path) -> int:
-        say(f"$ {subprocess.list2cmdline(command)}")
-        return 0 if args.dry_run else runner(command, cwd, env, cancel)
-
-    def run_step(step: str, command: list[str]) -> None:
-        code = run(command, project)
-        if code != 0:
-            raise ExportError(f"{step} failed with exit code {code}")
-
-    def announce(number: int) -> None:
-        cancel.check()
-        say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
-
-    def run_tool(command: list[str]) -> subprocess.CompletedProcess:
-        say(f"$ {subprocess.list2cmdline(command)}")
-        # The environment of this process, not the build's: finding the JDK puts JAVA_HOME there
-        return tool_runner(list(command), dict(os.environ), cancel)
+    steps = Steps(project, cancel, runner, tool_runner, args.dry_run)
+    run, run_step, announce = steps.run, steps.run_step, steps.announce
 
     identity = None
     if args.app and system == MAC_APP_SYSTEM and not args.dry_run:
         # Before the long build: a machine without the certificate is told at once
-        identity = signer_of_the_app(env, args.require_identity, security)
+        identity = signer_of_the_app(steps.env, args.require_identity, security)
 
     announce(1)
     if (web or args.web_player) and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
@@ -557,7 +608,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         return out
     if android:
         export_android_app(data, out, release=args.config == "release", build_dir=build_dir, preset=preset, system=system,
-                           dry_run=args.dry_run, run=run, run_step=run_step, announce=announce, cancel=cancel, run_tool=run_tool)
+                           dry_run=args.dry_run, run=run, run_step=run_step, announce=announce, cancel=cancel,
+                           run_tool=steps.run_tool)
         return out
     shader_dir = None
     if web:
@@ -729,6 +781,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")
     build.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")
     build.add_argument("--dry-run", action="store_true", help="print the commands and the folder; run and write nothing")
+    player = commands.add_parser("android-player", help="make the ready Android player of this checkout: everything an APK needs but "
+                                 "the project (needs the Android SDK, NDK and a JDK)")
+    player.add_argument("--out", type=Path, help="the player file (default <engine>/dist/BagiAndroidPlayer-<version>.zip)")
+    player.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")
+    player.add_argument("--dry-run", action="store_true", help="print the commands and the file; run and write nothing")
     run = commands.add_parser("run", help="start an exported desktop app")
     run.add_argument("--dir", type=Path, required=True, help="the package folder")
     web = commands.add_parser("serve", help="serve an exported web app on this machine until cancelled")
@@ -793,6 +850,8 @@ def main(argv: list[str] | None = None, *, runner: Runner = run_child, system: s
             folder = launch(args.dir)
         elif args.command == "serve":
             serve(args.dir, args.port, cancel, opener if args.open else None)  # ends only by raising
+        elif args.command == "android-player":
+            folder = make_android_player(args, cancel, runner, system or platform.system(), tool_runner)
         else:
             folder = export(args, cancel, runner, system or platform.system(), emsdk_dir, otool, imports, security, tool_runner)
     except Cancelled:

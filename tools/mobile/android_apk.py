@@ -470,35 +470,26 @@ class ApkOptions:
     size_warning: bool = True  # Off for an APK that does not go to the site, whose limit the warning is about
 
 
-def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing | KeyFiles, runner: Runner | None = None,
-              log: Callable[[str], None] = print) -> Path:
+def check_built(build: AppBuild) -> None:
+    """The files the build of the app leaves for its APK are there."""
     for library in build.libraries:
         if not library.is_file():
             raise ApkError(f"{library} is not built: cmake --build --preset <android preset> --target {build.target}")
     if not build.notices.is_file():
         raise ApkError(f"{build.notices} is not built (the third-party notices of {build.target})")
-    if options.version_code < 1:
-        raise ApkError("the version code must be 1 or more")
-    if options.icon is not None and not options.icon.is_file():
-        raise ApkError(f"the icon {options.icon} does not exist")
-    # Before the work folder and the tools: a wrong permissions.json is refused at once
-    try:
-        declarations = app_permissions.read(build.app_root)
-    except PackageError as error:
-        raise ApkError(str(error)) from error
-    manifest_source = manifest_text(package=options.package, library=build.target, orientation=options.orientation,
-                                    editor=build.editor, declarations=declarations)
 
-    work = options.out.parent / f"{options.out.stem}.work"
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
 
-    log(f"bundle: {build.engine_root} + {build.app_root}")
-    assets = work / "assets"
-    stamp = write_bundle(build, assets / BUNDLE_FOLDER)
-    shutil.copyfile(build.notices, assets / NOTICES_NAME)
+@dataclass(frozen=True)
+class LinkedParts:
+    """What an APK is made of before the alignment and the signature."""
+    linked: Path  # aapt2's APK: the binary manifest, the resources and the assets
+    dex: Path
+    libraries: tuple[Path, ...]  # stripped when the options say so
 
+
+def link_parts(build: AppBuild, options: ApkOptions, manifest_source: str, assets: Path, work: Path, tools: Tools,
+               runner: Runner | None = None, log: Callable[[str], None] = print) -> LinkedParts:
+    """Compiles the Java, links the resources with the manifest and `assets` and brings the libraries, all into `work`."""
     log("java: SDL's activity, the engine's and the app's own")
     dex = compile_java(tools, work, build.min_sdk, build.app_root, runner)
 
@@ -522,13 +513,42 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
             run_tool([str(_ndk_strip(build)), "--strip-unneeded", "-o", str(target), str(library)], runner)
         else:
             shutil.copyfile(library, target)
+    return LinkedParts(linked, dex, tuple(sorted(libraries.iterdir())))
+
+
+def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing | KeyFiles, runner: Runner | None = None,
+              log: Callable[[str], None] = print) -> Path:
+    check_built(build)
+    if options.version_code < 1:
+        raise ApkError("the version code must be 1 or more")
+    if options.icon is not None and not options.icon.is_file():
+        raise ApkError(f"the icon {options.icon} does not exist")
+    # Before the work folder and the tools: a wrong permissions.json is refused at once
+    try:
+        declarations = app_permissions.read(build.app_root)
+    except PackageError as error:
+        raise ApkError(str(error)) from error
+    manifest_source = manifest_text(package=options.package, library=build.target, orientation=options.orientation,
+                                    editor=build.editor, declarations=declarations)
+
+    work = options.out.parent / f"{options.out.stem}.work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    log(f"bundle: {build.engine_root} + {build.app_root}")
+    assets = work / "assets"
+    stamp = write_bundle(build, assets / BUNDLE_FOLDER)
+    shutil.copyfile(build.notices, assets / NOTICES_NAME)
+
+    parts = link_parts(build, options, manifest_source, assets, work, tools, runner, log)
 
     unaligned = work / "unaligned.apk"
-    shutil.copyfile(linked, unaligned)
+    shutil.copyfile(parts.linked, unaligned)
     with zipfile.ZipFile(unaligned, "a") as archive:
-        archive.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+        archive.write(parts.dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
         # Stored, not deflated: extractNativeLibs is false, so the system maps them straight from the APK
-        for library in sorted(libraries.iterdir()):
+        for library in parts.libraries:
             archive.write(library, f"lib/{build.abi}/{library.name}", compress_type=zipfile.ZIP_STORED)
 
     aligned = work / "aligned.apk"

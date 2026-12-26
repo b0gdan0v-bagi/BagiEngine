@@ -19,6 +19,27 @@ What the settings, `permissions.json` (also a name the engine's manifest has), t
 - Both configurations strip the libraries. `debug` is also debuggable and signed with the same key, so the two install over each other.
 - The phone's settings are the engine's `mobile/config/` alone: the staged copy takes no `mobile/` folder of the project.
 
+## The ready player
+
+```bash
+export.py android-player [--out <file>]     # default <engine>/dist/BagiAndroidPlayer-<version>.zip
+```
+
+One file with everything an APK needs but the project, made on a machine that has what the command above needs. Its steps are those above with no project: the host's cook of the player, `android-release` in the same build folder, then the file. It replaces nothing but a player, and only once the new one is whole.
+
+The file is a zip (`android_player.py`, whose `FORMAT` numbers this layout):
+
+| Entry | What |
+|-------|------|
+| `player.json` | `format`, the engine's `version` and `commit`, `target`, `abi`, `minSdk` |
+| `apk/` | the APK's entries, not yet signed: the linked binary manifest (placeholder package, label, version and orientation; no `permissions.json`), `resources.arsc`, `res/`, `classes.dex`, `lib/<abi>/` stripped, `assets/THIRD_PARTY_NOTICES.txt` |
+| `engine/` | an engine root as the packer reads it: `config/`, `assets/`, `mobile/config/`, the files `bundle_sources` picks |
+| `shaders/` | the cooked `.shaderbin` files of the engine's shaders |
+
+- The content of `tools/player` is not in it: a project's takes its place.
+- A reader takes only a player of its own engine version and of the commit of its `HEAD` (empty outside git): the libraries, the content and the manifest go together. Uncommitted changes are not seen, so after an edit of the engine the player is made again.
+- A name that would leave the folder it is unpacked into is refused.
+
 ## The warning about touch
 
 A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.

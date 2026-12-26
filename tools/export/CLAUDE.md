@@ -8,6 +8,7 @@ Turns an app into a folder that runs without the sources or the build: a desktop
 export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web|android]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
                 [--app [--play | [--release-url <url>] [--chat] [--web-player]] [--zip-name <name>.zip] [--require-identity]]
+export.py android-player [--out <file>] [--cancel-on-stdin-close] [--dry-run]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
@@ -26,7 +27,7 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 The editor parses it, so a change here changes `src/Widgets/Export/` too. Stdout, UTF-8, flushed before each child (which writes to the same place):
 
 - `== step <k>/<n>: <name>` per step (`configure`, `build`, `package`), and `$ <command>` before each command; `== serve: <url>` of `serve`;
-- the last line is one of `== export ok: <absolute folder>`, `== export failed: <reason on one line>`, `== export cancelled`.
+- the last line is one of `== export ok: <absolute folder>` (of `android-player`, the file), `== export failed: <reason on one line>`, `== export cancelled`.
 
 Exit codes: 0 ok, 1 failed, 2 a wrong command line (no result line), 3 cancelled.
 

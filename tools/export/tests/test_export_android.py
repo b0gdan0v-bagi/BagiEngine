@@ -134,6 +134,8 @@ class Phone:
             assets = after("-A")
             self.manifest_text = after("--manifest").read_text(encoding="utf-8")
             with zipfile.ZipFile(after("-o"), "w") as archive:
+                archive.writestr("AndroidManifest.xml", "linked manifest")
+                archive.writestr("resources.arsc", "table")
                 for file in sorted(path for path in assets.rglob("*") if path.is_file()):
                     archive.write(file, f"assets/{file.relative_to(assets).as_posix()}")
         elif program == "llvm-strip":
