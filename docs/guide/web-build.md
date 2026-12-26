@@ -188,7 +188,7 @@ Only a web page without the editor does this. The desktop, a phone app and the e
 
 ## 10. A page of a project folder
 
-A [project folder](editor-app.md#4-make-a-project), the kind the editor makes with **New app...**, has no C++, so it needs no `--app`: one command puts it into a page. It needs what the start of this page and section 2 name, on a Mac or on Windows. Run it from the engine's checkout, here for the sample project of the repository:
+A [project folder](editor-app.md#4-make-a-project), the kind the editor makes with **New app...**, has no C++, so it needs no `--app`: one command puts it into a page. The downloaded Mac editor makes the same page [with its Export button](editor-app.md#a-web-page-of-your-project), with nothing to install. The command needs what the start of this page and section 2 name, on a Mac or on Windows. Run it from the engine's checkout, here for the sample project of the repository:
 
 <!-- command -->
 ```bash

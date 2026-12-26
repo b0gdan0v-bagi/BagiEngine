@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ExportPanelModel.gen.hpp>
@@ -19,6 +20,7 @@
 #include <Widgets/EditorLayout/EngineTools.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
+#include <Widgets/Export/ExportWeb.h>
 
 namespace BECore {
 
@@ -199,8 +201,8 @@ namespace BECore {
         const Path project = Files().GetProjectFolder();
         const Optional<Path>& package = Package();
         _startedInPackage = package.has_value();
-        // A package makes its own system's app, whatever the hidden choice was left at
-        _startedPlatform = _startedInPackage ? ExportPlatform::Desktop : _view.platform;
+        // A target that is not offered is not taken from the choice, which may have been left at anything
+        _startedPlatform = _view.offersPlatform ? _view.platform : ExportPlatform::Desktop;
         if (!package) {
             return LaunchScript(project);
         }
@@ -253,7 +255,7 @@ namespace BECore {
         if (!logPath) {
             return std::unexpected(logPath.error());
         }
-        const ExportAppRequest request{.package = package, .project = project, .output = Path(Trimmed(_view.outputDirectory))};
+        const ExportAppRequest request{.package = package, .project = project, .output = Path(Trimmed(_view.outputDirectory)), .platform = _startedPlatform};
         return Adopt(Launcher().StartPackageExport(request, *logPath));
     }
 
@@ -353,8 +355,7 @@ namespace BECore {
             return;
         }
         _serveLog.Follow(logPath);
-        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, _view.resultFolder);
-        auto server = Launcher().Start({arguments.data(), arguments.size()}, logPath);
+        auto server = StartServer(logPath);
         if (!server) {
             ShowProblem(Format("Could not serve the page: {}", server.error()));
             return;
@@ -362,6 +363,31 @@ namespace BECore {
         _server = std::move(*server);
         _stopRequested = false;
         _viewStale = true;
+        if (_startedInPackage) {
+            OpenServedPage();
+        }
+    }
+
+    std::expected<UniquePtr<IExportProcess>, String> ExportPanelModel::StartServer(const String& log) {
+        if (_startedInPackage) {
+            return Launcher().StartPageServer(_view.resultFolder, log);
+        }
+        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, _view.resultFolder);
+        return Launcher().Start({arguments.data(), arguments.size()}, log);
+    }
+
+    void ExportPanelModel::OpenServedPage() {
+        // The line is in the log once the start returned
+        _serveLog.Read();
+        const StringView url = _serveLog.GetServeUrl();
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        // Nobody would see the browser of an unattended run, which reads the address from `serveUrl`
+        if (url.empty() || (window && window->IsUnattended())) {
+            return;
+        }
+        if (const auto opened = _folderOpener(url); !opened) {
+            ShowProblem(Format("Could not open the page: {}", opened.error()));
+        }
     }
 
     void ExportPanelModel::StopServer() {
@@ -469,8 +495,10 @@ namespace BECore {
     }
 
     void ExportPanelModel::RefreshOffers() {
-        const bool packaged = Package().has_value();
-        _view.offersPlatform = !packaged;
+        const Optional<Path>& package = Package();
+        const bool packaged = package.has_value();
+        // The package's page is tried on its own server, so a build without the sockets offers none
+        _view.offersPlatform = !packaged || (BE_WITH_REMOTE_CONTROL && FindExportWebPlayer(*package).has_value());
         _view.offersScenes = !packaged && Files().GetProjectFolder().Empty();
         _view.offersConfig = !packaged;
     }

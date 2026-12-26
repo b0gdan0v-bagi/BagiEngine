@@ -3,9 +3,12 @@
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/ExportFakes.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/MainWindowManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingTextWindow.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
@@ -16,6 +19,13 @@ namespace BECore::Tests {
         bool Contains(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
         }
+
+        class HeadlessWindow : public RecordingTextWindow {
+        public:
+            bool IsHeadless() const override {
+                return true;
+            }
+        };
 
         class ExportPanelModelTest : public ::testing::Test {
         protected:
@@ -67,6 +77,18 @@ namespace BECore::Tests {
                     }
                 }
                 return names;
+            }
+
+            /// A succeeded web export of a package that carries the player
+            void ExportWebInPackage() {
+                _fixture.OpenProject();
+                _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+                Open();
+                View().platform = ExportPlatform::Web;
+                Run(EditorCommandIds::kExportStart);
+                ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+                _fixture.launcher.End(0, "== export ok: /page\n");
+                _model->Update();
             }
 
             /// A succeeded web export whose server was started
@@ -179,6 +201,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_fixture.launcher.packageStarts, 1);
         EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
         EXPECT_EQ(_fixture.launcher.packageRequest.package, package);
         EXPECT_EQ(_fixture.launcher.packageRequest.project, project);
         EXPECT_EQ(_fixture.launcher.packageRequest.output, Path("/out"));
@@ -193,6 +216,52 @@ namespace BECore::Tests {
 
         const Vector<String> open{"/usr/bin/open", "-n", String((made / "My Game.app").View())};
         EXPECT_EQ(_fixture.launcher.detached, open);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageThatCarriesTheWebPlayerOffersTheWebAndAsksItsOwnWriterForIt) {
+        _fixture.OpenProject();
+        _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+        Open();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_FALSE(View().offersScenes);
+        EXPECT_FALSE(View().offersConfig);
+        View().platform = ExportPlatform::Web;
+
+        Run(EditorCommandIds::kExportStart);
+
+        ASSERT_EQ(_fixture.launcher.packageStarts, 1);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Web);
+    }
+
+    TEST_F(ExportPanelModelTest, RunOfAPackagesPageServesItWithoutTheScriptAndOpensItOnce) {
+        ASSERT_NO_FATAL_FAILURE(ExportWebInPackage());
+
+        Run(EditorCommandIds::kExportRun);
+        _model->Update();
+        _model->Update();
+
+        ASSERT_EQ(_fixture.launcher.serverStarts, 1);
+        EXPECT_EQ(_fixture.launcher.servedFolder, "/page");
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        EXPECT_EQ(View().serveUrl, String(FakeExportLauncher::kServedUrl));
+        EXPECT_EQ(_fixture.openedUrls, 1);
+        EXPECT_EQ(_fixture.openedUrl, String(FakeExportLauncher::kServedUrl));
+
+        Run(EditorCommandIds::kExportStop);
+        EXPECT_TRUE(_fixture.launcher.server.cancelled);
+    }
+
+    TEST_F(ExportPanelModelTest, AnUnattendedRunServesThePageAndOpensNoBrowser) {
+        const IntrusivePtr<IMainWindow> before = CoreManager::GetMainWindow();
+        CoreManager::GetMainWindowManager().SetMainWindow(New<HeadlessWindow>());
+        ExportWebInPackage();
+        Run(EditorCommandIds::kExportRun);
+        CoreManager::GetMainWindowManager().SetMainWindow(before);
+
+        EXPECT_EQ(View().serveUrl, String(FakeExportLauncher::kServedUrl));
+        EXPECT_EQ(_fixture.openedUrls, 0);
     }
 
     TEST_F(ExportPanelModelTest, APackageExportThatIsRefusedIsNoJob) {

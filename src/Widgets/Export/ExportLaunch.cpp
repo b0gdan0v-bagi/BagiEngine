@@ -8,6 +8,9 @@
 #include <SDL3/SDL_timer.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportWeb.h>
+#if BE_WITH_REMOTE_CONTROL
+#include <RemoteControl/PageServer.h>
+#endif
 
 namespace BECore {
 
@@ -133,6 +136,37 @@ namespace BECore {
             Thread _thread;
         };
 
+#if BE_WITH_REMOTE_CONTROL
+        /// The server of a page folder as a process: it runs while the server listens
+        class PageServerProcess final : public IExportProcess {
+        public:
+            /// Listens on a free port of this machine; the line of the address, or of why there is none
+            [[nodiscard]] String Listen(StringView folder) {
+                const auto port = _server.Start(folder, 0);
+                if (!port) {
+                    _exitCode = 1;
+                    return Format("== export failed: {}\n", port.error().message);
+                }
+                return Format("== serve: http://127.0.0.1:{}/\n", *port);
+            }
+
+            Optional<int> Poll() override {
+                return _exitCode;
+            }
+
+            void Cancel() override {
+                if (!_exitCode) {
+                    _server.Stop();
+                    _exitCode = kExportExitCancelled;
+                }
+            }
+
+        private:
+            PageServer _server;
+            Optional<int> _exitCode;
+        };
+#endif
+
         class SdlExportLauncher final : public IExportLauncher {
         public:
             SdlExportLauncher(uint64_t killGraceMs, ExportStoredRunner runTool) : _runTool(std::move(runTool)), _killGraceMs(killGraceMs) {
@@ -184,6 +218,28 @@ namespace BECore {
                     return std::unexpected(problem);
                 }
                 return UniquePtr<IExportProcess>(MakeUnique<SdlExportProcess>(process, _killGraceMs));
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) override {
+#if BE_WITH_REMOTE_CONTROL
+                auto file = File::Open(log, FileMode::Write);
+                if (!file) {
+                    return std::unexpected(std::move(file.error()));
+                }
+                auto server = MakeUnique<PageServerProcess>();
+                const String line = server->Listen(folder);
+                if (const auto written = file->Write(line); !written) {
+                    return std::unexpected(written.error());
+                }
+                if (const auto closed = file->Close(); !closed) {
+                    return std::unexpected(closed.error());
+                }
+                return UniquePtr<IExportProcess>(std::move(server));
+#else
+                static_cast<void>(folder);
+                static_cast<void>(log);
+                return std::unexpected(String("this build has no server to try the page with"));
+#endif
             }
 
             std::expected<void, String> StartDetached(Span<const String> arguments) override {

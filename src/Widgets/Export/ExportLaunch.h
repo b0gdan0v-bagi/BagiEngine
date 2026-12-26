@@ -84,6 +84,14 @@ namespace BECore {
          */
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) = 0;
 
+        /**
+         * @brief Serves the web page in @p folder to this machine from within this program, for a package that has no script to serve it
+         *
+         * The file @p log is replaced with the script's line of the address, or of the reason when the server cannot listen; the process
+         * then ends at once with exit code 1. Else it lives until it is cancelled.
+         */
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) = 0;
+
         /// Starts @p arguments with no standard streams and forgets them: nothing tells how they ended
         [[nodiscard]] virtual std::expected<void, String> StartDetached(Span<const String> arguments) = 0;
     };

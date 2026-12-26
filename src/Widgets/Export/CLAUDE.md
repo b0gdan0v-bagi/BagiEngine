@@ -4,7 +4,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 | File | What |
 |------|------|
-| `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their implementation (SDL processes, the thread of a package's export) |
+| `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their implementation (SDL processes, the thread of a package's export, its page server) |
 | `ExportLog.{h,cpp}` | the output as classified lines, read from the log file; no ImGui |
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
 | `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
@@ -23,7 +23,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 |------------|----------------|------------------|
 | run from a build | no | the running program, by the script (`--exe`), desktop or web |
 | run from a build | yes (`FileSystem::GetProjectFolder`) | by the script, every scene: the project as an app of its own (`--project --app --play`), or its web page (`--project --platform web`, `tools/export/web/CLAUDE.md`) |
-| a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp` |
+| a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp`, or, when the package carries the web player, its web page, by `ExportWeb` |
 | such a package | no | nothing: the export fails and asks to open a project |
 
 - **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export stays hidden (`EditorHost.cpp`).
@@ -85,7 +85,8 @@ A package makes a project folder into its macOS app (`ExportApp`) or its web pag
 
 ## The server of a web result
 
-- `export.run` of a web result starts `serve` through the launcher's followed `Start`, with a log of its own (`export-serve.log` beside the export's); one at a time. The script opens the browser, so it opens on Windows too, where the log is read late.
+- `export.run` of a web result starts a server through the launcher, with a log of its own (`export-serve.log` beside the export's); one at a time. From a build it is `serve` of the script, followed by `Start`: the script opens the browser, so it opens on Windows too, where the log is read late.
+- A package has no script: `StartPageServer` runs `PageServer` (`src/Modules/RemoteControl/CLAUDE.md`, "The page server") in the editor and writes the script's lines, and the model opens the address. A run whose window is unattended opens nothing (a test or an agent must not put a browser on the person's screen): `serveUrl` tells it. A build without the sockets offers no Web in a package.
 - It lives until `export.stop`, a new export (which replaces the folder it serves) or the end of the model. Closing the window leaves it. A stop cancels and keeps the process, polled until it ends: the kill after the grace works only through `Poll`.
 - A server that ends by itself is a problem line with the script's reason.
 
@@ -97,8 +98,8 @@ A package makes a project folder into its macOS app (`ExportApp`) or its web pag
 
 ## Window
 
-`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Scenes are hidden for a project, Target and the configuration in a package (`offersScenes`, `offersPlatform`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
+`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Scenes are hidden for a project, the configuration in a package, and Target in a package without the web player (`offersScenes`, `offersPlatform`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and the script's real server.
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportWebTest` (the web page over a fake player and fake tools, the shared streamed cases read back from the pack), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill, the package's page server over a real socket), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportWebTest` (the web page over a fake player and fake tools, the shared streamed cases read back from the pack), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
