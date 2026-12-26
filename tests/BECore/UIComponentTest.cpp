@@ -21,6 +21,8 @@
 #include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
+#include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIWindowButtonComponent.h>
 #include <Common/EngineEnvironment.h>
@@ -818,6 +820,39 @@ namespace BECore::Tests {
         const auto toggle = New<UIToggleComponent>();
         EXPECT_TRUE(toggle->MakesInteractive());
         EXPECT_FALSE(New<UISwitchComponent>()->MakesInteractive());
+    }
+
+    TEST_F(UIComponentTest, TheTouchComponentsComeFromAFileAndSaveBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Stick"><components><component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" deadzone="0.5" baseColor="1,2,3,255" knobColor="@line"/></components><children><element type="UIElement" name="Jump"><components><component type="UITouchButtonComponent" action="Jump"/></components></element></children></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UITouchStickComponent* stick = loaded->GetComponent<UITouchStickComponent>();
+        ASSERT_NE(stick, nullptr);
+        EXPECT_EQ(stick->axisX, "MoveX"_intern);
+        EXPECT_EQ(stick->axisY, "MoveY"_intern);
+        EXPECT_EQ(stick->deadzone, 0.5f);
+        EXPECT_TRUE(ColorsEqual(stick->baseColor, Color(1, 2, 3, 255)));
+        EXPECT_EQ(stick->knobColor.token, "line"_intern);
+        const UITouchButtonComponent* button = loaded->children[0]->GetComponent<UITouchButtonComponent>();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->action, "Jump"_intern);
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
     }
 
     TEST_F(UIComponentTest, TheChartComponentWithItsSeriesComesFromAFileAndSavesBack) {

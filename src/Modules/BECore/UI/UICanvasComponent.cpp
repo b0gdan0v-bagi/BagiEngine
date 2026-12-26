@@ -560,6 +560,10 @@ namespace BECore {
     }
 
     void UICanvasComponent::PressHold(UIElement& element, const SDL_MouseButtonEvent& event) {
+        if (_pointerOver.Get() == &element) {
+            _tooltip.Reset();  // the mouse rested here before it pressed: no plate over a control in use
+            _pointerOver.Reset();
+        }
         const bool takes = !IsInputLockedByTransition() && !element.inputLocked && !element.IsDisabled() && !_holds.IsHeld(element);
         if (_holds.Add(event.which, takes ? &element : nullptr, CoreManager::GetInputMap().GetPointerReleaseCount())) {
             // Last, as OnPress(): what the component feeds may run a handler that does anything

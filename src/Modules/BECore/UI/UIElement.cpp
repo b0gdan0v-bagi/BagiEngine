@@ -189,7 +189,7 @@ namespace BECore {
     }
 
     bool UIElement::OwnsState() const {
-        return stateOwner || GetComponent<UIInputClicker>() != nullptr;
+        return stateOwner || GetComponent<UIInputClicker>() != nullptr || HoldsPointer();
     }
 
     void UIElement::SetInheritedState(const UIStateLook::State* state, float duration) {
