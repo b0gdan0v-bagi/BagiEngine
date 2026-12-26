@@ -58,6 +58,10 @@ A game press the editor viewport gives up on (a pause, no picture to point at) i
 
 **The gates** are the feeder's. The provider drops presses while the game is paused, the scenes are edited or ImGui has the device, but every release of a key, a mouse button or a finger still reaches the map, so nothing stays down. A gamepad is gated by the pause and the editing only, not by ImGui's capture: its releases pass too, and an axis motion under the gate puts that axis to rest. `PlaySession::Stop()` releases all. A control API click is not gated by a pause. In the editor the focused Viewport window gives its keys to a playing game (`ViewportWidget`): no ImGui navigation there while the scenes play and are not paused.
 
+## Watching the input
+
+`IInputObserver` (`InputObserver.h`) sees the doors above without taking anything: `UIInput::SetObserver` (the text focus too) and `InputMap::SetObserver` (the keys of `InputSource::Device` and every mouse movement). Each door calls it before the input acts, and costs a null check without one. It does not know who feeds: one that wants a person's input asks `ControlService::IsInCall()`. Its one user is the scenario recorder.
+
 ## Cursor capture
 
 `CursorCapture` (`CoreManager::GetCursorCapture()`) is the state of mouse look: the game asks (`Request`), whoever shows it grants (`SetGranted`), the window has the focus, and it is **in effect** while all three hold and the game gets input (`PlaySession::DropsGameInput`). A pause, a lost focus and a withdrawn grant suspend it and keep the request, so a game that asked once goes on after them; `Stop` and a restart of the run drop the request. A scene switch does not: the game releases before it shows a menu.

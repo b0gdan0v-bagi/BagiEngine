@@ -25,12 +25,16 @@ namespace BECore {
             return eastl::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
         }
 
+        ControlError BadName(StringView name) {
+            return MakeControlError(ControlErrors::kInvalidParams, "'name' has to be 1 to {} characters of A-Z, a-z, 0-9, '_' and '-', not '{}'"_format(kMaxNameBytes, CutScenarioText(name)));
+        }
+
         /// False after it failed the call
         [[nodiscard]] bool CheckName(ControlCall& call, StringView name) {
             if (IsScenarioName(name)) {
                 return true;
             }
-            call.Fail(ControlErrors::kInvalidParams, "'name' has to be 1 to {} characters of A-Z, a-z, 0-9, '_' and '-', not '{}'"_format(kMaxNameBytes, CutScenarioText(name)));
+            call.Fail(BadName(name));
             return false;
         }
 
@@ -45,7 +49,15 @@ namespace BECore {
     }  // namespace
 
     ScenarioControl::ScenarioControl(ControlService& service, IScenarioHost& host, const FileSystem& files)
-        : _service(service), _files(files), _runner(service, host), _job(_runner), _jobHandle(service.Jobs().RegisterKind(kScenarioJobKind, _job)) {
+        : _service(service), _files(files), _runner(service, host), _recorder(service, host,
+                                                                              [this](StringView name, StringView text) -> std::expected<void, ControlError> {
+                                                                                  std::expected<ScenarioWriteAnswer, ControlError> written = Write(name, text);
+                                                                                  if (!written) {
+                                                                                      return std::unexpected(std::move(written.error()));
+                                                                                  }
+                                                                                  return {};
+                                                                              }),
+          _job(_runner), _jobHandle(service.Jobs().RegisterKind(kScenarioJobKind, _job)) {
         service.RegisterHandler("scenario_list", [this](ControlCall& call) { HandleList(call); });
         service.RegisterHandler("scenario_write", [this](ControlCall& call) { HandleWrite(call); });
         service.RegisterHandler("scenario_run", [this](ControlCall& call) { HandleRun(call); });
@@ -147,7 +159,38 @@ namespace BECore {
         return listings;
     }
 
+    std::expected<void, ControlError> ScenarioControl::StartRecording(StringView name) {
+        if (!IsScenarioName(name)) {
+            return std::unexpected(BadName(name));
+        }
+        if (_runner.IsRunning()) {
+            return std::unexpected(MakeControlError(ScenarioErrors::kBusy, "a run of scenarios is under way"));
+        }
+        return _recorder.Start(name);
+    }
+
+    std::expected<ScenarioWriteAnswer, ControlError> ScenarioControl::Write(StringView name, StringView text) {
+        const std::expected<Scenario, ScenarioFileError> scenario = ParseScenario(text);
+        if (!scenario) {
+            return std::unexpected(MakeControlError(ScenarioControlErrors::kBadScenario, DescribeScenarioError(FileNameOf(name), scenario.error())));
+        }
+        const Path path = Path(GetWriteFolder()) / FileNameOf(name);
+        if (const std::expected<void, String> written = WriteFileAtomically(path, text); !written) {
+            return std::unexpected(MakeControlError(ControlErrors::kInternalError, written.error()));
+        }
+        _service.ReportFileTouch(path.View(), ControlFileChange::Saved);
+        ++_writeSerial;
+        ScenarioWriteAnswer answer;
+        answer.name.assign(name.begin(), name.end());
+        answer.path = String(path.View());
+        answer.steps = scenario->steps.size();
+        return answer;
+    }
+
     std::expected<void, ControlError> ScenarioControl::Run(Optional<StringView> name, bool updateReferences) {
+        if (_recorder.IsRecording()) {
+            return std::unexpected(MakeControlError(ScenarioErrors::kBusy, "a recording is under way"));
+        }
         Vector<ScenarioRunEntry> entries;
         if (name) {
             const String path = IsScenarioName(*name) ? FindFile(*name) : String();
@@ -226,23 +269,12 @@ namespace BECore {
         if (!CheckName(call, *name)) {
             return;
         }
-        const std::expected<Scenario, ScenarioFileError> scenario = ParseScenario(*text);
-        if (!scenario) {
-            call.Fail(ScenarioControlErrors::kBadScenario, DescribeScenarioError(FileNameOf(*name), scenario.error()));
+        const std::expected<ScenarioWriteAnswer, ControlError> answer = Write(*name, *text);
+        if (!answer) {
+            call.Fail(answer.error());
             return;
         }
-        const Path path = Path(GetWriteFolder()) / FileNameOf(*name);
-        if (const std::expected<void, String> written = WriteFileAtomically(path, StringView(*text)); !written) {
-            call.Fail(ControlErrors::kInternalError, written.error());
-            return;
-        }
-        _service.ReportFileTouch(path.View(), ControlFileChange::Saved);
-        ++_writeSerial;
-        ScenarioWriteAnswer answer;
-        answer.name = *name;
-        answer.path = String(path.View());
-        answer.steps = scenario->steps.size();
-        call.ReplyObject(answer);
+        call.ReplyObject(*answer);
     }
 
     void ScenarioControl::HandleRun(ControlCall& call) {

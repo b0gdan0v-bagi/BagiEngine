@@ -10,6 +10,7 @@ namespace BECore {
     public:
         explicit EngineScenarioHost(RunModeProvider runMode) : _runMode(std::move(runMode)) {}
 
+        [[nodiscard]] double GetFrameSeconds() const override;
         [[nodiscard]] Optional<double> GetLastGameFrameMs() const override;
         [[nodiscard]] String GetPictureFolder() const override;
         [[nodiscard]] bool IsEditorRunMode() const override;

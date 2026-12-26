@@ -35,6 +35,9 @@ namespace BECore::Tests {
                 return true;
             }
 
+            double GetFrameSeconds() const override {
+                return 0.0;
+            }
             Optional<double> GetLastGameFrameMs() const override {
                 return frameMs;
             }

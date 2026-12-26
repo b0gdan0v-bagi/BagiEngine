@@ -9,6 +9,9 @@ namespace BECore {
     public:
         virtual ~IScenarioHost() = default;
 
+        /// The game time the frame that just ended advanced, in seconds; 0 for a held one
+        [[nodiscard]] virtual double GetFrameSeconds() const = 0;
+
         /// The time of the frame that just ended, when it was a frame of the game and not a held one
         [[nodiscard]] virtual Optional<double> GetLastGameFrameMs() const = 0;
 

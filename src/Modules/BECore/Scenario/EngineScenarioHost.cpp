@@ -7,8 +7,13 @@
 #include <BECore/Renderer/Shader/ShaderWorkFolder.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/Time.h>
 
 namespace BECore {
+
+    double EngineScenarioHost::GetFrameSeconds() const {
+        return static_cast<double>(CoreManager::GetTime().GetDeltaTime());
+    }
 
     Optional<double> EngineScenarioHost::GetLastGameFrameMs() const {
         const FrameStats* const frame = CoreManager::GetFrameStats().GetLast();

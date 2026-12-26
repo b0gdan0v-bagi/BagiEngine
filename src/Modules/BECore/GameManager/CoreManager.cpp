@@ -349,6 +349,7 @@ namespace BECore {
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
         _scenarioHost = MakeUnique<EngineScenarioHost>([] { return GetWidgetManager().GetMode(); });
         _scenarios = MakeUnique<ScenarioControl>(*_controlService, *_scenarioHost, *_fileSystem);
+        _scenarios->SetInputDoors(*_uiInput, *_inputMap);
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {

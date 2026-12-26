@@ -34,6 +34,9 @@ namespace BECore::Tests {
             bool OpenScene(StringView) override {
                 return false;
             }
+            double GetFrameSeconds() const override {
+                return 0.0;
+            }
             Optional<double> GetLastGameFrameMs() const override {
                 return std::nullopt;
             }

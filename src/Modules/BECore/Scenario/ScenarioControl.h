@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Scenario/ScenarioJobKind.h>
+#include <BECore/Scenario/ScenarioRecorder.h>
 #include <BECore/Scenario/ScenarioRunner.h>
 #include <BECore/Types/Types.h>
 #include <expected>
@@ -12,6 +13,7 @@ namespace BECore {
     class ControlService;
     class FileSystem;
     class IScenarioHost;
+    struct ScenarioWriteAnswer;
 
     /// The error codes of the `scenario_*` methods, beside those of ScenarioErrors
     namespace ScenarioControlErrors {
@@ -27,7 +29,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The scenarios of the project and their runs: the folder, the runner, the job `scenario` and the methods `scenario_list`,
+     * @brief The scenarios of the project, their runs and their recording: the folder, the runner, the recorder, the job `scenario` and the methods `scenario_list`,
      * `scenario_write` and `scenario_run` (`.claude/rules/control-scenario-api.md`). Main thread.
      *
      * The folder is `scenarios/` of the top content root, outside `config/` and `assets/`, so no export takes it. With a content overlay, files
@@ -57,6 +59,24 @@ namespace BECore {
 
         /// Starts a run of the scenario @p name, of every one when there is none; `unknown_scenario` and what ScenarioRunner::Start refuses
         [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name, bool updateReferences = false);
+
+        /// ScenarioRecorder::SetInputDoors()
+        void SetInputDoors(UIInput& input, InputMap& keys) {
+            _recorder.SetInputDoors(input, keys);
+        }
+
+        /// Records a play session into the scenario @p name (ScenarioRecorder::Start), which StopRecording() writes; `invalid_params` for a bad name,
+        /// `busy` during a run
+        [[nodiscard]] std::expected<void, ControlError> StartRecording(StringView name);
+
+        /// ScenarioRecorder::Stop()
+        [[nodiscard]] std::expected<void, ControlError> StopRecording() {
+            return _recorder.Stop();
+        }
+
+        [[nodiscard]] bool IsRecording() const {
+            return _recorder.IsRecording();
+        }
 
         /// ScenarioRunner::SetPictureCodec()
         void SetPictureCodec(const ScenarioPictureCodec& codec) {
@@ -92,6 +112,9 @@ namespace BECore {
         }
 
     private:
+        /// Checks and writes a whole scenario file; `bad_scenario` of a text the reader refuses changes nothing
+        [[nodiscard]] std::expected<ScenarioWriteAnswer, ControlError> Write(StringView name, StringView text);
+
         /// Where files are written; a file is looked for here and then in the folder of the content root
         [[nodiscard]] String GetWriteFolder() const;
         [[nodiscard]] Vector<String> GetReadFolders() const;
@@ -107,6 +130,7 @@ namespace BECore {
         ControlService& _service;
         const FileSystem& _files;
         ScenarioRunner _runner;
+        ScenarioRecorder _recorder;
         ScenarioJobKind _job;
         ControlJobKindHandle _jobHandle;
         uint64_t _writeSerial = 0;

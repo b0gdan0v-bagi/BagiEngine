@@ -6,6 +6,7 @@ A scenario is a file of JSON lines, `scenarios/<name>.jsonl` of a project: the c
 - `ScenarioExpect.h`: the judge, pure and with no engine service: one call's `ScenarioOutcome` against its `expect`.
 - `ScenarioRunner.h`: plays a list of them over the control service and ends with a `ScenarioReport`. What it needs of the program around it is `IScenarioHost` (`EngineScenarioHost` over `CoreManager`).
 - `ScenarioMethods.h`: what a line may call.
+- `ScenarioRecorder.h`: writes a play session down as a scenario ("Recording").
 - `ScenarioControl.h`: the folder of the project, the `scenario_*` methods and the job `scenario` (`ScenarioJobKind.h`) over the runner; `.claude/rules/control-scenario-api.md`. `CoreManager::GetScenarios()`: every start of a run goes through its `Run()`, so a job can follow it.
 
 ## The same verdict as `scenario.py`
@@ -46,6 +47,19 @@ The runner is a local client that posts one request at a time, so it holds nobod
 4. `stop`, on every way out, then the person's scene is opened again in that frame. `logClean` and `logNoErrors` are judged here over the log since the scenario started, and the failure names the line that asked.
 
 A failure does not stop the next scenario. A run is refused while a Play runs, and ends without touching that Play when the person starts one during it; their `stop` ends the whole run. A cancel ends the run after the line under way, which stops waiting.
+
+## Recording
+
+`ScenarioControl::StartRecording` starts a Play as the runner does (the test values emptied, not paused) and `StopRecording` writes the file and stops it; the header's `scene` is the one open at the start, the last line judges `logNoErrors`. A recording and a run are never at once. The person's Stop of the Play ends it and keeps what was played.
+
+A person's input and a client's come through different doors, so neither is written twice:
+
+- **A person's** is seen by `IInputObserver` (`Input/CLAUDE.md`, "Watching the input") outside a control call. A left press that a canvas takes on an element is `ui_click {name, canvas}` when one element alone has the name and the middle of it does what the press did (not a slider, a text field or a control that is held); every other click is `click_at`, a moved press `drag_at`, in scene units. Text is `ui_type`, merged while nothing else happens; a key that edits a field is `ui_type {keys}`; other keys are `key_down` / `key_up`; the movement of the mouse is summed into `mouse_move` over a few frames.
+- **A client's** is the call itself, the input and `ui_*` methods that succeeded, seen whole through `IControlCallObserver` (the journal cuts the params). Its `step` is not copied.
+
+The time between lines is the game time that passed, written as `step` at 1/60, whatever the frame rate was. The frames an `input_play` ran are left out, since its replay runs them.
+
+What a recording does not keep: a gamepad, a button held in the world (a `click_at` presses and releases at once), and the size of the window for `wheel_at`, whose point is in output pixels.
 
 ## What a line may call
 
