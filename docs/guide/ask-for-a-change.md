@@ -82,7 +82,7 @@ The classifier (`.claude/agents/todo-classifier.md`) skips an entry for one of t
 - **It is yours to decide or do:** `owner decision`, `owner step` (a hosting console, a check on production) or `needs platform` (a system, a graphics backend or a device this machine lacks).
 - **It waits:** `blocked by <id>` (a link), `waits for <ids>` (named in the body with no link), or `umbrella` (the entry only gathers others; the work is in its children).
 
-A question for you is never only a line in a chat. The loop files it as an entry of the area `owner`, with the lines `**Question:**`, `**Recommendation:**` (the agent's own choice and why) and `**Blocks:**` (the entries waiting), and parks the entry that asked (`.claude/skills/todo-loop/SPEC.md`, "Owner steps"). A small reversible choice, such as a name or where a file goes, is not a question: the agent takes it and writes it in a list you read at the review.
+A question for you is never only a line in a chat. The loop files it as an entry of the area `owner`, with the lines `**Question:**`, `**Recommendation:**` (the agent's own choice and why) and `**Blocks:**` (the entries waiting), and parks the entry that asked (`.claude/skills/todo-loop/OWNER.md`, "Owner steps"). A small reversible choice, such as a name or where a file goes, is not a question: the agent takes it and writes it in a list you read at the review.
 
 ## Look at it afterwards
 
