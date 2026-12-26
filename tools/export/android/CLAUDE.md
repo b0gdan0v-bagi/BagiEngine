@@ -94,3 +94,4 @@ It lies outside every project, so no repository or package takes it along: `Bagi
 - There is no zip64: what would need it is refused.
 - **The manifest** of a ready player is rewritten by `android_manifest.py`, with no `aapt2`; the resource table keeps the player's package name, as `aapt2 --rename-manifest-package` leaves it.
 - **Its C++ twin** (`ExportAndroidManifest` of `src/Widgets/Export/`, for the editor's export) makes the same bytes: `tests/android_manifest_cases.json` holds both, so a change of the rewrite changes the hashes there.
+- **The writer's C++ twin** (`ExportApkFile` of the same folder) differs in who deflates: its own zlib of the Mac, so the compressed bytes may not match Python's, and on any other system it stores every entry. `tests/android_apk_cases.json` (stored entries, a stand-in signature) holds both to the same bytes.

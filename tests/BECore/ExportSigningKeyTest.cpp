@@ -1,3 +1,4 @@
+#include <BECore/ExportSignatureCheck.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/Base64.h>
 #include <Common/Printers.h>
@@ -11,8 +12,6 @@
 #include <gtest/gtest.h>
 
 #ifdef PLATFORM_MACOS
-#include <Security/Security.h>
-#include <Widgets/EditorLayout/Hardware/MacCoreFoundation.h>
 #include <sys/stat.h>
 #endif
 
@@ -233,20 +232,6 @@ uWQnSxqeVHNtWxOZg6i1h2Ipc0z2thmBmHl9lQ5JCo5YMfJN4ys5ZqaNycH2RlcF
 #ifdef PLATFORM_MACOS
 
     namespace {
-
-        /// Whether the system accepts @p signature of @p data under the key of the certificate @p der, which it has to parse for that
-        bool SystemVerifies(const Vector<uint8_t>& der, Span<const uint8_t> data, Span<const uint8_t> signature) {
-            const auto copy = [](Span<const uint8_t> bytes) { return CfOwned<CFDataRef>(CFDataCreate(kCFAllocatorDefault, bytes.data(), static_cast<CFIndex>(bytes.size()))); };
-            const CfOwned<CFDataRef> certificateData = copy(der);
-            const CfOwned<SecCertificateRef> certificate(SecCertificateCreateWithData(kCFAllocatorDefault, certificateData.Get()));
-            if (!certificate) {
-                return false;
-            }
-            const CfOwned<SecKeyRef> key(SecCertificateCopyKey(certificate.Get()));
-            const CfOwned<CFDataRef> message = copy(data);
-            const CfOwned<CFDataRef> signed_ = copy(signature);
-            return key && SecKeyVerifySignature(key.Get(), kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256, message.Get(), signed_.Get(), nullptr);
-        }
 
         uint32_t Mode(const Path& path) {
             struct stat info{};

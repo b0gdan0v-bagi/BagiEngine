@@ -2,9 +2,11 @@
 JDK, by apksigner and zipalign."""
 
 import hashlib
+import json
 import os
 import struct
 import subprocess
+import types
 import zipfile
 from pathlib import Path
 
@@ -21,6 +23,8 @@ from package_desktop import PackageError
 # More than a chunk of the digest, and data deflate cannot shrink
 LIBRARY = os.urandom(2 * 1024 * 1024 + 12345)
 TEXT = b"a line that repeats\n" * 100_000
+# Stored entries and a stand-in signature, which the editor's ExportApkFileTest holds its own writer to
+CASES = json.loads((Path(__file__).parent / "android_apk_cases.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -47,6 +51,20 @@ def apk(tmp_path, key) -> Path:
 def data_offset(data: bytes, entry: zipfile.ZipInfo) -> int:
     name, extra = struct.unpack_from("<HH", data, entry.header_offset + 26)
     return entry.header_offset + 30 + name + extra
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_a_shared_case_gives_the_bytes_the_editor_writes(tmp_path, monkeypatch, case):
+    certificate = rsa_key.Certificate(case["certificate"].encode(), case["publicKeyInfo"].encode(), 1, 1)
+    monkeypatch.setattr(rsa_key, "read_private_key", lambda _path: types.SimpleNamespace(n=1, e=1))
+    monkeypatch.setattr(rsa_key, "read_certificate", lambda _path: certificate)
+    monkeypatch.setattr(rsa_key, "sign", lambda _key, _data: case["signature"].encode())
+    out = tmp_path / "case.apk"
+
+    apk_file.write(out, [apk_file.Entry(entry["name"], (entry["text"] * entry.get("repeat", 1)).encode()) for entry in case["entries"]],
+                   tmp_path / "key", tmp_path / "certificate")
+
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == case["sha256"]
 
 
 class Reader:
