@@ -1327,7 +1327,13 @@ class StaticHandler(BaseHTTPRequestHandler):
             headers = [("ETag", etag), ("Cache-Control", NO_CACHE), ("Last-Modified", formatdate(info.st_mtime, usegmt=True))]
             if has_variants:
                 headers.append(("Vary", "Accept-Encoding"))
-            if etag_matches(self.headers.get("If-None-Match"), etag):
+            not_modified = etag_matches(self.headers.get("If-None-Match"), etag)
+            body_size = info.st_size if send_body and not not_modified else 0
+            # Windows refuses to remove or replace an open file, and whoever holds a whole answer may do either at once, so the file
+            # is closed before the write that completes it: the headers when no body follows them
+            if not body_size:
+                stream.close()
+            if not_modified:
                 self.send_response(HTTPStatus.NOT_MODIFIED)
                 for name, value in headers:
                     self.send_header(name, value)
@@ -1341,11 +1347,24 @@ class StaticHandler(BaseHTTPRequestHandler):
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
-            if send_body:
-                try:
-                    shutil.copyfileobj(stream, self.wfile, COPY_CHUNK)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            if body_size:
+                self.send_content(stream, body_size)
+
+    def send_content(self, stream, size: int):
+        """Writes the first `size` bytes of the file `stream`, the Content-Length already sent, and closes it before the last piece
+        goes out. A file that got shorter meanwhile ends the connection, so the client sees a cut answer and waits for no more."""
+        try:
+            while size:
+                piece = stream.read(min(size, COPY_CHUNK))
+                if not piece:
                     self.close_connection = True
+                    return
+                size -= len(piece)
+                if not size:
+                    stream.close()
+                self.wfile.write(piece)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def send_text(self, status: HTTPStatus, text: str, send_body: bool, close: bool = False, headers: tuple = ()):
         self.send_bytes(text.encode("utf-8"), "text/plain; charset=utf-8", send_body, status, close, headers)
