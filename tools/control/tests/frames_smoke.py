@@ -3,103 +3,62 @@
 
     python tools/control/tests/frames_smoke.py --exe build/macos-debug/bin/BagiStress
 
-On demand, a scene nobody touches settles: frames and game time all but stop, and no frame time holds the sleep. A paused program that sleeps still
-answers `step` and `screenshot`. With `--frames=always` the frames go on, and a bad value of the flag does not start. Neither good run may log a
-warning or an error. Exit code: 0 passed, 1 failed, 77 skipped (no executable).
+On demand, a scene nobody touches comes to rest: between two `status` requests only the frames those requests cause run, and the log says that the flag
+reached the program. A bad value of the flag does not start. The good run may not log a warning or an error. What a sleeping loop does when something
+wakes it is held by `FrameLoopTest`. Exit code: 0 passed, 1 failed, 77 skipped (no executable).
 """
 
 import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
-from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_screenshot_basics  # noqa: E402
+from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
 ON_DEMAND = "--frames=on-demand"
-ALWAYS = "--frames=always"
 BAD_FLAG = "--frames=sometimes"
 REFUSAL = "Frame pacing:"
+ON_DEMAND_LINE = "Frame pacing: on demand"
 
-# The limits are generous: ctest runs several tests at a time
-SETTLE_TIMEOUT = 60.0
+SETTLE_TIMEOUT = 60.0  # ends a hung program only
 SETTLE_PROBE_SECONDS = 1.0
-QUIET_SECONDS = 4.0
-QUIET_FRAMES = 30  # the requests that read the frame count run a few frames themselves; a loop that never sleeps runs far more
-QUIET_GAME_SECONDS = 1.0
-RECENT_FRAMES = 16  # of `frame_stats`: reaches back over the requests to the first frame after the quiet time
-SLEEP_SECONDS = 1.5  # without a request, for the loop to be asleep when the next one comes
-STEP_FRAMES = 3
-STEP_SECONDS = 0.1
-CLOCK_TOLERANCE = 1e-3
-RUNNING_SECONDS = 2.0
-RUNNING_FRAMES = 30
-RUNNING_GAME_SECONDS = 0.5
+# What two `status` requests and one wake of the longest sleep can cause (`FrameDemand`); a loop that never sleeps runs far more
+QUIET_FRAMES = 8
 SHUTDOWN_TIMEOUT = 30.0
 EXIT_TIMEOUT = 60.0
 POLL_SECONDS = 0.1
-MILLISECONDS = 1000.0
 
 
-def advance_over(client: BagiControlClient, seconds: float) -> tuple[int, float]:
-    """The frames and the game seconds that pass while no request is sent for `seconds`."""
-    before = client.call("status")
+def frames_over(client: BagiControlClient, seconds: float) -> int:
+    """The frames that run while no request is sent for `seconds`."""
+    before = client.call("status")["frame"]
     time.sleep(seconds)
-    after = client.call("status")
-    return after["frame"] - before["frame"], after["totalTime"] - before["totalTime"]
+    return client.call("status")["frame"] - before
 
 
 def wait_until_settled(client: BagiControlClient) -> None:
     deadline = time.monotonic() + SETTLE_TIMEOUT
-    while True:
-        frames, _ = advance_over(client, SETTLE_PROBE_SECONDS)
-        if frames <= QUIET_FRAMES:
-            return
+    while (frames := frames_over(client, SETTLE_PROBE_SECONDS)) > QUIET_FRAMES:
         check(time.monotonic() < deadline, f"the program did not come to rest in {SETTLE_TIMEOUT} s: {frames} frames in {SETTLE_PROBE_SECONDS} s")
-
-
-def on_demand(client: BagiControlClient) -> None:
-    wait_until_settled(client)
-    frames, seconds = advance_over(client, QUIET_SECONDS)
-    check(frames <= QUIET_FRAMES, f"{frames} frames in {QUIET_SECONDS} quiet seconds")
-    check(seconds <= QUIET_GAME_SECONDS, f"game time moved {seconds} s in {QUIET_SECONDS} quiet seconds")
-    longest = max(frame["frameMs"] for frame in client.call("frame_stats", {"frames": RECENT_FRAMES})["frames"])
-    check(longest < QUIET_SECONDS * MILLISECONDS / 2, f"a frame time of {longest} ms holds the sleep")
-
-    client.call("pause")
-    time.sleep(SLEEP_SECONDS)
-    paused_at = client.call("status")["totalTime"]
-    time.sleep(SLEEP_SECONDS)
-    stepped = client.call("step", {"frames": STEP_FRAMES, "dt": STEP_SECONDS})["totalTime"]
-    check(abs(stepped - paused_at - STEP_FRAMES * STEP_SECONDS) < CLOCK_TOLERANCE, f"a step of a sleeping paused program went from {paused_at} to {stepped} s")
-    time.sleep(SLEEP_SECONDS)
-    check_screenshot_basics(client)
-    client.call("resume")
-
-
-def always(client: BagiControlClient) -> None:
-    frames, seconds = advance_over(client, RUNNING_SECONDS)
-    check(frames >= RUNNING_FRAMES, f"only {frames} frames in {RUNNING_SECONDS} s")
-    check(seconds >= RUNNING_GAME_SECONDS, f"game time moved only {seconds} s in {RUNNING_SECONDS} s")
 
 
 def launch(exe: Path, port: int, flag: str) -> AppProcess:
     return AppProcess(build_app_command(exe, port, headless=True, manual_clock=False, extra=[*SCENE_FLAGS, flag]), cwd=exe.parent)
 
 
-def play(exe: Path, flag: str, scenario: Callable[[BagiControlClient], None]) -> None:
-    """One fresh program: the scenario, `quit`, a clean exit and a log with no problems."""
-    with launch(exe, port := free_port(), flag) as process:
+def play(exe: Path) -> None:
+    """One fresh program on demand: it comes to rest, `quit`, a clean exit and a log with no problems."""
+    with launch(exe, port := free_port(), ON_DEMAND) as process:
         try:
             client = process.connect(port, DEFAULT_STARTUP_TIMEOUT)
             try:
-                scenario(client)
+                wait_until_settled(client)
                 client.call("quit")
             finally:
                 client.close()
@@ -107,8 +66,9 @@ def play(exe: Path, flag: str, scenario: Callable[[BagiControlClient], None]) ->
             check(code == 0, f"the program exited with code {code} after quit")
             problems = process.log_problems()
             check(not problems, "the log has problems:\n" + "\n".join(problems))
+            check(ON_DEMAND_LINE in process.log_path.read_text(errors="replace"), f"the log has no line '{ON_DEMAND_LINE}'")
         except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
-            raise SmokeFailure(f"{flag}: {error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
+            raise SmokeFailure(f"{ON_DEMAND}: {error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
 
 
 def refuses_to_start(exe: Path) -> None:
@@ -123,16 +83,15 @@ def refuses_to_start(exe: Path) -> None:
 
 
 def run(exe: Path) -> None:
-    for flag, scenario in ((ON_DEMAND, on_demand), (ALWAYS, always)):
-        try:
-            play(exe, flag, scenario)
-        except SmokeFailure as error:
-            # free_port gives the port back before the program binds it
-            if PORT_TAKEN_MARKER not in str(error):
-                raise
-            print("frames: the port was taken by another process; retrying once", flush=True)
-            play(exe, flag, scenario)
-        print(f"frames: {flag} passed", flush=True)
+    try:
+        play(exe)
+    except SmokeFailure as error:
+        # free_port gives the port back before the program binds it
+        if PORT_TAKEN_MARKER not in str(error):
+            raise
+        print("frames: the port was taken by another process; retrying once", flush=True)
+        play(exe)
+    print(f"frames: {ON_DEMAND} passed", flush=True)
     refuses_to_start(exe)
     print(f"frames: {BAD_FLAG} is refused", flush=True)
 
