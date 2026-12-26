@@ -391,8 +391,16 @@ namespace BECore {
             _viewCameraCuts = cuts;
             ++_cut;
         }
+        const Time& time = CoreManager::GetTime();
+        const double total = time.GetTotalTime();
+        // Seconds as the screen sees them, so that a slowed game blurs little, as a camera would. Summed from the growth, since the scale changes on
+        // the way; a game time that was set back only stops this clock
+        if (_totalTime) {
+            _seconds += std::max(total - *_totalTime, 0.0) / time.GetTimeScale();
+        }
+        _totalTime = total;
         // The game frame, which stands in a pause: a held picture is drawn the same however often
-        _scene3D.temporal = {CoreManager::GetTime().GetFrameCount(), _cut};
+        _scene3D.temporal = {time.GetFrameCount(), _cut, _seconds};
     }
 
     Lights3D SceneSpatialSystem::FindLights() const {

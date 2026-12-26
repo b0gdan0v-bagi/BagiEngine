@@ -119,14 +119,23 @@ Thin things, such as leaves, grass and wires, can shimmer when they or the camer
 
 The camera needs a tonemap, as it does for the bloom. When your code moves the camera to another place in one step, such as into a new room, call `CutHistory()` on the camera component then, or the old picture shows through the new one for a moment. A switch to another camera does this by itself. `fxaa` is a lighter way to smooth edges, but it does not stop thin things from shimmering. The two can be on together, and the picture is then blurred more.
 
+## Motion blur
+
+A film camera keeps its shutter open for a moment, so what moves leaves a streak. **Motion blur** does the same: what moved on the screen since the picture before is smeared along its way. A fast pan, a spinning wheel or a passing car then reads as motion and not as a row of jumps. It is off until a camera asks for it:
+
+- `motionBlurStrength` turns it on. At 1 a streak is as long as what moved on the screen in 1/60 of a second, at 0.5 half as long, and above 1 it is exaggerated. 0 is off. The streak does not depend on how many pictures a second the device draws.
+- `motionBlurMaxLength` is the longest streak, as a share of the height of the picture, so it looks the same at every resolution. The engine limits how large it can be.
+
+The camera needs a tonemap, as it does for the bloom. What moves together with the camera stays sharp, such as the car the camera follows, while the road behind it streaks. Particles and see-through grass or leaves have no motion of their own: they are blurred as if they stood still, so one that moves with the camera gets a streak too. When your code moves the camera to another place in one step, call `CutHistory()` on it, as for the anti-aliasing above.
+
 ## Graphics for a weaker device
 
-A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field, temporal anti-aliasing and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field, temporal anti-aliasing, motion blur and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" temporalAa="false" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" temporalAa="false" motionBlur="false" />
   <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" />
   <high />
 </root>

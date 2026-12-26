@@ -2,6 +2,7 @@
 #include <BECore/Math/Mat4.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/DepthOfField.h>
+#include <BECore/Renderer/Render3D/MotionBlur.h>
 #include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -30,6 +31,7 @@
 #include <Common/TempPath.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <chrono>
 #include <gtest/gtest.h>
 #include <numbers>
 
@@ -468,6 +470,27 @@ namespace BECore::Tests {
         EXPECT_FALSE(plain.MakePostSettings().taa.enabled);
     }
 
+    TEST_F(SceneSpatialTest, ACameraReadsItsMotionBlurFromContentAndAFileWithoutTheFieldsAsksForNone) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Fast"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" motionBlurStrength="0.5" motionBlurMaxLength="0.03"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Fast"_intern));
+        const Camera3DComponent& fast = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(fast.MakePostSettings().motionBlur.strength, 0.5f);
+        EXPECT_EQ(fast.MakePostSettings().motionBlur.maxLength, 0.03f);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(IsMotionBlurOn(plain.MakePostSettings().motionBlur));
+    }
+
     TEST_F(SceneSpatialTest, AMotionIdStaysWithItsInstanceAndIsNeverTakenByALaterRenderer) {
         GiveADevice();
         const auto ids = [this] {
@@ -574,6 +597,78 @@ namespace BECore::Tests {
         time.Advance(1.0 / 32);
         EXPECT_NE(moment(), first);
         time.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, TheMomentsAreAsFarApartAsTheScreenSawThemWhateverTheTimeScale) {
+        using namespace std::chrono_literals;
+        constexpr double kFrame = 1.0 / 32;
+        constexpr auto kWallFrame = 31250us;
+        constexpr double kClockTolerance = 1e-9;
+        GiveADevice();
+        Time& time = CoreManager::GetTime();
+        time.Reset();
+        const auto seconds = [this] {
+            EXPECT_EQ(FillCount(), kInstances);
+            return Require(System().GetFilledScene().temporal.seconds);
+        };
+        Time::Clock::time_point now{};
+        time.TickAt(now);
+        double last = seconds();
+        const auto passed = [&last, &seconds] {
+            const double total = seconds();
+            const double since = total - last;
+            last = total;
+            return since;
+        };
+
+        time.TickAt(now += kWallFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance);
+        time.Hold(now += kWallFrame);
+        EXPECT_EQ(passed(), 0.0) << "a held frame";
+        time.SetTimeScale(0.5);
+        time.TickAt(now += kWallFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance) << "a slowed game moves half as far between two pictures as far apart";
+        time.Reset();
+        EXPECT_EQ(passed(), 0.0) << "a game time that was set back";
+        time.Advance(kFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance);
+        time.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, ABlurredPictureAsksForOneMoreFrameAfterTheMotionStops) {
+        const auto device = GiveADevice();
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Aces;
+        camera->_motionBlurStrength = 1.0f;
+        Time& time = CoreManager::GetTime();
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        const auto asks = [this, &device, &time, &demand] {
+            const FrameDemand::Clock::time_point now{};
+            demand.Reset();
+            demand.Configure({.mode = FramePacingMode::OnDemand});
+            for (int i = 0; i <= FrameDemand::kSettleFrames; ++i) {  // what a new loop owes
+                demand.BeginFrame(now);
+                demand.EndFrame();
+            }
+            demand.BeginFrame(now);
+            time.Advance(1.0 / 32);
+            device->draws.clear();
+            device->NewFrame();
+            Draw();
+            demand.EndFrame();
+            return demand.Plan(now, {}).kind == FramePlanKind::Frame;
+        };
+
+        EXPECT_FALSE(asks()) << "the first picture has nothing before it";
+        EXPECT_FALSE(asks()) << "nothing moved";
+        EXPECT_EQ(std::count_if(device->draws.begin(), device->draws.end(), [](const RecordedDraw& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::motionBlurGather); }), 1)
+            << "the camera's fields reach the picture";
+        Node("Left").FindTransform()->SetPosition({-3.0f, 0.0f, 0.0f});
+        EXPECT_TRUE(asks()) << "the picture holds a streak";
+        EXPECT_FALSE(asks()) << "the sharp picture after it is the last";
+        ASSERT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        time.Reset();
+        demand.Reset();
     }
 
     TEST_F(SceneSpatialTest, AnOriginShiftIsNoMotionAndNoCut) {

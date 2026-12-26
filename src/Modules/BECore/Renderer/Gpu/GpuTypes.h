@@ -92,6 +92,11 @@ namespace BECore {
         static constexpr auto depthOfFieldGather = "DepthOfFieldGather"_intern;
         static constexpr auto depthOfFieldFill = "DepthOfFieldFill"_intern;
         static constexpr auto depthOfFieldComposite = "DepthOfFieldComposite"_intern;
+        // The motion blur passes (MotionBlurChain): config/shaders/MotionBlur.slang compiled with MOTION_BLUR_TILE_X, _TILE_Y, _NEIGHBORS or _GATHER
+        static constexpr auto motionBlurTileX = "MotionBlurTileX"_intern;
+        static constexpr auto motionBlurTileY = "MotionBlurTileY"_intern;
+        static constexpr auto motionBlurNeighbors = "MotionBlurNeighbors"_intern;
+        static constexpr auto motionBlurGather = "MotionBlurGather"_intern;
     };
 
     /// The type of one vertex attribute

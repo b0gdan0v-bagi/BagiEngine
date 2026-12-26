@@ -73,6 +73,9 @@ namespace BECore {
             if (!limits._temporalAa) {
                 post.taa.enabled = false;
             }
+            if (!limits._motionBlur) {
+                post.motionBlur.strength = 0.0f;
+            }
         }
 
         void LimitAmbientOcclusion(const RenderQualityLimits& limits, AmbientOcclusionSettings& occlusion) {

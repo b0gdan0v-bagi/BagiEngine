@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/DepthOfField.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MotionBlur.h>
 #include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
@@ -117,6 +118,26 @@ namespace BECore {
         }
     }
 
+    void PostChain::PrepareMotionBlur(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const MotionBlurSettings& settings) {
+        _motionBlurActive = false;
+        if (!IsMotionBlurOn(settings)) {
+            _motionBlur.Reset();
+            _motionBlurFailureReported = false;
+            return;
+        }
+        const std::expected<void, String> prepared = _motionBlur.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _motionBlurActive = true;
+            _motionBlurFailureReported = false;
+            return;
+        }
+        _motionBlur.Release();
+        if (!_motionBlurFailureReported) {
+            _motionBlurFailureReported = true;
+            LOG_WARNING("PostChain: the motion blur is not drawn, the picture is sharp: {}", prepared.error());
+        }
+    }
+
     void PostChain::PrepareTemporal(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings) {
         _temporalActive = false;
         if (!settings.enabled) {
@@ -172,6 +193,7 @@ namespace BECore {
         PrepareBloom(renderer, device, width, height, steps.bloom);
         PrepareLdr(renderer, device, width, height, steps.ldr);
         PrepareDepthOfField(renderer, device, width, height, steps.depthOfField);
+        PrepareMotionBlur(renderer, device, width, height, steps.motionBlur);
         PrepareTemporal(renderer, device, width, height, steps.taa);
         return {};
     }
@@ -197,7 +219,7 @@ namespace BECore {
         device.EndPass();
     }
 
-    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion, const TemporalInput* temporal) {
+    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion, const TemporalInput* temporal, float interval) {
         const bool hasViewInput = _view == PostView::Motion ? motion != nullptr : depth != nullptr;
         if (_view != PostView::Picture && hasViewInput) {
             DrawView(device, outputPass, depth, motion);
@@ -209,12 +231,17 @@ namespace BECore {
         if (_depthOfFieldActive && depth != nullptr) {
             _depthOfField.Record(device, *_target, *depth);
         }
+        // What the bloom and the tonemap read
+        IRenderTarget* picture = _target.Get();
+        if (_motionBlurActive && depth != nullptr && motion != nullptr) {
+            picture = &_motionBlur.Record(device, *_target, *depth, *motion, interval);
+        }
         if (_bloomActive) {
-            _bloom.Record(device, *_target);
+            _bloom.Record(device, *picture);
         }
         IGpuPipeline& pipeline = *_pipelines[OperatorIndex(_tonemap)];
         IRenderTarget* const target = _ldrActive ? &_ldr.FirstTarget() : outputPass.target;
-        BeginFullScreenPass(device, pipeline, target, *_target, PassLoadOp::Clear, _ldrActive ? kIntermediateClear : outputPass.clearColor);
+        BeginFullScreenPass(device, pipeline, target, *picture, PassLoadOp::Clear, _ldrActive ? kIntermediateClear : outputPass.clearColor);
         SetFrameConstants(device, TonemapConstants{_exposure, {}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
@@ -227,6 +254,7 @@ namespace BECore {
         _bloom.FollowShaderReplacements(device, library, seenRevision);
         _ldr.FollowShaderReplacements(device, library, seenRevision);
         _depthOfField.FollowShaderReplacements(device, library, seenRevision);
+        _motionBlur.FollowShaderReplacements(device, library, seenRevision);
         _temporal.FollowShaderReplacements(device, library, seenRevision);
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
@@ -251,6 +279,9 @@ namespace BECore {
         _depthOfField.Reset();
         _depthOfFieldActive = false;
         _depthOfFieldFailureReported = false;
+        _motionBlur.Reset();
+        _motionBlurActive = false;
+        _motionBlurFailureReported = false;
         _temporal.Reset();
         _temporalActive = false;
         _temporalFailureReported = false;

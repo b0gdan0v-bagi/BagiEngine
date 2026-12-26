@@ -42,6 +42,7 @@ namespace BECore {
             settings.ldr.vignette = VignetteSettings{_vignetteStrength, _vignetteRadius};
             settings.depthOfField = DepthOfFieldSettings{_dofAperture, _dofFocusDistance, _dofMaxBlur};
             settings.taa = TemporalAaSettings{_taa, _taaSharpness};
+            settings.motionBlur = MotionBlurSettings{_motionBlurStrength, _motionBlurMaxLength};
             return settings;
         }
 
@@ -108,6 +109,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool _taa = false;
         /// 0 to 1: how much of the softness the anti-aliasing adds is sharpened back
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _taaSharpness = 0.25f;
+        /// Motion blur: the share of 1/60 s the shutter is open, so what moved on screen leaves a streak; 0 is off (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _motionBlurStrength = 0.0f;
+        /// The longest streak of the motion blur, as a share of the picture's height; more than `kMaxMotionBlurLength` is cut to it
+        BE_REFLECT_FIELD float _motionBlurMaxLength = 0.05f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered

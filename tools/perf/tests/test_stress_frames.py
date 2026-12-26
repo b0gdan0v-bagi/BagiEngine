@@ -227,6 +227,7 @@ def test_the_post_steps_are_passed_only_when_asked_for():
     assert "--stress-post=depth" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=depth"))
     assert "--stress-post=tonemap,dof" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,dof"))
     assert "--stress-post=tonemap,taa" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,taa"))
+    assert "--stress-post=tonemap,motionblur" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,motionblur"))
     assert "--stress-post=motion" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=motion"))
     assert not any(flag.startswith("--stress-post") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
 

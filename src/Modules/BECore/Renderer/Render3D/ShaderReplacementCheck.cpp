@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionBlurChain.h>
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -83,6 +84,18 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::depthOfFieldComposite)) {
                 return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite);
+            }
+            if (id == PoolString(ShaderIds::motionBlurTileX)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileX);
+            }
+            if (id == PoolString(ShaderIds::motionBlurTileY)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY);
+            }
+            if (id == PoolString(ShaderIds::motionBlurNeighbors)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors);
+            }
+            if (id == PoolString(ShaderIds::motionBlurGather)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather);
             }
             if (id == PoolString(ShaderIds::bloomThreshold)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Threshold);

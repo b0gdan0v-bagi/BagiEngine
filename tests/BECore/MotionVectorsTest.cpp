@@ -159,6 +159,26 @@ namespace BECore::Tests {
         EXPECT_EQ(state.Advance({.frame = 5, .cut = 1, .width = 101, .height = 51}, view), TemporalStep::Drop);
     }
 
+    TEST(MotionVectorsTest, TheIntervalIsBetweenTheTimesOfTheTwoMomentsAndARepeatedOneKeepsItsFirst) {
+        TemporalState state;
+        const CameraView view = LookingAhead();
+
+        state.Advance({.frame = 1, .seconds = 5.0}, view);
+        EXPECT_EQ(state.Interval(), 0.0f) << "no previous moment";
+        state.Advance({.frame = 2, .seconds = 5.25}, view);
+        EXPECT_EQ(state.Interval(), 0.25f);
+        state.Advance({.frame = 2, .seconds = 9.0}, view);
+        EXPECT_EQ(state.Interval(), 0.25f);
+        state.Advance({.frame = 3, .seconds = 5.75}, view);
+        EXPECT_EQ(state.Interval(), 0.5f);
+        state.Advance({.frame = 4}, view);
+        EXPECT_EQ(state.Interval(), 0.0f) << "a moment without a time";
+        state.Advance({.frame = 5, .seconds = 6.0}, view);
+        EXPECT_EQ(state.Interval(), 0.0f) << "the previous one had none";
+        state.Advance({.frame = 6, .cut = 1, .seconds = 7.0}, view);
+        EXPECT_EQ(state.Interval(), 0.0f) << "a drop";
+    }
+
     TEST(MotionVectorsTest, AnOriginShiftIsNoMotion) {
         const Vec3 offset{1000.0f, 0.0f, -500.0f};
         TemporalState state;

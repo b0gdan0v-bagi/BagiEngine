@@ -66,6 +66,8 @@ namespace BECore::Stress {
                     camera->_dofMaxBlur = settings.depthOfField.maxBlur;
                     camera->_taa = settings.taa.enabled;
                     camera->_taaSharpness = settings.taa.sharpness;
+                    camera->_motionBlurStrength = settings.motionBlur.strength;
+                    camera->_motionBlurMaxLength = settings.motionBlur.maxLength;
                 }
             }
         }
