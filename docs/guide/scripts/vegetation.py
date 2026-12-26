@@ -34,8 +34,8 @@ PLANT = "assets/models/guide_plant.glb"
 SCENE_FILE = "config/SceneConfig.xml"
 FRAME_SECONDS = 1 / 60
 FRAMES = 30
-# What the log says whatever the scene is: a headless app has no 3D renderer, and the editor warns of an icon one of the demo's components names
-EXPECTED_LINES = ("cannot draw in 3D", "names the icon")
+# What the log says whatever the scene is: the editor warns of an icon one of the demo's components names
+EXPECTED_LINES = ("names the icon",)
 
 LEAF_SIDE = 64
 # Where the leaves are on the picture: the centre and the two radii of each, in texels
