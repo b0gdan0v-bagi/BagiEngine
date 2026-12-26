@@ -39,6 +39,7 @@ The file is a zip (`android_player.py`, whose `FORMAT` numbers this layout):
 - The content of `tools/player` is not in it: a project's takes its place.
 - A reader takes only a player of its own engine version and of the commit of its `HEAD` (empty outside git): the libraries, the content and the manifest go together. Uncommitted changes are not seen, so after an edit of the engine the player is made again.
 - A name that would leave the folder it is unpacked into is refused.
+- **The editor's package carries one:** `export.py build --project . --target BagiPlayer --config release --app --android-player <file>` (the engine's own editor, macOS) unpacks the file, `player.json` with it, into `BagiEngine.app/Contents/Resources/android-player/`, so the editor reads plain files. The commit is checked there and nowhere later: the running editor knows none, and the player is sealed in the same bundle.
 
 ## From a ready player
 

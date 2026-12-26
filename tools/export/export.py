@@ -3,7 +3,7 @@
 Exports an app for the desktop, the web or an Android phone: configures and builds it in a build folder of the export's own and
 packages the result (package_desktop.py, package_app.py, package_windows.py, package_web.py, web_project.py, android_project.py).
 `android-player` makes the ready Android player of the checkout instead (android_player.py), and `--android-player` puts a project
-into one with no Android SDK and no JDK.
+into one with no Android SDK and no JDK; with `--app` the editor's package carries it.
 The editor's Export panel starts this script and reads its output; a person can run it too. The command line, the output lines
 and the cancel contract: tools/export/CLAUDE.md. Standard library only.
 
@@ -12,6 +12,7 @@ and the cancel contract: tools/export/CLAUDE.md. Standard library only.
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player
+    python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --android-player <player.zip>
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --play
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import os
 import platform
 import signal
@@ -520,12 +522,9 @@ def export_app_from_player(project: data_project.Project, out: Path, *, player_f
     android_signing.check(key_folder, project.folder, out)
     if host_player is not None and not host_player.is_file():
         raise ExportError(f"there is no --host-player {host_player}")
-    # An earlier package is replaceable, and a file the person put into it would go with it
-    for option, named in (("--android-player", player_file), ("--host-player", host_player)):
-        for replaced in package_desktop.replaced_folders(out):
-            if named is not None and package_desktop.is_within(named, replaced):
-                raise ExportError(f"the {option} file cannot lie in the output folder: {named} is inside {replaced}, which the export "
-                                  f"removes")
+    check_named_file_stays(out, "--android-player", player_file)
+    if host_player is not None:
+        check_named_file_stays(out, "--host-player", host_player)
     with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
         host = None if host_player else cook_player_on_host(system, run, dry_run)[0]
@@ -582,6 +581,15 @@ def carried_player(wanted: bool, *, system: str, dry_run: bool, run: package_des
         yield page
 
 
+def check_named_file_stays(out: Path, option: str, named: Path) -> None:
+    """Refuses a file the person named that lies where the export removes: an earlier package is replaceable, and the file would go
+    with it."""
+    for replaced in package_desktop.replaced_folders(out):
+        if package_desktop.is_within(named, replaced):
+            raise ExportError(f"the {option} file cannot lie in the output folder: {named} is inside {replaced}, which the export "
+                              f"removes")
+
+
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
            otool: package_app.Otool, imports: package_windows.Imports, security: package_app.Security,
            tool_runner: ToolRunner) -> Path:
@@ -591,8 +599,9 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         check_android_form(args, system)
     elif is_data_project(args):
         check_data_project_form(args, system)
-    if (args.chat or args.zip_name is not None or args.require_identity or args.web_player) and system != MAC_APP_SYSTEM:
-        raise ExportError("--chat, --zip-name, --require-identity and --web-player are the macOS app's")
+    carries_android = args.app and args.android_player is not None
+    if (args.chat or args.zip_name is not None or args.require_identity or args.web_player or carries_android) and system != MAC_APP_SYSTEM:
+        raise ExportError("--chat, --zip-name, --require-identity, --web-player and --app --android-player are the macOS app's")
     if args.play and system not in PLAY_APP_SYSTEMS:
         raise ExportError("--app --play makes an app's own app, on macOS or Windows")
     if args.app and system not in APP_PRESETS:
@@ -648,6 +657,12 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if args.app and system == MAC_APP_SYSTEM and not args.dry_run:
         # Before the long build: a machine without the certificate is told at once
         identity = signer_of_the_app(steps.env, args.require_identity, security)
+    android_carried = None
+    if carries_android:
+        # Before the long build too: a player of another commit is refused at once
+        player_file = args.android_player.expanduser().resolve()
+        android_carried = functools.partial(android_player.unpack, android_player.read(player_file, ENGINE_DIR))
+        check_named_file_stays(out, "--android-player", player_file)
 
     announce(1)
     if (web or args.web_player) and not args.dry_run and not build_and_deploy.is_sdk_installed(emsdk_dir):
@@ -720,7 +735,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         elif args.app:
             package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
                                 release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
-                                checkpoint=cancel.check, identity=identity, web_player=player_page)
+                                checkpoint=cancel.check, identity=identity, web_player=player_page, android_player=android_carried)
         elif web:
             package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
                                 project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
@@ -815,8 +830,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB, ANDROID), default=DESKTOP, help="what to export for (default desktop); "
                        "android is for a project folder and needs the Android SDK, NDK and a JDK, or --android-player")
-    build.add_argument("--android-player", type=Path, metavar="FILE", help="with --platform android and --config release: the ready "
-                       "Android player (made by `android-player`) the project is put into, with no Android SDK and no JDK")
+    build.add_argument("--android-player", type=Path, metavar="FILE", help="a ready Android player (made by `android-player`): with "
+                       "--platform android and --config release the project is put into it, with no Android SDK and no JDK; with --app, "
+                       "the editor's of the engine's BagiPlayer, on macOS, the app carries it")
     build.add_argument("--host-player", type=Path, metavar="EXE", help="with --android-player: a built desktop BagiPlayer of this "
                        "checkout that checks and cooks the project, so that nothing is built (default: this OS's release preset "
                        "builds one)")
@@ -859,15 +875,21 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     if args.command == "build" and is_data_project(args) and not (args.project / package_app.PROJECT_MANIFEST).is_file():
         build.error(f"--project needs --target, unless its folder is a project with a {package_app.PROJECT_MANIFEST}")
     if args.command == "build":
-        if args.android_player:
+        engine_editor = (args.app and not args.play and args.target == data_project.PLAYER_TARGET
+                         and args.project.is_dir() and args.project.samefile(ENGINE_DIR))
+        if args.android_player and args.app:
+            if not engine_editor:
+                build.error(f"--app --android-player is the engine's editor: --project <the engine> --target {data_project.PLAYER_TARGET}, "
+                            "without --play")
+        elif args.android_player:
             if args.platform != ANDROID:
-                build.error("--android-player goes with --platform android")
+                build.error("--android-player goes with --platform android or --app")
             if args.config != "release":
                 build.error("--android-player goes with --config release: the player holds release libraries")
             if args.preset:
                 build.error("--android-player builds nothing for Android and takes no --preset")
-        if args.host_player and not args.android_player:
-            build.error("--host-player goes with --android-player")
+        if args.host_player and (args.app or not args.android_player):
+            build.error("--host-player goes with --platform android --android-player")
         if args.app and args.platform != DESKTOP:
             build.error("--app is a desktop package")
         if args.app and args.exclude_scene:
@@ -883,7 +905,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         if args.web_player:
             if not args.app or args.play:
                 build.error("--web-player goes with --app, the editor's")
-            if args.target != data_project.PLAYER_TARGET or not (args.project.is_dir() and args.project.samefile(ENGINE_DIR)):
+            if not engine_editor:
                 build.error(f"--web-player is the engine's editor: --project <the engine> --target {data_project.PLAYER_TARGET}")
         if args.zip_name is not None:
             if not args.app:

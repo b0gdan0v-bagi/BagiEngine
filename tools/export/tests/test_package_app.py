@@ -1,10 +1,12 @@
 """The macOS apps, the editor's and a game's: the bundle's layout, its search paths, the order of sign and cook, and what the command
 line refuses. The tools of the system are stood in for, so these run on any host."""
 
+import json
 import os
 import plistlib
 import shlex
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -302,6 +304,96 @@ def test_a_games_app_carries_no_web_player(tmp_path):
         make(game, tmp_path / "out", play=True, web_player=make_web_player(tmp_path, game))
 
 
+def test_a_games_app_carries_no_android_player(tmp_path):
+    with pytest.raises(PackageError, match="Android player"):
+        make(MacGame(tmp_path), tmp_path / "out", play=True, android_player=lambda folder, checkpoint: None)
+
+
+CARRIED = {"apk/AndroidManifest.xml", "apk/lib/arm64-v8a/libBagiPlayer.so", "engine/config/Game.xml", "shaders/Lit.shaderbin"}
+
+
+def android_player_file(path: Path, **changes) -> Path:
+    """A ready Android player of this checkout's engine version, for an engine root outside git."""
+    info = {"format": 1, "version": package_app.engine_version(export.ENGINE_DIR), "commit": "", "target": "BagiPlayer",
+            "abi": "arm64-v8a", "minSdk": 26, **changes}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("player.json", json.dumps(info))
+        for name in sorted(CARRIED):
+            archive.writestr(name, name)
+    return path
+
+
+def editor_checkout(root: Path, monkeypatch) -> MacGame:
+    """A stand-in for the engine's own checkout, whose BagiPlayer is the editor the command line packages."""
+    game = MacGame(root, preset="preset-app", target="BagiPlayer")
+    header = (game.engine_root / "src/Modules/BECore/Utils/EngineVersion.h").read_text(encoding="utf-8")
+    write(game.project / "src/Modules/BECore/Utils/EngineVersion.h", header)
+    monkeypatch.setattr(export, "ENGINE_DIR", game.project.resolve())
+    return game
+
+
+def export_editor(game: MacGame, player: Path, tools: FakeTools, *more: str) -> int:
+    def runner(command, cwd, env, cancel):
+        return 0 if command[0] == "cmake" else tools(command, cwd)
+
+    return export.main(["build", "--project", str(game.project), "--target", "BagiPlayer", "--config", "release", "--app",
+                        "--preset", "preset", "--android-player", str(player), *more], runner=runner, system="Darwin",
+                       otool=FakeOtool(executable="BagiPlayer"), security=FakeSecurity())
+
+
+def test_the_editors_app_carries_the_android_player_unpacked_and_is_signed_over_it(tmp_path, monkeypatch):
+    game = editor_checkout(tmp_path, monkeypatch)
+    player = android_player_file(tmp_path / "player.zip", version="1.2.3")
+
+    class Witness(FakeTools):
+        carried_at_signing = None
+
+        def __call__(self, command, cwd):
+            if command[:2] == ["codesign", "--force"] and command[-1].endswith(".app"):
+                self.carried_at_signing = files_of(Path(command[-1]) / "Contents/Resources/android-player")
+            return super().__call__(command, cwd)
+
+    tools = Witness()
+
+    assert export_editor(game, player, tools) == 0
+
+    carried = game.project / "dist" / "BagiPlayer-app" / "BagiEngine.app" / "Contents" / "Resources" / "android-player"
+    assert files_of(carried) == CARRIED | {"player.json"}
+    assert tools.carried_at_signing == CARRIED | {"player.json"}
+    assert (carried / "shaders" / "Lit.shaderbin").read_text(encoding="utf-8") == "shaders/Lit.shaderbin"
+    with zipfile.ZipFile(player) as archive:
+        assert (carried / "player.json").read_bytes() == archive.read("player.json")
+
+
+@pytest.mark.parametrize("breaks, reason", [
+    (lambda path: path.unlink(), "there is no Android player"),
+    (lambda path: android_player_file(path, version="0.0.1"), "engine version 0.0.1"),
+    (lambda path: android_player_file(path, version="1.2.3", commit="abc"), "engine commit abc"),
+    (lambda path: write(path, "not a zip"), "is no Android player"),
+])
+def test_a_player_that_is_not_this_engines_is_refused_before_anything_is_built(tmp_path, monkeypatch, capsys, breaks, reason):
+    game = editor_checkout(tmp_path, monkeypatch)
+    player = android_player_file(tmp_path / "player.zip", version="1.2.3")
+    breaks(player)
+    tools = FakeTools()
+
+    assert export_editor(game, player, tools) == 1
+
+    assert reason in last_line(capsys)
+    assert not tools.calls and not (game.project / "dist").exists()
+
+
+def test_a_player_in_the_output_folder_is_refused_and_kept(tmp_path, monkeypatch, capsys):
+    game = editor_checkout(tmp_path, monkeypatch)
+    player = android_player_file(game.project / "dist" / "BagiPlayer-app" / "player.zip", version="1.2.3")
+
+    assert export_editor(game, player, FakeTools()) == 1
+
+    assert "cannot lie in the output folder" in last_line(capsys)
+    assert player.is_file()
+
+
 def last_line(capsys) -> str:
     return capsys.readouterr().out.strip().splitlines()[-1]
 
@@ -324,12 +416,33 @@ def last_line(capsys) -> str:
     ["--require-identity"],
     ["--web-player"],
     ["--app", "--play", "--web-player"],
+    # The project here is not the engine's own editor
+    ["--app", "--android-player", "player.zip"],
+    ["--app", "--play", "--android-player", "player.zip"],
+    ["--app", "--host-player", "BagiPlayer"],
 ])
 def test_a_command_line_that_makes_no_app_is_refused(extra):
     with pytest.raises(SystemExit) as refused:
         export.main(["build", "--project", ".", "--target", TARGET, "--config", "release", *extra])
 
     assert refused.value.code == 2
+
+
+@pytest.mark.parametrize("more", [["--play", "--android-player", "p.zip"], ["--android-player", "p.zip", "--host-player", "h"]])
+def test_the_editor_that_carries_a_player_is_no_games_app_and_takes_no_desktop_player(more):
+    with pytest.raises(SystemExit) as refused:
+        export.main(["build", "--project", str(export.ENGINE_DIR), "--target", "BagiPlayer", "--config", "release", "--app", *more])
+
+    assert refused.value.code == 2
+
+
+@pytest.mark.parametrize("system", ["Windows", "Linux"])
+def test_only_the_macos_editor_carries_an_android_player(capsys, system):
+    code = export.main(["build", "--project", str(export.ENGINE_DIR), "--target", "BagiPlayer", "--config", "release", "--app",
+                        "--android-player", "p.zip", "--dry-run"], system=system)
+
+    assert code == 1
+    assert "--android-player" in last_line(capsys)
 
 
 def test_an_app_is_made_on_macos_and_windows_only(tmp_path, capsys):

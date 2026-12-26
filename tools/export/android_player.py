@@ -191,11 +191,12 @@ def read(path: Path, engine_dir: Path) -> Player:
 
 
 def unpack(player: Player, folder: Path, checkpoint: Callable[[], None] = lambda: None) -> None:
-    """Writes the APK's parts, the engine root and the engine's shaders of the player into `folder`, each in its own subfolder."""
+    """Writes the player into `folder`: what it says of itself (INFO_ENTRY), and the APK's parts, the engine root and the engine's
+    shaders, each in its own subfolder."""
     try:
         with zipfile.ZipFile(player.path) as archive:
             for name in archive.namelist():
-                if name.split("/")[0] not in FOLDERS:
+                if name != INFO_ENTRY and name.split("/")[0] not in FOLDERS:
                     continue
                 checkpoint()
                 target = folder / name
