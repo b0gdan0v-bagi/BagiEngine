@@ -578,4 +578,41 @@ namespace BECore::Tests {
         EXPECT_EQ(_batches.Joints().size(), 1u);
     }
 
+    TEST_F(InstanceBatchesTest, ABuildThatTellsDecalReceiversDrawsTheOpaqueOnesThatRefuseThemApart) {
+        for (int i = 0; i < 4; ++i) {
+            Add(_cube);
+        }
+        Add(_cube, {}, kTranslucent);
+        Add(_cube, {}, kTranslucent);
+        _list[1].receiveDecals = false;
+        _list[3].receiveDecals = false;
+        _list[5].receiveDecals = false;  // see-through: it takes none either way
+
+        _batches.Build({_list.data(), _list.size()}, {}, {}, true);
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 2, 1, 3, 4, 5}));
+        ASSERT_EQ(_batches.LitDraws().size(), 3u);
+        EXPECT_FALSE(_batches.LitDraws()[0].refusesDecals);
+        EXPECT_EQ(_batches.LitDraws()[0].instanceCount, 2u);
+        EXPECT_TRUE(_batches.LitDraws()[1].refusesDecals);
+        EXPECT_EQ(_batches.LitDraws()[1].instanceCount, 2u);
+        EXPECT_FALSE(_batches.LitDraws()[2].refusesDecals);
+        EXPECT_EQ(_batches.LitDraws()[2].firstInstance, _batches.TranslucentBegin());
+        ASSERT_EQ(_batches.ShadowDraws().size(), 1u) << "what takes no decal casts the same shadow";
+        EXPECT_EQ(_batches.ShadowDraws()[0].instanceCount, 6u);
+
+        EXPECT_TRUE(Build()) << "without telling them apart they are one draw again";
+        ASSERT_EQ(_batches.LitDraws().size(), 1u);
+        EXPECT_EQ(Order(), (Vector<int>{0, 1, 2, 3, 4, 5}));
+    }
+
+    TEST_F(InstanceBatchesTest, TellingDecalReceiversKeepsTheOrderWhereEveryInstanceReceives) {
+        Add(_cube, _wood);
+        Add(_other, _stone);
+        Add(_cube, {}, kTranslucent);
+        Build();
+
+        EXPECT_FALSE(_batches.Build({_list.data(), _list.size()}, {}, {}, true));
+    }
+
 }  // namespace BECore::Tests

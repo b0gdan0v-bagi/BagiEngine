@@ -6,6 +6,8 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BillboardBatches.h>
+#include <BECore/Renderer/Render3D/DecalBatches.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/InstanceSetDraws.h>
@@ -38,8 +40,15 @@ namespace BECore {
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
      *
-     * The point and spot lights of the scene reach the lit pass alone: at most kMaxLocalLights of them the picture, and each instance at most
-     * kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines below have none.
+     * The point and spot lights of the scene reach the lit pass and the decals alone: at most kMaxLocalLights of them the picture, and each
+     * instance and each decal at most kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines
+     * below have none.
+     *
+     * With a decal of Scene3D::decals in view over something that takes it the lit pass is three: the sky and the opaque instances and sets
+     * that receive decals; DecalPass over the same colour target, with no depth attachment and the depth of the first read as a texture; then,
+     * into the target and the depth as they were left, the opaque ones that receive none, the see-through ones and the billboards. So what is
+     * in front of a decal and takes none covers it by being drawn over it. Without such a decal the pass is one. A buffer or a pipeline the
+     * device refuses leaves the picture without decals, with one warning.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
      *
@@ -292,6 +301,8 @@ namespace BECore {
         bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted, MotionGeometry& geometry);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
+        /// Whether the picture gets its decals: when @p wanted, makes what the built draws need, and says once why it cannot
+        bool PrepareDecals(IGpuDevice& device, bool wanted, bool shadowed, ColorFormat format);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
         /// with and in _setBindings what each drawn set is
         std::expected<void, String> PreparePipelines(IGpuDevice& device, Span<const InstanceSet> sets, bool shadowed, ColorFormat format);
@@ -356,6 +367,9 @@ namespace BECore {
         InstanceBatches _batches;
         InstanceSetDraws _setDraws;
         BillboardBatches _billboards;
+        DecalBatches _decals;
+        DecalPass _decalPass;
+        bool _decalFailureReported = false;  ///< until the decals are drawn or wanted no more
         MaterialPipelines _materialPipelines;
         PostChain _post;
         MotionPass _motion;
