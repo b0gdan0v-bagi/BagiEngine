@@ -271,6 +271,16 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.light.shadow->distance, kSceneDistance) << "a limit the renderer would refuse is no limit";
     }
 
+    TEST_F(RenderQualityTest, ASetThatAsksNotToBeThinnedKeepsItsDensityAndStillShortensItsShadow) {
+        Scene3D scene;
+        scene.instanceSets.push_back({.density = 0.8f, .shadowDistance = 500.0f, .thinByQuality = false});
+
+        ApplyRenderQuality(TightLimits(), scene);
+
+        EXPECT_EQ(scene.instanceSets[0].density, 0.8f);
+        EXPECT_EQ(scene.instanceSets[0].shadowDistance, TightLimits()._shadowDistance);
+    }
+
     TEST_F(RenderQualityTest, ADensityThatIsNotANumberIsAWholeSet) {
         Scene3D scene = AskingScene();
         scene.instanceSets[0].density = std::numeric_limits<float>::quiet_NaN();
@@ -530,6 +540,13 @@ namespace BECore::Tests {
         EXPECT_EQ(Component<Camera3DComponent>("Eye")._ambientOcclusionStrength, 0.5f);
         EXPECT_EQ(Component<ModelScatterComponent>("Field")._density, 1.0f);
         EXPECT_EQ(Component<ModelScatterComponent>("Field")._shadowDistance, 500.0f);
+
+        // The field's own choice, read at each fill
+        ModelScatterComponent& field = const_cast<ModelScatterComponent&>(Component<ModelScatterComponent>("Field"));
+        field._thinByQuality = false;
+        EXPECT_EQ(FillAt(QualityLevel::Low).instanceSets[0].density, 1.0f);
+        field._thinByQuality = true;
+        EXPECT_EQ(FillAt(QualityLevel::Low).instanceSets[0].density, limits._instanceDensity);
 
         const Scene3D& high = FillAt(QualityLevel::High);
         ASSERT_TRUE(high.light.shadow.has_value());

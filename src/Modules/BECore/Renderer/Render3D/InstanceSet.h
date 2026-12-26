@@ -56,6 +56,8 @@ namespace BECore {
         Optional<LodFade> fade;  ///< none: every copy is drawn at every distance
         /// Scene3D::decals are laid over the copies, when the material is opaque or cut out
         bool receiveDecals = true;
+        /// False: RenderQualityLimits::_instanceDensity leaves `density` as it is
+        bool thinByQuality = true;
     };
 
 }  // namespace BECore

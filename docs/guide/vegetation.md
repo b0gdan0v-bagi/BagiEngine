@@ -184,6 +184,7 @@ Its grass is this:
 **How much of it is drawn.**
 
 - `density`, 0 to 1, is the share of the copies that are drawn, spread evenly. The copies that stay at a lower value do not move, so a low quality setting can turn it down.
+- `thinByQuality` set to false keeps a quality level from thinning the field: every level draws the copies `density` asks for. Use it when something else stands where the copies do, as colliders your script places, so that a weaker device does not show a collider with no tree. The level still shortens the shadows.
 - `shadowDistance` is how far from the camera, in metres, the copies still cast a shadow. 0 casts none.
 - `groupSize` is the side, in metres, of the squares of ground whose copies are drawn or skipped together. Smaller squares follow the edge of the view more closely, but take more draw calls.
 

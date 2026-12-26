@@ -130,6 +130,7 @@
     <item component="ModelScatterComponent" field="seed" text="Which random field this is: the same seed places the same copies on every computer, another one places others." />
     <item component="ModelScatterComponent" field="shadowDistance" text="Groups farther than this from the camera cast no shadow; 0: the copies cast none." />
     <item component="ModelScatterComponent" field="spacing" text="One candidate is placed in every square of this side, at a random point of it: smaller means denser." />
+    <item component="ModelScatterComponent" field="thinByQuality" text="A quality level may draw a smaller share of the copies than density asks. Off: it does not, for a field that something else is placed by, as colliders of a script." />
     <item component="ModelScatterComponent" field="translucency" text="The share of the sun that passes through the parts that are two-sided or cut out, from 0 to 1: leaves lit from behind. A material with more keeps its own." />
     <item component="OriginShiftComponent" field="shiftDistance" text="How far from zero, horizontally and in world units, this node (a camera or a player) may get before the scene origin moves under it and every scene position is shifted back; 0 is off." />
     <item component="ParticleEmitter3DComponent" field="lit" text="The scene's light (the sky or the ambient, the sun, the local lights) falls on the particles; off, they show the effect's colour. The fog covers them either way." />

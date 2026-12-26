@@ -175,7 +175,8 @@ namespace BECore {
                                 .density = component._density,
                                 .shadowDistance = component._shadowDistance,
                                 .fade = isBounded ? Optional<LodFade>(fade) : std::nullopt,
-                                .receiveDecals = component._receiveDecals});
+                                .receiveDecals = component._receiveDecals,
+                                .thinByQuality = component._thinByQuality});
             }
         }
         DropUnusedPictures(renderer);

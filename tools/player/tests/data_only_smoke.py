@@ -447,7 +447,7 @@ def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
     login.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
 
 
-def check_frame_costs(recipe: Recipe) -> None:
+def check_frame_costs(server: Server, recipe: Recipe) -> None:
     """A headless editor draws no 3D, which the recipe's call has to say rather than fail on."""
     previewed = recipe.run("render_quality_preview", platform="android")
     check(previewed.get("preview") == previewed["platforms"]["android"], f"{recipe.name}: the preview answers {previewed}")
@@ -457,6 +457,11 @@ def check_frame_costs(recipe: Recipe) -> None:
     recipe.run("doc_open", path="config/RenderQualityConfig.xml")
     recipe.run("doc_set", document="config:RenderQualityConfig", path="medium.modelLodSkip", value=1)
     recipe.run("doc_save", document="config:RenderQualityConfig")
+    server.ask("scene_add_node", {"name": "Field", "components": [{"type": "ModelScatterComponent"}]})
+    recipe.run("scene_set", path="thinByQuality")
+    written = server.ask("scene_get", {"node": "Field", "component": "ModelScatterComponent", "path": "thinByQuality"})["value"]
+    check(written is False, f"{recipe.name}: the field's thinByQuality reads {written}")
+    server.ask("scene_remove_node", {"node": "Field"})  # it names no model, which the project's check refuses
 
 
 def check_and_save(recipes: dict[str, Recipe]) -> None:
@@ -594,7 +599,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
-            check_frame_costs(recipes["finding-what-makes-a-3d-scene-heavy"])
+            check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])
             check_and_save(recipes)
             play(server, recipes, made)
             play_touch(server, recipes, made)

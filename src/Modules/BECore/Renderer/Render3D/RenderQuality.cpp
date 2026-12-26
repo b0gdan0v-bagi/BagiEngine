@@ -87,8 +87,10 @@ namespace BECore {
         }
 
         void LimitInstanceSet(const RenderQualityLimits& limits, InstanceSet& set) {
-            const float density = std::isnan(set.density) ? 1.0f : set.density;
-            set.density = std::min(density, limits._instanceDensity);
+            if (set.thinByQuality) {
+                const float density = std::isnan(set.density) ? 1.0f : set.density;
+                set.density = std::min(density, limits._instanceDensity);
+            }
             if (limits._shadowDistance > 0.0f) {
                 set.shadowDistance = std::min(set.shadowDistance, limits._shadowDistance);
             }
