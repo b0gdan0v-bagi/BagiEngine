@@ -135,6 +135,7 @@ namespace BECore {
         /// Once per model: records the open project, or opens the dialog where none is
         void Start();
         void Open();
+        void CloseDialog();
         void ListLocal(const Vector<LibraryProject>& projects);
         void OpenLocal(StringView folder);
         /// Opens the project of @p folder in a second program, or says why not

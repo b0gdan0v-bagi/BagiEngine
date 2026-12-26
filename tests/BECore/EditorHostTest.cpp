@@ -127,13 +127,16 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, FetchingASentProjectNeedsBagiCiAndTheListsDoNot) {
+    TEST(EditorHostTest, FetchingAndSendingAProjectNeedBagiCiAndTheListsDoNot) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         for (const bool installed : {false, true}) {
             const ScopedBagiCi bagiCi(installed);
             EXPECT_EQ(IsEditorCommandAvailable("project.fetch"), installed);
             EXPECT_EQ(IsEditorCommandAvailable("project.lists.openBuild"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.send"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.send.start"), installed);
+            EXPECT_TRUE(IsEditorCommandAvailable("project.send.close"));
             EXPECT_TRUE(IsEditorCommandAvailable("project.lists"));
             EXPECT_TRUE(IsEditorCommandAvailable("project.lists.openLocal"));
         }

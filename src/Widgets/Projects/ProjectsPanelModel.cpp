@@ -10,7 +10,6 @@
 #include <Generated/ProjectsPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
@@ -80,11 +79,10 @@ namespace BECore {
         if (is(EditorCommandIds::kProjectLists) || (is(EditorCommandIds::kProjectOpen) && argument.empty())) {
             Open();
         } else if (is(EditorCommandIds::kProjectListsClose) || is(EditorCommandIds::kProjectListsFolder)) {
-            _view.open = false;
-            // Nobody waits for the list any more, but a fetch may; a download goes on
-            if (!_waiting) {
-                DropBuilds();
-            }
+            CloseDialog();
+        } else if (is(EditorCommandIds::kProjectSend)) {
+            // The dialog of the send takes its place; that one's model runs the command too
+            CloseDialog();
         } else if (is(EditorCommandIds::kProjectListsOpenLocal)) {
             OpenLocal(argument);
         } else if (is(EditorCommandIds::kProjectListsOpenBuild)) {
@@ -101,6 +99,14 @@ namespace BECore {
             return false;
         }
         return true;
+    }
+
+    void ProjectsPanelModel::CloseDialog() {
+        _view.open = false;
+        // Nobody waits for the list any more, but a fetch may; a download goes on
+        if (!_waiting) {
+            DropBuilds();
+        }
     }
 
     void ProjectsPanelModel::Start() {
@@ -368,9 +374,7 @@ namespace BECore {
 
     ProjectLibrary& ProjectsPanelModel::Library() {
         if (!_library) {
-            // With no window there is no editor of a person, so their own folder is left alone
-            const bool windowed = CoreManager::IsInstanceCreated() && CoreManager::GetMainWindow();
-            _library = ProjectLibrary(windowed ? EditorUserDirectory() : Path(), DocumentsProjectsFolder());
+            _library = MakeEditorProjectLibrary();
         }
         return *_library;
     }

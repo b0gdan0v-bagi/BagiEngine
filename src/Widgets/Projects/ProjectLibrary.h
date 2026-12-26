@@ -19,6 +19,11 @@ namespace BECore {
         Optional<ProjectBuildRecord> record;
     };
 
+    class ProjectLibrary;
+
+    /// The library of this editor: its list in the editor's user folder, its projects folder the one in the person's documents
+    [[nodiscard]] ProjectLibrary MakeEditorProjectLibrary();
+
     /// The first folder of @p projects that records build @p build
     [[nodiscard]] Optional<Path> FindBuildFolder(const Vector<LibraryProject>& projects, int64_t build);
 

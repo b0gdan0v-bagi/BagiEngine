@@ -137,6 +137,8 @@ namespace BECore {
 
         constexpr StringView kProjectFetchWatch[] = {"projects.status", "projects.progress", "projects.ready"};
 
+        constexpr StringView kProjectSendWatch[] = {"send.status", "send.progress", "send.sent"};
+
         constexpr EditorLongRow kLongRows[] = {
             {"export.start", {}, kExportStartWatch, "export"},
             {"export.check", {}, kExportCheckWatch, {}},
@@ -146,6 +148,7 @@ namespace BECore {
             {"artgen.setup", "install", kArtGenSetupWatch, "artgen.setup"},
             {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},
             {"project.fetch", {}, kProjectFetchWatch, {}},
+            {"project.send.start", {}, kProjectSendWatch, {}},
         };
 
         bool Matches(StringView entry, StringView id) {

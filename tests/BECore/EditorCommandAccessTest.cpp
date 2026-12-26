@@ -60,7 +60,7 @@ namespace BECore::Tests {
                                     "remote.detach",     "view.mcpConnect",      "mcpConnect.start",   "mcpConnect.showCalls",       "preferences.rebind", "preferences.clear",
                                     "preferences.reset", "preferences.resetAll", "preferences.swap",   "preferences.cancelRebind",   "file.quit",          "file.restart",
                                     "project.open",      "project.new",          "project.new.create", "project.new.chooseFolder",   "project.lists",      "project.fetch",
-                                    "mode.toggle"}) {
+                                    "project.send",      "project.send.start",   "mode.toggle"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }

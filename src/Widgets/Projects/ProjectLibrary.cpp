@@ -7,6 +7,9 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {
@@ -118,6 +121,12 @@ namespace BECore {
         }
 
     }  // namespace
+
+    ProjectLibrary MakeEditorProjectLibrary() {
+        // With no window there is no editor of a person, so their own folder is left alone
+        const bool windowed = CoreManager::IsInstanceCreated() && CoreManager::GetMainWindow();
+        return ProjectLibrary(windowed ? EditorUserDirectory() : Path(), DocumentsProjectsFolder());
+    }
 
     Optional<Path> FindBuildFolder(const Vector<LibraryProject>& projects, int64_t build) {
         const auto found = std::find_if(projects.begin(), projects.end(), [build](const LibraryProject& project) { return project.record && project.record->build == build; });

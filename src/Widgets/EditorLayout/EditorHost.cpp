@@ -42,8 +42,8 @@ namespace BECore {
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};
 
-        /// What downloads a sent project, which only `bagi-ci` can, matched like kNotInBrowser
-        constexpr StringView kNeedsBagiCi[] = {"project.fetch", "project.lists.openBuild"};
+        /// What downloads or sends a project, which only `bagi-ci` can, matched like kNotInBrowser
+        constexpr StringView kNeedsBagiCi[] = {"project.fetch", "project.lists.openBuild", "project.send", "project.send.start"};
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};

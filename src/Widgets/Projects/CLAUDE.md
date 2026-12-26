@@ -1,11 +1,12 @@
 # Projects
 
-The editor's "New app" dialog (a project made from a template, without an agent or a console) and the dialog of the projects, which File > Open project... shows. Editor only (`.claude/rules/widgets-module.md`). Two `Dialogs` hosts, both models with no ImGui:
+The editor's "New app" dialog (a project made from a template, without an agent or a console) the dialog of the projects, which File > Open project... shows, and the one of File > Send project to builds.... Editor only (`.claude/rules/widgets-module.md`). Three `Dialogs` hosts, all models with no ImGui:
 
 | Asset and model | Its commands |
 |---|---|
 | `NewAppPanel.xml`, `NewAppPanelModel` | `project.new*`; `project.open` with a folder, `project.open.close`, `project.lists.folder` (the system dialog) |
-| `ProjectsPanel.xml`, `ProjectsPanelModel` | `project.open` with no argument, `project.fetch`, `project.lists` and its `.close`, `.refresh`, `.cancel`, `.openLocal`, `.openBuild`; on `.folder` it only closes |
+| `ProjectsPanel.xml`, `ProjectsPanelModel` | `project.open` with no argument, `project.fetch`, `project.lists` and its `.close`, `.refresh`, `.cancel`, `.openLocal`, `.openBuild`; on `.folder` and `project.send` it only closes |
+| `SendProjectPanel.xml`, `SendProjectPanelModel` | `project.send` with a folder, or none for the open project, and its `.start`, `.cancel`, `.close` |
 
 **The dialog of the projects opens by itself** once per run of the program (a switch of the run mode makes a new model), and only where `project.*` is offered, no project is open and a person sees the window: a headless run or an agent's test must not get a modal popup. At its start the model records the open project in the library.
 
@@ -23,10 +24,13 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 - **One download at a time.** It outlives the dialog and ends by `.cancel` or with the editor; a list is dropped with the dialog unless a fetch waits for it.
 - A line of progress does not wake a sleeping loop, so the model asks for frames while the program runs.
 
+- **A send takes the saved files**, so its dialog names the unsaved documents of the open project and blocks nothing on them, as an export does. An agent sends the open project only: `project.send` takes no argument from one.
+- **One send at a time**, outliving the dialog like a download. The warning about a newer version is read from the list when the dialog opens and blocks nothing; a list that fails shows nothing.
+
 ## The projects of this computer
 
 `ProjectLibrary` (`projects.json` of the editor's user folder, so it is personal and never travels with a project) holds the folders this editor opened, fetched or sent, and nothing else about them: which sent build a folder came from is the folder's own record (`BECore/FileSystem/SentProject.h`), so it moves and is deleted with the folder. The list is those folders plus the ones directly below `Bagi/` (`ProjectFolders.h`).
 
 `Builds/ProjectFetch` makes a sent build one of them: a folder that records that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. It answers only after the downloaded files were read for the record (`ProjectFingerprintJob`, off the main thread), a cancel that came after the download included, so no downloaded project lacks its record. The program itself: `Builds/CLAUDE.md`.
 
-Tests: `ProjectsPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.
+Tests: `ProjectsPanelTest`, `SendProjectPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.
