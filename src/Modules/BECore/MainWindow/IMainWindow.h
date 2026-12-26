@@ -54,6 +54,11 @@ namespace BECore {
             return Rect(0.0f, 0.0f, static_cast<float>(GetWidth()), static_cast<float>(GetHeight()));
         }
 
+        /// A machine that is played by touch by itself: a phone, a tablet, a browser whose primary pointer is a finger
+        virtual bool IsTouchDevice() const {
+            return false;
+        }
+
         /// A window without a person and a display (the SDL dummy driver) that the control API may resize; a real window belongs to the OS
         virtual bool IsHeadless() const {
             return false;

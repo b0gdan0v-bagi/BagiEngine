@@ -9,6 +9,7 @@
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Time/FrameDemand.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <Events/ApplicationEvents.h>
@@ -560,6 +561,9 @@ namespace BECore {
 
         switch (type) {
             case SDL_EVENT_FINGER_DOWN: {
+                // Whatever the gates say: the controls for a finger show from here on, at the next frame
+                CoreManager::GetUIEnvironment().SetFingerSeen(true);
+                CoreManager::GetFrameDemand().Request();
                 if (!MouseReachesGame()) {
                     return;
                 }

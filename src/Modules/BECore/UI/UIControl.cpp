@@ -596,7 +596,7 @@ namespace BECore {
             UICanvasAnswer answer;
             answer.node = entry.node;
             answer.space = canvas._space;
-            answer.visible = canvas._visible && canvas.IsEnabled();
+            answer.visible = canvas.IsShown() && canvas.IsEnabled();
             answer.modal = canvas._modal;
             answer.inputEnabled = canvas._inputEnabled;
             answer.takesInput = canvas.TakesInput();

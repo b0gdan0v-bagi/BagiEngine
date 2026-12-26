@@ -44,7 +44,7 @@ namespace BECore {
         // Logical points in portrait; the cut-out is the status bar / island / camera hole, the home bar the gesture area
         static constexpr PreviewDevice kDevices[] = {
             {"iPhone SE", 375, 667, 0.0f, 0.0f},    {"iPhone 15", 393, 852, 59.0f, 34.0f},      {"Pixel 8", 412, 915, 32.0f, 16.0f},
-            {"Galaxy S23", 360, 780, 28.0f, 16.0f}, {"iPad 10th gen", 820, 1180, 24.0f, 20.0f}, {"Laptop 1280x800", 800, 1280, 0.0f, 0.0f},
+            {"Galaxy S23", 360, 780, 28.0f, 16.0f}, {"iPad 10th gen", 820, 1180, 24.0f, 20.0f}, {"Laptop 1280x800", 800, 1280, 0.0f, 0.0f, false},
         };
         return kDevices;
     }

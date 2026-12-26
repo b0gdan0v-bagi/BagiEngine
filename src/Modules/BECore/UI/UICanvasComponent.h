@@ -18,6 +18,7 @@
 #include <BECore/UI/UIScrollGesture.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITransition.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <cstdint>
@@ -27,6 +28,9 @@ namespace BECore {
     class IRenderer;
     class Scene;
     class UIDocumentHotReload;
+
+    /// Where a canvas shows: everywhere, or on a touch device alone (`UIEnvironment::IsTouchDevice`) and while the scenes are edited
+    CORE_ENUM(CanvasShowOn, uint8_t, Always, Touch)
 
     /**
      * @brief A canvas of in-game UI on a scene node: the unit that owns a coordinate space, a scale and an input order. A scene may have many.
@@ -77,6 +81,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _extendToOutput = false;  ///< SceneView only: bounds are the whole output in scene units, so the canvas also reaches the bars around the view (UICanvasScaler)
         BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event and no Back gets past this canvas
         BE_REFLECT_FIELD bool _visible = true;          ///< drawn and, with `inputEnabled`, takes input
+        BE_REFLECT_FIELD CanvasShowOn _showOn = CanvasShowOn::Always;  ///< `Touch`: on any other device the canvas is as one that is not `visible`
         BE_REFLECT_FIELD bool _inputEnabled = true;
         BE_REFLECT_FIELD float _opacity = 1.0f;  ///< paint only: the tree and the popups are drawn at this alpha factor, 0..1; the tooltip plate is not faded
 
@@ -206,8 +211,13 @@ namespace BECore {
             return _input.GetOrder();
         }
 
-        /// True while the canvas is enabled and shown, has input on, its node is visible (SceneNode::IsVisibleInTree()) and its scene is the active one: the only time it consumes an event. A canvas
-        /// that is hiding takes none, unless `_transitionInput`
+        /// `visible`, and the device is one that `showOn` names, as of the last draw: a `Touch` canvas is not shown before its first
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool IsShown() const {
+            return _visible && (_showOn == CanvasShowOn::Always || _deviceShows);
+        }
+
+        /// True while the canvas is enabled and shown (IsShown()), has input on, its node is visible (SceneNode::IsVisibleInTree()) and its scene is the active one: the only time it consumes an
+        /// event. A canvas that is hiding takes none, unless `_transitionInput`
         BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool TakesInput() const;
 
         /// The text field of this canvas that is typed into, null for none
@@ -341,6 +351,7 @@ namespace BECore {
         Vector<IntrusivePtr<UIElement>> _documentRoots;  // the children `_document` added to the root
         size_t _documentVariants = 0;                    // how many variants of `_document` lead the variants of the layout
         UITransitionRun _transition;                     // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved
+        bool _deviceShows = false;                       // of a `Touch` canvas, as of the last draw
 
         UITooltip::Tracker _tooltip;
         IntrusivePtr<UIElement> _pointerOver;   // what the last pointer event was over, for the tooltip (a hover the game's drag does not count)

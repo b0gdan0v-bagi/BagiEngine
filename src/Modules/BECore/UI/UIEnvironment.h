@@ -45,6 +45,19 @@ namespace BECore {
             return _pixelDensityOverride;
         }
 
+        /// Replaces the answer of IsTouchDevice(), or nothing to decide again: the editor viewport previews a device
+        void SetTouchDeviceOverride(Optional<bool> touch) {
+            _touchDeviceOverride = touch;
+        }
+
+        /// A finger has touched the window, which makes any machine a touch device from then on
+        void SetFingerSeen(bool seen) {
+            _fingerSeen = seen;
+        }
+
+        /// The override, else whether a finger has touched the window or @p window says the machine is a touch one
+        [[nodiscard]] bool IsTouchDevice(const IMainWindow* window) const;
+
         /// Moves when a named state of an element was turned on or off (`UIElement::SetState`): a canvas compares its states only then
         [[nodiscard]] uint64_t GetStateRevision() const {
             return _stateRevision;
@@ -67,6 +80,8 @@ namespace BECore {
         UISettings _settings;
         Optional<Rect> _safeAreaOverride;
         Optional<float> _pixelDensityOverride;
+        Optional<bool> _touchDeviceOverride;
+        bool _fingerSeen = false;
         uint64_t _stateRevision = 0;
     };
 

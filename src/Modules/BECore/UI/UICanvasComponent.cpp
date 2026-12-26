@@ -1,8 +1,10 @@
 #include "UICanvasComponent.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/PointerId.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -422,11 +424,11 @@ namespace BECore {
     }
 
     bool UICanvasComponent::IsLeavingWithInput() const {
-        return _transitionInput && !_visible && _transition.IsLeaving(CoreManager::GetTime().GetTotalTime());
+        return _transitionInput && !IsShown() && _transition.IsLeaving(CoreManager::GetTime().GetTotalTime());
     }
 
     bool UICanvasComponent::IsInputLockedByTransition() const {
-        return _visible && !_transitionInput && _transition.IsShowing(CoreManager::GetTime().GetTotalTime());
+        return IsShown() && !_transitionInput && _transition.IsShowing(CoreManager::GetTime().GetTotalTime());
     }
 
     void UICanvasComponent::AdvanceScrolls(double now) {
@@ -452,15 +454,18 @@ namespace BECore {
         const auto& renderer = CoreManager::GetRenderer();
         const double now = CoreManager::GetTime().GetTotalTime();
         const UITransitionSpec spec = MakeTransitionSpec();
-        _transition.Sync(_visible, now, spec);  // also while hidden: that is how a change of `_visible` is found
+        // Decided here and kept for the events: the editor viewport says what device it previews for the time of its scene pass only
+        _deviceShows = _showOn == CanvasShowOn::Touch && (CoreManager::GetPlaySession().IsEditing() || CoreManager::GetUIEnvironment().IsTouchDevice(CoreManager::GetMainWindow().Get()));
+        const bool shown = IsShown();
+        _transition.Sync(shown, now, spec);  // also while hidden: that is how a change of `_visible` or of the device is found
         const bool leaving = _transition.IsLeaving(now);
-        if (!_visible && !IsLeavingWithInput()) {
+        if (!shown && !IsLeavingWithInput()) {
             ClearPointerState();  // a hidden screen keeps no hover and no press
         }
         if (!TakesInput()) {
             _holds.EndAll();  // `inputEnabled` off comes with no event, and a finger that rests sends none
         }
-        if (!renderer || (!_visible && !leaving)) {
+        if (!renderer || (!shown && !leaving)) {
             _textFocus.Check();
             return;
         }
@@ -515,7 +520,7 @@ namespace BECore {
     }
 
     bool UICanvasComponent::TakesInput() const {
-        return IsEnabled() && (_visible || IsLeavingWithInput()) && _inputEnabled && IsSceneActive() && GetNode().IsVisibleInTree();
+        return IsEnabled() && (IsShown() || IsLeavingWithInput()) && _inputEnabled && IsSceneActive() && GetNode().IsVisibleInTree();
     }
 
     UIElement* UICanvasComponent::HitTestOutput(float outputX, float outputY) const {
