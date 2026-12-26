@@ -166,7 +166,24 @@ Press the folder button of a row in **In builds**. The editor downloads the proj
 
 The list comes from the program `bagi-ci`, which the editor does not carry. Install it on that computer and sign it in with `bagi-ci token` and `bagi-ci drive login`. Without it the dialog says so, and **On this computer** still works.
 
-The editor cannot send a project yet. Send it with `bagi-ci put --project <folder>` in a terminal.
+### Send a project to your builds
+
+Open the project, then choose **File**, then **Send project to builds...**. Write a note if you like, and press **Send**. The dialog shows the packing and the sending, and then the number the builds gave this version. The saved files are sent: when a file is not saved, the dialog names it, so save first. You can close the dialog while the send runs, but quitting the editor ends it. **Cancel send** stops it. A send needs `bagi-ci`, as the list does.
+
+These do not travel: the `dist/` folder with your exports, `.env` files and `.claude/settings.local.json`. The token of an agent belongs to the editor, not to the project. The key that signs your APK lies outside the project too, so a second computer signs with a key of its own. A phone then refuses the new version, unless you copy the key's folder to that computer first: see **Keep your key** in [An Android app of your project](#an-android-app-of-your-project).
+
+### When both computers have the project
+
+The editor remembers which version a folder came from and what its files were then. The dialog of **Open project...** says where each project stands:
+
+| Mark under On this computer | Meaning | What you can do |
+|---|---|---|
+| `same as in builds` | nothing changed | nothing |
+| `newer in builds` | another computer sent a later version | **Get the newer one** downloads it into a new folder, or send yours |
+| `changed here` | you edited the project | send it |
+| `changed here and in builds` | both changed | download the other one beside yours, or send yours, which makes it the latest |
+
+A row under **In builds** says whether that version is on this computer, or is newer than yours. A project with no mark cannot be compared, for example one that was never sent. Nothing is merged, and nothing is sent or downloaded until you press a button. A download never writes over a folder. To carry both sets of changes into one project, copy them by hand.
 
 ## 5. Connect an agent
 

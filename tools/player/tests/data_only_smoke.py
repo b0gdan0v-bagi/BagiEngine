@@ -9,7 +9,8 @@ What is carried out is read from a recipe's text: its calls in backticks and its
 here. So a recipe that names a lost tool or an argument the editor refuses fails the run by its name. The program is started and quit
 over the control API, as a person does it; only MCP calls write a file of the project. Art is ordered from a fake server of "My GPU machine"
 on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it. The sent projects come from a
-stand-in `bagi-ci` (app_smoke.stand_in_bagi_ci), and none is fetched: that would write into the person's documents.
+stand-in `bagi-ci` (app_smoke.stand_in_bagi_ci), which also takes the send of the made project; none is fetched: that would write into
+the person's documents.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor).
 """
 
@@ -40,6 +41,7 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 FOLLOWED = (
     ("format", "make-or-open-a-project"),
     ("format", "open-a-project-sent-from-another-computer"),
+    ("format", "send-a-project-to-builds"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
@@ -401,6 +403,34 @@ def check_sent_projects(recipe: Recipe) -> None:
     recipe.run("editor_panels", bind="projects.local")
 
 
+def check_send(recipe: Recipe) -> None:
+    """The send says whether this computer can; where the stand-in runs, the open project is sent and then reads as sent."""
+    row = recipe.run("editor_commands", id="project.send")
+    if os.name == "nt":
+        check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: with no bagi-ci the send does not say why not: {row}")
+        return
+    check(row["available"] is True, f"{recipe.name}: the send is not available with a bagi-ci: {row}")
+    recipe.run("editor_command", id="project.send")
+    recipe.run("editor_panel_set", {"<note>": "from the smoke"}, bind="send.note")
+    recipe.run("editor_command", id="project.send.start")
+    deadline = time.monotonic() + CONNECT_SECONDS
+    while True:
+        sent = json.dumps(recipe.run("editor_panels", bind="send.sent"))
+        if f"#{app_smoke.STAND_IN_SENT_BUILD} of" in sent:
+            break
+        status = recipe.run("editor_panels", bind="send.status")
+        check(time.monotonic() < deadline, f"{recipe.name}: the project is not sent in {CONNECT_SECONDS} s: {status}")
+        time.sleep(POLL_SECONDS)
+    recipe.run("editor_command", id="project.send.close")
+    recipe.run("editor_command", id="project.lists")
+    while True:
+        local = json.dumps(recipe.server.ask("editor_panels", {"id": "ProjectsPanel", "bind": "projects.local"}, recipe.name))
+        if "same as in builds" in local:
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: the sent project is not marked as in builds: {local}")
+        time.sleep(POLL_SECONDS)
+
+
 def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], what: str) -> dict:
     """The answer of the recipe's artgen_state once `reached` says so of its run."""
     deadline = time.monotonic() + ART_SECONDS
@@ -626,6 +656,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play_touch(server, recipes, made)
             check_export(server, recipes)
             check_sent_projects(recipes["open-a-project-sent-from-another-computer"])
+            check_send(recipes["send-a-project-to-builds"])
             choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))

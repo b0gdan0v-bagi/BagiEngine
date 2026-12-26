@@ -107,6 +107,7 @@ BUNDLE = "assets/bagi/"
 JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
 STAND_IN_PROJECT = "Sent from elsewhere"  # the one build of `stand_in_bagi_ci`
+STAND_IN_SENT_BUILD = 2  # what its `put` answers
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
 # else, the developer's tools among it, is gone
 KEPT_VARIABLES = ("HOME", "TMPDIR", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING",
@@ -247,15 +248,21 @@ def check_untouched(package: Package, before: dict[Path, bytes], what: str) -> N
 
 def stand_in_bagi_ci(work: Path) -> str:
     """What BAGI_CI names, so that no editor of a smoke reaches the person's own `bagi-ci` and builds: a script that answers `builds` with
-    one project, and on Windows, which runs no script as a program, a path with no file."""
+    one project and takes a `put` without sending anything, and on Windows, which runs no script as a program, a path with no file."""
     program = work / "bagi-ci"
     if os.name != "nt":
         build = {"id": 1, "project": STAND_IN_PROJECT, "kind": "project", "file": "project.zip", "sha256": "0" * 64, "note": "",
                  "machine": "stand-in", "madeAt": "2026-01-01T00:00:00Z", "size": 1, "platform": None, "engineVersion": None,
                  "contentVersion": None}
         report = json.dumps({"ok": True, "builds": [build], "page": None})
-        program.write_text(f"#!/bin/sh\n[ \"$1\" = builds ] && echo '{report}' && exit 0\necho 'the stand-in only lists' >&2\nexit 2\n",
-                           encoding="utf-8")
+        # A later id of the same project with the same time: the sent folder then reads as the same as in builds
+        put = json.dumps({"ok": True, "builds": [{**build, "id": STAND_IN_SENT_BUILD, "path": "project.zip", "status": "sent"}], "page": None})
+        program.write_text("#!/bin/sh\n"
+                           'case "$1" in\n'
+                           f"builds) echo '{report}' ;;\n"
+                           f"put) echo '[1/1] project.zip 100%' >&2; echo '{put}' ;;\n"
+                           "*) echo 'the stand-in only lists and takes' >&2; exit 2 ;;\n"
+                           "esac\n", encoding="utf-8")
         program.chmod(0o755)
     return str(program)
 
