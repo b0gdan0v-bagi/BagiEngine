@@ -1,6 +1,6 @@
 # tools/export/android
 
-The APK of a project folder of data. What the project says about it: the docstring of `android_project.py`.
+The APK of a project folder of data. What the project says about it: the docstring of `android_project.py`. The editor reads the same in C++ (`ExportAndroidProject` of `src/Widgets/Export/`), and `tests/android_settings_cases.json` holds both to the same settings and refusals: a rule changes with a case there.
 
 ## The command
 
@@ -61,7 +61,7 @@ The same output with no Android SDK, NDK or JDK. The player file (its engine ver
 
 ## The warning about touch
 
-A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.
+A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`, which `ExportTouch` of the editor follows too). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.
 
 - **What a script polls** (`input:down`, `input:axis` with the name written in the call) and has no touch form is warned of whatever is on screen: a button sends the action's event and holds nothing.
 - **The project's own `config/InputActions.xml`**: its other actions and axes without a touch form are warned of only when no scene, node file or screen has anything that takes a press (`PRESS_COMPONENTS`, `PRESS_ELEMENTS`, `interactive`), since a button can send an action's event.
