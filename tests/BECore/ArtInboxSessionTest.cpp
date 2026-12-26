@@ -164,6 +164,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(Inbox(StringView(Format(R"({{"order":"{}"}})", id))).order).chosen, Optional<int64_t>(101));
         EXPECT_FALSE(Accept(StringView(id), R"("seed":101,"sprite":"horse","atlas":"x")").has_value());
 
+        // A pick of another seed than the accepted one is the chosen one, too
+        const ArtInboxAnswer other = Inbox(StringView(Format(R"({{"order":"{}","seed":100,"choice":"chosen"}})", id)));
+        EXPECT_EQ(Require(_session.FindSet("pieces")).jobs.front().pick, Optional<int64_t>(100));
+        EXPECT_EQ(Require(other.order).chosen, Optional<int64_t>(100));
+
         const ArtInboxAnswer picked = Inbox(StringView(Format(R"({{"order":"{}","seed":101,"choice":"chosen"}})", id)));
         EXPECT_EQ(Require(_session.FindSet("pieces")).jobs.front().pick, Optional<int64_t>(101));
         EXPECT_EQ(Require(picked.order).chosen, Optional<int64_t>(101));

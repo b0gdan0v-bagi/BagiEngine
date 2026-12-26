@@ -391,6 +391,14 @@ namespace BECore {
         return Save();
     }
 
+    std::expected<void, String> ArtInbox::NotePicked(StringView id, int64_t seed) {
+        if (auto unrejected = SetChoice(id, seed, ArtInboxChoice::None); !unrejected) {
+            return unrejected;
+        }
+        _state.At(id).chosen.reset();
+        return Save();
+    }
+
     std::expected<void, String> ArtInbox::NoteAccepted(StringView id, int64_t seed, StringView name) {
         if (auto chosen = SetChoice(id, seed, ArtInboxChoice::Chosen); !chosen) {
             return chosen;

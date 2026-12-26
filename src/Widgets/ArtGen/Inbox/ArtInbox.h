@@ -92,6 +92,8 @@ namespace BECore {
         std::expected<void, String> MarkSeen(StringView id);
         /// @p seed none is for Rejected only (the whole order); None takes back the choice and the rejection of @p seed, or of the order
         std::expected<void, String> SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice);
+        /// The pick of @p seed went to a set row's manifest: nothing kept here overrides or rejects it any more
+        std::expected<void, String> NotePicked(StringView id, int64_t seed);
         /// The variant went into the app as @p name, which makes it the chosen one
         std::expected<void, String> NoteAccepted(StringView id, int64_t seed, StringView name);
 

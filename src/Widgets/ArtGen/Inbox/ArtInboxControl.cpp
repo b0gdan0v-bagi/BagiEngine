@@ -121,8 +121,8 @@ namespace BECore {
                     break;
             }
         }
-        // The manifest holds the pick of a set's row: here only an earlier choice and rejection of it are taken back
-        if (const auto done = inbox.SetChoice(orderId, seed, picked ? ArtInboxChoice::None : choice); !done) {
+        // The manifest holds the pick of a set's row, so an accept's override here must not outlive it
+        if (const auto done = picked ? inbox.NotePicked(orderId, *seed) : inbox.SetChoice(orderId, seed, choice); !done) {
             return std::unexpected(MakeError(kAcceptFailedCode, done.error()));
         }
         if (picked) {

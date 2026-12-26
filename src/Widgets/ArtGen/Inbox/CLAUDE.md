@@ -36,7 +36,7 @@ An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what
 
 ## The panel
 
-`config/panels/ArtInboxPanel.xml` over `ArtInboxPanelModel` (no ImGui) and the slot `artInboxVariants` (`ArtInboxPanelSlots`): View, Art Inbox (`view.artInbox`). Every action is an asset button with an `artInbox.*` command; the slot only picks a variant.
+`config/panels/ArtInboxPanel.xml` over `ArtInboxPanelModel` (no ImGui) and the slot `artInboxVariants` (`ArtInboxPanelSlots`): Assets, Art Inbox (`view.artInbox`). Every action is an asset button with an `artInbox.*` command; the slot only picks a variant.
 
 - The view is made again only when the inbox, the server's reader or the pick moved, so a steady frame builds nothing. Opening the panel reads `artgen/out/` again, since an archive can be put there by hand.
 - Picking an order marks it seen and picks its chosen variant, else the first not rejected. Pictures are loaded only for the picked order and evicted with it.
