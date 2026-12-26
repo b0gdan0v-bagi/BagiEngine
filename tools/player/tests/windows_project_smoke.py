@@ -114,8 +114,8 @@ def check_executable(exe: Path, name: str, image: bytes | None) -> None:
         check(icon_resource(exe, 1) == image, f"the icon of {exe.name} is not the project's")
 
 
-def check_app(archive: Path, work: Path, image: bytes | None) -> Path:
-    """Checks the zip and plays its app; returns the user folder of the run."""
+def check_app(archive: Path, work: Path, image: bytes | None) -> None:
+    """Checks the zip and plays its app. `image` is None for a project that is not known, whose script keeps no value to wait for."""
     name = archive.name.removesuffix(ZIP_SUFFIX)
     package = windows_smoke.unpack(archive, work, name)
     exe = check_layout(package)
@@ -123,9 +123,10 @@ def check_app(archive: Path, work: Path, image: bytes | None) -> Path:
     before = windows_smoke.snapshot(package)
     user = work / "user"
     user.mkdir()
-    windows_smoke.play_and_close(exe, user, work, windows_smoke.friend_environment(user), (windows_smoke.RUN_MODE_LINE,), ())
+    # The script keeps its value in the start of its level, which the line of the run mode does not promise to have run
+    kept = None if image is None else lambda: any((user / "saves").rglob("*.save"))
+    windows_smoke.play_and_close(exe, user, work, windows_smoke.friend_environment(user), (windows_smoke.RUN_MODE_LINE,), (), ready=kept)
     windows_smoke.check_untouched(package, before, "the run of the app")
-    return user
 
 
 def check_made_project(work: Path) -> None:
@@ -142,8 +143,7 @@ def check_made_project(work: Path) -> None:
     name = data_project.read_project(project).name
     archive = make_zip(project, name, work)
     check(archive.is_file(), f"there is no {archive}")
-    user = check_app(archive, work, image)
-    check(any(path.is_file() for path in (user / "saves").rglob("*")), f"the script's value is not under {user / 'saves'}")
+    check_app(archive, work, image)
     check(app_smoke.files_under(project) == before, f"making and running the app changed the project {project}")
 
 
