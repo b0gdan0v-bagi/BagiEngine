@@ -134,16 +134,17 @@
       <elements>
         <element type="PanelTab" id="generateTab" title="Generate" icon="image">
           <elements>
-            <element type="PanelSeparator" id="referenceLine" title="Reference (optional)" visible="art.run.images"/>
-            <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.images" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
-            <element type="PanelRow" id="useFileRow" visible="art.run.images">
+            <element type="PanelSeparator" id="referenceLine" title="Reference (optional)" visible="art.run.takesReference"/>
+            <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.takesReference" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
+            <element type="PanelRow" id="useFileRow" visible="art.run.takesReference">
               <elements>
                 <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. It must exist"/>
                 <element type="PanelText" id="fileMissing" text="No such file." style="Warning" visible="art.ref.fileMissing"/>
               </elements>
             </element>
             <element type="PanelText" id="referenceEmpty" text="No reference. Type the path of a picture or a sketch above (a sketch's lines are the shape), or use Use as reference or Use as shape on a variant or an accepted sprite; a preset's own reference applies while it is empty." style="Disabled" wrap="true" visible="art.run.images and !art.ref.has"/>
-            <element type="PanelRow" id="referenceRow" visible="art.run.images and art.ref.has">
+            <element type="PanelText" id="referenceModelEmpty" text="No picture: the model is made from the subject's text. To make it from a picture, type the path of one above, such as an accepted sprite's assets/artgen/&lt;name&gt;.png, and press Use file." style="Disabled" wrap="true" visible="art.preset.isModel and !art.ref.has"/>
+            <element type="PanelRow" id="referenceRow" visible="art.run.takesReference and art.ref.has">
               <elements>
                 <element type="PanelSlot" id="referencePicture" name="artgenReferencePicture"/>
                 <element type="PanelText" id="referenceName" bind="art.ref.name"/>
@@ -152,8 +153,9 @@
             <element type="PanelCombo" id="referenceMode" bind="art.ref.modeIndex" items="art.ref.modes" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.ref.mode" text="Mode" tooltipBind="art.ref.modeTip" visible="art.run.images and art.ref.has"/>
             <element type="PanelNumber" id="referenceInitWeight" bind="art.ref.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode != style and art.ref.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
             <element type="PanelNumber" id="referenceWeight" bind="art.ref.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == style or art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
-            <element type="PanelButton" id="clearReference" icon="x" text="Clear" command="artgen.reference" argument="clear" visible="art.run.images and art.ref.has" tooltip="Send no reference with the next Generate"/>
+            <element type="PanelButton" id="clearReference" icon="x" text="Clear" command="artgen.reference" argument="clear" visible="art.run.takesReference and art.ref.has" tooltip="Send no reference with the next Generate"/>
             <element type="PanelText" id="referenceFilled" text="Sent with the next single Generate; it replaces the preset's own reference." style="Disabled" wrap="true" visible="art.run.images and art.ref.has"/>
+            <element type="PanelText" id="referenceModelFilled" text="The model is made from this picture. The subject only names the files and may stay empty; Clear to make the model from the text." style="Disabled" wrap="true" visible="art.preset.isModel and art.ref.has"/>
 
             <element type="PanelInput" id="subject" bind="art.run.subject" hint="white knight, a red gem, ..." text="Subject"/>
             <element type="PanelNumber" id="count" bind="art.run.count" stepper="true" min="1" max="16" step="1" stepFast="100" text="Count"/>

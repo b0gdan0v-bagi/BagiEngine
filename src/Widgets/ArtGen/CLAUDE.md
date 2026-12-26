@@ -35,7 +35,7 @@ The control API cannot drop a handler and the panel is re-created at every switc
 - **Set up** (`not_installed`; a provider with `localSetup`) shows the service's plan before anything is downloaded. **Stop ComfyUI** is offered only for one started from the panel (`startedHere`); **Disconnect** stops the service itself.
 - Thumbnails are loaded from the reported paths and **evicted** when the run is replaced or the model dies, and so are the clips of a sound run.
 - **Jobs** (`ArtGenJobKinds`; `.claude/rules/control-jobs-api.md`): `artgen.run` follows the Generate tab's run (a set's job run is the Set tab's: no job), `artgen.setup` a setup action.
-- **Reference** (`Reference/CLAUDE.md`): image presets only; the workflow combo leaves out the variants a map reaches.
+- **Reference** (`Reference/CLAUDE.md`): image presets, and model presets, whose picture has no mode or weight (the model is made from it, and Generate needs no subject then); sound presets have none. The workflow combo leaves out the variants a map reaches.
 - **Drag out.** An image variant of the grid and of a Set row is a drag source. A target plans with `PlanArtGenDrop` and emits `ArtGenVariantDropEvent`; the model answers, also while closed, with the form's accept settings (a set's variant: `AcceptSetVariant`, the manifest untouched) and the Accept message (`TextureEditor/CLAUDE.md`, "Drop of a generated variant").
 
 ## Accept

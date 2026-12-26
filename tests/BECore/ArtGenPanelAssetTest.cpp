@@ -71,6 +71,11 @@ namespace BECore::Tests {
             R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"app","title":"crate"}],)"
             R"("state":"ready","workflows":[{"inputs":{},"kind":"model","name":"mesh_basic","source":"engine"}]})";
 
+        /// The game's preset `gong` of a workflow that makes sounds
+        constexpr StringView kSoundPoll =
+            R"({"generator":"fake","presets":[{"kind":"audio","name":"gong","preset":{"preset":1,"prompt":"{subject}","title":"Gong","workflow":"tune"},"source":"app","title":"gong"}],)"
+            R"("state":"ready","workflows":[{"inputs":{},"kind":"audio","name":"tune","source":"engine"}]})";
+
         int gModelAccepts = 0;
 
         std::expected<ArtGenAcceptAnswer, ControlError> FakeModelAcceptor(const ArtGenVariant& /*variant*/, StringView name, SceneNode* /*node*/) {
@@ -358,7 +363,14 @@ namespace BECore::Tests {
         gModelAccepts = 0;
         Call("artgen_poll", kModelPoll);
         Settle();
-        EXPECT_EQ(Find("##referenceFile"), nullptr);
+        EXPECT_NE(Find("##referenceFile"), nullptr) << "a model can be made from a picture";
+        EXPECT_EQ(Find(ICON_LC_X " Clear"), nullptr) << "the slot is empty";
+        _session.SetReferenceSlot(ArtGenReference{"init", "knight.png", {}});
+        Settle();
+        EXPECT_NE(Find(ICON_LC_X " Clear"), nullptr);
+        EXPECT_EQ(Find("##referenceInitWeight"), nullptr) << "a model's picture has no weight";
+        _session.ClearReferenceSlot();
+        Settle();
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
         EXPECT_EQ(Find("###presetAccept"), nullptr);
         EXPECT_EQ(Find("###presetReference"), nullptr);
@@ -379,6 +391,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("##sprite"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Accept"));
         EXPECT_EQ(gModelAccepts, 1);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, ASoundPresetHasNoReferenceWhateverTheSlotHolds) {
+        _control.listening = true;
+        _control.port = kPort;
+        _session.SetReferenceSlot(ArtGenReference{"init", "knight.png", {}});
+        Call("artgen_poll", kSoundPoll);
+        Settle();
+
+        EXPECT_NE(Find("##subject"), nullptr);
+        EXPECT_EQ(Find("##referenceFile"), nullptr);
+        EXPECT_EQ(Find(ICON_LC_X " Clear"), nullptr);
+        EXPECT_EQ(Find("##referenceInitWeight"), nullptr);
+    }
+
+    TEST_F(ArtGenPanelAssetTest, AnImagePresetHasTheWeightOfItsReference) {
+        _session.SetReferenceSlot(ArtGenReference{"init", "knight.png", {}});
+        Connect();
+
+        EXPECT_NE(Find("##referenceFile"), nullptr);
+        EXPECT_NE(Find(ICON_LC_X " Clear"), nullptr);
+        EXPECT_NE(Find("##referenceInitWeight"), nullptr);
     }
 
     TEST_F(ArtGenPanelAssetTest, ThePresetSectionShowsWhatItsProviderTakes) {
