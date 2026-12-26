@@ -142,7 +142,7 @@ A chat is a real program in a window of its own: your shell, or Claude Code, Ope
 
 ### What an agent changed
 
-What an agent changes through the editor waits until you decide about it. The changes stand in cards above the screen of every chat. Where no chat runs the agent, such as with an agent in a terminal of your own, the column on the right holds the cards in a window named **Agent**, and it goes away with the last decision. A column you hid with **Agent** stays hidden. The phone layout shows no cards. This part of the page was read from the code and its notes, except the card of a scene change.
+What an agent changes through the editor waits until you decide about it. The changes stand in cards above the screen of every chat. Where no chat runs the agent, such as with an agent in a terminal of your own, the column on the right holds the cards in a window named **Agent**, and it goes away with the last decision (or, with changes kept without asking, when you clear their list). A column you hid with **Agent** stays hidden. The phone layout shows no cards. This part of the page was read from the code and its notes, except the card of a scene change.
 
 - **A card** is the changes of one agent that follow one another, a line each: the node, the field and `before -> after`. A long card says how many more there are. A click on a line selects the node or shows the file.
 - **Keep** takes the card off the list, and no **Revert** takes it back after that. **Revert** takes it back, and Redo brings it again.
@@ -152,6 +152,8 @@ What an agent changes through the editor waits until you decide about it. The ch
 - **The marks** stay while a change waits. The node's row in the hierarchy has the teal bar, the Viewport outlines the node, the inspector says what the field held, the window of a changed config or other file lists its old values, Files lists the file under **Changed by agent**, and the tabs of the Scene Editor and Files show how many wait.
 - **The list lasts as long as the Undo history it is made from.** Another scene, a reload of a changed file or a restart of the editor drops cards; the content stays as it is. While the app plays, the cards list what was changed during the play, with no Revert: Stop takes that back anyway.
 - **An edit the agent makes through a panel or a command** of the editor counts as yours and is not listed.
+
+**Without asking.** Check **Keep agent changes without asking** in `Preferences > General`, or above the cards, and nothing waits: each change is kept as it appears, and is listed under **Kept without asking** until you press **Clear list**. It waits while an edit group is open and during a Play. There is no **Revert** then; Undo still takes a step back, and a restore point brings a file back, in a project folder only. An agent cannot turn this on.
 
 An agent reads the same list with `editor_changes` and settles it with `editor_change_settle`. It can settle any card, so tell it when you want to decide yourself.
 

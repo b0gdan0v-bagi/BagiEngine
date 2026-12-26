@@ -132,7 +132,9 @@ namespace BECore::Tests {
             /// The @p index-th drawn item from the top whose label holds @p part; null when there are fewer
             const ImGuiItemRecord* Find(StringView part, size_t index = 0) {
                 for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && item.label != item.window && StringView(item.label).find(part) != StringView::npos && index-- == 0) {
+                    // The checkbox of the preference starts with "Keep" too, and is none of the buttons
+                    const bool preference = StringView(item.label).find("without asking") != StringView::npos;
+                    if (item.visible && !preference && item.label != item.window && StringView(item.label).find(part) != StringView::npos && index-- == 0) {
                         return &item;
                     }
                 }

@@ -299,6 +299,28 @@ namespace BECore {
             DropWrittenBack(group.rows);
         }
 
+        /// Whether @p steps holds the last step of the card, applied or not
+        bool HoldsCard(const CommandHistory& steps, const AgentChangeGroup& group) {
+            for (size_t i = steps.GetStepCount(); i > 0; --i) {
+                if (steps.GetStep(i - 1).serial == group.id.last) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Puts @p newer ahead of @p list, the newest first, and cuts the oldest over the cap
+        template <typename T>
+        void PutAhead(Vector<T>& list, Vector<T>& newer) {
+            for (T& older : list) {
+                newer.push_back(eastl::move(older));
+            }
+            list = eastl::move(newer);
+            if (list.size() > kMaxKeptChanges) {
+                list.erase(list.begin() + kMaxKeptChanges, list.end());
+            }
+        }
+
         /// Calls @p take with a card, its rows not read yet, and its end for every run of consecutive applied, not kept steps of one agent, the newest first
         template <typename TTake>
         void ForEachAgentRun(const CommandHistory& steps, const TTake& take) {
@@ -445,6 +467,8 @@ namespace BECore {
         _sceneFile = eastl::move(sources.sceneFile);
         _documents = sources.documents;
         _touches = sources.files;
+        _autoKeep = eastl::move(sources.autoKeep);
+        _setAutoKeep = eastl::move(sources.setAutoKeep);
     }
 
     void AgentChanges::Reset() {
@@ -453,8 +477,12 @@ namespace BECore {
         _sceneFile = {};
         _documents = nullptr;
         _touches = nullptr;
+        _autoKeep = {};
+        _setAutoKeep = {};
         _groups.clear();
         _files.clear();
+        _keptGroups.clear();
+        _keptFiles.clear();
         _marked.clear();
         _changedNodes = 0;
         _changedFiles = 0;
@@ -478,6 +506,62 @@ namespace BECore {
             _key = key;
             Read(scene, key);
         }
+        if (!_keepingWithoutAsking && (HasPending() || _changedFiles > 0) && !key.openGroup && !key.trial && IsAutoKeep()) {
+            KeepWithoutAsking();
+        }
+    }
+
+    void AgentChanges::KeepWithoutAsking() {
+        _keepingWithoutAsking = true;
+        // Read ahead: each keep reads the lists anew
+        const Vector<AgentChangeGroup> cards = _groups;
+        Vector<AgentChangeGroup> keptCards;
+        Vector<String> cardFiles;
+        const String sceneFile = _sceneFile ? _sceneFile() : String{};
+        for (const AgentChangeGroup& card : cards) {
+            if (Keep(card.id)) {
+                keptCards.push_back(card);
+                cardFiles.push_back(card.document.empty() ? sceneFile : card.path);
+            }
+        }
+        // What is left has no card: a file made, deleted or rewritten past the histories
+        Vector<AgentFileChange> keptFiles;
+        for (size_t i = _touches != nullptr ? _touches->Size() : 0; i > 0; --i) {
+            const ControlFileTouch& touch = _touches->At(i - 1);
+            String author = touch.settled ? String{} : touch.client->GetAuthorName();
+            if (touch.settled || !IsAgentAuthor(author)) {
+                continue;
+            }
+            const bool carded = !touch.pastUndo && eastl::find(cardFiles.begin(), cardFiles.end(), touch.path) != cardFiles.end();
+            const AgentFileChange file{touch.sequence, touch.path, eastl::move(author)};
+            if (_touches->Settle(file.id) && !carded) {
+                keptFiles.push_back(file);
+            }
+        }
+        PutAhead(_keptGroups, keptCards);
+        PutAhead(_keptFiles, keptFiles);
+        Update();
+        ++_revision;
+        _keepingWithoutAsking = false;
+    }
+
+    void AgentChanges::PruneKept(const Key& key) {
+        const auto dropped = [this, &key](const AgentChangeGroup& group) {
+            if (group.document.empty()) {
+                // A Play's history holds its own steps alone, and the others come back at its Stop
+                return !key.trial && !HoldsCard(_history->GetSteps(), group);
+            }
+            ContentDocument* const document = _documents != nullptr ? _documents->Find(group.document) : nullptr;
+            const CommandHistory* const steps = document != nullptr ? document->PeekSteps() : nullptr;
+            return steps == nullptr || !HoldsCard(*steps, group);
+        };
+        _keptGroups.erase(eastl::remove_if(_keptGroups.begin(), _keptGroups.end(), dropped), _keptGroups.end());
+    }
+
+    void AgentChanges::ClearKept() {
+        _keptGroups.clear();
+        _keptFiles.clear();
+        ++_revision;
     }
 
     uint64_t AgentChanges::StampDocuments() const {
@@ -510,6 +594,7 @@ namespace BECore {
         SettleSaves(key);
         ReadFiles();
         IndexRows();
+        PruneKept(key);
     }
 
     void AgentChanges::SettleSaves(const Key& key) {

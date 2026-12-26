@@ -56,49 +56,80 @@ namespace BECore {
             }
         }
 
+        constexpr StringView kKeptText = "It is kept.";
+
+        void AddGroup(AgentChangesAnswer& answer, const AgentChangeGroup& group, bool kept, Vector<String>& ids) {
+            AgentChangeGroupAnswer& entry = answer.groups.emplace_back();
+            entry.author = TextView(StringView(group.author));
+            if (!group.document.empty()) {
+                entry.document = TextView(StringView(group.document));
+            }
+            entry.id = TextView(StringView(ids.emplace_back(CardId(group.id))));
+            entry.revert.possible = !kept && group.block == AgentRevertBlock::None;
+            if (kept) {
+                entry.kept = true;
+                entry.revert.why = TextView(kKeptText);
+            } else if (!entry.revert.possible) {
+                entry.revert.why = TextView(AgentRevertBlockText(group.block));
+            }
+            entry.total = group.rows.size();
+            for (size_t i = 0; i < eastl::min(group.rows.size(), kMaxChangeRows); ++i) {
+                AddRow(entry, group.rows[i]);
+            }
+            // The warnings are about a revert, which a kept card has none of
+            if (group.mixed && !kept) {
+                entry.warnings.push_back(TextView(kMixedWarning));
+            }
+            if (group.saved && !kept) {
+                entry.warnings.push_back(TextView(kSavedWarning));
+            }
+        }
+
+        void AddFile(AgentChangesAnswer& answer, const AgentFileChange& file, bool kept, Vector<String>& ids) {
+            AgentChangeFileAnswer& entry = answer.files.emplace_back();
+            entry.author = TextView(StringView(file.author));
+            entry.id = TextView(StringView(ids.emplace_back(FileId(file.id))));
+            if (kept) {
+                entry.kept = true;
+            }
+            entry.path = TextView(StringView(file.path));
+        }
+
         void HandleList(ControlCall& call, AgentChanges& changes) {
             changes.Update();
             const Span<const AgentChangeGroup> groups = changes.GetGroups();
             const Span<const AgentFileChange> files = changes.GetFiles();
+            const Span<const AgentChangeGroup> keptGroups = changes.GetKeptGroups();
+            const Span<const AgentFileChange> keptFiles = changes.GetKeptFiles();
+            // What waits comes first, so a cap cuts the kept ones
             const size_t groupCount = eastl::min(groups.size(), kMaxChangeGroups);
             const size_t fileCount = eastl::min(files.size(), kMaxChangeFiles);
+            const size_t keptGroupCount = eastl::min(keptGroups.size(), kMaxChangeGroups - groupCount);
+            const size_t keptFileCount = eastl::min(keptFiles.size(), kMaxChangeFiles - fileCount);
 
             // The answer views the ids, so the list of them never grows past what is reserved here
             Vector<String> ids;
-            ids.reserve(groupCount + fileCount);
+            ids.reserve(groupCount + fileCount + keptGroupCount + keptFileCount);
 
             AgentChangesAnswer answer;
-            answer.total = groups.size();
-            if (groupCount < groups.size() || fileCount < files.size()) {
+            if (changes.IsAutoKeep()) {
+                answer.autoKeep = true;
+            }
+            answer.total = groups.size() + keptGroups.size();
+            if (groupCount < groups.size() || fileCount < files.size() || keptGroupCount < keptGroups.size() || keptFileCount < keptFiles.size()) {
                 answer.truncated = true;
             }
             for (const AgentChangeGroup& group : groups.first(groupCount)) {
-                AgentChangeGroupAnswer& entry = answer.groups.emplace_back();
-                entry.author = TextView(StringView(group.author));
-                if (!group.document.empty()) {
-                    entry.document = TextView(StringView(group.document));
-                }
-                entry.id = TextView(StringView(ids.emplace_back(CardId(group.id))));
-                entry.revert.possible = group.block == AgentRevertBlock::None;
-                if (!entry.revert.possible) {
-                    entry.revert.why = TextView(AgentRevertBlockText(group.block));
-                }
-                entry.total = group.rows.size();
-                for (size_t i = 0; i < eastl::min(group.rows.size(), kMaxChangeRows); ++i) {
-                    AddRow(entry, group.rows[i]);
-                }
-                if (group.mixed) {
-                    entry.warnings.push_back(TextView(kMixedWarning));
-                }
-                if (group.saved) {
-                    entry.warnings.push_back(TextView(kSavedWarning));
-                }
+                AddGroup(answer, group, false, ids);
+            }
+            for (const AgentChangeGroup& group : keptGroups.first(keptGroupCount)) {
+                AddGroup(answer, group, true, ids);
             }
             for (const AgentFileChange& file : files.first(fileCount)) {
-                AgentChangeFileAnswer& entry = answer.files.emplace_back();
-                entry.author = TextView(StringView(file.author));
-                entry.id = TextView(StringView(ids.emplace_back(FileId(file.id))));
-                entry.path = TextView(StringView(file.path));
+                AddFile(answer, file, false, ids);
+            }
+            for (const AgentFileChange& file : keptFiles.first(keptFileCount)) {
+                AddFile(answer, file, true, ids);
             }
             call.ReplyObject(answer);
         }
@@ -206,7 +237,7 @@ namespace BECore {
         service.RegisterHandler(kListMethod, [&changes](ControlCall& call) { HandleList(call, changes); });
         service.RegisterHandler(kSettleMethod, [&changes](ControlCall& call) { HandleSettle(call, changes); });
         service.DescribeMethod(kListMethod, {"What agents changed and nobody has kept or reverted yet: a card per run of one author's steps of the scene or of a document, newest first, "
-                                             "and the files an agent made or deleted",
+                                             "and the files an agent made or deleted; with autoKeep the person keeps them without asking, and they say kept",
                                              {},
                                              /*quiet=*/true});
         service.DescribeMethod(kSettleMethod,

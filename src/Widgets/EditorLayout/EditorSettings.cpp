@@ -45,6 +45,7 @@ namespace BECore {
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
         constexpr StringView kRecentFilesKey = "recentFiles";
         constexpr StringView kAutostartMcpKey = "autostartMcp";
+        constexpr StringView kKeepAgentChangesKey = "keepAgentChanges";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
 
@@ -445,7 +446,7 @@ namespace BECore {
         }
         const JsonView content(tape, 0);
         _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey,
-                                           kConsoleHistoryKey, kRecentFilesKey, kAutostartMcpKey});
+                                           kConsoleHistoryKey, kRecentFilesKey, kAutostartMcpKey, kKeepAgentChangesKey});
 
         EditorPreferences preferences;
         if (FindParam(content, kFontScaleKey)) {
@@ -476,6 +477,7 @@ namespace BECore {
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
         ReadStringArray(content, kRecentFilesKey, preferences.recentFiles);
         ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
+        ReadBool(content, kKeepAgentChangesKey, preferences.keepAgentChanges);
         _preferences = ClampPreferences(preferences);
     }
 
@@ -601,6 +603,7 @@ namespace BECore {
         SetStrings(content, kConsoleHistoryKey, _preferences.consoleHistory);
         SetStrings(content, kRecentFilesKey, _preferences.recentFiles);
         SetValue(content, kAutostartMcpKey, _preferences.autostartMcp);
+        SetValue(content, kKeepAgentChangesKey, _preferences.keepAgentChanges);
         return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
     }
 

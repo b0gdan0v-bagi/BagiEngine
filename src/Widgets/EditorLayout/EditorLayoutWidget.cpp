@@ -282,7 +282,8 @@ namespace BECore {
                                                  return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
                                              },
                                              &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
-                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; }});
+                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; },
+                                             [this] { return _settings && _settings->GetPreferences().keepAgentChanges; }, [this](bool on) { SetKeepAgentChanges(on); }});
         RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());
         ProjectHistorySession::GetInstance().Connect(CoreManager::GetControlService(), CoreManager::GetFileSystem());
         RegisterProjectHistoryControl(CoreManager::GetControlService(), ProjectHistorySession::GetInstance());
@@ -532,6 +533,14 @@ namespace BECore {
         NotifyPreferencesChanged();
     }
 
+    void EditorLayoutWidget::SetKeepAgentChanges(bool keep) {
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.keepAgentChanges = keep;
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+        NotifyPreferencesChanged();
+    }
+
     void EditorLayoutWidget::OnViewportPreviewChanged(const ViewportPreviewChangedEvent& event) {
         // The viewport already shows this state, so the panels are not told again (no EditorPreferencesChangedEvent)
         EditorPreferences preferences = _settings->GetPreferences();
@@ -721,7 +730,7 @@ namespace BECore {
 
     bool EditorLayoutWidget::HasChatColumn() const {
         // Without a maker of chats the column is there for the cards of what agents changed
-        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasPending()) && !IsPagedLayout(GetActiveEditorLayout());
+        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasRows()) && !IsPagedLayout(GetActiveEditorLayout());
     }
 
     bool EditorLayoutWidget::IsChatColumnShown() const {

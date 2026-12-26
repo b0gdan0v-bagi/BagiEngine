@@ -15,9 +15,10 @@ namespace BECore {
 
     /**
      * @brief The cards of AgentChanges on screen: one per card with its lines, warnings, Keep and Revert, a block for the files that can only be kept, and above them Keep all
-     * while more than one thing waits
+     * while more than one thing waits.
+     * Below them what was kept without asking, with a button that empties that list, and above all the checkbox of that preference
      *
-     * Nothing is drawn while nothing is pending. A click on a line selects and reveals its node, or shows its file in Files. What a button or a line does is
+     * Nothing is drawn while nothing is pending or listed and the preference is off. A click on a line selects and reveals its node, or shows its file in Files. What a button or a line does is
      * carried out once every card is drawn, because Keep and Revert read the cards anew. A steady frame allocates nothing: every text is composed on the
      * stack. A frame in progress is required.
      */

@@ -28,10 +28,16 @@ namespace BECore {
         constexpr const char* kKeepAllTooltip = "Keep every change and file of this list: no Revert takes them back";
         constexpr StringView kCutMark = "...";
         constexpr const char* kKeepFileTooltip = "Take this file off the list: no undo holds it, so it can only be kept";
+        constexpr const char* kAutoKeepTooltip =
+            "Changes of agents are kept as they appear: no card waits and no Revert takes them back. Undo still does, and restore points (History > Project files) "
+            "for a project folder only";
+        constexpr const char* kClearKeptTooltip = "Empty the list of what was kept; the content stays as it is";
 
         /// What was pressed, carried out once every card is drawn: what it points at lives until the cards are read again
         struct Press {
             bool keepAll = false;
+            bool clearKept = false;
+            Optional<bool> autoKeep;
             const AgentChangeGroup* keep = nullptr;
             const AgentChangeGroup* revert = nullptr;
             const AgentFileChange* keepFile = nullptr;
@@ -243,6 +249,27 @@ namespace BECore {
             ImGui::PopID();
         }
 
+        /// The path and the author of a file row, which a press reveals in Files
+        void DrawFileLine(const AgentFileChange& file, Press& press) {
+            StackText<kLineTextSize> author;
+            author.Add("  ({})", StringView(file.author));
+            const auto width = [](StringView measured) { return ImGui::CalcTextSize(measured.data(), measured.data() + measured.size()).x; };
+            Array<char, kLineTextSize> shortened;
+            const StringView path = ShortenPathMiddle(file.path, ImGui::GetContentRegionAvail().x - width({author.Begin(), author.size}), {shortened.data(), shortened.size()}, width);
+            StackText<kLineTextSize> text;
+            text.Add("{}{}", path, StringView(author.Begin(), author.size));
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            if (ImGui::Selectable("##file", false, ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::GetFrameHeight()))) {
+                press.file = file.path;
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+                StackText<kTooltipTextSize> tooltip;
+                tooltip.Add("{}\n{}", StringView(file.path), StringView(file.author));
+                ImGui::SetTooltip("%.*s", static_cast<int>(tooltip.size), tooltip.Begin());
+            }
+            DrawText(ImVec2(at.x, at.y + ImGui::GetStyle().FramePadding.y), ImGui::GetStyleColorVec4(ImGuiCol_Text), text.Begin(), text.End());
+        }
+
         void DrawFiles(Span<const AgentFileChange> files, Press& press) {
             const ImGuiPalette& palette = GetImGuiPalette();
             if (BeginAgentBox("##files")) {
@@ -253,28 +280,44 @@ namespace BECore {
                         press.keepFile = &file;
                     }
                     ImGui::SameLine();
-                    StackText<kLineTextSize> author;
-                    author.Add("  ({})", StringView(file.author));
-                    const auto width = [](StringView measured) { return ImGui::CalcTextSize(measured.data(), measured.data() + measured.size()).x; };
-                    Array<char, kLineTextSize> shortened;
-                    const StringView path = ShortenPathMiddle(file.path, ImGui::GetContentRegionAvail().x - width({author.Begin(), author.size}), {shortened.data(), shortened.size()}, width);
-                    StackText<kLineTextSize> text;
-                    text.Add("{}{}", path, StringView(author.Begin(), author.size));
-                    const ImVec2 at = ImGui::GetCursorScreenPos();
-                    if (ImGui::Selectable("##file", false, ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::GetFrameHeight()))) {
-                        press.file = file.path;
-                    }
-                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-                        StackText<kTooltipTextSize> tooltip;
-                        tooltip.Add("{}\n{}", StringView(file.path), StringView(file.author));
-                        ImGui::SetTooltip("%.*s", static_cast<int>(tooltip.size), tooltip.Begin());
-                    }
-                    DrawText(ImVec2(at.x, at.y + ImGui::GetStyle().FramePadding.y), ImGui::GetStyleColorVec4(ImGuiCol_Text), text.Begin(), text.End());
+                    DrawFileLine(file, press);
                     ImGui::PopID();
                 }
                 DrawNote(palette.textDisabled, kOwnToolsNote);
             }
             ImGui::EndChild();
+        }
+
+        /// What was kept without asking, with no button but the one that empties the list
+        void DrawKept(Span<const AgentChangeGroup> groups, Span<const AgentFileChange> files, Press& press) {
+            const ImGuiPalette& palette = GetImGuiPalette();
+            ImGui::PushID("kept");
+            if (BeginAgentBox("##kept")) {
+                ImGui::TextUnformatted("Kept without asking");
+                for (const AgentChangeGroup& group : groups) {
+                    ImGui::PushID(static_cast<int>(group.id.first));
+                    DrawNote(palette.agent, group.author);
+                    if (!group.path.empty()) {
+                        DrawNote(palette.textDisabled, group.path);
+                    }
+                    for (size_t i = 0; i < group.lines.size(); ++i) {
+                        ImGui::PushID(static_cast<int>(i));
+                        DrawLine(group, group.lines[i], press);
+                        ImGui::PopID();
+                    }
+                    ImGui::PopID();
+                }
+                for (const AgentFileChange& file : files) {
+                    ImGui::PushID(static_cast<int>(file.id));
+                    DrawFileLine(file, press);
+                    ImGui::PopID();
+                }
+                if (IconTextButton(ICON_LC_X, "Clear list", kClearKeptTooltip)) {
+                    press.clearKept = true;
+                }
+            }
+            ImGui::EndChild();
+            ImGui::PopID();
         }
 
         void ShowNode(uint64_t id) {
@@ -293,6 +336,10 @@ namespace BECore {
                 ShowNode(press.node->node);
             } else if (!press.file.empty()) {
                 AssetRevealRequestEvent::Emit(PoolString::Intern(press.file));
+            } else if (press.autoKeep) {
+                AgentChanges::GetInstance().SetAutoKeep(*press.autoKeep);
+            } else if (press.clearKept) {
+                AgentChanges::GetInstance().ClearKept();
             } else if (press.keepAll) {
                 static_cast<void>(AgentChanges::GetInstance().KeepAll());
             } else if (press.keep != nullptr) {
@@ -352,10 +399,17 @@ namespace BECore {
 
     void AgentChangesView::Draw(float heightShare) {
         const AgentChanges& changes = AgentChanges::GetInstance();
-        if (!changes.HasPending()) {
+        bool autoKeep = changes.IsAutoKeep();
+        if (!changes.HasRows() && !autoKeep) {
             return;
         }
         Press press;
+        if (ImGui::Checkbox("Keep agent changes without asking", &autoKeep)) {
+            press.autoKeep = autoKeep;
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+            ImGui::SetTooltip("%s", kAutoKeepTooltip);
+        }
         // Outside the scrolling child, so it is in reach however many cards there are
         if (changes.GetGroups().size() + changes.GetFiles().size() > 1 && IconTextButton(ICON_LC_CHECK, "Keep all", kKeepAllTooltip)) {
             press.keepAll = true;
@@ -368,6 +422,9 @@ namespace BECore {
             }
             if (!changes.GetFiles().empty()) {
                 DrawFiles(changes.GetFiles(), press);
+            }
+            if (!changes.GetKeptGroups().empty() || !changes.GetKeptFiles().empty()) {
+                DrawKept(changes.GetKeptGroups(), changes.GetKeptFiles(), press);
             }
         }
         ImGui::EndChild();

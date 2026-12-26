@@ -42,6 +42,8 @@ namespace BECore {
         Vector<String> recentFiles;
         /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand)
         bool autostartMcp = false;
+        /// Keep what agents change without asking (`Feedback/CLAUDE.md`, "Agent changes"): the person's consent, which no agent gives
+        bool keepAgentChanges = false;
         /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
         EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
@@ -100,8 +102,8 @@ namespace BECore {
      * The viewport's preview choice is one object, `viewportPreview`, in `preferences.json`; its device is stored by name, and a
      * name this build lacks gives the Free shape, never another device. `viewportInputMode` is `"play"` or `"edit"`; a file without
      * the key (an older build) or with another text reads Play. `externalEditor` is a string, `consoleHistory` and `recentFiles` arrays of strings;
-     * a wrong type gives the empty default. `autostartMcp` is a bool (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with another text reads
-     * Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
+     * a wrong type gives the empty default. `autostartMcp` and `keepAgentChanges` are bools (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with
+     * another text reads Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
      *
      * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
      * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has

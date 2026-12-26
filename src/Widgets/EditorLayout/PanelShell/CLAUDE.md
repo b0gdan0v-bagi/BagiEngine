@@ -88,7 +88,7 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
 The chats are not a place of panels: no tab covers or closes them. They have the upper half of the right column, all of it while no panel stands below; hidden, they leave the column to that panel.
 
-- **There where chats can be made or an agent's change is pending** (a maker of chats lists itself in `EditorChatWindows`, the terminal's widget while it is active; `AgentChanges::HasPending`, so an agent over MCP alone is seen where no chat can be made), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
+- **There where chats can be made or an agent's change is pending** (a maker of chats lists itself in `EditorChatWindows`, the terminal's widget while it is active; `AgentChanges::HasRows`, so an agent over MCP alone is seen where no chat can be made), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
 - **Hidden** (`view.agent`; stored with the places) means the chat windows are not drawn while their programs go on. A new chat shows the column: `terminal.newChat`, the widget that made the chat (`IEditorLayoutHost::ShowChatColumn`) and the `Chat` preset.
 - **With no chat** their half holds the window `Agent`: the cards of what agents changed and, where there is a maker of chats, a "New chat..." button, which starts no program by itself. It is put into the column in every frame, so it needs no place of its own. A column the person hid stays hidden when a change arrives.
 - **A rebuild** keeps the place of a chat that is not drawn, which ImGui holds in no node.

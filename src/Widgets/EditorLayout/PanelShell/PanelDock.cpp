@@ -594,7 +594,7 @@ namespace BECore {
 
     void PanelDock::DrawChatPlaceholder() {
         const EditorChatWindows& chats = EditorChatWindows::GetInstance();
-        const bool wanted = chats.HasSource() || AgentChanges::GetInstance().HasPending();
+        const bool wanted = chats.HasSource() || AgentChanges::GetInstance().HasRows();
         if (!wanted || !chats.GetIds().empty() || !_model.IsChatShown() || ImGui::DockBuilderGetNode(_nodes.chat) == nullptr) {
             return;
         }

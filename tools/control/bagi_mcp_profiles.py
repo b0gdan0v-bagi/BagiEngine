@@ -287,6 +287,7 @@ def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
         """What agents changed that nobody has kept or reverted: {groups: [{id, author, document?, rows, total, revert: {possible, why?}, warnings}], files: [{id, path, author}], total, truncated?}, newest first.
 
         A group is a run of one author's steps of the scene, or of the document it names; a file row is a file made or deleted.
+        autoKeep: the person keeps changes without asking, and what was kept says kept: it cannot be settled.
         """
         return call("editor_changes", {})
 
