@@ -27,7 +27,7 @@ The pack is `project.json` and `project.data` (the format: `web/CLAUDE.md`, "A p
 - **Shaders:** a page compiles none, so each `.shader` of the project goes with its cooked `.shaderbin`, and one with no cooked file is refused. A source of the project that replaces one of the engine's by name changes the engine's shaders too, so then every cooked shader goes.
 - **`config/ApplicationConfig.xml`** of a project wins over the page's web overlay, so it takes the overlay's `renderer` and `fallbackRenderer` and `mode="Play"`.
 - **Streamed files** (`tools/web/CLAUDE.md`, "Streamed folders") are published in `streamed/` beside the page and their index goes into the pack. A scene that names one is refused.
-- **Name and icon:** the project's `web/app.json`, in the format of an app's (`tools/web/CLAUDE.md`, "The web app file"); without it the manifest's `name` and generated icons. They go into `manifest.webmanifest`, `icons/` and the title of `index.html`.
+- **Name and icon:** the project's `web/app.json`, in the format of an app's (`tools/web/CLAUDE.md`, "The web app file"); without it the manifest's `name` and generated icons. They go into `manifest.webmanifest`, `icons/` and the title of `index.html`. The tab keeps that title: on a packed page the window sets none.
 - **`manifest.json`** lists the files of the page, so a new file of the export is listed too. What the export adds has no `.gz` / `.br` copy: the pack is mostly compressed media, and brotli over a large one takes minutes. `index.html` gets its copies again, since a stale one would be served in its place.
 
 ## What a host has to do

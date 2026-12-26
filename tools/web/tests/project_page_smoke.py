@@ -5,8 +5,9 @@ serve.py, opens it in a headless Chromium through Playwright for Python and chec
     python tools/web/tests/project_page_smoke.py --dir <project>/dist/<Name>-web-release
     python tools/web/tests/project_page_smoke.py --dir <page> --do click:480,300 --do key:w:1.5 --shots <folder>
 
-The checks: the project's files are in the page's file system, the tab has the name of the web app file, the first frame is not
-one flat color and the console has no error. Each --do is played in order: `click:X,Y` (pixels of the canvas) or
+The checks: the project's files are in the page's file system, the tab has the name of the web app file and keeps the title of
+the served page (the smoke adds a mark to it, so that a title the program sets shows), the first frame is not one flat color and
+the console has no error. Each --do is played in order: `click:X,Y` (pixels of the canvas) or
 `key:NAME[:SECONDS]` (a Playwright key name, held that long). Whether it changed the picture is printed and is no verdict, since a
 scene may move by itself: look at --shots. The sample project (tools/player/projects/sample) with no --do is judged instead: its
 menu stands still, so the click on Play has to change the picture and start the script of the level.
@@ -21,6 +22,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -30,6 +32,8 @@ DEFAULT_VIEWPORT = (960, 540)
 DEFAULT_TIMEOUT_SECONDS = 120.0
 PACK_INDEX = "project.json"
 PROJECT_MANIFEST_PATH = "/bagi/project/project.xml"
+# Added to the title of the served page: the page's title may be what the program would set too (the name in project.xml)
+TITLE_MARK = " (smoke)"
 # The sample's Play button, from the center of its 1280 x 720 scene view, and the line its level prints
 SAMPLE_NAME = "Sample"
 SAMPLE_VIEW = (1280, 720)
@@ -116,13 +120,24 @@ def check_sample(page, canvas, args: argparse.Namespace, console: list) -> list[
     return problems
 
 
+def mark_title(page) -> None:
+    def handle(route) -> None:
+        response = route.fetch()
+        # The body below is decoded, whatever copy the server sent
+        headers = {key: value for key, value in response.headers.items() if key not in ("content-encoding", "content-length")}
+        route.fulfill(status=response.status, headers=headers,
+                      body=response.text().replace("</title>", TITLE_MARK + "</title>", 1))
+
+    page.route(lambda address: urlsplit(address).path in ("/", "/" + smoke.PAGE_NAME), handle)
+
+
 def check_page(browser, url: str, args: argparse.Namespace, options) -> list[str]:
     name = json.loads((args.dir / smoke.WEB_MANIFEST_NAME).read_text(encoding="utf-8"))["name"]
     project = json.loads((args.dir / PACK_INDEX).read_text(encoding="utf-8"))["name"]
     console: list = []
     errors: list[str] = []
     started = time.monotonic()
-    page, canvas = smoke.open_game_page(browser, url, options, console, errors)
+    page, canvas = smoke.open_game_page(browser, url, options, console, errors, before_load=mark_title)
     with contextlib.closing(page):
         page.set_default_timeout(options.timeout * 1000)  # a software renderer draws a 3D scene in seconds a frame
         drawn = smoke.game_draws(page, canvas, options.timeout)
@@ -134,8 +149,8 @@ def check_page(browser, url: str, args: argparse.Namespace, options) -> list[str
             save_shot(args.shots, "start.png", canvas.screenshot())
             if page.evaluate("path => Module.FS.analyzePath(path).exists", PROJECT_MANIFEST_PATH) is not True:
                 problems.append(f"the page has no {PROJECT_MANIFEST_PATH}")
-            if page.title() != name:
-                problems.append(f"the title of the tab is '{page.title()}', not '{name}'")
+            if page.title() != name + TITLE_MARK:
+                problems.append(f"the title of the tab is '{page.title()}', not '{name}{TITLE_MARK}'")
             if project == SAMPLE_NAME and not args.actions:
                 problems += check_sample(page, canvas, args, console)
             for number, action in enumerate(args.actions, 1):
