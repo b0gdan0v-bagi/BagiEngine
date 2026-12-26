@@ -493,7 +493,8 @@ namespace BECore {
             }
             plan.applicationConfig = eastl::move(*rewritten);
         }
-        auto output = ResolveExportOutput(request.output, plan.project.folder / "dist" / Format("{}-web-release", plan.project.name), plan.project.folder, *roots, resources.Parent().Parent());
+        auto output = ResolveExportOutput(request.output, plan.project.folder / "dist" / Format("{}-web-release", plan.project.name), plan.project.folder, *roots, resources.Parent().Parent(),
+                                          request.keyFolder);
         if (!output) {
             return std::unexpected(output.error());
         }

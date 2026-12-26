@@ -124,6 +124,18 @@ def test_a_game_without_descriptors_and_without_a_cook_bundles_as_before(tmp_pat
     assert not [name for name in sources if "/shaders/" in name]
 
 
+def test_an_app_root_that_is_a_project_takes_its_project_file_along(tmp_path):
+    build = make_build(tmp_path)
+    write(build.app_root / "project.xml", "<project/>")
+    write(build.engine_root / "project.xml", "<not-the-engines/>")
+
+    android_apk.write_bundle(build, tmp_path / "bundle")
+
+    lines = (tmp_path / "bundle" / "bagi-files.txt").read_text().splitlines()
+    assert [name for name in lines if name.endswith("project.xml")] == ["content/app/project.xml"]
+    assert (tmp_path / "bundle" / "content" / "app" / "project.xml").read_text() == "<project/>"
+
+
 def test_index_names_the_marker_and_every_file_and_the_stamp_follows_the_content(tmp_path):
     build = make_build(tmp_path)
     folder = tmp_path / "bundle"
@@ -225,7 +237,7 @@ def test_manifest_refuses_a_name_the_engines_manifest_declares(declarations):
 
 
 def fake_tools(root: Path) -> android_apk.Tools:
-    for name in ("d8", "d8.bat", "aapt2", "aapt2.exe"):
+    for name in ("d8", "d8.bat", "aapt2", "aapt2.exe", "zipalign", "zipalign.exe", "apksigner", "apksigner.bat"):
         write(root / "build-tools" / name, "")
     return android_apk.Tools(sdk=root, build_tools=root / "build-tools", android_jar=root / "android.jar", javac="javac", keytool="keytool")
 
@@ -303,6 +315,102 @@ def test_the_apk_takes_the_permissions_and_the_java_of_the_apps_root(tmp_path, j
     manifest = (options.out.parent / "BagiDemo.work" / "AndroidManifest.xml").read_text(encoding="utf-8")
     assert '<uses-permission android:name="android.permission.CAMERA" />' in manifest
     assert str(sensor) in runner.java_sources()
+
+
+class PackingRunner(FakeRunner):
+    """Writes the file each tool is asked for, so a build goes to its end."""
+
+    def __call__(self, command):
+        result = super().__call__(command)
+        program = Path(command[0]).name.split(".")[0]
+        if program == "d8":
+            write(Path(command[command.index("--output") + 1]) / "classes.dex", "dex")
+        elif program == "aapt2" and command[1] == "link":
+            write(Path(command[command.index("-o") + 1]), "")
+        elif program == "zipalign":
+            write(Path(command[-1]), "aligned")
+        elif program == "apksigner":
+            write(Path(command[command.index("--out") + 1]), "signed")
+        return result
+
+
+def packed(tmp_path: Path, **changes) -> tuple[android_apk.ApkOptions, list[str]]:
+    """An APK packed with fake tools, under `changes` to the options; what it logged."""
+    build, options = apk_build(tmp_path, "{}")
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest/>")
+    options = replace(options, **changes)
+    signing = android_apk.Signing(tmp_path / "key", "alias", "store", "key")
+    log: list[str] = []
+    android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), signing, runner=PackingRunner(), log=log.append)
+    return options, log
+
+
+def test_a_key_of_two_files_signs_with_no_password(tmp_path, java_folders):
+    build, options = apk_build(tmp_path, "{}")
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest/>")
+    key = android_apk.KeyFiles(tmp_path / "key.pk8", tmp_path / "cert.pem")
+    runner = PackingRunner()
+
+    android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), key, runner=runner, log=lambda line: None)
+
+    sign = runner.commands[-1]
+    aligned = options.out.parent / "BagiDemo.work" / "aligned.apk"
+    assert Path(sign[0]).name.startswith("apksigner")
+    assert sign[1:] == ["sign", "--key", str(key.key), "--cert", str(key.certificate), "--out", str(options.out), str(aligned)]
+
+
+@pytest.fixture
+def template_resources(tmp_path, monkeypatch) -> None:
+    for density in ("mdpi", "xxhdpi"):
+        write(tmp_path / "res" / f"mipmap-{density}" / "ic_launcher.png", "SDL's")
+    write(tmp_path / "res" / "values" / "strings.xml", "<resources/>")
+    monkeypatch.setattr(android_apk, "SDL_RES", tmp_path / "res")
+
+
+def icons(options: android_apk.ApkOptions) -> list[str]:
+    folder = options.out.parent / f"{options.out.stem}.work" / "res"
+    return [file.read_text() for file in sorted(folder.glob("mipmap-*/ic_launcher.png"))]
+
+
+@pytest.mark.parametrize("label, written", [
+    ("Sky Fort", "Sky Fort"),
+    ("@home", "\\@home"),
+    ("?!", "\\?!"),
+    ("a\\b's <\"c\">", "a\\\\b\\'s &lt;\\\"c\\\"&gt;"),
+])
+def test_a_label_is_written_so_that_aapt2_reads_it_as_it_is(tmp_path, template_resources, label, written):
+    android_apk.write_resources(tmp_path / "out", label)
+
+    assert f'<string name="app_name">{written}</string>' in (tmp_path / "out" / "values" / "strings.xml").read_text(encoding="utf-8")
+
+
+def test_an_apk_keeps_the_templates_icon_unless_one_is_given(tmp_path, java_folders, template_resources):
+    options, _ = packed(tmp_path)
+
+    assert icons(options) == ["SDL's", "SDL's"]
+
+
+def test_a_given_icon_takes_the_place_of_the_templates(tmp_path, java_folders, template_resources):
+    options, _ = packed(tmp_path, icon=write(tmp_path / "icon.png", "own"))
+
+    assert icons(options) == ["own", "own"]
+
+
+def test_an_icon_that_is_not_there_stops_the_apk_before_any_tool(tmp_path):
+    build, options = apk_build(tmp_path, "{}")
+    options = replace(options, icon=tmp_path / "missing.png")
+
+    with pytest.raises(android_apk.ApkError, match="missing.png does not exist"):
+        android_apk.build_apk(build, options, tools=None, signing=None, log=lambda line: None)
+
+
+@pytest.mark.parametrize("size_warning", [True, False])
+def test_the_sites_size_warning_can_be_left_out(tmp_path, java_folders, template_resources, monkeypatch, size_warning):
+    monkeypatch.setattr(android_apk, "MAX_APK_BYTES", 0)
+
+    _, log = packed(tmp_path, size_warning=size_warning)
+
+    assert any(line.startswith("warning:") for line in log) == size_warning
 
 
 @pytest.mark.parametrize("declarations, named", [

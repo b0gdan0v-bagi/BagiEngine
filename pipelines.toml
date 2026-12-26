@@ -131,8 +131,9 @@ title = "The plain editor app for macOS"
 [pipelines.editor.jobs.app]
 title = "The signed editor app"
 runs-on = ["macos"]
-# Three builds on a clean worktree: the editor, the desktop player that cooks the shaders and the web player the app carries
-timeout-minutes = 150
+# Four builds on a clean worktree: the editor, the desktop player that cooks the shaders, and the web player and the Android player
+# the app carries. The Android player needs the SDK, the NDK and a JDK on the runner, as demo's apk job does
+timeout-minutes = 210
 keep = ["build/", ".venv/"]
 # Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
@@ -142,7 +143,8 @@ steps = [
     "bash CI/setup_venv.sh --no-login",
     # Does nothing on a Mac that has the SDK, which --web-player builds with
     "${python} CI/scripts/setup_emsdk.py",
-    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
+    "${python} tools/export/export.py android-player --out build/BagiAndroidPlayer.zip",
+    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player --android-player build/BagiAndroidPlayer.zip --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
 ]
 artifacts = { package = "dist/BagiPlayer-macos/BagiEngine-macos-arm64.zip" }
 
@@ -158,7 +160,7 @@ steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} -
 title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New app... Make a project from a template with Open after creating ticked, press Play and see the app run; File > Open project... opens it again. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New app... Make a project from a template with Open after creating ticked, press Play and see the app run; File > Open project... opens it again. With it open, View > Export with the target Android makes an APK. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
 
 [pipelines.editor.jobs.publish]
 title = "To the page editor-macos"

@@ -45,6 +45,7 @@ FOLLOWED = (
     ("scripts", "3d-rays-sweeps-and-overlaps"),
     ("commands", "long-rows"),
     ("content", "check-and-save"),
+    ("format", "export-an-android-app"),
     ("commands", "playing"),
 )
 
@@ -318,11 +319,22 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
             scene.arguments("doc_open", fill)["path"]: scene.name}
 
 
-def check_export(recipes: dict[str, Recipe]) -> None:
-    """The row of the export says whether this editor has it; no export runs (BagiEditorExportSmoke does)."""
+def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
+    """The row of the export says whether this editor has it; where it has, the window takes the target Android. No export runs
+    (BagiEditorExportSmoke does)."""
     rows = recipes["long-rows"]
     row = rows.run("editor_commands", id="export.start")
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
+    if not row["available"]:
+        return
+    android = recipes["export-an-android-app"]
+    target = android.arguments("editor_panel_set", bind="export.platform")
+    opened = {panel["id"]: panel["open"] for panel in android.run("editor_panels")["panels"]}
+    check(target["id"] in opened, f"{android.name}: the editor lists no panel {target['id']}: {sorted(opened)}")
+    if not opened[target["id"]]:
+        android.run("editor_command", id="view.export")
+    chosen = server.ask("editor_panel_set", target, android.name)
+    check(chosen["value"] == target["value"], f"{android.name}: the target was not taken: {chosen}")
 
 
 def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
@@ -442,7 +454,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
         check_and_save(recipes)
         play(server, recipes, made)
         play_touch(server, recipes, made)
-        check_export(recipes)
+        check_export(server, recipes)
         check_logs(server)
     check_saved(project, made, ground)
 

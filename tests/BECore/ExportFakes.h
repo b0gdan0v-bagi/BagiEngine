@@ -3,6 +3,7 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -201,6 +202,20 @@ namespace BECore::Tests {
             WriteFile(package / "web-player" / "ApplicationConfig.xml", "<ApplicationConfig/>\n");
             WriteFile(package / "web-player" / "page" / "manifest.json", "{}\n");
             WriteFile(package / "web-player" / "page" / "index.html", "<title>Player</title>\n");
+            return package;
+        }
+
+        /// The resources of an editor package that carries the Android player, as far as the window looks
+        Path WritePackageWithAndroidPlayer() const {
+            const Path package(folder.PathOf("editor.app/Contents/Resources"));
+            const Path player = package / "android-player";
+            WriteFile(player / "player.json", Format("{{\"format\": 1, \"version\": \"{}\", \"target\": \"BagiPlayer\", \"abi\": \"arm64-v8a\"}}", kEngineVersion));
+            for (const StringView name :
+                 {"AndroidManifest.xml", "resources.arsc", "classes.dex", "assets/THIRD_PARTY_NOTICES.txt", "lib/arm64-v8a/libBagiPlayer.so", "res/mipmap-mdpi-v4/ic_launcher.png"}) {
+                WriteFile(player / "apk" / name, "part");
+            }
+            MakeDirectory(player / "engine" / "config");
+            MakeDirectory(player / "shaders");
             return package;
         }
 

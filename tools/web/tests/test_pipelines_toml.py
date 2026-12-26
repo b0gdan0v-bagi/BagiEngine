@@ -119,7 +119,7 @@ class MacosPipelineTest(unittest.TestCase):
         for pipeline in APP_PIPELINES:
             with self.subTest(pipeline=pipeline):
                 jobs = self.jobs_of(pipeline)
-                (build,) = [step for step in jobs["app"]["steps"] if "export.py" in step]
+                (build,) = [step for step in jobs["app"]["steps"] if "export.py build" in step]
                 (publish,) = jobs["publish"]["steps"]
                 page = option_of(publish, "--publish")
                 self.assertEqual(option_of(build, "--release-url"), f"https://{app_target.DEFAULT_SITE}/api/v1/apps/{page}/latest")
@@ -127,7 +127,7 @@ class MacosPipelineTest(unittest.TestCase):
     def test_each_app_is_built_only_with_the_engines_certificate(self):
         for pipeline in APP_PIPELINES:
             with self.subTest(pipeline=pipeline):
-                (build,) = [step for step in self.jobs_of(pipeline)["app"]["steps"] if "export.py" in step]
+                (build,) = [step for step in self.jobs_of(pipeline)["app"]["steps"] if "export.py build" in step]
                 self.assertIn("--require-identity", build.split())
 
     def test_only_the_plain_editors_download_carries_the_web_player_and_its_job_has_the_sdk_first(self):
@@ -137,6 +137,17 @@ class MacosPipelineTest(unittest.TestCase):
                 carries = pipeline == "editor"
                 self.assertEqual("--web-player" in build.split(), carries)
                 self.assertEqual(any("setup_emsdk.py" in step for step in before), carries)
+
+    def test_only_the_plain_editors_download_carries_the_android_player_and_its_job_makes_it_first(self):
+        for pipeline in APP_PIPELINES:
+            with self.subTest(pipeline=pipeline):
+                *before, build = self.jobs_of(pipeline)["app"]["steps"]
+                carries = pipeline == "editor"
+                self.assertEqual("--android-player" in build.split(), carries)
+                made = [step for step in before if "export.py android-player" in step]
+                self.assertEqual(len(made), int(carries))
+                if carries:
+                    self.assertEqual(option_of(made[0], "--out"), option_of(build, "--android-player"))
 
     def test_only_the_publish_job_publishes(self):
         for pipeline in APP_PIPELINES:

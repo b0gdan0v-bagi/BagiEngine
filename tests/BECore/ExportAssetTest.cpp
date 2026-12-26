@@ -225,20 +225,40 @@ namespace BECore::Tests {
         for (const StringView part : {StringView("Web"), StringView("Release"), StringView("Scenes")}) {
             EXPECT_NE(Find(part), nullptr) << part.data();
         }
+        EXPECT_EQ(Find("Android"), nullptr);
 
         _fixture.OpenProject();
         ExportTestModel::instance->NotePointerOver(false);
         ExportTestModel::instance->NotePointerOver(true);
         Settle();
         EXPECT_NE(Find("Web"), nullptr);
+        EXPECT_NE(Find("Android"), nullptr);
         EXPECT_EQ(Find("Scenes"), nullptr);
         EXPECT_NE(Find("Release"), nullptr);
 
         ExportTestModel::instance->SetPackage(Path("/editor.app/Contents/Resources"));
         Settle();
         EXPECT_EQ(Find("Web"), nullptr);
+        EXPECT_EQ(Find("Android"), nullptr);
         EXPECT_EQ(Find("Release"), nullptr);
         EXPECT_NE(Find(kExportButton), nullptr);
+    }
+
+    TEST_F(ExportAssetTest, AnApkIsChosenByItsRadioAndItsResultHasNoRun) {
+        _fixture.OpenProject();
+        ExportTestModel::instance->NotePointerOver(false);
+        ExportTestModel::instance->NotePointerOver(true);
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click("Android"));
+        EXPECT_EQ(View().platform, ExportPlatform::Android);
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        ASSERT_EQ(_fixture.launcher.starts, 1);
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        Settle();
+
+        EXPECT_NE(Find(" Open folder"), nullptr);
+        EXPECT_EQ(Find(" Run"), nullptr);
     }
 
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {

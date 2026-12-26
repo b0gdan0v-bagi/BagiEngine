@@ -18,6 +18,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/EngineTools.h>
+#include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
 #include <Widgets/Export/ExportWeb.h>
@@ -201,8 +202,11 @@ namespace BECore {
         const Path project = Files().GetProjectFolder();
         const Optional<Path>& package = Package();
         _startedInPackage = package.has_value();
-        // A target that is not offered is not taken from the choice, which may have been left at anything
-        _startedPlatform = _view.offersPlatform ? _view.platform : ExportPlatform::Desktop;
+        // The choice may be left from when its target was offered: it goes back, so the panel shows what is exported
+        if ((_view.platform == ExportPlatform::Web && !_view.offersWeb) || (_view.platform == ExportPlatform::Android && !_view.offersAndroid)) {
+            _view.platform = ExportPlatform::Desktop;
+        }
+        _startedPlatform = _view.platform;
         if (!package) {
             return LaunchScript(project);
         }
@@ -315,7 +319,7 @@ namespace BECore {
     }
 
     void ExportPanelModel::RunPackage() {
-        if (!_view.hasResult) {
+        if (!_view.offersRun) {
             return;
         }
         if (_startedPlatform == ExportPlatform::Web) {
@@ -447,7 +451,7 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Normal;
                 break;
             case ExportState::Succeeded:
-                _view.status = "Export succeeded";
+                _view.status = _startedPlatform == ExportPlatform::Android ? "Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
@@ -469,7 +473,8 @@ namespace BECore {
     void ExportPanelModel::SyncServerView() {
         _view.serving = _server != nullptr;
         _view.canStop = _view.serving && !_stopRequested;
-        _view.canRun = _view.hasResult && (_startedPlatform == ExportPlatform::Desktop || !_view.serving);
+        _view.offersRun = _view.hasResult && _startedPlatform != ExportPlatform::Android;
+        _view.canRun = _view.offersRun && (_startedPlatform == ExportPlatform::Desktop || !_view.serving);
         const StringView url = _view.serving ? _serveLog.GetServeUrl() : StringView{};
         if (StringView(_view.serveUrl) != url) {
             _view.serveUrl.assign(url.data(), url.size());
@@ -497,9 +502,12 @@ namespace BECore {
     void ExportPanelModel::RefreshOffers() {
         const Optional<Path>& package = Package();
         const bool packaged = package.has_value();
+        const bool project = !Files().GetProjectFolder().Empty();
         // The package's page is tried on its own server, so a build without the sockets offers none
-        _view.offersPlatform = !packaged || (BE_WITH_REMOTE_CONTROL && FindExportWebPlayer(*package).has_value());
-        _view.offersScenes = !packaged && Files().GetProjectFolder().Empty();
+        _view.offersWeb = !packaged || (BE_WITH_REMOTE_CONTROL && FindExportWebPlayer(*package).has_value());
+        _view.offersAndroid = project && (!packaged || FindExportAndroidPlayer(*package).has_value());
+        _view.offersPlatform = _view.offersWeb || _view.offersAndroid;
+        _view.offersScenes = !packaged && !project;
         _view.offersConfig = !packaged;
     }
 

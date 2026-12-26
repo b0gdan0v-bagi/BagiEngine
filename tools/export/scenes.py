@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,14 +50,23 @@ def _root_element(data: bytes, element: str = "root") -> re.Match[bytes] | None:
     return None
 
 
+def _decoded(attributes: bytes) -> dict[str, str]:
+    return {match["key"].decode("utf-8", "replace"):
+            html.unescape((match["double"] if match["double"] is not None else match["single"]).decode("utf-8", "replace"))
+            for match in _ATTRIBUTE.finditer(attributes)}
+
+
 def element_attributes(data: bytes, element: str) -> dict[str, str] | None:
     """The attributes of the document's element; None when it is not `<element>`."""
     root = _root_element(data, element)
-    if root is None:
-        return None
-    return {match["key"].decode("utf-8", "replace"):
-            html.unescape((match["double"] if match["double"] is not None else match["single"]).decode("utf-8", "replace"))
-            for match in _ATTRIBUTE.finditer(root["attributes"])}
+    return None if root is None else _decoded(root["attributes"])
+
+
+def elements(data: bytes) -> Iterator[tuple[str, dict[str, str]]]:
+    """The start tags of a document with their attributes, in file order; comments and CDATA hold none."""
+    for match in _MARKUP.finditer(data):
+        if match["tag"] is not None and not match["close"]:
+            yield match["tag"].decode("utf-8", "replace"), _decoded(match["attributes"])
 
 
 def root_attributes(data: bytes) -> dict[str, str] | None:
