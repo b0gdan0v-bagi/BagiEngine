@@ -21,7 +21,7 @@ namespace BECore::Stress {
      *
      * All of it belongs to the renderer it was made for. It goes, after WaitIdle(), for another renderer, with this object and on the
      * application's clean-up (ReleaseAtCleanUp()), the instances of the scene with it: an owner that finds GetScene() without instances fills
-     * it again, camera and light included. A renderer that cannot draw 3D is named in one error.
+     * it again, camera and light included. A renderer that cannot draw 3D is named in one line (LogNoGpuDevice()).
      */
     class StressStage3D : public SubscriptionHolder {
     public:
