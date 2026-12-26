@@ -1,89 +1,144 @@
-"""android_signing.py: the key is made once, kept, never replaced or half made, and nothing secret of it is shown. Every key here is
-a text a fake JDK writes into a temp folder; the person's real key folder is never named or read."""
+"""rsa_key.py and android_signing.py: the key and certificate are what a signer reads, made once, kept, never replaced or half made.
+Every key here is made in a temp folder; the person's real key folder is never read."""
 
+import base64
+import dataclasses
+import datetime
+import hashlib
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from export_support import tree, write
+from export_support import FakeGame, TARGET, tree, write
 
 import android_signing
+import export
+import rsa_key
 from package_desktop import PackageError
 
-KEY_BYTES = "private key bytes"
 posix_modes = pytest.mark.skipif(os.name == "nt", reason="Windows has no file modes to check")
+openssl = pytest.mark.skipif(not shutil.which("openssl"), reason="no openssl")
 
 
-class FakeJdk:
-    """keytool writes a keystore and the Java program the two files; `fail` names the one that fails instead, saying the password."""
-
-    def __init__(self, fail: str = ""):
-        self.fail = fail
-        self.commands = []
-        self.passwords = []
-
-    def __call__(self, command, variables):
-        self.commands.append(list(command))
-        password = variables[android_signing.PASSWORD_VARIABLE]
-        self.passwords.append(password)
-        program = Path(command[0]).name
-        if program == self.fail:
-            return subprocess.CompletedProcess(command, 1, f"cannot do it with {password}\n", "")
-        if program == "keytool":
-            write(Path(command[command.index("-keystore") + 1]), "keystore")
-        else:
-            write(Path(command[-2]), KEY_BYTES)
-            write(Path(command[-1]), "certificate")
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-
-def make(folder: Path, jdk: FakeJdk, log: list[str] | None = None):
+def make(folder: Path, log: list[str] | None = None):
     lines = [] if log is None else log
-    return android_signing.signing_key(folder, keytool="keytool", java="java", runner=jdk, log=lines.append)
+    return android_signing.signing_key(folder, log=lines.append)
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory):
+    """One key of the export's own for the tests that only read it."""
+    return make(tmp_path_factory.mktemp("made") / "key")
+
+
+def recovered(signature: bytes, certificate: rsa_key.Certificate) -> bytes:
+    """What the signature holds under the public key of the certificate."""
+    return pow(int.from_bytes(signature, "big"), certificate.e, certificate.n).to_bytes(len(signature), "big")
 
 
 def test_the_first_call_makes_the_key_and_every_later_one_signs_with_it(tmp_path):
     folder = tmp_path / "data" / "BagiEngine" / "android-signing"
-    jdk, log = FakeJdk(), []
+    log = []
 
-    key = make(folder, jdk, log)
-    made = tree(folder)
-    again = make(folder, jdk, log)
+    key = make(folder, log)
+    before = tree(folder)
+    again = make(folder, log)
 
     assert key == again and key.key == folder / "key.pk8" and key.certificate == folder / "cert.pem"
-    assert [Path(command[0]).name for command in jdk.commands] == ["keytool", "java"]
-    assert tree(folder) == made and set(made) == {"key.pk8", "cert.pem"}
+    assert tree(folder) == before and set(before) == {"key.pk8", "cert.pem"}
     assert str(folder) in log[0] and "keep a copy of this folder" in log[0]
     assert str(folder) in log[1] and "keep a copy" not in log[1]
     assert os.listdir(folder.parent) == ["android-signing"]
 
 
-def test_the_key_is_rsa_of_a_long_life_and_its_password_is_on_no_command_line_and_in_no_line(tmp_path):
-    jdk, log = FakeJdk(), []
+def test_the_made_key_and_certificate_read_back_and_sign(made):
+    key = rsa_key.read_private_key(made.key)
+    certificate = rsa_key.read_certificate(made.certificate)
 
-    make(tmp_path / "key", jdk, log)
+    signature = rsa_key.sign(key, b"signed data")
 
-    keytool, java = jdk.commands
-    assert keytool[keytool.index("-keyalg") + 1] == "RSA" and keytool[keytool.index("-keysize") + 1] == "2048"
-    assert int(keytool[keytool.index("-validity") + 1]) >= 10000
-    assert keytool[keytool.index("-storepass:env") + 1] == android_signing.PASSWORD_VARIABLE
-    assert Path(java[1]).is_file()
-    password = jdk.passwords[0]
-    assert len(password) > 20 and set(jdk.passwords) == {password}
-    shown = " ".join([*keytool, *java, *log])
-    assert password not in shown and KEY_BYTES not in shown
-    # The keystore is gone with its temp folder
-    assert not Path(keytool[keytool.index("-keystore") + 1]).exists()
+    assert (certificate.n, certificate.e) == (key.n, key.e) == (key.p * key.q, 65537)
+    assert key.n.bit_length() == 2048 and len(signature) == 256
+    assert certificate.public_key_info == rsa_key.public_key_info(key.n, key.e)
+    assert certificate.public_key_info in certificate.der
+    block = recovered(signature, certificate)
+    # PKCS#1 v1.5: the padding, then DigestInfo of SHA-256, then the digest
+    assert block.startswith(b"\x00\x01\xff\xff")
+    assert block.endswith(bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(b"signed data").digest())
+
+
+def test_a_damaged_key_signs_nothing(made):
+    key = rsa_key.read_private_key(made.key)
+    damaged = dataclasses.replace(key, dp=key.dp + 2)
+
+    with pytest.raises(PackageError, match="does not verify"):
+        rsa_key.sign(damaged, b"signed data")
+
+
+@pytest.mark.parametrize("contents", [b"", b"not a key", b"\x30\x82\xff\xff\x02\x01\x00", b"\x30\x03\x02\x01\x05", b"\x30\x02\x02\x84"],
+                         ids=["empty", "text", "cut", "version", "short length"])
+def test_a_malformed_key_or_certificate_is_refused(tmp_path, contents):
+    path = tmp_path / "file"
+    path.write_bytes(contents)
+    wrapped = write(tmp_path / "cert.pem", f"-----BEGIN CERTIFICATE-----\n{base64.b64encode(contents).decode()}\n-----END CERTIFICATE-----\n")
+
+    with pytest.raises(PackageError, match="not an unencrypted PKCS#8 RSA private key"):
+        rsa_key.read_private_key(path)
+    for certificate in (path, wrapped):
+        with pytest.raises(PackageError, match="not a PEM certificate"):
+            rsa_key.read_certificate(certificate)
+
+
+def test_the_refusal_of_a_damaged_key_holds_no_byte_of_it(tmp_path, made):
+    data = made.key.read_bytes()
+    path = tmp_path / "key.pk8"
+    path.write_bytes(data[:len(data) // 2])
+
+    with pytest.raises(PackageError) as failure:
+        rsa_key.read_private_key(path)
+
+    assert str(failure.value) == f"{path} is not an unencrypted PKCS#8 RSA private key: the data ends early"
+    assert repr(rsa_key.read_private_key(made.key)).startswith("<")
+
+
+@pytest.mark.parametrize("year, tag, text", [(2019, 0x17, "491228120000Z"), (2020, 0x18, "20501228120000Z")])
+def test_a_date_from_2050_on_is_written_in_full(made, year, tag, text):
+    key = rsa_key.read_private_key(made.key)
+    now = datetime.datetime(year, 12, 28, 12, tzinfo=datetime.timezone.utc)
+    days = (datetime.datetime(year + 30, 12, 28, 12, tzinfo=datetime.timezone.utc) - now).days
+
+    der = rsa_key.certificate_der(key, "Someone", days, now)
+
+    assert bytes((tag, len(text))) + text.encode() in der
+
+
+@openssl
+def test_openssl_accepts_the_key_the_certificate_and_a_signature(tmp_path, made):
+    def run(*arguments) -> str:
+        result = subprocess.run(["openssl", *map(str, arguments)], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout + result.stderr
+
+    data, signature, public = tmp_path / "data", tmp_path / "signature", tmp_path / "public.pem"
+    data.write_bytes(b"signed data")
+    signature.write_bytes(rsa_key.sign(rsa_key.read_private_key(made.key), data.read_bytes()))
+
+    assert "RSA key ok" in run("rsa", "-inform", "DER", "-in", made.key, "-check", "-noout")
+    assert "CN=BagiEngine Android signing" in run("x509", "-in", made.certificate, "-noout", "-subject", "-nameopt", "RFC2253")
+    public.write_text(run("x509", "-in", made.certificate, "-noout", "-pubkey"))
+    assert "Verified OK" in run("dgst", "-sha256", "-verify", public, "-signature", signature, data)
+    run("verify", "-CAfile", made.certificate, made.certificate)
 
 
 @posix_modes
 def test_the_key_is_readable_by_its_owner_alone(tmp_path):
     folder = tmp_path / "key"
 
-    make(folder, FakeJdk())
+    make(folder)
 
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
     assert stat.S_IMODE((folder / "key.pk8").stat().st_mode) == 0o600
@@ -93,7 +148,7 @@ def test_an_empty_folder_that_is_there_takes_the_key(tmp_path):
     folder = tmp_path / "key"
     folder.mkdir()
 
-    make(folder, FakeJdk())
+    make(folder)
 
     assert set(tree(folder)) == {"key.pk8", "cert.pem"}
 
@@ -102,12 +157,11 @@ def test_an_empty_folder_that_is_there_takes_the_key(tmp_path):
 def test_half_a_key_is_refused_and_not_made_whole(tmp_path, present, missing):
     folder = tmp_path / "key"
     write(folder / present, "the old one")
-    jdk = FakeJdk()
 
     with pytest.raises(PackageError, match=f"has {present} but no {missing}"):
-        make(folder, jdk)
+        make(folder)
 
-    assert not jdk.commands and tree(folder) == {present: b"the old one"}
+    assert tree(folder) == {present: b"the old one"}
 
 
 def test_a_folder_that_holds_other_things_takes_no_new_key(tmp_path):
@@ -115,37 +169,64 @@ def test_a_folder_that_holds_other_things_takes_no_new_key(tmp_path):
     write(folder / "notes.txt", "mine")
 
     with pytest.raises(PackageError, match="empty or not there"):
-        make(folder, FakeJdk())
+        make(folder)
 
     assert tree(folder) == {"notes.txt": b"mine"} and os.listdir(tmp_path) == ["key"]
 
 
-@pytest.mark.parametrize("program", ["keytool", "java"])
-def test_a_tool_that_fails_leaves_nothing_and_does_not_say_the_password(tmp_path, program):
-    folder = tmp_path / "data" / "key"
-    jdk, log = FakeJdk(fail=program), []
+def test_a_file_that_cannot_be_written_leaves_nothing(tmp_path, monkeypatch):
+    write_private = android_signing._write_private
 
-    with pytest.raises(PackageError, match=f"{program} failed") as failure:
-        make(folder, jdk, log)
+    def full_disk(path, data):
+        if path.name == "cert.pem":
+            raise OSError(28, "No space left on device")
+        write_private(path, data)
 
-    assert jdk.passwords[0] not in str(failure.value) and "***" in str(failure.value)
+    monkeypatch.setattr(android_signing, "_write_private", full_disk)
+    folder, log = tmp_path / "data" / "key", []
+
+    with pytest.raises(PackageError, match="cannot make your signing key"):
+        make(folder, log)
+
     assert not log and os.listdir(folder.parent) == []
 
 
-def test_a_key_another_export_made_in_the_meantime_is_kept(tmp_path):
+def test_a_key_another_export_made_in_the_meantime_is_kept(tmp_path, monkeypatch):
     folder = tmp_path / "key"
-    jdk, log = FakeJdk(), []
+    generate_key = rsa_key.generate_key
 
-    def racing(command, variables):
-        if Path(command[0]).name == "java":
-            write(folder / "key.pk8", "theirs")
-            write(folder / "cert.pem", "theirs too")
-        return jdk(command, variables)
+    def racing():
+        write(folder / "key.pk8", "theirs")
+        write(folder / "cert.pem", "theirs too")
+        return generate_key()
 
-    android_signing.signing_key(folder, keytool="keytool", java="java", runner=racing, log=log.append)
+    monkeypatch.setattr(rsa_key, "generate_key", racing)
+    log = []
+
+    make(folder, log)
 
     assert tree(folder) == {"key.pk8": b"theirs", "cert.pem": b"theirs too"}
     assert "keep a copy" not in log[0]
+
+
+@pytest.mark.parametrize("platform_name", ["desktop", "web"])
+def test_no_export_replaces_a_folder_that_holds_the_key(tmp_path, capsys, monkeypatch, platform_name):
+    game = FakeGame(tmp_path)
+    out = tmp_path / "package"
+    write(out / "bagi-package.txt", "Game\n")
+    write(out / "keys" / "key.pk8", "key")
+    write(out / "keys" / "cert.pem", "certificate")
+    monkeypatch.setenv("BAGI_ANDROID_KEY_DIR", str(out / "keys"))
+    before = tree(out)
+
+    def runner(command, cwd, env, cancel):
+        raise AssertionError(f"ran {command}")
+
+    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--platform", platform_name,
+                        "--out", str(out)], runner=runner, system="Darwin", emsdk_dir=tmp_path / "no sdk")
+
+    assert code == 1 and "cannot lie in the output folder" in capsys.readouterr().out.splitlines()[-1]
+    assert tree(out) == before
 
 
 def test_a_key_folder_in_the_project_is_refused(tmp_path):

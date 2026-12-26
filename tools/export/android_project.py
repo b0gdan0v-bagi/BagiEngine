@@ -136,18 +136,18 @@ def read(project: data_project.Project, engine_dir: Path) -> AndroidSettings:
     )
 
 
-def find_tools() -> tuple[android_apk.Tools, str]:
-    """The tools of the SDK and the JDK, and its `java`: asked for before anything is built, the NDK of the build with them.
+def find_tools() -> android_apk.Tools:
+    """The tools of the SDK and the JDK: asked for before anything is built, the NDK of the build with them.
     android_apk.MissingTool names what to install."""
     needed = "an APK needs the Android SDK, its NDK and a JDK (Android Studio brings them, the NDK through its SDK Manager)"
     try:
-        tools, java = android_apk.find_tools(None), android_apk.find_java_tool("java")
+        tools = android_apk.find_tools(None)
     except android_apk.MissingTool as error:
         raise android_apk.MissingTool(f"{needed}: {error}") from error
     folders = [Path(os.environ[name]) for name in NDK_VARIABLES if os.environ.get(name)] + sorted(tools.sdk.glob("ndk/*"))
     if not any((folder / NDK_TOOLCHAIN).is_file() for folder in folders):
         raise android_apk.MissingTool(f"{needed}: no NDK, set {NDK_VARIABLES[0]} or install one into {tools.sdk}")
-    return tools, java
+    return tools
 
 
 def compose_shaders(staged: Path, cooked: Path, engine_dir: Path, out: Path) -> Path:

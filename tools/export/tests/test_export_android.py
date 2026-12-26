@@ -1,5 +1,5 @@
 """export.py --platform android: the commands of an APK of a project folder, what goes into it and what is refused. The SDK, the JDK,
-the builds and the player are stood in for by files in a temp folder, the signing key too (BAGI_ANDROID_KEY_DIR)."""
+the builds and the player are stood in for by files in a temp folder; the signing key is made in one (BAGI_ANDROID_KEY_DIR)."""
 
 import json
 import os
@@ -65,7 +65,7 @@ class Phone:
             write(sdk / "build-tools" / name)
         self.tools = android_apk.Tools(sdk=sdk, build_tools=sdk / "build-tools", android_jar=sdk / "android.jar", javac="javac",
                                        keytool="keytool")
-        monkeypatch.setattr(android_project, "find_tools", lambda: (self.tools, "java"))
+        monkeypatch.setattr(android_project, "find_tools", lambda: self.tools)
 
         for host in ("macos-release", "windows-clang-release"):
             build = self.engine / "build" / host
@@ -115,7 +115,7 @@ class Phone:
             "appRoot": str(self.engine / "tools" / "player"), "notices": str(notices), "shaderDir": "", "libraries": [str(library)]}))
 
     def tool(self, command, env, cancel) -> subprocess.CompletedProcess:
-        """The tools of the APK and of the key."""
+        """The tools of the APK."""
         self.commands.append(command)
         if self._failed(command):
             return subprocess.CompletedProcess(command, 1, "", "it broke")
@@ -124,12 +124,7 @@ class Phone:
         def after(option: str) -> Path:
             return Path(command[command.index(option) + 1])
 
-        if program == "keytool":
-            write(after("-keystore"), "keystore")
-        elif program == "java":
-            write(Path(command[-2]), "key")
-            write(Path(command[-1]), "certificate")
-        elif program == "javac":
+        if program == "javac":
             write(after("-d") / "A.class")
         elif program == "d8":
             write(after("--output") / "classes.dex", "dex")
@@ -190,8 +185,8 @@ def test_a_project_folder_becomes_an_apk_signed_with_the_persons_key(tmp_path, c
     assert code == 0, output
     assert output[-1] == f"== export ok: {out}"
     assert [line for line in output if line.startswith("== step")] == ["== step 1/3: configure", "== step 2/3: build", "== step 3/3: package"]
-    assert phone.programs() == ["cmake", "cmake", PLAYER, "cmake", "cmake", "keytool", "java", "javac", "d8", "aapt2", "aapt2",
-                                "llvm-strip", "zipalign", "apksigner"]
+    assert phone.programs() == ["cmake", "cmake", PLAYER, "cmake", "cmake", "javac", "d8", "aapt2", "aapt2", "llvm-strip",
+                                "zipalign", "apksigner"]
     build_dir = str(phone.build_dir())
     assert phone.commands[0] == ["cmake", "--preset", "macos-release"]
     assert phone.commands[1][-1] == "BagiPlayerCook"
@@ -228,11 +223,12 @@ def test_a_debug_apk_is_debuggable_and_keeps_the_key_and_every_setting_has_a_def
     project = shader_project(tmp_path)
 
     first = phone.export(project, system="Windows")
+    key = tree(phone.keys)
     phone.commands.clear()
     second = phone.export(project, system="Windows", config="debug")
 
     assert (first, second) == (0, 0), lines_of(capsys)
-    assert "keytool" not in phone.programs()
+    assert tree(phone.keys) == key
     link = next(command for command in phone.commands if command[1:2] == ["link"])
     assert "--debug-mode" in link
     assert phone.commands[0] == ["cmake", "--preset", "windows-clang-release"]
@@ -347,13 +343,12 @@ def test_a_missing_ndk_is_named(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     tools = android_apk.Tools(sdk=tmp_path / "sdk", build_tools=tmp_path, android_jar=tmp_path, javac="javac", keytool="keytool")
     monkeypatch.setattr(android_apk, "find_tools", lambda _explicit: tools)
-    monkeypatch.setattr(android_apk, "find_java_tool", lambda name: name)
 
     with pytest.raises(android_apk.MissingTool, match="no NDK"):
         android_project.find_tools()
 
     write(tmp_path / "sdk" / "ndk" / "30.0" / "build" / "cmake" / "android.toolchain.cmake")
-    assert android_project.find_tools() == (tools, "java")
+    assert android_project.find_tools() == tools
 
 
 @pytest.mark.parametrize("fail", ["--build", "apksigner"])

@@ -5,11 +5,9 @@ from __future__ import annotations
 
 import os
 import platform
-import secrets
-import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parents[2]
@@ -17,6 +15,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "mobile"))
 
 import android_apk  # noqa: E402
 import package_desktop  # noqa: E402
+import rsa_key  # noqa: E402
 from package_desktop import PackageError  # noqa: E402
 
 # Its own folder for the key, instead of the one in the person's data
@@ -25,17 +24,10 @@ KEY_DIR_VARIABLE = "BAGI_ANDROID_KEY_DIR"
 KEY_FOLDER = Path("BagiEngine") / "android-signing"
 KEY_NAME = "key.pk8"
 CERTIFICATE_NAME = "cert.pem"
-KEY_BITS = 2048
 # An installed app takes updates only from the key it was installed with, so the certificate has to outlive every app
 VALIDITY_DAYS = 10950
-ALIAS = "bagi"
-SUBJECT = "CN=BagiEngine Android signing"
-PASSWORD_VARIABLE = "BAGI_ANDROID_KEY_PASS"
-EXPORT_PROGRAM = Path(__file__).resolve().parent / "android" / "ExportKey.java"
+SUBJECT_NAME = "BagiEngine Android signing"
 STAGE_PREFIX = ".android-signing-"
-
-# Runs a command with these variables on top of the environment
-Runner = Callable[[Sequence[str], Mapping[str, str]], subprocess.CompletedProcess]
 
 
 def key_folder(environment: Mapping[str, str] | None = None, system: str | None = None, home: Path | None = None) -> Path:
@@ -71,54 +63,42 @@ def existing_key(folder: Path) -> android_apk.KeyFiles | None:
     return None
 
 
-def check(folder: Path, project: Path, out: Path) -> None:
-    """Refuses before anything is built a key folder no export into `out` can sign from; nothing is made or written."""
-    if package_desktop.is_within(folder, project):
-        raise PackageError(f"the signing key cannot lie in the project: {folder} is inside {project} ({KEY_DIR_VARIABLE} names it)")
+def check_output(folder: Path, out: Path) -> None:
+    """Refuses an output folder whose replacement would remove the key folder `folder`, whatever is exported into it."""
     for replaced in package_desktop.replaced_folders(out):
         if package_desktop.is_within(folder, replaced):
             raise PackageError(f"the signing key cannot lie in the output folder: {folder} is inside {replaced}, which the export "
                                f"removes ({KEY_DIR_VARIABLE} names it)")
+
+
+def check(folder: Path, project: Path, out: Path) -> None:
+    """Refuses before anything is built a key folder no export into `out` can sign from; nothing is made or written."""
+    if package_desktop.is_within(folder, project):
+        raise PackageError(f"the signing key cannot lie in the project: {folder} is inside {project} ({KEY_DIR_VARIABLE} names it)")
+    check_output(folder, out)
     existing_key(folder)
 
 
-def _run(command: Sequence[str], variables: Mapping[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(list(command), capture_output=True, text=True, errors="replace", check=False, stdin=subprocess.DEVNULL,
-                          env=dict(os.environ, **variables))
+def _write_private(path: Path, data: bytes) -> None:
+    """A new file that only its owner reads, from its first byte on."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(descriptor, "wb") as file:
+        file.write(data)
 
 
-def _tool(command: list[str], password: str, runner: Runner) -> None:
-    program = Path(command[0]).name
-    try:
-        result = runner(command, {PASSWORD_VARIABLE: password})
-    except OSError as error:
-        raise PackageError(f"cannot run {program} to make your signing key: {error.strerror}") from error
-    if result.returncode != 0:
-        output = ((result.stdout or "") + (result.stderr or "")).replace(password, "***")
-        raise PackageError(f"{program} failed ({result.returncode}) while making your signing key: {output.strip()[-2000:]}")
-
-
-def _make(folder: Path, keytool: str, java: str, runner: Runner) -> bool:
+def _make(folder: Path) -> bool:
     """Makes the key in `folder`, both files at once or nothing; False when another export made one there in the meantime."""
-    # Of this run alone: it guards the keystore only while that exists, in a temp folder
-    password = secrets.token_urlsafe(32)
+    key = rsa_key.generate_key()
+    certificate = rsa_key.certificate_pem(rsa_key.certificate_der(key, SUBJECT_NAME, VALIDITY_DAYS))
     try:
         folder.parent.mkdir(parents=True, exist_ok=True)
-        # The second one is beside the key folder, so that a rename puts it in place
-        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory(prefix=STAGE_PREFIX, dir=folder.parent) as stage:
-            keystore = Path(temp) / "key.p12"
-            _tool([keytool, "-genkeypair", "-keystore", str(keystore), "-storetype", "PKCS12", "-storepass:env", PASSWORD_VARIABLE,
-                   "-alias", ALIAS, "-keyalg", "RSA", "-keysize", str(KEY_BITS), "-validity", str(VALIDITY_DAYS), "-dname", SUBJECT],
-                  password, runner)
+        # Beside the key folder, so that a rename puts it in place
+        with tempfile.TemporaryDirectory(prefix=STAGE_PREFIX, dir=folder.parent) as stage:
             staged = Path(stage) / "key"
             staged.mkdir()
             staged.chmod(0o700)
-            _tool([java, str(EXPORT_PROGRAM), str(keystore), ALIAS, PASSWORD_VARIABLE, str(staged / KEY_NAME),
-                   str(staged / CERTIFICATE_NAME)], password, runner)
-            for name in (KEY_NAME, CERTIFICATE_NAME):
-                if not (staged / name).is_file():
-                    raise PackageError(f"{Path(java).name} made no {name}, so there is no signing key")
-            (staged / KEY_NAME).chmod(0o600)
+            _write_private(staged / KEY_NAME, rsa_key.private_key_der(key))
+            _write_private(staged / CERTIFICATE_NAME, certificate.encode("ascii"))
             try:
                 if folder.is_dir():
                     folder.rmdir()  # Windows renames onto no folder; one that holds anything stays
@@ -133,11 +113,10 @@ def _make(folder: Path, keytool: str, java: str, runner: Runner) -> bool:
     return True
 
 
-def signing_key(folder: Path, *, keytool: str, java: str, runner: Runner | None = None,
-                log: Callable[[str], None] = print) -> android_apk.KeyFiles:
-    """The key of `folder`, made by the JDK's `keytool` and `java` when there is none; one that is there is never replaced. `log`
-    gets the line that tells the person where it lies."""
-    if not existing_key(folder) and _make(folder, keytool, java, runner or _run):
+def signing_key(folder: Path, *, log: Callable[[str], None] = print) -> android_apk.KeyFiles:
+    """The key of `folder`, made there when there is none; one that is there is never replaced. `log` gets the line that tells the
+    person where it lies."""
+    if not existing_key(folder) and _make(folder):
         log(f"android: made your signing key in {folder}: keep a copy of this folder: without it no update installs over an app "
             f"signed with it")
     else:

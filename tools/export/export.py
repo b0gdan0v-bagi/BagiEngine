@@ -414,16 +414,15 @@ def export_project_page(project: data_project.Project, out: Path, *, build_dir: 
 def export_android_app(project: data_project.Project, out: Path, *, release: bool, build_dir: Path, preset: str, system: str,
                        dry_run: bool, run: package_desktop.Runner, run_step: Callable[[str, list[str]], None],
                        announce: Callable[[int], None], cancel: Cancel,
-                       run_tool: Callable[..., subprocess.CompletedProcess]) -> None:
+                       run_tool: android_apk.Runner) -> None:
     """The steps of an APK of a project folder, the first of them announced already: the desktop player cooks the shaders and checks
-    a copy of the project, the player is built for Android and android_project.py packs the two. `run_tool` runs a tool of the APK
-    or of the key."""
+    a copy of the project, the player is built for Android and android_project.py packs the two. `run_tool` runs a tool of the APK."""
     target = data_project.PLAYER_TARGET
     # All of this before the long builds: the settings, the key's folder and the tools are refused at once
     settings = android_project.read(project, ENGINE_DIR)
     key_folder = android_signing.key_folder()
     android_signing.check(key_folder, project.folder, out)
-    tools, java = (None, None) if dry_run else android_project.find_tools()
+    tools = None if dry_run else android_project.find_tools()
     with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
         try:
@@ -446,7 +445,7 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
                 f"in {key_folder}")
             return
         app = android_apk.read_build(build_dir / "android" / f"{target}.json")
-        key = android_signing.signing_key(key_folder, keytool=tools.keytool, java=java, runner=run_tool, log=say)
+        key = android_signing.signing_key(key_folder, log=say)
         android_project.package(project, settings, app, staged, cooked, out, release=release, tools=tools, key=key,
                                 build_dir=build_dir, engine_dir=ENGINE_DIR, runner=run_tool, checkpoint=cancel.check, log=say)
 
@@ -516,6 +515,8 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         kind = f"{args.platform}-{args.config}" if web or android else "app"
         default_out = data.folder / "dist" / f"{data.name}-{kind}"
     out = (args.out.expanduser() if args.out else default_out).resolve()
+    # Every export replaces its output folder, and nothing makes the person's key a second time
+    android_signing.check_output(android_signing.key_folder(), out)
     if data:
         (web_project if web else data_project).check_output(data, out, project, build_dir)
         if system == "Windows" and not (web or android):
@@ -537,10 +538,10 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         cancel.check()
         say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
 
-    def run_tool(command: list[str], variables: dict | None = None) -> subprocess.CompletedProcess:
+    def run_tool(command: list[str]) -> subprocess.CompletedProcess:
         say(f"$ {subprocess.list2cmdline(command)}")
         # The environment of this process, not the build's: finding the JDK puts JAVA_HOME there
-        return tool_runner(list(command), {**os.environ, **(variables or {})}, cancel)
+        return tool_runner(list(command), dict(os.environ), cancel)
 
     identity = None
     if args.app and system == MAC_APP_SYSTEM and not args.dry_run:
