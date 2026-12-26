@@ -57,6 +57,7 @@ import pe_imports  # noqa: E402
 import scenes  # noqa: E402
 import shader_cook  # noqa: E402
 import serve as web_server  # noqa: E402
+import touch_controls  # noqa: E402
 import web_project  # noqa: E402
 
 EXIT_OK = 0
@@ -432,6 +433,9 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
             raise ExportError(str(error)) from None
         if not dry_run:
             check_project_copy(project, host, staged, cooked, run, cancel)
+            unplayable = touch_controls.without_touch(staged, ENGINE_DIR)
+            if unplayable:
+                say(f"warning: no touch control for {', '.join(unplayable)}: on a phone nothing presses or moves them")
         configure, build = build_commands(build_dir, preset, target, DESKTOP)
         run_step("configure", configure)
         announce(2)

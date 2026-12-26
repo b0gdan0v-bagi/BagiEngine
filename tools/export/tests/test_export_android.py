@@ -210,6 +210,18 @@ def test_a_project_folder_becomes_an_apk_signed_with_the_persons_key(tmp_path, c
     assert {name: data for name, data in tree(project).items() if not name.startswith("dist")} == before
 
 
+def test_a_project_no_finger_can_play_is_warned_of_before_the_build_and_still_exported(tmp_path, capsys, phone):
+    project = shader_project(tmp_path)
+    write(project / "assets" / "scripts" / "walk.luau", 'local side = input:axis("MoveX")')
+
+    code = phone.export(project)
+
+    output = lines_of(capsys)
+    assert code == 0, output
+    warning = next(line for line in output if line.startswith("warning:") and "MoveX" in line)
+    assert output.index(warning) < output.index("== step 2/3: build")
+
+
 def test_a_debug_apk_is_debuggable_and_keeps_the_key_and_every_setting_has_a_default(tmp_path, capsys, phone):
     project = shader_project(tmp_path)
 

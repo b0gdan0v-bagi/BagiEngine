@@ -19,6 +19,14 @@ What the settings, the key folder or a missing tool can refuse is refused before
 - Both configurations strip the libraries. `debug` is also debuggable and signed with the same key, so the two install over each other.
 - The phone's settings are the engine's `mobile/config/` alone: the staged copy takes no `mobile/` folder of the project.
 
+## The warning about touch
+
+A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.
+
+- **What a script polls** (`input:down`, `input:axis` with the name written in the call) and has no touch form is warned of whatever is on screen: a button sends the action's event and holds nothing.
+- **The project's own `config/InputActions.xml`**: its other actions and axes without a touch form are warned of only when no scene, node file or screen has anything that takes a press (`PRESS_COMPONENTS`, `PRESS_ELEMENTS`, `interactive`), since a button can send an action's event.
+- **Not seen:** a name built at run time, `input` under another name, an `ActionEvent` handler for an action of the engine's map, a script that reads the pointer itself, and whether the things to press lead anywhere.
+
 ## The signing key
 
 One key per person signs the APKs of all their projects (`android_signing.py`). A phone installs an update only over an app signed with the same key, so **losing the folder ends the updates** of every app signed with it: the person has to uninstall, losing the app's data, and install again. Nothing can make the key a second time.
