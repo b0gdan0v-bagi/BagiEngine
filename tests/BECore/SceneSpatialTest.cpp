@@ -307,6 +307,28 @@ namespace BECore::Tests {
         EXPECT_EQ(System().GetFilledScene().ambientOcclusion.strength, 0.0f) << "the scene is reused, and nothing of the last fill stays";
     }
 
+    TEST_F(SceneSpatialTest, TheScreenReflectionFieldsOfTheCameraReachTheFilledSceneAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        EXPECT_FALSE(IsScreenReflectionOn(System().GetFilledScene().screenReflections)) << "a camera that does not ask has none";
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_screenReflectionStrength = 0.75f;
+        camera->_screenReflectionMaxRoughness = 0.25f;
+        camera->_screenReflectionMaxDistance = 12.0f;
+        camera->_screenReflectionThickness = 0.2f;
+        Draw();
+        const ScreenReflectionSettings& on = System().GetFilledScene().screenReflections;
+        EXPECT_EQ(on.strength, 0.75f);
+        EXPECT_EQ(on.maxRoughness, 0.25f);
+        EXPECT_EQ(on.maxDistance, 12.0f);
+        EXPECT_EQ(on.thickness, 0.2f);
+
+        camera->_screenReflectionStrength = 0.0f;
+        Draw();
+        EXPECT_FALSE(IsScreenReflectionOn(System().GetFilledScene().screenReflections)) << "the scene is reused, and nothing of the last fill stays";
+    }
+
     TEST_F(SceneSpatialTest, TheBloomFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
         GiveADevice();
         Draw();

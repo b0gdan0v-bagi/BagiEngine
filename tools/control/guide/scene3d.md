@@ -55,6 +55,14 @@
 - `order`: a higher one lies on top. `angleFadeStart` / `angleFadeEnd` (degrees) keep it off the sides of what it hits. `drawDistance` (metres, 0: no limit) and `fadeRange` hide it far away.
 - `receiveDecals` false on a renderer keeps decals off it (a character, water); the copies of a `ModelScatterComponent` start with false. See-through surfaces and billboards take none.
 
+## Reflections: wet roads and polished floors
+<!-- keywords: reflection, mirror, wet, puddle, polished, screen space, roughness, ssr -->
+
+- On the `Camera3DComponent`: `screenReflectionStrength` 1 turns them on (0 is off), and they need a `tonemap` other than `None`.
+- What reflects: opaque meshes and models with the engine's surface material whose roughness is below `screenReflectionMaxRoughness` (0.4). A material file sets `roughnessFactor` (1 by default) or a metallic-roughness map; terrain, skinned models and materials with a shader of their own do not reflect.
+- What is reflected is only what the camera sees, the nearest thing at each pixel; elsewhere the surface keeps the sky of the `EnvironmentComponent` (or the ambient colour).
+- `screenReflectionMaxDistance` (world units) is the longest ray, `screenReflectionThickness` how thick things are taken to be. The quality levels `low` and `medium` turn the reflections off.
+
 ## Clicks on a 3D node
 <!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
 
