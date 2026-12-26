@@ -8,7 +8,8 @@ BagiPlayerDataOnlySealed with --sealed: the flat package of the editor on a frie
 What is carried out is read from a recipe's text: its calls in backticks and its fenced blocks, the placeholders (`<name>`, `...`) filled
 here. So a recipe that names a lost tool or an argument the editor refuses fails the run by its name. The program is started and quit
 over the control API, as a person does it; only MCP calls write a file of the project. Art is ordered from a fake server of "My GPU machine"
-on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it.
+on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it. The sent projects come from a
+stand-in `bagi-ci` (app_smoke.stand_in_bagi_ci), and none is fetched: that would write into the person's documents.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor).
 """
 
@@ -38,6 +39,7 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 # (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
 FOLLOWED = (
     ("format", "make-or-open-a-project"),
+    ("format", "open-a-project-sent-from-another-computer"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
@@ -376,6 +378,27 @@ def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
     check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
 
 
+def check_sent_projects(recipe: Recipe) -> None:
+    """The fetch says whether this computer can; where the stand-in runs, the list asked for shows its project."""
+    row = recipe.run("editor_commands", id="project.fetch")
+    if os.name == "nt":
+        check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: with no bagi-ci the fetch does not say why not: {row}")
+        return
+    check(row["available"] is True, f"{recipe.name}: the fetch is not available with a bagi-ci: {row}")
+    recipe.run("editor_command", id="project.lists")
+    deadline = time.monotonic() + CONNECT_SECONDS
+    while True:
+        builds = recipe.run("editor_panels", bind="projects.builds")
+        if builds["count"]:
+            break
+        line = recipe.run("editor_panels", bind="projects.buildsLine")
+        check(time.monotonic() < deadline, f"{recipe.name}: no sent project is listed in {CONNECT_SECONDS} s: {line}")
+        time.sleep(POLL_SECONDS)
+    check(builds["count"] == 1 and app_smoke.STAND_IN_PROJECT in json.dumps(builds["rows"]),
+          f"{recipe.name}: the list is not the stand-in's: {builds}")
+    recipe.run("editor_panels", bind="projects.local")
+
+
 def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], what: str) -> dict:
     """The answer of the recipe's artgen_state once `reached` says so of its run."""
     deadline = time.monotonic() + ART_SECONDS
@@ -584,6 +607,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play(server, recipes, made)
             play_touch(server, recipes, made)
             check_export(server, recipes)
+            check_sent_projects(recipes["open-a-project-sent-from-another-computer"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
             check_logs(server)
@@ -624,6 +648,7 @@ def main(argv: list[str] | None = None) -> int:
                 user.mkdir()
                 os.environ["BAGI_PACKAGE_USER_DIR"] = str(user)
                 os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+                os.environ["BAGI_CI"] = app_smoke.stand_in_bagi_ci(work)
                 # The program writes its engine.log where it starts, which `running` looks for in the user folder
                 check_data_only(app_smoke.Package(exe.parent, exe, player_smoke.ENGINE_DIR, "", user, bundle=False), work)
                 player_smoke.check_checkout_unchanged(checkout, "making and playing a project")

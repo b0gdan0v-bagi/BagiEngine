@@ -149,7 +149,7 @@ The editor draws with Vulkan, which your graphics driver brings. On a PC whose d
 In the plain editor, a project is an ordinary folder with your app in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New app...** and no **Open project...**: see "Which editor app is this".
 
 - **File**, then **New app...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
-- **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
+- **File**, then **Open project...**: pick a project in the dialog, or press **Open folder...** and choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes. The editor shows the same dialog when it starts with no project.
 - The **scene button** beside the menu button, which says the name of the open scene: its list has the scenes of the project, marks the one that is open and the one the app starts with, and has a button per row that opens a scene and one that deletes it. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. Scenes are switched, made and deleted only while the app is not playing.
 
 - In the scene's hierarchy (the **Scene** tab), right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
@@ -157,6 +157,16 @@ In the plain editor, a project is an ordinary folder with your app in it. It lie
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
 The editor itself is described in [The editor](editor.md). Its **Play** button runs your app.
+
+### A project from another computer
+
+The dialog of **Open project...** has two lists. **On this computer** holds the projects in the `Bagi` folder of your documents and those this editor opened before. **In builds** holds the projects sent to your builds, one row per project, the one sent last.
+
+Press the folder button of a row in **In builds**. The editor downloads the project into a new folder `Bagi/<name>` of your documents and opens it. It asks no question about the folder and writes over nothing. A version that is already here opens with no download. A project made with a newer engine is refused: update the editor first. The download button beside it only downloads.
+
+The list comes from the program `bagi-ci`, which the editor does not carry. Install it on that computer and sign it in with `bagi-ci token` and `bagi-ci drive login`. Without it the dialog says so, and **On this computer** still works.
+
+The editor cannot send a project yet. Send it with `bagi-ci put --project <folder>` in a terminal.
 
 ## 5. Connect an agent
 

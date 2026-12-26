@@ -5,6 +5,16 @@ Whether this editor has File, New app... is the row `project.new`: read `editor_
 
 Only where `editor_commands(id="project.new")` says `available`. Make one: `editor_command(id="project.new")`, then `editor_panel_set(id="NewAppPanel", bind="newApp.name", value="<name>")`, `editor_panel_set(id="NewAppPanel", bind="newApp.folder", value="<folder>")` (a full path) and `editor_panel_set(id="NewAppPanel", bind="newApp.templateIndex", value="<template>")` (the template's name), then `editor_command(id="project.new.create", argument=...)`: `here` opens it in place of this editor, `only` just makes it. Open one with `editor_command(id="project.open", argument="/full/path")`, which also replaces this editor. Unsaved edits are `unsaved_changes`: save first. An answer with `closing` means the editor is restarting: wait a few seconds, then call `status`. Without it nothing was opened: `editor_panels(id="NewAppPanel")` says why in `newApp.error` or `newApp.openError`, and `project.open.close` closes that popup.
 
+## Open a project sent from another computer
+<!-- keywords: builds, sent project, bagi-ci, download, fetch, another computer, windows, mac -->
+
+A person sends a project folder to their builds with the program `bagi-ci`, and this editor lists and downloads them. Installing it and signing it in is the person's.
+
+1. `editor_commands(id="project.fetch")`: when it is not `available`, tell the person what `unavailable` says and stop.
+2. `editor_command(id="project.lists")` asks for the list. Read `editor_panels(id="ProjectsPanel", bind="projects.builds")` until it has rows; `editor_panels(id="ProjectsPanel", bind="projects.buildsLine")` says why there are none. `editor_panels(id="ProjectsPanel", bind="projects.local")` lists the projects of this computer.
+3. `editor_command(id="project.fetch", argument="<name>")` with the `project` of a row downloads into a new folder `Bagi/<name>` of the documents, never over one, and opens nothing. Read `editor_panels(id="ProjectsPanel", bind="projects.ready")` until it names the folder; `editor_panels(id="ProjectsPanel", bind="projects.status")` says the progress or why it failed. `editor_command(id="project.lists.cancel")` stops a download.
+4. `editor_command(id="project.open", argument="<folder>")` opens it in place of this editor ("Make or open a project").
+
 ## Quit and restart
 <!-- keywords: quit, restart, close the editor, reconnect, discard, mode.toggle -->
 
