@@ -64,6 +64,8 @@ namespace BECore::Stress {
                     camera->_dofAperture = settings.depthOfField.aperture;
                     camera->_dofFocusDistance = settings.depthOfField.focusDistance;
                     camera->_dofMaxBlur = settings.depthOfField.maxBlur;
+                    camera->_taa = settings.taa.enabled;
+                    camera->_taaSharpness = settings.taa.sharpness;
                 }
             }
         }

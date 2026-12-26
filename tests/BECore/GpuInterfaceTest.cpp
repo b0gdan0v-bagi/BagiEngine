@@ -6,9 +6,11 @@
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Render3D/TemporalChain.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
@@ -1203,6 +1205,12 @@ namespace BECore::Tests {
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
                                          PostChain::MakeViewPipelineDesc(PostView::Depth),
                                          PostChain::MakeViewPipelineDesc(PostView::Normals),
+                                         PostChain::MakeViewPipelineDesc(PostView::Motion),
+                                         MotionPass::MakeCameraPipelineDesc(),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Resolve),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Sharpen),
+                                         MotionPass::MakeObjectPipelineDesc(false),
+                                         MotionPass::MakeObjectPipelineDesc(true),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),

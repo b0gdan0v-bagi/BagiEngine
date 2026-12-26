@@ -52,11 +52,19 @@ namespace BECore {
         VignetteSettings vignette;
     };
 
-    /// What the post chain shows of a Scene3D: its picture, or in its place what the lit pass's depth says (SceneDepth), to look at
+    /// Temporal anti-aliasing: each picture is blended with the pictures before it, which follows them by the motion vectors. Off by default and
+    /// free when off
+    struct TemporalAaSettings {
+        bool enabled = false;
+        float sharpness = 0.25f;  ///< 0 to 1: how much of the softness of the blend is sharpened back
+    };
+
+    /// What the post chain shows of a Scene3D: its picture, or in its place what the lit pass's depth or the motion vectors say, to look at
     CORE_ENUM(PostView, uint8_t,
               Picture,  ///< the tonemapped picture with its steps
               Depth,    ///< the linear depth as a grey: black at the near plane, white at the far one and where nothing is
-              Normals)  ///< the view normals made of the depth, as n * 0.5 + 0.5; black where nothing is
+              Normals,  ///< the view normals made of the depth, as n * 0.5 + 0.5; black where nothing is
+              Motion)   ///< the motion vectors in red and green, as 0.5 + motion * kMotionViewScale; mid grey where nothing moves
 
     /// What the post chain does with the picture of a Scene3D (PostChain)
     struct PostSettings {
@@ -66,6 +74,7 @@ namespace BECore {
         LdrSettings ldr;                    ///< read only with a tonemap, and each step only when it asks for something
         PostView view = PostView::Picture;  ///< read only with a tonemap; another view replaces the tonemap and every step of the chain
         DepthOfFieldSettings depthOfField;  ///< read only with a tonemap, and only when it is on
+        TemporalAaSettings taa;             ///< read only with a tonemap
     };
 
 }  // namespace BECore

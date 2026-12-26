@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/DepthOfField.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
 
@@ -27,6 +28,9 @@ namespace BECore {
     }
 
     PipelineDesc PostChain::MakeViewPipelineDesc(PostView view) {
+        if (view == PostView::Motion) {
+            return MakeFullScreenPipelineDesc(PoolString(ShaderIds::sceneMotionView), sizeof(MotionViewConstants), ColorFormat::Output, BlendMode::Alpha);
+        }
         return MakeFullScreenPipelineDesc(view == PostView::Normals ? PoolString(ShaderIds::sceneNormalView) : PoolString(ShaderIds::sceneDepthView), sizeof(SceneDepthConstants), ColorFormat::Output,
                                           BlendMode::Alpha);
     }
@@ -113,6 +117,26 @@ namespace BECore {
         }
     }
 
+    void PostChain::PrepareTemporal(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const TemporalAaSettings& settings) {
+        _temporalActive = false;
+        if (!settings.enabled) {
+            _temporal.Reset();
+            _temporalFailureReported = false;
+            return;
+        }
+        const std::expected<void, String> prepared = _temporal.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _temporalActive = true;
+            _temporalFailureReported = false;
+            return;
+        }
+        _temporal.Release();
+        if (!_temporalFailureReported) {
+            _temporalFailureReported = true;
+            LOG_WARNING("PostChain: the temporal anti-aliasing is not drawn, the picture has none: {}", prepared.error());
+        }
+    }
+
     std::expected<void, String> PostChain::Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
         if (settings.tonemap == Tonemap::None) {
             return std::unexpected(String("PostChain: no tonemap to draw"));
@@ -148,10 +172,11 @@ namespace BECore {
         PrepareBloom(renderer, device, width, height, steps.bloom);
         PrepareLdr(renderer, device, width, height, steps.ldr);
         PrepareDepthOfField(renderer, device, width, height, steps.depthOfField);
+        PrepareTemporal(renderer, device, width, height, steps.taa);
         return {};
     }
 
-    void PostChain::DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth& depth) {
+    void PostChain::DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion) {
         IGpuPipeline& pipeline = *_viewPipelines[ViewIndex(_view)];
         PassDesc pass;
         pass.target = outputPass.target;
@@ -160,17 +185,26 @@ namespace BECore {
         pass.debugName = pipeline.GetDesc().shader;
         device.BeginPass(pass);
         device.SetPipeline(pipeline);
-        device.SetDepthTexture(0, *depth.texture);
-        const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
-        SetFrameConstants(device, SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}});
+        if (_view == PostView::Motion) {
+            device.SetTargetTexture(0, *motion);
+            SetFrameConstants(device, MotionViewConstants{kMotionViewScale, {}});
+        } else {
+            device.SetDepthTexture(0, *depth->texture);
+            const Vec2 texelSize{1.0f / static_cast<float>(depth->texture->GetWidth()), 1.0f / static_cast<float>(depth->texture->GetHeight())};
+            SetFrameConstants(device, SceneDepthConstants{depth->nearPlane, depth->farPlane, depth->tanHalfFovY, depth->aspect, texelSize, {}});
+        }
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
     }
 
-    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth) {
-        if (_view != PostView::Picture && depth != nullptr) {
-            DrawView(device, outputPass, *depth);
+    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion, const TemporalInput* temporal) {
+        const bool hasViewInput = _view == PostView::Motion ? motion != nullptr : depth != nullptr;
+        if (_view != PostView::Picture && hasViewInput) {
+            DrawView(device, outputPass, depth, motion);
             return;
+        }
+        if (_temporalActive && temporal != nullptr && depth != nullptr && motion != nullptr) {
+            _temporal.Record(device, *_target, *depth, *motion, *temporal);
         }
         if (_depthOfFieldActive && depth != nullptr) {
             _depthOfField.Record(device, *_target, *depth);
@@ -193,6 +227,7 @@ namespace BECore {
         _bloom.FollowShaderReplacements(device, library, seenRevision);
         _ldr.FollowShaderReplacements(device, library, seenRevision);
         _depthOfField.FollowShaderReplacements(device, library, seenRevision);
+        _temporal.FollowShaderReplacements(device, library, seenRevision);
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
         }
@@ -216,6 +251,9 @@ namespace BECore {
         _depthOfField.Reset();
         _depthOfFieldActive = false;
         _depthOfFieldFailureReported = false;
+        _temporal.Reset();
+        _temporalActive = false;
+        _temporalFailureReported = false;
         _tonemap = Tonemap::None;
     }
 

@@ -8,6 +8,7 @@
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -24,12 +25,17 @@
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Scene/Spatial/WindComponent.h>
 #include <BECore/Terrain/TerrainComponent.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
 namespace BECore {
 
     namespace {
+
+        // The parts of a mesh renderer in its motion ids
+        constexpr uint32_t kBodyPart = 0;
+        constexpr uint32_t kFacePart = 1;
 
         struct Names {
             static constexpr auto pass = "Scene3D"_intern;
@@ -114,11 +120,23 @@ namespace BECore {
         _rendered = true;
         if (const std::expected<void, String> drawn = _renderer3D.Render(*renderer, _scene3D, pass); !drawn) {
             Report(drawn.error());
+            return;
         }
+        KeepRefining();
     }
 
-    void SceneSpatialSystem::OnOriginShift(const OriginShift& /*shift*/) {
+    void SceneSpatialSystem::KeepRefining() {
+        const uint64_t frame = CoreManager::GetTime().GetFrameCount();
+        // A moment drawn again refines nothing, so a paused app is not kept running
+        if (_renderer3D.NeedsTemporalFrames() && frame != _drawnFrame) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
+        _drawnFrame = frame;
+    }
+
+    void SceneSpatialSystem::OnOriginShift(const OriginShift& shift) {
         _targetPick.reset();
+        _renderer3D.ShiftOrigin(shift.offset);
     }
 
     bool SceneSpatialSystem::IsShown(const IComponent& component) {
@@ -244,6 +262,7 @@ namespace BECore {
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
+        FillTemporal(camera);
         // Made before the models are appended: their level of detail depends on where they are seen from
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
@@ -290,9 +309,11 @@ namespace BECore {
             const Mat4 model = GetSpatialWorld(component->GetNode());
             if (shared->body) {
                 _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
+                _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kBodyPart);
             }
             if (shared->face) {
                 _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
+                _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kFacePart);
             }
         }
         for (const ModelRendererComponent* component : _modelRenderers) {
@@ -313,7 +334,7 @@ namespace BECore {
             if (shared->data) {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
-                                              &_scene3D.camera, component->_exactBounds);
+                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner());
                 component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
             }
         }
@@ -361,6 +382,17 @@ namespace BECore {
         // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
         ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;
+    }
+
+    void SceneSpatialSystem::FillTemporal(const Camera3DComponent* camera) {
+        const uint32_t cuts = camera != nullptr ? camera->GetHistoryCuts() : 0;
+        if (camera != _viewCamera || cuts != _viewCameraCuts) {
+            _viewCamera = camera;
+            _viewCameraCuts = cuts;
+            ++_cut;
+        }
+        // The game frame, which stands in a pause: a held picture is drawn the same however often
+        _scene3D.temporal = {CoreManager::GetTime().GetFrameCount(), _cut};
     }
 
     Lights3D SceneSpatialSystem::FindLights() const {
@@ -691,9 +723,10 @@ namespace BECore {
         _cleanedUp = true;
     }
 
-    void SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
+    uint32_t SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         _renderers.push_back(&component);
         _targetPick.reset();
+        return ++_motionOwners;
     }
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
@@ -702,9 +735,10 @@ namespace BECore {
         _targetPick.reset();
     }
 
-    void SceneSpatialSystem::AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
+    uint32_t SceneSpatialSystem::AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
         _modelRenderers.push_back(&component);
         _targetPick.reset();
+        return ++_motionOwners;
     }
 
     void SceneSpatialSystem::RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
@@ -754,6 +788,9 @@ namespace BECore {
     void SceneSpatialSystem::RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         RemoveFrom(_cameras, component);
         _targetPick.reset();
+        if (_viewCamera == &component) {
+            _viewCamera = nullptr;  // another one may be made at this address
+        }
     }
 
     void SceneSpatialSystem::AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {

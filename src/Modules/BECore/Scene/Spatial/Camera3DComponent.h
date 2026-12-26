@@ -41,11 +41,22 @@ namespace BECore {
             settings.ldr.grade.strength = _lutStrength;
             settings.ldr.vignette = VignetteSettings{_vignetteStrength, _vignetteRadius};
             settings.depthOfField = DepthOfFieldSettings{_dofAperture, _dofFocusDistance, _dofMaxBlur};
+            settings.taa = TemporalAaSettings{_taa, _taaSharpness};
             return settings;
         }
 
         [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
             return {_ambientOcclusionStrength, _ambientOcclusionRadius, _ambientOcclusionQuality};
+        }
+
+        /// Forgets the pictures drawn before, as after a teleport: what the temporal anti-aliasing gathered of them is not blended into the next one
+        BE_FUNCTION void CutHistory() {
+            ++_historyCuts;
+        }
+
+        /// Grows at every CutHistory()
+        [[nodiscard]] uint32_t GetHistoryCuts() const {
+            return _historyCuts;
         }
 
         [[deprecated("use kDegreesToRadians")]] static constexpr float kRadiansPerDegree = kDegreesToRadians;
@@ -93,9 +104,14 @@ namespace BECore {
         BE_REFLECT_FIELD NodeRef _dofFocusNode;
         /// The largest radius of the blur, as a share of the picture's height; more than `kMaxDepthOfFieldBlur` is cut to it
         BE_REFLECT_FIELD float _dofMaxBlur = 0.02f;
+        /// Anti-aliasing over time, for edges and thin things that shimmer in motion (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD bool _taa = false;
+        /// 0 to 1: how much of the softness the anti-aliasing adds is sharpened back
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _taaSharpness = 0.25f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _historyCuts = 0;
     };
 
     // The generator reads `range` from the source text, so the bound is a literal

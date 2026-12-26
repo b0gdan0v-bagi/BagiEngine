@@ -110,14 +110,23 @@ A camera can blur what is nearer and farther than the thing it looks at, as a le
 
 The camera needs a tonemap, as it does for the bloom: with `tonemap="None"` the fields do nothing. To pull the focus slowly from one thing to another, let a [tween](tween-and-timeline.md) in your code write `dofFocusDistance`, or move the node that `dofFocusNode` names. The sky counts as infinitely far, and billboard particles take the blur of what is behind them.
 
+## Steady edges in motion
+
+Thin things, such as leaves, grass and wires, can shimmer when they or the camera move: one frame a pixel hits them, the next it misses. **Temporal anti-aliasing** moves the camera by a part of a pixel at each frame and blends every picture with the ones before it, so edges and thin things are smooth and stay put. It is off until a camera asks for it:
+
+- `taa` turns it on.
+- `taaSharpness`, from 0 to 1, sharpens back some of the softness it adds. 0 leaves the picture as it comes.
+
+The camera needs a tonemap, as it does for the bloom. When your code moves the camera to another place in one step, such as into a new room, call `CutHistory()` on the camera component then, or the old picture shows through the new one for a moment. A switch to another camera does this by itself. `fxaa` is a lighter way to smooth edges, but it does not stop thin things from shimmering. The two can be on together, and the picture is then blurred more.
+
 ## Graphics for a weaker device
 
-A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field, temporal anti-aliasing and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" temporalAa="false" />
   <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" />
   <high />
 </root>

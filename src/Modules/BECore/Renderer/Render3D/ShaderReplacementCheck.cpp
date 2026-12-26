@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
@@ -31,6 +32,30 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::sceneDepthView) || id == PoolString(ShaderIds::sceneNormalView)) {
                 return PostChain::MakeViewPipelineDesc(id == PoolString(ShaderIds::sceneNormalView) ? PostView::Normals : PostView::Depth);
+            }
+            if (id == PoolString(ShaderIds::sceneMotionView)) {
+                return PostChain::MakeViewPipelineDesc(PostView::Motion);
+            }
+            if (id == PoolString(ShaderIds::cameraMotion)) {
+                return MotionPass::MakeCameraPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::temporalResolve) || id == PoolString(ShaderIds::temporalSharpen)) {
+                return TemporalChain::MakePipelineDesc(id == PoolString(ShaderIds::temporalResolve) ? TemporalPass::Resolve : TemporalPass::Sharpen);
+            }
+            if (id == PoolString(ShaderIds::objectMotion)) {
+                return MotionPass::MakeObjectPipelineDesc(false);
+            }
+            if (id == PoolString(ShaderIds::objectMotionSkinned)) {
+                return MotionPass::MakeObjectPipelineDesc(true);
+            }
+            if (id == PoolString(ShaderIds::objectMotionWind)) {
+                return MotionPass::MakeWindPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::motionReactive) || id == PoolString(ShaderIds::motionReactiveSkinned)) {
+                return MotionPass::MakeReactivePipelineDesc(id == PoolString(ShaderIds::motionReactiveSkinned));
+            }
+            if (id == PoolString(ShaderIds::motionReactiveBillboard)) {
+                return MotionPass::MakeReactiveBillboardPipelineDesc();
             }
             if (id == PoolString(ShaderIds::ambientOcclusion)) {
                 return AmbientOcclusionPass::MakeOcclusionPipelineDesc();

@@ -71,6 +71,80 @@ namespace BECore {
         Array<float, 2> padding{};
     };
 
+    /// ConstantsSlot::Frame of the pipeline `CameraMotion`
+    struct CameraMotionConstants {
+        Mat4 previousFromView;       ///< from the view space of this picture to the clip space of the previous one (PreviousFromView())
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 jitter;                 ///< xy: how far the lit pass drew from where it would without jitter, as a share of the picture
+    };
+    static_assert(sizeof(CameraMotionConstants) == 112 && offsetof(CameraMotionConstants, jitter) == 96, "the layout of the CameraMotion shader's Frame block");
+    static_assert(std::is_standard_layout_v<CameraMotionConstants> && std::is_trivially_copyable_v<CameraMotionConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipelines `ObjectMotion` and `ObjectMotionSkinned`
+    struct ObjectMotionConstants {
+        Mat4 viewProjection;          ///< of this picture as the lit pass drew it
+        Mat4 currentViewProjection;   ///< the same without jitter
+        Mat4 previousViewProjection;  ///< of the previous moment, without jitter
+        SceneDepthConstants camera;   ///< of the depth the lit pass wrote, its texel size included
+    };
+    static_assert(sizeof(ObjectMotionConstants) == 224 && offsetof(ObjectMotionConstants, camera) == 192, "the layout of the ObjectMotion shader's Frame block");
+    static_assert(std::is_standard_layout_v<ObjectMotionConstants> && std::is_trivially_copyable_v<ObjectMotionConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `ObjectMotionWind`, which draws the groups of the instance sets that bend
+    struct WindMotionConstants {
+        ObjectMotionConstants object;  ///< what `ObjectMotion` takes, which these begin with
+        Vec4 wind;                     ///< WindConstants::wind
+        Vec4 windPhase;                ///< WindConstants::windPhase
+        Vec4 previousWind;             ///< those of the previous moment
+        Vec4 previousWindPhase;
+    };
+    static_assert(sizeof(WindMotionConstants) == 288 && offsetof(WindMotionConstants, wind) == 224, "the layout of the ObjectMotionWind shader's Frame block");
+    static_assert(std::is_standard_layout_v<WindMotionConstants> && std::is_trivially_copyable_v<WindMotionConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipelines `MotionReactive`, `MotionReactiveSkinned` and `MotionReactiveBillboard`
+    struct ReactiveMotionConstants {
+        Mat4 viewProjection;         ///< of this picture as the lit pass drew it
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 cameraRight;            ///< as BillboardDrawConstants; read for the billboards alone
+        Vec4 cameraUp;
+    };
+    static_assert(sizeof(ReactiveMotionConstants) == 128 && offsetof(ReactiveMotionConstants, camera) == 64, "the layout of the MotionReactive shaders' Frame block");
+    static_assert(std::is_standard_layout_v<ReactiveMotionConstants> && std::is_trivially_copyable_v<ReactiveMotionConstants>, "the bytes are copied to the device");
+
+    /// An element of the instance data of `ObjectMotion` and `ObjectMotionSkinned`: an instance that moved (MotionBatches)
+    struct MotionInstanceData {
+        Mat4 model;
+        Mat4 previousModel;
+        Vec4 poses;  ///< x: the first matrix of the pose in the storage block, y: that of the previous pose; 0 for a static mesh
+    };
+    static_assert(sizeof(MotionInstanceData) == 144 && offsetof(MotionInstanceData, previousModel) == 64 && offsetof(MotionInstanceData, poses) == 128,
+                  "the instance layout of the ObjectMotion shader");
+    static_assert(std::is_standard_layout_v<MotionInstanceData> && std::is_trivially_copyable_v<MotionInstanceData>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `TemporalResolve`
+    struct TemporalResolveConstants {
+        Mat4 previousFromView;       ///< as CameraMotionConstants
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 previousPlanes;         ///< x: the near plane of the previous camera, y: its far plane
+        Vec4 jitter;                 ///< xy: of this picture, zw: of the previous one, as shares of the picture
+        Vec4 blend;                  ///< x: the weight of this picture, y: 1 with a history, z: what a memory loses at each moment
+    };
+    static_assert(sizeof(TemporalResolveConstants) == 144 && offsetof(TemporalResolveConstants, previousPlanes) == 96, "the layout of the TemporalResolve shader's Frame block");
+    static_assert(std::is_standard_layout_v<TemporalResolveConstants> && std::is_trivially_copyable_v<TemporalResolveConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `TemporalSharpen`: one row
+    struct TemporalSharpenConstants {
+        Vec4 params;  ///< x: the sharpness, 0 to 1, zw: one texel of the history in UV
+    };
+    static_assert(sizeof(TemporalSharpenConstants) == 16, "the layout of the TemporalSharpen shader's Frame block");
+
+    /// ConstantsSlot::Frame of the pipeline `SceneMotionView`: one row
+    struct MotionViewConstants {
+        float scale = 1.0f;  ///< a factor of the motion before it is shown around mid grey
+        Array<float, 3> padding{};
+    };
+    static_assert(sizeof(MotionViewConstants) == 16, "the layout of the SceneMotionView shader's Frame block");
+
     /// ConstantsSlot::Frame of the pipelines `AmbientOcclusion` and `AmbientOcclusionBlur`; each reads what it needs of it
     struct AmbientOcclusionConstants {
         SceneDepthConstants camera;  ///< of the depth the pre-pass wrote, its texel size included
@@ -212,6 +286,22 @@ namespace BECore {
         return layout;
     }
 
+    /// The instance buffer layout of MotionInstanceData: both matrices by columns at locations 3 to 9 and 12, the poses at 13. A skinned
+    /// vertex has 10 and 11
+    [[nodiscard]] inline VertexLayout MakeMotionInstanceLayout() {
+        constexpr Array<uint32_t, Mat4::kDimension> kModel{3, 4, 5, 6};
+        constexpr Array<uint32_t, Mat4::kDimension> kPrevious{7, 8, 9, 12};
+        constexpr uint32_t kPoses = 13;
+        VertexLayout layout;
+        layout.stride = sizeof(MotionInstanceData);
+        for (uint32_t column = 0; column < Mat4::kDimension; ++column) {
+            layout.AddAttribute(kModel[column], VertexFormat::Float4, static_cast<uint32_t>(offsetof(MotionInstanceData, model) + column * sizeof(Vec4)));
+            layout.AddAttribute(kPrevious[column], VertexFormat::Float4, static_cast<uint32_t>(offsetof(MotionInstanceData, previousModel) + column * sizeof(Vec4)));
+        }
+        layout.AddAttribute(kPoses, VertexFormat::Float4, offsetof(MotionInstanceData, poses));
+        return layout;
+    }
+
     /// ConstantsSlot::Draw of the pipelines of a fading instance set (`Lit3DSurfaceFadeInstanced`, `Lit3DSurfaceShadowedFadeInstanced`,
     /// `ShadowDepth3DFadeInstanced`), whose Frame block is that of the pass
     struct LodFadeConstants {
@@ -266,6 +356,9 @@ namespace BECore {
         layout.AddAttribute(0, VertexFormat::Float2, 0);
         return layout;
     }
+
+    /// The two triangles of the billboard pipelines' quad, over the corners of MakeBillboardCornerLayout() clockwise from the top left
+    inline constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
 
     /// The instance buffer layout of BillboardInstance
     [[nodiscard]] inline VertexLayout MakeBillboardInstanceLayout() {

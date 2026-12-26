@@ -64,6 +64,24 @@ namespace BECore {
         // The views of the lit pass's depth (PostChain): config/shaders/SceneDepthView.slang compiled with SCENE_VIEW_DEPTH or SCENE_VIEW_NORMALS
         static constexpr auto sceneDepthView = "SceneDepthView"_intern;
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
+        // The view of the motion vectors (PostChain): SceneDepthView.slang compiled with SCENE_VIEW_MOTION
+        static constexpr auto sceneMotionView = "SceneMotionView"_intern;
+        // The motion of each pixel by the camera (MotionPass): config/shaders/CameraMotion.slang, a full-screen triangle over the lit depth
+        static constexpr auto cameraMotion = "CameraMotion"_intern;
+        // The temporal anti-aliasing of the post chain (TemporalChain): config/shaders/TemporalResolve.slang and TemporalSharpen.slang, each a
+        // full-screen triangle
+        static constexpr auto temporalResolve = "TemporalResolve"_intern;
+        static constexpr auto temporalSharpen = "TemporalSharpen"_intern;
+        // The motion of what moved by itself (MotionPass): config/shaders/ObjectMotion.slang, and the same compiled with SKINNED
+        static constexpr auto objectMotion = "ObjectMotion"_intern;
+        static constexpr auto objectMotionSkinned = "ObjectMotionSkinned"_intern;
+        // The motion of the instance sets the wind bends (MotionPass): ObjectMotion.slang compiled with WIND
+        static constexpr auto objectMotionWind = "ObjectMotionWind"_intern;
+        // The reactive share of the see-through instances and the billboards (MotionPass): config/shaders/MotionReactive.slang, its SKINNED and
+        // BILLBOARD forms
+        static constexpr auto motionReactive = "MotionReactive"_intern;
+        static constexpr auto motionReactiveSkinned = "MotionReactiveSkinned"_intern;
+        static constexpr auto motionReactiveBillboard = "MotionReactiveBillboard"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
         // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang

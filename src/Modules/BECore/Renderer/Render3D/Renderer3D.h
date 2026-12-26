@@ -11,6 +11,10 @@
 #include <BECore/Renderer/Render3D/InstanceSetDraws.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionBatches.h>
+#include <BECore/Renderer/Render3D/MotionHistory.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
+#include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -83,6 +87,16 @@ namespace BECore {
      * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.depthOfField` blurs by and `post.view` can
      * show in the picture's place.
      *
+     * With a tonemap and `post.taa` on the picture is anti-aliased over time (TemporalChain): the camera of the lit pass, the sky and the ambient
+     * occlusion is jittered by JitterOfKey() (culling, shadows and picking are not), and the depth of the previous moment is kept besides.
+     * NeedsTemporalFrames() says whether drawing the next moment would still refine a still picture.
+     *
+     * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
+     * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
+     * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
+     * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's, and so is that of the
+     * instance sets the wind moves. See-through instances and billboards mark their pixels reactive.
+     *
      * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
      * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
      * replaces what the output held, as a tonemap does. Every aspect stays the output's, and the shadow map keeps its size. Where the target or
@@ -126,6 +140,19 @@ namespace BECore {
         /// Lets go of the device and what was made on it
         void Reset();
 
+        /// Whether the last Render() anti-aliased and less than a jitter cycle of moments (Scene3D::temporal) has passed since the camera or an
+        /// instance with a `motionId` moved or the history was dropped: a caller that draws on demand draws further moments while it says so
+        [[nodiscard]] bool NeedsTemporalFrames() const {
+            return _post.NeedsTemporalFrames();
+        }
+
+        /// Every position of the scene loses @p offset from the next Render() on (an origin shift): moves what is remembered of the previous
+        /// picture, so that the shift is no motion
+        void ShiftOrigin(const Vec3& offset) {
+            _temporal.ShiftOrigin(offset);
+            _motionHistory.ShiftOrigin(offset);
+        }
+
         /// Off: both passes draw every instance with a mesh. On by default, and kept by Reset()
         void SetCullingEnabled(bool enabled) {
             _cullingEnabled = enabled;
@@ -142,8 +169,8 @@ namespace BECore {
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
 
         /// The Frame block of the sky pass for a target of @p aspect: the camera's basis scaled to the view, and the environment's sky intensity
-        /// and yaw (0 and 0 when @p scene has no environment)
-        [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect);
+        /// and yaw (0 and 0 when @p scene has no environment). @p jitter moves the sky as JitteredProjection() moves what else is drawn
+        [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect, const Vec2& jitter = {});
 
         /// The description of the pipeline that draws the billboards of one blend mode into a target of @p format (the shader `Particle3D`: the
         /// corners of MakeBillboardCornerLayout(), a BillboardInstance each, BillboardDrawConstants in `Draw`)
@@ -248,9 +275,17 @@ namespace BECore {
         /// Takes @p device, and makes what every picture for an output of @p width x @p height at @p scale needs: the depth texture and the white
         /// texture, and for a scaled one what UpscalePass keeps
         std::expected<RenderSize, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
+        /// Whether the picture of @p size can keep the depth of the previous moment, when @p wanted by the anti-aliasing: makes the texture, or
+        /// says once why it cannot; else lets go of it
+        bool PreparePreviousDepth(IGpuDevice& device, const RenderSize& size, bool wanted);
         /// Whether the picture is drawn below the output's size: asks _upscale to make its part, and says once why it cannot
         bool PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
         void FollowShaderReplacements(IGpuDevice& device);
+        /// Whether the picture of @p size gets motion vectors: when @p wanted, makes what their pass needs, takes the picture as the moment it
+        /// is and gathers what moved of @p scene (@p visibility per instance, as MotionBatches takes it), or says once why it cannot; else
+        /// lets go of the target. Without them what was remembered of the previous picture is dropped. @p geometry is what the pass draws again,
+        /// with the wind of this picture; the one of the previous moment is filled in
+        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted, MotionGeometry& geometry);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
@@ -288,7 +323,7 @@ namespace BECore {
         std::expected<void, String> PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets);
         /// The depth pass of the occluders from @p camera and the ambient occlusion passes over it
         void DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
-                                  const WindConstants& wind);
+                                  const WindConstants& wind, const Vec2& jitter);
         /// Draws into the open depth-only pass @p draws over @p instances and @p setDraws over @p sets with the depth pipelines, seen through
         /// the matrix of @p frame
         void DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
@@ -310,6 +345,8 @@ namespace BECore {
         IntrusivePtr<IGpuBuffer> _billboardCorners;
         IntrusivePtr<IGpuBuffer> _billboardIndices;
         IntrusivePtr<IGpuDepthTexture> _depth;
+        IntrusivePtr<IGpuDepthTexture> _previousDepth;  ///< the lit pass's depth of the previous moment, only with temporal anti-aliasing
+        bool _previousDepthFailureReported = false;     ///< until the texture is made or wanted no more
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
@@ -317,6 +354,15 @@ namespace BECore {
         BillboardBatches _billboards;
         MaterialPipelines _materialPipelines;
         PostChain _post;
+        MotionPass _motion;
+        TemporalState _temporal;
+        TemporalStep _temporalStep = TemporalStep::Drop;  ///< what PrepareMotion() took the last picture as
+        uint64_t _temporalKey = 0;                        ///< and its moment
+        MotionHistory _motionHistory;                     ///< of the same moments as _temporal
+        MotionBatches _motionBatches;
+        uint64_t _renderCount = 0;                ///< the key of a picture whose scene gives none
+        bool _motionFailureReported = false;      ///< until the motion vectors are drawn or wanted no more
+        bool _motionPartFailureReported = false;  ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
         UpscalePass _upscale;
         AmbientOcclusionPass _ambientOcclusion;
         bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again

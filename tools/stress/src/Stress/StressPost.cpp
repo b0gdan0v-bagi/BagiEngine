@@ -47,6 +47,7 @@ namespace BECore::Stress {
         if (post.dof) {
             settings.depthOfField = DepthOfFieldSettings{kDofAperture, kDofFocusDistance, kDofMaxBlur};
         }
+        settings.taa.enabled = post.taa;
         settings.view = post.view;
         return settings;
     }
