@@ -106,12 +106,15 @@ namespace BECore {
         // when the window is hidden; the background policy has to be chosen before that. Other platforms ignore the hint.
         if (IsHidden()) {
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, kHintEnabled);
+            // SDL_Init forbids the display to sleep, and nobody looks at this window
+            SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
         }
 
         if (!SDL_Init(SDL_INIT_VIDEO)) {
             LOG_ERROR("[SDLMainWindow] cannot start the video system: {}", SDL_GetError());
             SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
             SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+            SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
             return false;
         }
 
@@ -121,6 +124,7 @@ namespace BECore {
                 SDL_Quit();
                 SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
                 SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+                SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
             }
         });
 
@@ -216,6 +220,7 @@ namespace BECore {
         SDL_Quit();
         SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);  // the next window picks its driver and its app policy again
         SDL_ResetHint(SDL_HINT_MAC_BACKGROUND_APP);
+        SDL_ResetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER);
         _width = 0;
         _height = 0;
         _simulation = WindowSimulation{};
