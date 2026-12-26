@@ -111,13 +111,23 @@ namespace BECore::Tests {
         ChromeTraceBackend& recorder = Profiler::GetChromeTrace();
         recorder.MarkTraceStart();
         ScopedBackend installed(recorder);
+        std::atomic<uint32_t> lastThreadId{0};
         {
             ThreadPool pool(2);
             std::atomic<int> ran{0};
-            pool.SubmitToThread(0, [&] { ran.fetch_add(1); });
-            pool.SubmitToThread(1, [&] { ran.fetch_add(1); });
+            const auto work = [&] {
+                const uint32_t id = Profiler::CurrentThreadId();
+                for (uint32_t last = lastThreadId.load(); last < id && !lastThreadId.compare_exchange_weak(last, id);) {
+                }
+                ran.fetch_add(1);
+            };
+            pool.SubmitToThread(0, work);
+            pool.SubmitToThread(1, work);
             ASSERT_TRUE(WaitUntil([&] { return ran.load() == 2; }));
             pool.Shutdown();
+        }
+        if (lastThreadId.load() >= Profiler::kMaxThreads) {
+            GTEST_SKIP() << "the profiler names the first " << Profiler::kMaxThreads << " threads of a process, and the cases before this one started more (a run without shards)";
         }
 
         const String written = recorder.WriteJson();
