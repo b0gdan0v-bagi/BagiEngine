@@ -94,6 +94,10 @@ Registered by `ViewportWidget` (`src/Widgets/Viewport/ViewportControl.{h,cpp}`) 
 - **One capture waits at a time**, the hotkey's `viewport.capture` (which saves a file) or a call's, in the widget's `ViewportCaptureSlot`; no `Update` ends with a request still held.
 - **Errors:** `invalid_params` (`maxSize`); `viewport_not_shown` (the message says why: closed, showing an attached program, collapsed or off the screen; no toast); `capture_failed` (the renderer's own text, or a frame that took no pass); `capture_busy` while another capture waits.
 
+## `device_screenshot`: the screen of a device
+
+`device_screenshot {maxSize?}`, registered by the Export window's model, answers the picture the last `export.runOnDevice` took, shaped and scaled as `screenshot`'s answer, `note` for an emulator. `no_device_screenshot` when no run took one (`src/Widgets/Export/Device/CLAUDE.md`).
+
 ## `editor_changes`, `editor_change_settle`: what agents changed
 
 Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/AgentChangesControl.{h,cpp}`) for as long as it lives (`unknown_method` in the Play run mode), over the list the person sees (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes"), and served over the editor's MCP as tools of the same names, which commit the server's open group first, so the writes made just before are listed. A client settles any card, not only its own.

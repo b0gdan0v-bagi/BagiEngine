@@ -49,6 +49,7 @@ FOLLOWED = (
     ("commands", "long-rows"),
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
+    ("format", "run-an-apk-on-a-phone-or-an-emulator"),
     ("commands", "playing"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
@@ -345,6 +346,15 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
             scene.arguments("doc_open", fill)["path"]: scene.name}
 
 
+def check_device_run(recipes: dict[str, Recipe], exports: bool) -> None:
+    """The run on a device is not offered without `adb` (`check_data_only` takes it away), so nothing is ever installed."""
+    recipe = recipes["run-an-apk-on-a-phone-or-an-emulator"]
+    row = recipe.run("editor_commands", id="export.runOnDevice")
+    check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: a run on a device is offered without adb: {row}")
+    # Without the export itself the row says that instead
+    check(not exports or "adb" in row["unavailable"], f"{recipe.name}: the reason does not name adb: {row}")
+
+
 def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     """The row of the export says whether this editor has it; where it has, the window takes the box of Android alone. No export runs
     (BagiEditorExportSmoke does)."""
@@ -352,6 +362,7 @@ def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     row = rows.run("editor_commands", id="export.start")
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
     check(row["available"] or row.get("unavailable"), f"{rows.name}: the row of the export is not available and does not say why: {row}")
+    check_device_run(recipes, row["available"])
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
@@ -611,6 +622,7 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
     project = work / "project"
+    os.environ["BAGI_ADB"] = str(work / "no-adb")
     print("making a project: running", flush=True)
     with editor(package, work, []) as server:
         make_project(server, project)

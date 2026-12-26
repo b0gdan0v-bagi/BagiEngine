@@ -483,7 +483,7 @@ Sets one field of an open panel as typing in it does and answers after the frame
 
 Reads a job that `editor_command` started (an export, a generation, a setup run): `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
 
-- `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants).
+- `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants; a run on a device adds `result.device`: `fps`, `frameMs`, `cpuMs`, `gpuMs` as `{p50, p95}` (`gpuMs` null with `gpuNote`), `drawCalls`, `triangles`, `errors`, `warnings` and their counts, `error`, `note` for an emulator).
 - `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.
 - `lines` are `{n, text, kind?}`, numbered from 0 for ever; `since` is the `logNext` of an earlier answer, so only later lines come back; `truncated` says older ones were dropped.
 - A job that ended stays for a late status (the last 32 are kept). Errors: `unknown_job`, `invalid_params`.
@@ -692,6 +692,14 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
 - Refused with `capture_failed` when the renderer cannot read the frame back.
+
+## device_screenshot
+<!-- keywords: device_screenshot, device, phone, emulator, apk, picture, run on device -->
+
+The screen of the phone or emulator at the end of the last `export.runOnDevice` (topic `format`, "Run an APK on a phone or an emulator"), with a `note` for an emulator. The app stays running there.
+
+- `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
+- Refused with `no_device_screenshot` when no run took one.
 
 ## audio_state
 <!-- keywords: audio_state, sound, audio, did it play, music, volume -->

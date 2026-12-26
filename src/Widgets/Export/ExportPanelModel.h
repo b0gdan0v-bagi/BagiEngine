@@ -9,6 +9,7 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/Export/Device/ExportDevice.h>
+#include <Widgets/Export/Device/ExportDeviceControl.h>
 #include <Widgets/Export/ExportJobKind.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
@@ -235,7 +236,7 @@ namespace BECore {
 
         ExportPanelModel();
 
-        /// Registers the slot that draws the output, the progress source and the job kind `export`; called once by the widget that hosts the model
+        /// Registers the slot that draws the output, the progress source, the job kind `export` and `device_screenshot`; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -279,7 +280,7 @@ namespace BECore {
             _editorStale = true;
         }
 
-        /// Registers the job kind `export` with @p service instead of CoreManager's; it must outlive the model and be set before Initialize
+        /// Registers the job kind `export` and `device_screenshot` with @p service instead of CoreManager's; it must outlive the model and be set before Initialize
         void SetControlService(ControlService& service) {
             _controlService = &service;
         }
@@ -477,6 +478,7 @@ namespace BECore {
         ControlService* _controlService = nullptr;
         ExportJobKind _jobKind{*this};
         ControlJobKindHandle _jobHandle;  // after the kind: the registration ends first
+        ExportDeviceControl _deviceControl;
     };
 
 }  // namespace BECore

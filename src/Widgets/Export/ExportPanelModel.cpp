@@ -164,6 +164,7 @@ namespace BECore {
         _progressSource = EditorProgressRegistry::GetInstance().Register([this] { return PollProgress(); });
         ControlService& service = _controlService != nullptr ? *_controlService : CoreManager::GetControlService();
         _jobHandle = service.Jobs().RegisterKind(kExportJobKind, _jobKind);
+        _deviceControl.Register(service, _device);
     }
 
     TypedRef ExportPanelModel::GetObject() {

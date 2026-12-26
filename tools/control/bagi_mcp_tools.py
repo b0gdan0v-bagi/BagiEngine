@@ -123,6 +123,7 @@ EDITOR_RUN_TOOLS = (
     "script_profile",
     "script_state",
     "screenshot",
+    "device_screenshot",
     "audio_state",
     "audio_set",
     "ui_tree",

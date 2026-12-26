@@ -624,6 +624,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return _picture(call("screenshot", {} if max_size is None else {"maxSize": max_size}), "the window")
 
     @reports_refusals
+    def device_screenshot(max_size: int | None = None) -> list[str | Image]:
+        """The screen of the device at the end of the last export.runOnDevice, then a note for an emulator. Refused with no_device_screenshot when no run took one.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024).
+        """
+        return _picture(call("device_screenshot", {} if max_size is None else {"maxSize": max_size}), "the device")
+
+    @reports_refusals
     def ui_tree() -> dict[str, Any]:
         """The in-app UI of the active scene: {scene, canvases, windows} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
         return call("ui_tree", {})
@@ -740,7 +748,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, frame_costs, render_quality_preview, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, frame_costs, render_quality_preview, script_profile, script_state, screenshot, device_screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

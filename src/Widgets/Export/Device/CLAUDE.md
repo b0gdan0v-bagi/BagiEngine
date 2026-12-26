@@ -34,3 +34,4 @@ One line of JSON in `GetReport()`, on a failure and a cancel too: `{serial?, mod
 - **A run** is the window's one operation (job kind `export`, `result.device`, its lines in `export-device.log`); **the list** is a process beside it, so it never holds up an export. The list is read when the window opens, after an APK export and on `export.listDevices`, never on a timer.
 - Without `adb`, `export.listDevices` and `export.runOnDevice` are not offered (`EditorHost.cpp`).
 - The picture (`export-device.png`) is beside the log; only a report that names it makes `export.openScreenshot` show it.
+- **`device_screenshot`** (`ExportDeviceControl.{h,cpp}`, registered by the window's model) answers the last run's picture from that file; a run that goes has none yet.

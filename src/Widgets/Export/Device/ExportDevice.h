@@ -62,7 +62,7 @@ namespace BECore {
             return _listProblem;
         }
 
-        /// Forgets the run before, whose picture goes to @p screenshot again
+        /// Forgets the run before; the next one writes its picture to @p screenshot
         void BeginRun(StringView screenshot);
         /// Takes the report of a run that ended, one that is no report being dropped
         void EndRun(StringView report);
@@ -106,6 +106,8 @@ namespace BECore {
         String _error;
         String _model;
         String _screenshot;
+        /// Where the run that goes writes its picture
+        String _picturePath;
         String _note;
         bool _listed = false;
     };

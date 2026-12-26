@@ -20,7 +20,18 @@ Only where `editor_commands(id="export.start")` says `available` (else tell the 
 3. The person's tick **Upload to builds** is remembered, and a run with it on sends the APK. Read `export.upload` in `editor_panels(id="ExportPanel")`: where it is shown and `true` and they did not ask to upload, `editor_panel_set(id="ExportPanel", bind="export.upload", value=false)`, and set it to `true` again once the job of the next step ended.
 4. `editor_command(id="export.start")`, then `job_status(id, wait=30)` with its `job` until it ends; `<Name>.apk` is in `result.folder`. No `job`: `editor_panels(id="ExportPanel")` says why in `export.status`.
 
-Tell the person to copy the APK to the phone and open it there, and to keep a copy of the signing key's folder `BagiEngine/android-signing` (on a Mac in `~/Library/Application Support/`): without it no update of their apps installs.
+To try it on a phone or an emulator that is connected to this computer, follow "Run an APK on a phone or an emulator". Else tell the person to copy the APK to the phone and open it there, and to keep a copy of the signing key's folder `BagiEngine/android-signing` (on a Mac in `~/Library/Application Support/`): without it no update of their apps installs.
+
+## Run an APK on a phone or an emulator
+<!-- keywords: run on device, adb, emulator, phone, frame time, fps, device_screenshot, export.runOnDevice -->
+
+Only where `editor_commands(id="export.runOnDevice")` says `available` (else tell the person what `unavailable` says: the computer needs Android's `platform-tools`, nothing else). The APK is the one of the window's last export, so make it first ("Export an Android app"), with the box of Android ticked.
+
+1. `editor_panels()`: if `ExportPanel` is not `open`, `editor_command(id="view.export")`.
+2. `editor_command(id="export.listDevices")`, then `editor_panels(id="ExportPanel", bind="export.devices")`: a row with `canRun` true is ready; `state` says what the person has to do for another one, `export.deviceNote` why none can run.
+3. `editor_command(id="export.runOnDevice", argument="<serial>")`; without `argument` the only ready device. It installs over the app there and never uninstalls, so saves are kept. No `job`: `export.status` says why.
+4. `job_status(id, wait=30)` until it ends; `result.device` has the frame times, draw calls, triangles and the log's errors and warnings. An emulator's numbers carry a `note`: they say nothing of a phone.
+5. `device_screenshot()` shows the screen.
 
 ## Export several packages and upload them to builds
 <!-- keywords: upload, builds, bagi-ci, export.upload, share, send, several targets, stale -->

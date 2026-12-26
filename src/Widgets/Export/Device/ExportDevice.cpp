@@ -115,12 +115,11 @@ namespace BECore {
         _error.clear();
         _model.clear();
         _note.clear();
-        _screenshot.assign(screenshot.data(), screenshot.size());
+        _screenshot.clear();
+        _picturePath.assign(screenshot.data(), screenshot.size());
     }
 
     void ExportDevice::EndRun(StringView report) {
-        const String picture = std::move(_screenshot);
-        _screenshot.clear();
         JsonTape tape;
         if (!tape.Parse(report) || !JsonView(tape, 0).IsObject()) {
             return;
@@ -133,7 +132,7 @@ namespace BECore {
         _note = TextOf(root, "note");
         // The run names the picture only when it wrote one
         if (!TextOf(root, "screenshot").empty()) {
-            _screenshot = picture;
+            _screenshot = _picturePath;
         }
     }
 

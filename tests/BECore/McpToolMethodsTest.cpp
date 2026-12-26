@@ -46,6 +46,8 @@
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/AssetInspector/TerrainFilesControl.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/Export/Device/ExportDevice.h>
+#include <Widgets/Export/Device/ExportDeviceControl.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
@@ -69,7 +71,9 @@ namespace BECore::Tests {
         AudioManager audio;
         AgentChanges changes;
         ArtGenSession artGen;
+        ExportDevice device;
         ControlService service;
+        ExportDeviceControl deviceControl;
         const auto scene = []() -> Scene* { return nullptr; };
         const auto editor = [] { return true; };
         RegisterControlBuiltins(service);
@@ -102,6 +106,7 @@ namespace BECore::Tests {
         RegisterInputMapControl(service, CoreManager::GetInputMap());
         RegisterInputSequenceControl(service, CoreManager::GetInputMap());
         RegisterScreenshotControl(service);
+        deviceControl.Register(service, device);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
         RegisterAgentChangesControl(service, changes);

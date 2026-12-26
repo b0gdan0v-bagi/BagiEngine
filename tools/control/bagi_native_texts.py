@@ -240,6 +240,7 @@ TEXTS: dict[str, Text] = {
         {"member": "a path: score, dir.x, turns[1]", "script": "with several: this or index"},
     ),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
+    "device_screenshot": Text("Screen of export.runOnDevice."),
     "audio_state": Text("Recent sounds, music and levels of the app."),
     "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
