@@ -25,3 +25,11 @@ The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player
 - `content/platform/config/ApplicationConfig.xml` is the file the app reads (the app root's, else the engine's) with `renderer` and `fallbackRenderer` of `windows/config/` and `mode="Play"`; the imports are checked as for the editor's.
 - A release package has the marker's second line `app`, so the game's saves and `engine.log` go to the user folder named after the program without `.exe` (`%APPDATA%\BagiEngine\<T>`), never into the package folder; a debug package has none and keeps writing beside the executable.
 - The executable's icon and version come from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico` else `windows/AppIcon.ico` here, and the app's `VERSION`.
+
+## The name and the icon of a built executable
+
+`pe_resources.brand` rewrites the caller's copy of a PE32+ executable on any host: its version resource (the fields of `cmake/BagiWindowsResource.cmake`) and, given an `.ico`, its icons; every other resource keeps its bytes.
+
+- The whole resource tree goes into a new `.rsrc` at the end of the image, and the linker's section stays as `.oldrsrc`: a linker puts `.reloc` behind `.rsrc`, so a tree that grew in place would move sections.
+- The output depends on the input alone, so that an exporter in C++ can be held to the same bytes.
+- Brand before signing: a signed file is refused, as are one without resources, with data past its last section (the new section would bury it) or with no room for one more section header. A refused file is not written.
