@@ -10,6 +10,8 @@ namespace BECore {
         static constexpr StringView kMarkerFile = "bagi-package.txt";  // beside the executable
         static constexpr StringView kEditorLine = "editor";            // the marker's second line in a package of the editor
         static constexpr StringView kBundleLine = "app";               // the marker's second line in a package whose program has a per-user folder of its own
+        // The marker's third line, written by the editor's export alone: its app runs the editor's program, whose switch a player must not reach
+        static constexpr StringView kNoEditorSwitchLine = "no-editor-switch";
         static constexpr StringView kContentFolder = "content";
         static constexpr StringView kEngineFolder = "engine";  // below the content folder, as is the app's
         static constexpr StringView kAppFolder = "app";
@@ -20,10 +22,11 @@ namespace BECore {
     struct PackagedContentRoots {
         Path engine;
         Path app;
-        Path platform;              // empty when the package has no platform folder (a desktop export of a product)
-        String program;             // the executable's name, the marker's first line
-        bool editor = false;        // a package of the editor: the program keeps its writes out of it (main.cpp)
-        bool perAppWrites = false;  // a release package of an app: the writes go to the user folder named after the program
+        Path platform;                // empty when the package has no platform folder (a desktop export of a product)
+        String program;               // the executable's name, the marker's first line
+        bool editor = false;          // a package of the editor: the program keeps its writes out of it (main.cpp)
+        bool perAppWrites = false;    // a release package of an app: the writes go to the user folder named after the program
+        bool noEditorSwitch = false;  // Ctrl+Shift+E opens no editor over the package (main.cpp)
     };
 
     /// The content roots of the package in @p folder; none when the folder has no marker file, and for an empty @p folder

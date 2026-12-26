@@ -1,7 +1,8 @@
 """Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke), the same app made with `--chat` as the pipeline
 `macos` makes it (BagiEditorChatAppSmoke) and the flat folder of the Windows package (BagiEditorFlatAppSmoke); tools/export/CLAUDE.md,
 "The macOS app" and "The Windows package". And of the macOS app of a project folder of data, made by the script (ctest
-BagiPlayerProjectAppSmoke; "A project's app") or by the Export button of the editor's app (BagiEditorExportSmoke).
+BagiPlayerProjectAppSmoke; "A project's app") or by the Export button of the editor's app (BagiEditorExportSmoke). Only the app of
+the button logs that it has no Ctrl+Shift+E.
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
     python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat workspace, nothing connected
@@ -74,6 +75,7 @@ PROJECT_APP_SCENE = "Level"
 STORE_LINE = 'bagi.store.set("smoke", true)'
 CHAT_WORKSPACE_LINE = "Editor workspace: Chat"
 DESKTOP_LAYOUT_LINE = "Editor layout: Desktop"
+NO_SWITCH_LINE = "Run mode: no Ctrl+Shift+E in this package"
 CHAT_STARTUP_FRAMES = 10  # enough frames for anything that would start the MCP server by itself
 POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
@@ -317,15 +319,17 @@ def check_window(package: Package, work: Path, picture: Path | None, flags: list
     check_untouched(package, before, "a run in a window")
 
 
-def check_project_app(package: Package, work: Path, source: Path, source_before: dict[Path, bytes]) -> None:
+def check_project_app(package: Package, work: Path, source: Path, source_before: dict[Path, bytes], switch_off: bool) -> None:
     before = package_files(package)
-    with running(package, work, ["--headless", "--manual-clock"], PLAY_RUN_MODE) as (client, _process):
+    with running(package, work, ["--headless", "--manual-clock"], PLAY_RUN_MODE) as (client, process):
         games = client.call("list_apps")
         check([game["name"] for game in games["apps"]] == [PROJECT_APP_NAME] and games.get("active") == PROJECT_APP_NAME,
               f"list_apps does not name the project: {games}")
         player_smoke.check_shown(client, PROJECT_APP_SCENE, "Back")
         player_smoke.click(client, "Back", "SampleMenu")
         player_smoke.check_shown(client, "Menu", "Play")
+        logged = NO_SWITCH_LINE in process.log_path.read_text(errors="replace")
+        check(logged == switch_off, f"the app's log {'has' if logged else 'has no'} line {NO_SWITCH_LINE!r}")
     check_untouched(package, before, "a play of the app")
     kept = [path for path in (work / "user" / "saves").rglob("*") if path.is_file()]
     check(bool(kept), f"the script's value is not under {work / 'user' / 'saves'}")
@@ -399,8 +403,9 @@ def check_served_page(client, folder: Path) -> None:
 def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
     """Exports `project` in the editor's package, as its app and then as its web page, and answers the folder of the app."""
     before = package_files(editor)
-    with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, _process):
+    with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, process):
         client.call("step", {"frames": 2})
+        check(NO_SWITCH_LINE not in process.log_path.read_text(errors="replace"), f"the editor's package logged {NO_SWITCH_LINE!r}")
         client.call("editor_command", {"id": "view.export"})
         app = export_job(client)
         client.call("editor_panel_set", {"id": "ExportPanel", "bind": "export.platform", "value": "Web"})
@@ -419,7 +424,7 @@ def check_editor_export(editor: Package, work: Path, source: Path, picture: Path
     # After the export: the open of the older project migrated it, and the package lies in its dist folder
     source_before = files_under(source)
     app = bundle_of(folder / f"{name}.app")
-    check_project_app(app, work, source, source_before)
+    check_project_app(app, work, source, source_before, switch_off=True)
     check_window(app, work, picture, [], PLAY_RUN_MODE)
 
 
@@ -484,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
             friend_environment(work)
             steps: list[tuple[str, Callable[[], None]]]
             if args.project_app:
-                steps = [("a project's app", lambda: check_project_app(package, work, source, source_before)),
+                steps = [("a project's app", lambda: check_project_app(package, work, source, source_before, switch_off=False)),
                          ("window", lambda: check_window(package, work, picture, [], PLAY_RUN_MODE))]
             elif args.editor_export:
                 steps = [("export in the editor", lambda: check_editor_export(package, work, source, picture))]

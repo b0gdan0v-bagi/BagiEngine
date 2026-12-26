@@ -130,7 +130,7 @@ namespace BECore {
                 if (auto written = _run.WriteText(content / PackageLayout::kPlatformFolder / kApplicationConfig, _plan.applicationConfig); !written) {
                     return written;
                 }
-                const String marker = Format("{}\n{}\n", _plan.project.name, PackageLayout::kBundleLine);
+                const String marker = Format("{}\n{}\n{}\n", _plan.project.name, PackageLayout::kBundleLine, PackageLayout::kNoEditorSwitchLine);
                 if (auto written = _run.WriteText(resources / PackageLayout::kMarkerFile, marker); !written) {
                     return written;
                 }

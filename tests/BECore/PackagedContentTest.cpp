@@ -131,6 +131,24 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(PackagedContentTest, TheMarkersThirdLineSwitchesTheEditorSwitchOff) {
+        const TestTempFolder folder("PackagedContentSwitch");
+        const Path package(folder.PathOf("package"));
+        const auto read = [&](StringView marker) {
+            WriteFile(package / "bagi-package.txt", marker);
+            return Require(FindPackagedContentRoots(package));
+        };
+
+        for (const StringView marker : {"Game\napp\nno-editor-switch\n", "Game\r\napp\r\nno-editor-switch\r\n"}) {
+            const PackagedContentRoots roots = read(marker);
+            EXPECT_TRUE(roots.noEditorSwitch) << String(marker).c_str();
+            EXPECT_TRUE(roots.perAppWrites) << String(marker).c_str();
+        }
+        for (const StringView marker : {"Game\napp\n", "Game\napp\nother\n", "Game\nno-editor-switch\n"}) {
+            EXPECT_FALSE(read(marker).noEditorSwitch) << String(marker).c_str();
+        }
+    }
+
     TEST(PackagedContentTest, TheUserFolderIsNamedAfterTheProgramWithoutItsExtension) {
         EXPECT_EQ(PackageApplicationName("Game.exe"), "Game");
         EXPECT_EQ(PackageApplicationName("Game.EXE"), "Game");

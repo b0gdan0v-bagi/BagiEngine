@@ -201,7 +201,11 @@ namespace BECore {
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
         Subscribe<ApplicationEvents::EndEditorRequestEvent, &Application::OnEndEditorRequest>(this);
 #if BE_WITH_EDITOR
-        Subscribe<SDLEvents::SDLEventWrapper, &Application::OnSDLEvent>(this);
+        if (_editorSwitchAllowed) {
+            Subscribe<SDLEvents::SDLEventWrapper, &Application::OnSDLEvent>(this);
+        } else {
+            LOG_INFO("Run mode: no Ctrl+Shift+E in this package");
+        }
 #endif
 #if BE_WITH_REMOTE_CONTROL
         Subscribe<ApplicationEvents::StartControlServerRequestEvent, &Application::OnStartControlServerRequest>(this);

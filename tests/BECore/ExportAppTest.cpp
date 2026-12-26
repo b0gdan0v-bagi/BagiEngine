@@ -173,7 +173,7 @@ namespace BECore::Tests {
                                                         }));
         EXPECT_EQ(ReadFile(app / "MacOS" / "My Game"), "the player");
         EXPECT_EQ(ReadFile(out / "bagi-package.txt"), "My Game.app/Contents/MacOS/My Game\n");
-        EXPECT_EQ(ReadFile(app / "Resources" / "bagi-package.txt"), "My Game\napp\n");
+        EXPECT_EQ(ReadFile(app / "Resources" / "bagi-package.txt"), "My Game\napp\nno-editor-switch\n");
         EXPECT_EQ(ReadFile(app / "Resources" / "AppIcon.icns"), "the engine's icon");
 
         const String config = ReadFile(app / "Resources" / "content" / "platform" / "config" / "ApplicationConfig.xml");
