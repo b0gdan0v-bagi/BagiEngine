@@ -10,7 +10,7 @@ export.py build --project <project folder> --config debug|release --platform and
 
 On macOS or Windows with the Android SDK, its NDK, a JDK and the Vulkan SDK (the shader cook). The output, `<project>/dist/<Name>-android-<config>`, holds `<Name>.apk` and the marker, whose first line is that file's name; `run` refuses it and says how it reaches a phone. An app of a CMake project is not taken: `tools/mobile/apk_target.py`.
 
-What the settings, `permissions.json` (also a name the engine's manifest has), the key folder or a missing tool can refuse is refused before any build. Then:
+What the settings, `permissions.json` (also a name the engine's manifest has), the key folder or a missing tool can refuse is refused before any build, and on Windows so is a project named as a device. Then:
 
 1. **configure:** the release player of the host cooks and checks a staged copy of the project, as for its web page (`../web/CLAUDE.md`), and `android-<config>` is configured in `<engine>/build/export/android-<config>-player`, tests off, apart from an app's own APK builds.
 2. **build:** `BagiPlayer`.
@@ -39,6 +39,24 @@ The file is a zip (`android_player.py`, whose `FORMAT` numbers this layout):
 - The content of `tools/player` is not in it: a project's takes its place.
 - A reader takes only a player of its own engine version and of the commit of its `HEAD` (empty outside git): the libraries, the content and the manifest go together. Uncommitted changes are not seen, so after an edit of the engine the player is made again.
 - A name that would leave the folder it is unpacked into is refused.
+
+## From a ready player
+
+```bash
+export.py build --project <project folder> --config release --platform android --android-player <file> [--host-player <exe>]
+```
+
+The same output with no Android SDK, NDK or JDK. The player file (its engine version and commit), the settings, the key folder and the output folder are looked at before anything is built.
+
+| Step | What | Needs on the machine |
+|------|------|----------------------|
+| configure | the release desktop player is built and cooks the engine's content; nothing with `--host-player` | CMake, a compiler, the Vulkan SDK |
+| build | that desktop player, or `<exe>`, a built `BagiPlayer` of this checkout, migrates, checks and cooks a staged copy of the project | `slangc` and `spirv-cross`, or the shader cache |
+| package | the manifest rewritten, the project's icon over the player's, the bundle, `apk_file.py` and the key | Python |
+
+- The engine's shaders are those of the player file, and those of the desktop cook when a source of the project replaces one of the engine's.
+- With `--host-player` the host may be Linux too.
+- `release` only, since the libraries of the player are release ones; there is no Android build, so no `--preset`.
 
 ## The warning about touch
 

@@ -8,6 +8,7 @@ Turns an app into a folder that runs without the sources or the build: a desktop
 export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web|android]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
                 [--app [--play | [--release-url <url>] [--chat] [--web-player]] [--zip-name <name>.zip] [--require-identity]]
+                [--android-player <file> [--host-player <exe>]]
 export.py android-player [--out <file>] [--cancel-on-stdin-close] [--dry-run]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]

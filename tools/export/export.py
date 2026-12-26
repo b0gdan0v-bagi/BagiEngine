@@ -2,7 +2,8 @@
 """
 Exports an app for the desktop, the web or an Android phone: configures and builds it in a build folder of the export's own and
 packages the result (package_desktop.py, package_app.py, package_windows.py, package_web.py, web_project.py, android_project.py).
-`android-player` makes the ready Android player of the checkout instead (android_player.py).
+`android-player` makes the ready Android player of the checkout instead (android_player.py), and `--android-player` puts a project
+into one with no Android SDK and no JDK.
 The editor's Export panel starts this script and reads its output; a person can run it too. The command line, the output lines
 and the cancel contract: tools/export/CLAUDE.md. Standard library only.
 
@@ -18,6 +19,8 @@ and the cancel contract: tools/export/CLAUDE.md. Standard library only.
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform web
     python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android
     python3 tools/export/export.py android-player
+    python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android --android-player <player.zip>
+    python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android --android-player <player.zip> --host-player <BagiPlayer>
     python3 tools/export/export.py run --dir dist/BagiStress-release
     python3 tools/export/export.py serve --dir dist/BagiStress-web-release --open
 """
@@ -347,8 +350,9 @@ def check_android_form(args: argparse.Namespace, system: str) -> None:
     if not is_data_project(args):
         raise ExportError("--platform android takes a project folder of data (--project, no --target and no --exe): an app of a "
                           "CMake project gets its APK from tools/mobile/apk_target.py")
-    if system not in PLAY_APP_SYSTEMS:
-        raise ExportError("the APK of a project folder is made on macOS or Windows")
+    if system not in PLAY_APP_SYSTEMS and not args.host_player:
+        raise ExportError("the APK of a project folder is made on macOS or Windows, or on another system out of a ready Android "
+                          "player with a built desktop one (--android-player, --host-player)")
     if args.exclude_scene:
         raise ExportError("the APK of a project folder takes every scene: --exclude-scene is for the app of a CMake project")
     if args.shader_dir:
@@ -386,14 +390,24 @@ class Steps:
         return self.tool_runner(list(command), dict(os.environ), self.cancel)
 
 
-def check_project_copy(project: data_project.Project, host: str, staged: Path, cooked: Path, run: package_desktop.Runner,
+def host_player_executable(host: str) -> Path:
+    """The desktop player of the preset `host`, which is built by now."""
+    # The configure of the cook wrote its manifest
+    return package_desktop.read_manifest(ENGINE_DIR / "build" / host / "export" / f"{data_project.PLAYER_TARGET}.json").executable
+
+
+def check_project_copy(project: data_project.Project, player: Path, staged: Path, cooked: Path, run: package_desktop.Runner,
                        cancel: Cancel) -> None:
-    """Copies the project into `staged` and has the desktop player of the preset `host`, which is built by now, open and cook that
-    copy into `cooked`: the content of a page or of an APK."""
-    # The configure of the cook wrote the manifest of the desktop player
-    player = package_desktop.read_manifest(ENGINE_DIR / "build" / host / "export" / f"{data_project.PLAYER_TARGET}.json")
+    """Copies the project into `staged` and has the desktop player `player` open and cook that copy into `cooked`: the content of a
+    page or of an APK."""
     data_project.stage(project, staged, cancel.check)
-    data_project.check_with_player(player.executable, staged, cooked, run)
+    data_project.check_with_player(player, staged, cooked, run)
+
+
+def warn_without_touch(staged: Path) -> None:
+    unplayable = touch_controls.without_touch(staged, ENGINE_DIR)
+    if unplayable:
+        say(f"warning: no touch control for {', '.join(unplayable)}: on a phone nothing presses or moves them")
 
 
 def build_player_page(page: Path, *, build_dir: Path, preset: str, system: str, dry_run: bool, run: package_desktop.Runner,
@@ -434,7 +448,7 @@ def export_project_page(project: data_project.Project, out: Path, *, build_dir: 
 
         def check_project(host: str) -> None:
             if not dry_run:
-                check_project_copy(project, host, staged, cooked, run, cancel)
+                check_project_copy(project, host_player_executable(host), staged, cooked, run, cancel)
 
         build_player_page(page, build_dir=build_dir, preset=preset, system=system, dry_run=dry_run, run=run, run_step=run_step,
                           announce=announce, after_cook=check_project)
@@ -480,10 +494,8 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
         host, _ = cook_player_on_host(system, run, dry_run)
         if not dry_run:
-            check_project_copy(project, host, staged, cooked, run, cancel)
-            unplayable = touch_controls.without_touch(staged, ENGINE_DIR)
-            if unplayable:
-                say(f"warning: no touch control for {', '.join(unplayable)}: on a phone nothing presses or moves them")
+            check_project_copy(project, host_player_executable(host), staged, cooked, run, cancel)
+            warn_without_touch(staged)
         build_android_library(build_dir, preset, run_step, announce)
         if dry_run:
             say(f"would pack {target} and the project into {out / (project.name + android_project.APK_SUFFIX)}, signed with the key "
@@ -493,6 +505,36 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
         key = android_signing.signing_key(key_folder, log=say)
         android_project.package(project, settings, app, staged, cooked, out, release=release, tools=tools, key=key,
                                 build_dir=build_dir, engine_dir=ENGINE_DIR, runner=run_tool, checkpoint=cancel.check, log=say)
+
+
+def export_app_from_player(project: data_project.Project, out: Path, *, player_file: Path, host_player: Path | None, build_dir: Path,
+                           system: str, dry_run: bool, run: package_desktop.Runner, announce: Callable[[int], None],
+                           cancel: Cancel) -> None:
+    """The steps of an APK of a project folder out of a ready Android player, the first of them announced already: nothing is built
+    for Android and no tool of its SDK runs. A desktop player, `host_player` or else the release one built here, checks and cooks a
+    copy of the project."""
+    # All of this before the build and the cook
+    settings = android_project.read(project, ENGINE_DIR)
+    player = android_player.read(player_file, ENGINE_DIR)
+    key_folder = android_signing.key_folder()
+    android_signing.check(key_folder, project.folder, out)
+    if host_player is not None and not host_player.is_file():
+        raise ExportError(f"there is no --host-player {host_player}")
+    with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
+        staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
+        host = None if host_player else cook_player_on_host(system, run, dry_run)[0]
+        announce(2)
+        if not dry_run:
+            check_project_copy(project, host_player or host_player_executable(host), staged, cooked, run, cancel)
+            warn_without_touch(staged)
+        announce(3)
+        if dry_run:
+            say(f"would pack {player_file} and the project into {out / (project.name + android_project.APK_SUFFIX)}, signed with the "
+                f"key in {key_folder}")
+            return
+        key = android_signing.signing_key(key_folder, log=say)
+        android_project.package_from_player(project, settings, player, staged, cooked, out, key=key, build_dir=build_dir,
+                                            engine_dir=ENGINE_DIR, checkpoint=cancel.check, log=say)
 
 
 def make_android_player(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, tool_runner: ToolRunner) -> Path:
@@ -587,7 +629,9 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     android_signing.check_output(android_signing.key_folder(), out)
     if data:
         (web_project if web else data_project).check_output(data, out, project, build_dir)
-        if system == "Windows" and not (web or android):
+        if system == "Windows" and android:
+            data_project.check_windows_name(data)
+        elif system == "Windows" and not web:
             data_project.check_windows(data)
     manifest_file = build_dir / "export" / f"{target}.json"
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
@@ -605,6 +649,11 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if project_page:
         export_project_page(data, out, build_dir=build_dir, preset=preset, system=system, dry_run=args.dry_run, run=run,
                             run_step=run_step, announce=announce, cancel=cancel)
+        return out
+    if android and args.android_player:
+        host_player = args.host_player.expanduser().resolve() if args.host_player else None
+        export_app_from_player(data, out, player_file=args.android_player.expanduser().resolve(), host_player=host_player,
+                               build_dir=build_dir, system=system, dry_run=args.dry_run, run=run, announce=announce, cancel=cancel)
         return out
     if android:
         export_android_app(data, out, release=args.config == "release", build_dir=build_dir, preset=preset, system=system,
@@ -759,7 +808,12 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     build.add_argument("--target", help="the app executable's target (with --project)")
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB, ANDROID), default=DESKTOP, help="what to export for (default desktop); "
-                       "android is for a project folder and needs the Android SDK, NDK and a JDK")
+                       "android is for a project folder and needs the Android SDK, NDK and a JDK, or --android-player")
+    build.add_argument("--android-player", type=Path, metavar="FILE", help="with --platform android and --config release: the ready "
+                       "Android player (made by `android-player`) the project is put into, with no Android SDK and no JDK")
+    build.add_argument("--host-player", type=Path, metavar="EXE", help="with --android-player: a built desktop BagiPlayer of this "
+                       "checkout that checks and cooks the project, so that nothing is built (default: this OS's release preset "
+                       "builds one)")
     build.add_argument("--out", type=Path, help="the package folder (default <project>/dist/<target>-[web-|android-]<config>, the target "
                        "of a project folder being its name)")
     build.add_argument("--preset", help="the configure preset (default: the host's Ninja preset of --config, or web-<config>, "
@@ -799,6 +853,15 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     if args.command == "build" and is_data_project(args) and not (args.project / package_app.PROJECT_MANIFEST).is_file():
         build.error(f"--project needs --target, unless its folder is a project with a {package_app.PROJECT_MANIFEST}")
     if args.command == "build":
+        if args.android_player:
+            if args.platform != ANDROID:
+                build.error("--android-player goes with --platform android")
+            if args.config != "release":
+                build.error("--android-player goes with --config release: the player holds release libraries")
+            if args.preset:
+                build.error("--android-player builds nothing for Android and takes no --preset")
+        if args.host_player and not args.android_player:
+            build.error("--host-player goes with --android-player")
         if args.app and args.platform != DESKTOP:
             build.error("--app is a desktop package")
         if args.app and args.exclude_scene:

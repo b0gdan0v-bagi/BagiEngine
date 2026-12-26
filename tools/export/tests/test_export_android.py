@@ -33,6 +33,15 @@ def png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(header)) + b"IHDR" + header + struct.pack(">I", zlib.crc32(b"IHDR" + header))
 
 
+def notices_section() -> str:
+    """The NDK's section of a notices file, as android_notices.verify asks for it."""
+    section = android_notices.MARKER + "\n"
+    for title in android_notices.REQUIRED_TITLES:
+        section += (f"{android_notices.SUB_RULE}\n{android_notices.TITLE_PREFIX}{title}\n{android_notices.FILE_PREFIX}NOTICE\n"
+                    f"{android_notices.SUB_RULE}\nthe text\n")
+    return section
+
+
 class Phone:
     """An engine checkout with a built desktop player, the SDK and the JDK; `fail` is a word of the command that exits with an error."""
 
@@ -105,11 +114,7 @@ class Phone:
         ndk = build / "ndk"
         write(ndk / "toolchains" / "llvm" / "prebuilt" / "host" / "bin" / "llvm-strip")
         write(build / "CMakeCache.txt", f"ANDROID_NDK_ROOT:PATH={ndk}\n")
-        section = android_notices.MARKER + "\n"
-        for title in android_notices.REQUIRED_TITLES:
-            section += (f"{android_notices.SUB_RULE}\n{android_notices.TITLE_PREFIX}{title}\n{android_notices.FILE_PREFIX}NOTICE\n"
-                        f"{android_notices.SUB_RULE}\nthe text\n")
-        notices = write(build / "bin" / "THIRD_PARTY_NOTICES.txt", section)
+        notices = write(build / "bin" / "THIRD_PARTY_NOTICES.txt", notices_section())
         write(build / "android" / f"{PLAYER}.json", json.dumps({
             "format": 1, "target": PLAYER, "abi": "arm64-v8a", "minSdk": 26, "buildType": "Release", "engineRoot": str(self.engine),
             "appRoot": str(self.engine / "tools" / "player"), "notices": str(notices), "shaderDir": "", "libraries": [str(library)]}))

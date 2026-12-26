@@ -139,12 +139,17 @@ def _windows_icon(project: Project) -> bytes | None:
     return icon
 
 
-def check_windows(project: Project) -> None:
-    """Refuses before anything is built what only the Windows app of `project` cannot take."""
+def check_windows_name(project: Project) -> None:
+    """Refuses a project whose name Windows cannot give a file, so no export on Windows can write its package."""
     device = project.name.split(".")[0].rstrip(" ").upper()
     if device in WINDOWS_DEVICE_NAMES:
         raise PackageError(f"Windows keeps the name {device} for a device, so no file can be named {project.name!r}: "
                            f"rename the project in {package_app.PROJECT_MANIFEST}")
+
+
+def check_windows(project: Project) -> None:
+    """Refuses before anything is built what only the Windows app of `project` cannot take."""
+    check_windows_name(project)
     _windows_icon(project)
 
 
