@@ -15,6 +15,7 @@
         <element type="PanelMenuItem" id="openDocument" text="Open Document..." command="document.browse" visible="menu.hasDocumentKinds"/>
         <element type="PanelMenuItem" id="saveDocument" text="Save Document" command="document.save" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
         <element type="PanelMenuItem" id="closeDocument" text="Close Document" command="document.close" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
+        <element type="PanelMenuItem" id="saveAll" text="Save All" command="file.saveAll"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>
@@ -45,7 +46,7 @@
     <element type="PanelMenu" id="tools" title="Tools" category="Tools"/>
     <element type="PanelMenu" id="view" title="View" category="View">
       <elements>
-        <element type="PanelMenuItem" id="commandPalette" text="Command Palette..." command="view.commandPalette"/>
+        <element type="PanelMenuItem" id="commandPalette" text="Find..." command="view.commandPalette"/>
         <element type="PanelMenuItem" id="preferences" text="Preferences..." command="view.preferences"/>
         <element type="PanelSeparator" id="layoutsLine"/>
         <element type="PanelMenu" id="layouts" title="Layouts" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">

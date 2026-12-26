@@ -11,10 +11,19 @@ label) is a constant here, the one place to fix when the editor renames it. What
 - **A number is typed**: Ctrl+click on a drag field turns it into a text field (Ctrl is Cmd on macOS, which `imgui_input` means by `ctrl`), select all, text,
   Enter. A text field takes the same without the Ctrl.
 - **The dirty state is not an item** ("(unsaved changes)" is text): `dirty` reads the scene document of `editor_state`, which is what the marker shows.
-- **A workspace is a button of the main toolbar** and shows its own layout and panels a few frames after the click; "Reset to Defaults" brings back the
-  ready ones of the active workspace only.
-- **A panel is as wide as the dock gave it.** The default layout leaves the Scene Editor too narrow for its inspector, which is then clipped and has no
-  items; `widen_left_dock` drags the splitter, as a person would.
+- **A first start shows the Viewport alone**, so a panel is opened by its menu (`open_panel`) before anything is done in it. One panel stands on the
+  left at a time.
+- **A panel also has a tab on the rail** at the left edge (`press_tab`): the pinned ones always, others while open. A press opens a closed panel, brings
+  one behind another tab to the front and closes the one in front. "Reset to Defaults" brings back the start layout.
+- **The rail's last button, "All",** opens a popup with every panel, a search field and a pin per row (`open_from_all`, `pin_from_all`). A row and a
+  tab name a panel by its short label (`tab_label`), and `places` of `editor_panels` says where each stands and whether it is pinned (`panel_row`).
+- **A panel's header has a button** for each place it is not at and, while it is not pinned, a pin (`press_header`). A docked panel's buttons are items of
+  the dock space's window, not of the panel's, so they are found by where they stand; `shown_place` reads the place off the screen.
+- **What agents changed is in cards** (`editor_changes` says which; `keep_change`, `revert_change`, `keep_file_change` press them). The calls of
+  the session are an agent's, so its own writes make cards, and where no chat can be made they open the chat column.
+- **A menu under the pointer opens again** after Escape, so the pointer leaves a menu before it is closed (`menu_items`).
+- **A panel is as wide as the dock gave it.** `widen_left_dock` drags the splitter between the left column and the viewport, as a person would, for a
+  value too long for the column. What is scrolled out of the Scene Editor's hierarchy or of the inspector under it is not `visible`.
 
 A move that cannot do what was asked raises `SessionError` (kept in `session_errors` by the session) naming what the editor showed instead.
 """
@@ -32,6 +41,9 @@ sys.path.insert(0, str(QA_DIR))
 from bagi_session import SessionError  # noqa: E402
 
 MENU_VIEW = "View"
+MENU_BUTTON_MARK = "##mainMenu"  # ends the label of the toolbar's button that opens the popup of the menus
+MENU_POPUP = "##Popup"  # starts the name of that popup's window, which lists the menus by their titles
+MENU_ESCAPES = 2  # the first Escape closes the open menu, the second the popup of the menus
 MENU_WINDOW_MARK = "###Menu_"  # an open menu is a window `<title>###Menu_00`; imgui_find names it by what precedes the ##, so a panel of the same title matches too
 SCENE_EDITOR = "Scene Editor"
 CHILD_WINDOWS = f"{SCENE_EDITOR}/"  # a child window is `<parent>/##<name>_<hash>`: the part before the ## is the parent and a slash
@@ -46,7 +58,7 @@ NAME_FIELD = "##node_name"
 LAYER_FIELD = "##node_layer"
 PALETTE_QUERY_FIELD = "##query"
 PALETTE_LIST_CHILD = "##list"
-PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too (the Config Editor)
+PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too
 PALETTE_CHORD = ("P", ("ctrl",))  # `view.commandPalette`, rebindable
 APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
@@ -61,20 +73,36 @@ CARD_ENABLED_MARK = "##card_enabled"  # ends the label of the checkbox on a card
 
 LEFT_DOCK_SPLITTER_OFFSET = 1.0  # from the right edge of the Scene Editor into the gap to the viewport (output pixels)
 LEFT_DOCK_PRESS_Y = 400.0  # a height at which the left column is beside the viewport
-LEFT_DOCK_DRAG_TO = (500.0, 700.0)
+LEFT_DOCK_DRAG_WIDTHS = (500.0, 700.0)  # the widths the column is dragged through, from its left edge, which the rail precedes
 ROW_CLICK_OFFSET = 60.0  # a hierarchy row also holds hide and lock toggles at its right end: click near its left
 ITEM_LIMIT = 500
 MENU_RESET_LAYOUT = "Reset to Defaults"
-TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; a workspace's button there is labelled with the workspace's name alone
-WORKSPACE_FRAMES = 6  # the editor loads or builds the layout in the frames after the click, then docks the windows
-# the panels the ready layout of each workspace opens (`Workspaces.cpp`), by menu item
-WORKSPACE_PANELS = {
-    "Scene": ("Viewport", "Scene Editor", "Config Editor", "Sprite Library"),
-    "UI": ("Viewport", "Scene Editor", "Asset Browser", "Sprite Library", "Config Editor"),
-    "Animation": ("Viewport", "Scene Editor", "Asset Browser", "Sprite Library"),
-    "Profiling": ("Viewport", "Scene Editor", "Console", "Profiler"),
-}
+TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; an app's workspace button there is labelled with the workspace's name alone
+RAIL_CHILD = "##PanelRail"  # the child window of the rail; a tab there is a button labelled with the panel's tab label
+LAYOUT_FRAMES = 6  # the editor builds the layout in the frames after the click, then docks the windows
+# the pinned panels of the rail that `PANELS` knows (Todo has a tab too), tab label to menu item
+RAIL_TABS = {"Scene": "Scene Editor", "Files": "Files", "App": "App Panel", "Generate": "Generate Art", "Console": "Console", "Profiler": "Profiler"}
+# what a tab, "All" and `places` call a panel whose menu item says something else
+TAB_LABELS = {**{title: label for label, title in RAIL_TABS.items()}, "File Changes": "File changes"}
+ALL_TAB = "All"  # the rail's last button
+ALL_QUERY_FIELD = "##panelQuery"
+ALL_ROW_MARK = "##all"  # ends the label of a row of "All"
+PIN_LABEL = "##pin.{}"  # the pin of a row of "All", by the panel's id
+HEADER_LEFT = "##panelLeft"
+HEADER_BOTTOM = "##panelBottom"
+HEADER_WINDOW = "##panelWindow"
+HEADER_PIN = "##panelPin"
+DOCK_SPACE_CHILD = "##EditorRoot/DockSpace"  # the window that holds the header buttons of docked panels
+PLACE_LEFT = "Left"  # the places as `places` of `editor_panels` names them
+PLACE_BOTTOM = "Bottom"
+PLACE_WINDOW = "Window"
+EDGE_TOLERANCE = 1.0  # output pixels
 PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closing panel, whose window is drawn until it ends
+CARDS_CHILD = "##agentChanges"  # the child window that holds the cards of what agents changed, in a chat window or in the chat column's own
+CARD_CHILD = "/##card_"  # one card, newest first
+FILES_CARD_CHILD = "/##files_"  # the block of the files made or deleted, which can only be kept
+KEEP_BUTTON = "Keep"
+REVERT_BUTTON = "Revert"
 
 
 @dataclass(frozen=True)
@@ -91,10 +119,8 @@ class Panel:
 PANELS = (
     Panel("Scene", "Viewport", "Viewport"),
     Panel("Scene", "Scene Editor", SCENE_EDITOR),
-    Panel("Assets", "Config Editor", "Config Editor"),
     Panel("Assets", "File Changes", "File changes"),
-    Panel("Assets", "Sprite Library", "Sprite Library"),
-    Panel("Assets", "Asset Browser", "Asset Browser"),
+    Panel("Assets", "Files", "Files"),
     Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
@@ -102,7 +128,7 @@ PANELS = (
     Panel("Tools", "Field Help", "Field Help"),
 )
 PANEL_MENUS = ("Scene", "Assets", "App", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
-VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout")  # View's items: no panel
+VIEW_MENU_COMMANDS = ("Find...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout", "All Panels")  # View's items: no panel
 CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 
 
@@ -156,9 +182,11 @@ def panel_open(session: Any, title: str) -> bool:
 
 def menu_items(session: Any, menu: str) -> list[str]:
     """The names of a menu's items in the order it lists them (a label without its `###<id>`); the menu is closed again (Escape) when this returns."""
-    click_item(session, _menu_bar_item(session, menu))
+    button = _open_menu(session, menu)
     labels = [item["label"].split("##")[0] for item in _menu_window_items(session, menu) if item["label"]]
-    session.imgui_key("Escape")
+    session.imgui_input([{"type": "move", "x": button["x"] + button["width"] / 2, "y": button["y"] + button["height"] / 2}])
+    for _ in range(MENU_ESCAPES):
+        session.imgui_key("Escape")
     return labels
 
 
@@ -200,12 +228,16 @@ def _toggle_from_menu(session: Any, title: str) -> None:
     _click_menu_item(session, panel.menu, panel.menu_item)
 
 
-def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
-    """The menu's title in the menu bar. A workspace button of the toolbar can carry the same text (Scene, Agents), so the toolbar's items are left out."""
-    found = [item for item in find_items(session, label=menu) if item["visible"] and TOOLBAR_CHILD not in item.get("window", "")]
+def _open_menu(session: Any, menu: str) -> dict[str, Any]:
+    """Opens the popup of the toolbar's menu button and in it the menu `menu`. A tab of the rail (Scene, App) or a toolbar button of an app's workspace can
+    carry the same text, so the title is read from the popup. The answer is the button."""
+    button = find_item(session, child=TOOLBAR_CHILD, label_contains=MENU_BUTTON_MARK)
+    click_item(session, button)
+    found = [item for item in find_items(session, label=menu) if item["visible"] and item.get("window", "").startswith(MENU_POPUP)]
     if len(found) != 1:
-        raise SessionError(f"{len(found)} visible menu bar items are called '{menu}'")
-    return found[0]
+        raise SessionError(f"{len(found)} visible menus of the menu button are called '{menu}'")
+    click_item(session, found[0])
+    return button
 
 
 def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
@@ -214,7 +246,7 @@ def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
 
 
 def _click_menu_item(session: Any, menu: str, menu_item: str) -> None:
-    click_item(session, _menu_bar_item(session, menu))
+    _open_menu(session, menu)
     found = [item for item in _menu_window_items(session, menu) if item["visible"] and item["label"].split("##")[0] == menu_item]
     if len(found) != 1:
         shown = ", ".join(repr(item["label"].split("##")[0]) for item in _menu_window_items(session, menu) if item["label"] and item["visible"])
@@ -222,40 +254,146 @@ def _click_menu_item(session: Any, menu: str, menu_item: str) -> None:
     click_item(session, found[0])
 
 
-def switch_workspace(session: Any, name: str) -> None:
-    """Clicks the workspace's button in the main toolbar and lets the layout settle; the active one's button changes nothing."""
-    if name not in WORKSPACE_PANELS:
-        raise SessionError(f"'{name}' is not a workspace this module knows: {list(WORKSPACE_PANELS)}")
-    click_item(session, find_item(session, child=TOOLBAR_CHILD, label=name))
-    session.step(WORKSPACE_FRAMES)
-
-
-def closed_workspace_panels(session: Any, name: str) -> list[str]:
-    """The panels of the workspace's ready layout whose window was not drawn in the last frame."""
-    return [title for title in WORKSPACE_PANELS[name] if not panel_open(session, title)]
+def press_tab(session: Any, label: str) -> None:
+    """Presses the tab of the rail called `label` and waits until a panel it closes has faded."""
+    click_item(session, find_item(session, child=RAIL_CHILD, label=label))
+    session.step(PANEL_CLOSE_FRAMES)
 
 
 def reset_layout(session: Any) -> None:
-    """View, "Reset to Defaults": the ready layout and panels of the active workspace."""
+    """View, "Reset to Defaults": the start layout, with the Viewport alone and default places and widths."""
     _click_menu_item(session, MENU_VIEW, MENU_RESET_LAYOUT)
-    session.step(WORKSPACE_FRAMES)
+    session.step(LAYOUT_FRAMES)
+
+
+def tab_label(title: str) -> str:
+    """What the panel of the menu item `title` is called on its tab and in "All"."""
+    return TAB_LABELS.get(title, title)
+
+
+def has_tab(session: Any, title: str) -> bool:
+    return any(item["visible"] for item in find_items(session, child=RAIL_CHILD, label=tab_label(title)))
+
+
+def panel_row(session: Any, title: str) -> dict[str, Any]:
+    """The row of the panel in `places` of `editor_panels` (`id`, `open` and, where they apply, `place`, `pinned`, `front`)."""
+    answer = session.call("editor_panels", {})
+    if not answer.accepted:
+        raise SessionError(f"editor_panels was refused: {answer.error_code} {answer.error_message}")
+    found = [row for row in answer.result["places"] if row["title"] == tab_label(title)]
+    if len(found) != 1:
+        raise SessionError(f"{len(found)} rows of `places` are called '{tab_label(title)}': {[row['title'] for row in answer.result['places']]}")
+    return found[0]
+
+
+def all_open(session: Any) -> bool:
+    return bool(find_items(session, label=ALL_QUERY_FIELD))
+
+
+def open_all(session: Any) -> None:
+    """Opens "All" by the rail's button; an open one is left alone. Its search field has the keyboard."""
+    if all_open(session):
+        return
+    press_tab(session, ALL_TAB)
+    if not all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" did not open after a press of its button on the rail")
+
+
+def close_all(session: Any) -> None:
+    if all_open(session):
+        session.imgui_key("Escape")
+    if all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" is still open after Escape")
+
+
+def search_all(session: Any, text: str) -> None:
+    """Replaces the query of the open "All"."""
+    click_item(session, find_item(session, label=ALL_QUERY_FIELD))
+    session.imgui_key("A", ["ctrl"])
+    session.imgui_type(text)
+
+
+def all_rows(session: Any) -> list[str]:
+    """The panels the open "All" lists, column by column."""
+    return [item["label"].removesuffix(ALL_ROW_MARK) for item in find_items(session) if item["label"].endswith(ALL_ROW_MARK)]
+
+
+def open_from_all(session: Any, title: str) -> None:
+    """Presses the row of the panel in "All", which opens it or brings it to the front and closes the popup. Whether it shows is the caller's check."""
+    open_all(session)
+    search_all(session, tab_label(title))
+    click_item(session, find_item(session, label=tab_label(title) + ALL_ROW_MARK))
+    session.step(LAYOUT_FRAMES)
+    if all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" is still open after a press on the row of '{title}'")
+
+
+def pin_from_all(session: Any, title: str) -> None:
+    """Pins the panel by the pin of its row in "All" and closes the popup; a pinned one is left pinned, as a second press would unpin it."""
+    row = panel_row(session, title)
+    if row.get("pinned"):
+        return
+    open_all(session)
+    search_all(session, tab_label(title))
+    click_item(session, find_item(session, label=PIN_LABEL.format(row["id"])))
+    session.step(1)
+    close_all(session)
+
+
+def _panel_window(session: Any, title: str) -> dict[str, Any] | None:
+    panel = _panel(title)
+    filters = {"label_contains": panel.window} if panel.contains else {"label": panel.window}
+    windows = session.imgui_find(kind="window", **filters)["matches"]
+    return windows[0] if windows else None
+
+
+def press_header(session: Any, title: str, button: str) -> None:
+    """Presses a button of the header of the panel (`HEADER_LEFT`, ...), which the panel that is seen alone has."""
+    window = _panel_window(session, title)
+    if window is None:
+        raise SessionError(f"the panel '{title}' draws no window, so it has no header")
+
+    def in_header(item: dict[str, Any]) -> bool:
+        if item["window"] == window["label"]:
+            return True
+        over = window["x"] <= item["x"] < window["x"] + window["width"] and abs(item["y"] - window["y"]) <= EDGE_TOLERANCE
+        return over and item["window"].startswith(DOCK_SPACE_CHILD)
+
+    found = [item for item in find_items(session, label=button) if item["visible"] and in_header(item)]
+    if len(found) != 1:
+        raise SessionError(f"{len(found)} buttons '{button}' are in the header of '{title}'")
+    click_item(session, found[0])
+    session.step(LAYOUT_FRAMES)
+
+
+def shown_place(session: Any, title: str) -> str | None:
+    """Where the window of the panel stands against the Viewport's: left of it, under it, else a window of its own; None when it draws no window."""
+    window, viewport = _panel_window(session, title), _panel_window(session, "Viewport")
+    if window is None or viewport is None:
+        return None
+    if window["x"] + window["width"] <= viewport["x"] + EDGE_TOLERANCE:
+        return PLACE_LEFT
+    if window["y"] >= viewport["y"] + viewport["height"] - EDGE_TOLERANCE:
+        return PLACE_BOTTOM
+    return PLACE_WINDOW
 
 
 def widen_left_dock(session: Any) -> None:
-    """Drags the splitter between the left column and the viewport to the right, until the Scene Editor shows its inspector next to its hierarchy.
+    """Drags the splitter between the left column and the viewport to the right, so that the Scene Editor is wider than it starts.
 
     A press needs the pointer over the splitter in an earlier frame and a drag moves a step per frame, so each stage is its own call. The splitter is
-    found by the Scene Editor's window: how wide the column starts depends on the window's size and on the layout the editor starts with."""
+    found by the Scene Editor's window, which therefore has to be open: how wide the column starts depends on the window's size."""
     windows = session.imgui_find(kind="window", label=SCENE_EDITOR)["matches"]
     if not windows:
         raise SessionError(f"no '{SCENE_EDITOR}' window: the left dock cannot be widened")
-    x, y = windows[0]["x"] + windows[0]["width"] + LEFT_DOCK_SPLITTER_OFFSET, LEFT_DOCK_PRESS_Y
+    left = windows[0]["x"]
+    x, y = left + windows[0]["width"] + LEFT_DOCK_SPLITTER_OFFSET, LEFT_DOCK_PRESS_Y
     session.imgui_input([{"type": "move", "x": x, "y": y}])
     session.step(2)
     session.imgui_input([{"type": "down"}])
     session.step(2)
-    for target in LEFT_DOCK_DRAG_TO:
-        session.imgui_input([{"type": "move", "x": target, "y": y}])
+    for width in LEFT_DOCK_DRAG_WIDTHS:
+        session.imgui_input([{"type": "move", "x": left + width, "y": y}])
         session.step(1)
     session.imgui_input([{"type": "up"}])
     session.step(2)
@@ -296,7 +434,7 @@ def select_node(session: Any, name: str) -> None:
         if filtered:
             _clear_hierarchy_filter(session)
     if not find_items(session, CHILD_WINDOWS, INSPECTOR_CHILD, label_contains=NAME_FIELD):
-        raise SessionError(f"the inspector shows no node after the click on '{name}': widen the dock (`widen_left_dock`) or the node is not selectable")
+        raise SessionError(f"the inspector shows no node after the click on '{name}': the node is not selectable, or the column is too narrow (`widen_left_dock`)")
 
 
 def rows_matching(session: Any, text: str) -> list[str]:
@@ -356,7 +494,8 @@ def _field(session: Any, label: str, component: str | None) -> dict[str, Any]:
     if component is None:
         return find_item(session, CHILD_WINDOWS, INSPECTOR_CHILD, label_contains=label)
     open_component(session, component)
-    found = [item for item in _section_items(session, _component_header(session, component)) if item["label"] == label]
+    # A field whose name stands on the left of its value is labelled `##<name>##<index>`
+    found = [item for item in _section_items(session, _component_header(session, component)) if item["label"] in (label, f"##{label}")]
     if len(found) != 1:
         raise SessionError(f"{len(found)} controls called '{label}' in '{component}'; the section shows {[item['label'] for item in _section_items(session, _component_header(session, component))]}")
     return found[0]
@@ -407,7 +546,7 @@ def dirty(session: Any) -> bool:
 
 
 def any_dirty(session: Any) -> bool:
-    """Whether any editor panel has unsaved changes (also pending node-file edits, the Config Editor and the Sprite Library)."""
+    """Whether any editor panel has unsaved changes (also pending node-file edits, configs and the sprite library)."""
     return bool(session.editor_state()["anyDirty"])
 
 
@@ -431,14 +570,14 @@ def palette_open(session: Any) -> bool:
 
 
 def open_palette(session: Any) -> None:
-    """Opens the command palette by its chord; its query field has the focus, so `imgui_type` filters it."""
+    """Opens the editor's search by its chord; its query field has the focus, so `imgui_type` filters it."""
     press_chord(session, PALETTE_CHORD)
     if not palette_open(session):
-        raise SessionError("the command palette did not open after its chord")
+        raise SessionError("the search did not open after its chord")
 
 
 def palette_rows(session: Any) -> list[str]:
-    """The commands the open palette lists, in order."""
+    """The titles of the rows the open search lists, in order."""
     rows = find_items(session, child=PALETTE_LIST_CHILD)
     return [item["label"] for item in rows if item["window"].startswith(PALETTE_POPUP) and item["label"] and item["visible"]]
 
@@ -449,4 +588,39 @@ def close_palette(session: Any) -> None:
             return
         session.imgui_key("Escape")
     if palette_open(session):
-        raise SessionError("the command palette is still open after Escape")
+        raise SessionError("the search is still open after Escape")
+
+
+def keep_change(session: Any, card: int = 0) -> None:
+    """Keeps the changes of a card (0 is the newest): they leave the list, and no Revert takes them back."""
+    _press_on_card(session, CARD_CHILD, KEEP_BUTTON, card)
+
+
+def revert_change(session: Any, card: int = 0) -> None:
+    """Takes the changes of a card back. A Revert that is off (its tooltip says why) does nothing, which is a SessionError here."""
+    _press_on_card(session, CARD_CHILD, REVERT_BUTTON, card)
+
+
+def keep_file_change(session: Any, row: int = 0) -> None:
+    """Keeps a file an agent made or deleted."""
+    _press_on_card(session, FILES_CARD_CHILD, KEEP_BUTTON, row)
+
+
+def _listed_changes(session: Any) -> int:
+    answer = session.call("editor_changes")
+    if not answer.accepted:
+        raise SessionError(f"editor_changes is refused ({answer.error_code}): {answer.error_message}")
+    return int(answer.result["total"]) + len(answer.result["files"])
+
+
+def _press_on_card(session: Any, child: str, button: str, index: int) -> None:
+    """Clicks the `index`-th visible `button` of the cards' `child` windows; the list must be shorter afterwards."""
+    listed = _listed_changes(session)
+    found = [item for item in find_items(session, child=CARDS_CHILD, label_contains=button)
+             if child in item["window"] and item["visible"] and item["label"].split(" ", 1)[-1] == button]
+    if index >= len(found):
+        raise SessionError(f"{len(found)} visible {button} buttons on the cards, none number {index}: {listed} changes are listed")
+    click_item(session, found[index])
+    session.step(1)
+    if _listed_changes(session) >= listed:
+        raise SessionError(f"a press of {button} left the {listed} changes listed: a Revert that is off says why in its tooltip")

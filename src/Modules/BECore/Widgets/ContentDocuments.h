@@ -155,6 +155,15 @@ namespace BECore {
          */
         [[nodiscard]] virtual std::expected<CommandHistory*, ControlError> GetHistory();
 
+        /**
+         * @brief The history of GetHistory() as it is, with no read of any file: for a reader that asks every frame, and to mark steps kept
+         *
+         * Null for a kind that keeps none (the default). Its steps may be of a file that changed since, which the next operation drops.
+         */
+        [[nodiscard]] virtual CommandHistory* PeekSteps() {
+            return nullptr;
+        }
+
         /// Undoes or redoes the steps up to @p position of GetHistory() (`CommandHistory::JumpTo`), with what the kind does after a step; `NothingToDo` by default
         [[nodiscard]] virtual std::expected<EditResult, ControlError> JumpTo(size_t position);
     };
@@ -240,6 +249,9 @@ namespace BECore {
      */
     class ContentDocuments {
     public:
+        /// The documents NoteClientDocument() keeps
+        static constexpr size_t kMaxClientDocuments = 32;
+
         ContentDocuments() = default;
         ContentDocuments(const ContentDocuments&) = delete;
         ContentDocuments& operator=(const ContentDocuments&) = delete;
@@ -268,12 +280,22 @@ namespace BECore {
         /// `ContentDocumentSource::Close` of the sources in order, until one closes it; false when none does. No `doc_*` method calls it: a client has no close
         [[nodiscard]] bool Close(StringView id);
 
+        /// Remembers that a client wrote the document @p id, so that a list of what clients changed finds it with Find(); past kMaxClientDocuments the
+        /// one written longest ago is forgotten
+        void NoteClientDocument(StringView id);
+
+        /// The ids of NoteClientDocument(), the one written last at the end; a document of one may be closed
+        [[nodiscard]] Span<const String> GetClientDocuments() const {
+            return {_clientDocuments.data(), _clientDocuments.size()};
+        }
+
     private:
         friend class ContentDocumentsHandle;
 
         void Remove(const ContentDocumentSource& source);
 
         Vector<ContentDocumentSource*> _sources;
+        Vector<String> _clientDocuments;
     };
 
 }  // namespace BECore

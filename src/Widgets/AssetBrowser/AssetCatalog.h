@@ -7,6 +7,7 @@
 
 namespace BECore {
 
+    class ContentRootRegistry;
     class FileSystem;
 
     /// What the browser's type filter lets through: every kind, or one. The values after `All` are those of `AssetKind`
@@ -41,9 +42,13 @@ namespace BECore {
     /**
      * @brief The kind the name of a file says, or `None` for a file the browser does not list
      *
-     * A `.xml` under `config` reads as `Config` here: whether it is a scene or a node file is decided by `AssetCatalog::Rebuild`.
+     * A `.xml` under `config` reads as `Config` here: whether it is a scene or a node file is decided by `AssetCatalog::Rebuild`. A source document
+     * of a content root is `Config` on any mount.
      */
     [[nodiscard]] AssetKind AssetKindOfName(StringView virtualPath);
+
+    /// As above, with the content roots of @p roots and not the process's
+    [[nodiscard]] AssetKind AssetKindOfName(StringView virtualPath, const ContentRootRegistry& roots);
 
     /// The kind of a `.xml` under `config`, from its name and its document element (empty for a file that does not parse)
     [[nodiscard]] AssetKind AssetKindOfConfigXml(StringView virtualPath, StringView rootElementName);
@@ -62,10 +67,10 @@ namespace BECore {
      */
     class AssetCatalog {
     public:
-        /// Lists every layer of the asset mounts again; reads the `.xml` files under `config` to tell their kinds
+        /// Lists every layer of the asset mounts again, then the files of `AssetConfigFilesRegistry`; reads the `.xml` files under `config` to tell their kinds
         void Rebuild(const FileSystem& fileSystem);
 
-        /// The mounts in the order of `GetAssetMounts`, each in the order of `FileSystem::EnumerateFiles`
+        /// The mounts in the order of `GetAssetMounts`, each in the order of `FileSystem::EnumerateFiles`, then the config files that listing misses
         [[nodiscard]] Span<const AssetFile> GetFiles() const {
             return {_files.data(), _files.size()};
         }
@@ -89,6 +94,11 @@ namespace BECore {
         void CollectShown(StringView folder, StringView search, AssetTypeFilter filter, Vector<uint32_t>& out) const;
 
     private:
+        /// Makes a `Config` of each registered config file: an `Other` one is retagged, a file no mount or extension lists is added
+        void AppendConfigFiles(const FileSystem& fileSystem);
+        /// Adds the folders above @p path; the repeats are dropped by the sort of `Rebuild`
+        void AppendFoldersOf(StringView path);
+
         Vector<AssetFile> _files;
         Vector<AssetFolder> _folders;
     };

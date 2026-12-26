@@ -1,0 +1,17 @@
+<PanelAsset id="Bound" title="Bound">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelDropdown" id="pick" text="Scene" textBind="scenes.label" openRequestBind="scenes.wanted">
+          <elements>
+            <element type="PanelButton" id="create" textBind="scenes.create" command="scene.new"/>
+          </elements>
+        </element>
+        <element type="PanelSpacer" id="gap" visible="!layout.phone"/>
+        <element type="PanelButton" id="save" text="Save" textBind="save.label" command="scene.save"/>
+      </elements>
+    </element>
+    <element type="PanelSpacer" id="stray"/>
+    <element type="PanelDropdown" id="bad" icon="box" textBind="label" openRequestBind="!scenes.wanted"/>
+  </elements>
+</PanelAsset>

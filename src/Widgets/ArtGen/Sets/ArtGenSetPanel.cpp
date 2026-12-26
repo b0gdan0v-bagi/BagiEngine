@@ -465,7 +465,7 @@ namespace BECore {
         const ImGuiStyle& style = ImGui::GetStyle();
         const auto& sets = session.GetSets();
         const float lines = static_cast<float>(std::min(sets.size(), kSetListLines));
-        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders);
+        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         for (size_t i = sets.size(); i-- > 0;) {
             const ArtGenSet& set = sets[i];
             ImGui::PushID(set.name.c_str());
@@ -741,7 +741,8 @@ namespace BECore {
         while (clipper.Step()) {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 ImGui::PushID(i);
-                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 DrawJobRow(session, set, static_cast<size_t>(i), columns, sound);
                 ImGui::EndChild();
                 ImGui::PopID();

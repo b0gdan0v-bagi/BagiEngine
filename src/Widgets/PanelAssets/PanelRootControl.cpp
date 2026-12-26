@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelAccess.h>
 
 namespace BECore {
@@ -117,6 +118,27 @@ namespace BECore {
             return false;
         }
 
+        /// The members of one row of the list of all panels; what does not apply to it is left out
+        void WritePlace(JsonWriter& writer, const PanelListRow& row) {
+            writer.BeginObject();
+            if (!row.command.empty()) {
+                writer.Member("command", StringView(row.command));
+            }
+            if (row.front) {
+                writer.Member("front", *row.front);
+            }
+            writer.Member("id", row.id);
+            writer.Member("open", row.open);
+            if (row.pinned) {
+                writer.Member("pinned", *row.pinned);
+            }
+            if (row.place) {
+                writer.Member("place", EnumUtils<PanelPlace>::ToPoolString(*row.place).ToStringView());
+            }
+            writer.Member("title", StringView(row.title));
+            writer.EndObject();
+        }
+
         void AnswerList(ControlCall& call) {
             call.Reply([](JsonWriter& writer) {
                 uint64_t total = 0;
@@ -134,6 +156,15 @@ namespace BECore {
                     writer.Member("title", StringView(panel.GetPanelTitle()));
                     writer.EndObject();
                     ++total;
+                }
+                writer.EndArray();
+                // Every panel a person sees in the list of all panels, also one whose fields are refused to an agent: it holds no binding and no value
+                writer.Key("places");
+                writer.BeginArray();
+                if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+                    for (const PanelListRow& row : host->GetPanelPlaces()) {
+                        WritePlace(writer, row);
+                    }
                 }
                 writer.EndArray();
                 writer.Member("total", total);
@@ -627,14 +658,15 @@ namespace BECore {
         const StatePtr state = New<PanelControlState>();
         service.RegisterHandler(kReadMethod, [state](ControlCall& call) { HandleRead(call, state); });
         service.RegisterHandler(kSetMethod, [state](ControlCall& call) { HandleSet(call, state); });
-        service.DescribeMethod(kReadMethod,
-                               {"The panels of the editor and the fields their assets name, which a person sees and edits in the panel's window. No argument: the panels you may use. 'id': one "
-                                "panel's controls (bind, kind, value, enabled, shown, help, choices), its read-outs and a version. 'id' and 'bind': one binding, a table's rows too. "
-                                "'id' and 'since': waits a few frames until the version moves",
-                                {{"id", "string", false, "A panel's id, from the list"},
-                                 {"bind", "string", false, "A binding of the panel, such as strings.keyInput (needs 'id')"},
-                                 {"since", "string", false, "The version a call answered, to wait for a change (needs 'id')"}},
-                                /*quiet=*/true});
+        service.DescribeMethod(kReadMethod, {"The panels of the editor and the fields their assets name, which a person sees and edits in the panel's window. No argument: the panels you may use, and "
+                                             "`places`: every panel of the editor with "
+                                             "whether it is open, pinned and in front, where it stands (Left, Bottom, Window) and the command that opens it. 'id': one "
+                                             "panel's controls (bind, kind, value, enabled, shown, help, choices), its read-outs and a version. 'id' and 'bind': one binding, a table's rows too. "
+                                             "'id' and 'since': waits a few frames until the version moves",
+                                             {{"id", "string", false, "A panel's id, from the list"},
+                                              {"bind", "string", false, "A binding of the panel, such as strings.keyInput (needs 'id')"},
+                                              {"since", "string", false, "The version a call answered, to wait for a change (needs 'id')"}},
+                                             /*quiet=*/true});
         service.DescribeMethod(kSetMethod, {"Sets one field of an open panel as typing in it does, and answers after the frame it took effect in, with the value read back. Buttons are run with "
                                             "editor_command. A panel or a field the person alone may use is refused with the reason",
                                             {{"id", "string", true, "A panel's id, from editor_panels"},

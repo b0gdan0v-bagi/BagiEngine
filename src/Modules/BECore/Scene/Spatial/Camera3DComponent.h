@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Angles.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
@@ -32,18 +33,31 @@ namespace BECore {
         /// At the node's place in the world, looking along its -Z with its +Y up. Needs a node
         BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Camera3D MakeCamera() const;
 
-        /// What follows the 3D pass of this camera (`Scene3D::post`), but for `ldr.grade.lut`: the camera holds only the path of the strip, the
-        /// texture is the system's (it needs the renderer and is lost with the device)
+        /// What follows the 3D pass of this camera (`Scene3D::post`), but for what the system fills in: `ldr.grade.lut` (the camera holds only the
+        /// path of the strip, the texture needs the renderer and is lost with the device) and the focus distance that `_dofFocusNode` gives
         BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] PostSettings MakePostSettings() const {
             PostSettings settings{_tonemap, _exposure, BloomSettings{_bloomStrength, _bloomThreshold, _bloomKnee, _bloomLevels}};
             settings.ldr.fxaa = _fxaa;
             settings.ldr.grade.strength = _lutStrength;
             settings.ldr.vignette = VignetteSettings{_vignetteStrength, _vignetteRadius};
+            settings.depthOfField = DepthOfFieldSettings{_dofAperture, _dofFocusDistance, _dofMaxBlur};
+            settings.taa = TemporalAaSettings{_taa, _taaSharpness};
+            settings.motionBlur = MotionBlurSettings{_motionBlurStrength, _motionBlurMaxLength};
             return settings;
         }
 
         BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
             return {_ambientOcclusionStrength, _ambientOcclusionRadius, _ambientOcclusionQuality};
+        }
+
+        /// Forgets the pictures drawn before, as after a teleport: what the temporal anti-aliasing gathered of them is not blended into the next one
+        BE_FUNCTION void CutHistory() {
+            ++_historyCuts;
+        }
+
+        /// Grows at every CutHistory()
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] uint32_t GetHistoryCuts() const {
+            return _historyCuts;
         }
 
         [[deprecated("use kDegreesToRadians")]] static constexpr float kRadiansPerDegree = kDegreesToRadians;
@@ -83,9 +97,26 @@ namespace BECore {
         BE_REFLECT_FIELD float _ambientOcclusionRadius = 0.5f;
         /// How finely it is worked out; the quality level may allow less
         BE_REFLECT_FIELD AmbientOcclusionQuality _ambientOcclusionQuality = AmbientOcclusionQuality::Medium;
+        /// Depth of field: the diameter of the lens in world units, a wider one blurs more; 0 is off (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _dofAperture = 0.0f;
+        /// The view depth of the plane that is sharp, in world units, above 0; read while `dofFocusNode` gives none
+        BE_REFLECT_FIELD float _dofFocusDistance = 10.0f;
+        /// The node the focus follows: its depth along the view is the focus distance. Empty, or a node that is not in front of the camera, leaves `dofFocusDistance`
+        BE_REFLECT_FIELD NodeRef _dofFocusNode;
+        /// The largest radius of the blur, as a share of the picture's height; more than `kMaxDepthOfFieldBlur` is cut to it
+        BE_REFLECT_FIELD float _dofMaxBlur = 0.02f;
+        /// Anti-aliasing over time, for edges and thin things that shimmer in motion (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD bool _taa = false;
+        /// 0 to 1: how much of the softness the anti-aliasing adds is sharpened back
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _taaSharpness = 0.25f;
+        /// Motion blur: the share of 1/60 s the shutter is open, so what moved on screen leaves a streak; 0 is off (a camera without a tonemap does not read it)
+        BE_REFLECT_FIELD float _motionBlurStrength = 0.0f;
+        /// The longest streak of the motion blur, as a share of the picture's height; more than `kMaxMotionBlurLength` is cut to it
+        BE_REFLECT_FIELD float _motionBlurMaxLength = 0.05f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _historyCuts = 0;
     };
 
     // The generator reads `range` from the source text, so the bound is a literal

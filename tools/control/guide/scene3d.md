@@ -59,6 +59,14 @@ Before a model of thousands of triangles is placed many times, give it levels, t
 - Roads: `strips` cuts and fills a bed along `points` (node space, y the height of the road), `width`, `depth` below the line, `shoulder`. Lay the road's own mesh along the same points.
 - Heights: a script calls `GetHeightAt(x, z)` of the component with world numbers, nil off the tile. To make things rest on it: `TerrainColliderComponent` and a `Static` `RigidBodyComponent` on the node, in a scene with `PhysicsWorld3DComponent`.
 
+## Decals: marks on floors and walls
+<!-- keywords: decal, mark, sticker, stain, crack, road marking, project, bullet hole -->
+
+- A `DecalComponent` is a box about its node that lays `material` onto the meshes, models and terrain inside it, lit like them. `size` (x by z is the picture, y the depth) 1, 0.5, 1 by default; it projects along the node's **-Y**, so an unturned node marks a floor. For a wall turn it so that +Y points out of the wall (`rotation` "90,0,0" for a wall that faces +Z).
+- Put the node on the surface: the box reaches half of `size.y` each way. `material.spriteId` or `material.texturePath` with alpha is enough; `material.materialPath` adds a normal map, roughness and the blend (`Multiply` darkens without new light: dirt, cracks).
+- `order`: a higher one lies on top. `angleFadeStart` / `angleFadeEnd` (degrees) keep it off the sides of what it hits. `drawDistance` (metres, 0: no limit) and `fadeRange` hide it far away.
+- `receiveDecals` false on a renderer keeps decals off it (a character, water); the copies of a `ModelScatterComponent` start with false. See-through surfaces and billboards take none.
+
 ## Clicks on a 3D node
 <!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
 

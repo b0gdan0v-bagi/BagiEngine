@@ -1,5 +1,6 @@
 #include "ComponentListView.h"
 
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -10,7 +11,7 @@ namespace BECore {
         for (size_t i = 0; i < source.GetCount() && !removed; ++i) {
             ImGui::PushID(static_cast<int>(i));
             bool visible = true;
-            if (ImGui::CollapsingHeader(source.GetTypeName(i), source.IsRemovable() ? &visible : nullptr)) {
+            if (SectionHeader(source.GetTypeName(i), ImGuiTreeNodeFlags_None, source.IsRemovable() ? &visible : nullptr)) {
                 ImGui::Indent();
                 source.DrawFields(i);
                 ImGui::Unindent();

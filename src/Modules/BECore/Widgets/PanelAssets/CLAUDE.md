@@ -30,7 +30,7 @@ A model (C++) owns the logic and the data: it registers a reflected object under
 
 The meaning of each element's and column's fields is its class comment in `PanelElements.h` and `PanelColumn.h`; here is what they do not say and what crosses elements. The element `type`s:
 
-- layout: `PanelSection`, `PanelRow`, `PanelChild`, `PanelSeparator`, `PanelTabs`, `PanelTab`, `PanelPopup`, `PanelDropdown`;
+- layout: `PanelSection`, `PanelRow`, `PanelChild`, `PanelSeparator`, `PanelTabs`, `PanelTab`, `PanelPopup`, `PanelDropdown`, `PanelSpacer` (free room on the line of a `PanelRow`, only its direct child);
 - read-outs: `PanelText`, `PanelProgress`, `PanelEmptyState`, `PanelTable` (columns of type `Text|Button|Selectable|Input|Checkbox`), `PanelSlot` (a hand-written drawer);
 - controls: `PanelField`, `PanelFields` (drawn as the inspector draws), `PanelInput`, `PanelCheckbox`, `PanelCombo`, `PanelNumber`, `PanelRadio`, `PanelButton`;
 - menus (a `Bar` asset only): `PanelMenu` (its `category` makes the host list that category's commands after the explicit children), `PanelMenuItem`, `PanelMenuItems`.
@@ -38,6 +38,7 @@ The meaning of each element's and column's fields is its class comment in `Panel
 ### The root and the sources
 
 - The root's attributes are the fields of `PanelAsset.h`, which also says what each `window` kind (`Docked|Floating|Dialogs|Bar`) is. A `width` / `height` of 0 is the editor's default.
+- `description` (one sentence on what the panel does), `tab`, `icon`, `place` (`PanelPlace`) and `pin` are optional and say how the editor's tabs and list of panels show a `Docked` or `Floating` panel (`src/Widgets/EditorLayout/PanelShell/CLAUDE.md`). The loader checks no `icon` name: the icon table is the editor's.
 - The loader does not check the name of the root element. The schema tool finds the type of a file by it, and the `Panel` suffix of the file stem keeps a panel from colliding with a real config (`ConfigManager` keys configs by the stem).
 - A `source` has a `name` (`[A-Za-z_][A-Za-z0-9_]*`, unique in the asset) and a `model`, a class the editor resolves. A binding may also name a source registered in `PanelDataSources` that the asset does not list.
 - The reflection writer names the items of `sources` and `columns` `<item>`, and the reader takes any tag name, so a hand-written `<source>` / `<column>` loads while the schema says `item`.
@@ -45,11 +46,11 @@ The meaning of each element's and column's fields is its class comment in `Panel
 ### Elements
 
 - The factory element name is `element`, its attribute `type` the class name.
-- Only `PanelSection`, `PanelRow`, `PanelChild`, `PanelPopup`, `PanelDropdown`, `PanelTabs`, `PanelTab` and `PanelMenu` hold `elements`. `PanelTabs` holds `PanelTab`s only. One popup is modal at a time, so a popup is not nested in a popup; a dropdown is never in another dropdown or a popup and holds no popup.
+- Only `PanelSection`, `PanelRow`, `PanelChild`, `PanelPopup`, `PanelDropdown`, `PanelTabs`, `PanelTab` and `PanelMenu` hold `elements`. `PanelTabs` holds `PanelTab`s only. One popup is modal at a time, so a popup is not nested in a popup; a dropdown is never in another dropdown or a popup and holds no popup. A `PanelDropdown` with `overflow` is the menu of its `PanelRow`: its last element, in a row with no `PanelSpacer` and no `PanelPopup`, and the elements before it leave a narrow line from the end, so the most needed come first.
 - A control's condition is `enableWhen`, not `enabled`: the factory writes and reads `enabled` itself on every element of a factory list, so a binding text there would make the element vanish at load.
 - `PanelInput`, `PanelCheckbox`, `PanelCombo`, `PanelNumber` and `PanelRadio` write the field themselves (`PanelBindingWriter`), nothing while their `enableWhen` reads false, as a table's `Input` and `Checkbox` cells write the row's. The model reads its object again in its next `Update`; a command runs only where the file names one (an input's submit and commit, a number's commit).
 - `PanelButton`, a table's `Button` and `Selectable` cells and the menu items emit a command. A button's `argument` is a literal text with no control character (it has no row); a column's `argument` is a path of the row.
-- Exclusions the loader holds: a multiline input (`lines`) takes no `submitCommand`; a `PanelNumber` is at most one of `slider`, `input` and `stepper`, `slider` needs `min` < `max`, `stepFast` needs `stepper`; a `PanelCheckbox` needs `text` or `labelBind`, a `PanelRadio` and a `PanelDropdown` need `text` or `icon`; a popup needs `open` and a progress bar `bind`; a combo's row paths need `items`.
+- Exclusions the loader holds: a multiline input (`lines`) takes no `submitCommand`; a `PanelNumber` is at most one of `slider`, `input` and `stepper`, `slider` needs `min` < `max`, `stepFast` needs `stepper`; a `PanelCheckbox` needs `text` or `labelBind`, a `PanelRadio` and a `PanelDropdown` need `text` or `icon` (a `textBind` does not stand in: the file's text is what shows when it cannot be read); a popup needs `open` and a progress bar `bind`; a combo's row paths need `items`.
 - There is no `format` on a number: a printf format chosen by an untrusted file is a hole, so the editor builds one from `decimals` and `unit`.
 
 ### Bindings and conditions
@@ -79,7 +80,7 @@ A failed hot reload of the file is `ConfigEvents::ConfigReloadFailedEvent` (`Con
 
 `SingleFieldVisitor` lets one top-level field through to an inner `IPropertyVisitor`, so the inspector's own drawing draws one bound field.
 
-`PanelControlSurface` is a panel as a caller with no ImGui sees it: it lists the controls and read-outs the asset names, reads them and writes them. **An asset names exactly what a person can edit**, so nothing else is writable. Its `Write` checks `visible` and `enableWhen` and repeats what the interpreter's controls do before `PanelBindingWriter` is reached (clamp, radio literal, never a separator or a disabled row), so a change of one is made in both.
+`PanelControlSurface` is a panel as a caller with no ImGui sees it: it lists the controls and read-outs the asset names, reads them and writes them. **An asset names exactly what a person can edit**, so nothing else is writable. Its `Write` checks `visible` and `enableWhen` and repeats what the interpreter's controls do before `PanelBindingWriter` is reached (clamp, radio literal, never a separator or a disabled row), so a change of one is made in both. `CanPress` says whether a click now would run a command: a new element or column that runs one is added there.
 
 ## Tests and fuzzing
 

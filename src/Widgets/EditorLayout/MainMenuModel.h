@@ -44,7 +44,8 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the editor's menu bar (an asset of the window kind `Bar`): what the Edit menu can do, the saved layouts and the commands on them
+     * @brief The model of the editor's main menu (an asset of the window kind `Bar`, drawn in the popup of `MainToolbar`'s menu button): what the Edit menu can do, the saved layouts and the commands
+     * on them
      *
      * The folder is read when the first `Update` finds a layouts folder and again on `layouts.menuOpened`, the `openCommand` of the two layout menus, so an open menu
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host

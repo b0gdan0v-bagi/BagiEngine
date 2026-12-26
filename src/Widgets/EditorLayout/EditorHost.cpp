@@ -33,10 +33,10 @@ namespace BECore {
         /// link to attach with, a saved picture of the viewport would be gone at the next reload, chat windows need a PTY and a shell of the machine, MCP a socket to serve,
         /// the Todo tab has no browser transport until editor-todo-web, the Agents workspace is that panel and the Viewport, the Chat workspace is the chat windows, and a page replaces no program;
         /// the files of a state dump were not checked on a page or a phone
-        constexpr StringView kNotInBrowser[] = {"view.generate",     "artgen.",      "view.export",     "export.",          "view.fileChanges", "project.",       "fileChanges.",
-                                                "profiler.trace",    "view.attach",  "remote.",         "viewport.capture", "view.shaders",     "shaders.",       "terminal.",
-                                                "view.todo",         "todo.",        "view.mcpConnect", "mcpConnect.",      "workspace.agents", "workspace.chat", "help.updateApp",
-                                                "help.cancelUpdate", "file.restart", "play.saveState",  "play.loadState"};
+        constexpr StringView kNotInBrowser[] = {"view.generate",   "artgen.",       "view.export",      "export.",        "view.fileChanges", "project.",   "fileChanges.",      "profiler.trace",
+                                                "view.attach",     "remote.",       "viewport.capture", "view.shaders",   "shaders.",         "terminal.",  "view.todo",         "todo.",
+                                                "view.mcpConnect", "mcpConnect.",   "workspace.agents", "workspace.chat", "help.updateApp",   "view.agent", "help.cancelUpdate", "file.restart",
+                                                "play.saveState",  "play.loadState"};
 
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};
@@ -230,7 +230,7 @@ namespace BECore {
     ReloadNoticeContent ReloadNoticeText(EditLayerState state) {
         if (GetEditorHost() == EditorHostKind::Phone) {
             return {"Your edits are kept on this phone",
-                    "What you change and save here is kept on this phone for this app, also over an update of the app. Discard My Edits, in the command palette, drops it "
+                    "What you change and save here is kept on this phone for this app, also over an update of the app. Discard My Edits (More, then Find) drops it "
                     "and closes the app, and the next start shows the content the app came with. Deleting or renaming an asset is not possible. The editor's preferences, "
                     "hotkeys and layouts are kept too, and Discard My Edits leaves them."};
         }

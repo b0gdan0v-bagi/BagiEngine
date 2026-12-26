@@ -29,6 +29,7 @@ namespace BECore {
         constexpr int32_t kViewRowFirstVariant = 2;
         // The switch of a canvas whose node has no name
         constexpr const char* kUnnamedCanvas = "(unnamed)";
+        constexpr const char* kDegreeSign = "\xc2\xb0";
         // A device at least this wide (logical points, portrait) is shown with the tablet icon
         constexpr uint32_t kTabletMinWidth = 600;
 
@@ -79,9 +80,20 @@ namespace BECore {
             return !shape.custom && !HasDevice(shape) && shape.aspect == ViewportAspect::Free;
         }
 
+        // The ratio of an aspect preset as its row of the size combo names it, after the icon
+        StringView AspectName(ViewportAspect aspect) {
+            const StringView label = kAspectLabels[static_cast<size_t>(aspect)];
+            return label.substr(label.find(' ') + 1);
+        }
+
         // The text of a variant in the view combo: its name, or its number when it has none
         String VariantLabel(const SceneViewVariant& variant, size_t index) {
             return variant.name.Empty() ? Format("{} #{}", ICON_LC_EYE, index) : Format("{} {}", ICON_LC_EYE, variant.name.ToStringView());
+        }
+
+        bool SameSnap(const Gizmo::SnapSettings& left, const Gizmo::SnapSettings& right) {
+            return left.position == right.position && left.angle == right.angle && left.scale == right.scale && left.positionStep == right.positionStep && left.angleStep == right.angleStep &&
+                   left.scaleStep == right.scaleStep;
         }
 
         // The same nodes with the same names in the same order
@@ -141,6 +153,7 @@ namespace BECore {
         _view.viewItems.push_back(kViewDefaultLabel);
         PublishCamera(0.0f, false);
         WriteView();
+        SyncButtonTexts(nullptr);
     }
 
     TypedRef ViewportToolbarModel::GetObject() {
@@ -171,6 +184,7 @@ namespace BECore {
         }
         SyncScene(scene);
         WriteView();
+        SyncButtonTexts(scene);
         EmitChanges();
     }
 
@@ -406,6 +420,67 @@ namespace BECore {
             _textView = active;
             const StringView name = active.index < 0 ? StringView("default") : active.name.ToStringView();
             _view.viewText = Format("View: {} {:.0f} x {:.0f}", name, active.width, active.height);
+        }
+    }
+
+    void ViewportToolbarModel::SyncButtonTexts(const Scene* scene) {
+        if (!_snapShown || !SameSnap(*_snapShown, _gizmo.snap)) {
+            _snapShown = _gizmo.snap;
+            MakeSnapText();
+        }
+        const Optional<int32_t> forced = GetForcedView(scene);
+        const PoolString forcedName = forced && *forced >= 0 ? scene->GetViewVariants()[static_cast<size_t>(*forced)].name : PoolString{};
+        if (!_badgeShape || !(*_badgeShape == _shape) || _badgeView != forced || _badgeViewName != forcedName) {
+            _badgeShape = _shape;
+            _badgeView = forced;
+            _badgeViewName = forcedName;
+            MakeSizeBadge(scene);
+        }
+    }
+
+    void ViewportToolbarModel::MakeSnapText() {
+        String& text = _view.snapText;
+        text = "Snap";
+        const char* separator = ": ";
+        const auto addStep = [&text, &separator](bool on, float step, const char* unit) {
+            if (on) {
+                text += Format("{}{:g}{}", separator, step, unit);
+                separator = ", ";
+            }
+        };
+        addStep(_gizmo.snap.position, _gizmo.snap.positionStep, "");
+        addStep(_gizmo.snap.angle, _gizmo.snap.angleStep, kDegreeSign);
+        addStep(_gizmo.snap.scale, _gizmo.snap.scaleStep, "x");
+    }
+
+    void ViewportToolbarModel::MakeSizeBadge(const Scene* scene) {
+        String& text = _view.sizeBadge;
+        text.clear();
+        if (_shape.custom) {
+            text = Format("{} x {}", _shape.customWidth, _shape.customHeight);
+        } else if (HasDevice(_shape)) {
+            const StringView name = UIPreview::GetDevices()[static_cast<size_t>(_shape.device)].name;
+            text.assign(name.data(), name.size());
+        } else if (!IsFree(_shape)) {
+            const StringView name = AspectName(_shape.aspect);
+            text.assign(name.data(), name.size());
+        }
+        if (_shape.rotated && !IsFree(_shape)) {
+            text += ", rotated";
+        }
+        if (!_badgeView) {
+            return;
+        }
+        if (!text.empty()) {
+            text += ", ";
+        }
+        if (*_badgeView < 0) {
+            text += "Default";
+        } else if (_badgeViewName.Empty()) {
+            text += Format("#{}", *_badgeView);
+        } else {
+            const StringView name = _badgeViewName.ToStringView();
+            text.append(name.data(), name.size());
         }
     }
 

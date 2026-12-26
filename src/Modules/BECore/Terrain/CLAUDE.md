@@ -7,8 +7,15 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 - **One node, one tile:** its own height map, size and material, loaded and dropped with the node. Land larger than a tile is several nodes side by side; their border samples have to agree, nothing stitches them.
 - **Placement:** the node's world position is the middle of the tile and the height 0 of its samples. A turn or a scale is not read (a `ReportProblems()` warning): queries stay a subtraction.
 - **Height map** (`heightMap`): raw little-endian 16-bit samples, no header, square, 2^m + 1 a side (`.r16`; git has to treat it as binary). A sample of 0 is `minHeight`, 65535 is `maxHeight`. The first row is the -Z edge, each row runs from -X to +X, so an image with its top toward -Z lines up with it.
+- **Loaded ahead:** `CollectAssets()` names the texture, the material file and a `.r16` height map, so a streamed piece reads them before it goes in and a web page downloads them. The attach takes the height map from the resource cache when it is there (`HeightMapResource`), else reads the file and stores nothing, so a tile outside streaming reads a rewritten file again. A height map under another name is only read at the attach.
 - **Generated ground:** `SetHeights()` takes metres instead of a file, not saved, over the same `size`.
 - **A rewritten file** is not watched: whoever writes a `.r16` calls `ReloadTerrainHeightMaps()` with the loaded scenes and the path as `heightMap` spells it. Generated ground stays.
+
+## Streamed tiles
+
+- **Only the file is read ahead.** The heights, the strips, the chunk meshes and the collider's shape are made on the main thread, in the frame the tile goes in or is first drawn.
+- **The cost grows with the square of the side** (the samples, not the metres), mostly meshes and shape. Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 one tile can take more than a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
+- `nodesPerFrame` does not spread the work of one tile: it is one node.
 
 ## The surface
 

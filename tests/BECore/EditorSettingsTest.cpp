@@ -457,9 +457,9 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(settings.SavePreferences());
         const JsonFile file = ReadJsonFile("preferences.json");
-        // The keys the old file had keep their values, the six of later builds are added, and nothing else is
+        // The keys the old file had keep their values, the seven of later builds are added, and nothing else is
         ASSERT_TRUE(file.Root().IsObject());
-        EXPECT_EQ(file.Root().Size(), 12u);
+        EXPECT_EQ(file.Root().Size(), 13u);
         EXPECT_EQ(Under(file, {"version"}).AsInt64(), 1);
         EXPECT_EQ(TextUnder(file, {"theme"}), "Classic");
         EXPECT_EQ(Under(file, {"fontScale"}).AsDouble(), 1.5);
@@ -473,6 +473,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Under(file, {"consoleHistory"}).IsArray());
         EXPECT_EQ(Under(file, {"autostartMcp"}).AsBool(), false);
         EXPECT_EQ(TextUnder(file, {"layout"}), "auto");
+        EXPECT_TRUE(Under(file, {"recentFiles"}).IsArray());
     }
 
     TEST_F(EditorSettingsTest, TheViewportInputModeIsPlayWhenTheKeyIsMissing) {
@@ -640,6 +641,22 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(EditorSettingsTest, TheRecentFilesRoundTripNewestFirstAndOnlyTheNewestAreKept) {
+        EditorPreferences changed;
+        for (size_t i = 0; i <= kStoredRecentFiles; ++i) {
+            changed.recentFiles.push_back("assets/{}.png"_format(i));
+        }
+        EditorSettings writer(_directory);
+        writer.SetPreferences(changed);
+        ASSERT_TRUE(writer.SavePreferences());
+
+        EditorSettings reader(_directory);
+        reader.Load();
+        const Vector<String>& kept = reader.GetPreferences().recentFiles;
+        ASSERT_EQ(kept.size(), kStoredRecentFiles);
+        EXPECT_EQ(kept.front(), "assets/0.png");
+    }
+
     TEST_F(EditorSettingsTest, AutostartMcpIsOffByDefaultAndRoundTrips) {
         {
             EditorSettings settings(_directory);
@@ -750,6 +767,7 @@ namespace BECore::Tests {
   "externalEditor": "code -g {file}:{line}",
   "fontScale": 1.100000023841858,
   "layout": "auto",
+  "recentFiles": [],
   "theme": "Classic",
   "version": 1,
   "viewportGrid": false,

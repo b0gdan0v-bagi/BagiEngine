@@ -109,7 +109,7 @@ namespace BECore {
                 if (count == 0 || !IsInRange(group, view.cameraPosition, borders)) {
                     continue;
                 }
-                const InstanceSetDraw draw{i, group.first, count, borders.value_or(LodFadeBorders{})};
+                const InstanceSetDraw draw{i, group.first, count, borders.value_or(LodFadeBorders{}), group.sway > 0.0f && !HasOwnShader(set)};
                 const Aabb bounds = SwayedBounds(group, view.windFactor);
                 if (!view.camera || view.camera->Intersects(bounds)) {
                     _lit.push_back(draw);

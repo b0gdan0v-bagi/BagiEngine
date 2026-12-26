@@ -21,7 +21,6 @@
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
@@ -449,13 +448,17 @@ namespace BECore::Tests {
         int runs = 0;
         ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
         CommandPalette palette;
-        const HotkeyMap hotkeys;
+        const auto gather = [this] {
+            FindSources sources;
+            sources.commands = _commands.GetCommands();
+            return sources;
+        };
         const auto frames = [&] {
             for (int i = 0; i < kSettleFrames; ++i) {
                 ImGui::GetIO().DeltaTime = kFrameSeconds;
                 ImGui::NewFrame();
                 _commands.Sync(&Tools());
-                static_cast<void>(palette.Draw(hotkeys, _commands.GetCommands(), _commands.GetVersion()));
+                static_cast<void>(palette.Draw(gather, _commands.GetVersion(), std::nullopt));
                 ImGui::Render();
             }
         };

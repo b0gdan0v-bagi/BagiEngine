@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/NewAppPanelModel.gen.hpp>
@@ -224,7 +225,7 @@ namespace BECore {
             return launched;
         }
         if (Files().GetProjectFolder().Empty()) {
-            ApplicationEvents::QuitEvent::Emit();
+            CoreManager::GetLifecycle().RequestQuit();
         }
         return {};
     }

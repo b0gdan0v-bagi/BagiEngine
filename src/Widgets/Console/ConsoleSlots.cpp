@@ -208,7 +208,7 @@ namespace BECore {
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImGuiPalette& palette = GetImGuiPalette();
         const float height = static_cast<float>(std::min(count, kOutputVisibleLines)) * ImGui::GetTextLineHeightWithSpacing() + style.WindowPadding.y * 2.0f;
-        ImGui::BeginChild("##consoleOutput", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::BeginChild("##consoleOutput", ImVec2(0.0f, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(count));
         while (clipper.Step()) {

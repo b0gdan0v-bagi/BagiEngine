@@ -64,11 +64,43 @@ namespace BECore {
         // The views of the lit pass's depth (PostChain): config/shaders/SceneDepthView.slang compiled with SCENE_VIEW_DEPTH or SCENE_VIEW_NORMALS
         static constexpr auto sceneDepthView = "SceneDepthView"_intern;
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
+        // The view of the motion vectors (PostChain): SceneDepthView.slang compiled with SCENE_VIEW_MOTION
+        static constexpr auto sceneMotionView = "SceneMotionView"_intern;
+        // The motion of each pixel by the camera (MotionPass): config/shaders/CameraMotion.slang, a full-screen triangle over the lit depth
+        static constexpr auto cameraMotion = "CameraMotion"_intern;
+        // The temporal anti-aliasing of the post chain (TemporalChain): config/shaders/TemporalResolve.slang and TemporalSharpen.slang, each a
+        // full-screen triangle
+        static constexpr auto temporalResolve = "TemporalResolve"_intern;
+        static constexpr auto temporalSharpen = "TemporalSharpen"_intern;
+        // The motion of what moved by itself (MotionPass): config/shaders/ObjectMotion.slang, and the same compiled with SKINNED
+        static constexpr auto objectMotion = "ObjectMotion"_intern;
+        static constexpr auto objectMotionSkinned = "ObjectMotionSkinned"_intern;
+        // The motion of the instance sets the wind bends (MotionPass): ObjectMotion.slang compiled with WIND
+        static constexpr auto objectMotionWind = "ObjectMotionWind"_intern;
+        // The reactive share of the see-through instances and the billboards (MotionPass): config/shaders/MotionReactive.slang, its SKINNED and
+        // BILLBOARD forms
+        static constexpr auto motionReactive = "MotionReactive"_intern;
+        static constexpr auto motionReactiveSkinned = "MotionReactiveSkinned"_intern;
+        static constexpr auto motionReactiveBillboard = "MotionReactiveBillboard"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
         // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang
         static constexpr auto ambientOcclusion = "AmbientOcclusion"_intern;
         static constexpr auto ambientOcclusionBlur = "AmbientOcclusionBlur"_intern;
+        // The depth of field passes (DepthOfFieldChain): config/shaders/DepthOfField.slang compiled with DOF_PREFILTER, DOF_GATHER, DOF_FILL or DOF_COMPOSITE
+        static constexpr auto depthOfFieldPrefilter = "DepthOfFieldPrefilter"_intern;
+        static constexpr auto depthOfFieldGather = "DepthOfFieldGather"_intern;
+        static constexpr auto depthOfFieldFill = "DepthOfFieldFill"_intern;
+        static constexpr auto depthOfFieldComposite = "DepthOfFieldComposite"_intern;
+        // The motion blur passes (MotionBlurChain): config/shaders/MotionBlur.slang compiled with MOTION_BLUR_TILE_X, _TILE_Y, _NEIGHBORS or _GATHER
+        static constexpr auto motionBlurTileX = "MotionBlurTileX"_intern;
+        static constexpr auto motionBlurTileY = "MotionBlurTileY"_intern;
+        static constexpr auto motionBlurNeighbors = "MotionBlurNeighbors"_intern;
+        static constexpr auto motionBlurGather = "MotionBlurGather"_intern;
+        // The decals over the lit depth (DecalPass): config/shaders/Decal3D.slang, the back faces of a box per decal, and the same compiled with
+        // SHADOWED
+        static constexpr auto decal3D = "Decal3D"_intern;
+        static constexpr auto decal3DShadowed = "Decal3DShadowed"_intern;
     };
 
     /// The type of one vertex attribute

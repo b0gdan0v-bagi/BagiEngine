@@ -15,6 +15,7 @@ namespace BECore {
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
         LodFadeBorders fade;  ///< what the set's copies are kept by, when its binding fades
+        bool bends = false;   ///< a wind moves the copies of the group (InstanceGroup::sway), now or not
     };
 
     /**

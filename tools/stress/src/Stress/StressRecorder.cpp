@@ -320,6 +320,7 @@ namespace BECore::Stress {
         line.AddNumber("culledInstances", summary.culledInstances);
         line.AddNumber("culledShadowInstances", summary.culledShadowInstances);
         line.AddBool("culling", context.target.culling);
+        line.AddInteger("decals", context.load.decals);
         line.AddNumber("drawCalls", summary.drawCalls);
         line.AddNumber("drawMs", summary.stages.drawMs);
         line.AddNumber("drawMsP50", summary.stagesP50.drawMs);

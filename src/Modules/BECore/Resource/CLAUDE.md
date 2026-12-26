@@ -18,10 +18,12 @@ ResourceManager (CoreManager::GetResourceManager())
          ├── SkeletonLoader      (.skeleton.xml/.skeleton.bin → SkeletonResource, CPU only, validated; `Skeleton2D/CLAUDE.md`)
          ├── UIDocumentLoader    (.ui.xml → UIDocument; `UI/CLAUDE.md`)
          ├── UIWebDocumentLoader (.ui.html → UIDocument, the web-style front-end; `UI/CLAUDE.md`)
+         ├── HeightMapLoader     (.r16 → HeightMapResource, the bytes only; `Terrain/CLAUDE.md`)
          └── MaterialLoader    (.material.xml → MaterialResource, parse only; `Renderer/Material/CLAUDE.md`)
 
 IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
     ├── XmlResource
+    ├── HeightMapResource
     └── Font
 ```
 
@@ -109,7 +111,7 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 ## Thread Safety
 
 - Overlapping loads of a path may both read the file, and the first stored wins: `GetOrPut` hands every caller that one object. No caller waits for a load in flight, so a `Load` on the main thread cannot deadlock on one.
-- `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture. A reloaded image is no eviction: the same object has the new one.
+- `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the sprite editor) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture. A reloaded image is no eviction: the same object has the new one.
 - Resources are immutable after loading, so concurrent reads are safe. The exceptions change a cached object in place on the main thread: `ReloadTexture` (the size, levels and native handle of a texture, which another thread must not read while it may run) and `MaterialResource`, which `Prepare`, `Reload`, `SetParameter` and a replaced shader change (`Renderer/Material/CLAUDE.md`, "The resource"). The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
 - `LoadAsync` leaves the calling thread only where the loader does (not for textures).

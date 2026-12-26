@@ -223,7 +223,7 @@ namespace BECore::Tests {
         ConfigDocumentStore store;
         store.Initialize();
         store.UseConfigManager(&_configs);
-        ConfigDocumentSource source(store, [] {});
+        ConfigDocumentSource source(store);
         const ContentDocumentsHandle handle = _documents.Add(source);
         ASSERT_TRUE(CallControlText(_service, 1, "doc_open", R"({"path":"config/LoggerConfig.xml"})").IsOk());
 

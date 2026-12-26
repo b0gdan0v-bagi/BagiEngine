@@ -13,12 +13,12 @@
 
 namespace BECore {
 
-    /// The folder of a command and of a panel: the menu bar has one menu per category and the palette shows it beside the title
+    /// The folder of a command and of a panel: the main menu has one menu per category and the palette shows it beside the title
     CORE_ENUM(EditorCommandCategory, uint8_t,
               File,    ///< the project and the program: new, open, quit, the browser's edit layer
               Edit,    ///< undo, redo and the History panel
               Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
-              Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
+              Assets,  ///< content files: Files, the configs, the Sprite Library, the file editors, Generate Art
               App,     ///< running an app and looking inside it: Play, the App panel, Physics, Attach
               Agents,  ///< the chat windows, the Todo panel, MCP and Activity
               Build,   ///< exporting the app
@@ -27,7 +27,7 @@ namespace BECore {
     )
 
     /**
-     * @brief One command of the editor: what the command palette lists and what a hotkey runs.
+     * @brief One command of the editor: what the editor's search lists and what a hotkey runs.
      *
      * The table (GetEditorCommands) is static, so it does not depend on which panels are alive (they die and are
      * re-created at a mode switch). A panel acts on the commands it owns by subscribing to EditorCommandEvent.
@@ -36,7 +36,7 @@ namespace BECore {
         PoolString id;  // "area.action", the key in hotkeys.json and in EditorCommandEvent
         /// Gathered by the generator from the `BE_EDITOR_COMMAND` marker of the id (GetGeneratedEditorCommands); an app's runtime rows say it in code
         EditorCommandCategory category;
-        StringView title;  // shown in the palette and in the hotkey table
+        StringView title;  // shown in the search and in the hotkey table
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (play.step)
@@ -44,6 +44,8 @@ namespace BECore {
         bool idleOnly = false;
         /// A menu whose category is this row's lists it by itself (the panel toggles and plain commands); the stateful items stay explicit in the menu asset
         bool inMenu = false;
+        /// A second, fixed chord of the row: DispatchEditorHotkeys runs it while the hotkey map gives that chord to no command
+        Optional<KeyChord> extraChord = std::nullopt;
     };
 
     /// The display name of @p category (the palette's tag and the menu's title), a static text
@@ -80,6 +82,9 @@ namespace BECore {
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
+        /// Saves every unsaved document `EditorDocuments::SaveAll` can; EditorLayoutWidget runs it and says in a toast what stayed unsaved. `scene.save` saves the
+        /// scene alone
+        BE_EDITOR_COMMAND(kFileSaveAll, "file.saveAll", CATEGORY = File);
         /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).
         /// No desktop menu has it: the palette and an agent do. A host that starts no program does not offer it (EditorHost.h)
         BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);
@@ -135,7 +140,16 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewLayoutPhone, "view.layoutPhone", CATEGORY = View);
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         BE_EDITOR_COMMAND(kPhoneOpen, "phone.open", CATEGORY = View);
-        /// Each shows one workspace (Workspaces.h)
+        /// Send a panel of the dock to the column on the left, under the viewport or into a window of its own, and keep its tab in the rail or drop it; the argument
+        /// is the panel's id. EditorLayoutWidget runs them; a paged layout has none of those places
+        BE_EDITOR_COMMAND(kViewMovePanelLeft, "view.movePanelLeft", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewMovePanelBottom, "view.movePanelBottom", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewMovePanelWindow, "view.movePanelWindow", CATEGORY = View);
+        /// Opens "All", the popup with every panel of the dock (PanelShell/PanelAll.h). EditorLayoutWidget runs it; a paged layout has none
+        BE_EDITOR_COMMAND(kViewAllPanels, "view.allPanels", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewPinPanel, "view.pinPanel", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewUnpinPanel, "view.unpinPanel", CATEGORY = View);
+        /// Each applies one workspace (WorkspaceCatalog.h)
         BE_EDITOR_COMMAND(kWorkspaceScene, "workspace.scene", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceUI, "workspace.ui", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceAnimation, "workspace.animation", CATEGORY = View);
@@ -150,6 +164,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneEditorNewNodeFile, "sceneEditor.newNodeFile", CATEGORY = Scene);
         /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
         BE_EDITOR_COMMAND(kSceneEditorAddNodeFile, "sceneEditor.addNodeFile", CATEGORY = Scene);
+        /// Selects and reveals the node the argument names by its path (`SceneNodePath.h`): the door of an agent to a node, as a row of the search is a person's
+        BE_EDITOR_COMMAND(kSceneEditorSelectNode, "sceneEditor.selectNode", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
@@ -171,7 +187,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPlaySaveState, "play.saveState", CATEGORY = App);
         /// Loads a state dump over the running app; the argument is the path
         BE_EDITOR_COMMAND(kPlayLoadState, "play.loadState", CATEGORY = App);
-        /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
+        /// Flips what a press in the viewport is for, "Clicks: App" (`ViewportInputMode::Play`, the game gets it) or "Clicks: Editor" (`Edit`). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
         /// a bare letter is refused as a hotkey, the keys W / E / R / C / X / F are read by the viewport itself while it has the keys
@@ -209,7 +225,8 @@ namespace BECore {
         /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
         /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
         /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. `insertNode`, `insertAsset` and
-        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter)
+        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter); `detach` takes off what
+        /// would go with the next message
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
         /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps under its name (`TerminalRevert.h`)
@@ -218,10 +235,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalDetach, "terminal.detach", CATEGORY = Agents);
         /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
         BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
         /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
         BE_EDITOR_COMMAND(kTerminalBegin, "terminal.begin", CATEGORY = Agents);
+        /// Shows or hides the chat column; hidden chats go on running
+        BE_EDITOR_COMMAND(kViewAgent, "view.agent", CATEGORY = Agents);
         /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
         BE_EDITOR_COMMAND(kTerminalNewChat, "terminal.newChat", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalStartChat, "terminal.startChat", CATEGORY = Agents);
@@ -252,8 +272,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
+        /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
         BE_EDITOR_COMMAND(kViewConfigEditor, "view.configEditor", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewFileChanges, "view.fileChanges", CATEGORY = Assets);
+        /// Shows Files at the sprite library's file, or with its chip Sprites while there is none; `AssetBrowserPanelModel` takes it, as view.configEditor
         BE_EDITOR_COMMAND(kViewSpriteLibrary, "view.spriteLibrary", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewViewport, "view.viewport", CATEGORY = Scene);
         /// Show and hide the Shaders panel (the `command` of its asset), and the open button of its rows: the argument is the row's `location`, and
@@ -306,6 +328,14 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserMake, "assetBrowser.make", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserConfirm, "assetBrowser.confirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserCancel, "assetBrowser.cancel", CATEGORY = Assets);
+        /// The Asset Browser's tree (AssetBrowserPanelModel, only while its panel is open). reveal takes the virtual path of a listed file or folder, filter the
+        /// name of an AssetTypeFilter; anything else changes nothing and the panel says so. toggleGrid does nothing unless the filter is Texture. closeFile deselects, as the
+        /// close button of the chosen file does
+        BE_EDITOR_COMMAND(kAssetBrowserReveal, "assetBrowser.reveal", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserFilter, "assetBrowser.filter", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCollapseAll, "assetBrowser.collapseAll", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserToggleGrid, "assetBrowser.toggleGrid", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
         /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
@@ -375,19 +405,18 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = App);
-        /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
-        /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
+        /// The commands of the configs, which `ConfigEditorPanelModel` runs whatever is open (its host is a dialog host, config/panels/ConfigEditorPanel.xml); select
+        /// takes the name of a loaded config as the argument, shows its file in Files and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchDiscard, "configEditor.switchDiscard", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchCancel, "configEditor.switchCancel", CATEGORY = Assets);
-        /// The Sprite Library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them and runs them only while its
-        /// panel is open; none takes an argument. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
+        /// The sprite library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them; its asset is a `Bar`,
+        /// so it runs them always. Only select takes an argument, a sprite's name. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
         /// Atlas section; `texture.save` is not one of them (the model takes it while closed too)
         BE_EDITOR_COMMAND(kSpriteLibraryRename, "spriteLibrary.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibrarySelect, "spriteLibrary.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryRescan, "spriteLibrary.rescan", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryAdd, "spriteLibrary.add", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kSpriteLibraryDelete, "spriteLibrary.delete", CATEGORY = Assets);
@@ -424,11 +453,13 @@ namespace BECore {
         /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
         BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
-        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        /// Opens the list of the scene switcher (config/panels/ScenesPanel.xml); ScenesPanelModel owns it
         BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = Scene);
-        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
-        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
-        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        /// The scene switcher (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them; the asset is a bar, so they run with the list closed. listOpened is the
+        /// list's `openCommand` (the rows are made again). new makes a scene named by the argument, else by the list's name field, and opens it; open takes the name of a
+        /// loaded scene as the argument. The question that opens for a scene with unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's
+        /// `closeCommand`), which take no argument
+        BE_EDITOR_COMMAND(kSceneListOpened, "scene.listOpened", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneNew, "scene.new", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpen, "scene.open", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpenSave, "scene.openSave", CATEGORY = Scene);
@@ -437,7 +468,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneDelete, "scene.delete", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteConfirm, "scene.deleteConfirm", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteCancel, "scene.deleteCancel", CATEGORY = Scene);
-        /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
+        /// The Layouts and Delete Layout menus of the main menu (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         BE_EDITOR_COMMAND(kLayoutsMenuOpened, "layouts.menuOpened", CATEGORY = View);
         BE_EDITOR_COMMAND(kLayoutsLoad, "layouts.load", CATEGORY = View);
@@ -474,10 +505,12 @@ namespace BECore {
         BE_REFLECT_FIELD ViewportInputMode viewportInputMode = ViewportInputMode::Play;
         BE_REFLECT_FIELD String externalEditor;
         BE_REFLECT_FIELD Vector<String> consoleHistory;
+        BE_REFLECT_FIELD Vector<String> recentFiles;
 
         EditorPreferencesChangedEvent() = default;
-        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history)
-            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)) {}
+        EditorPreferencesChangedEvent(bool grid, int32_t step, const PreviewSettings& previewSettings, ViewportInputMode inputMode, String editor, Vector<String> history, Vector<String> recent = {})
+            : viewportGrid(grid), viewportGridStep(step), preview(previewSettings), viewportInputMode(inputMode), externalEditor(std::move(editor)), consoleHistory(std::move(history)),
+              recentFiles(std::move(recent)) {}
 
         /// The viewport preview choice carried by the event
         [[nodiscard]] PreviewSettings GetPreview() const {
@@ -519,6 +552,16 @@ namespace BECore {
 
         ConsoleCommandSubmittedEvent() = default;
         explicit ConsoleCommandSubmittedEvent(String text) : command(std::move(text)) {}
+    };
+
+    /// The files chosen last in the Asset Browser changed, newest first: sent by AssetBrowserPanelModel. EditorLayoutWidget keeps them in the preferences
+    /// and does not answer with an EditorPreferencesChangedEvent (the model already holds them).
+    struct RecentFilesChangedEvent : public EventBase<RecentFilesChangedEvent> {
+        BE_EVENT(RecentFilesChangedEvent)
+        BE_REFLECT_FIELD Vector<String> paths;
+
+        RecentFilesChangedEvent() = default;
+        explicit RecentFilesChangedEvent(Vector<String> files) : paths(std::move(files)) {}
     };
 
 }  // namespace BECore

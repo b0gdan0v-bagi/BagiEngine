@@ -3,18 +3,19 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <BECore/Terrain/HeightMapLoader.h>
+#include <BECore/Terrain/HeightMapResource.h>
 #include <Generated/TerrainComponent.gen.hpp>
 #include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        constexpr size_t kMaxHeightMapBytes = size_t{kMaxHeightFieldSide} * kMaxHeightFieldSide * sizeof(uint16_t);
 
         /// By which the rounding of a node's parents may leave the linear part of its world matrix off the identity
         constexpr float kTurnTolerance = 1e-4f;
@@ -28,6 +29,11 @@ namespace BECore {
                 }
             }
             return true;
+        }
+
+        /// Whether a loader takes the name, so that who loads ahead can be told of it
+        bool IsHeightMapAsset(PoolString heightMap) {
+            return heightMap.ToStringView().ends_with(kHeightMapFileSuffix);
         }
 
         const TerrainComponent* FindTile(const Scene& scene, float x, float z) {
@@ -58,6 +64,13 @@ namespace BECore {
         if (_system != nullptr) {
             _system->RemoveTerrain(*this, {});
             _system = nullptr;
+        }
+    }
+
+    void TerrainComponent::CollectAssets(Vector<PoolString>& assets) const {
+        MeshRendererComponent::CollectMaterialAssets(_material, assets);
+        if (IsHeightMapAsset(_heightMap)) {
+            assets.push_back(_heightMap);
         }
     }
 
@@ -105,7 +118,7 @@ namespace BECore {
         if (_heightMap.Empty()) {
             return;
         }
-        if (const std::expected<HeightField, String> loaded = LoadHeightMap(CoreManager::GetFileSystem())) {
+        if (const std::expected<HeightField, String> loaded = TakeHeightMap()) {
             _samples.assign(loaded->Samples().begin(), loaded->Samples().end());
             _side = loaded->Side();
         } else {
@@ -136,6 +149,15 @@ namespace BECore {
         }
     }
 
+    std::expected<HeightField, String> TerrainComponent::TakeHeightMap() const {
+        const IntrusivePtr<IResource> cached = CoreManager::GetResourceManager().GetCache().Get(_heightMap);
+        const HeightMapResource* const map = cached ? cached->Cast<HeightMapResource>() : nullptr;
+        if (map != nullptr && map->GetState() == ResourceState::Loaded) {
+            return MakeHeightField(map->GetBytes());
+        }
+        return LoadHeightMap(CoreManager::GetFileSystem());
+    }
+
     std::expected<HeightField, String> TerrainComponent::LoadHeightMap(const FileSystem& files) const {
         const Path path = files.ResolvePath(_heightMap.ToStringView());
         if (path.Empty()) {
@@ -145,7 +167,11 @@ namespace BECore {
         if (!bytes) {
             return std::unexpected(Format("the height map '{}' cannot be read: {}", _heightMap.ToStringView(), bytes.error()));
         }
-        std::expected<HeightField, String> field = HeightField::FromR16({bytes->data(), bytes->size()}, _size, _minHeight, _maxHeight);
+        return MakeHeightField({bytes->data(), bytes->size()});
+    }
+
+    std::expected<HeightField, String> TerrainComponent::MakeHeightField(Span<const uint8_t> bytes) const {
+        std::expected<HeightField, String> field = HeightField::FromR16(bytes, _size, _minHeight, _maxHeight);
         if (!field) {
             return std::unexpected(Format("the height map '{}': {}", _heightMap.ToStringView(), field.error()));
         }
@@ -199,6 +225,10 @@ namespace BECore {
             } else {
                 problems.Add(ContentSeverity::Error, "heightMap", loaded.error());
             }
+        }
+        if (!_heightMap.Empty() && !IsHeightMapAsset(_heightMap)) {
+            problems.Add(ContentSeverity::Warning, "heightMap",
+                         Format("the height map does not end in '{}': a streamed piece reads it as it goes in, and a web page does not download it", kHeightMapFileSuffix));
         }
         // Metres between samples along the coarser axis; 0 while the number of samples is not known
         const float spacing = side > 1 ? std::max(_size.x, _size.y) / static_cast<float>(side - 1) : 0.0f;

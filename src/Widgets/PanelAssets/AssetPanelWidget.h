@@ -12,6 +12,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/Feedback/UIMotion.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelBars.h>
@@ -184,6 +185,8 @@ namespace BECore {
         void SyncBarRegistration(bool bar);
         /// Keeps a `Docked` asset, and no other kind, in EditorPanelRegistry under the asset's id
         void SyncPanelRegistration(const PanelAsset& asset);
+        /// Lists the panel in PanelCatalog with what @p asset says of its tab, or takes it out; a reload lists it again
+        void SyncCatalogRegistration(const PanelAsset& asset);
         /// Joins `PanelControlRegistry` and takes the kind, the open command and the command list from @p asset; a reload makes them again
         void SyncControlRegistration(const PanelAsset& asset);
         /// The `EndUpdate` of a bar frame whose `Update` ran, once
@@ -244,6 +247,7 @@ namespace BECore {
         /// Declared last, as the next ones: they unregister before the members the bar, the panel and the control registry read are gone
         PanelBarHandle _barHandle;
         EditorPanelHandle _panelHandle;
+        PanelCatalogHandle _catalogHandle;
         PanelControlHandle _controlHandle;
     };
 

@@ -28,6 +28,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -50,13 +51,13 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kEditOutlineThickness = 2.0f;       // the accent outline of the image in the Edit input mode, in screen units
+        constexpr float kPlayFrameThickness = 3.0f;         // the warning frame of the image during a play, in screen units
         constexpr float kSelectionOutlineThickness = 2.0f;  // the outline of the selected node, in screen units
         constexpr float kPercent = 100.0f;
         constexpr float kFrameMargin = 24.0f;  // the room around the selection that F leaves, in screen units
-        constexpr const char* kPlayMark = ICON_LC_GAMEPAD_2 " Play";
-        constexpr const char* kEditMark = ICON_LC_MOUSE_POINTER_2 " Edit";
-        // The first toolbar row of the window, the asset of ViewportToolbarModel
+        constexpr const char* kAppClicksMark = ICON_LC_GAMEPAD_2 " Clicks: App";
+        constexpr const char* kEditorClicksMark = ICON_LC_MOUSE_POINTER_2 " Clicks: Editor";
+        // The toolbar over the image, the asset of ViewportToolbarModel
         constexpr StringView kToolbarAsset = "ViewportToolbarPanel";
         // The grid is not drawn when its lines would be closer than this on screen (a big target shown small)
         constexpr float kMinDrawnGridStep = 2.0f;
@@ -144,10 +145,11 @@ namespace BECore {
             return ImGui::ColorConvertFloat4ToU32(primary ? palette.accent : palette.accentMuted);
         }
 
-        // @p node and its descendants that flash, each as strong as its flash
+        // @p node and its descendants that flash, each as strong as its flash, or that have a pending change, in full
         void DrawTouchedSubtree(ImDrawList& drawList, const ViewportFrame& frame, const Scene& scene, const SceneNode& node) {
-            if (const float alpha = TouchHighlights::GetInstance().NodeAlpha(node.GetRuntimeId()); alpha > 0.0f) {
-                ImVec4 color = GetImGuiPalette().accent;
+            const uint64_t id = node.GetRuntimeId();
+            if (const float alpha = AgentChanges::GetInstance().HasNodeChange(id) ? 1.0f : TouchHighlights::GetInstance().NodeAlpha(id); alpha > 0.0f) {
+                ImVec4 color = GetImGuiPalette().agent;
                 color.w *= alpha;
                 DrawNodeOutlines(drawList, frame, ScenePick::SelectionOutlines(scene, node), ImGui::GetColorU32(color), kTouchOutlineThickness);
             }
@@ -278,7 +280,7 @@ namespace BECore {
         _capture.Refuse("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
-        if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
+        if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow(_underToolbarRight)) {
             toolbar.ClearFindingsOverlay();
         }
     }
@@ -373,12 +375,15 @@ namespace BECore {
 
         // The choices are read after the bar is drawn: its model takes what the controls wrote at the end of the draw, so a choice applies in this frame
         PanelBarsRegistry::Draw(kToolbarAsset);
+        const ImVec2 underToolbar = ImGui::GetCursorScreenPos();
+        _underToolbarRight = ImVec2(underToolbar.x + ImGui::GetContentRegionAvail().x, underToolbar.y);
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         const PreviewSettings preview = toolbar.GetPreview();
         const ViewportInputMode inputMode = EffectiveInputMode(toolbar.GetInputMode(), editingScenes);
         _documentMode.Refresh(inputMode);
         const bool documentMode = _documentMode.IsInForce();
         bool closeDocument = false;
+        bool deleteSelection = false;
 
         // The target is the shape's size (the largest rect of a preset's ratio that fits what is left of the panel, or the exact size
         // of a device or custom size) and is shown at `zoom`, centered in the panel
@@ -512,6 +517,8 @@ namespace BECore {
                 if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
                     FrameSelection(activeScene, shown, zoom);
                 }
+                // The focus and not the hover, and no popup of the window: a destructive key goes only where it was aimed
+                deleteSelection = !documentMode && !typing && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && DeleteKeyPressed();
             } else {
                 _cameraInput.Cancel();
                 _touchCamera.Reset();
@@ -560,9 +567,20 @@ namespace BECore {
                 // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
                 // drag of theirs and of a pointer over one of them
                 const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
+                // A finger pans and taps: it drags no node by its body and owes no click (directPointer)
+                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered, !touchPointer});
                 const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+                const Vec2 pointerTarget = frame.ToTarget(io.MousePos);
+                const ViewportGizmoContext gizmoContext{.scene = activeScene,
+                                                        .selection = {_liveSelection.data(), _liveSelection.size()},
+                                                        .frame = &frame,
+                                                        .editMode = editing,
+                                                        .enabled = nodeGizmoFree,
+                                                        .hovered = imageHovered,
+                                                        .settings = toolbar.GetGizmoSettings(),
+                                                        .noticeRow = _uiGizmos.ShowsReason() ? 1 : 0,
+                                                        .directPointer = !touchPointer,
+                                                        .repeat = RepeatsLastClick(pointerTarget, frame.scale)};
                 const bool nodeTookPress = _gizmos.Update(gizmoContext);
                 const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
                 gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
@@ -572,8 +590,16 @@ namespace BECore {
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress || documentMode, touchPointer, touch.tap);
+            // A press a gizmo had taken and that never moved is a click after all
+            const Optional<Vec2> uiStillClick = _uiGizmos.GetStillClick();
+            if (const Optional<Vec2> still = uiStillClick ? uiStillClick : _gizmos.GetStillClick()) {
+                SendEditClick(ViewportEditClickEvent(still->x, still->y, ImGuiMouseButton_Left), frame.scale);
+            }
             DrawGameMarks(frame.imageMin, frame.imageMax, inputMode);
-            DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+            // While the scenes are edited every click is the editor's, so there is nothing to tell
+            if (!editingScenes) {
+                DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+            }
             _documentMode.EndBadge();
         } else {
             DropLocalInput();
@@ -587,6 +613,10 @@ namespace BECore {
         // After the window's end: the question about unsaved changes is a dialog of its own
         if (closeDocument) {
             EditorCommandEvent::Emit(EditorCommandIds::kDocumentClose);
+        }
+        // After the last use of _liveSelection: the nodes die in the handler
+        if (deleteSelection) {
+            ViewportDeleteRequestEvent::Emit();
         }
     }
 
@@ -783,8 +813,8 @@ namespace BECore {
     }
 
     void ViewportWidget::DrawTouchOutlines(Scene* scene, const ViewportFrame& frame) const {
-        // The walk of the tree is paid only while something flashes
-        if (!scene || !TouchHighlights::GetInstance().HasFlashes()) {
+        // The walk of the tree is paid only while something flashes or waits for the person to decide
+        if (!scene || (!TouchHighlights::GetInstance().HasFlashes() && !AgentChanges::GetInstance().HasNodeChanges())) {
             return;
         }
         ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -799,6 +829,12 @@ namespace BECore {
             _camera.FrameRect(bounds, {panelSize.x, panelSize.y}, baseZoom, kFrameMargin);
         } else {
             _camera.Reset();
+            // Under a document nothing of the selection is framed by design, so there is nothing to explain
+            if (!_documentMode.IsInForce()) {
+                const StringView why = _liveSelection.empty() ? "Nothing is selected to frame: the camera was reset" : "The selection has nothing to frame: the camera was reset";
+                EditorToastEvent::Emit(ToastLevel::Info, why);
+                LOG_INFO("ViewportWidget: {}", why);
+            }
         }
     }
 
@@ -810,10 +846,15 @@ namespace BECore {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(imageMin, imageMax, true);
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            // Inside the image: the frame is half of its thickness in from the edge
+            const float inset = kPlayFrameThickness * 0.5f;
+            drawList->AddRect({imageMin.x + inset, imageMin.y + inset}, {imageMax.x - inset, imageMax.y - inset}, ImGui::ColorConvertFloat4ToU32(palette.warning), 0.0f, 0, kPlayFrameThickness);
+        }
         const auto draw = [&](const char* mark) {
             const ImVec2 textSize = ImGui::CalcTextSize(mark);
             const ImVec2 max(min.x + textSize.x + pad.x * 2.0f, min.y + textSize.y + pad.y * 2.0f);
-            drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+            drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
             drawList->AddText(ImVec2(min.x + pad.x, min.y + pad.y), ImGui::ColorConvertFloat4ToU32(palette.text), mark);
             min.y = max.y + style.ItemSpacing.y;
         };
@@ -841,7 +882,7 @@ namespace BECore {
 
     void ViewportWidget::DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const {
         const bool edit = target == ViewportInputTarget::Editor;
-        const char* mark = edit ? kEditMark : kPlayMark;
+        const char* mark = edit ? kEditorClicksMark : kAppClicksMark;
         const ImGuiPalette& palette = GetImGuiPalette();
         const ImGuiStyle& style = ImGui::GetStyle();
         const ImVec2 textSize = ImGui::CalcTextSize(mark);
@@ -852,12 +893,7 @@ namespace BECore {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(imageMin, imageMax, true);
-        if (edit) {
-            // Inside the image: the outline is half of its thickness in from the edge
-            const float inset = kEditOutlineThickness * 0.5f;
-            drawList->AddRect({imageMin.x + inset, imageMin.y + inset}, {imageMax.x - inset, imageMax.y - inset}, ImGui::ColorConvertFloat4ToU32(palette.accent), 0.0f, 0, kEditOutlineThickness);
-        }
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
         drawList->AddText(ImVec2(min.x + pad.x, min.y + pad.y), ImGui::ColorConvertFloat4ToU32(palette.text), mark);
         drawList->PopClipRect();
     }
@@ -956,9 +992,22 @@ namespace BECore {
         // A press that a pan or a gizmo took gets an empty sink: the press is still followed to its release, but no node is picked under the handle
         ViewportPointer::EditClickSink sink;
         if (!pressTaken) {
-            sink = [](const ViewportEditClickEvent& click) { ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers); };
+            sink = [this, scale = frame.scale](const ViewportEditClickEvent& click) { SendEditClick(click, scale); };
         }
         _pointer.Forward(pointer, inputMode, oneOffModifier, CoreManager::GetUIInput(), sink);
+    }
+
+    void ViewportWidget::SendEditClick(const ViewportEditClickEvent& click, float scale) {
+        const bool plain = click.button == ImGuiMouseButton_Left && click.modifiers == 0;
+        const bool repeat = plain && RepeatsLastClick({click.x, click.y}, scale);
+        if (plain) {
+            _lastClickPoint = Vec2{click.x, click.y};
+        }
+        ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers, repeat);
+    }
+
+    bool ViewportWidget::RepeatsLastClick(const Vec2& point, float scale) const {
+        return _lastClickPoint && !IsBoxSelectDrag(_lastClickPoint->x, _lastClickPoint->y, point.x, point.y, kBoxSelectMinDrag / scale);
     }
 
 }  // namespace BECore

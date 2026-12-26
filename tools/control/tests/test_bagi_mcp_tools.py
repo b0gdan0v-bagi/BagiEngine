@@ -129,7 +129,8 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
         "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
         "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "log_mark", "log_since",
     )  # fmt: skip
-    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + EDITOR_CONTEXT_TOOLS + commands + jobs + run + GUIDE_TOOLS + ("howto",)
+    changes = ("editor_changes", "editor_change_settle")
+    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
     assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
 

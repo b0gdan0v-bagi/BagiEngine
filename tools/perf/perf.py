@@ -171,7 +171,7 @@ def requirement_failure(command: list[str], root: Path) -> str | None:
     try:
         process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
     except OSError as error:
-        return f"requires cannot start: {error}"
+        return f"requires cannot start: {command[0]}: {error.strerror or error}"  # the text of the error names no program on Windows
     try:
         stdout, stderr = process.communicate(timeout=REQUIRES_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -311,9 +311,15 @@ def read_metrics(bench: dict, stdout: str, wall: float) -> dict[str, float]:
 
 def kill_group(process: subprocess.Popen) -> None:
     """SIGKILL to the whole process group of a benchmark started by `run_command`: the children of a script (the app a `stress_frames.py` started)
-    must not outlive it. Windows has no groups here: the process alone."""
+    must not outlive it. Windows has no such groups: the tree under the process, which misses the children of one that has already ended."""
     if sys.platform == "win32":
-        process.kill()
+        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")  # a bare name is looked up in the current folder first
+        try:
+            subprocess.run([taskkill, "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False, timeout=KILL_WAIT_SECONDS)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        process.kill()  # for a taskkill that did not do it; nothing for a process that has ended
         return
     try:
         os.killpg(process.pid, signal.SIGKILL)

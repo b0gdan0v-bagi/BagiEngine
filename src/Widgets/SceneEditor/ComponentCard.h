@@ -38,8 +38,8 @@ namespace BECore {
     };
 
     /**
-     * @brief Draws the card of one component: a framed header (the category stripe, the class icon and name, the flash of a touched component, a checkbox and a
-     * "..." menu) and, while it is open, what @p body draws
+     * @brief Draws the card of one component: a section header with no fill or frame (the class icon in its category's colour, the name, the flash of a touched
+     * component, a checkbox and a "..." menu) and, while it is open, what @p body draws, with a gap above the card
      *
      * The header's item label is `<glyph> <type name>##card`; of a component whose class AllowsSeveral() it is `<glyph> <type name> (<instance label>)###card`,
      * without the parentheses when the label is empty. The checkbox's ends with `##card_enabled` and the menu button's with `##card_menu`
@@ -51,7 +51,9 @@ namespace BECore {
      * and "Remove". Needs a frame in progress; under `BeginDisabled` the
      * whole card is disabled. Allocates nothing in a frame with no click.
      *
-     * @param index Tells the cards of one window apart: the ImGui ids of the card and of its body are under it
+     * Whether the card is open is kept per component type and its place among that type, so it holds for every node that has such a component.
+     *
+     * @param index Tells the cards of one window apart: the ImGui ids of the card's items and of its body are under it
      * @param apply What the menu offers of "Apply to prefab"
      * @param body Draws the fields; returns true when it changed one
      */

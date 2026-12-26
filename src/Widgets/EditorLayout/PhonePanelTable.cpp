@@ -18,11 +18,10 @@ namespace BECore {
 
     Span<const PhonePanelRow> GetPhonePanelTable() {
         using namespace EditorPanelIds;
-        static const Array<PhonePanelRow, 23> rows = {{
+        static const Array<PhonePanelRow, 21> rows = {{
             {kViewport, "Viewport", "monitor", Policy::Shown},
             {kSceneEditor, "Scene Editor", "layers", Policy::Shown},
-            {kConfigEditor, "Config Editor", "settings", Policy::Shown},
-            {kAssetBrowser, "Asset Browser", "folder-open", Policy::Shown},
+            {kAssetBrowser, "Files", "folder-open", Policy::Shown},
             {kConsole, "Console", "file-text", Policy::Shown},
             {kAppPanel, "App", "gamepad-2", Policy::Shown},
             {kActivity, "Activity", "activity", Policy::Shown},
@@ -34,7 +33,6 @@ namespace BECore {
             {kExport, "Export", "package", Policy::Hidden},
             {kFileChanges, "File changes", "file-diff", Policy::Hidden},
             {kPoolStrings, "Pool Strings", "type", Policy::Hidden},
-            {kSpriteLibrary, "Sprite Library", "image", Policy::Hidden},
             {kStringTable, "String Table", "list", Policy::Hidden},
             {kThemeEditor, "Theme Editor", "sun", Policy::Hidden},
             {kParticleEditor, "Particle Editor", "shapes", Policy::Hidden},

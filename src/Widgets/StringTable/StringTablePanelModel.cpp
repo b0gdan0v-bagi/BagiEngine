@@ -124,7 +124,11 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &StringTablePanelModel::OnConfigChanged>(this);
         // The running table was loaded by the game, which may have set strings of its own since: nothing is put there
         Load(false);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); },
+                                                           [this](StringView) {
+                                                               _slot.CommitPending();
+                                                               Save();
+                                                           });
         _slot.Register();
     }
 
@@ -292,9 +296,8 @@ namespace BECore {
         // The write would make that editor drop its edits of the table
         if (isHeld(kTableFile)) {
             _saving = false;
-            EditorToastEvent::Emit(
-                ToastLevel::Error,
-                "Not saved: {} has unsaved edits in the Config Editor or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kTableFile));
+            EditorToastEvent::Emit(ToastLevel::Error,
+                                   "Not saved: {} has unsaved edits in Files or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kTableFile));
             return;
         }
         const bool saved = _configs->SaveConfigText(Names::config, text);
@@ -571,7 +574,8 @@ namespace BECore {
     }
 
     void StringTablePanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
-        if (_document.IsDirty() && !_saving) {
+        // A cell still being typed in is unsaved work too: a way out of the editor has to see it, and the saver writes it
+        if ((_document.IsDirty() || _slot.HasPendingChange()) && !_saving) {
             out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
         }
     }

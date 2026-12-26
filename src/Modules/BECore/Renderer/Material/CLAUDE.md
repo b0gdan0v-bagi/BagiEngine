@@ -52,6 +52,8 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 
 `Renderer3D` draws an instance whose `Material::asset` has its own pipeline (`HasOwnPipeline()`: a shader, cull `Front`, a blend that adds or multiplies, a depth test or write off) as a batch of that material, and one without that like any surface.
 
+A decal takes of a material the lit surface's colour, normal and metallic-roughness and the `blend`, never a shader of its own (`Render3D/Decal.h`).
+
 - **Order:** blend `Add` or `Multiply`, or depth write off, keeps the instances in list order behind the opaque ones (`KeepsListOrder()`). A see-through surface of a shader of its own needs `depthWrite="false"` for that: the renderer does not read its alpha.
 - **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh, solid even with a cutoff; without a shader of its own a static cutout casts a cut-out shadow. Cull `None` casts from both sides.
 - **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. A state the device refuses for the lit surface is drawn in the engine's own. Each is tried and logged once per shader and state.

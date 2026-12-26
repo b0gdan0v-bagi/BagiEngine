@@ -257,4 +257,14 @@ namespace BECore::Tests {
         EXPECT_EQ(_selection.Nodes().data(), data);
     }
 
+    TEST_F(SceneSelectionTest, TheStepThroughAStackGoesDownAndWrapsToTheTop) {
+        SceneNode* const stack[] = {Node("C"), Node("B"), Node("A")};
+
+        EXPECT_EQ(NextInStack(stack, Node("C")), Node("B"));
+        EXPECT_EQ(NextInStack(stack, Node("B")), Node("A"));
+        EXPECT_EQ(NextInStack(stack, Node("A")), Node("C"));
+        EXPECT_EQ(NextInStack(stack, Node("B1")), Node("C"));  // not in the stack
+        EXPECT_EQ(NextInStack({}, Node("A")), nullptr);
+    }
+
 }  // namespace BECore::Tests

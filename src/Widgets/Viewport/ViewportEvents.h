@@ -24,17 +24,24 @@ namespace BECore {
     /// The viewport was clicked while it was in the Edit input mode (or with the one-off modifier held): the game got nothing, and the
     /// click is for the editor (to pick a node under it). Emitted once per press, in target pixels (the scene's own units, as the game
     /// would have got them); @p button is the ImGui index: 0 left, 1 right, 2 middle. @p modifiers are the keys held (bits kSelectionModifierCtrl, kSelectionModifierShift of
-    /// SceneSelection.h): Ctrl toggles the picked node in the selection, Shift adds it.
+    /// SceneSelection.h): Ctrl toggles the picked node in the selection, Shift adds it. @p repeat: a plain left click where the plain left click before it landed, so the editor
+    /// takes the node under the one that click gave.
     struct ViewportEditClickEvent : public EventBase<ViewportEditClickEvent> {
         BE_EVENT(ViewportEditClickEvent)
         BE_REFLECT_FIELD float x = 0.0f;
         BE_REFLECT_FIELD float y = 0.0f;
         BE_REFLECT_FIELD uint8_t button = 0;
         BE_REFLECT_FIELD uint32_t modifiers = 0;
+        BE_REFLECT_FIELD bool repeat = false;
 
         ViewportEditClickEvent() = default;
-        ViewportEditClickEvent(float clickX, float clickY, uint8_t clickButton, uint32_t clickModifiers = 0) : x(clickX), y(clickY), button(clickButton), modifiers(clickModifiers) {}
+        ViewportEditClickEvent(float clickX, float clickY, uint8_t clickButton, uint32_t clickModifiers = 0, bool clickRepeat = false)
+            : x(clickX), y(clickY), button(clickButton), modifiers(clickModifiers), repeat(clickRepeat) {}
     };
+
+    /// Delete or Backspace was pressed with the focus on the "Viewport" window in the Edit input mode: the editor deletes the selected nodes. Emitted outside the window's draw, which holds
+    /// pointers to them
+    struct ViewportDeleteRequestEvent : public EventBase<ViewportDeleteRequestEvent> {};
 
     /// Switches the viewport's outlines of the elements of the active scene whose text does not fit, a cut one too, with their tooltips; they show with every overlay of
     /// the toolbar off. A switch of the running editor and no stored preference: the String Table panel sends it while it is open with its box checked

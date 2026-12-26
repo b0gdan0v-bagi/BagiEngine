@@ -1,6 +1,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -606,6 +607,30 @@ namespace BECore::Tests {
         ASSERT_EQ(_service.Activity().Size(), 1u);
         EXPECT_EQ(_service.Activity().At(0).method, "asset_import");
         EXPECT_EQ(_service.Activity().At(0).client.Get(), client.Get());
+    }
+
+    TEST_F(AssetFilesControlTest, AnImportedAndAMadeFileAreRecordedAsWritesOfTheirClient) {
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");
+        const auto post = [&](StringView method, StringView params) {
+            _service.Post(MakeRequestText(1, method, params), [](const String&) {}, client);
+            _service.Drain();
+        };
+
+        post("asset_import", Params(PictureSource("hero.png")));
+        post("asset_make", R"({"kind":"circle","name":"ball"})");
+        post("asset_make", R"({"kind":"circle","name":"ball"})");
+
+        ASSERT_EQ(_service.FileTouches().Size(), 2u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "assets/textures/hero.png");
+        EXPECT_EQ(_service.FileTouches().At(1).path, "assets/textures/ball.png");
+        EXPECT_EQ(_service.FileTouches().At(1).client.Get(), client.Get());
+        EXPECT_TRUE(_service.FileTouches().At(1).pastUndo);
+
+        post("asset_delete", R"({"path":"assets/textures/hero.png"})");
+
+        ASSERT_EQ(_service.FileTouches().Size(), 2u);
+        EXPECT_EQ(_service.FileTouches().At(1).path, "assets/textures/hero.png");
+        EXPECT_TRUE(_service.FileTouches().At(1).pastUndo);
     }
 
     TEST_F(AssetFilesControlTest, AnImportAsksTheBrowserToListAgainWhereNoWatchReportsIt) {

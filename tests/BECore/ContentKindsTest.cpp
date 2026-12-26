@@ -101,7 +101,7 @@ namespace BECore::Tests {
             _shapeSource = MakeUnique<XmlShapeDocumentSource>(_fileSystem, XmlShapeRegistry::GetInstance(), configs);
             _store.UseConfigManager(&_manager);
             _store.Initialize();
-            _configSource = MakeUnique<ConfigDocumentSource>(_store, [] {});
+            _configSource = MakeUnique<ConfigDocumentSource>(_store);
             _library = New<SpriteLibraryPanelModel>();
             _library->UseConfigManager(&_manager);
 

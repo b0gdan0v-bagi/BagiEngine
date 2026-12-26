@@ -8,7 +8,7 @@ Loaded when `web_smoke.py` or a test of `tools/web` is worked on; the tools them
 
 ## The streamed folders in a browser
 
-`web_stream_smoke.py` drives a `web-debug` page of `BagiStress` through `web_app.py`: a world downloads its probe piece (`tools/stress/config/streamed/`), shows it again after it left, and is a hole once the piece's clip is deleted from the served copy of the dist, which also shows that the page had removed its own file. It is the one run of the whole path of `../CLAUDE.md`, "Streamed folders"; it does not prove a Release or single-thread page, Safari, a phone or a deployed host.
+`web_stream_smoke.py` drives a `web-debug` page of `BagiStress` through `web_app.py`: a world downloads its probe piece (`tools/stress/config/streamed/`), shows it again after it left, and is a hole once the piece's clip, then the height map of its terrain, is deleted from the served copy of the dist, which also shows that the page had removed its own file. It is the one run of the whole path of `../CLAUDE.md`, "Streamed folders"; it does not prove a Release or single-thread page, Safari, a phone or a deployed host.
 
 ```bash
 cmake --build --preset macos-debug --target BagiStressCook

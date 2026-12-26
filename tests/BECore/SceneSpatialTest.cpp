@@ -2,17 +2,26 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/DepthOfField.h>
+#include <BECore/Renderer/Render3D/MotionBlur.h>
+#include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Origin/OriginShiftComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/GlbBuilder.h>
 #include <Common/LogRecorder.h>
 #include <Common/MathTestSupport.h>
 #include <Common/Printers.h>
@@ -24,6 +33,7 @@
 #include <Common/TempPath.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
+#include <chrono>
 #include <gtest/gtest.h>
 #include <numbers>
 
@@ -405,6 +415,370 @@ namespace BECore::Tests {
         EXPECT_EQ(plain._lutStrength, 1.0f);
         EXPECT_EQ(plain._vignetteStrength, 0.0f);
         EXPECT_EQ(plain._vignetteRadius, 0.5f);
+    }
+
+    TEST_F(SceneSpatialTest, TheDepthOfFieldFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const DepthOfFieldSettings& depthOfField = System().GetFilledScene().post.depthOfField;
+        EXPECT_EQ(depthOfField.aperture, 0.0f) << "off until a camera asks";
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_dofAperture = 0.5f;
+        camera->_dofFocusDistance = 3.0f;
+        camera->_dofMaxBlur = 0.01f;
+        Draw();
+
+        EXPECT_EQ(depthOfField.aperture, 0.5f);
+        EXPECT_EQ(depthOfField.focusDistance, 3.0f);
+        EXPECT_EQ(depthOfField.maxBlur, 0.01f);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsDepthOfFieldFromContentAndAFileWithoutTheFieldsAsksForNone) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Focused"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" dofAperture="0.25" dofFocusDistance="4" dofFocusNode="mark" dofMaxBlur="0.03"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+  <node name="Mark" refId="mark"/>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Focused"_intern));
+        const Camera3DComponent& focused = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(focused._dofAperture, 0.25f);
+        EXPECT_EQ(focused._dofFocusDistance, 4.0f);
+        EXPECT_EQ(focused._dofMaxBlur, 0.03f);
+        EXPECT_EQ(focused._dofFocusNode.Get(focused.GetNode()), FindNodeBelow(scene.GetRootNode(), "Mark"));
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(IsDepthOfFieldOn(plain.MakePostSettings().depthOfField));
+        EXPECT_TRUE(plain._dofFocusNode.IsEmpty());
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsTemporalAaFromContentAndAFileWithoutTheFieldsAsksForNone) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Steady"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" taa="true" taaSharpness="0.5"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Steady"_intern));
+        const Camera3DComponent& steady = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_TRUE(steady.MakePostSettings().taa.enabled);
+        EXPECT_EQ(steady.MakePostSettings().taa.sharpness, 0.5f);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(plain.MakePostSettings().taa.enabled);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsMotionBlurFromContentAndAFileWithoutTheFieldsAsksForNone) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Fast"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" motionBlurStrength="0.5" motionBlurMaxLength="0.03"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Fast"_intern));
+        const Camera3DComponent& fast = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(fast.MakePostSettings().motionBlur.strength, 0.5f);
+        EXPECT_EQ(fast.MakePostSettings().motionBlur.maxLength, 0.03f);
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(IsMotionBlurOn(plain.MakePostSettings().motionBlur));
+    }
+
+    TEST_F(SceneSpatialTest, AMotionIdStaysWithItsInstanceAndIsNeverTakenByALaterRenderer) {
+        GiveADevice();
+        const auto ids = [this] {
+            Vector<uint64_t> found;
+            EXPECT_EQ(FillCount(), kInstances);
+            for (const MeshInstance& instance : System().GetFilledScene().instances) {
+                EXPECT_NE(instance.motionId, 0u);
+                EXPECT_EQ(eastl::find(found.begin(), found.end(), instance.motionId), found.end()) << "one instance each";
+                found.push_back(instance.motionId);
+            }
+            return found;
+        };
+
+        const Vector<uint64_t> before = ids();
+        Node("Left").FindTransform()->SetPosition({-3.0f, 0.0f, 0.0f});
+        EXPECT_EQ(ids(), before) << "a moved thing is the same thing";
+
+        // The new renderer may well be made where the old one was
+        SceneNode& left = Node("Left");
+        left.RemoveComponent(Require(left.GetComponent<MeshRendererComponent>()));
+        left.AddComponent(New<MeshRendererComponent>());
+        const Vector<uint64_t> after = ids();
+
+        ASSERT_EQ(after.size(), before.size());
+        size_t kept = 0;
+        for (const uint64_t id : after) {
+            kept += eastl::find(before.begin(), before.end(), id) != before.end() ? 1 : 0;
+        }
+        EXPECT_EQ(kept, kInstances - 2) << "the body and the face of the new renderer are new things";
+    }
+
+    TEST_F(SceneSpatialTest, ModelRenderersOfOneFileHaveMotionIdsOfTheirOwn) {
+        GiveADevice();
+        TestTempFolder folder{"spatial_motion"};
+        GlbBuilder builder;
+        const uint32_t triangle = builder.Accessor<float>("VEC3", {-0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}},{{"mesh":0}}])", triangle));
+        const PoolString path = PoolString::Intern(folder.Write("two.glb", String(reinterpret_cast<const char*>(file.data()), file.size())));
+        for (const StringView name : {"Left", "Right"}) {
+            SceneNode& node = Node(name);
+            node.GetComponent<MeshRendererComponent>()->SetEnabled(false);
+            const IntrusivePtr<ModelRendererComponent> model = New<ModelRendererComponent>();
+            model->_model = path;
+            node.AddComponent(model);
+        }
+        Node("Floor").GetComponent<MeshRendererComponent>()->SetEnabled(false);
+
+        ASSERT_EQ(FillCount(), 4u) << "two nodes of the file, twice";
+
+        const Vector<MeshInstance>& instances = System().GetFilledScene().instances;
+        for (size_t i = 0; i < instances.size(); ++i) {
+            EXPECT_NE(instances[i].motionId, 0u);
+            for (size_t other = 0; other < i; ++other) {
+                EXPECT_NE(instances[i].motionId, instances[other].motionId);
+            }
+        }
+    }
+
+    TEST_F(SceneSpatialTest, AnotherViewCameraAndCutHistoryAreACutOfThePicture) {
+        GiveADevice();
+        const auto cut = [this] {
+            EXPECT_EQ(FillCount(), kInstances);
+            return System().GetFilledScene().temporal.cut;
+        };
+        const auto eye = Node("Eye").GetComponent<Camera3DComponent>();
+        const IntrusivePtr<Camera3DComponent> other = New<Camera3DComponent>();
+        Node("Group").AddComponent(other);
+        uint64_t last = cut();
+        const auto isCut = [&last, &cut] {
+            const uint64_t now = cut();
+            const bool differs = now != last;
+            last = now;
+            return differs;
+        };
+
+        Node("Eye").FindTransform()->SetPosition({0.0f, 9.0f, 0.0f});
+        EXPECT_FALSE(isCut()) << "a camera that moves, however far, is no cut by itself";
+        other->CutHistory();
+        EXPECT_FALSE(isCut()) << "not the camera of the picture";
+        eye->CutHistory();
+        EXPECT_TRUE(isCut());
+        EXPECT_FALSE(isCut()) << "once a call";
+
+        eye->SetEnabled(false);
+        EXPECT_TRUE(isCut()) << "another camera";
+        eye->SetEnabled(true);
+        EXPECT_TRUE(isCut()) << "and back";
+        Node("Eye").RemoveComponent(*eye);
+        EXPECT_TRUE(isCut()) << "the camera of the picture left";
+    }
+
+    TEST_F(SceneSpatialTest, TheMomentOfThePictureIsTheGameFrameWhichAHeldFrameKeeps) {
+        GiveADevice();
+        Time& time = CoreManager::GetTime();
+        const auto moment = [this] {
+            EXPECT_EQ(FillCount(), kInstances);
+            return System().GetFilledScene().temporal.frame;
+        };
+
+        time.Advance(1.0 / 32);
+        const Optional<uint64_t> first = moment();
+        time.Hold();
+        EXPECT_EQ(moment(), first);
+        time.Advance(1.0 / 32);
+        EXPECT_NE(moment(), first);
+        time.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, TheMomentsAreAsFarApartAsTheScreenSawThemWhateverTheTimeScale) {
+        using namespace std::chrono_literals;
+        constexpr double kFrame = 1.0 / 32;
+        constexpr auto kWallFrame = 31250us;
+        constexpr double kClockTolerance = 1e-9;
+        GiveADevice();
+        Time& time = CoreManager::GetTime();
+        time.Reset();
+        const auto seconds = [this] {
+            EXPECT_EQ(FillCount(), kInstances);
+            return Require(System().GetFilledScene().temporal.seconds);
+        };
+        Time::Clock::time_point now{};
+        time.TickAt(now);
+        double last = seconds();
+        const auto passed = [&last, &seconds] {
+            const double total = seconds();
+            const double since = total - last;
+            last = total;
+            return since;
+        };
+
+        time.TickAt(now += kWallFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance);
+        time.Hold(now += kWallFrame);
+        EXPECT_EQ(passed(), 0.0) << "a held frame";
+        time.SetTimeScale(0.5);
+        time.TickAt(now += kWallFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance) << "a slowed game moves half as far between two pictures as far apart";
+        time.Reset();
+        EXPECT_EQ(passed(), 0.0) << "a game time that was set back";
+        time.Advance(kFrame);
+        EXPECT_NEAR(passed(), kFrame, kClockTolerance);
+        time.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, ABlurredPictureAsksForOneMoreFrameAfterTheMotionStops) {
+        const auto device = GiveADevice();
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Aces;
+        camera->_motionBlurStrength = 1.0f;
+        Time& time = CoreManager::GetTime();
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        const auto asks = [this, &device, &time, &demand] {
+            const FrameDemand::Clock::time_point now{};
+            demand.Reset();
+            demand.Configure({.mode = FramePacingMode::OnDemand});
+            for (int i = 0; i <= FrameDemand::kSettleFrames; ++i) {  // what a new loop owes
+                demand.BeginFrame(now);
+                demand.EndFrame();
+            }
+            demand.BeginFrame(now);
+            time.Advance(1.0 / 32);
+            device->draws.clear();
+            device->NewFrame();
+            Draw();
+            demand.EndFrame();
+            return demand.Plan(now, {}).kind == FramePlanKind::Frame;
+        };
+
+        EXPECT_FALSE(asks()) << "the first picture has nothing before it";
+        EXPECT_FALSE(asks()) << "nothing moved";
+        EXPECT_EQ(std::count_if(device->draws.begin(), device->draws.end(), [](const RecordedDraw& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::motionBlurGather); }), 1)
+            << "the camera's fields reach the picture";
+        Node("Left").FindTransform()->SetPosition({-3.0f, 0.0f, 0.0f});
+        EXPECT_TRUE(asks()) << "the picture holds a streak";
+        EXPECT_FALSE(asks()) << "the sharp picture after it is the last";
+        ASSERT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        time.Reset();
+        demand.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, AnOriginShiftIsNoMotionAndNoCut) {
+        const auto device = GiveADevice();
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Aces;
+        camera->_taa = true;
+        Node("Floor").GetComponent<MeshRendererComponent>()->SetEnabled(false);  // it has no transform, so no shift moves it
+        Time& time = CoreManager::GetTime();
+        const auto movedDraws = [this, &device, &time] {
+            time.Advance(1.0 / 32);
+            device->draws.clear();
+            device->NewFrame();
+            Draw();
+            return std::count_if(device->draws.begin(), device->draws.end(), [](const RecordedDraw& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::objectMotion); });
+        };
+        movedDraws();
+        const uint64_t cut = System().GetFilledScene().temporal.cut;
+
+        const IntrusivePtr<OriginShiftComponent> focus = New<OriginShiftComponent>();
+        focus->_shiftDistance = 1.0f;
+        Node("Group").AddComponent(focus);
+        _manager->UpdateAll();
+        ASSERT_NE(GetScene().GetOrigin().x, 0.0) << "the scene was shifted";
+
+        EXPECT_EQ(movedDraws(), 0);
+        EXPECT_EQ(System().GetFilledScene().temporal.cut, cut);
+        ASSERT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        Node("Left").FindTransform()->SetPosition({-3.0f, 0.0f, 0.0f});
+        EXPECT_GT(movedDraws(), 0) << "what does move is drawn";
+        time.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, AStillAntiAliasedPictureAsksForFramesUntilItSettlesAndAPauseAsksForNone) {
+        GiveADevice();
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_tonemap = Tonemap::Aces;
+        camera->_taa = true;
+        Time& time = CoreManager::GetTime();
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        demand.Reset();
+        demand.Configure({.mode = FramePacingMode::OnDemand});
+        const FrameDemand::Clock::time_point now{};
+        const auto drawnFrames = [this, &time, &demand, &now](bool paused) {
+            uint32_t frames = 0;
+            do {
+                demand.BeginFrame(now);
+                if (paused) {
+                    time.Hold();
+                } else {
+                    time.Advance(1.0 / 32);
+                }
+                Draw();
+                demand.EndFrame();
+                ++frames;
+            } while (demand.Plan(now, {}).kind == FramePlanKind::Frame && frames < 4 * kJitterLength);
+            return frames;
+        };
+
+        const uint32_t settling = drawnFrames(false);
+        EXPECT_GE(settling, kJitterLength) << "a cycle of moments";
+        EXPECT_LT(settling, 2 * kJitterLength);
+
+        camera->CutHistory();
+        demand.Reset();
+        demand.Configure({.mode = FramePacingMode::OnDemand});
+        EXPECT_LE(drawnFrames(true), static_cast<uint32_t>(FrameDemand::kSettleFrames) + 1) << "nothing but what a new loop owes";
+        time.Reset();
+        demand.Reset();
+    }
+
+    TEST_F(SceneSpatialTest, TheFocusFollowsItsNodeByTheDepthAlongTheViewAndKeepsTheFieldWhereTheNodeGivesNone) {
+        constexpr float kFieldDistance = 3.0f;
+        GiveADevice();
+        SceneNode& target = Node("Left");  // at (-1, 2, 3), before a camera at (0, 8, 0) that looks down
+        target.SetRefId("mark"_intern);
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_dofAperture = 0.5f;
+        camera->_dofFocusDistance = kFieldDistance;
+        camera->_dofFocusNode.SetText("mark"_intern);
+        const auto focusDistance = [this] {
+            Draw();
+            return System().GetFilledScene().post.depthOfField.focusDistance;
+        };
+
+        EXPECT_NEAR(focusDistance(), 6.0f, kTolerance) << "the depth along the view, not the distance from the camera";
+        SceneSpatialSystem& system = System();
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+
+        const auto transform = target.GetComponent<TransformComponent>();
+        transform->SetPosition({-2.0f, -2.0f, 0.0f});
+        EXPECT_NEAR(focusDistance(), 8.0f, kTolerance) << "a moved node";
+        Node("Eye").GetComponent<TransformComponent>()->SetPosition({0.0f, 9.0f, 0.0f});
+        EXPECT_NEAR(focusDistance(), 9.0f, kTolerance) << "a moved camera";
+
+        transform->SetPosition({-2.0f, 10.0f, 0.0f});
+        EXPECT_EQ(focusDistance(), kFieldDistance) << "a node behind the camera";
+        transform->SetPosition({-2.0f, -2.0f, 0.0f});
+        camera->_dofFocusNode.SetText("gone"_intern);
+        EXPECT_EQ(focusDistance(), kFieldDistance) << "no such node";
     }
 
     /// A camera with a colour table: the files of the folder are whatever bytes, the decoder of the renderer answers a strip of 16 and counts

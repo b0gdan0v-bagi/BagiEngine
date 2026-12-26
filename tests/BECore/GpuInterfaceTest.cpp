@@ -4,10 +4,15 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/MotionBlurChain.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Render3D/TemporalChain.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
@@ -1202,16 +1207,32 @@ namespace BECore::Tests {
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
                                          PostChain::MakeViewPipelineDesc(PostView::Depth),
                                          PostChain::MakeViewPipelineDesc(PostView::Normals),
+                                         PostChain::MakeViewPipelineDesc(PostView::Motion),
+                                         MotionPass::MakeCameraPipelineDesc(),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Resolve),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Sharpen),
+                                         MotionPass::MakeObjectPipelineDesc(false),
+                                         MotionPass::MakeObjectPipelineDesc(true),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Prefilter),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileX),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather),
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
                                          UpscalePass::MakePipelineDesc(),
                                          AmbientOcclusionPass::MakeOcclusionPipelineDesc(),
-                                         AmbientOcclusionPass::MakeBlurPipelineDesc()};
+                                         AmbientOcclusionPass::MakeBlurPipelineDesc(),
+                                         DecalPass::MakePipelineDesc(false, BlendMode::Alpha, ColorFormat::Output),
+                                         DecalPass::MakePipelineDesc(true, BlendMode::Multiply, ColorFormat::Rgba16Float)};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();

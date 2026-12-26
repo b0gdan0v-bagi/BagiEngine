@@ -29,6 +29,21 @@ namespace BECore {
         Requested() = {popup, ImGui::GetFrameCount()};
     }
 
+    void DismissTopPopup() {
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        if (context.OpenPopupStack.Size == 0) {
+            return;
+        }
+        const ImGuiPopupData& top = context.OpenPopupStack.back();
+        // A modal whose owner draws it is closed by the owner, which has a state to clear; anything else is ImGui's alone
+        const bool drawn = top.Window != nullptr && (top.Window->Active || top.Window->WasActive);
+        if (drawn && (top.Window->Flags & ImGuiWindowFlags_Modal) != 0) {
+            RequestBackDismiss(top.PopupId);
+        } else {
+            ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+        }
+    }
+
     bool TakeBackDismiss() {
         DismissRequest& request = Requested();
         // A request nobody took must not close the same popup when it is opened again later

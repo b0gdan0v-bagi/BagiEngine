@@ -67,6 +67,15 @@ namespace BECore {
             if (!limits._vignette) {
                 post.ldr.vignette.strength = 0.0f;
             }
+            if (!limits._depthOfField) {
+                post.depthOfField.aperture = 0.0f;
+            }
+            if (!limits._temporalAa) {
+                post.taa.enabled = false;
+            }
+            if (!limits._motionBlur) {
+                post.motionBlur.strength = 0.0f;
+            }
         }
 
         void LimitAmbientOcclusion(const RenderQualityLimits& limits, AmbientOcclusionSettings& occlusion) {

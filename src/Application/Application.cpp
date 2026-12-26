@@ -555,7 +555,9 @@ namespace BECore {
             LOG_WARNING("Run mode: Ctrl+Shift+E ignored, a headless run gets no keys");
             return;
         }
-        CoreManager::GetWidgetManager().RequestToggle();
+        if (!CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch)) {
+            CoreManager::GetWidgetManager().RequestToggle();
+        }
     }
 #endif
 

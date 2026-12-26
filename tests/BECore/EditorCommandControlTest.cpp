@@ -109,7 +109,7 @@ namespace BECore::Tests {
         class EditorCommandControlTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; }, [this] { return drawn; });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -166,10 +166,29 @@ namespace BECore::Tests {
             ControlService service;
             Vector<EditorCommand> rows;
             Vector<String> unsaved;
+            bool drawn = true;  // the editor has drawn its first frame
             int64_t lastId = 0;
         };
 
     }  // namespace
+
+    TEST_F(EditorCommandControlTest, ACommandThatArrivesBeforeTheFirstFrameRunsAfterIt) {
+        CommandRecorder recorder;
+        drawn = false;
+        ControlReply reply;
+        service.Post(MakeRequestText(++lastId, "editor_command", R"({"id":"view.poolStrings"})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        service.EndFrame();
+        service.EndFrame();
+        EXPECT_TRUE(recorder.ids.empty()) << "the panels are not set yet";
+
+        drawn = true;
+        service.EndFrame();
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids.front(), kOpener);
+        service.EndFrame();
+        EXPECT_TRUE(reply.IsOk()) << reply.Text().data();
+    }
 
     TEST_F(EditorCommandControlTest, GroupsCountTheRowsAnAgentMayRun) {
         const ControlReply reply = List();

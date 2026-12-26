@@ -3,23 +3,23 @@
 ## The editor's commands
 <!-- keywords: editor_commands, editor_command, command row, menu, palette, hotkey, run a command -->
 
-Menus, palette and hotkeys run one row table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `editor_commands(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and its panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
+Menus, toolbar, search and hotkeys run one row table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
 
-`editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means sent, not changed: read the effect with `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row.
+`editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means sent, not changed: read `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row. `sceneEditor.selectNode` selects a node by path.
 
-`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button works only while its panel is open, else `panel_closed`: run the `view.*` row the message names first. `enabled` does not know a button its panel disabled.
+`editor_commands(id=...)` lists the `inputs` of the row's panel: set them first with `editor_panel_set` (topic `panels`). A button works only while its panel is open, else `panel_closed`: run the `view.*` row the message names first. `enabled` does not know a button its panel disabled.
 
 ## Long rows
 <!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->
 
-Over many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (progress) and, when the panel took the command, `job`; no `job`: it refused (a run is going), see `watch`. `export.check` ends in one frame, no job. `editor_commands(id="export.start")`: `available`, else `unavailable` says why.
+Over frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (progress) and, when the panel took the command, `job`; no `job`: refused (a run is going), see `watch`. `export.check` ends in one frame, no job. `editor_commands(id="export.start")`: `available`, else `unavailable` says why.
 
 Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` cancels. An export lands in `result.folder` (a project's: under `<project>/dist/`).
 
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->
 
-The selection: `editor_selection`. The Viewport's picture: `viewport_screenshot`. Recent errors: `log_since(mark=0, level="error")`, or a mark of `log_mark`. `editor_state` (unsaved changes), `editor_panels()` (open panels), `status`.
+The selection: `editor_selection`. The picture: `viewport_screenshot`. Recent errors: `log_since(mark=0, level="error")`, or a mark of `log_mark`. `editor_state` (unsaved changes), `editor_panels()` (open panels), `status`.
 
 ## Playing
 <!-- keywords: play, step, status, screenshot, speed up, log, stop, run the app -->

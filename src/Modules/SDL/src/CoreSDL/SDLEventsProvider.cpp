@@ -12,7 +12,6 @@
 #include <BECore/UI/UIEnvironment.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLWebTextInput.h>
-#include <Events/ApplicationEvents.h>
 #include <Events/SDLEvents.h>
 #include <chrono>
 #include <imgui.h>
@@ -310,7 +309,7 @@ namespace BECore {
 
         switch (sdlEvent.type) {
             case SDL_EVENT_QUIT:
-                ApplicationEvents::QuitEvent::Emit();
+                CoreManager::GetLifecycle().RequestQuit();
                 break;
 
             // The mouse goes to the engine's own UI first (UIInput) and reaches game code only when no UI consumed it,
@@ -438,7 +437,7 @@ namespace BECore {
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 SDLEvents::WindowEvent::Emit(sdlEvent.window);
                 if (IsMainWindow(sdlEvent.window.windowID)) {
-                    ApplicationEvents::QuitEvent::Emit();
+                    CoreManager::GetLifecycle().RequestQuit();
                 }
                 break;
 

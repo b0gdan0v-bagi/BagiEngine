@@ -20,10 +20,11 @@ namespace BECore::Tests {
         // a node or a grid that took a call per component and per copy takes one. `state_dump` and `state_load` have theirs: the other rows have no prose left that the guide could take.
         // `scene_move_component` and `index` / `script` of `script_state` have theirs: the scripts of one node run in their order, which no other call changes,
         // and one of several is read only when named. `terrain_edit` and `terrain_paint` have theirs: a height map is a binary file and a weight map a
-        // picture, so no other call shapes or paints the ground; their grammar is in the guide topic `tools`
-        constexpr size_t kToolsListBudget = 24500;
+        // picture, so no other call shapes or paints the ground; their grammar is in the guide topic `tools`.
+        // `editor_changes` and `editor_change_settle` have theirs: what an agent changed and the person has not decided on has no other read
+        constexpr size_t kToolsListBudget = 24900;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 25750;
+        constexpr size_t kTotalBudget = 26150;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

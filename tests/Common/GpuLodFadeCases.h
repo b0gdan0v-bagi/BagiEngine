@@ -5,6 +5,7 @@
 // GpuScatterCases.h: every case takes a started backend with a back buffer of GpuShadow::kSceneWidth x kSceneHeight. Which pixel of the
 // pattern a backend counts from differs, so the cases judge how the pixels of a shape are shared and never which one goes where.
 
+#include <BECore/Format/Format.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Renderer/Render3D/LodFade.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
@@ -83,6 +84,11 @@ namespace BECore::Tests::GpuLodFade {
             }
         }
         return true;
+    }
+
+    /// The channels of a pixel, for the message of a failed comparison
+    inline String PixelText(const PixelBuffer& image, size_t offset) {
+        return Format("({}, {}, {}, {})", image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2], image.rgba[offset + 3]);
     }
 
     /// What the pixels of a shape show, as shares of them
@@ -340,7 +346,7 @@ namespace BECore::Tests::GpuLodFade {
             SCOPED_TRACE(::testing::Message() << "the point " << point.x << ", " << point.y);
             const size_t offset = PixelOfPlane(stage, point.x, point.y);
             EXPECT_FALSE(SamePixel(meshes, background, offset));
-            EXPECT_TRUE(SamePixel(flat, meshes, offset));
+            EXPECT_TRUE(SamePixel(flat, meshes, offset)) << "the flat picture " << PixelText(flat, offset).c_str() << ", the meshes " << PixelText(meshes, offset).c_str();
         }
         // The two halves are told apart, the hole and what is beside the frame show the background
         const size_t left = PixelOfPlane(stage, -0.5f, 0.0f);

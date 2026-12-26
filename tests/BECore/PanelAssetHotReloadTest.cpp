@@ -603,12 +603,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(_widget->IsOpen());
     }
 
-    TEST_F(PanelAssetHotReloadTest, AFloatingWindowIsNeverDockedAndADockedOneMayBe) {
+    TEST_F(PanelAssetHotReloadTest, AFloatingWindowThePersonCanOpenMayBeDockedAndOneWithNoCommandNever) {
         ASSERT_NO_FATAL_FAILURE(Start(Format(kWindowKindAsset, "Floating", "view.fileChanges")));
         ASSERT_NE(Window(), nullptr);
+        EXPECT_EQ(Window()->Flags & ImGuiWindowFlags_NoDocking, 0) << "a panel of the catalogue stands where the person puts it";
+
+        ASSERT_NO_FATAL_FAILURE(Edit(Format(kWindowKindAsset, "Floating", "")));
         EXPECT_NE(Window()->Flags & ImGuiWindowFlags_NoDocking, 0);
 
-        ASSERT_NO_FATAL_FAILURE(Edit(Format(kWindowKindAsset, "Docked", "view.fileChanges")));
+        ASSERT_NO_FATAL_FAILURE(Edit(Format(kWindowKindAsset, "Docked", "")));
         EXPECT_EQ(Window()->Flags & ImGuiWindowFlags_NoDocking, 0);
     }
 

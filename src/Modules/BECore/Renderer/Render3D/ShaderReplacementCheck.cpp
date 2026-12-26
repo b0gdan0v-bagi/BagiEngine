@@ -4,8 +4,12 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionBlurChain.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
@@ -31,6 +35,30 @@ namespace BECore {
             if (id == PoolString(ShaderIds::sceneDepthView) || id == PoolString(ShaderIds::sceneNormalView)) {
                 return PostChain::MakeViewPipelineDesc(id == PoolString(ShaderIds::sceneNormalView) ? PostView::Normals : PostView::Depth);
             }
+            if (id == PoolString(ShaderIds::sceneMotionView)) {
+                return PostChain::MakeViewPipelineDesc(PostView::Motion);
+            }
+            if (id == PoolString(ShaderIds::cameraMotion)) {
+                return MotionPass::MakeCameraPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::temporalResolve) || id == PoolString(ShaderIds::temporalSharpen)) {
+                return TemporalChain::MakePipelineDesc(id == PoolString(ShaderIds::temporalResolve) ? TemporalPass::Resolve : TemporalPass::Sharpen);
+            }
+            if (id == PoolString(ShaderIds::objectMotion)) {
+                return MotionPass::MakeObjectPipelineDesc(false);
+            }
+            if (id == PoolString(ShaderIds::objectMotionSkinned)) {
+                return MotionPass::MakeObjectPipelineDesc(true);
+            }
+            if (id == PoolString(ShaderIds::objectMotionWind)) {
+                return MotionPass::MakeWindPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::motionReactive) || id == PoolString(ShaderIds::motionReactiveSkinned)) {
+                return MotionPass::MakeReactivePipelineDesc(id == PoolString(ShaderIds::motionReactiveSkinned));
+            }
+            if (id == PoolString(ShaderIds::motionReactiveBillboard)) {
+                return MotionPass::MakeReactiveBillboardPipelineDesc();
+            }
             if (id == PoolString(ShaderIds::ambientOcclusion)) {
                 return AmbientOcclusionPass::MakeOcclusionPipelineDesc();
             }
@@ -40,11 +68,38 @@ namespace BECore {
             if (id == PoolString(ShaderIds::upscale)) {
                 return UpscalePass::MakePipelineDesc();
             }
+            if (id == PoolString(ShaderIds::decal3D) || id == PoolString(ShaderIds::decal3DShadowed)) {
+                return DecalPass::MakePipelineDesc(id == PoolString(ShaderIds::decal3DShadowed), BlendMode::Alpha, ColorFormat::Output);
+            }
             if (id == PoolString(ShaderIds::sky)) {
                 return Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output);
             }
             if (id == PoolString(ShaderIds::particle3D)) {
                 return Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldPrefilter)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Prefilter);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldGather)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldFill)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill);
+            }
+            if (id == PoolString(ShaderIds::depthOfFieldComposite)) {
+                return DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite);
+            }
+            if (id == PoolString(ShaderIds::motionBlurTileX)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileX);
+            }
+            if (id == PoolString(ShaderIds::motionBlurTileY)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY);
+            }
+            if (id == PoolString(ShaderIds::motionBlurNeighbors)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors);
+            }
+            if (id == PoolString(ShaderIds::motionBlurGather)) {
+                return MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather);
             }
             if (id == PoolString(ShaderIds::bloomThreshold)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Threshold);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <imgui.h>
+
 namespace BECore {
 
     // Controls of the editor panels that carry a Lucide icon (`ICON_LC_*` of Widgets/Icons/IconsLucide.h) and say what they
@@ -46,6 +48,13 @@ namespace BECore {
     /// A button with the icon and a word. @p text may end with `##id`. @p tooltip is optional. @p width 0 fits the label, a
     /// negative value is the rest of the line (`-1` like ImGui). Returns true on the frame of the click.
     bool IconTextButton(const char* icon, const char* text, const char* tooltip = nullptr, float width = 0.0f);
+
+    /// `ImGui::CollapsingHeader` as a heading: the heading font and no fill, a neutral one while hovered or pressed. A header with @p visible has
+    /// ImGui's close button, which writes false into it.
+    bool SectionHeader(const char* label, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None, bool* visible = nullptr);
+
+    /// The title of a part of a panel, in the heading font. The theme draws no line beside it.
+    void SectionTitle(const char* title);
 
     /// What a panel (or a section of one) shows in place of its content: a large icon, centered, and one line of text below
     /// it in the disabled text colour. The text wraps to the width that is free, never cut. It takes the room it needs and

@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
+#include <BECore/Renderer/Render3D/Decal.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
@@ -13,6 +14,7 @@
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
+#include <limits>
 
 namespace BECore {
 
@@ -32,7 +34,17 @@ namespace BECore {
         /// is 0. The shadow map takes only the side with the larger share (t >= 0.5 the incoming one, else the outgoing); a material with a
         /// shader of its own cannot fade and is drawn by that side alone, whole
         float fade = 0.0f;
+        /// Names this thing from picture to picture, so that its own movement (`model` and the pose) gets motion vectors; one instance of a picture
+        /// each. 0: none, the camera's motion alone
+        uint64_t motionId = 0;
+        /// Scene3D::decals are laid over it, when it is opaque or cut out: a see-through instance takes none either way
+        bool receiveDecals = true;
     };
+
+    /// The MeshInstance::motionId of part @p part of the thing that @p owner, above 0, names: two different pairs give two different ids
+    [[nodiscard]] constexpr uint64_t MakeMotionId(uint32_t owner, uint32_t part) {
+        return (uint64_t{owner} << std::numeric_limits<uint32_t>::digits) | part;
+    }
 
     /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither
     /// has one (Mesh::GetBounds()). Allocates nothing
@@ -58,6 +70,18 @@ namespace BECore {
         Ambient ambient;
     };
 
+    /// Which moment a picture is of, for what one picture takes from the pictures before it: the motion vectors and what stands on them
+    struct TemporalFrame {
+        /// The key of the moment drawn: pictures of one key read the same previous moment, so the same scene gives the same picture however
+        /// often it is drawn; a new key makes what was drawn last the previous one. None: Renderer3D counts its own Render() calls
+        Optional<uint64_t> frame;
+        uint64_t cut = 0;  ///< a value that differs from the last picture's drops what was remembered, as after a jump of the camera
+        /// The time of the moment drawn, in seconds on any clock that only grows: by it the motion blur makes of the motion since the previous
+        /// moment a streak that does not follow the frame rate (MakeMotionBlurShutter()). None: the two count as kMotionBlurReferenceInterval
+        /// apart, and the streak follows the frame rate. A moment drawn again keeps the time it was first drawn with
+        Optional<double> seconds;
+    };
+
     /**
      * @brief Everything one 3D pass draws: a camera, the lights, the instances, the instance sets and the billboards.
      *
@@ -75,6 +99,8 @@ namespace BECore {
      * covers it.
      *
      * The instance sets are drawn group by group before the instances of the list, in the order of `instanceSets`.
+     *
+     * With a decal in view over something that takes it, what takes decals is drawn first, the decals over it, and then everything else.
      */
     struct Scene3D {
         Camera3D camera;
@@ -103,6 +129,10 @@ namespace BECore {
         /// The most samples along the squeezed axis that the textures of meshes are read with (TextureSampling::anisotropy): 1 is off. The
         /// renderer lowers it to what the device can
         uint32_t anisotropy = 1;
+        TemporalFrame temporal;
+        /// Boxes that lay a material over what takes decals (MeshInstance::receiveDecals, InstanceSet::receiveDecals) inside them, in the order of
+        /// Decal::order; they cast and take no shadow of their own
+        Vector<Decal> decals;
     };
 
 }  // namespace BECore

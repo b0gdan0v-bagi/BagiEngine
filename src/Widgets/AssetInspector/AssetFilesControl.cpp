@@ -207,7 +207,7 @@ namespace BECore {
 
         /// What `asset_import` and `asset_make` write through: the widget's library and the host's cache
         template <typename TWrite>
-        void WriteNewAsset(ControlCall& call, AssetInspectorWidget& widget, TWrite&& write) {
+        void WriteNewAsset(ControlCall& call, ControlService& service, AssetInspectorWidget& widget, TWrite&& write) {
             const auto save = [&widget]() { return widget.SaveTextureLibrary(); };
             const auto evict = [&widget](StringView path) { widget.GetHost().Evict(path); };
             const AssetImportServices services{&widget.GetTextureLibrary(), save, evict, ReloadLoadedTerrains};
@@ -217,6 +217,7 @@ namespace BECore {
                 return;
             }
             widget.AssetFilesChanged();
+            service.ReportFileTouch(StringView(imported->path), ControlFileChange::PastUndo);
 
             AssetImportAnswer answer;
             answer.bytes = imported->bytes;
@@ -234,7 +235,7 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        void HandleImport(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleImport(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey, kHeightMapKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
                 call.Fail(*refused);
@@ -261,10 +262,10 @@ namespace BECore {
                 request.heightMap = *value;
             }
 
-            WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return ImportAsset(widget.GetHost().Files(), request, services); });
+            WriteNewAsset(call, service, widget, [&widget, &request](const AssetImportServices& services) { return ImportAsset(widget.GetHost().Files(), request, services); });
         }
 
-        void HandleMake(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleMake(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kKindKey, kNameKey, kFolderKey, kSpriteKey, kColorKey, kSizeKey, kPitchKey, kSecondsKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kMakeMethod, keys)) {
                 call.Fail(*refused);
@@ -301,7 +302,7 @@ namespace BECore {
                 return;
             }
 
-            WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
+            WriteNewAsset(call, service, widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
         }
 
         /// The first of @p names with the count of the rest
@@ -339,7 +340,7 @@ namespace BECore {
             return std::nullopt;
         }
 
-        void HandleDelete(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleDelete(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kDeleteMethod, keys)) {
                 call.Fail(*refused);
@@ -383,6 +384,7 @@ namespace BECore {
             widget.GetHost().Evict(*path);
             AssetMovedEvent::Emit(PoolString::Intern(*path), PoolString());
             widget.AssetFilesChanged();
+            service.ReportFileTouch(StringView(*path), ControlFileChange::PastUndo);
 
             AssetDeleteAnswer answer;
             answer.lowerLayerShows = done->lowerLayerShows;
@@ -483,9 +485,9 @@ namespace BECore {
 
     void RegisterAssetFilesControl(ControlService& service, AssetInspectorWidget& widget) {
         service.RegisterHandler(kListMethod, [&widget](ControlCall& call) { HandleList(call, widget); });
-        service.RegisterHandler(kImportMethod, [&widget](ControlCall& call) { HandleImport(call, widget); });
-        service.RegisterHandler(kMakeMethod, [&widget](ControlCall& call) { HandleMake(call, widget); });
-        service.RegisterHandler(kDeleteMethod, [&widget](ControlCall& call) { HandleDelete(call, widget); });
+        service.RegisterHandler(kImportMethod, [&service, &widget](ControlCall& call) { HandleImport(call, service, widget); });
+        service.RegisterHandler(kMakeMethod, [&service, &widget](ControlCall& call) { HandleMake(call, service, widget); });
+        service.RegisterHandler(kDeleteMethod, [&service, &widget](ControlCall& call) { HandleDelete(call, service, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
         service.RegisterHandler(kModelLodsMethod, [&widget](ControlCall& call) { HandleModelLods(call, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",

@@ -5,7 +5,8 @@
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/PanelShell/PanelList.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <cstdint>
 #include <expected>
 
@@ -34,8 +35,8 @@ namespace BECore {
         /// model only reads it
         [[nodiscard]] virtual const EditorPlayModel* GetPlayModel() const = 0;
 
-        /// The workspace the editor is in, also while it is still on its way to the screen; nothing when the host has none. The host changes it by the commands
-        /// `workspace.*`, so a model only reads it
+        /// The last workspace applied, with no name at a start layout; nothing when the host has none. The host changes it by the commands `workspace.*`, so a
+        /// model only reads it
         [[nodiscard]] virtual Optional<WorkspaceId> GetActiveWorkspace() const = 0;
 
         /// The workspaces the app declares, in their order; empty when there are none
@@ -43,20 +44,46 @@ namespace BECore {
             return {};
         }
 
-        /// How a document's panel that a declared workspace names opens now: the flag the user left in the active workspace, else that of its ready layout, and always
+        /// How a document's panel that a declared workspace names opens now: the flag the user left it with, else that of the last workspace applied, and always
         /// open in a paged layout. Nothing for a panel no workspace places: it opens with its document and no workspace keeps it
         [[nodiscard]] virtual Optional<bool> FindPlacedPanelOpen(PoolString /*panel*/) const {
             return std::nullopt;
         }
 
+        /// For the command of an open panel, which closes it: true when @p panel is behind another tab of its dock node, and then it is brought to the front instead
+        [[nodiscard]] virtual bool BringCoveredPanelToFront(PoolString /*panel*/) {
+            return false;
+        }
+
+        /// Between the Begin and the End of a panel's window: the buttons of its header (PanelShell/PanelHeader.h). Nothing in a paged layout
+        virtual void DrawPanelHeader(PoolString /*panel*/) {}
+
+        /// Every row of the list of all panels as it stands now; empty when the host has none. Valid until the next call
+        [[nodiscard]] virtual Span<const PanelListRow> GetPanelPlaces() {
+            return {};
+        }
+
+        /// Whether this editor has a chat column: it can make chats or a change of an agent is pending, and its layout has room
+        [[nodiscard]] virtual bool HasChatColumn() const {
+            return false;
+        }
+
+        /// Whether the chat windows are to be drawn; the chats of a hidden column go on
+        [[nodiscard]] virtual bool IsChatColumnShown() const {
+            return true;
+        }
+
+        /// Shows a hidden chat column, for whoever makes a chat
+        virtual void ShowChatColumn() {}
+
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 
-        /// Writes the current dock layout under @p name. The error is a sentence for the dialog
+        /// Writes the current dock layout and the state of the panels under @p name. The error is a sentence for the dialog
         virtual std::expected<void, String> SaveCurrentLayoutAs(StringView name) = 0;
 
         /// Reads the saved layout @p name and applies it at the start of the next ImGui frame (a loaded ini cannot be swapped in the middle of one). A name that
-        /// cannot be read, or a text with no dock tree, is a warning and the current layout stays
+        /// cannot be read, or a text with no dock tree or no state of the panels, is a warning and the current layout stays
         virtual void LoadLayout(StringView name) = 0;
 
         /// The preferences of `GetSettings()` were changed by the caller: the host applies them (the font scale) and tells the panels, in its next

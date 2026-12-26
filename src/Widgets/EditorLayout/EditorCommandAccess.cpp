@@ -1,6 +1,7 @@
 #include "EditorCommandAccess.h"
 
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
@@ -76,6 +77,11 @@ namespace BECore {
             {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
             {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
+            {"view.movePanelLeft", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
+            {"view.movePanelBottom", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
+            {"view.movePanelWindow", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
+            {"view.pinPanel", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
+            {"view.unpinPanel", Text("the id of a panel (`id` of its row in `places` of editor_panels)")},
             {"document.new", Text("the kind of the new document; its name is the `documents.newName` field of the panel")},
             {"document.open", Text("`kind/name` of a document of the app")},
             {"fileChanges.apply", Text("the virtual path of a pending row")},
@@ -86,10 +92,12 @@ namespace BECore {
             {"stringTable.select", Text("a string key")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"spriteLibrary.select", Text("the name of a sprite of the library")},
             {"sceneEditor.addNodeFile", Text("the ref of a node file (`doc_list` kind nodeFile)")},
+            {"sceneEditor.selectNode", Text("the path of a node of the active scene, as `scene_tree` lists it")},
             {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
             {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
-            {"scene.new", OptionalText("the name of the new scene; without one the Scenes panel's name field")},
+            {"scene.new", OptionalText("the name of the new scene; without one the scene list's name field")},
             {"scene.delete", Text("the name of a loaded scene that is not the start one (`doc_list` kind scene)")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
@@ -99,6 +107,8 @@ namespace BECore {
             {"preferences.rebind", Text("a command id and its new shortcut, as in `scene.save Ctrl+Alt+S`")},
             {"preferences.clear", Text("the id of a command of the table, whose shortcut is removed")},
             {"preferences.reset", Text("the id of a command of the table, whose default shortcut comes back")},
+            {"assetBrowser.reveal", Text("the virtual path of a content file or folder, as `asset_list` gives it")},
+            {"assetBrowser.filter", Literal("which kind of file the Files panel lists", EnumUtils<AssetTypeFilter>::Names())},
             {"todo.entries.select", Text("the id of an entry of the Todo panel's list (`id` of its row)")},
             {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
             {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},

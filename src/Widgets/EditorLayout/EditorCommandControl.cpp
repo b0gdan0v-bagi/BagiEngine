@@ -28,10 +28,12 @@ namespace BECore {
 
         /// What both handlers read the rows through; shared, because each registered handler owns a copy of the pointer
         struct CommandSource : RefCounted {
-            CommandSource(EditorCommandProvider provider, EditorUnsavedProvider unsaved) : provider(std::move(provider)), unsaved(std::move(unsaved)) {}
+            CommandSource(EditorCommandProvider provider, EditorUnsavedProvider unsaved, EditorReadyProvider ready)
+                : provider(std::move(provider)), unsaved(std::move(unsaved)), ready(std::move(ready)) {}
 
             EditorCommandProvider provider;
             EditorUnsavedProvider unsaved;
+            EditorReadyProvider ready;
         };
 
         using CommandSourcePtr = IntrusivePtr<CommandSource>;
@@ -557,6 +559,15 @@ namespace BECore {
             });
         }
 
+        /// The first frame sets the panels, and would take back what a command before it opened or moved: such a call waits for that frame
+        void RunWhenReady(ControlService& service, ControlCall& call, const CommandSourcePtr& source) {
+            if (source->ready && !source->ready()) {
+                call.DeferFrames(1, [&service, source](ControlCall& done) { RunWhenReady(service, done, source); });
+                return;
+            }
+            HandleRun(service, call, *source);
+        }
+
         /// `editor_command` while no editor panel exists, which is the Play run mode: the one row that leads back
         void HandleRunInPlay(ControlCall& call) {
             const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
@@ -583,15 +594,15 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved) {
-        const CommandSourcePtr source = New<CommandSource>(std::move(provider), std::move(unsaved));
+    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved, EditorReadyProvider ready) {
+        const CommandSourcePtr source = New<CommandSource>(std::move(provider), std::move(unsaved), std::move(ready));
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
-        service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { HandleRun(service, call, *source); });
+        service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { RunWhenReady(service, call, source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
                                              "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
                                              "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",
                                              {{"group", "string", false, "The text of an id before its first dot, such as view or export"},
-                                              {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
+                                              {"query", "string", false, "Words of a title or an id, as typed in the editor's search"},
                                               {"id", "string", false, "One command's id, such as view.poolStrings"}},
                                              /*quiet=*/true});
         service.DescribeMethod(kRunMethod,

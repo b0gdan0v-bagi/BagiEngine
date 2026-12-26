@@ -2,15 +2,18 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Terrain/HeightMapResource.h>
 #include <BECore/Terrain/TerrainComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -111,6 +114,14 @@ namespace BECore::Tests {
                 fields.push_back(problem.field);
             }
             return fields;
+        }
+
+        /// The assets the tile names for who loads them ahead, without the empty ones
+        Vector<PoolString> NamedAssets(StringView name) const {
+            Vector<PoolString> assets;
+            Tile(name).CollectAssets(assets);
+            eastl::erase_if(assets, [](PoolString path) { return path.Empty(); });
+            return assets;
         }
 
         const TestTempFolder _folder{"terrain_component"};
@@ -274,6 +285,52 @@ namespace BECore::Tests {
         transform.SetRotationDegrees(0.0f);
         transform.SetScale({2.0f, 1.0f, 1.0f});
         EXPECT_EQ(Problems("East"), Vector<String>{""});
+    }
+
+    TEST_F(TerrainComponentTest, NamesWhatItLoadsForWhoLoadsItAhead) {
+        TerrainComponent& west = Tile("West");
+        west._material.texturePath = "assets/ground.png"_intern;
+        west._material.materialPath = "assets/ground.material.xml"_intern;
+
+        EXPECT_EQ(NamedAssets("West"), (Vector<PoolString>{"assets/ground.png"_intern, "assets/ground.material.xml"_intern, PoolString::Intern(_westMap)}));
+
+        west._material = {};
+        west._heightMap = {};
+        west.OnPropertyWritten("");
+        ASSERT_TRUE(west.SetHeights(Vector<float>(9, 1.0f), 3).has_value());
+        EXPECT_EQ(NamedAssets("West"), Vector<PoolString>{});
+    }
+
+    TEST_F(TerrainComponentTest, ACachedHeightMapIsTakenWithoutItsFile) {
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        const ResourceHandle<HeightMapResource> west = resources.Load<HeightMapResource>(_westMap);
+        const ResourceHandle<HeightMapResource> east = resources.Load<HeightMapResource>(_eastMap);
+        ASSERT_TRUE(west && east);
+        RemoveFileIfPresent(Path{_westMap});
+        RemoveFileIfPresent(Path{_eastMap});
+
+        ASSERT_NO_FATAL_FAILURE(Load(Format(kScenesXml, _westMap, _eastMap)));
+
+        EXPECT_NEAR(Height(-3.0f, 1.0f), Slope(-3.0f, 1.0f), kTolerance);
+        EXPECT_NEAR(Height(5.0f, 1.0f), Slope(5.0f, 1.0f), kTolerance);
+        resources.Evict(_westMap);
+        resources.Evict(_eastMap);
+    }
+
+    TEST_F(TerrainComponentTest, AHeightMapWithAnotherSuffixIsReadButNotNamedAndWarnedOf) {
+        TerrainComponent& west = Tile("West");
+
+        west._heightMap = PoolString::Intern(_folder.Write("west.raw", MakeHeightMap(-4.0f)));
+        west._maxHeight = 30.0f;
+        west.OnPropertyWritten("heightMap");
+
+        EXPECT_NEAR(Height(-3.0f, 0.0f), (Slope(-3.0f, 0.0f) - kMinHeight) * 2.0f + kMinHeight, kTolerance);
+        EXPECT_EQ(NamedAssets("West"), Vector<PoolString>{});
+        ComponentProblems problems(&CoreManager::GetFileSystem());
+        west.ReportProblems(Node("West"), problems);
+        ASSERT_EQ(problems.GetAll().size(), 1u);
+        EXPECT_EQ(problems.GetAll().front().field, "heightMap");
+        EXPECT_EQ(problems.GetAll().front().severity, ContentSeverity::Warning);
     }
 
     TEST_F(TerrainComponentTest, ASaveKeepsTheGround) {

@@ -2,10 +2,12 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/Render3D/MotionBlur.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
@@ -71,6 +73,31 @@ namespace BECore::Tests {
             settings.ldr.fxaa = fxaa;
             settings.ldr.vignette.strength = vignetteStrength;
             return settings;
+        }
+
+        PostSettings WithMotionBlur(Tonemap tonemap, float strength = 1.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.motionBlur.strength = strength;
+            return settings;
+        }
+
+        /// Records one picture alone, so that the commands and draws are those of it
+        void RenderAlone(PostFixture& f) {
+            f.device->commands.clear();
+            f.device->draws.clear();
+            const std::expected<void, String> drawn = f.Render();
+            EXPECT_TRUE(drawn.has_value()) << (drawn ? "" : drawn.error().c_str());
+            EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        }
+
+        /// The draw of @p shader of the picture recorded, or null
+        const RecordedDraw* FindDraw(const PostFixture& f, PoolString shader) {
+            for (const RecordedDraw& draw : f.device->draws) {
+                if (draw.pipeline->GetDesc().shader == shader) {
+                    return &draw;
+                }
+            }
+            return nullptr;
         }
 
         const Vector<GpuCommandKind> kPlainShape{GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass};
@@ -626,6 +653,118 @@ namespace BECore::Tests {
         EXPECT_TRUE(f.device->errors.empty());
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D", "render scale"}), 1u);
+    }
+
+    TEST(Renderer3DPostTest, TheMotionBlurAsksForTheMotionVectorsAndNeitherJittersNorKeepsTheDepth) {
+        PostFixture f;
+        f.scene.post = Settings(Tonemap::Aces);
+        RenderAlone(f);
+        const Mat4 viewProjection = f.device->draws[0].ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection;
+        const uint32_t depths = f.device->depthTexturesCreated;
+
+        f.scene.post = WithMotionBlur(Tonemap::Aces);
+        RenderAlone(f);
+
+        ASSERT_EQ(f.device->draws.size(), 7u);  // the lit pass, the camera's motion, the four of the blur, the tonemap
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::cameraMotion);
+        EXPECT_EQ(f.device->draws[2].pipeline->GetDesc().shader, ShaderIds::motionBlurTileX);
+        EXPECT_EQ(f.device->draws[5].pipeline->GetDesc().shader, ShaderIds::motionBlurGather);
+        EXPECT_EQ(f.device->draws[6].targetTextures[0], f.device->CommandsOf(GpuCommandKind::BeginPass)[5]->pass.target);
+        const Mat4 drawnWith = f.device->draws[0].ConstantsAs<FrameConstants>(ConstantsSlot::Frame).viewProjection;
+        for (size_t row = 0; row < Mat4::kDimension; ++row) {
+            for (size_t column = 0; column < Mat4::kDimension; ++column) {
+                EXPECT_EQ(drawnWith(row, column), viewProjection(row, column));
+            }
+        }
+        EXPECT_EQ(f.device->depthTexturesCreated, depths);
+    }
+
+    TEST(Renderer3DPostTest, TheStreakGoesByTheTimeBetweenTheMomentsAndARepeatedOneKeepsIt) {
+        PostFixture f;
+        f.scene.post = WithMotionBlur(Tonemap::Aces);
+        const auto pixelsPerMotion = [&f](uint64_t key, Optional<double> seconds) {
+            f.scene.temporal.frame = key;
+            f.scene.temporal.seconds = seconds;
+            RenderAlone(f);
+            return Require(FindDraw(f, ShaderIds::motionBlurGather)).ConstantsAs<MotionBlurConstants>(ConstantsSlot::Frame).motionToPixels.x;
+        };
+        const auto expected = [&f](float interval) { return MakeMotionBlurShutter(f.scene.post.motionBlur, kOutputWidth, kOutputHeight, interval).motionToPixels.x; };
+
+        pixelsPerMotion(1, 10.0);
+        EXPECT_FLOAT_EQ(pixelsPerMotion(2, 10.125), expected(0.125f));
+        EXPECT_FLOAT_EQ(pixelsPerMotion(2, 11.0), expected(0.125f));
+        EXPECT_FLOAT_EQ(pixelsPerMotion(3, 10.15625), expected(0.03125f));
+        EXPECT_FLOAT_EQ(pixelsPerMotion(4, std::nullopt), expected(kMotionBlurReferenceInterval));
+    }
+
+    TEST(Renderer3DPostTest, AMotionBlurThatIsOffRecordsTheCommandsWithoutItAndMakesNothing) {
+        PostFixture f;
+        f.scene.post = Settings(Tonemap::Aces);
+        RenderAlone(f);
+        const Vector<GpuCommandKind> shape = f.Shape();
+        const uint32_t targets = f.renderer.colorTargetsMade;
+        const uint32_t pipelines = f.device->pipelinesCreated;
+
+        f.scene.post = WithMotionBlur(Tonemap::Aces, 0.0f);
+        f.scene.camera.position.x += 1.0f;
+        RenderAlone(f);
+
+        EXPECT_EQ(f.Shape(), shape);
+        EXPECT_EQ(f.renderer.colorTargetsMade, targets);
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+    }
+
+    TEST(Renderer3DPostTest, AFurtherMomentIsAskedForOnlyWhileTheBlurredPictureShowsAMovement) {
+        PostFixture f;
+        f.scene.post = WithMotionBlur(Tonemap::Aces);
+        f.scene.instances[0].motionId = 1;
+        RenderAlone(f);
+        EXPECT_FALSE(f.renderer3D.NeedsTemporalFrames()) << "the first picture";
+
+        f.scene.camera.position.x += 0.5f;
+        RenderAlone(f);
+        EXPECT_TRUE(f.renderer3D.NeedsTemporalFrames());
+        RenderAlone(f);
+        EXPECT_FALSE(f.renderer3D.NeedsTemporalFrames());
+
+        f.scene.instances[0].model = Mat4::Translation({0.5f, 0.0f, 0.0f});
+        RenderAlone(f);
+        EXPECT_TRUE(f.renderer3D.NeedsTemporalFrames());
+
+        f.scene.camera.position.x += 0.5f;
+        f.scene.temporal.cut = 1;
+        RenderAlone(f);
+        EXPECT_FALSE(f.renderer3D.NeedsTemporalFrames()) << "a cut";
+
+        f.scene.camera.position.x += 0.5f;
+        f.scene.post.motionBlur.strength = 0.0f;
+        f.scene.post.view = PostView::Motion;
+        RenderAlone(f);
+        EXPECT_FALSE(f.renderer3D.NeedsTemporalFrames()) << "a movement that is not blurred";
+    }
+
+    TEST(Renderer3DPostTest, ASteadyBlurredPictureAllocatesNothing) {
+        PostFixture f;
+        const IntrusivePtr<QuietFrameDevice> quiet = New<QuietFrameDevice>();
+        f.renderer.SetGpuDevice(quiet);
+        f.cube = Mesh::Create(*quiet, MakeUnitCube());
+        f.scene.instances[0].mesh = f.cube.Get();
+        f.scene.post = WithMotionBlur(Tonemap::Aces);
+        uint64_t key = 0;
+        const auto picture = [&f, &key] {
+            f.scene.temporal.frame = ++key;
+            f.scene.temporal.seconds = static_cast<double>(key) * 0.02;
+            f.scene.camera.position.x += 0.01f;
+            ASSERT_TRUE(f.Render().has_value());
+        };
+        for (int warm = 0; warm < 3; ++warm) {
+            picture();
+        }
+
+        ExpectNoAllocations([&] {
+            picture();
+            picture();
+        });
     }
 
 }  // namespace BECore::Tests

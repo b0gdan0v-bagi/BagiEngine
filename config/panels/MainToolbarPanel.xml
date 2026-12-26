@@ -2,24 +2,23 @@
 <PanelAsset id="MainToolbar" title="Main toolbar" open="true" window="Bar">
   <sources>
     <item name="play" model="MainToolbarModel"/>
+    <item name="save" model="SaveAllModel"/>
   </sources>
   <elements>
-    <element type="PanelRow" id="buttons" align="Center">
+    <element type="PanelRow" id="buttons">
       <elements>
-        <element type="PanelButton" id="workspaceScene" text="Scene" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Scene" command="workspace.scene" tooltip="The Scene workspace: its own layout and panels"/>
-        <element type="PanelButton" id="workspaceUI" text="UI" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == UI" command="workspace.ui" tooltip="The UI workspace: its own layout and panels"/>
-        <element type="PanelButton" id="workspaceAnimation" text="Animation" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Animation" command="workspace.animation" tooltip="The Animation workspace: its own layout and panels"/>
-        <element type="PanelButton" id="workspaceProfiling" text="Profiling" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Profiling" command="workspace.profiling" tooltip="The Profiling workspace: its own layout and panels"/>
-        <element type="PanelButton" id="workspaceAgents" text="Agents" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Agents" command="workspace.agents" tooltip="The Agents workspace: the Todo panel and the Viewport; chats open as windows"/>
-        <element type="PanelButton" id="workspaceChat" text="Chat" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Chat" command="workspace.chat" tooltip="The Chat workspace: the chat windows and the Viewport"/>
+        <element type="PanelSlot" id="sceneSwitcher" name="sceneSwitcher"/>
+        <element type="PanelButton" id="undo" icon="undo-2" enableWhen="play.canUndo" command="edit.undo" tooltip="Undo" tooltipBind="play.undoTooltip"/>
+        <element type="PanelButton" id="save" icon="save" text="Saved" textBind="save.label" enableWhen="save.canSave" command="file.saveAll" tooltip="All saved" tooltipBind="save.tooltip"/>
+        <element type="PanelSpacer" id="beforeSearch"/>
+        <element type="PanelSlot" id="findField" name="findField"/>
+        <element type="PanelSpacer" id="afterSearch"/>
         <element type="PanelSlot" id="appWorkspaces" name="appWorkspaces" visible="play.hasAppWorkspaces"/>
-        <element type="PanelButton" id="todo" icon="list-checks" text="Todo" command="view.todo" tooltip="Open or close the Todo panel"/>
-        <element type="PanelButton" id="newChat" icon="plus" text="New chat" command="terminal.newChat" tooltip="Start a chat with an agent in its own window"/>
-        <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="play.play" tooltip="Play: run the app on the edited scenes"/>
-        <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="play.play" tooltip="Stop: end the app and bring the scenes back as they were at Play"/>
-        <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="play.pause" tooltip="Pause or resume the app"/>
-        <element type="PanelButton" id="step" icon="step-forward" enableWhen="play.canStep" repeat="true" command="play.step" tooltip="Step one frame while paused; hold to repeat"/>
-        <element type="PanelDropdown" id="speed" text="Speed" enableWhen="play.canSetSpeed" tooltip="The speed of the running app">
+        <element type="PanelButton" id="play" icon="play" text="Play" visible="play.stopped" command="play.play" tooltip="Play: run the app on the edited scenes"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop" visible="!play.stopped" fill="Accent" command="play.play" tooltip="Stop: end the app and bring the scenes back as they were at Play"/>
+        <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="play.pause" tooltip="Pause or resume the app" tooltipBind="play.pauseTooltip"/>
+        <element type="PanelButton" id="step" icon="step-forward" enableWhen="play.canStep" repeat="true" command="play.step" tooltip="Step one frame while paused; hold to repeat" tooltipBind="play.stepTooltip"/>
+        <element type="PanelDropdown" id="speed" text="Speed" textBind="play.speedLabel" enableWhen="play.canSetSpeed" tooltip="The speed of the running app" tooltipBind="play.speedTooltip">
           <elements>
             <element type="PanelButton" id="speedTenth" text="0.1x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.1" command="play.timeScale" argument="0.1" closePopup="true" tooltip="Run the app at 0.1x speed"/>
             <element type="PanelButton" id="speedQuarter" text="0.25x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.25" command="play.timeScale" argument="0.25" closePopup="true" tooltip="Run the app at 0.25x speed"/>
@@ -29,6 +28,8 @@
             <element type="PanelButton" id="speedQuadruple" text="4x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 4" command="play.timeScale" argument="4" closePopup="true" tooltip="Run the app at 4x speed"/>
           </elements>
         </element>
+        <element type="PanelButton" id="newChat" icon="plus" command="terminal.newChat" tooltip="New chat: a chat with an agent in its own window"/>
+        <element type="PanelButton" id="agent" icon="bot" text="Agent" visible="play.hasChatColumn" fill="Muted" fillWhen="play.chatColumnShown" command="view.agent" tooltip="Show or hide the agent column; hidden chats go on running"/>
       </elements>
     </element>
   </elements>

@@ -15,11 +15,12 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `ParticleEmitter3DComponent` | A particle effect born at the node, its cone along the node's +Y, drawn as billboards (`Particles/CLAUDE.md`, "The component") |
 | `EnvironmentComponent` | Nothing: it is not placed. It is the sky, the light from it and the fog of the scene ("The pass") |
 | `WindComponent` | Nothing: it is not placed. It is the wind of the scene ("The pass") |
+| `DecalComponent` | A box of `size` under the world matrix that projects a material along its -Y onto what lies inside it ("Decals") |
 | `BoneAttachmentComponent` | Draws nothing, is not spatial and writes the node's transform instead ("Following a joint") |
 
 ## The pose of a model
 
-`ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load. After a reload of a changed file (`Model/CLAUDE.md`) the pose is at rest again.
+`ModelRendererComponent` is the skeleton of what it shows. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load. After a reload of a changed file (`Model/CLAUDE.md`) the pose is at rest again.
 
 ## Scattered models
 
@@ -30,9 +31,17 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **Levels of detail** (`MSFT_lod`): every level holds all the copies, and the GPU keeps of each the level its own size on screen asks for (`InstanceSet::fade`). The sphere is that of the drawn (not skinned) parts of level 0 of the whole model, so the parts of a copy change at one distance.
 - **A heavy model with no levels** (`kHeavyScatterTriangles`) is a warning on `models` and one log line per model at the placing, both naming `model_make_lods` (`Model/CLAUDE.md`, "Making levels"). The warning is of loaded models: a node file that is in no scene gets none.
 - **Flat picture** (`flatSize`; 0: none): below that screen size a card of two crossed planes stands for a copy, and the levels of the meshes end there instead of at the last size of the file. It is baked (`Model/CLAUDE.md`, "Flat picture") at the first placing that needs it, once per model and scene, and kept while a field draws the model; its textures go after `WaitIdle()`. A model it refuses is one warning and draws as with 0.
-- `density`, `shadowDistance`, `drawDistance` and `flatSize` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again). A hidden one keeps its buffers.
+- `density`, `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again). A hidden one keeps its buffers.
 - **In the wind** (`bend`) what bends is the height above the model's **origin**, over all its parts: a plant stays one, and is modelled with its origin at the root. `translucency` goes to its two-sided and cut-out parts.
 - The copies take no point or spot light, are not picked and have no collision.
+
+## Decals
+
+`DecalComponent` fills a `Decal` of `Scene3D::decals` while it takes part ("The pass"); how one is drawn and what it reads of a material: `rendering-module.md`, "Decals".
+
+- **A side of `size` at or below 0 draws nothing** (a `ReportProblems()` error); a node scale mirrors or flattens the box as it does any other. A material file with a shader of its own is a warning: the decal is the lit surface.
+- **Who takes them** is `receiveDecals` of the renderer, the terrain or the scatter, read at every draw. On for all but `ModelScatterComponent`, so that a mark on the ground does not paint the plants beside it.
+- Decals draw nothing by themselves (a scene with only decals has no 3D pass) and are not picked.
 
 ## The animator
 
@@ -69,13 +78,15 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and directional light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No directional light: the defaults of `Scene3D`.
-- Every point and spot light that takes part goes to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights"). `FindLights()`, which previews take, is the sun and the ambient alone.
-- **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. Its `environment` names the **source** (`.hdr`, `.skybox.xml`), of which the cooked `.env` is read; the other fields are read at every frame. The fog fields work with an empty path (fog and no image), and `fogEnabled` false is a density of 0. A missing or refused `.env` is one error that names the cook and the scene draws with the flat ambient of the sun (the fog still applies), and is not tried again until the path changes. The loaded texture is the system's: once per path, again after a device reset, let go after `WaitIdle()` on another path.
+- Every decal that takes part goes to `Scene3D::decals`, and every point and spot light to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights").
+- **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. Its `environment` names the **source** (`.hdr`, `.skybox.xml`), of which the cooked `.env` is read; the other fields are read at every frame. The fog fields work with an empty path (fog and no image), and `fogEnabled` false is a density of 0.
 - **The wind** is the first shown `WindComponent`: `Scene3D::wind` from its fields and the app's total time; it stands in a pause and while the scenes are edited. It bends the instance sets that name a sway (`rendering-module.md`, "Wind"). Only while it moves one does it ask for frames, as a decorative loop, and while those are held it keeps its time (`WindClock`).
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
-- **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's: the particles then take the sun, the sky or ambient and the local lights filled here, and the fog covers them either way. How they are sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
+- **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's. How they are lit and sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
 - **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`), and so are the bloom and the LDR steps, each off by default and run only with a tonemap; `None` draws straight into the output, and the 2D scene and the UI are never tonemapped (`.claude/rules/rendering-module.md`, "Post chain").
-- **Anisotropy is the camera's** too (`Camera3DComponent::_anisotropy` to `Scene3D::anisotropy`): how sharp the textures of meshes stay at a low angle; 1 is off.
+- **Depth of field** is the camera's too (the `dof*` fields to `Scene3D::post.depthOfField`; needs a tonemap). A `dofFocusNode` gives the focus distance at every fill.
+- **Temporal anti-aliasing is the camera's** too (`_taa`, `_taaSharpness` to `Scene3D::post.taa`; needs a tonemap; `rendering-module.md`, "Temporal anti-aliasing"). The moment of a picture is the game frame, so a held frame is drawn the same. Another view camera, or `CutHistory()` after a teleport, is a cut; an origin shift is none. Mesh and model instances have a `motionId` from their renderer's `GetMotionOwner()`; terrain and scattered copies have none. `Draw()` asks for frames while a new moment would refine a still picture, so none in a pause.
+- **Motion blur is the camera's** too (`_motionBlurStrength`, `_motionBlurMaxLength` to `Scene3D::post.motionBlur`; needs a tonemap; `rendering-module.md`, "Motion blur"). A moment's time is the game time divided by the time scale, so the streak is that of the speed seen on screen and slow motion blurs little.
 - **Ambient occlusion is the camera's** too (`Camera3DComponent::_ambientOcclusion*` to `Scene3D::ambientOcclusion`), off at a strength of 0; it needs no tonemap (`rendering-module.md`, "Ambient occlusion").
 - **The quality level** lowers the filled `Scene3D` as the last step of `Fill()`, never a component (`rendering-module.md`, "Quality levels"); `renderScale`, which no component names, starts each fill at 1. Asset previews are not limited.
 
@@ -95,8 +106,6 @@ What is hit is what the picture shows:
 
 - A renderer whose node has a solid shape that takes part is hit where the ray enters **the shape**, not its boxes; `SpatialHit::component` stays the renderer. A sensor, or a shape that takes no part, leaves the boxes.
 - A shape on a node with no enabled mesh or model renderer is hit itself. `SpatialPickKind::Pointer` (targets, `scene_click`) takes it only where its node has its own enabled `PointerTarget3DComponent`, an authored click zone: an invisible wall covers nothing in an app. `SpatialPickKind::Editor` takes every one, and a sensor only where nothing else is hit.
-- `ScenePick::PickAt()` (the editor viewport's click and rubber-band start, `scene_pick`) asks the Editor kind where no 2D candidate is.
-
 ## Pointer targets
 
 `PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); an app derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
@@ -118,16 +127,9 @@ A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so 
 
 Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.
 
-`content_validate` reports a size that draws nothing (`ReportProblems()`), an unknown sprite, and a `.env` of an `EnvironmentComponent` that is missing or not a file of the cook (one older than its source is the cook's to report).
-
-## Moving a node
-
-An app tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
-
 ## What it holds on the renderer
 
 - Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size`, `radius` or `segments` builds a mesh: animate the node's scale instead.
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses; scattered copies share it. It is made by the first draw that shows the model, which also decodes its images (a large one is a hitch there), unless `PrepareModel()` made it ahead. A refusal is kept and reported once.
-- **Ahead of the draw:** `PrepareModel()` decodes on the pool from a copy of the encoded images, with a function that reads nothing of the renderer (`IRenderer::GetPoolImageDecoder()`), and uploads at most one model a frame; few decodes at once, since the pixels wait in memory. The caller asks every update until true and holds the `ModelPreparation` until its components are attached: it is what keeps a model no component has. `GiveUp()` takes what was made at once, so that the resource can leave the cache with no draw in between. Without a GPU device or a pool decoder there is nothing to wait for.
-- A hidden renderer keeps its mesh or model; one that no component has a use for and nobody prepares goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene, on `ApplicationCleanUpEvent` and on a `RenderEvents::DeviceResetEvent` of the whole device; the next draw makes it again.
+- A hidden renderer keeps its mesh or model; one that no component has a use for and nobody prepares goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene and on a reset of the whole device.
 - A renderer without 3D (the SDL renderers) or a failing `Render()` is one `LOG_ERROR` per renderer and reason, and the 2D draws go on; the missing device behind a headless window is Info. A log line is not seen by who drives the app (`log_since` holds no Info), so `MakeUndrawn3DNote()` says it in the answers of `play` and of the two pictures.

@@ -11,6 +11,26 @@ Entry: `artgen-model-from-picture`. Bump: minor.
 - The reference mode `source` of a model preset makes the 3D model from a given picture, one's own or an accepted sprite, in place of a text. It has no weight, and the subject may be left out.
 - The Generate and Set tabs, `artgen_generate`, `artgen_enqueue` and `artgen.py generate --reference-mode source` take it. The presets that exist do not change.
 
+## 1.67.0 - 2026-12-26 - 3D: decals: marks, cracks and dirt laid over a surface
+
+Entry: `render-decals`. Bump: minor.
+
+### Added
+
+- `DecalComponent`: a box that lays a picture or a material file over the meshes, models and terrain inside it, along its own -Y, with `size`, `order`, a fade by angle and a fade by distance (`drawDistance`, `fadeRange`). An `Alpha` material is lit as the surface is; `Multiply` and `Add` take no light. An app with a `Scene3D` of its own fills `Scene3D::decals`. Guide: `docs/guide/decals.md`.
+- `receiveDecals` of `MeshRendererComponent`, `ModelRendererComponent` and `TerrainComponent` (on by default) and of `ModelScatterComponent` (off by default), `MeshInstance::receiveDecals` and `InstanceSet::receiveDecals`. See-through surfaces and particles take no decal.
+- BagiDemo: road markings, cracks and stains in `--terrain`. BagiStress: `--stress-decals` of the scene `cubes`, `--decals` of `tools/perf/stress_frames.py`.
+
+## 1.66.2 - 2026-12-26 - A tutorial step that names a missing node no longer crashes an optimised build; Windows tests are green in the profile build
+
+Entry: `tests-windows-profile-editor-red`. Bump: patch.
+
+### Changed
+
+- A tutorial step whose target node is not in the scene crashed an optimised build; such a target now has no rectangle, as in a debug build.
+- Windows: `GetFileInfo` makes no heap block for a path of a usual length, so the file watch and the todo signal no longer allocate on a timer.
+- `tools/perf/perf.py` on Windows: a benchmark or a `requires` command that runs out of time is ended with its child processes, and the reason of a command that cannot start names the program.
+
 ## 1.66.1 - 2026-12-26 - Export: the warning about touch knows the on-screen stick and button
 
 Entry: `touch-controls`. Merge: 2. Bump: patch.
@@ -115,6 +135,16 @@ Entry: `script-call-objects`. Bump: minor.
 
 - A pointer to a class in a `BE_FUNCTION` signature or a `BE_REFLECT_FIELD` needs the whole class; a forward declaration alone no longer compiles. Include the header of the class; the compile error says so.
 
+## 1.60.0 - 2026-12-26 - 3D: motion blur: what moves on the screen leaves a streak along its way
+
+Entry: `render-motion-blur`. Bump: minor.
+
+### Added
+
+- `Camera3DComponent`: `motionBlurStrength` (the share of 1/60 s the shutter is open; 0 is off, the default) and `motionBlurMaxLength` (the longest streak, as a share of the picture's height). It needs a tonemap, costs nothing while off, and does not depend on the frame rate. An app that teleports its camera calls `CutHistory()`. An app with a `Scene3D` of its own sets `Scene3D::post.motionBlur` and `Scene3D::temporal.seconds`.
+- `config/RenderQualityConfig.xml`: `motionBlur` of a quality level; the engine's `low` draws none.
+- BagiStress: the step `motionblur` of `--stress-post`, a part of `all`.
+
 ## 1.59.0 - 2026-12-26 - Editor for agents: a project of data and scripts alone is built and checked by the guide's recipes
 
 Entry: `data-only-acceptance`. Bump: minor.
@@ -160,6 +190,39 @@ Entry: `export-data-project-windows`. Bump: minor.
 
 - On Windows, `export.py build --project <folder> --app --play` makes a folder and a zip with the app of a data-only project. The executable carries the project's name, the engine's version and the icon `windows/AppIcon.ico` of the project.
 - The export says what SmartScreen tells a person who opens an unsigned program.
+
+## 1.55.0 - 2026-12-26 - 3D: temporal anti-aliasing and motion vectors: thin things and leaves no longer shimmer in motion
+
+Entry: `render-temporal-aa`. Bump: minor.
+
+### Added
+
+- `Camera3DComponent`: `taa` (off by default) and `taaSharpness`, temporal anti-aliasing for a camera with a tonemap; it costs nothing while off. `Camera3DComponent::CutHistory()` drops the history where an app teleports its camera.
+- `config/RenderQualityConfig.xml`: `temporalAa` of a quality level; the engine's `low` draws none.
+- Motion vectors of the camera, of moving and skinned meshes and of instances bent by the wind. An app with a `Scene3D` of its own names what moves by `MeshInstance::motionId` and the moment by `Scene3D::temporal.frame`.
+- BagiStress: the step `taa` of `--stress-post`, a part of `all`, and the view `motion`.
+
+## 1.54.0 - 2026-12-26 - Editor: a new look: viewport and agent chat, tabs on the left
+
+Entry: `editor-new-look`. Bump: minor.
+
+### Added
+
+- Editor: tabs at the left edge open the panels, and **All** lists every panel with a line on what it does and a pin. A panel stands on the left, under the Viewport or in a window of its own.
+- Editor: one search (`Ctrl+K`) over files, scenes, nodes, panels and commands.
+- Editor: an agent's changes stand in cards with **Keep** and **Revert**, with teal marks in the hierarchy, the inspector, the Viewport and Files until they are decided. The selected node or file goes with the next message of an agent's chat.
+- Control API and the editor's MCP: `editor_changes` and `editor_change_settle`; `editor_panels` also answers `places`; the commands `file.saveAll`, `view.allPanels`, `view.movePanelLeft`, `view.movePanelBottom`, `view.movePanelWindow`, `view.pinPanel`, `view.unpinPanel` and `sceneEditor.selectNode`.
+- `AppLifecycle`: `SetLeaveGuard`, `RemoveLeaveGuard`, `OfferLeave` and `RequestQuit`, for an owner of unsaved work to hold back a person's quit. `ScenePick::PickStack`: every node under a point.
+
+### Changed
+
+- Editor: it starts with the Viewport and the column of the agent's chats; the buttons of the workspaces are gone from the toolbar (the search has a row for each, and the workspaces of an app keep their buttons). A stored arrangement is not carried over, which a note says once, and a layout saved by an older version is refused.
+- Editor: one top row holds the menus, the scene switcher, Undo, Save, the search and Play. An app with its own `MainToolbarPanel.xml` adds the slot `sceneSwitcher` to get the switcher.
+- Editor: the Files panel is one tree of all content, and edits a config or the sprites of a picture under it. The tools of the Viewport are one row, whose end moves into a `...` menu when it is narrow.
+- Editor: violet marks what is the person's and teal what is an agent's; the hierarchy and the inspector are one panel.
+- Editor: Quit with unsaved edits asks first.
+- Editor: a click on the preview of a sprite no longer sets its rectangle to zero.
+- Editor: in the Viewport a repeated click at the same spot reaches the node below, and Move drags a node by its body.
 
 ## 1.53.0 - 2026-12-26 - Export: a project of data becomes a web page without a C++ wrapper
 
@@ -250,6 +313,30 @@ Entry: `content-create-any-type`. Bump: minor.
 ### Changed
 
 - `doc_list` rows of content root documents carry their `path`, so `doc_open` finds them by it.
+
+## 1.47.0 - 2026-12-25 - 3D: depth of field: a camera keeps one depth sharp and blurs what is nearer and farther
+
+Entry: `render-depth-of-field`. Bump: minor.
+
+### Added
+
+- `Camera3DComponent`: `dofAperture` (the diameter of the lens in world units; 0 is off, the default), `dofFocusDistance`, `dofFocusNode` (a node to keep in focus as it and the camera move) and `dofMaxBlur` (the largest radius, as a share of the picture's height). It needs a tonemap, as the bloom does, and costs nothing while off. An app with a `Scene3D` of its own sets `Scene3D::post.depthOfField`.
+- `config/RenderQualityConfig.xml`: `depthOfField` of a quality level; the engine's `low` draws none.
+- BagiStress: the step `dof` of `--stress-post`, a part of `all`.
+
+## 1.46.0 - 2026-12-25 - 3D: a streamed piece loads the height map and material of its terrain ahead, on a web page too
+
+Entry: `terrain-streamed-assets`. Bump: minor.
+
+### Added
+
+- `HeightMapResource` and its loader for `.r16` files.
+
+### Changed
+
+- `TerrainComponent` names its texture, its material file and its `.r16` height map as assets: a streamed piece waits for them, so the frame it goes in reads no file, and a web page downloads a height map of `assets/streamed/`. The file counts in the memory budget of the pieces.
+- A height map whose name does not end in `.r16` still works, read as the tile goes in; `content_validate` warns about it.
+- The heights, meshes and collider shape of a tile are still made on the main thread as it goes in: keep a streamed tile at 257 samples a side or below and cut larger land into more tiles.
 
 ## 1.45.1 - 2026-12-25 - Review follow-ups: editing, scripts, UI, textures and the GPU backends
 
@@ -403,6 +490,16 @@ Entry: `bug-pointer-targets-steady-allocs`. Bump: patch.
 ### Changed
 
 - A press on a UI canvas made two allocations to find the path to its element; it makes none now.
+
+## 1.42.1 - 2026-12-25 - Vulkan and SDL GPU: mip levels show right on Intel, and the GPU tests no longer crash under load on Windows
+
+Entry: `gpu-tests-segfault-under-load`. Bump: patch.
+
+### Changed
+
+- Textures of some widths (258 to 263, 322, 323, 386 to 391 and 1026 to 1031 texels were found) showed wrong smaller mip levels on Intel's Windows driver, on the Vulkan and the SDL GPU backend. Uncompressed textures now also get the colour attachment usage: on Intel devices with Vulkan, on every device of SDL's Vulkan driver with SDL GPU. An app changes nothing.
+- On Windows a test executable prints the address, the module and the stack of an unhandled exception on any thread (`tests/Common/CrashReport.h`).
+- On Windows the GPU tests hold one Vulkan instance to the end of the process (`KeepVulkanDriversLoaded()`), against rare crashes on threads of the graphics drivers under load.
 
 ## 1.42.0 - 2026-12-25 - 3D: textures can repeat or mirror, and stay sharp at a low angle
 
