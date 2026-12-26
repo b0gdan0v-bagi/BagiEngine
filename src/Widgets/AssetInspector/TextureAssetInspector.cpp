@@ -7,6 +7,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
+#include <Widgets/AssetBrowser/LoadedTerrains.h>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -90,7 +91,7 @@ namespace BECore {
         // The request names no sprite, so no library is saved
         const auto save = [] { return false; };
         const auto evict = [this](StringView written) { _host.Evict(written); };
-        const std::expected<AssetImported, AssetImportError> made = ImportAsset(_fileSystem, request, AssetImportServices{nullptr, save, evict});
+        const std::expected<AssetImported, AssetImportError> made = ImportAsset(_fileSystem, request, AssetImportServices{nullptr, save, evict, ReloadLoadedTerrains});
         _isHeightMapRefused = !made;
         _heightMapNote = made ? Format("Made '{}'", made->path) : made.error().message;
         if (made) {

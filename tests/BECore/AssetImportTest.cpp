@@ -83,6 +83,14 @@ namespace BECore::Tests {
             }
         };
 
+        struct ReloadLog {
+            Vector<PoolString> paths;
+
+            void operator()(PoolString path) {
+                paths.push_back(path);
+            }
+        };
+
     }  // namespace
 
     /// The import over a temporary game and engine laid out as a game is, and a folder of sources outside both
@@ -143,7 +151,7 @@ namespace BECore::Tests {
         }
 
         std::expected<AssetImported, AssetImportError> Import(const AssetImportRequest& request) {
-            return ImportAsset(Files(), request, AssetImportServices{&_library, _save, _evicted});
+            return ImportAsset(Files(), request, AssetImportServices{&_library, _save, _evicted, _reloaded});
         }
 
         /// Every file and folder under the game with its size: what a refusal must leave as it was
@@ -187,6 +195,7 @@ namespace BECore::Tests {
         TextureLibrary _library;
         LibrarySave _save;
         EvictLog _evicted;
+        ReloadLog _reloaded;
     };
 
     TEST_F(AssetImportTest, EachKindLandsUnderItsDefaultFolder) {
@@ -220,6 +229,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(InGame("assets/fonts/serif.ttf")), ReadFile(Path(font)));
         EXPECT_EQ(_evicted.paths.size(), 4u);
         EXPECT_EQ(_evicted.paths.front(), "assets/textures/hero.png");
+        EXPECT_TRUE(_reloaded.paths.empty());
         EXPECT_EQ(_save.calls, 0);
         EXPECT_EQ(_library.GetAll().size(), 0u);
     }
@@ -370,6 +380,8 @@ namespace BECore::Tests {
         EXPECT_EQ(imported->width, kSide);
         EXPECT_EQ(imported->height, kSide);
         EXPECT_EQ(ReadFileBytes(InGame("assets/terrain/hill.r16")), ReadFileBytes(Path(source)));
+        ASSERT_EQ(_reloaded.paths.size(), 1u);
+        EXPECT_EQ(_reloaded.paths.front(), "assets/terrain/hill.r16"_intern);
     }
 
     TEST_F(AssetImportTest, BytesThatAreNoSquareOfSixteenBitSamplesWithASideOfAPowerOfTwoPlusOneAreNoHeightMap) {
@@ -515,7 +527,7 @@ namespace BECore::Tests {
         ExpectRefused(Request(picture, "", "", "a.b"), AssetImportCode::InvalidParams, "sprite name");
         ExpectRefused(Request(picture, "", "", String(kMaxSpriteNameLength + 1, 'a')), AssetImportCode::InvalidParams, "sprite name");
 
-        const auto withoutLibrary = ImportAsset(Files(), Request(picture, "", "", "Hero"), AssetImportServices{nullptr, _save, _evicted});
+        const auto withoutLibrary = ImportAsset(Files(), Request(picture, "", "", "Hero"), AssetImportServices{nullptr, _save, _evicted, _reloaded});
         ASSERT_FALSE(withoutLibrary.has_value());
         EXPECT_EQ(withoutLibrary.error().code, AssetImportCode::InvalidParams);
         EXPECT_FALSE(IsFile(InGame("assets/textures/hero.png")));
@@ -541,7 +553,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(set.has_value()) << set.error().c_str();
         overlaid.Initialize();
 
-        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted, _reloaded});
 
         ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
         EXPECT_TRUE(IsFile(_dir / "overlay" / "assets" / "textures" / "hero.png"));
@@ -558,7 +570,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(overlaid.SetContentOverlay(_dir / "overlay").has_value());
         overlaid.Initialize();
 
-        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted, _reloaded});
 
         ASSERT_FALSE(imported.has_value());
         EXPECT_EQ(imported.error().code, AssetImportCode::AssetExists);

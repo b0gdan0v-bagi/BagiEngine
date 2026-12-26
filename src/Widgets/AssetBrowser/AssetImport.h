@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Model/ModelCheckCommand.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -76,9 +77,10 @@ namespace BECore {
 
     /// What `ImportAsset` needs besides the file system. The callables are called only during the call
     struct AssetImportServices {
-        TextureLibrary* library = nullptr;    ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
-        FunctionRef<bool()> saveLibrary;      ///< `TextureLibrary::Save` of the game's library
-        FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
+        TextureLibrary* library = nullptr;              ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
+        FunctionRef<bool()> saveLibrary;                ///< `TextureLibrary::Save` of the game's library
+        FunctionRef<void(StringView)> evict;            ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
+        FunctionRef<void(PoolString)> reloadHeightMap;  ///< has the ground built from a virtual `.r16` path read it again
     };
 
     /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`, `assets/terrain`; empty for a kind that is not imported
@@ -117,13 +119,10 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library);
 
-    /// Has the tiles of the loaded scenes that name the height map @p path read it again; for whoever writes a `.r16`
-    void ReloadLoadedTerrains(PoolString path);
-
     /**
      * @brief Writes the plan's bytes into its target and, when it names a sprite (which needs its width and height), stores and saves the entry
      *
-     * The tiles that name a height map written here read it.
+     * A height map is handed to `reloadHeightMap` once written: a tile may name the file before there is one.
      */
     [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
 

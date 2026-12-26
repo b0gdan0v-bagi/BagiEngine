@@ -61,7 +61,8 @@ namespace BECore::Tests {
                 return true;
             };
             const auto evict = [](StringView) {};
-            return MakeAsset(_fileSystem, request, AssetImportServices{&_library, save, evict});
+            const auto reload = [](PoolString) {};
+            return MakeAsset(_fileSystem, request, AssetImportServices{&_library, save, evict, reload});
         }
 
         static AssetMakeRequest Request(StringView kind, StringView name) {

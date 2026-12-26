@@ -17,6 +17,7 @@
 #include <Widgets/AssetBrowser/AssetListing.h>
 #include <Widgets/AssetBrowser/AssetMake.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
+#include <Widgets/AssetBrowser/LoadedTerrains.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 
@@ -158,7 +159,7 @@ namespace BECore {
         void WriteNewAsset(ControlCall& call, AssetInspectorWidget& widget, TWrite&& write) {
             const auto save = [&widget]() { return widget.SaveTextureLibrary(); };
             const auto evict = [&widget](StringView path) { widget.GetHost().Evict(path); };
-            const AssetImportServices services{&widget.GetTextureLibrary(), save, evict};
+            const AssetImportServices services{&widget.GetTextureLibrary(), save, evict, ReloadLoadedTerrains};
             const std::expected<AssetImported, AssetImportError> imported = write(services);
             if (!imported) {
                 call.Fail(ErrorCodeOf(imported.error().code), imported.error().message);

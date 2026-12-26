@@ -14,6 +14,7 @@
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
+#include <Widgets/AssetBrowser/LoadedTerrains.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
@@ -530,7 +531,7 @@ namespace BECore {
         TextureLibrary& library = _library != nullptr ? *_library : CoreManager::GetTextureLibrary();
         const auto save = [this, &library]() { return _saveLibrary ? _saveLibrary() : library.Save(); };
         const auto evict = [this](StringView path) { EvictOwnChange(path); };
-        const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict});
+        const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict, ReloadLoadedTerrains});
         if (!made) {
             ShowMakeProblem(made.error().message);
             return;

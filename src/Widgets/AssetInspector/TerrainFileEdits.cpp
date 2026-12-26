@@ -9,6 +9,7 @@
 #include <CoreSDL/SDLScreenshot.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
+#include <Widgets/AssetBrowser/LoadedTerrains.h>
 
 namespace BECore {
 
