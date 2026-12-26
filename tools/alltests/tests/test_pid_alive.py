@@ -21,6 +21,7 @@ def test_pid_alive_answers_without_a_ctrl_c():
                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=PROBE_LIMIT_S)
     assert run.returncode == 0, run.stderr
     report = json.loads(run.stdout)
+    assert report["ctrl_c_from_questions"] == 0, run.stderr
     assert report["answers"] == {
         "own": True,
         "live child": True,
@@ -30,5 +31,4 @@ def test_pid_alive_answers_without_a_ctrl_c():
         "never a pid": False,
         "system": True,
     }, run.stderr
-    assert report["ctrl_c_from_questions"] == 0, run.stderr
     assert report["control_heard"], run.stderr

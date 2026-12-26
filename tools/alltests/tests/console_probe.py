@@ -4,6 +4,7 @@ and the one it sends to prove that it would hear one, reach every program of the
 
 import ctypes
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -71,7 +72,9 @@ def main() -> int:
     heard = []
     signal.signal(signal.SIGINT, lambda number, frame: heard.append(number))
 
-    answers = {"own": ask(alltests.os.getpid())}
+    answers = {"own": ask(os.getpid())}
+    # The order matters: asked right after a pid of this console, a question by signal 0 delivers a Ctrl+C
+    answers["system"] = ask(SYSTEM_PID)
     live = start_child()
     answers["live child"] = ask(live.pid)
     # What a lock usually names: a run started from another console
@@ -84,7 +87,6 @@ def main() -> int:
     del ended
     answers["ended child, handle closed"] = ask(ended_pid)
     answers["never a pid"] = ask(NEVER_A_PID)
-    answers["system"] = ask(SYSTEM_PID)
 
     listen(heard, LISTEN_S)
     from_questions = len(heard)
