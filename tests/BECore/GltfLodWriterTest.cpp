@@ -100,6 +100,27 @@ namespace BECore::Tests {
             EXPECT_EQ(expected.mesh.indices, actual.mesh.indices);
         }
 
+        /// The meshes of the nodes that draw, level 0 alone
+        size_t DrawnNodes(const ModelData& model) {
+            size_t drawn = 0;
+            for (const ModelNode& node : model.nodes) {
+                drawn += node.mesh && !node.isLowerLevel ? 1 : 0;
+            }
+            return drawn;
+        }
+
+        /// A trunk with levels of another maker: node 1, its level, has a child with a mesh of its own. @p extraNode adds members to node 1
+        Vector<uint8_t> ForeignLevels(StringView extraNode = {}) {
+            const TreeGeometry trunk = MakeTrunk(kShape);
+            GlbBuilder builder;
+            const String primitive = trunk.Primitive(builder, 0);
+            return builder.Build(Format(R"("materials":[{{}}],"meshes":[{{"primitives":[{}]}}],)"
+                                        R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}},"extras":{{"MSFT_screencoverage":[0.5,0.1]}}}},)"
+                                        R"({{"mesh":0,"children":[2]{}}},{{"mesh":0}}],)"
+                                        R"("extensionsUsed":["MSFT_lod"],"extensionsRequired":["MSFT_lod"])",
+                                        primitive, extraNode));
+        }
+
     }  // namespace
 
     TEST(GltfLodWriterTest, ATreeGetsThreeLevelsAndTheRestOfTheFileStays) {
@@ -208,6 +229,67 @@ namespace BECore::Tests {
         const Vector<uint8_t> byHand = Edited(made, R"("bagiLods")", R"("someLods")");
         ExpectRefused(byHand, {}, "not made here");
         ExpectRefused(byHand, {.levels = 1}, "not made here");
+    }
+
+    TEST(GltfLodWriterTest, ReplaceRemakesTheLevelsOfAnyoneElseAndTheirNodesDrawNothing) {
+        const Vector<uint8_t> foreign = ForeignLevels();
+        ExpectRefused(foreign, {}, "replace");
+
+        const ModelLodFile made = Require(Make(foreign, {.replace = true}));
+
+        ASSERT_EQ(made.levels.size(), 3u);
+        EXPECT_EQ(made.levels[0].triangles, kTrunkTriangles);
+        ASSERT_FALSE(made.warnings.empty());
+        EXPECT_TRUE(Contains(made.warnings.front(), "2 level nodes")) << made.warnings.front().c_str();
+        const ModelData after = Import(made.bytes);
+        EXPECT_EQ(DrawnNodes(after), 1u);
+        ASSERT_EQ(after.lods.size(), 1u);
+        EXPECT_EQ(after.lods[0].levels.size(), 2u);
+
+        // The result carries our record, so a second run has nothing left to replace
+        const ModelLodFile again = Require(Make(made.bytes, {.replace = true}));
+        EXPECT_EQ(again.bytes, made.bytes);
+        EXPECT_TRUE(again.warnings.empty());
+    }
+
+    TEST(GltfLodWriterTest, ReplaceWithOneLevelOnlyRemovesTheLevelsOfAnyoneElse) {
+        const ModelLodFile removed = Require(Make(ForeignLevels(), {.levels = 1, .replace = true}));
+
+        ASSERT_EQ(removed.levels.size(), 1u);
+        EXPECT_EQ(removed.levels[0].triangles, kTrunkTriangles);
+        EXPECT_FALSE(removed.warnings.empty());
+        const ModelData after = Import(removed.bytes);
+        EXPECT_TRUE(after.lods.empty());
+        EXPECT_EQ(DrawnNodes(after), 1u);
+        const String json(Require(SplitGlb({removed.bytes.data(), removed.bytes.size()})).json);
+        EXPECT_FALSE(Contains(json, "MSFT_")) << json.c_str();
+    }
+
+    TEST(GltfLodWriterTest, ReplaceTakesAFileThatChangedSinceItsLevelsWereMade) {
+        const Vector<uint8_t> source = MakeTreeGlb();
+        const Vector<uint8_t> made = Require(Make(source)).bytes;
+        const Vector<uint8_t> changed = Edited(made, R"("scenes":[{"nodes":[0]}])", R"("scenes":[{"nodes":[0,1]}])");
+        ExpectRefused(changed, {}, "replace");
+
+        const ModelLodFile remade = Require(Make(changed, {.replace = true}));
+
+        ASSERT_EQ(remade.levels.size(), 3u);
+        EXPECT_EQ(remade.levels[0].triangles, kTrunkTriangles + kCrownTriangles);
+        const ModelData after = Import(remade.bytes);
+        EXPECT_EQ(DrawnNodes(after), 1u);
+        const ModelLodFile removed = Require(Make(remade.bytes, {.levels = 1}));
+        EXPECT_EQ(removed.levels[0].triangles, kTrunkTriangles + kCrownTriangles);
+
+        // A record with no levels left to name
+        const Vector<uint8_t> staleOnly = Edited(source, R"("asset":{"version":"2.0")", R"("asset":{"version":"2.0","extras":{"bagiLods":{}})");
+        ExpectRefused(staleOnly, {}, "replace");
+        const ModelLodFile cleared = Require(Make(staleOnly, {.levels = 1, .replace = true}));
+        ExpectSameDocument(source, cleared.bytes);
+    }
+
+    TEST(GltfLodWriterTest, ReplaceDoesNotTakeAFileThatDoesNotImport) {
+        // A level that lists levels itself
+        ExpectRefused(ForeignLevels(R"(,"extensions":{"MSFT_lod":{"ids":[2]}})"), {.replace = true}, "itself a level");
     }
 
     TEST(GltfLodWriterTest, ARecordThatTheFileDoesNotBearOutIsRefused) {
