@@ -57,6 +57,7 @@ namespace BECore {
                 }
                 record.character->SetPosition(record.character->GetPosition() - metres);
                 MoveSeen(record.component->GetNode(), record.seen, record.current, offset);
+                ShiftPhysicsWalk3D(record.walk, offset);
             }
         }
 

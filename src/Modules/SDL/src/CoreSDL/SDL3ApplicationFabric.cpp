@@ -11,6 +11,7 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <CoreSDL/SDLAudioBackend.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLDeviceBackend.h>
@@ -131,6 +132,7 @@ namespace BECore {
         }
         CoreManager::GetRendererManager().SetRenderer(std::move(renderer));
         RegisterScreenshotControl(CoreManager::GetControlService());
+        CoreManager::GetScenarios().SetPictureCodec(MakeScenarioPictureCodec());
         CreateAudio(options.headless);  // after the window: its clean-up handler runs before the window quits SDL
 
         auto sdlEventsProvider = BECore::New<SDLEventsProvider>();

@@ -250,9 +250,10 @@ namespace BECore {
         /// One instanced draw per batch of @p draws over @p instances and, for the skinned ones, @p joints; @p bind sets what a batch needs
         /// besides its mesh and instances. @p cut may split a batch to draw something else inside it: it is given the batch and a function that
         /// draws what is left of it up to an instance of @p instances, after which it may change the state of the pass. @p part says which of
-        /// the instances of a batch this pass draws, none for an empty range
+        /// the instances of a batch this pass draws, none for an empty range. @p costs, when not null, counts each draw into @p pass
         template <typename Bind, typename Cut, typename Part>
-        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind, Cut cut, Part part) {
+        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind, Cut cut, Part part, FrameCosts* costs,
+                         FrameCostPass pass) {
             if (instances.Empty()) {
                 return;
             }
@@ -275,6 +276,9 @@ namespace BECore {
                     device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
                     device.SetFrameInstances(instances, first);
                     device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, end - first);
+                    if (costs != nullptr) {
+                        costs->CountBatch(pass, draw, first, end - first);
+                    }
                     first = end;
                 };
                 cut(draw, drawUpTo);
@@ -283,9 +287,10 @@ namespace BECore {
         }
 
         /// One instanced draw per group of @p draws from the buffers of @p sets; @p bind sets what a set needs besides its mesh and instances,
-        /// once for the groups of one set, given the first draw of it. A group @p takes says no to is not this pass's
+        /// once for the groups of one set, given the first draw of it. A group @p takes says no to is not this pass's. @p costs and @p pass as
+        /// for DrawBatches()
         template <typename Bind, typename Takes>
-        void DrawSetGroups(IGpuDevice& device, Span<const InstanceSet> sets, Span<const InstanceSetDraw> draws, Bind bind, Takes takes) {
+        void DrawSetGroups(IGpuDevice& device, Span<const InstanceSet> sets, Span<const InstanceSetDraw> draws, Bind bind, Takes takes, FrameCosts* costs, FrameCostPass pass) {
             const InstanceSet* bound = nullptr;
             for (const InstanceSetDraw& draw : draws) {
                 if (!takes(draw)) {
@@ -300,6 +305,9 @@ namespace BECore {
                 }
                 device.SetInstanceBuffer(*set.instances, sizeof(InstanceData), draw.firstInstance);
                 device.DrawIndexedInstanced(set.mesh->IndexCount(), 0, 0, draw.instanceCount);
+                if (costs != nullptr) {
+                    costs->CountSet(pass, draw, *set.mesh);
+                }
             }
         }
 
@@ -1092,7 +1100,7 @@ namespace BECore {
     }
 
     void Renderer3D::DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
-                               const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws) {
+                               const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws, FrameCosts* costs) {
         // A pipeline without the wind reads the matrix at the front alone
         PassPipeline pipeline(device, BytesOf(frame));
         const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
@@ -1106,7 +1114,7 @@ namespace BECore {
                 }
             }
         };
-        DrawBatches(device, instances, joints, draws, bind, kDrawUncut, kWholeBatch);
+        DrawBatches(device, instances, joints, draws, bind, kDrawUncut, kWholeBatch, costs, FrameCostPass::Shadow);
         const auto bindSet = [this, &device, &bind, &cameraPosition](const InstanceSetDraw& draw) {
             const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
             bind(binding);
@@ -1114,18 +1122,18 @@ namespace BECore {
                 SetFadeConstants(device, cameraPosition, draw.fade);
             }
         };
-        DrawSetGroups(device, sets, setDraws, bindSet, kEveryGroup);
+        DrawSetGroups(device, sets, setDraws, bindSet, kEveryGroup, costs, FrameCostPass::Shadow);
     }
 
     void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
-                                   const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution) {
+                                   const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution, FrameCosts* costs) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
         pass.debugName = ShaderIds::shadowDepth3D;
         device.BeginPass(pass);
         const auto drawCasters = [&](const Mat4& viewProjection) {
-            DrawDepth(device, instances, joints, sets, cameraPosition, {viewProjection, wind.wind, wind.windPhase}, _batches.ShadowDraws(), _setDraws.ShadowDraws());
+            DrawDepth(device, instances, joints, sets, cameraPosition, {viewProjection, wind.wind, wind.windPhase}, _batches.ShadowDraws(), _setDraws.ShadowDraws(), costs);
         };
         if (_cascades.count == 0) {
             drawCasters(lightViewProjection);
@@ -1201,7 +1209,7 @@ namespace BECore {
         device.BeginPass(pass);
         // The lit pass reads the occlusion at its own pixel, so the occluders are drawn jittered as it is
         DrawDepth(device, instances, joints, sets, camera.position, {JitteredProjection(ViewProjection(camera, aspect), jitter), wind.wind, wind.windPhase},
-                  {_occluderDraws.data(), _occluderDraws.size()}, {_occluderSetDraws.data(), _occluderSetDraws.size()});
+                  {_occluderDraws.data(), _occluderDraws.size()}, {_occluderSetDraws.data(), _occluderSetDraws.size()}, nullptr);
         device.EndPass();
         _ambientOcclusion.Record(device, SceneDepth{&_ambientOcclusion.Depth(), camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect});
     }
@@ -1269,6 +1277,8 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
+        // A request is for this call alone, whatever comes of it
+        const IntrusivePtr<FrameCosts> costs = std::move(_frameCosts);
         // Only a picture that gets as far as its moment says whether it holds a streak
         _blurredMovement = false;
         const bool hasMeshes = std::any_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; });
@@ -1278,6 +1288,9 @@ namespace BECore {
         if (!hasMeshes && !hasSets && !hasBillboards) {
             _temporal.Drop();
             _post.DropTemporal();
+            if (costs) {
+                costs->Finish();
+            }
             return {};
         }
         // Without a mesh or a set nothing casts a shadow or takes one
@@ -1444,6 +1457,9 @@ namespace BECore {
         redrawn.instances = instances;
         redrawn.joints = joints;
         redrawn.billboardInstances = billboards;
+        if (costs) {
+            costs->ReadBatches(_batches, visibility);
+        }
 
         LitFrameConstants frame;
         if (choosesLights) {
@@ -1470,7 +1486,7 @@ namespace BECore {
                 shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
                 shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
             }
-            DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution);
+            DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution, costs.Get());
         }
         if (occluded) {
             DrawAmbientOcclusion(gpu, instances, joints, sets, scene.camera, width / height, wind, jitter);
@@ -1495,6 +1511,9 @@ namespace BECore {
         if (skyPipeline != nullptr) {
             // Before the shadow map is bound: the sky pipeline reads one texture
             DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height, jitter), size->width, size->height);
+            if (costs) {
+                costs->CountOther(FrameCostPass::Main, 1);
+            }
         }
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
@@ -1554,6 +1573,9 @@ namespace BECore {
                 gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);
                 gpu.SetFrameInstances(billboards, billboardsDrawn);
                 gpu.DrawIndexedInstanced(static_cast<uint32_t>(kBillboardIndices.size()), 0, 0, last - billboardsDrawn);
+                if (costs) {
+                    costs->CountBillboards(last - billboardsDrawn);
+                }
                 billboardsDrawn = last;
                 if (last == drawEnd) {
                     ++billboardDraw;
@@ -1604,12 +1626,15 @@ namespace BECore {
         const bool seeThroughLater =
             reflected && (!_batches.TranslucentInstances().empty() || !billboards.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
         if (decalled) {
-            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setTakesDecals);
+            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setTakesDecals, costs.Get(), FrameCostPass::Main);
             // A batch may reach into the see-through instances, which are drawn over the decals
-            DrawBatches(gpu, instances, joints, draws, bindLit, kDrawUncut, [&](const InstanceBatch& draw) {
-                const uint32_t end = draw.firstInstance + draw.instanceCount;
-                return InstanceRange{draw.firstInstance, draw.refusesDecals ? draw.firstInstance : std::clamp(translucentBegin, draw.firstInstance, end)};
-            });
+            DrawBatches(
+                gpu, instances, joints, draws, bindLit, kDrawUncut,
+                [&](const InstanceBatch& draw) {
+                    const uint32_t end = draw.firstInstance + draw.instanceCount;
+                    return InstanceRange{draw.firstInstance, draw.refusesDecals ? draw.firstInstance : std::clamp(translucentBegin, draw.firstInstance, end)};
+                },
+                costs.Get(), FrameCostPass::Main);
             gpu.EndPass();
 
             DecalPassInput input;
@@ -1628,25 +1653,36 @@ namespace BECore {
             input.anisotropy = _anisotropy;
             input.format = format;
             _decalPass.Record(gpu, input, _decals.Draws(), decalInstances);
+            if (costs) {
+                for (const DecalDraw& draw : _decals.Draws()) {
+                    costs->CountOther(FrameCostPass::Main, uint64_t{DecalPass::kBoxTriangles} * draw.instanceCount);
+                }
+            }
+
             continuePicture();
         }
-        DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, [&](const InstanceSetDraw& draw) { return (!decalled || !setTakesDecals(draw)) && !(seeThroughLater && setIsSeeThrough(draw)); });
+        DrawSetGroups(
+            gpu, sets, _setDraws.LitDraws(), bindSet, [&](const InstanceSetDraw& draw) { return (!decalled || !setTakesDecals(draw)) && !(seeThroughLater && setIsSeeThrough(draw)); }, costs.Get(),
+            FrameCostPass::Main);
         const auto cutNow = [&](const InstanceBatch& draw, const auto& drawMeshesUpTo) {
             if (!seeThroughLater) {
                 cutByBillboards(draw, drawMeshesUpTo);
             }
         };
-        DrawBatches(gpu, instances, joints, draws, bindLit, cutNow, [&](const InstanceBatch& draw) {
-            InstanceRange range = kWholeBatch(draw);
-            const uint32_t seeThrough = std::clamp(translucentBegin, range.first, range.end);
-            if (decalled && !draw.refusesDecals) {
-                range.first = seeThrough;
-            }
-            if (seeThroughLater) {
-                range.end = seeThrough;
-            }
-            return range;
-        });
+        DrawBatches(
+            gpu, instances, joints, draws, bindLit, cutNow,
+            [&](const InstanceBatch& draw) {
+                InstanceRange range = kWholeBatch(draw);
+                const uint32_t seeThrough = std::clamp(translucentBegin, range.first, range.end);
+                if (decalled && !draw.refusesDecals) {
+                    range.first = seeThrough;
+                }
+                if (seeThroughLater) {
+                    range.end = seeThrough;
+                }
+                return range;
+            },
+            costs.Get(), FrameCostPass::Main);
         if (!seeThroughLater) {
             drawBillboardsUpTo(billboards.count);
         }
@@ -1669,11 +1705,14 @@ namespace BECore {
         }
         if (seeThroughLater) {
             continuePicture();
-            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setIsSeeThrough);
-            DrawBatches(gpu, instances, joints, draws, bindLit, cutByBillboards, [&](const InstanceBatch& draw) {
-                const uint32_t end = draw.firstInstance + draw.instanceCount;
-                return InstanceRange{std::clamp(translucentBegin, draw.firstInstance, end), end};
-            });
+            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setIsSeeThrough, costs.Get(), FrameCostPass::Main);
+            DrawBatches(
+                gpu, instances, joints, draws, bindLit, cutByBillboards,
+                [&](const InstanceBatch& draw) {
+                    const uint32_t end = draw.firstInstance + draw.instanceCount;
+                    return InstanceRange{std::clamp(translucentBegin, draw.firstInstance, end), end};
+                },
+                costs.Get(), FrameCostPass::Main);
             drawBillboardsUpTo(billboards.count);
             gpu.EndPass();
         }
@@ -1691,6 +1730,9 @@ namespace BECore {
         }
         if (size->scaled) {
             _upscale.Record(gpu, base, outputWidth, outputHeight);
+        }
+        if (costs) {
+            costs->Finish();
         }
         return {};
     }

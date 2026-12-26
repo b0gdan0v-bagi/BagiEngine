@@ -101,6 +101,9 @@ namespace BECore {
         }
 
         /// The device of a started backend, else null. It is a WebGlDevice
+        [[nodiscard]] bool MeasuresGpuTime() const override {
+            return _frameTimer.IsAvailable();
+        }
         [[nodiscard]] IGpuDevice* GetGpuDevice() override {
             return _gpuDevice.Get();
         }

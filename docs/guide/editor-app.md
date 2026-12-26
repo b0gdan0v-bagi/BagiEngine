@@ -258,6 +258,14 @@ The folder is `dist/<Name>-android-release` inside your project. It holds `<Name
 
 **Put it on a phone.** Copy the `.apk` file to the phone, for example over a cable or through your cloud drive, and tap it there. The first time, the phone asks you to allow installs from the app you opened it with: allow it, then tap the file again and press **Install**.
 
+**Run it from the editor.** With a phone plugged in (USB debugging on), or an emulator running, the section **Device** of the same window can install the APK, start it and measure its frames. All it needs of your computer is Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools), which hold `adb`. **So far it was tried with an emulator only**, not with a real phone.
+
+1. Export the APK, as above.
+2. Press **Refresh** when your phone is not in the list. A phone that is `unauthorized` asks on its screen whether to allow USB debugging.
+3. Press the button with the arrow in the row of the phone.
+
+The editor shows the frame time, the GPU time when the phone gives one, the numbers of errors and warnings in the app's log, and **Open screenshot** shows the screen. It installs over the app that is there and never uninstalls it, so what the app saved stays. An emulator's numbers are marked: they say nothing of a phone.
+
 **Keep your key.** The first export makes a key of your own and signs the app with it, and every later export of any of your projects uses the same one. A phone takes a new version only when it is signed with the same key. So keep a copy of the key's folder, `~/Library/Application Support/BagiEngine/android-signing`. Nothing can make the same key again. Without it, people have to remove your app, with what it saved, before they can install a new version.
 
 **Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone. A stick or a button on the screen that uses the same names gives that input to a finger, and a look area gives the movement of the mouse: see [Touch controls](input-actions.md#touch-controls).

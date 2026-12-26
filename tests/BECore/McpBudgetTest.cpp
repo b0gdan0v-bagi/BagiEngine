@@ -24,11 +24,17 @@ namespace BECore::Tests {
         // `editor_changes` and `editor_change_settle` have theirs: what an agent changed and the person has not decided on has no other read.
         // The four `artgen_*` have theirs: an order to the machine that draws is followed and accepted by the seeds of its variants, which no
         // panel field or command row answers. `artgen_inbox` has its own: art that arrived while nobody looked has no other read.
-        // `artgen_sources` has its own: which place makes the art has no other read or write. `project_history` and `project_restore` have theirs:
-        // a script or a deleted file an agent wants back has no other call, `undo` reaching no file
-        constexpr size_t kToolsListBudget = 27050;
+        // `frame_costs` has its own: what makes a 3D frame heavy shows in no other read, and no row had prose left to cut for it.
+        // `render_quality_preview` has its own: what a weaker device draws shows in no other call, and no row had prose left to cut for it.
+        // `artgen_sources` has its own: which place makes the art has no other read or write.
+        // `device_screenshot` has its own: a picture reaches a client only as a tool's image, and no row had prose left to cut for it.
+        // The three `scenario_*` have theirs: a project of data and scripts has no Python and no other way to write or run a playtest of its own
+        // `project_history` and `project_restore` have theirs: a script or a deleted file an agent wants back has no other call, `undo` reaching no file.
+        // `walk_to` has its own: a person walks a hero by the keys while they look, which takes an agent a call per turn of the way and a wall between
+        // takes its own steering; the other rows have no prose left that the guide could take
+        constexpr size_t kToolsListBudget = 28800;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 28300;
+        constexpr size_t kTotalBudget = 30050;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

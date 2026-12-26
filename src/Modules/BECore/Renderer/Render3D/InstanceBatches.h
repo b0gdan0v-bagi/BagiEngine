@@ -111,6 +111,10 @@ namespace BECore {
          */
         static void Fade(InstanceData& data, const Vec3& root, float size);
 
+        /// Writes which instance of the list each of Instances() is: element i that of Instances()[i]. @p visibility: what Build() was given.
+        /// Not kept by a build, so a caller that needs it pays for it
+        void ListIndices(Span<const uint8_t> visibility, Vector<uint32_t>& indices) const;
+
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {
             return {_data.data(), _data.size()};

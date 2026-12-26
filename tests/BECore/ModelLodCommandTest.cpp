@@ -68,13 +68,19 @@ namespace BECore::Tests {
         EXPECT_EQ(request.settings.levels, 3u);
         EXPECT_EQ(request.settings.ratios, (Vector<float>{0.5f, 0.25f}));
         EXPECT_EQ(request.settings.screenSizes, (Vector<float>{0.3f, 0.1f, 0.0f}));
+        EXPECT_FALSE(request.settings.replace);
+
+        const auto replacing = Parse({"--make-model-lods=a.glb", "--model-lods-replace", "--model-lods-out=b.glb"});
+        ASSERT_TRUE(replacing.has_value() && replacing->has_value());
+        EXPECT_TRUE((*replacing)->settings.replace);
     }
 
     TEST(ModelLodCommandTest, ArgumentsThatCannotBeMeantAreRefused) {
         const char* const in = "--make-model-lods=a.glb";
         const char* const out = "--model-lods-out=b.glb";
         for (const auto& parsed : {Parse({in}), Parse({out}), Parse({"--make-model-lods", out}), Parse({in, "--model-lods-out="}), Parse({in, out, out}), Parse({in, out, "--model-lods-levels=two"}),
-                                   Parse({in, out, "--model-lods-ratios=0.5,"}), Parse({in, out, "--model-lods-screens=a"}), Parse({in, out, "--model-lods-ratio=0.5"})}) {
+                                   Parse({in, out, "--model-lods-ratios=0.5,"}), Parse({in, out, "--model-lods-screens=a"}), Parse({in, out, "--model-lods-ratio=0.5"}),
+                                   Parse({in, out, "--model-lods-replace=1"}), Parse({in, out, "--model-lods-replace", "--model-lods-replace"})}) {
             ASSERT_FALSE(parsed.has_value());
             EXPECT_FALSE(parsed.error().empty());
         }

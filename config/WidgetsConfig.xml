@@ -141,5 +141,8 @@
     <widget
       type="AssetPanelWidget"
       asset="ParticleEditorPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="ScenariosPanel" />
   </widgets>
 </root>

@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlCallObserver.h>
 #include <BECore/Control/ControlEnvelope.h>
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlJobs.h>
@@ -304,6 +305,9 @@ namespace BECore {
     }
 
     void ControlService::RecordCall(ControlCall& call, StringView error) {
+        if (_callObserver != nullptr) {
+            _callObserver->OnCallAnswered(call, error);
+        }
         if (error == ControlErrors::kShuttingDown) {
             return;
         }
@@ -604,6 +608,9 @@ namespace BECore {
         }
 
         WatchActingCall(call);
+        if (_callObserver != nullptr) {
+            _callObserver->OnCallStarted(call);
+        }
 
         // The running handler is moved out of the table: it may register and remove handlers, its own too, and its capture must outlive the call
         const uint64_t generation = entry.generation;

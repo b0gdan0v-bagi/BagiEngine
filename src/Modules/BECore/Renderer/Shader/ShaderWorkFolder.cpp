@@ -12,21 +12,20 @@ namespace BECore {
         constexpr StringView kWorkFolderPrefix = "work-";
         constexpr StringView kTempWorkFolder = "BagiEngineShaderWork";
 
-        /// The temp folder of the OS from its environment (the file layer knows none), empty when there is none
-        Path SystemTempFolder() {
-            for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
-                if (const char* value = SDL_getenv(name); value != nullptr && value[0] != '\0') {
-                    return Path(StringView(value));
-                }
-            }
-#if defined(SDL_PLATFORM_WINDOWS)
-            return {};
-#else
-            return Path(StringView("/tmp"));
-#endif
-        }
-
     }  // namespace
+
+    Path SystemTempFolder() {
+        for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
+            if (const char* value = SDL_getenv(name); value != nullptr && value[0] != '\0') {
+                return Path(StringView(value));
+            }
+        }
+#if defined(SDL_PLATFORM_WINDOWS)
+        return {};
+#else
+        return Path(StringView("/tmp"));
+#endif
+    }
 
     ShaderWorkFolder::ShaderWorkFolder(const Path& parent) {
         if (!parent.Empty()) {

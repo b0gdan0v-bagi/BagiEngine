@@ -46,6 +46,7 @@ namespace BECore {
         constexpr StringView kPitchKey = "pitch";
         constexpr StringView kSecondsKey = "seconds";
         constexpr StringView kLevelsKey = "levels";
+        constexpr StringView kReplaceKey = "replace";
         constexpr StringView kRatiosKey = "ratios";
         constexpr StringView kScreenSizesKey = "screenSizes";
 
@@ -435,7 +436,7 @@ namespace BECore {
         }
 
         void HandleModelLods(ControlCall& call, AssetInspectorWidget& widget) {
-            constexpr StringView keys[] = {kPathKey, kLevelsKey, kRatiosKey, kScreenSizesKey};
+            constexpr StringView keys[] = {kPathKey, kLevelsKey, kRatiosKey, kScreenSizesKey, kReplaceKey};
             if (const Optional<ControlError> unknown = CheckParamNames(call.Params(), kModelLodsMethod, keys)) {
                 call.Fail(*unknown);
                 return;
@@ -461,6 +462,14 @@ namespace BECore {
             if (refused) {
                 call.Fail(*refused);
                 return;
+            }
+            if (const Optional<JsonView> found = FindParam(call.Params(), kReplaceKey); found && !found->IsNull()) {
+                const Optional<bool> replace = GetParamBool(call.Params(), kReplaceKey);
+                if (!replace) {
+                    call.Fail(kInvalidParams, Format("'{}' must be true or false", kReplaceKey));
+                    return;
+                }
+                settings.replace = *replace;
             }
 
             const std::expected<AssetModelLodsMade, AssetModelLodsError> made = MakeAssetModelLods(widget.GetHost().Files(), *path, settings);
@@ -523,11 +532,12 @@ namespace BECore {
                                                    {{"source", "string", true, "The absolute path of a .glb on this machine, or a virtual path of the app such as assets/models/rock.glb"}},
                                                    /*quiet=*/true});
         service.DescribeMethod(kModelLodsMethod,
-                               {"Writes levels of detail into a .glb of the app's assets in place and reloads it; levels made this way are replaced or removed, others refused",
+                               {"Writes levels of detail into a .glb of the app's assets in place and reloads it; levels made this way are replaced or removed, others refused unless `replace`",
                                 {{"path", "string", true, "The virtual path under assets/, as asset_list gives it"},
                                  {"levels", "integer", false, Format("Count with the full model, 1 to {}, default {}; 1 removes the levels", kMaxModelLodLevels, kDefaultModelLodLevels)},
                                  {"ratios", "array", false, "Triangles of each level after the first as a share of the full model's, descending; default 0.4, 0.16"},
-                                 {"screenSizes", "array", false, "Per level from the full model, the share of the picture's height down to which it is drawn; default 0.25, 0.125, 0"}}});
+                                 {"screenSizes", "array", false, "Per level from the full model, the share of the picture's height down to which it is drawn; default 0.25, 0.125, 0"},
+                                 {"replace", "boolean", false, "Takes out levels made elsewhere, or changed since, instead of refusing the file"}}});
     }
 
     void UnregisterAssetFilesControl(ControlService& service) {

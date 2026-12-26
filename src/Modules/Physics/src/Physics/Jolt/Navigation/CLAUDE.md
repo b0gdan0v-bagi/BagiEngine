@@ -1,0 +1,13 @@
+# Paths over the 3D world
+
+`PhysicsWorld3D::FindPath()` (C++ and scripts; the options and their units: `../../PhysicsPath3D.h`): a way on foot from the ground under one point to within reach of another. `NavSearch3D` is the search, which knows the world only through `INavProbe3D`; `PhysicsPath3DProbe` answers it with casts.
+
+- **What blocks and what is stood on:** the colliders of static and kinematic bodies, terrain included, of the layers asked. Dynamic bodies, characters (their inner bodies, kinematic as they are) and sensors are not there, so a path to a character leads to it. A walker's own call (`FindPhysicsPath3D()` with its tag) also leaves out what its layer and mask do not meet.
+- **Nothing is kept between searches**, so nothing goes stale: the grid is probed where the search gets to, and the lists in the world state only keep their storage. It reads the world as the last step left it; before the first step there is no path.
+- **The grid** is anchored at the start. A node is a cell and a floor: the ground is found from the node it is walked from, so a deck and the ground under it are both there.
+- **A move** is walked in pieces short enough that the steepest slope rises no more than a step over one: the ground of each is up or down by `stepHeight` at most and no steeper than `maxSlope`, so a ledge higher than a step shows and a ramp passes. A capsule of the walker, raised by the step (more on a steep slope) and a little thinner than it, is swept along the pieces: that finds walls thinner than the grid and cut corners.
+- **The end** is the first node within `reach` of the target horizontally and about its height (from a step under its ground to the height of the walker over it), so a target inside an obstacle is reached when the reach covers it. A reach shorter than the grid tries the target itself from the cells next to it.
+- **The points** are straightened: one is dropped when the straight line between its neighbours passes the same move check.
+- **The bound** is `NavSearch3D::kMaxExpandedNodes`; over it there is no path, though one may exist. A node costs up to eight neighbours of a few rays and sweeps each, so a target that cannot be reached costs the whole ground around the start: not a call for every frame.
+- **A script's numbers are untrusted:** one that is not finite, has a wrong sign or is beyond `PhysicsLimits::kMaxQueryMetres` gives an empty result. The cell is clamped from both sides, which bounds the pieces of a move.
+- Compiled like the rest of the module (`../../../../CLAUDE.md`, "Determinism"): IEEE operations and Jolt's trigonometry only, a ground of two equally near shapes by their ids and equal estimates by the order they were entered.

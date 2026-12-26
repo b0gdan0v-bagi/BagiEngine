@@ -7,10 +7,12 @@
 
 namespace BECore {
 
+    class CommandLine;
+
     /**
      * One machine-readable line of what the frames of a run cost: the nearest-rank p50 and p95 over the frames that follow a warm-up. A page
-     * prints it when its address asks (`?frame-report=N`, tools/web/web_frames.py). It reads FrameStats and draws nothing, so the numbers
-     * carry no cost of a view. Main thread only.
+     * prints it when its address asks (`?frame-report=N`, tools/web/web_frames.py), any other program when `--frame-report=N` does. It reads
+     * FrameStats and draws nothing, so the numbers carry no cost of a view. Main thread only.
      */
     class FrameReport {
     public:
@@ -24,6 +26,9 @@ namespace BECore {
         /// The frames the `frame-report` parameter of @p query asks for, nothing without the parameter; an error for a value that is no
         /// count from 1 to kMaxFrames
         [[nodiscard]] static std::expected<Optional<uint32_t>, String> FramesOfQuery(StringView query);
+
+        /// The same for the `--frame-report` argument of @p commandLine
+        [[nodiscard]] static std::expected<Optional<uint32_t>, String> FramesOfCommandLine(const CommandLine& commandLine);
 
         /// Reports over @p frames frames; takes the memory for them at once, so the measured frames allocate nothing for it
         explicit FrameReport(uint32_t frames);

@@ -51,6 +51,7 @@
 #include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
 #include <Physics/PhysicsSimulationControl.h>
+#include <Physics/PhysicsWalkControl.h>
 #include <TaskSystem/TaskManager.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/McpServer.h>
@@ -68,6 +69,18 @@
 namespace BECore {
 
     namespace {
+#ifndef __EMSCRIPTEN__
+        /// The frame report `--frame-report=N` asks for; null without the argument, or with a warning for a bad one
+        [[nodiscard]] UniquePtr<FrameReport> ReadArgumentFrameReport() {
+            const auto frames = FrameReport::FramesOfCommandLine(CoreManager::GetCommandLine());
+            if (!frames) {
+                LOG_WARNING("Frame report: {}", frames.error());
+                return nullptr;
+            }
+            return *frames ? MakeUnique<FrameReport>(**frames) : nullptr;
+        }
+#endif
+
         /// The condition that turns ASSERT on (Assert/AssertMacros.h): the Debug builds, where FileWatchSetting::Auto watches
         constexpr bool kAssertsOn = ENGINE_ENABLE_ASSERTS != 0;
 #if defined(__EMSCRIPTEN__)
@@ -230,6 +243,8 @@ namespace BECore {
         LOG_INFO("Engine version {}", kEngineVersion);
 #ifdef __EMSCRIPTEN__
         _frameReport = ReadPageFrameReport();
+#else
+        _frameReport = ReadArgumentFrameReport();
 #endif
 
         // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
@@ -334,6 +349,7 @@ namespace BECore {
         // Here and not in CoreManager with the other methods: BECore knows nothing of the physics or the scripts
         RegisterPhysicsDebugControl(CoreManager::GetControlService());
         RegisterPhysicsSimulationControl(CoreManager::GetControlService());
+        RegisterPhysicsWalkControl(CoreManager::GetControlService());
         RegisterScriptControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the app reads its configs and registers control methods.
@@ -445,6 +461,10 @@ namespace BECore {
             return _isRunning;
         }
         CoreManager& core = CoreManager::GetInstance();
+        // An app with frames on demand would sleep and never complete the report
+        if (_frameReport) {
+            CoreManager::GetFrameDemand().Request();
+        }
         const auto now = std::chrono::steady_clock::now();
         if (const FramePlan plan = core.PlanFrame(now); plan.kind != FramePlanKind::Frame) {
             // Nobody asks for a frame: nothing is updated or drawn, and the window keeps its picture
@@ -490,13 +510,12 @@ namespace BECore {
             const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
             frameStats.EndFrame(renderer ? renderer->TakeRenderCounters() : RenderCounters{}, AllocTracker::GetTotals());
         }
-#ifdef __EMSCRIPTEN__
         if (const FrameStats* finished = frameStats.GetLast(); _frameReport && finished != nullptr) {
             if (const Optional<String> line = _frameReport->Add(*finished)) {
                 LOG_INFO("{}", *line);
+                _frameReport.reset();
             }
         }
-#endif
 #if BE_WITH_EDITOR
         // The only safe point to replace the widgets: the frame is over, so no widget is inside its own call and no ImGui frame is open.
         // The manual-clock idle branch above never gets here, because no frame is open there either

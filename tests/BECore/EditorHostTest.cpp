@@ -97,6 +97,7 @@ namespace BECore::Tests {
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
         const ScopedBagiCi bagiCi(true);
+        const ScopedExportAdb adb("/sdk/platform-tools/adb");
         for (const EditorCommand& command : GetEditorCommands()) {
             const bool offered = command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport && command.id != EditorCommandIds::kHelpGetEditor;
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), offered) << command.id.ToStringView().data();

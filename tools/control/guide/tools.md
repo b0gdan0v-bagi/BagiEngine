@@ -406,6 +406,21 @@ The Luau script API of this app. How a script runs, with a worked example, is gu
 - With no `type`: a line that names that topic, then the index: the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
+## scenario_list
+<!-- keywords: scenario_list, scenarios, playtest, list tests -->
+
+The playtest scenarios of the project (topic `playtest`): `{scenarios: [{name, title?, error?}]}` by name; `error` says why a file cannot run. With `name`: `{name, text, title?, error?}`. Errors: `unknown_scenario`, `invalid_params`.
+
+## scenario_write
+<!-- keywords: scenario_write, write scenario, new test, playtest -->
+
+Replaces `scenarios/<name>.jsonl` with `text` and answers `{name, path, steps}`. `name`: 1 to 64 of letters, digits, `_` and `-`. The file is checked before anything is written. Errors: `bad_scenario` (with the line), `invalid_params`.
+
+## scenario_run
+<!-- keywords: scenario_run, run scenarios, playtest, report -->
+
+Starts the run and answers `{job, scenarios}` at once; without `name` every scenario, one after the other. Follow it with `job_status(id, wait=30)`; `job_cancel(id)` ends it. It ends an open edit group. `update`: writes reference pictures, changes no expectation. Errors: `unknown_scenario`, `not_editor`, `playing`, `busy`, `invalid_params`.
+
 ## editor_selection
 <!-- keywords: editor_selection, selection, selected node, this, what the person means -->
 
@@ -482,9 +497,9 @@ Sets one field of an open panel as typing in it does and answers after the frame
 ## job_status
 <!-- keywords: job_status, job, wait, progress, export, generate, long work, poll -->
 
-Reads a job that `editor_command` started (an export, a generation, a setup run): `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
+Reads a job that `editor_command` started (an export, a generation, a setup run) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
 
-- `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants).
+- `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants; a run on a device adds `result.device`: `fps`, `frameMs`, `cpuMs`, `gpuMs` as `{p50, p95}` (`gpuMs` null with `gpuNote`), `drawCalls`, `triangles`, `errors`, `warnings` and their counts, `error`, `note` for an emulator).
 - `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.
 - `lines` are `{n, text, kind?}`, numbered from 0 for ever; `since` is the `logNext` of an earlier answer, so only later lines come back; `truncated` says older ones were dropped.
 - A job that ended stays for a late status (the last 32 are kept). Errors: `unknown_job`, `invalid_params`.
@@ -497,7 +512,7 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 ## job_list
 <!-- keywords: job_list, jobs, running jobs, list jobs, what is running -->
 
-`{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
+`{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` or a `scenario_run` started is a job: an export the person started with the button is not listed.
 
 ## project_history
 <!-- keywords: project_history, restore points, earlier versions, what changed, file history -->
@@ -579,7 +594,8 @@ Writes levels of detail (`MSFT_lod`) into a `.glb` of the app's `assets/` in pla
 - `levels` counts the full model: 1 to 6, default 3. `levels: 1` removes the levels made this way, which is the undo (there is no other).
 - `ratios`: the triangles of each level after the first as a share of the full model's, descending, default `[0.4, 0.16]`. `screenSizes`: one per level, the share of the picture's height down to which it is drawn, default `[0.25, 0.125, 0]` (the last 0: never dropped). A list alone sets `levels` by its length.
 - Calling it again replaces the levels made before. Levels made elsewhere, a file changed since, a mesh of under 32 triangles everywhere: `unsupported_asset` with the sentence, the file as it was.
-- `warnings` name the meshes that got no levels. Morph targets are not carried into the levels.
+- `replace: true` takes the first two: their `MSFT_lod` levels are taken out (the old level nodes draw nothing, their meshes stay in the file unused) and new ones made, or with `levels: 1` only taken out. `warnings` say what was removed; no call brings it back.
+- `warnings` name the meshes that got no levels too. Morph targets are not carried into the levels.
 - Errors: `invalid_params` (a path outside `assets/`, numbers out of range), `asset_not_found`, `unsupported_asset`, `asset_protected` (a file of the engine, a link), `import_failed` (the disk).
 
 ## terrain_edit
@@ -644,6 +660,18 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 - A script that stopped with an error since your last call that moved the game is in the answer: `scriptErrors`, the first line of each, oldest first, the newest 5 (`moreScriptErrors`: how many older ones are left out; `script_log` has them all). Each is told once, by the next `step`, `play`, `stop`, click, drag, key or text call, whichever comes first; no member means no new error. A handler that fails inside a click is in that click's answer.
 - Warnings of scripts (`warn`, and the engine's own) come the same way as `scriptWarnings` (`moreScriptWarnings`); they stop nothing.
 
+## walk_to
+<!-- keywords: walk_to, walk to a node, pathfinding, navigation, hero walks -->
+
+Walks a character of the playing app to a node or a point, on foot around what is solid and static, and answers when the walk ends: `{arrived: true, frames, seconds, distance, position}` and the clock of `step`. Recipe: topic `playtest`, "Walk a character to a node".
+
+- `node` is the walker, a node with a `CharacterControllerComponent` that a step has made a character of. Give either `target`, a node, or `to`, a point `{x, y, z}`; a target that moves is followed.
+- The walk replaces the field `moveVelocity`, which a game's script writes, until it ends. It turns nothing.
+- `{arrived: false, reason: "interrupted"}`: the game took over (the walker or the target removed, another scene, the walk stopped by a script).
+- `timeout` is game seconds. A client gives up on a call after about 60 seconds: after `walk_timeout` call again, and the walker goes on from where it is.
+- `distance` is horizontal, from the walker to the target.
+- Errors, each with the walk stopped: `not_walker`, `no_path` (says how near the search came), `walk_stuck`, `walk_timeout`, `no_active_app`, `node_not_found`, `invalid_params`.
+
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
 
@@ -654,11 +682,32 @@ The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, 
 ## frame_stats
 <!-- keywords: frame_stats, performance, frame time, fps, draw calls, allocations -->
 
-What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, pools}`.
+What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, gpuTime: {measured, note?}, pools}`.
 
-- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (0: no value), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
+- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (null: not measured; 0: no value yet), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
 - It times the whole editor frame, panels included, and `frameMs` also waits for the display: compare `cpuMs` and `drawCalls` of one scene before and after a change, while it plays.
+- `gpuTime.measured` false: this renderer cannot time the GPU (the SDL ones, a headless editor among them, do not), so `gpuMs` is null and no sign of a cheap GPU; `note` says what to compare instead.
 - Times mean something only in an optimized build; the allocation numbers only when `allocTracking`.
+
+## frame_costs
+<!-- keywords: frame_costs, heavy scene, triangles by model, draw calls by source, slow 3d, shadow cost -->
+
+What is heavy in one drawn frame of the 3D of the active scene: `{drawn, note?, scene, quality, frame, passes: {main, shadow}, sources, total, truncated?}`. The call waits that frame.
+
+- A source is a model, a scatter field per model, a mesh renderer, a terrain tile or all particles: `{kind, name, node, model?, instances, levels?, triangles, drawCalls, shadowTriangles, shadowDrawCalls}`. `node` is the path of one node of it, `levels` the levels of detail of its model (1: none).
+- What the device is asked for is counted, not the pixels: `instances` are the copies drawn in the picture, and a draw shared by several sources is a draw call of each, so the rows' `drawCalls` can add up to more than `passes`. `frame` holds the whole frame, panels and 2D included.
+- Heaviest first by the picture and the shadow map together; `sort` is `triangles` (default) or `drawCalls`, `limit` 1 to 100, default 10.
+- `drawn: false` is no error: `note` says why no 3D was drawn (a headless editor, a hidden Viewport, no camera) and what to do.
+- Errors: `invalid_params`, `no_scene`.
+
+## render_quality_preview
+<!-- keywords: render_quality_preview, quality level, preview android, phone picture, low end device -->
+
+Draws the editor, edit and Play alike, as a weaker device would: `{level, default, preview?, limits, platforms: {desktop, android, ios, web}}`.
+
+- `level` is `low`, `medium`, `high` or `off`; `platform` is `desktop`, `android`, `ios` or `web` and previews that platform's starting level of `RenderQualityConfig`. Give one; neither reads.
+- `level` in the answer stays the app's own, `preview` is absent when off, `limits` are those drawn with. Nothing is saved, and a script does not see the preview.
+- It is the level's limits, not the device: its GPU, drivers and texture formats are not shown.
 
 ## script_profile
 <!-- keywords: script_profile, slow script, performance, hot function, profiling -->
@@ -689,6 +738,14 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
 - Refused with `capture_failed` when the renderer cannot read the frame back.
+
+## device_screenshot
+<!-- keywords: device_screenshot, device, phone, emulator, apk, picture, run on device -->
+
+The screen of the phone or emulator at the end of the last `export.runOnDevice` (topic `format`, "Run an APK on a phone or an emulator"), with a `note` for an emulator. The app stays running there.
+
+- `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
+- Refused with `no_device_screenshot` when no run took one.
 
 ## audio_state
 <!-- keywords: audio_state, sound, audio, did it play, music, volume -->

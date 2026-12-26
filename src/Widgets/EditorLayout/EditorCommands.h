@@ -222,6 +222,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewportCameraReset, "viewport.cameraReset", CATEGORY = Scene);
         /// Saves the viewport's image as a PNG file (ViewportCapture.h). ViewportWidget runs it, with the picture of its next scene pass
         BE_EDITOR_COMMAND(kViewportCapture, "viewport.capture", CATEGORY = Scene);
+        /// The "Preview: ..." button of the viewport's toolbar: ends the preview of a quality level. ViewportToolbarModel owns the action
+        BE_EDITOR_COMMAND(kViewportPreviewOff, "viewport.previewOff", CATEGORY = Scene);
         /// Switches Play and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
         /// this command is fixed: the map lists it, the palette runs it through WidgetManager::RequestToggle().
         BE_EDITOR_COMMAND(kModeToggle, "mode.toggle", CATEGORY = View);
@@ -393,6 +395,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportUpload, "export.upload", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportUploadAnyway, "export.uploadAnyway", CATEGORY = Build);
+        /// The Export window's Device section; runOnDevice takes a serial, else the only ready device
+        BE_EDITOR_COMMAND(kExportListDevices, "export.listDevices", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportRunOnDevice, "export.runOnDevice", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportOpenScreenshot, "export.openScreenshot", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open
@@ -414,6 +420,14 @@ namespace BECore {
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
         BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = App);
         BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = App);
+        /// Show and hide the Scenarios panel (the `command` of its asset); hidden at start, no default chord
+        BE_EDITOR_COMMAND(kViewScenarios, "view.scenarios", CATEGORY = App);
+        /// The buttons of the Scenarios panel: ScenariosPanelModel runs the scenario the argument names, every one, or ends the run, only while its panel is open
+        BE_EDITOR_COMMAND(kScenarioRun, "scenario.run", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRunAll, "scenario.runAll", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStop, "scenario.stop", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRecord, "scenario.record", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStopRecording, "scenario.stopRecording", CATEGORY = App);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only

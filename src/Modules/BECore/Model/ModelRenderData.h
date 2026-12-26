@@ -59,6 +59,8 @@ namespace BECore {
         uint32_t level = 0;           ///< 0 is the node's own mesh
         float nearScreenSize = 0.0f;  ///< drawn below it, a Camera3D::ScreenSize() of the model; 0: no bound
         float farScreenSize = 0.0f;   ///< and at or above it; 0: none
+        uint32_t previousLevel = 0;   ///< the finer level given before it of its node; 0 at level 0
+        bool isLastLevel = false;     ///< no coarser level of its node is given
     };
 
     /**
@@ -105,9 +107,11 @@ namespace BECore {
          * every pose of the model made with this (MeshInstance::bounds): for a model whose layers or fades reach past that box
          * @param motionOwner above 0 (MakeMotionId()): every instance gets a `motionId` of its own, which the primitive of a node keeps over
          * the poses, the views and its levels of detail; of two levels that fade, the finer one has it and the coarser one another. 0: none
+         * @param levelSkip that many of the finest levels of each node are not drawn, down to its last one; the first level kept is drawn
+         * at every size that asks for a skipped one, with no fade from it
          */
         void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                             const Camera3D* view = nullptr, bool exactSkinBounds = false, uint32_t motionOwner = 0) const;
+                             const Camera3D* view = nullptr, bool exactSkinBounds = false, uint32_t motionOwner = 0, uint32_t levelSkip = 0) const;
         /**
          * @brief Appends what draws every level of every node in a pose, for whoever chooses among the levels later, as a LodFade does
          *

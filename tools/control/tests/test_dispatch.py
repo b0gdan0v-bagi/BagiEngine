@@ -385,6 +385,7 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
+    "scenario_list", "scenario_write", "scenario_run", "job_status",
     "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window", "state_dump", "state_load",

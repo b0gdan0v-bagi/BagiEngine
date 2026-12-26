@@ -11,8 +11,10 @@
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/RopeComponent.h>
 #include <Physics/PhysicsContacts.h>
+#include <Physics/PhysicsPath3D.h>
 #include <Physics/PhysicsQueries3D.h>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -33,7 +35,7 @@ namespace BECore {
      * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
      * only.
      *
-     * Scripts get it by the name of the type and call its queries, the methods marked for them, and nothing else.
+     * Scripts get it by the name of the type and call its queries and FindPath(), the methods marked for them, and nothing else.
      */
     class PhysicsWorld3D : public SceneSystem, public SubscriptionHolder {
         BE_CLASS(PhysicsWorld3D)
@@ -70,6 +72,10 @@ namespace BECore {
         BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider that @p shape touches with its centre at @p center, into @p out as RayCastAll() fills it
         BE_FUNCTION void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const;
+
+        /// A way on foot from the ground under @p from to within reach of @p to, around what is solid and static, into @p out as points at foot height; empty
+        /// when there is none (`Jolt/Navigation/CLAUDE.md`)
+        BE_FUNCTION void FindPath(const Vec3& from, const Vec3& to, const Optional<PhysicsPathOptions>& options, Vector<Vec3>& out) const;
 
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
@@ -123,6 +129,10 @@ namespace BECore {
         /// After a field of the character was written: the next step takes it
         void ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         void Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>);
+        [[nodiscard]] std::expected<CharacterWalkProgress, CharacterWalkRefusal> StartWalk(const CharacterControllerComponent& component, const Vec3& point, const CharacterWalkOptions& options,
+                                                                                           PassKey<CharacterControllerComponent>);
+        void StopWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        [[nodiscard]] Optional<CharacterWalkProgress> FindWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         /// Gives a character that exists what a load left in the component
         void ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         /// What the character carries into its next step; empty while there is no character

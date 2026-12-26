@@ -233,6 +233,10 @@ namespace BECore {
 
     }  // namespace
 
+    bool IsExportAndroidPackageName(StringView text) {
+        return IsDottedName(text, false);
+    }
+
     std::expected<ExportAndroidSettings, String> ReadExportAndroidSettings(const ExportProject& project) {
         ExportAndroidSettings settings;
         if (auto read = ReadDeclarations(project.folder, settings); !read) {

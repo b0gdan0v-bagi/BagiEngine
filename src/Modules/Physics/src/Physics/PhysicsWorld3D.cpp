@@ -383,6 +383,27 @@ namespace BECore {
         }
     }
 
+    std::expected<CharacterWalkProgress, CharacterWalkRefusal> PhysicsWorld3D::StartWalk(const CharacterControllerComponent& component, const Vec3& point, const CharacterWalkOptions& options,
+                                                                                         PassKey<CharacterControllerComponent>) {
+        PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (const auto started = StartPhysicsWalk3D(*_state, record, point, options); !started) {
+            return std::unexpected(started.error());
+        }
+        return MakePhysicsWalkProgress3D(*_state, record.walk);
+    }
+
+    void PhysicsWorld3D::StopWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        StopPhysicsWalk3D(_state->characters.Get(component).walk);
+    }
+
+    Optional<CharacterWalkProgress> PhysicsWorld3D::FindWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        const PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character == nullptr) {
+            return {};
+        }
+        return MakePhysicsWalkProgress3D(*_state, record.walk);
+    }
+
     void PhysicsWorld3D::ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
         PhysicsCharacterRecord3D& record = _state->characters.Get(component);
         if (record.character != nullptr) {

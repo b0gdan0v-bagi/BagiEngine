@@ -34,8 +34,8 @@ namespace BECore {
         static void DrawSummary(const ModelData& data);
         static void DrawWarnings(const ModelData& data);
         void DrawLevels(const ModelData& data);
-        /// Writes @p levels levels of the default numbers into the file, one removing them
-        void MakeLevels(uint32_t levels);
+        /// Writes @p levels levels of the default numbers into the file, one removing them; @p replace takes levels made elsewhere too
+        void MakeLevels(uint32_t levels, bool replace = false);
         void ReadOwnership();
         void DrawClips(const ModelData& data);
         void DrawPlayback(const ModelData& data);
@@ -50,6 +50,7 @@ namespace BECore {
         String _locked;               ///< why the file is not the app's to change; empty: it is
         int _levelCount = static_cast<int>(kDefaultModelLodLevels);
         bool _isFileWritten = false;
+        bool _hasForeignLods = false;  ///< read with `_levels`
     };
 
 }  // namespace BECore

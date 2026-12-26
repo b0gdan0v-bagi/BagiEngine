@@ -42,6 +42,9 @@ namespace BECore::Tests {
             if (rowId.starts_with("project.")) {
                 return "ProjectsPanel";
             }
+            if (rowId.starts_with("scenario.")) {
+                return "ScenariosPanel";
+            }
             return rowId.starts_with("export.") ? "ExportPanel" : "GeneratePanel";
         }
 

@@ -91,6 +91,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 |---------------|---------|
 | `Control/ControlBuiltins` | `client_hello` (`control-activity.md`), `ping`, `status` (`ControlStatusAnswer`), `step`, `pause` / `resume`, `list_methods`, `quit`, `log_mark`, `log_since`, `log_subscribe`, `batch` (the last four: `control-qa-api.md`) |
 | `Control/ControlJobsControl` | `job_status`, `job_cancel`, `job_list`; `control-jobs-api.md` |
+| `Scenario/ScenarioControl` | `scenario_list`, `scenario_write`, `scenario_run`; `control-scenario-api.md` |
 | `Control/PlayControl` | `play`, `stop`, `set_time_scale`; `PlayControl.h` |
 | `Control/ControlWindow` | `set_window` and the `window` object of `status`; `control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot`; `SDLScreenshot.h` |
@@ -113,7 +114,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Renderer/Render3D/RenderQualityControl` | `render_quality_state`, `render_quality_set`; `RenderQualityControl.h` |
 | `Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Resource/AssetControl` | `asset_stats`; `Resource/CLAUDE.md` |
-| `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
+| `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md`. `walk_to`: `control-scenario-api.md` |
 | `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start`, `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `Values/Explain/ValueExplainControl` | `explain_value`; `Values/Explain/CLAUDE.md` |

@@ -57,6 +57,14 @@ HINTS: dict[str, str] = {
     "delete_failed": "The disk did not remove the file, and the message says why: tell the person.",
     # Jobs
     "unknown_job": f"No job has that id, or it was among the oldest finished ones and was dropped: job_list names the jobs ({NATIVE_ONLY}), and the command that started the job answered its id.",
+    # Playtest scenarios
+    "unknown_scenario": f"No scenario has that name: scenario_list names the ones of the project, scenario_write makes one ({PLAYING_ONLY}).",
+    "bad_scenario": f"Nothing was written: the message names the line. The guide topic playtest has the format ({NATIVE_ONLY}).",
+    # Walking a character
+    "not_walker": f"walk_to ({NATIVE_ONLY}) moves a node with a CharacterControllerComponent and a CapsuleColliderComponent only, once the app has run a frame and made the character: add them, or run one first.",
+    "no_path": f"Nothing walks there: raise `reach` of walk_to ({NATIVE_ONLY}) when the target stands inside something solid, else look for what closes the way (walls and floor are static bodies).",
+    "walk_stuck": "Something the path did not see holds the walker, such as a moving body: look at viewport_screenshot (only in the editor's own server), move the obstacle or walk to another point first.",
+    "walk_timeout": f"The way is long or the walk slow: call walk_to ({NATIVE_ONLY}) again to go on from where the walker is, or raise `speed`.",
     # Art generation
     "artgen_busy": f"A run or a set is in work: artgen_state shows it ({NATIVE_ONLY}); wait for it to end, or artgen_cancel a run you started.",
     "artgen_no_run": f"Nothing is in work, so there is nothing to cancel: artgen_state says how the last run ended ({NATIVE_ONLY}).",
@@ -160,6 +168,8 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the picture of the app": ("not_screen_view", "viewport_not_shown", "capture_failed"),
     "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
+    "playtest scenarios": ("unknown_scenario", "bad_scenario"),
+    "walking a character": ("not_walker", "no_path", "walk_stuck", "walk_timeout"),
     "art generation": ("artgen_busy", "artgen_no_run", "artgen_no_variant", "artgen_no_order", "artgen_accept_failed"),
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),

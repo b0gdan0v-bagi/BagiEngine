@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bagi_guide  # noqa: E402
 import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
+import bagi_mcp_scenarios  # noqa: E402
 import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_mcp_tools import (  # noqa: E402
@@ -386,13 +387,14 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("model_check", {"source": source})
 
     @reports_refusals
-    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None) -> dict[str, Any]:
+    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None, replace: bool | None = None) -> dict[str, Any]:
         """Writes levels of detail into a .glb of the app's assets/ in place and reloads it: {path, levels: [{triangles, screenSize}], warnings}.
 
         path: the virtual path of a .glb under assets/, the app's own file. levels: counting the full model, 1 to 6, default 3; 1 removes the levels made here. ratios: triangles of each level after the
         first as a share of the full model's, default [0.4, 0.16]. screenSizes: one per level, the share of the picture's height down to which it is drawn, default [0.25, 0.125, 0].
+        replace: true takes out levels made elsewhere, or changed since, which refuse the file without it.
         """
-        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes))
+        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes, replace=replace))
 
     @reports_refusals
     @reports_refusals
@@ -589,6 +591,21 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("step", params)
 
     @reports_refusals
+    def walk_to(
+        node: bagi_mcp.NodeRef,
+        target: bagi_mcp.OptionalNodeRef = None,
+        to: dict[str, float] | None = None,
+        speed: float | None = None,
+        reach: float | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Walks a character of the running app on foot around what is solid and static, running the frames, and answers when the walk ends.
+
+        node: the walker, a node with a CharacterControllerComponent. Give either target, a node, or to, a point {x, y, z}. speed: units a second (4). reach: how near ends the walk, horizontally. timeout: game seconds (30, at most 60). Answers {arrived, frames, seconds, distance, position}, arrived false when the game took over. Refused with not_walker, no_path, walk_stuck or walk_timeout.
+        """
+        return call("walk_to", bagi_mcp.given(node=node, target=target, to=to, speed=speed, reach=reach, timeout=timeout))
+
+    @reports_refusals
     def state_dump(path: str) -> dict[str, Any]:
         """Saves the moment of the running app to a file for state_load: {app, path, unsaved: [{what, why}]}; `unsaved` does not come back.
 
@@ -608,8 +625,21 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def frame_stats(frames: int | None = None) -> dict[str, Any]:
-        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, pools}. frames: 1 to 240, default 1."""
+        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, gpuTime, pools}. frames: 1 to 240, default 1."""
         return call("frame_stats", bagi_mcp.given(frames=frames))
+
+    @reports_refusals
+    def frame_costs(limit: int | None = None, sort: str | None = None) -> dict[str, Any]:
+        """What is heavy in one drawn frame of the 3D, by source, heaviest first: {drawn, note?, frame, passes, sources, total, truncated?}."""
+        return call("frame_costs", bagi_mcp.given(limit=limit, sort=sort))
+
+    @reports_refusals
+    def render_quality_preview(level: str | None = None, platform: str | None = None) -> dict[str, Any]:
+        """Draws the editor at another quality level, unsaved; the app's level stays: {level, default, preview?, limits, platforms}.
+
+        level: low, medium, high or off. platform: desktop, android, ios or web, for its default level. Neither: reads.
+        """
+        return call("render_quality_preview", bagi_mcp.given(level=level, platform=platform))
 
     @reports_refusals
     def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
@@ -633,6 +663,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024). Refused with capture_failed when the renderer cannot read the frame back.
         """
         return _picture(call("screenshot", {} if max_size is None else {"maxSize": max_size}), "the window")
+
+    @reports_refusals
+    def device_screenshot(max_size: int | None = None) -> list[str | Image]:
+        """The screen of the device at the end of the last export.runOnDevice, then a note for an emulator. Refused with no_device_screenshot when no run took one.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024).
+        """
+        return _picture(call("device_screenshot", {} if max_size is None else {"maxSize": max_size}), "the device")
 
     @reports_refusals
     def ui_tree() -> dict[str, Any]:
@@ -751,7 +789,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, walk_to, state_dump, state_load, status, frame_stats, frame_costs, render_quality_preview, script_profile, script_state, screenshot, device_screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 
@@ -801,6 +839,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_asset_tools(current_link),
         **make_list_tools(current_link),
         **make_run_tools(current_link),
+        **{name: reports_refusals(tool) for name, tool in bagi_mcp_scenarios.make_scenario_tools(link_call(current_link)).items()},
     }
     guide = make_guide_tool(profile.guide)
     howto = make_howto_tool(profile.guide)

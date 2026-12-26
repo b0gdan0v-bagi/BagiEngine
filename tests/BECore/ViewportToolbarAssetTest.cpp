@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/UI/UIPreview.h>
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
@@ -529,6 +530,22 @@ namespace BECore::Tests {
             EXPECT_EQ(number->max, expected.max);
             EXPECT_EQ(number->step, expected.speed);
         }
+    }
+
+    TEST_F(ViewportToolbarAssetTest, TheQualityComboIsInTheMenuAndTheBadgeOfAPreviewEndsIt) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        EXPECT_EQ(Find("qualityPreview"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(OpenMenu());
+        ASSERT_NO_FATAL_FAILURE(Click("quality"));
+        ASSERT_NO_FATAL_FAILURE(ClickText(" Low"));
+        EXPECT_EQ(quality.GetPreview(), Optional<QualityLevel>(QualityLevel::Low));
+
+        ASSERT_NE(FindText("Preview: Low"), nullptr) << "the badge";
+        // The first press outside an open menu closes it and reaches nothing
+        ASSERT_NO_FATAL_FAILURE(Click("qualityPreview"));
+        ASSERT_NO_FATAL_FAILURE(Click("qualityPreview"));
+        EXPECT_FALSE(quality.GetPreview().has_value());
+        EXPECT_EQ(Find("qualityPreview"), nullptr);
     }
 
     TEST_F(ViewportToolbarAssetTest, ASteadyFrameWithTheOverlaysOpenAllocatesNothing) {

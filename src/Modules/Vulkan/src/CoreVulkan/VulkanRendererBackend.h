@@ -79,6 +79,9 @@ namespace BECore {
         void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
         /// Made at the start, since the 2D draws go through it. Null before a start, and when the back buffer is not sRGB: only 2D works there
         [[nodiscard]] IGpuDevice* GetGpuDevice() override;
+        [[nodiscard]] bool MeasuresGpuTime() const override {
+            return _gpuTimer.IsAvailable();
+        }
         [[nodiscard]] String GetNoGpuDeviceReason() const override;
         [[nodiscard]] bool CanDrawMaterials() const override {
             return true;

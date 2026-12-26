@@ -8,6 +8,7 @@
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Utils/Base64.h>
 #include <BECore/Utils/ScopeGuard.h>
+#include <CoreSDL/ImageFile.h>
 #include <Generated/SDLScreenshot.gen.hpp>
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -15,8 +16,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr size_t kBytesPerPixel = 4;
 
         /// The picture a capture request waits for. The renderer's callback fills it when a frame is presented and the deferred reply
         /// reads it at the end of that frame; both run on the main thread, so the count is not atomic
@@ -149,6 +148,16 @@ namespace BECore {
             return std::unexpected(String("the PNG encoder produced no bytes"));
         }
         return png;
+    }
+
+    ScenarioPictureCodec MakeScenarioPictureCodec() {
+        return {&DecodePngOrJpegImage, [](const PixelBuffer& image) -> std::expected<Vector<uint8_t>, String> {
+                    std::expected<PngImage, String> png = EncodePng(image, 0);
+                    if (!png) {
+                        return std::unexpected(std::move(png.error()));
+                    }
+                    return std::move(png->bytes);
+                }};
     }
 
     void DeferUntilCaptured(ControlCall& call, uint32_t lateFrames, MoveOnlyFunction<bool()> answered, ControlCall::DoneFn done) {
