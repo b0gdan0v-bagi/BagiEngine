@@ -192,10 +192,26 @@ namespace BECore::Tests {
         EXPECT_EQ(row.node, Node("Board").GetRuntimeId());
         EXPECT_EQ(row.nodePath, "Board");
         EXPECT_EQ(row.component, "TransformComponent");
-        EXPECT_NE(row.before.find('1'), String::npos) << row.before.c_str();
-        EXPECT_NE(row.after.find('9'), String::npos) << row.after.c_str();
+        EXPECT_EQ(row.before, "1") << "a person reads the value, not its file form";
+        EXPECT_EQ(row.after, "9");
         EXPECT_EQ(row.label, "Tune");
         EXPECT_EQ(row.after.find('5'), String::npos) << "the value in between is not shown";
+    }
+
+    TEST_F(AgentChangesTest, AValueOfSeveralPartsReadsAsItsNamedParts) {
+        _author = "tool";
+        TransformComponent& transform = Require(Node("Board").GetComponent<TransformComponent>());
+        IComponent* const components[] = {&transform};
+        SceneEditCapture capture;
+        _history.BeginEdit(*_scene, capture, components);
+        transform.SetRotation(Quat::FromEuler({0.0f, 0.0f, 1.0f}));
+        ASSERT_TRUE(_history.CommitEdit(*_scene, capture, "Turn"));
+
+        ASSERT_EQ(Groups().size(), 1u);
+        ASSERT_EQ(Group(0).rows.size(), 1u);
+        const String& after = Group(0).rows.front().after;
+        EXPECT_NE(after.find("w="), String::npos) << after.c_str();
+        EXPECT_EQ(after.find('<'), String::npos) << after.c_str();
     }
 
     TEST_F(AgentChangesTest, ANodeThatCameAndWentIsNoRowAndARemovedOneKeepsItsName) {
@@ -325,6 +341,36 @@ namespace BECore::Tests {
         EXPECT_EQ(Group(0).block, AgentRevertBlock::None);
     }
 
+    TEST_F(AgentChangesTest, AFieldIsLookedUpWithWhatStoodBeforeTheOldestCardUntilAllAreDecided) {
+        MoveBoard("first", 5.0f);
+        MoveBoard("editor", 6.0f);
+        MoveBoard("second", 7.0f);
+        _changes.Update();
+        const uint64_t board = Node("Board").GetRuntimeId();
+        const auto before = [this, board] {
+            Vector<String> values;
+            _changes.ForEachFieldChange(board, "TransformComponent", 0, [&values](const AgentChangeRow& row) { values.push_back(row.before); });
+            return values;
+        };
+
+        EXPECT_TRUE(_changes.HasNodeChange(board));
+        EXPECT_FALSE(_changes.HasNodeChange(Node("Cell").GetRuntimeId()));
+        EXPECT_EQ(before(), (Vector<String>{"1"}));
+        ExpectNoAllocations([this, board] {
+            EXPECT_TRUE(_changes.HasNodeChange(board));
+            _changes.ForEachFieldChange(board, "TransformComponent", 0, [](const AgentChangeRow&) {});
+        });
+
+        ASSERT_TRUE(_changes.Keep(Group(1).id));
+        _changes.Update();
+        EXPECT_EQ(before(), (Vector<String>{"6"})) << "the newer card stands after the person's value";
+        ASSERT_EQ(_changes.Revert(Group(0).id), AgentSettleResult::Done);
+        _changes.Update();
+        EXPECT_FALSE(_changes.HasNodeChange(board));
+        EXPECT_FALSE(_changes.HasNodeChanges());
+        EXPECT_TRUE(before().empty());
+    }
+
     TEST_F(AgentChangesTest, ManyNodesMakeOneLine) {
         constexpr size_t kNodes = 100;
         _author = "editor";
@@ -375,6 +421,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(Groups().empty());
         EXPECT_TRUE(document.history.GetStep(0).kept);
         EXPECT_EQ(_state.i32, 9);
+    }
+
+    TEST_F(AgentChangesTest, TheRowsOfADocumentAreLookedUpByItsFile) {
+        AddDocument();
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        _changes.Update();
+        const auto addresses = [this](StringView file) {
+            Vector<String> found;
+            _changes.ForEachFileChange(file, [&found](const AgentChangeRow& row) { found.push_back(row.field); });
+            return found;
+        };
+
+        EXPECT_EQ(addresses("config/App.xml"), (Vector<String>{"i32"}));
+        EXPECT_TRUE(addresses("config/Other.xml").empty());
+        EXPECT_FALSE(_changes.HasNodeChanges()) << "a document's row is of no node";
     }
 
     TEST_F(AgentChangesTest, APutAndAListEditNameTheirAddressAloneAndAValueWrittenBackIsNoRow) {

@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/Singleton.h>
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +57,9 @@ namespace BECore {
     };
 
     inline constexpr size_t kMaxAgentChangeLines = 8;
+
+    /// The field a panel marks for a row's field path: `color` for `color.r`, `elements` for `elements[0].text`
+    [[nodiscard]] StringView AgentTopField(StringView path);
 
     /**
      * @brief Makes @p lines of @p rows, at most kMaxAgentChangeLines: the rows themselves when they fit, else a line per field of a component class, else a line
@@ -140,6 +144,19 @@ namespace BECore {
             return !_groups.empty() || !_files.empty();
         }
 
+        /// Whether a pending card of the scene names any node
+        [[nodiscard]] bool HasNodeChanges() const;
+
+        /// Whether a pending card changed the node of @p node, whatever of it
+        [[nodiscard]] bool HasNodeChange(uint64_t node) const;
+
+        /// Calls @p visit for every pending write of the component, in the order of the field paths: where several cards wrote one, with the row of the
+        /// oldest, whose `before` is what stood ahead of them all. Allocates nothing, as the other lookups
+        void ForEachFieldChange(uint64_t node, StringView component, uint32_t index, FunctionRef<void(const AgentChangeRow& row)> visit) const;
+
+        /// The same for the rows of the document whose file is @p path, list edits and whole values among them
+        void ForEachFileChange(StringView path, FunctionRef<void(const AgentChangeRow& row)> visit) const;
+
         /// The scene the editor shows, whose nodes the rows of a card name; null with none
         [[nodiscard]] Scene* GetActiveScene() const {
             return _activeScene ? _activeScene() : nullptr;
@@ -173,6 +190,16 @@ namespace BECore {
             [[nodiscard]] bool operator==(const Key&) const = default;
         };
 
+        /// A row by the place a panel looks it up at
+        struct Marked {
+            StringView path;  ///< of a document's row; empty for the scene's
+            const AgentChangeRow* row = nullptr;
+            size_t age = 0;  ///< grows from the oldest card
+        };
+
+        /// Makes _marked of the cards
+        void IndexRows();
+
         /// Moves with the history of every document a client wrote, and with its closing
         [[nodiscard]] uint64_t StampDocuments() const;
 
@@ -187,7 +214,8 @@ namespace BECore {
         ControlFileTouches* _touches = nullptr;
         Vector<AgentChangeGroup> _groups;
         Vector<AgentFileChange> _files;
-        Optional<Key> _key;  ///< of the last reading; empty before the first
+        Vector<Marked> _marked;  ///< the rows of _groups sorted by place, one per place; good as long as _groups
+        Optional<Key> _key;      ///< of the last reading; empty before the first
         uint64_t _revision = 0;
     };
 

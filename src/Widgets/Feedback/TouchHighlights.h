@@ -10,6 +10,7 @@
 
 namespace BECore {
 
+    class AgentChanges;
     class ControlTouches;
 
     /**
@@ -114,6 +115,8 @@ namespace BECore {
         uint64_t nodeId = 0;
         StringView component;  ///< the component's type name
         uint32_t index = 0;    ///< which of the type on the node, from 0
+        /// What is pending of the component, which an inspector shows until the person decides; null for none
+        const AgentChanges* changes = nullptr;
     };
 
 }  // namespace BECore

@@ -68,6 +68,8 @@ A Stop of the play session makes every node of the loaded scenes anew while the 
 
 With a `ComponentBaseline` (the defaults, or the node file), `RenderComponentInspector` draws a bar and a reset arrow in the indent left of a differing field; they take no room, so no field id moves. A `readonly` field and a locked node have no arrow. A click removes that field's touch mark only.
 
+The marks of what a control client did to a field, the flash, "changed: <client>" and the pending "was <value>", come in through `ComponentTouches` (`src/Widgets/Feedback/CLAUDE.md`, "Touched nodes").
+
 ## Prefab overrides
 
 A node at or below an instance of a node file has the section "Prefab overrides" (`PrefabOverridesInspector` over `InstanceOverrides`, `Edit/CLAUDE.md`, "What an instance overrides") before its cards.

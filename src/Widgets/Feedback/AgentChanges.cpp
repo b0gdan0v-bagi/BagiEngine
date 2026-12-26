@@ -1,5 +1,6 @@
 #include "AgentChanges.h"
 
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Math/NumberUtils.h>
@@ -39,6 +40,50 @@ namespace BECore {
                 row->after.assign(change.after.data(), change.after.size());
                 row->label = label;
             }
+        }
+
+        /// What @p node holds, on one line: the value of a lone attribute, else `name=value` of each attribute and `name(...)` of each child
+        void AppendReadable(String& into, XmlNode node) {
+            const pugi::xml_node element = node.GetPugiNode();
+            const pugi::xml_attribute first = element.first_attribute();
+            const XmlNode::ChildrenRange children = node.Children();
+            const bool hasChildren = children.begin() != children.end();
+            if (first && !first.next_attribute() && !hasChildren) {
+                into += first.value();
+                return;
+            }
+            if (!first && hasChildren) {
+                XmlNode::Iterator second = children.begin();
+                if (!(++second != children.end())) {
+                    AppendReadable(into, *children.begin());
+                    return;
+                }
+            }
+            const size_t start = into.size();
+            for (pugi::xml_attribute attribute = first; attribute; attribute = attribute.next_attribute()) {
+                into.append(into.size() > start ? " " : "").append(attribute.name()).append("=").append(attribute.value());
+            }
+            for (const XmlNode child : children) {
+                into.append(into.size() > start ? " " : "").append(child.Name().data(), child.Name().size()).append("(");
+                AppendReadable(into, child);
+                into.append(")");
+            }
+            into += element.child_value();
+        }
+
+        /// Turns the file form of a field, a document of its own, into what a person reads, cut as every described value is
+        void MakeReadable(String& value, bool& cut) {
+            XmlDocument document;
+            if (!document.LoadFromString(value)) {
+                return;
+            }
+            String text;
+            AppendReadable(text, document.GetRoot());
+            if (text.empty()) {
+                text = "\"\"";
+            }
+            const StringView kept = CutDescribedText(text, kMaxDescribedValueBytes, cut);
+            value.assign(kept.data(), kept.size());
         }
 
         /// Takes a node, a component or a list element that came, went or moved into @p rows
@@ -130,6 +175,13 @@ namespace BECore {
                 }
             }
             DropWrittenBack(group.rows);
+            // Only now: two values that differ may read the same once cut
+            for (AgentChangeRow& row : group.rows) {
+                if (row.hasValues) {
+                    MakeReadable(row.before, row.cut);
+                    MakeReadable(row.after, row.cut);
+                }
+            }
             Resolve(group.rows, scene, names);
         }
 
@@ -239,6 +291,26 @@ namespace BECore {
             return lines;
         }
 
+        /// The order of the index: the file, then the node, the component and the field
+        int ComparePlace(StringView pathA, const AgentChangeRow& a, StringView pathB, const AgentChangeRow& b) {
+            if (const int order = pathA.compare(pathB); order != 0) {
+                return order;
+            }
+            if (a.node != b.node) {
+                return a.node < b.node ? -1 : 1;
+            }
+            if (const int order = a.component.compare(b.component); order != 0) {
+                return order;
+            }
+            if (a.componentIndex != b.componentIndex) {
+                return a.componentIndex < b.componentIndex ? -1 : 1;
+            }
+            if (const int order = StringView(a.field).compare(StringView(b.field)); order != 0) {
+                return order;
+            }
+            return static_cast<int>(a.action) - static_cast<int>(b.action);
+        }
+
         void DismissMarks(const AgentChangeGroup& group) {
             TouchHighlights& highlights = TouchHighlights::GetInstance();
             for (const AgentChangeRow& row : group.rows) {
@@ -248,14 +320,16 @@ namespace BECore {
                 if (row.field.empty()) {
                     highlights.DismissComponent(row.node, row.component, row.componentIndex);
                 } else {
-                    // A mark belongs to the field of the component that a longer path goes into
-                    const StringView field(row.field);
-                    highlights.Dismiss(row.node, row.component, field.substr(0, field.find_first_of(".[")), row.componentIndex);
+                    highlights.Dismiss(row.node, row.component, AgentTopField(row.field), row.componentIndex);
                 }
             }
         }
 
     }  // namespace
+
+    StringView AgentTopField(StringView path) {
+        return path.substr(0, path.find_first_of(".["));
+    }
 
     void CollapseAgentChanges(Span<const AgentChangeRow> rows, Vector<AgentChangeLine>& lines) {
         lines.clear();
@@ -317,6 +391,7 @@ namespace BECore {
         _touches = nullptr;
         _groups.clear();
         _files.clear();
+        _marked.clear();
         _key.reset();
         ++_revision;
     }
@@ -367,6 +442,58 @@ namespace BECore {
         // Serials count over every history, so they say which card changed last
         eastl::sort(_groups.begin(), _groups.end(), [](const AgentChangeGroup& a, const AgentChangeGroup& b) { return a.id.last > b.id.last; });
         ReadFiles();
+        IndexRows();
+    }
+
+    void AgentChanges::IndexRows() {
+        _marked.clear();
+        for (size_t i = _groups.size(); i > 0; --i) {
+            const AgentChangeGroup& group = _groups[i - 1];
+            for (const AgentChangeRow& row : group.rows) {
+                _marked.push_back({group.path, &row, _marked.size()});
+            }
+        }
+        // By age within a place, so that unique() keeps the row of the oldest card
+        eastl::sort(_marked.begin(), _marked.end(), [](const Marked& a, const Marked& b) {
+            const int order = ComparePlace(a.path, *a.row, b.path, *b.row);
+            return order != 0 ? order < 0 : a.age < b.age;
+        });
+        _marked.erase(eastl::unique(_marked.begin(), _marked.end(), [](const Marked& a, const Marked& b) { return ComparePlace(a.path, *a.row, b.path, *b.row) == 0; }), _marked.end());
+    }
+
+    bool AgentChanges::HasNodeChanges() const {
+        return eastl::any_of(_marked.begin(), _marked.end(), [](const Marked& marked) { return marked.row->node != 0; });
+    }
+
+    bool AgentChanges::HasNodeChange(uint64_t node) const {
+        // The scene's rows have no path and stand first, by node
+        const auto* const found = eastl::lower_bound(_marked.begin(), _marked.end(), node, [](const Marked& marked, uint64_t id) { return marked.path.empty() && marked.row->node < id; });
+        return node != 0 && found != _marked.end() && found->path.empty() && found->row->node == node;
+    }
+
+    void AgentChanges::ForEachFieldChange(uint64_t node, StringView component, uint32_t index, FunctionRef<void(const AgentChangeRow& row)> visit) const {
+        const AgentChangeRow first{.node = node, .component = component, .componentIndex = index};
+        const auto* marked =
+            eastl::lower_bound(_marked.begin(), _marked.end(), first, [](const Marked& known, const AgentChangeRow& row) { return ComparePlace(known.path, *known.row, {}, row) < 0; });
+        for (; node != 0 && marked != _marked.end() && marked->path.empty(); ++marked) {
+            const AgentChangeRow& row = *marked->row;
+            if (row.node != node || row.component != component || row.componentIndex != index) {
+                return;
+            }
+            if (row.action == EditAction::Write) {
+                visit(row);
+            }
+        }
+    }
+
+    void AgentChanges::ForEachFileChange(StringView path, FunctionRef<void(const AgentChangeRow& row)> visit) const {
+        if (path.empty()) {
+            return;
+        }
+        const auto* marked = eastl::lower_bound(_marked.begin(), _marked.end(), path, [](const Marked& known, StringView file) { return known.path.compare(file) < 0; });
+        for (; marked != _marked.end() && marked->path == path; ++marked) {
+            visit(*marked->row);
+        }
     }
 
     void AgentChanges::ReadScene(Scene* scene, const Key& key) {

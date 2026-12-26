@@ -7,6 +7,7 @@
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IconTable.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -317,7 +318,7 @@ namespace BECore {
             if (node != nullptr) {
                 const TouchHighlights& highlights = TouchHighlights::GetInstance();
                 FillItemWithTouchFlash(highlights.NodeAlpha(node->GetRuntimeId()));
-                if (highlights.HasNodeMark(node->GetRuntimeId())) {
+                if (highlights.HasNodeMark(node->GetRuntimeId()) || AgentChanges::GetInstance().HasNodeChange(node->GetRuntimeId())) {
                     DrawRowMark(RowMark::Agent, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
                 }
             }
