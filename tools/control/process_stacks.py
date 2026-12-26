@@ -225,7 +225,9 @@ if sys.platform == "win32":
             folder = os.path.dirname(image.value) if kernel32.QueryFullProcessImageNameW(process, 0, image, ctypes.byref(length)) else None
             dbghelp.SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS)
             if not dbghelp.SymInitializeW(process, folder, True):
-                raise ctypes.WinError(ctypes.get_last_error())
+                # A process that is ending has lost the list of its modules: that is the finding, not a failure of the walker
+                print(f"no stacks, the modules of process {pid} cannot be read (error {ctypes.get_last_error()}): it is ending", flush=True)
+                return
             try:
                 for thread_id in _thread_ids(kernel32, pid):
                     thread = kernel32.OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, False, thread_id)

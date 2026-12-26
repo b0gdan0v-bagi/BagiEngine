@@ -72,7 +72,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## An app that does not exit
 
-`AppProcess.stop` with a limit above 0 reads the threads of an app that overran it, then kills it; `exit_report` tells that kill from an exit code of the app's own (on Windows a kill leaves code 1) and carries the stacks. The walker is `process_stacks.py`, also run by hand on a pid. It is a process of its own, so that walking a broken app cannot take the caller with it.
+`AppProcess.stop` with a limit above 0 reads the threads of an app that overran it, then kills it; `exit_report` tells that kill from an exit code of the app's own (on Windows a kill leaves code 1) and carries the stacks. The walker is `process_stacks.py`, also run by hand on a pid. It is a process of its own, so that walking a broken app cannot take the caller with it. A Vulkan app on a loaded Windows machine may be slow to exit through no fault of its own, with its main thread in `vkDestroyInstance` or already ending with no stacks left to read: look first for the implicit layer of another program (OBS's capture hook; `DISABLE_VULKAN_OBS_CAPTURE=1` keeps it out).
 
 ## The MCP server
 

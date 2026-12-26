@@ -41,6 +41,14 @@ def test_the_dump_of_a_sleeping_process_has_a_thread_and_a_frame():
         assert "Thread_" in dump, dump
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only dbghelp needs the module list of the process")
+def test_a_process_that_is_ending_is_said_to_be_so_instead_of_failing_the_walker():
+    child = subprocess.Popen([PYTHON, "-c", "pass"])
+    child.wait()  # its handle, which `child` holds, keeps the pid: a process whose modules are gone
+    dump = stacks_of(child.pid)
+    assert "it is ending" in dump and "Traceback" not in dump, dump
+
+
 def test_an_app_killed_at_the_limit_is_reported_as_killed_with_its_threads():
     process = AppProcess(SLEEPER)
     process.start()
