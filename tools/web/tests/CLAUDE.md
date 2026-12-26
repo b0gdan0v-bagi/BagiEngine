@@ -17,6 +17,10 @@ python tools/web/package.py build/web-debug/bin build/dist-stream --app BagiStre
 python tools/web/tests/web_stream_smoke.py --dist build/dist-stream
 ```
 
+## The page of a project folder
+
+`project_page_smoke.py --dir <page>` plays the folder `export.py` wrote (`../../export/web/CLAUDE.md`), under the web venv's interpreter ("The browser smoke"); what it judges and `--do`, which plays a game's own actions for a person to look at the `--shots`, are in its docstring. It is separate from `web_smoke.py`, whose checks are those of an app's page (a still canvas, a match log, the save folder). SwiftShader draws a 3D scene slowly: `--chromium-arg=--use-angle=default` takes the machine's GPU, and `--chromium-arg=--enable-unsafe-webgpu` runs the page on WebGPU.
+
 ## The browser smoke
 
 Playwright is not a dependency of the repository and the tests never install it. It lives in one venv per machine that `CI/scripts/setup_web_venv.py` makes outside every checkout, with the pinned Playwright version and the Chromium build that version names, so `git clean`, a cleaned CI worktree and another PC all find the same one (`web_target.py --smoke` runs the script when it is missing; the browser cases of `test_web_smoke.py` skip without it):

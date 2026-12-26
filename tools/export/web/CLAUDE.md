@@ -36,4 +36,4 @@ Serve the folder's files as they are, over `http://` or `https://` (a page opene
 
 ## Tests
 
-`../tests/test_web_project.py` (the page from a made-up build and cook) and the project folder cases of `../tests/test_export_command.py`; neither builds anything.
+`../tests/test_web_project.py` (the page from a made-up build and cook) and the project folder cases of `../tests/test_export_command.py`; neither builds anything. A made page is played in a browser by `../../web/tests/project_page_smoke.py` (`../../web/tests/CLAUDE.md`).

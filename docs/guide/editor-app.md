@@ -209,7 +209,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It makes an app of your project for a Mac only, from the Mac editor (step 6). A Windows app or a web page needs a build of the engine.
+- It makes an app of your project for a Mac only, from the Mac editor (step 6). A Windows app or a web page needs a build of the engine ([The web build](web-build.md#10-a-page-of-a-project-folder) has the page).
 - The **Generate** panel is not there: it needs Python.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

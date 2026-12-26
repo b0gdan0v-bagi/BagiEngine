@@ -186,8 +186,44 @@ Keep these out of the two folders:
 
 Only a web page without the editor does this. The desktop, a phone app and the editor page have every file, so a file in the wrong place shows on the web page alone: try your world there.
 
+## 10. A page of a project folder
+
+A [project folder](editor-app.md#4-make-a-project), the kind the editor makes with **New app...**, has no C++, so it needs no `--app`: one command puts it into a page. It needs what the start of this page and section 2 name, on a Mac or on Windows. Run it from the engine's checkout, here for the sample project of the repository:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project tools/player/projects/sample --platform web --config release --out build/sample-web
+```
+
+The first run builds the player for the web, which takes a while; a later run builds only what changed. The last line starts with `== export ok:`, and the folder it names, here `build/sample-web`, is the page. `Sample` comes from the name in `project.xml`. For your own project, put its folder after `--project`; without `--out` the page lands in `dist/<Name>-web-release` inside the project. Beside the player, the folder holds:
+
+| File | What it is |
+|------|------------|
+| `project.data`, `project.json` | your project's `config/` and `assets/`, and the list of what is where |
+| `Sample-web.zip` | the whole page in one file, with `index.html` at its top |
+
+The page is built without threads, so it needs none of the headers of section 5. Try it:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py serve --dir build/sample-web --open
+```
+
+It serves the folder to your machine only, prints the address and opens your browser. `Ctrl+C` stops it. Opening `index.html` from the disk does not work, because a browser does not let such a page load the files beside it.
+
+To give it to a friend, put the page on a web server: upload the zip to a host that takes a web game as a zip, or unzip it into a folder your server hands out. The host has two things to do:
+
+- hand out the files as they are, over `https://` or `http://`;
+- send `.wasm` files as `application/wasm`.
+
+All your content travels in the one file `project.data`, and the player waits for all of it before the first frame. A project with large pictures and models makes a large download, and some hosts limit the size of one file.
+
+The tab of the page takes the name in `project.xml`. For another name, colours or an icon, put a file `app.json` into a folder `web/` of the project, with any of the keys `name`, `short_name`, `orientation`, `background_color`, `theme_color` and `icons` (PNG files beside it).
+
+What the writer saw, in a headless Chromium on a Mac: the sample's menu, and **Play** opening its level. A project with 300 MB of content started and played there too. Not observed: Firefox and Safari, a phone, a sound, a host on the internet.
+
 ## What you did
 
-You installed a compiler into the checkout, built the demo for the web, looked at what the page is made of, served it on your own machine, saw why a threaded page needs two headers and how the single-thread build avoids them, and learnt where a page gets its own settings.
+You installed a compiler into the checkout, built the demo for the web, looked at what the page is made of, served it on your own machine, saw why a threaded page needs two headers and how the single-thread build avoids them, learnt where a page gets its own settings, and made a page of a project folder.
 
 Next: [The control API from Python](control-api.md), how a script starts the demo, drives it and records what it did as a test.
