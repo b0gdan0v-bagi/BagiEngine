@@ -12,6 +12,7 @@
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/ScreenReflectionSource.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
 
 namespace BECore {
@@ -109,6 +110,12 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::bloomUpsample)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Upsample);
+            }
+            if (id == PoolString(ShaderIds::screenReflectionCopy)) {
+                return ScreenReflectionSource::MakeCopyPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::screenReflectionDownsample)) {
+                return ScreenReflectionSource::MakeDownsamplePipelineDesc();
             }
             if (id == PoolString(ShaderIds::fxaa)) {
                 return LdrChain::MakePipelineDesc(LdrPass::Fxaa);

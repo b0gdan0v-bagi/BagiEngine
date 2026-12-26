@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
+#include <BECore/Math/Rect.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +20,9 @@ namespace BECore {
      * The pass, its pipeline, texture and constants are the caller's. The triangle comes from the frame geometry, so nothing is kept.
      */
     void DrawFullScreenTriangle(IGpuDevice& device, uint32_t width, uint32_t height);
+
+    /// The same into @p tile of the target, in its texels: the viewport and the scissor are the tile, so a draw into an atlas stays in its place
+    void DrawFullScreenTriangle(IGpuDevice& device, const Rect& tile);
 
     /**
      * @brief Begins a pass of @p pipeline into @p target (null is the output being drawn into) that reads @p source at texture slot 0

@@ -56,6 +56,10 @@ namespace BECore {
         static constexpr auto bloomThreshold = "BloomThreshold"_intern;
         static constexpr auto bloomDownsample = "BloomDownsample"_intern;
         static constexpr auto bloomUpsample = "BloomUpsample"_intern;
+        // The source of the screen-space reflections (ScreenReflectionSource): config/shaders/ScreenReflectionSource.slang compiled with
+        // SCREEN_REFLECTION_COPY or SCREEN_REFLECTION_DOWNSAMPLE
+        static constexpr auto screenReflectionCopy = "ScreenReflectionCopy"_intern;
+        static constexpr auto screenReflectionDownsample = "ScreenReflectionDownsample"_intern;
         // The LDR steps after the tonemap (LdrChain): config/shaders/Fxaa.slang, and ColorGrade.slang compiled with GRADE_LUT, GRADE_VIGNETTE or both
         static constexpr auto fxaa = "Fxaa"_intern;
         static constexpr auto colorGradeLut = "ColorGradeLut"_intern;

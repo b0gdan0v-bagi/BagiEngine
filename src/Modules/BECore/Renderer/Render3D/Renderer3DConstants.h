@@ -179,6 +179,15 @@ namespace BECore {
                       std::is_trivially_copyable_v<BloomSampleConstants>,
                   "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipeline `ScreenReflectionDownsample`
+    struct ScreenReflectionSourceConstants {
+        Vec2 texelSize;  ///< one texel of the source (the picture or the level before) in UV
+        Array<float, 2> padding{};
+    };
+
+    static_assert(sizeof(ScreenReflectionSourceConstants) == 16, "the layout of the Frame block of ScreenReflectionSource.slang");
+    static_assert(std::is_standard_layout_v<ScreenReflectionSourceConstants> && std::is_trivially_copyable_v<ScreenReflectionSourceConstants>, "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the four depth of field pipelines (`config/shaders/DepthOfField.slang`), one block for all of them
     struct DepthOfFieldConstants {
         SceneDepthConstants camera;  ///< its texelSize is one texel of the HDR target and of the depth, which have one size
