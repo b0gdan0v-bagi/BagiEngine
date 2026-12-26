@@ -56,6 +56,14 @@ namespace BECore {
         /// inbox holds, also of those the server turned away before
         void Refresh();
 
+        /// Asks for the list at the next Tick(), without the choices Refresh() asks for
+        void AskList();
+
+        /// The `queued` and `running` orders of the last list; none before one
+        [[nodiscard]] Optional<int32_t> GetOpenOrders() const {
+            return _openOrders;
+        }
+
         /// Takes the files of the order @p id of Remote(), whatever project it is of; false when there is no such one
         [[nodiscard]] bool Get(StringView id);
 
@@ -86,7 +94,7 @@ namespace BECore {
             return _notice.empty() ? _problem : _notice;
         }
 
-        /// Moves with every change of Remote() and GetNotice()
+        /// Moves with every change of Remote(), GetNotice() and GetOpenOrders()
         [[nodiscard]] uint32_t GetVersion() const {
             return _version;
         }
@@ -157,6 +165,7 @@ namespace BECore {
         bool _refusedToken = false;
 
         Vector<ArtInboxRemoteOrder> _remote;
+        Optional<int32_t> _openOrders;
         ArtInboxAsked _asked = ArtInboxAsked::Nothing;
         uint32_t _tag = 0;
         /// The epoch: due at the next Tick()

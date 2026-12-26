@@ -23,7 +23,7 @@ HEADER_FILE = "// Ported code, not a licence.\n//\n// MIT License\n//\n// Permis
 def write(root: Path, relative: str, text: str) -> None:
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def make_tree(root: Path, rows: str) -> None:
@@ -52,7 +52,7 @@ WEB_ROW = "| `external/Web` | Web runtime | 1 | MIT | `web/Web-LICENSE.txt` | sh
 def build_text(root: Path, tmp_path: Path, **kwargs) -> str:
     out = tmp_path / "out" / "THIRD_PARTY_NOTICES.txt"
     assert bundle.build(root, out, kwargs.get("app_notices"), kwargs.get("app_root"), kwargs.get("platform")) == []
-    return out.read_text()
+    return out.read_text(encoding="utf-8")
 
 
 def test_a_build_only_row_is_left_out_and_the_others_are_listed(tmp_path):
@@ -120,9 +120,9 @@ def test_a_row_that_ships_on_the_web_is_in_the_file_of_a_web_build_only(tmp_path
     plain, web = tmp_path / "plain.txt", tmp_path / "web.txt"
     assert bundle.build(tmp_path, plain, None, None) == []
     assert bundle.build(tmp_path, web, None, None, "web") == []
-    assert "Web runtime" not in plain.read_text() and "licence text of the web runtime" not in plain.read_text()
-    assert "* Web runtime\n" in web.read_text() and "licence text of the web runtime" in web.read_text()
-    assert "* Desk codec\n" in plain.read_text() and "* Desk codec\n" in web.read_text()
+    assert "Web runtime" not in plain.read_text(encoding="utf-8") and "licence text of the web runtime" not in plain.read_text(encoding="utf-8")
+    assert "* Web runtime\n" in web.read_text(encoding="utf-8") and "licence text of the web runtime" in web.read_text(encoding="utf-8")
+    assert "* Desk codec\n" in plain.read_text(encoding="utf-8") and "* Desk codec\n" in web.read_text(encoding="utf-8")
     assert bundle.verify(tmp_path, plain, None, None) == []
     assert bundle.verify(tmp_path, web, None, None, "web") == []
     assert bundle.verify(tmp_path, plain, None, None, "web") == [
@@ -155,11 +155,11 @@ def test_verify_passes_on_a_fresh_bundle_and_fails_when_a_path_or_a_text_is_cut(
     make_tree(tmp_path, ROWS)
     out = tmp_path / "out.txt"
     assert bundle.build(tmp_path, out, None, None) == []
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     assert bundle.verify(tmp_path, out, None, None) == []
-    out.write_text(text.replace("path: assets/fonts/B.ttf\n", ""))
+    out.write_text(text.replace("path: assets/fonts/B.ttf\n", ""), encoding="utf-8")
     assert bundle.verify(tmp_path, out, None, None) == ["assets/fonts/B.ttf: not in out.txt"]
-    out.write_text(text.replace("zlib licence text of SDL", "cut"))
+    out.write_text(text.replace("zlib licence text of SDL", "cut"), encoding="utf-8")
     assert bundle.verify(tmp_path, out, None, None) == ["external/SDL/LICENSE.txt: the licence text is not in out.txt"]
 
 
@@ -169,10 +169,10 @@ def test_verify_finds_a_cut_section_whose_first_line_another_licence_shares(tmp_
     write(tmp_path, "src/Modules/stb/stb_vorbis.c", STB_TAIL)
     out = tmp_path / "out.txt"
     assert bundle.build(tmp_path, out, None, None) == []
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     heading = "Licence file: src/Modules/stb/stb_image.h (end of file)\n"
     start = text.index(heading)
-    out.write_text(text[:start] + text[text.index("Licence file:", start + len(heading)):])
+    out.write_text(text[:start] + text[text.index("Licence file:", start + len(heading)):], encoding="utf-8")
     assert bundle.verify(tmp_path, out, None, None) == [
         "src/Modules/stb/stb_image.h (end of file): the licence text is not in out.txt"]
 
@@ -187,7 +187,7 @@ def test_the_engine_table_builds_and_every_shipped_row_and_excerpt_is_in_it(tmp_
     out = tmp_path / "THIRD_PARTY_NOTICES.txt"
     assert bundle.build(ENGINE_ROOT, out, None, None, platform) == []
     assert bundle.verify(ENGINE_ROOT, out, None, None, platform) == []
-    text = out.read_text()
+    text = out.read_text(encoding="utf-8")
     assert bundle.NO_LICENCE_FILE not in text
     rows, problems = bundle.read_table((ENGINE_ROOT / checker.NOTICES).read_text(encoding="utf-8"), ENGINE_ROOT, checker.NOTICES)
     assert problems == []

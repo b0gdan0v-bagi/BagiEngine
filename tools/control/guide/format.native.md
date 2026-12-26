@@ -26,7 +26,20 @@ A person sends a project folder to their builds with the program `bagi-ci`, and 
 Only where `editor_commands(id="export.start")` says `available` (else tell the person what `unavailable` says), with a project open; save your edits first. The downloaded Mac editor needs no SDK, JDK or Python. The settings ("An Android app" above) are optional files of the project, written with your own file tool if you have one; raise `versionCode` in `android/app.json` for each update.
 
 1. `editor_panels()`: if `ExportPanel` is not `open`, `editor_command(id="view.export")` (on an open one it closes it).
-2. `editor_panel_set(id="ExportPanel", bind="export.platform", value="Android")`.
-3. `editor_command(id="export.start")`, then `job_status(id, wait=30)` with its `job` until it ends; `<Name>.apk` is in `result.folder`. No `job`: `editor_panels(id="ExportPanel")` says why in `export.status`.
+2. Tick the box of Android alone: `editor_panel_set(id="ExportPanel", bind="export.android", value=true)` and `editor_panel_set(id="ExportPanel", bind="export.desktop", value=false)`; where the panel shows the box of the web page, `editor_panel_set(id="ExportPanel", bind="export.web", value=false)`.
+3. The person's tick **Upload to builds** is remembered, and a run with it on sends the APK. Read `export.upload` in `editor_panels(id="ExportPanel")`: where it is shown and `true` and they did not ask to upload, `editor_panel_set(id="ExportPanel", bind="export.upload", value=false)`, and set it to `true` again once the job of the next step ended.
+4. `editor_command(id="export.start")`, then `job_status(id, wait=30)` with its `job` until it ends; `<Name>.apk` is in `result.folder`. No `job`: `editor_panels(id="ExportPanel")` says why in `export.status`.
 
 Tell the person to copy the APK to the phone and open it there, and to keep a copy of the signing key's folder `BagiEngine/android-signing` (on a Mac in `~/Library/Application Support/`): without it no update of their apps installs.
+
+## Export several packages and upload them to builds
+<!-- keywords: upload, builds, bagi-ci, export.upload, share, send, several targets, stale -->
+
+Sending needs a project open and `editor_commands(id="export.upload")` `available` (else say what `unavailable` says). You can send, not share. Upload only when the person asked. Their tick `export.upload` is remembered and a run with it sends: read it in `editor_panels(id="ExportPanel")` before `export.start`.
+
+1. Open the panel and save, as above. Set `export.desktop`, `export.web`, `export.android` (the targets) and `export.upload` with `editor_panel_set`.
+2. `editor_command(id="export.start")`, then `job_status(id, wait=30)` until it ends. `result.targets` has each `folder` and `upload` (`sent`, `already`, `failed`); `result.page` lists the builds. Then set `export.upload` back with `editor_panel_set` to what it was before step 1, or the person's next export does what they did not choose.
+3. To send a package already made: `editor_command(id="export.upload")`, `argument` `Desktop`, `Web` or `Android` for one; it answers its own `job`.
+
+No `job` and `export.staleUpload` not empty: the project was saved after the package was made. Export again; only if the person wants the old package, `editor_command(id="export.uploadAnyway")`.
+

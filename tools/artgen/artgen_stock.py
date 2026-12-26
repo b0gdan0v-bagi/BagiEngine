@@ -124,5 +124,5 @@ def describe(path, name, attribution, verdict, cleanup=None, blender=None):
     else:
         counts = f"{verdict['metrics'].get('triangles', '?')} triangles"
     row = f"no row in {NOTICES_FILE}" if attribution["licence"] == LICENCE_NO_ROW else f"a row in {NOTICES_FILE}"
-    return (f"{name}: {path.name} -> {artgen_picks.ASSETS_FOLDER}/{name}{artgen_model.MODEL_SUFFIX} ({counts}), "
+    return (f"{name}: {path.name} -> {artgen_picks.ASSETS_FOLDER.as_posix()}/{name}{artgen_model.MODEL_SUFFIX} ({counts}), "
             f"\"{attribution['title']}\" by {attribution['author']}, {attribution['licence']}: {row}")

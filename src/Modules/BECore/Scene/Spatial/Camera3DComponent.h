@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/Render3D/ScreenReflections.h>
 #include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Scene/IComponent.h>
 
@@ -48,6 +49,10 @@ namespace BECore {
 
         BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
             return {_ambientOcclusionStrength, _ambientOcclusionRadius, _ambientOcclusionQuality};
+        }
+
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] ScreenReflectionSettings MakeScreenReflectionSettings() const {
+            return {_screenReflectionStrength, _screenReflectionMaxRoughness, _screenReflectionMaxDistance, _screenReflectionThickness};
         }
 
         /// Forgets the pictures drawn before, as after a teleport: what the temporal anti-aliasing gathered of them is not blended into the next one
@@ -113,6 +118,15 @@ namespace BECore {
         BE_REFLECT_FIELD float _motionBlurStrength = 0.0f;
         /// The longest streak of the motion blur, as a share of the picture's height; more than `kMaxMotionBlurLength` is cut to it
         BE_REFLECT_FIELD float _motionBlurMaxLength = 0.05f;
+        /// Screen-space reflections: how much of what a smooth opaque surface finds on screen replaces the environment in it; 0 is off (a camera
+        /// without a tonemap does not read it)
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _screenReflectionStrength = 0.0f;
+        /// A surface rougher than this shows the environment alone
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _screenReflectionMaxRoughness = 0.4f;
+        /// The longest reflected ray, in world units, above 0
+        BE_REFLECT_FIELD float _screenReflectionMaxDistance = 50.0f;
+        /// How far behind what the camera sees a ray may pass and still hit it, in world units, above 0
+        BE_REFLECT_FIELD float _screenReflectionThickness = 0.5f;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered

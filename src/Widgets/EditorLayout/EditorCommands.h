@@ -300,6 +300,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
+        /// Shows and hides the Art Sources panel: the `command` of config/panels/ArtSourcesPanel.xml
+        BE_EDITOR_COMMAND(kViewArtSources, "view.artSources", CATEGORY = Assets);
+        /// The Art Sources panel's buttons: ArtSourcesPanelModel runs them only while its panel is open. The argument of `use` is the id of a source
+        BE_EDITOR_COMMAND(kArtSourcesRefresh, "artSources.refresh", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtSourcesUse, "artSources.use", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
@@ -368,14 +373,20 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
-        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
-        /// nothing before an export succeeded; run of a web package serves it until stop; check lists the missing and unused assets
+        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open. openFolder and run take the platform of one
+        /// package of the last run (empty: the first that can) and do nothing before an export succeeded; run of a web package serves it until stop;
+        /// check lists the missing and unused assets; upload sends the named package (empty: every one) to the builds, holding it when the project was
+        /// saved since, and uploadAnyway sends what is held
         BE_EDITOR_COMMAND(kExportStart, "export.start", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCancel, "export.cancel", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportOpenFolder, "export.openFolder", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportRun, "export.run", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportStop, "export.stop", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCheck, "export.check", CATEGORY = Build);
+        /// Opens the builds page the last send named, when it is a web address
+        BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUpload, "export.upload", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUploadAnyway, "export.uploadAnyway", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open

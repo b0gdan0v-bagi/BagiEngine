@@ -41,10 +41,11 @@ namespace BECore {
      * An empty or unknown id counts as available. A command of an edit layer is unavailable on a desktop,
      * `project.*` in a program with no `templates/` below a content root, `project.fetch` and `project.lists.openBuild` on a desktop
      * without `bagi-ci` (`SetBagiCiForTests` for a test), and Export where its script is below none (a package), except in a
-     * package that exports by itself. The service and setup commands of Generate Art are off where the bridge script is below none; the rest
-     * of it is then off only in a build with no sockets, which reaches no "My GPU machine" either.
-     * `help.getEditor`, the download of the plain editor, is the other side of `project.new`: offered only without it, and then only in a browser
-     * or a sealed package (a developer's checkout is not sent to download an editor).
+     * package that exports by itself. A command of the upload to builds is off on a computer without the program that sends. The service
+     * and setup commands of Generate Art are off where the bridge script is below none; the rest of it is then off only in a build with
+     * no sockets, which reaches no "My GPU machine" either. `help.getEditor`, the download of the plain editor, is the other side of
+     * `project.new`: offered only without it, and then only in a browser or a sealed package (a developer's checkout is not sent to
+     * download an editor).
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 

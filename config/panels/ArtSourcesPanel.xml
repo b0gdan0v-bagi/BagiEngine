@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<PanelAsset id="ArtSources" title="Art Sources" command="view.artSources" description="Where art can be made: this computer, My GPU machine, the CI and Gemini, and which of them is the default" category="Assets" icon="server" place="Left" open="false" width="560" height="320">
+  <sources>
+    <item name="sources" model="ArtSourcesPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelButton" id="refresh" icon="refresh-cw" text="Refresh" command="artSources.refresh" tooltip="Ask My GPU machine again"/>
+    <element type="PanelTable" id="sources" source="sources.rows">
+      <columns>
+        <item type="Text" id="name" title="Source" field="name" tooltipField="reason"/>
+        <item type="Text" id="state" title="State" field="state" styleField="style" tooltipField="reason"/>
+        <item type="Text" id="kinds" title="Makes" field="kinds"/>
+        <item type="Text" id="queue" title="Queue" field="queue"/>
+        <item type="Text" id="mark" field="mark"/>
+        <item type="Button" id="use" field="useText" command="artSources.use" argument="id" enableField="canUse" tooltip="Make it the default for runs that name no place"/>
+      </columns>
+    </element>
+    <element type="PanelText" id="warning" icon="circle-alert" bind="sources.warning" style="Warning" wrap="true" visible="sources.hasWarning"/>
+  </elements>
+</PanelAsset>

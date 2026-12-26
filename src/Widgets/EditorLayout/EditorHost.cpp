@@ -10,6 +10,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
+#include <Widgets/Export/Upload/ExportUpload.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 
 #ifdef __APPLE__
@@ -29,15 +30,15 @@ namespace BECore {
 #endif
 
         /// What neither a browser nor a phone can do: a command id, or with a trailing dot every command whose id starts so.
-        /// Generate and the Art Inbox need the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
+        /// Generate, the Art Inbox and the Art Sources need the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
         /// File changes a watch of the project's files, the Chrome trace a file to open, Shaders a compiler and another program, a page opens no control
         /// link to attach with, a saved picture of the viewport would be gone at the next reload, chat windows need a PTY and a shell of the machine, MCP a socket to serve,
         /// the Todo tab has no browser transport until editor-todo-web, the Agents workspace is that panel and the Viewport, the Chat workspace is the chat windows, and a page replaces no program;
         /// the files of a state dump were not checked on a page or a phone
-        constexpr StringView kNotInBrowser[] = {"view.generate",     "artgen.",        "view.artInbox",   "artInbox.",     "view.export",      "export.",        "view.fileChanges", "project.",
-                                                "fileChanges.",      "profiler.trace", "view.attach",     "remote.",       "viewport.capture", "view.shaders",   "shaders.",         "terminal.",
-                                                "view.todo",         "todo.",          "view.mcpConnect", "mcpConnect.",   "workspace.agents", "workspace.chat", "help.updateApp",   "view.agent",
-                                                "help.cancelUpdate", "file.restart",   "play.saveState",  "play.loadState"};
+        constexpr StringView kNotInBrowser[] = {"view.generate",    "artgen.",    "view.artInbox",     "artInbox.",      "view.artSources", "artSources.",   "view.export",      "export.",
+                                                "view.fileChanges", "project.",   "fileChanges.",      "profiler.trace", "view.attach",     "remote.",       "viewport.capture", "view.shaders",
+                                                "shaders.",         "terminal.",  "view.todo",         "todo.",          "view.mcpConnect", "mcpConnect.",   "workspace.agents", "workspace.chat",
+                                                "help.updateApp",   "view.agent", "help.cancelUpdate", "file.restart",   "play.saveState",  "play.loadState"};
 
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};
@@ -47,10 +48,12 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
+        /// What sends a package to the builds, which takes the program of `Export/Upload`
+        constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
-        /// The rest of Generate, and the Art Inbox with it, works over the service or over "My GPU machine", which takes sockets and no script
-        constexpr StringView kNeedsArtGen[] = {"view.generate", "artgen.", "view.artInbox", "artInbox."};
+        /// The rest of Generate, the Art Inbox and the Art Sources work over the service or over "My GPU machine", which takes sockets and no script
+        constexpr StringView kNeedsArtGen[] = {"view.generate", "artgen.", "view.artInbox", "artInbox.", "view.artSources", "artSources."};
         constexpr bool kHasGpuTarget = BE_WITH_REMOTE_CONTROL;
 
         struct UnofferedRow {
@@ -78,6 +81,7 @@ namespace BECore {
         constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
         constexpr StringView kNoBagiCiReason = "This computer has no bagi-ci, the program that keeps sent\n"
                                                "builds: install it and sign it in.";
+        constexpr StringView kNoUploadToolReason = "This computer has no bagi-ci,\nso nothing is uploaded.";
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
                                                    "for a Mac exports a project, and a build of the engine's\n"
@@ -217,6 +221,9 @@ namespace BECore {
                 return kNoBagiCiReason;
             }
             if (HasEngineTool(commandId)) {
+                if (IsListed(kNeedsUploadTool, commandId) && !GetExportUploadTool().has_value()) {
+                    return kNoUploadToolReason;
+                }
                 return {};
             }
             if (!IsListed(kNeedsExportScript, commandId)) {

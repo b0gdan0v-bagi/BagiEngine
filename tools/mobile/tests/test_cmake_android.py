@@ -5,12 +5,15 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ENGINE = Path(__file__).resolve().parents[3]
 TOOLCHAIN = ENGINE / "cmake" / "android" / "BagiAndroidToolchain.cmake"
+# Left to itself cmake takes Visual Studio on Windows, where file(GENERATE) cannot write one file of $<TARGET_FILE:...> for every configuration
+GENERATOR = ["-G", "Ninja", f"-DCMAKE_TOOLCHAIN_FILE={(ENGINE / 'cmake' / 'toolchains' / 'windows.cmake').as_posix()}"] if sys.platform == "win32" else []
 
 
 def presets():
@@ -60,6 +63,9 @@ def run_toolchain(environment: dict) -> subprocess.CompletedProcess:
 
 
 needs_cmake = pytest.mark.skipif(shutil.which("cmake") is None, reason="no cmake")
+needs_c_project = pytest.mark.skipif(
+    shutil.which("cmake") is None or not any(shutil.which(cc) for cc in ("cc", "clang", "gcc")) or (bool(GENERATOR) and shutil.which("ninja") is None),
+    reason="needs cmake, a C compiler and on Windows ninja")
 
 
 @needs_cmake
@@ -99,22 +105,22 @@ def configure_description(tmp_path: Path, *arguments: str) -> dict:
     (source / "probe.c").write_text("int probe(void) { return 0; }\n", encoding="utf-8")
     (source / "CMakeLists.txt").write_text(
         'cmake_minimum_required(VERSION 3.31)\nproject(Probe LANGUAGES C)\n'
-        f'include("{ENGINE / "cmake" / "BagiAndroid.cmake"}")\n'
+        f'include("{(ENGINE / "cmake" / "BagiAndroid.cmake").as_posix()}")\n'
         'set(ANDROID_ABI arm64-v8a)\nset(ANDROID_PLATFORM_LEVEL 26)\nset(BAGI_ENGINE_DIR /engine)\n'
         'add_library(Game SHARED probe.c)\n'
         'be_android_configure_target(Game APP_ROOT /game NOTICES_FILE /notices.txt)\n', encoding="utf-8")
-    result = subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *arguments], capture_output=True, text=True, check=False)
+    result = subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *GENERATOR, *arguments], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     return json.loads((tmp_path / "build" / "android" / "Game.json").read_text(encoding="utf-8"))
 
 
-@needs_cmake
+@needs_c_project
 def test_the_build_description_names_the_cooked_shaders_of_the_cache_variable(tmp_path):
     assert configure_description(tmp_path / "none")["shaderDir"] == ""
     assert configure_description(tmp_path / "set", "-DENGINE_ANDROID_SHADER_DIR=/cook/Game")["shaderDir"] == "/cook/Game"
 
 
-@needs_cmake
+@needs_c_project
 def test_the_build_description_says_whether_the_app_has_the_editor(tmp_path):
     assert configure_description(tmp_path / "plain")["editor"] is False
     assert configure_description(tmp_path / "editor", "-DBE_EDITOR_ENABLED=TRUE")["editor"] is True

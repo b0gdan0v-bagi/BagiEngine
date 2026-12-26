@@ -101,6 +101,10 @@ class Service:
         written = [path for path in self.data.rglob("*") if path.is_file()]
         assert any(path.name == "log" for path in written), "no run left a log to look into"
         for path in [self.log, *written]:
+            self.check_file(path)
+
+    def check_file(self, path):
+        if path.stat().st_size:  # the empty server.lock is held by the running service, and Windows refuses to read it
             self.check_no_token(path.read_bytes(), path)
 
     def check_no_token(self, content, where):
@@ -306,5 +310,43 @@ def test_what_another_computer_ordered_is_chosen_and_accepted_from_the_art_inbox
     # The login file of the editor is where the token belongs
     for path in project.work.rglob("*"):
         if path.is_file() and path.name != data_only_smoke.LOGIN_FILE:
-            service.check_no_token(path.read_bytes(), path)
+            service.check_file(path)
+    service.check_token_unlogged()
+
+
+def test_the_art_sources_show_the_service_and_the_default_outlives_the_editor(project, service):
+    def gpu_row(answer):
+        return next(source for source in answer["sources"] if source["id"] == "gpu")
+
+    gpu = artgen_gpu_lock.FileLock(service.gpu_lock)
+    try:
+        with project.editor() as server:
+            recipe = data_only_smoke.Recipe(server, "art", "choose-where-art-is-made")
+
+            def row_with(accepted):
+                return lambda: (row := gpu_row(recipe.run("artgen_sources"))) and accepted(row) and row
+
+            ready = wait_for(row_with(lambda row: row["state"] == "ready" and row["kinds"]), "ready GPU machine")
+            assert sorted(ready["kinds"]) == ["audio", "image", "model"]
+            assert recipe.run("artgen_sources")["target"] == "comfyui"
+
+            # Another job holds the GPU, so the order waits in the service's queue
+            assert gpu.try_acquire()
+            order = {"app": "other", "count": 1, "key": "queued", "preset": "sprite",
+                     "order": 'artgen-order: 1\n{"preset": "sprite", "subject": "a queued rook"}\n'}
+            service.call("/orders", order)
+            wait_for(row_with(lambda row: row["state"] == "busy" and row.get("queue") == 1), "held order in the queue")
+
+            assert server.ask("editor_command", {"id": "view.artSources"})["ran"]
+            shown = server.ask("editor_panels", {"id": "ArtSourcesPanel", "bind": "sources.rows"})
+            assert shown["count"] == 4, shown
+
+            recipe.run("artgen_sources", target="gpu")
+            data_only_smoke.check_logs(server)
+
+        with project.editor() as server:
+            assert server.ask("artgen_sources")["target"] == "gpu"
+            data_only_smoke.check_logs(server)
+    finally:
+        gpu.release()
     service.check_token_unlogged()

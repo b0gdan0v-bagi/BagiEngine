@@ -160,7 +160,7 @@ class Phone:
         return export.main(arguments, runner=self.runner, tool_runner=self.tool, system=system)
 
     def programs(self) -> list[str]:
-        return [Path(command[0]).name for command in self.commands]
+        return [Path(command[0]).name.removesuffix(".bat").removesuffix(".exe") for command in self.commands]
 
 
 @pytest.fixture

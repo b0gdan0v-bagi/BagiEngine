@@ -1,0 +1,181 @@
+// Screen-space reflections (Lit3D.slang with REFLECT, ScreenReflectionPass): the march of a reflected ray through the lit depth and the
+// reading of the atlas of ScreenReflectionSource at what it hits. Include LitShading.slangh first, for the frame and its place as the first
+// block; the textures are arguments.
+//
+// The ray is marched on the screen, where 1 / w of a perspective camera is linear, so each step knows the view depth of the ray. A pixel
+// hides the ray where the ray is behind its depth by no more than the thickness; a ray farther behind passes behind what that pixel shows.
+// Where it finds nothing there is no answer and the surface keeps what the lit pass gave it, so every doubt lowers the confidence towards 0
+// by a soft edge. Nothing here depends on the time: a picture drawn again has the same bytes. Every read in a loop names its level.
+
+#include "SceneDepth.slangh"
+
+// ScreenReflectionConstants of Renderer3DConstants.h
+struct DrawConstants {
+    float4 camera;  // x: the near plane, y: the far plane, z: tan of half the vertical field of view, w: the strength, 0 to 1
+    float4 image;   // xy: the size of the picture in pixels, zw: one pixel in UV
+    float4 limits;  // x: the roughness above which nothing is reflected, y: the longest ray, z: how far behind a seen depth a ray still hits
+    float4 maps;    // x: 1 with a normal map, y: 1 with a metallic-roughness map
+};
+
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> reflection;
+
+static const int kReflectionSteps = 128;              // a thing thinner than a long ray's step is reflected in bands
+static const int kReflectionRefineSteps = 6;
+static const int kReflectionBlurLevels = 4;            // kScreenReflectionBlurLevels
+static const float kReflectionOwnPixels = 1.5;         // the steps this near the start on the screen would find the surface the ray leaves
+static const float kReflectionDepthBias = 0.001;       // a share of the view depth a ray has to be behind a surface to have crossed it
+static const float kReflectionLift = 0.002;            // the start leaves its surface by this share of the view depth
+static const float kReflectionDepthTolerance = 0.002;  // a share of the view depth: what the lit depth may differ by and still be this surface
+static const float kReflectionBorderFade = 0.1;        // the share of the picture's side over which a hit fades out towards a border
+static const float kReflectionEndFade = 0.75;          // the share of the longest ray from which a hit fades out
+static const float kReflectionThicknessFade = 0.5;     // the share of the thickness from which a hit fades out
+static const float kReflectionRoughnessFade = 0.75;    // the share of the roughest reflecting surface from which it fades out
+static const float kReflectionBackFadeStart = 0.25;    // the cosine of ray and view from which a ray back toward the camera fades out
+static const float kReflectionBackFadeEnd = 0.75;      // and at which nothing of it is left
+
+struct ReflectionHit {
+    float confidence;  // 0: the screen has no answer
+    float2 uv;
+    float distance;    // the length of the ray to the hit, world units
+    float viewDepth;   // of the hit
+};
+
+SceneDepthConstants ReflectionCamera() {
+    SceneDepthConstants camera;
+    camera.projection = float4(reflection.camera.x, reflection.camera.y, reflection.camera.z, 0.0);
+    camera.texel = float4(reflection.image.zw, 0.0, 0.0);
+    return camera;
+}
+
+float2 ReflectionPixel(float4 clip) {
+    return float2(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w) * reflection.image.xy;
+}
+
+// How far along `step` from `from` the picture reaches on one axis, as a share of the step, at most 1
+float ReflectionReach(float from, float step, float side) {
+    float reach = 1.0;
+    if (step > 0.0) {
+        reach = min(1.0, (side - from) / step);
+    } else if (step < 0.0) {
+        reach = min(1.0, -from / step);
+    }
+    return max(reach, 0.0);
+}
+
+// How far behind what the picture shows at `pixel` a ray of view depth `rayDepth` is: below 0 in front of it, and very far in front of the sky
+float ReflectionBehind(Sampler2D depthMap, float2 pixel, float rayDepth) {
+    const float stored = StoredDepth(depthMap, pixel * reflection.image.zw);
+    float behind = -reflection.camera.y;
+    if (stored < 1.0) {
+        behind = rayDepth - LinearViewDepth(stored, ReflectionCamera());
+    }
+    return behind;
+}
+
+// What the screen holds along the unit `direction` from `origin`, a point the picture shows
+ReflectionHit TraceReflection(Sampler2D depthMap, float3 origin, float3 direction) {
+    ReflectionHit hit;
+    hit.confidence = 0.0;
+    hit.uv = float2(0.0, 0.0);
+    hit.distance = 0.0;
+    hit.viewDepth = 0.0;
+
+    const float nearPlane = reflection.camera.x;
+    const float maxDistance = reflection.limits.y;
+    const float thickness = reflection.limits.z;
+    const float4 startClip = mul(frame.lit.viewProjection, float4(origin, 1.0));
+    float4 endClip = mul(frame.lit.viewProjection, float4(origin + direction * maxDistance, 1.0));
+    // A ray towards the camera ends at the near plane: behind it there is no screen
+    float reach = 1.0;
+    if (endClip.w < nearPlane) {
+        reach = max(0.0, startClip.w - nearPlane) / max(startClip.w - endClip.w, 1e-6);
+        endClip = lerp(startClip, endClip, reach);
+    }
+    if (startClip.w > 0.0 && reach > 0.0) {
+        const float2 start = ReflectionPixel(startClip);
+        const float2 across = ReflectionPixel(endClip) - start;
+        const float onScreen = min(ReflectionReach(start.x, across.x, reflection.image.x), ReflectionReach(start.y, across.y, reflection.image.y));
+        const float pixels = length(across) * onScreen;
+        const float startInvW = 1.0 / startClip.w;
+        const float endInvW = 1.0 / endClip.w;
+        const int steps = clamp(int(ceil(pixels)), 0, kReflectionSteps);
+        float previous = 0.0;
+        float previousDepth = startClip.w;
+        for (int i = 1; i <= steps; ++i) {
+            const float along = onScreen * (float(i) / float(steps));
+            const float rayDepth = 1.0 / lerp(startInvW, endInvW, along);
+            if (length(across) * along >= kReflectionOwnPixels) {
+                const float behind = ReflectionBehind(depthMap, start + across * along, rayDepth);
+                if (behind > rayDepth * kReflectionDepthBias && behind <= thickness + abs(rayDepth - previousDepth)) {
+                    // Halve the step down to where the ray went behind
+                    float front = previous;
+                    float back = along;
+                    for (int k = 0; k < kReflectionRefineSteps; ++k) {
+                        const float middle = 0.5 * (front + back);
+                        if (ReflectionBehind(depthMap, start + across * middle, 1.0 / lerp(startInvW, endInvW, middle)) > 0.0) {
+                            back = middle;
+                        } else {
+                            front = middle;
+                        }
+                    }
+                    const float foundDepth = 1.0 / lerp(startInvW, endInvW, back);
+                    const float2 foundPixel = start + across * back;
+                    const float gap = ReflectionBehind(depthMap, foundPixel, foundDepth);
+                    // A step that ends behind the side of a thing has crossed no surface there
+                    if (gap >= 0.0 && gap <= thickness) {
+                        // The share of the world's segment, which the screen's shares are not
+                        const float share = back * endInvW / lerp(startInvW, endInvW, back) * reach;
+                        hit.uv = foundPixel * reflection.image.zw;
+                        hit.distance = share * maxDistance;
+                        hit.viewDepth = foundDepth;
+                        const float2 border = smoothstep(0.0, kReflectionBorderFade, min(hit.uv, 1.0 - hit.uv));
+                        hit.confidence = border.x * border.y * (1.0 - smoothstep(kReflectionEndFade, 1.0, share)) *
+                                         (1.0 - smoothstep(kReflectionThicknessFade * thickness, thickness, gap));
+                        break;
+                    }
+                }
+            }
+            previous = along;
+            previousDepth = rayDepth;
+        }
+    }
+    return hit;
+}
+
+// The share of a hit that is taken by where the ray goes and how rough the surface is
+float ReflectionSurfaceConfidence(float3 direction, float3 toViewer, float roughness) {
+    const float roughest = reflection.limits.x;
+    return reflection.camera.w * (1.0 - smoothstep(kReflectionBackFadeStart, kReflectionBackFadeEnd, dot(direction, toViewer))) *
+           (1.0 - smoothstep(kReflectionRoughnessFade * roughest, roughest, roughness));
+}
+
+// One level of the atlas at `uv` of the picture: GetTile() and GetAtlasRect() of ScreenReflectionSource. The read stays half a texel inside
+// its tile, whose neighbours are other levels
+float3 ReflectionLevel(Sampler2D atlas, float2 uv, int level) {
+    const int2 picture = int2(reflection.image.xy);
+    int top = 0;
+    int column = 0;
+    for (int i = 1; i <= kReflectionBlurLevels; ++i) {
+        const int height = max(1, picture.y >> i);
+        if (i < level) {
+            top += height;
+        }
+        column += height;
+    }
+    const float2 atlasSize = float2(float(picture.x + max(1, picture.x >> 1)), float(max(picture.y, column)));
+    const float2 tile = float2(float(max(1, picture.x >> level)), float(max(1, picture.y >> level)));
+    const float2 offset = float2(level == 0 ? 0.0 : float(picture.x), float(top));
+    const float2 at = clamp(uv * tile, float2(0.5, 0.5), tile - 0.5);
+    return atlas.SampleLevel((offset + at) / atlasSize, 0.0).rgb;
+}
+
+// The picture at the hit as a surface of `roughness` sees it: blurred by the footprint of its cone there, which grows with the roughness and
+// the length of the ray and shrinks with the hit's depth, so a contact stays sharp and a far lamp spreads
+float3 ReflectedPicture(Sampler2D atlas, ReflectionHit hit, float roughness) {
+    const float pixelsPerUnit = 0.5 * reflection.image.y / (reflection.camera.z * max(hit.viewDepth, reflection.camera.x));
+    const float footprint = 2.0 * hit.distance * roughness * roughness * pixelsPerUnit;
+    const float level = clamp(log2(max(footprint, 1.0)), 0.0, float(kReflectionBlurLevels));
+    const int lower = int(level);
+    const int upper = min(lower + 1, kReflectionBlurLevels);
+    return lerp(ReflectionLevel(atlas, hit.uv, lower), ReflectionLevel(atlas, hit.uv, upper), level - float(lower));
+}

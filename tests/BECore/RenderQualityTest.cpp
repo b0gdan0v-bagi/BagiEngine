@@ -47,7 +47,7 @@ namespace BECore::Tests {
   <scene type="Scene" name="Space"><nodes>
     <node name="Eye"><components>
       <component type="TransformComponent" y="1" z="6"/>
-      <component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomLevels="8" fxaa="true" anisotropy="8" ambientOcclusionStrength="0.5" ambientOcclusionQuality="High" dofAperture="0.5" taa="true" motionBlurStrength="1"/>
+      <component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomLevels="8" fxaa="true" anisotropy="8" ambientOcclusionStrength="0.5" ambientOcclusionQuality="High" dofAperture="0.5" taa="true" motionBlurStrength="1" screenReflectionStrength="1"/>
     </components></node>
     <node name="Sun"><components>
       <component type="TransformComponent"/>
@@ -80,6 +80,7 @@ namespace BECore::Tests {
             scene.post.depthOfField.aperture = kSceneAperture;
             scene.post.taa.enabled = true;
             scene.post.motionBlur.strength = 1.0f;
+            scene.screenReflections.strength = 1.0f;
             return scene;
         }
 
@@ -105,6 +106,7 @@ namespace BECore::Tests {
             EXPECT_EQ(scene.post.depthOfField.aperture, kSceneAperture);
             EXPECT_TRUE(scene.post.taa.enabled);
             EXPECT_EQ(scene.post.motionBlur.strength, 1.0f);
+            EXPECT_EQ(scene.screenReflections.strength, 1.0f);
         }
 
         /// Limits below everything AskingScene() asks for
@@ -124,6 +126,7 @@ namespace BECore::Tests {
             limits._depthOfField = false;
             limits._temporalAa = false;
             limits._motionBlur = false;
+            limits._screenReflections = false;
             return limits;
         }
 
@@ -180,6 +183,7 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.post.depthOfField.aperture, 0.0f);
         EXPECT_FALSE(scene.post.taa.enabled);
         EXPECT_FALSE(IsMotionBlurOn(scene.post.motionBlur));
+        EXPECT_FALSE(IsScreenReflectionOn(scene.screenReflections));
 
         RenderQualityLimits off;
         off._shadows = false;
@@ -327,6 +331,7 @@ namespace BECore::Tests {
         EXPECT_EQ(AmbientOcclusionStrengthOf(scene.ambientOcclusion), 0.0f);
         EXPECT_FALSE(scene.post.taa.enabled);
         EXPECT_FALSE(IsMotionBlurOn(scene.post.motionBlur));
+        EXPECT_FALSE(IsScreenReflectionOn(scene.screenReflections));
 
         Scene3D phone = AskingScene();
         ApplyRenderQuality(settings.LimitsOf(QualityLevel::Medium), phone);
@@ -334,6 +339,7 @@ namespace BECore::Tests {
         EXPECT_EQ(phone.ambientOcclusion.quality, AmbientOcclusionQuality::Low);
         EXPECT_TRUE(phone.post.taa.enabled);
         EXPECT_TRUE(IsMotionBlurOn(phone.post.motionBlur));
+        EXPECT_FALSE(IsScreenReflectionOn(phone.screenReflections));
         EXPECT_EQ(scene.post.depthOfField.aperture, 0.0f);
     }
 
@@ -466,6 +472,7 @@ namespace BECore::Tests {
         EXPECT_EQ(low.post.depthOfField.aperture, 0.0f);
         EXPECT_FALSE(low.post.taa.enabled);
         EXPECT_FALSE(IsMotionBlurOn(low.post.motionBlur));
+        EXPECT_FALSE(IsScreenReflectionOn(low.screenReflections));
 
         const DirectionalLightComponent& sun = Component<DirectionalLightComponent>("Sun");
         EXPECT_EQ(sun._shadowCascades, 4u);
@@ -494,6 +501,7 @@ namespace BECore::Tests {
         EXPECT_EQ(high.ambientOcclusion.quality, AmbientOcclusionQuality::High);
         EXPECT_EQ(high.post.depthOfField.aperture, 0.5f);
         EXPECT_TRUE(high.post.taa.enabled);
+        EXPECT_EQ(high.screenReflections.strength, 1.0f);
     }
 
 }  // namespace BECore::Tests

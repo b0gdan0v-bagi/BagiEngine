@@ -18,8 +18,8 @@ namespace BECore::Stress {
         constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
         constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
         // The steps of StressPost in the order of its members, the views of PostView after `Picture`, then `all`
-        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur", "depth", "normals", "motion", "all"};
-        constexpr size_t kPostSteps = 8;
+        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur", "ssr", "depth", "normals", "motion", "all"};
+        constexpr size_t kPostSteps = 9;
         constexpr size_t kPostAll = std::size(kPostNames) - 1;
         constexpr char kPostSeparator = ',';
         constexpr StringView kNoPostText = "none";
@@ -113,7 +113,7 @@ namespace BECore::Stress {
                 return line.HasFlag(flag) ? Optional(FlagError(flag, "needs a value")) : std::nullopt;
             }
             StressPost post;
-            bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette, &post.dof, &post.taa, &post.motionBlur};
+            bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette, &post.dof, &post.taa, &post.motionBlur, &post.screenReflections};
             static_assert(std::size(steps) == kPostSteps, "a name of kPostNames for each step");
             for (size_t begin = 0; begin <= value->size();) {
                 const size_t end = std::min(value->find(kPostSeparator, begin), value->size());
@@ -241,6 +241,7 @@ namespace BECore::Stress {
                               post.dof,
                               post.taa,
                               post.motionBlur,
+                              post.screenReflections,
                               post.view == PostView::Depth,
                               post.view == PostView::Normals,
                               post.view == PostView::Motion};

@@ -34,7 +34,7 @@ namespace BECore {
     /**
      * @brief The model of the "New chat" dialog (`config/panels/NewChatPanel.xml`, a `Dialogs` host): the programs a chat can run, no ImGui
      *
-     * `terminal.newChat` opens it and looks the programs up once (`FindProgram`: a missing one is greyed with its reason as the tooltip) and reads the last
+     * `terminal.newChat` opens it and looks the programs up once (`FindTerminalProgram`: a missing one is greyed with its reason as the tooltip) and reads the last
      * pick from `terminal.json`; `terminal.startChat` (argument: a launcher key) closes it and emits `TerminalChatRequestEvent`, `terminal.newChatCancel`
      * (also the popup's `closeCommand`) closes it. The dialog makes no chat and writes nothing: `TerminalChatsWidget` answers the event and remembers the pick.
      */
@@ -46,7 +46,7 @@ namespace BECore {
         [[nodiscard]] TypedRef GetObject() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// Looks programs up through @p finder instead of `FindProgram` (a test)
+        /// Looks programs up through @p finder instead of `FindTerminalProgram` (a test)
         void SetProgramFinder(ProgramFinder finder);
         /// Reads the last pick from @p file instead of the editor's `terminal.json` (a test); an empty path reads none
         void SetSettingsFile(Path file);

@@ -249,6 +249,7 @@ namespace BECore {
         service.RegisterHandler("artgen_state", [this](ControlCall& call) { call.ReplyObject(BuildState()); });
         RegisterSetControl(service);
         RegisterInboxControl(service);
+        RegisterSourcesControl(service);
 
         service.DescribeMethod(
             "artgen_generate",

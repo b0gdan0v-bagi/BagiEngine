@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/Render3D/ScreenReflections.h>
 #include <BECore/Types/Types.h>
 #include <Stress/StressSettings.h>
 #include <cstdint>
@@ -19,6 +20,9 @@ namespace BECore::Stress {
      * `post.lut` only decides whether the table is made and given to it.
      */
     [[nodiscard]] PostSettings MakePostSettings(const StressPost& post);
+
+    /// The screen-space reflections `ssr` asks for, off without the step. A field of its own in a scene and on a camera, not one of PostSettings
+    [[nodiscard]] ScreenReflectionSettings MakeScreenReflectionSettings(const StressPost& post);
 
     /**
      * @brief The ambient occlusion `--stress-ao` asks for, off without a quality.

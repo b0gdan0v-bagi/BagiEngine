@@ -116,6 +116,9 @@
       asset="ArtInboxPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ArtSourcesPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="AssetBrowserPanel" />
     <!-- After ImGuiWidget, the config editor's model and the Asset Browser: its inspectors use the first two, so it dies before them -->
     <widget

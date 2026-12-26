@@ -191,7 +191,6 @@ namespace BECore {
     }
 
     void ChildProcess::Take(StringView output, StringView errors) {
-        bool news = false;
         if (!errors.empty()) {
             LockGuard lock(_mutex);
             _errorTail.append(errors.data(), errors.size());
@@ -199,46 +198,56 @@ namespace BECore {
                 _errorTail.erase(0, _errorTail.size() - _options.errorTailBytes);
             }
         }
-        while (!output.empty()) {
-            const size_t end = output.find('\n');
-            const StringView piece = output.substr(0, end);
-            if (!_dropping) {
-                if (_partial.size() + piece.size() > _options.maxLineBytes) {
-                    _partial.clear();
-                    _dropping = true;
+        // Both are cut before the answer: neither may be skipped by the other's news
+        const bool errorNews = _options.errorLines && CutLines(errors, _partialError);
+        const bool outputNews = CutLines(output, _partialOutput);
+        if ((errorNews || outputNews) && _options.onActivity) {
+            _options.onActivity();
+        }
+    }
+
+    bool ChildProcess::CutLines(StringView chunk, Partial& partial) {
+        bool news = false;
+        while (!chunk.empty()) {
+            const size_t end = chunk.find('\n');
+            const StringView piece = chunk.substr(0, end);
+            if (!partial.dropping) {
+                if (partial.text.size() + piece.size() > _options.maxLineBytes) {
+                    partial.text.clear();
+                    partial.dropping = true;
                 } else {
-                    _partial.append(piece.data(), piece.size());
+                    partial.text.append(piece.data(), piece.size());
                 }
             }
             if (end == StringView::npos) {
                 break;
             }
-            output.remove_prefix(end + 1);
-            if (_dropping) {
-                _dropping = false;
+            chunk.remove_prefix(end + 1);
+            if (partial.dropping) {
+                partial.dropping = false;
                 continue;
             }
-            if (!_partial.empty() && _partial.back() == '\r') {
-                _partial.pop_back();
+            if (!partial.text.empty() && partial.text.back() == '\r') {
+                partial.text.pop_back();
             }
             LockGuard lock(_mutex);
-            _queuedBytes += _partial.size() + 1;
-            _lines.push_back(std::move(_partial));
-            _partial.clear();
+            _queuedBytes += partial.text.size() + 1;
+            _lines.push_back(std::move(partial.text));
+            partial.text.clear();
             news = true;
         }
-        if (news && _options.onActivity) {
-            _options.onActivity();
-        }
+        return news;
     }
 
     void ChildProcess::Finish(int exitCode) {
         {
             LockGuard lock(_mutex);
             // A last line with no end is a line
-            if (!_partial.empty()) {
-                _lines.push_back(std::move(_partial));
-                _partial.clear();
+            for (Partial* partial : {&_partialError, &_partialOutput}) {
+                if (!partial->text.empty()) {
+                    _lines.push_back(std::move(partial->text));
+                    partial->text.clear();
+                }
             }
             _exitCode = exitCode;
         }

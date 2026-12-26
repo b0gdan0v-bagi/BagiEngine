@@ -22,7 +22,7 @@ namespace BECore::Tests {
         };
 
         /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
-        constexpr Array<ListedConfig, 44> kCopied = {{
+        constexpr Array<ListedConfig, 45> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
             {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Play mode never reads "
@@ -54,6 +54,7 @@ namespace BECore::Tests {
             {"SceneInspectorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"GeneratePanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ArtInboxPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"ArtSourcesPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"AssetBrowserPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ExportPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ActivityPanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -80,7 +81,7 @@ namespace BECore::Tests {
         constexpr Array<StringView, 2> kWithoutShippedFile = {"AppsConfig", "TextureLibrary"};
 
         /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock materials
-        constexpr Array<StringView, 63> kShippedShaders = {"Draw2D",
+        constexpr Array<StringView, 66> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
@@ -114,6 +115,9 @@ namespace BECore::Tests {
                                                            "MotionBlurTileY",
                                                            "MotionBlurNeighbors",
                                                            "MotionBlurGather",
+                                                           "Lit3DReflectInstanced",
+                                                           "ScreenReflectionCopy",
+                                                           "ScreenReflectionDownsample",
                                                            "Fxaa",
                                                            "ColorGradeLut",
                                                            "ColorGradeVignette",

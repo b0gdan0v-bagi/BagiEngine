@@ -201,7 +201,7 @@ def write_bundle(build: AppBuild, folder: Path) -> str:
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     sources = bundle_sources(build)
-    (folder / MARKER_FILE).write_text(build.target + "\n", encoding="utf-8")
+    (folder / MARKER_FILE).write_bytes((build.target + "\n").encode("utf-8"))  # bytes: write_text ends a line with \r\n on Windows
     names = [MARKER_FILE]
     digest = hashlib.sha256()
     for relative in sorted(sources):
@@ -213,7 +213,7 @@ def write_bundle(build: AppBuild, folder: Path) -> str:
         digest.update(relative.encode("utf-8") + b"\0")
         digest.update(hashlib.sha256((folder / relative).read_bytes()).digest())
     stamp = digest.hexdigest()
-    (folder / INDEX_FILE).write_text("\n".join([stamp, *names]) + "\n", encoding="utf-8")
+    (folder / INDEX_FILE).write_bytes(("\n".join([stamp, *names]) + "\n").encode("utf-8"))
     return stamp
 
 

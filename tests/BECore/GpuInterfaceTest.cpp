@@ -11,6 +11,8 @@
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/ScreenReflectionPass.h>
+#include <BECore/Renderer/Render3D/ScreenReflectionSource.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <BECore/Renderer/Render3D/TemporalChain.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
@@ -1224,6 +1226,9 @@ namespace BECore::Tests {
                                          MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY),
                                          MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors),
                                          MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather),
+                                         ScreenReflectionPass::MakePipelineDesc(CullMode::Back),
+                                         ScreenReflectionSource::MakeCopyPipelineDesc(),
+                                         ScreenReflectionSource::MakeDownsamplePipelineDesc(),
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),

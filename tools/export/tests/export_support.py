@@ -23,7 +23,7 @@ HIGH_BIT = 0x80000000
 
 def write(path: Path, text: str = "") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text or path.name, encoding="utf-8")
+    path.write_bytes((text or path.name).encode("utf-8"))  # the same bytes on every OS: some cases pin a hash of them
     return path
 
 

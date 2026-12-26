@@ -3,7 +3,9 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <cstddef>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -43,6 +45,12 @@ namespace BECore {
     /// The shell that starts when `$SHELL` names none
     inline constexpr StringView kTerminalFallbackShell = "/bin/zsh";
 
+    /// What runs a batch file when `%COMSPEC%` names no command processor
+    inline constexpr StringView kTerminalFallbackCommandProcessor = "cmd.exe";
+
+    /// The longest command line `cmd.exe` takes
+    inline constexpr size_t kMaxCommandProcessorLineBytes = 8191;
+
     /// The stable key of @p kind, the one `terminal.json` holds (`shell`, `claude`, `opencode`, `gemini`)
     [[nodiscard]] StringView GetTerminalLauncherKey(TerminalLauncherKind kind);
 
@@ -65,7 +73,7 @@ namespace BECore {
     /// The same for one kind: looks up its program only
     [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
 
-    /// Looks up the program of each agent through @p finder (`FindProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
+    /// Looks up the program of each agent through @p finder (`FindTerminalProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
     [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
 
     /// @p text as one word of `sh -c`: in single quotes, an embedded `'` as `'\''`, so nothing in it is expanded, split or run
@@ -83,5 +91,38 @@ namespace BECore {
      * An empty @p shellPath is `kTerminalFallbackShell`.
      */
     [[nodiscard]] Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath, TerminalAgentHint hint);
+
+    /// The file that runs the program @p name: `FindProgram`. On Windows an npm install leaves only a batch file, so `<name>.cmd` is taken when no
+    /// folder holds the `.exe`
+    [[nodiscard]] Optional<String> FindTerminalProgram(StringView name);
+
+    /// `FindTerminalProgram` over @p folders
+    [[nodiscard]] Optional<String> FindTerminalProgramIn(StringView name, const Vector<String>& folders);
+
+    /// The shell of a Windows chat: `pwsh`, else `powershell`, both looked up through @p finder, else @p commandProcessor. `$SHELL` is not read
+    /// there: an editor started from Git Bash has it set
+    [[nodiscard]] String ChooseWindowsShell(FunctionRef<Optional<String>(StringView)> finder, StringView commandProcessor);
+
+    /// @p argument in quotes for a line that `cmd.exe` reads and the program then splits by the rules of the C runtime. The error says why `cmd.exe`
+    /// would not keep it one piece of data: it expands `%` and `!` inside quotes too, a quote of the text ends its own quoting, a line break ends
+    /// the command
+    [[nodiscard]] std::expected<String, String> QuoteForCommandProcessor(StringView argument);
+
+    /// How to start a chat's program on Windows
+    struct TerminalStartLine {
+        Vector<String> arguments;
+        /// `PtyOptions::verbatimArguments`
+        bool verbatimArguments = false;
+    };
+
+    /**
+     * @brief The Windows counterpart of `MakeLauncherArguments`, for a @p program already found: the shell's file, or the agent's `.exe` or `.cmd`.
+     *
+     * The Shell is the program, PowerShell without its banner. An agent's `.exe` is started itself, with the same flags as elsewhere (no login
+     * shell: Windows has no login profile for `PATH`). A batch file, and OpenCode in any form, go through `<commandProcessor> /d /s /c "..."`;
+     * OpenCode's line asks `opencode --help` for `--standalone` there first. An error is a sentence: the line would be read as something else, or is
+     * longer than `kMaxCommandProcessorLineBytes`.
+     */
+    [[nodiscard]] std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(TerminalLauncherKind kind, StringView program, StringView commandProcessor, TerminalAgentHint hint);
 
 }  // namespace BECore
