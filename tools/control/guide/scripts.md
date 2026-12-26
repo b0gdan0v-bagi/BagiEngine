@@ -865,6 +865,7 @@ The block shows the form only. `script_guide` with `type` gives a stub of each m
 - A node is a node value, a component the object that `self:component` gives. A removed node or a component of another type is `bad_arguments`, and the method does not run.
 - A struct or a list given back is a new table, so read it directly: `hits[1].node`. Where the C++ method fills a list of its caller (the hits of a ray), that list is its result.
 - A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
+- `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
 
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->

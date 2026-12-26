@@ -45,46 +45,46 @@ namespace BECore {
         }
 
         /// In metres per second squared; +Y is up, as in a 3D scene
-        [[nodiscard]] Vec3 GetGravity() const {
+        BE_CPP_ONLY("a script reads the field gravity") [[nodiscard]] Vec3 GetGravity() const {
             return _gravity;
         }
-        void SetGravity(const Vec3& gravity) {
+        BE_CPP_ONLY("a script writes the field gravity") void SetGravity(const Vec3& gravity) {
             _gravity = gravity;
             Apply();
         }
 
         /// How many scene units one metre of the simulation is
-        [[nodiscard]] float GetUnitsPerMeter() const {
+        BE_CPP_ONLY("a script reads the field unitsPerMeter") [[nodiscard]] float GetUnitsPerMeter() const {
             return _unitsPerMeter;
         }
-        void SetUnitsPerMeter(float unitsPerMeter) {
+        BE_CPP_ONLY("a script writes the field unitsPerMeter") void SetUnitsPerMeter(float unitsPerMeter) {
             _unitsPerMeter = unitsPerMeter;
             Apply();
         }
 
         /// The parts Jolt cuts one fixed step into
-        [[nodiscard]] int32_t GetCollisionSteps() const {
+        BE_CPP_ONLY("a script reads the field collisionSteps") [[nodiscard]] int32_t GetCollisionSteps() const {
             return _collisionSteps;
         }
-        void SetCollisionSteps(int32_t collisionSteps) {
+        BE_CPP_ONLY("a script writes the field collisionSteps") void SetCollisionSteps(int32_t collisionSteps) {
             _collisionSteps = collisionSteps;
             Apply();
         }
 
         /// How many bodies the world holds at once: Jolt reserves its tables for them when the world is built
-        [[nodiscard]] uint32_t GetMaxBodies() const {
+        BE_CPP_ONLY("a script reads the field maxBodies") [[nodiscard]] uint32_t GetMaxBodies() const {
             return _maxBodies;
         }
-        void SetMaxBodies(uint32_t maxBodies) {
+        BE_CPP_ONLY("a script writes the field maxBodies") void SetMaxBodies(uint32_t maxBodies) {
             _maxBodies = maxBodies;
             Apply();
         }
 
         /// In scene units per second: two shapes that close faster than this when they meet are a contact of the kind Hit
-        [[nodiscard]] float GetHitSpeedThreshold() const {
+        BE_CPP_ONLY("a script reads the field hitSpeedThreshold") [[nodiscard]] float GetHitSpeedThreshold() const {
             return _hitSpeedThreshold;
         }
-        void SetHitSpeedThreshold(float speed) {
+        BE_CPP_ONLY("a script writes the field hitSpeedThreshold") void SetHitSpeedThreshold(float speed) {
             _hitSpeedThreshold = speed;
             Apply();
         }

@@ -27,17 +27,17 @@ namespace BECore {
         ~CapsuleColliderComponent() override = default;
 
         /// In scene units, before the scale of the node, as the height
-        [[nodiscard]] float GetRadius() const {
+        BE_CPP_ONLY("a script reads the field radius") [[nodiscard]] float GetRadius() const {
             return _radius;
         }
-        [[nodiscard]] float GetHeight() const {
+        BE_CPP_ONLY("a script reads the field height") [[nodiscard]] float GetHeight() const {
             return _height;
         }
-        [[nodiscard]] CapsuleAxis GetAxis() const {
+        BE_CPP_ONLY("a script reads the field axis") [[nodiscard]] CapsuleAxis GetAxis() const {
             return _axis;
         }
-        void SetRadius(float radius);
-        void SetHeight(float height);
+        BE_CPP_ONLY("a script writes the field radius") void SetRadius(float radius);
+        BE_CPP_ONLY("a script writes the field height") void SetHeight(float height);
 
         /// The radius of the shape of a stored @p radius along @p axis on a node whose box is @p box
         [[nodiscard]] static float FitRadius(float radius, CapsuleAxis axis, Vec2 box) {

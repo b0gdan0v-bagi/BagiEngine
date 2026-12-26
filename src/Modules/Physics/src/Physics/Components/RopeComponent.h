@@ -67,62 +67,62 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] const RopePin& GetStart() const {
+        BE_CPP_ONLY("a script reads the field start") [[nodiscard]] const RopePin& GetStart() const {
             return _start;
         }
-        void SetStart(const RopePin& pin);
-        [[nodiscard]] const RopePin& GetEnd() const {
+        BE_CPP_ONLY("a script writes the field start") void SetStart(const RopePin& pin);
+        BE_CPP_ONLY("a script reads the field end") [[nodiscard]] const RopePin& GetEnd() const {
             return _end;
         }
-        void SetEnd(const RopePin& pin);
+        BE_CPP_ONLY("a script writes the field end") void SetEnd(const RopePin& pin);
         /**
          * @brief Writes the pin of @p end and hands the end over in @p blendSeconds in place of `switchSeconds`: it goes from where it is to where
          * @p pin holds, 0 being at once
          *
          * Freeing an end or pinning a free one is no handover: the rope is laid anew.
          */
-        void SetPin(RopeEnd end, const RopePin& pin, float blendSeconds);
-        [[nodiscard]] float GetSwitchSeconds() const {
+        BE_FUNCTION void SetPin(RopeEnd end, const RopePin& pin, float blendSeconds);
+        BE_CPP_ONLY("a script reads the field switchSeconds") [[nodiscard]] float GetSwitchSeconds() const {
             return _switchSeconds;
         }
-        void SetSwitchSeconds(float seconds);
+        BE_CPP_ONLY("a script writes the field switchSeconds") void SetSwitchSeconds(float seconds);
 
-        [[nodiscard]] int32_t GetSegments() const {
+        BE_CPP_ONLY("a script reads the field segments") [[nodiscard]] int32_t GetSegments() const {
             return _segments;
         }
-        void SetSegments(int32_t segments);
-        [[nodiscard]] float GetLength() const {
+        BE_CPP_ONLY("a script writes the field segments") void SetSegments(int32_t segments);
+        BE_CPP_ONLY("a script reads the field length") [[nodiscard]] float GetLength() const {
             return _length;
         }
-        void SetLength(float length);
-        [[nodiscard]] float GetRadius() const {
+        BE_CPP_ONLY("a script writes the field length") void SetLength(float length);
+        BE_CPP_ONLY("a script reads the field radius") [[nodiscard]] float GetRadius() const {
             return _radius;
         }
-        void SetRadius(float radius);
-        [[nodiscard]] float GetStiffness() const {
+        BE_CPP_ONLY("a script writes the field radius") void SetRadius(float radius);
+        BE_CPP_ONLY("a script reads the field stiffness") [[nodiscard]] float GetStiffness() const {
             return _stiffness;
         }
-        void SetStiffness(float stiffness);
-        [[nodiscard]] float GetDamping() const {
+        BE_CPP_ONLY("a script writes the field stiffness") void SetStiffness(float stiffness);
+        BE_CPP_ONLY("a script reads the field damping") [[nodiscard]] float GetDamping() const {
             return _damping;
         }
-        void SetDamping(float damping);
-        [[nodiscard]] float GetFriction() const {
+        BE_CPP_ONLY("a script writes the field damping") void SetDamping(float damping);
+        BE_CPP_ONLY("a script reads the field friction") [[nodiscard]] float GetFriction() const {
             return _friction;
         }
-        void SetFriction(float friction);
-        [[nodiscard]] const Vector<PoolString>& GetCollidesWith() const {
+        BE_CPP_ONLY("a script writes the field friction") void SetFriction(float friction);
+        BE_CPP_ONLY("engine: the rope step reads the layers") [[nodiscard]] const Vector<PoolString>& GetCollidesWith() const {
             return _collidesWith;
         }
-        void SetCollidesWith(const Vector<PoolString>& layers);
+        BE_CPP_ONLY("tools and tests: code that sets the layers of a rope") void SetCollidesWith(const Vector<PoolString>& layers);
 
-        [[nodiscard]] const Vector<PoolString>& GetJoints() const {
+        BE_CPP_ONLY("engine: the rope step reads the joints") [[nodiscard]] const Vector<PoolString>& GetJoints() const {
             return _joints;
         }
-        void SetJoints(const Vector<PoolString>& joints);
+        BE_CPP_ONLY("tools and tests: code that sets the joints of a rope") void SetJoints(const Vector<PoolString>& joints);
 
         /// The places of the particles from the start to the end, in scene units; empty while there is no rope. Valid until the next step
-        [[nodiscard]] Span<const Vec3> GetParticles() const;
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const Vec3> GetParticles() const;
 
     protected:
         void OnEnabledChanged() override;
