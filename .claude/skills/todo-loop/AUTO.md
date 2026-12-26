@@ -1,0 +1,15 @@
+# todo-loop: automatic picking
+
+A part of `SPEC.md` (next to this file): the terms, the steps and the sections named here without a file are there or in the file its table names.
+
+## Automatic picking: a worker that does not stand idle
+
+`/todo-loop 1 auto` chooses its entry by the classifier **only from the owner's allowlist**. Only the end of a previous run in a worker starts it ("End of the run"), never a person or the main checkout.
+
+- **The switch.** Section `Automatic picking` of the rules file holds lines `- <area>: <prefix>, <prefix>` (`*`: every id of the area), `- Daily cap: $<n>` and optionally `- Review limit: <n>` (only lowers the limit of 3). Anything less is **off**, the default. An entry is allowed when its area has a line and its id starts with one of its prefixes. The classifier never reads this section.
+- **The checks** run before step 1 takes anything: `worker.py auto-pick check --json` (switch, two parks in a row, branches waiting in `review`, daily cap). A branch in review waits when it is not merged into its base (the entry's `base`, else the area's); one that is its base or merged into it here waits only for the owner's look and does not count; what cannot be shown merged counts. `ok` false: end with `NOT TAKEN -: <why>`, no claim. An `error:` line is no answer: take nothing.
+- **Step 1** runs `candidates --auto`, which leaves out before the classifier: what `allow` does not name, candidates blocked by a link, paired ones and feature children. Then the usual order, `meets` and the first `eligible` entry. An overlap candidate **is** stacked or passed over as in step 1 (`STACKED.md`, "Overlap with one review branch"): it is a pick like any other. Nothing allowed and eligible: `NOT TAKEN -: auto: nothing allowed is eligible`.
+- **The classifier is a filter, the architect the gate:** the architect checks the premises in code and answers `BLOCKED` before the first commit, which parks the entry.
+- **The ledger** (`auto-pick.json` in `worker.py state`'s folder): `auto-pick picked <id>` after the claim (step 2), `auto-pick settle <id>` at the end of every slice of every run (step 6, "Stopping a task"). The owner deletes it to clear the stop after two parks.
+- **An `auto` run never** decides what stays the owner's ("Stays the owner's, never automatic" of the section, and "Small decisions") or takes an entry an owner's decision contradicts: it is a skip, a `BLOCKED` or a question (`OWNER.md`).
+- **Not new work.** An explicit `<id>`, an entry from the queue (the owner's, a feature's children, a stack made by the queue; a stack made by the loop in step 1 is a checked pick), the next through slice and a remarks or conflict round are the owner's act or work already begun: the allowlist, the review limit and the cap do not hold them, and they are not `picked`. **The exception:** the paired entry of an auto-picked submodule entry is new work the loop starts, so "Right after E" (`PAIRED.md`, "Paired") queues it only when the same checks pass.

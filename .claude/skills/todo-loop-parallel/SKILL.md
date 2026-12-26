@@ -9,7 +9,7 @@ You start, show and stop the parallel loops. You do not work entries yourself: e
 
 ## Arguments (all optional)
 
-`/todo-loop-parallel [N] [w=1,3] [status] [stop] [plan-only] [models=role:model,...]`
+`/todo-loop-parallel [N] [w=1,3] [status] [stop] [plan-only] [profile=<name>] [models=role:model,...]`
 
 | Argument | Effect |
 |----------|--------|
@@ -17,7 +17,7 @@ You start, show and stop the parallel loops. You do not work entries yourself: e
 | `w=1,3` | Only these workers. Default: all of them. |
 | `status` | Only show the workers (`worker.py list`). Nothing starts. |
 | `stop` | Stop the background sessions (`worker.py stop`, with `w=` only those). |
-| `plan-only`, `models=...` | Passed on to every `/todo-loop` (`--loop-args`). |
+| `plan-only`, `profile=...`, `models=...` | Passed on to every `/todo-loop` (`--loop-args`). |
 
 An entry id, `list` and `close` are not passed on: one entry is one loop (run `/todo-loop <id>` in a worker or in the root), and `list` / `close` do not need workers.
 
@@ -27,7 +27,7 @@ An entry id, `list` and `close` are not passed on: one entry is one loop (run `/
 2. **`status` / `stop`:** run `worker.py list` or `worker.py stop [k ...]`, show the output, done.
 3. **Check:** `worker.py check`. When it names a broken `core.worktree`, run `worker.py check --fix` (it only sets the shared config back) and say so; any other problem: show it and stop.
 4. **Workers:** when `worker.py list` says there are none, `worker.py create <count>` with the count of section `Workers` of `.claude/rules/todo-project.md` (3 when it names none). Give the Bash call a timeout of 10 minutes: a repository with a build configures each one, about a minute per worker; a workspace without a build takes a few seconds.
-5. **Start:** first learn the name of this session: `ListAgents` says it on its first line ("This session is <name>"). Then `worker.py start --slices N --report-to <name> [k ...] [--loop-args "<plan-only models=...>"]`, Bash timeout 10 minutes (it waits 60 s between two starts, so that two loops never choose at the same moment). A worker whose session has not finished is left alone, so a second call only restarts the finished ones. The owner can switch where the reports go at any time (`worker.py report-to panel|<session> [k ...]`; `report-to new --model sonnet|haiku [k ...]` starts a light session for them, see "The report session"); every report is in the store feed whatever the target.
+5. **Start:** first learn the name of this session: `ListAgents` says it on its first line ("This session is <name>"). Then `worker.py start --slices N --report-to <name> [k ...] [--loop-args "<plan-only profile=... models=...>"]`, Bash timeout 10 minutes (it waits 60 s between two starts, so that two loops never choose at the same moment). A worker whose session has not finished is left alone, so a second call only restarts the finished ones. The owner can switch where the reports go at any time (`worker.py report-to panel|<session> [k ...]`; `report-to new --model sonnet|haiku [k ...]` starts a light session for them, see "The report session"); every report is in the store feed whatever the target.
    Then, for each session that started (`<folder>-w<k>`, the folder of the root: `web-w<k>`, `BagiEngine-w<k>`; older workers may still be `todo-w<k>`), `SendMessage` with `to: <folder>-w<k>`, no message and `notify_when_idle: true`: a notice comes when it next goes idle, which is how an end without a report (a crash, a limit) is noticed.
 6. **A folder Claude Code does not trust** cannot start in the background (`start` says so and names the worker). Tell the owner to run `worker.py run <k>` in a terminal once, accept the trust prompt and leave with `/exit`, then call this skill again. Never edit `~/.claude.json` or pass anything that skips the prompt.
 7. **Report**, short: the output of `worker.py list`, and how to go on: `/todo-loop-parallel status` (or `claude agents`) to see them, `worker.py attach <k>` for a session that waits for a permission (it opens the newest session of the worker by its id: `claude attach <folder>-w<k>` fails once the worker has had more than one session), `/todo-merge` in the root for each branch that reaches `review`, `/todo-loop-parallel stop` to stop. A stopped loop leaves its entry `in progress`, and the next start continues it.

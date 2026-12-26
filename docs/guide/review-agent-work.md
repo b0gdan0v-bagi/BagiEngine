@@ -38,19 +38,19 @@ The reviewer ends its answer with this block:
 
 <!-- source: .claude/agents/todo-reviewer.md -->
 ```text
-VERDICT: APPROVE | CHANGES
+VERDICT: APPROVE | CHANGES | LARGER (a `quick` review only)
 Build: <command> -> ok | failed (first error, file:line) | none (nothing is built)
 Tests: <command> -> <n passed, names of failing tests, compared with the baseline>
 Findings:
 - [blocking:<kind>] file:line — what is wrong and what would be right; verify: <check> [checklist]
 - [followup|note] file:line — what is wrong and what would be right [checklist]
-Checklist: used | checklist not installed on this machine | no checklist in this repository
+Checklist: used | checklist not installed on this machine | no checklist in this repository | skipped (quick)
 Decisions: <the lines of the plan's section, one per line, or "none">
 ```
 
 Line by line:
 
-- **`VERDICT`**: `APPROVE` or `CHANGES`. You see a report only after the loop finished, so a `CHANGES` in it is never the last word: a blocking finding was fixed by a new developer and checked again, and the entry reaches `review` only after an `APPROVE`. Two reviews without one park the entry instead ([The todo loop](todo-loop.md), "When it stops").
+- **`VERDICT`**: `APPROVE` or `CHANGES`. You see a report only after the loop finished, so a `CHANGES` in it is never the last word: a blocking finding was fixed by a new developer and checked again, and the entry reaches `review` only after an `APPROVE`. Two reviews without one park the entry instead ([The todo loop](todo-loop.md), "When it stops"). `LARGER` is not such a word either: a quick review says "this needs the full review", and a new reviewer does it. A `quick` change of docs only reaches `review` with no reviewer at all, and its note says `docs only, not reviewed`.
 - **`Build`** and **`Tests`**: the commands the reviewer ran and what they gave, with the failing tests compared against a baseline taken before the change. A test that was already red before the branch is not this branch's fault; a test that was green and is red now blocks.
 - **`Findings`**: `blocking` ones were fixed before you see the report. A `followup` is a small defect that did not block: after the merge `/todo-merge` files it into the area's rolling entry of review follow-ups, so you do not have to remember it. A `note` is an opinion or a question; nobody files it, so read the notes yourself.
 - **`Checklist`**: whether the reviewer also walked the diff through the code checklist installed on its machine.
