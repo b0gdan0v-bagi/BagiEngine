@@ -38,8 +38,9 @@ namespace BECore {
         String preset;
         ArtInboxSource source = ArtInboxSource::Computer;
         String sourceTitle;
-        String date;  // of the newest variant
-        String app;   // the app the record names; empty when it names none
+        String date;     // of the newest variant
+        String app;      // the app the record names; empty when it names none
+        String madeFor;  // `app` when it is another project's than the one of the inbox
         String kind;
         Vector<ArtInboxVariant> variants;  // by seed
         String set;                        // of a row of a set; empty otherwise
@@ -52,6 +53,9 @@ namespace BECore {
      * out; nothing is written.
      */
     [[nodiscard]] Vector<ArtInboxOrder> ScanArtInbox(const Path& appRoot);
+
+    /// The `presetData` of the record at @p recordPath as compact text with sorted keys; empty when it holds none or does not read
+    [[nodiscard]] String ArtInboxPresetDataOf(StringView recordPath);
 
     /**
      * @brief The orders of one app and what the person did with them: the scan and `inbox.json`. Every change is written at once.
@@ -91,6 +95,7 @@ namespace BECore {
         std::expected<void, String> Save();
 
         String _appRoot;
+        String _appName;  // what an order of this project names it
         Vector<ArtInboxOrder> _orders;
         ArtInboxState _state;
         uint64_t _version = 0;

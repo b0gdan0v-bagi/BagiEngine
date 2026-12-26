@@ -19,6 +19,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
 #include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
 #include <cmath>
@@ -133,32 +134,45 @@ namespace BECore {
         return AtlasOf(StringView(_run.presetData), StringView(_run.preset));
     }
 
+    std::expected<SceneNode*, ControlError> ArtGenSession::NodeToUse(bool useOnSelected) const {
+        if (!useOnSelected) {
+            return nullptr;
+        }
+        SceneNode* node = GetSelectedNodeIfAlive();
+        if (node == nullptr) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
+        }
+        return node;
+    }
+
     std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::Accept(int64_t seed, StringView sprite, bool useOnSelected, const ArtGenImageSettings* settings, const String* atlas) {
         const ArtGenVariant* variant = FindVariant(seed);
         if (variant == nullptr) {
             return std::unexpected(ControlError{String(kNoVariantCode), Format("the current run has no image of seed {}", seed)});
         }
-        if (variant->IsAudio()) {
+        return AcceptImageVariant(*variant, sprite, useOnSelected, settings != nullptr ? *settings : ImageSettingsOfRun(), atlas != nullptr ? *atlas : AtlasOfRun());
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptImageVariant(const ArtGenVariant& variant, StringView sprite, bool useOnSelected, const ArtGenImageSettings& settings,
+                                                                                      const String& atlas) {
+        if (variant.IsAudio()) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("a sound is accepted as a clip (name or clip), not a sprite")});
         }
-        if (variant->IsModel()) {
+        if (variant.IsModel()) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("a model is accepted by name, not as a sprite")});
         }
         if (_acceptor == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting is not available here")});
         }
-        SceneNode* node = nullptr;
-        if (useOnSelected) {
-            node = GetSelectedNodeIfAlive();
-            if (node == nullptr) {
-                return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
-            }
+        const auto node = NodeToUse(useOnSelected);
+        if (!node) {
+            return std::unexpected(node.error());
         }
-        ArtGenImagePlan plan{settings != nullptr ? *settings : ImageSettingsOfRun(), {}};
-        plan.atlas = atlas != nullptr ? *atlas : AtlasOfRun();
-        auto accepted = _acceptor(*variant, sprite, plan, node);
-        if (accepted && node != nullptr) {
-            ReportUsedOn<SpriteRendererComponent>(_registeredOn, *node, "spriteId");
+        ArtGenImagePlan plan{settings, {}};
+        plan.atlas = atlas;
+        auto accepted = _acceptor(variant, sprite, plan, *node);
+        if (accepted && *node != nullptr) {
+            ReportUsedOn<SpriteRendererComponent>(_registeredOn, **node, "spriteId");
         }
         return accepted;
     }
@@ -168,22 +182,24 @@ namespace BECore {
         if (variant == nullptr) {
             return std::unexpected(ControlError{String(kNoVariantCode), Format("the current run has no sound of seed {}", seed)});
         }
-        if (!variant->IsAudio()) {
-            return std::unexpected(ControlError{String(kAcceptFailedCode), String(variant->IsModel() ? "a model is accepted by name, not as a clip" : "an image is accepted as a sprite, not a clip")});
+        return AcceptSoundVariant(*variant, target, settings, useOnSelected);
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptSoundVariant(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings,
+                                                                                      bool useOnSelected) {
+        if (!variant.IsAudio()) {
+            return std::unexpected(ControlError{String(kAcceptFailedCode), String(variant.IsModel() ? "a model is accepted by name, not as a clip" : "an image is accepted as a sprite, not a clip")});
         }
         if (_soundAcceptor == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting a sound is not available here")});
         }
-        SceneNode* node = nullptr;
-        if (useOnSelected) {
-            node = GetSelectedNodeIfAlive();
-            if (node == nullptr) {
-                return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
-            }
+        const auto node = NodeToUse(useOnSelected);
+        if (!node) {
+            return std::unexpected(node.error());
         }
-        auto accepted = _soundAcceptor(*variant, target, settings, node);
-        if (accepted && node != nullptr) {
-            ReportUsedOn<AudioSourceComponent>(_registeredOn, *node, "clip");
+        auto accepted = _soundAcceptor(variant, target, settings, *node);
+        if (accepted && *node != nullptr) {
+            ReportUsedOn<AudioSourceComponent>(_registeredOn, **node, "clip");
         }
         return accepted;
     }
@@ -193,22 +209,23 @@ namespace BECore {
         if (variant == nullptr) {
             return std::unexpected(ControlError{String(kNoVariantCode), Format("the current run has no model of seed {}", seed)});
         }
-        if (!variant->IsModel()) {
+        return AcceptModelVariant(*variant, name, useOnSelected);
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptModelVariant(const ArtGenVariant& variant, StringView name, bool useOnSelected) {
+        if (!variant.IsModel()) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("only a model is accepted as a model")});
         }
         if (_modelAcceptor == nullptr) {
             return std::unexpected(ControlError{String(kAcceptFailedCode), String("accepting a model is not available here")});
         }
-        SceneNode* node = nullptr;
-        if (useOnSelected) {
-            node = GetSelectedNodeIfAlive();
-            if (node == nullptr) {
-                return std::unexpected(ControlError{String(kAcceptFailedCode), String("no node is selected in the scene editor")});
-            }
+        const auto node = NodeToUse(useOnSelected);
+        if (!node) {
+            return std::unexpected(node.error());
         }
-        auto accepted = _modelAcceptor(*variant, name, node);
-        if (accepted && node != nullptr) {
-            ReportUsedOn<ModelRendererComponent>(_registeredOn, *node, "model");
+        auto accepted = _modelAcceptor(variant, name, *node);
+        if (accepted && *node != nullptr) {
+            ReportUsedOn<ModelRendererComponent>(_registeredOn, **node, "model");
         }
         return accepted;
     }
@@ -230,6 +247,7 @@ namespace BECore {
         Register<&ArtGenSession::HandleSetup>(service, *this, "artgen_setup");
         service.RegisterHandler("artgen_state", [this](ControlCall& call) { call.ReplyObject(BuildState()); });
         RegisterSetControl(service);
+        RegisterInboxControl(service);
 
         service.DescribeMethod(
             "artgen_generate",
@@ -256,6 +274,7 @@ namespace BECore {
                 "TextureLibrary entry, reload), a sound a clip (processed, a WAV into assets/artgen or over a clip path of the app, reload), or a "
                 "model a .glb of the app (checked by the engine, into assets/artgen, reload)",
                 {ControlParamInfo{"seed", "integer", true, "the seed of the image, sound or model (artgen_state.run.variants)"},
+                 ControlParamInfo{"order", "string", false, "an order of artgen_inbox the variant is of; missing: the current run"},
                  ControlParamInfo{"sprite", "string", false, "an image: the sprite name, 1 to 64 of A-Z a-z 0-9 _ -"},
                  ControlParamInfo{"image", "object", false,
                                   "an image: trim, padding (percent, 0 to 25), maxSize (pixels, 0 or 16 to 4096); a missing key keeps the preset's value (its accept key, else the "
@@ -1000,7 +1019,21 @@ namespace BECore {
             return std::unexpected(InvalidParams("'useOnSelected' must be a boolean"));
         }
         const bool useOnSelected = use && use->AsBool().value_or(false);
-        const ArtGenVariant* variant = FindVariant(*seed);
+        // Of an inbox order the variant and its preset come from its files; without one, from the current run
+        Optional<ArtInboxFound> source;
+        String order;
+        if (IsGiven(params, "order")) {
+            order = StringOr(params, "order");
+            auto found = FindInboxVariant(StringView(order), *seed);
+            if (!found) {
+                return std::unexpected(found.error());
+            }
+            source = std::move(*found);
+        }
+        const ArtGenVariant* variant = source ? &source->variant : FindVariant(*seed);
+        ArtInboxAcceptRequest request;
+        request.useOnSelected = useOnSelected;
+        const auto accept = [&](auto&& ofRun) -> std::expected<ArtGenAcceptAnswer, ControlError> { return source ? AcceptInboxVariant(StringView(order), *seed, request) : ofRun(); };
         if (variant != nullptr && variant->IsModel()) {
             if (IsGiven(params, "sprite") || IsGiven(params, "clip")) {
                 return std::unexpected(MakeError(kAcceptFailedCode, String("a model is accepted by name, not as a sprite or a clip")));
@@ -1009,7 +1042,8 @@ namespace BECore {
             if (!name) {
                 return std::unexpected(InvalidParams("'name' (string) is required for a model"));
             }
-            return AcceptModel(*seed, *name, useOnSelected);
+            request.name = *name;
+            return accept([&] { return AcceptModel(*seed, *name, useOnSelected); });
         }
         if (variant != nullptr && variant->IsAudio()) {
             ArtGenSoundTarget target;
@@ -1020,13 +1054,19 @@ namespace BECore {
             if (!settings) {
                 return std::unexpected(InvalidParams(settings.error()));
             }
-            return AcceptSound(*seed, target, *settings, useOnSelected);
+            request.name = target.name;
+            request.clip = target.clip;
+            request.sound = *settings;
+            return accept([&] { return AcceptSound(*seed, target, *settings, useOnSelected); });
         }
         const auto sprite = GetParamString(params, "sprite");
         if (!sprite) {
             return std::unexpected(InvalidParams("'sprite' (string) is required for an image"));
         }
-        ArtGenImageSettings settings = ImageSettingsOfRun();
+        if (source && source->ofSet && (IsGiven(params, "image") || IsGiven(params, "atlas"))) {
+            return std::unexpected(InvalidParams("a row of a set is cut by its set and joins the set's atlas: leave 'image' and 'atlas' out"));
+        }
+        ArtGenImageSettings settings = source ? ImageSettingsOf(StringView(source->presetData), {}) : ImageSettingsOfRun();
         if (const Optional<JsonView> image = FindParam(params, "image"); image && !image->IsNull()) {
             if (!image->IsObject()) {
                 return std::unexpected(InvalidParams("'image' must be an object {trim, padding, maxSize}"));
@@ -1056,7 +1096,7 @@ namespace BECore {
             }
             settings = *parsed;
         }
-        String atlas = AtlasOfRun();
+        String atlas = source ? AtlasOf(StringView(source->presetData), {}) : AtlasOfRun();
         if (IsGiven(params, "atlas")) {
             const auto name = GetParamString(params, "atlas");
             if (!name || (!name->empty() && !IsValidSpriteName(StringView(*name)))) {
@@ -1064,7 +1104,10 @@ namespace BECore {
             }
             atlas = *name;
         }
-        return Accept(*seed, *sprite, useOnSelected, &settings, &atlas);
+        request.name = *sprite;
+        request.image = settings;
+        request.atlas = atlas;
+        return accept([&] { return Accept(*seed, *sprite, useOnSelected, &settings, &atlas); });
     }
 
     std::expected<ArtGenStaleAnswer, ControlError> ArtGenSession::HandleSetupReport(JsonView params) {

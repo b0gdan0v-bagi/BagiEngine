@@ -188,6 +188,7 @@ namespace BECore {
             _run = ArtGenRun{};
         }
         _appRoot = String(root);
+        _inbox.SetRoot(StringView(_appRoot));
         _sets.clear();
         _setQueue.clear();
         if (!_appRoot.empty()) {
@@ -815,6 +816,10 @@ namespace BECore {
     }
 
     std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::AcceptSetVariant(StringView setName, StringView jobName, int64_t seed, StringView sprite) {
+        return WriteSetVariant(setName, jobName, seed, sprite, nullptr);
+    }
+
+    std::expected<ArtGenAcceptAnswer, ControlError> ArtGenSession::WriteSetVariant(StringView setName, StringView jobName, int64_t seed, StringView sprite, SceneNode* node) {
         const ArtGenSet* set = FindSet(setName);
         const ArtGenSetJob* job = set != nullptr ? FindJob(*set, jobName) : nullptr;
         if (job == nullptr) {
@@ -842,7 +847,7 @@ namespace BECore {
             // Not accepted as a whole yet: the preset's settings, a frame of this image's own. A legacy set keeps the identity plan
             plan.settings = ImageSettingsOf(StringView(set->presetData), StringView(set->preset));
         }
-        return _acceptor(*variant, sprite, plan, nullptr);
+        return _acceptor(*variant, sprite, plan, node);
     }
 
     void ArtGenSession::RegisterSetControl(ControlService& service) {

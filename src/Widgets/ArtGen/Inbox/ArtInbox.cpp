@@ -7,6 +7,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 
@@ -275,17 +276,35 @@ namespace BECore {
         return std::move(collector.orders);
     }
 
+    String ArtInboxPresetDataOf(StringView recordPath) {
+        const auto text = ReadTextFile(recordPath, kArtInboxMaxRecordBytes);
+        JsonTape tape;
+        if (!text || !tape.Parse(WithoutUtf8Bom(StringView(*text)))) {
+            return {};
+        }
+        const Optional<JsonView> data = FindParam(JsonView(tape, 0), "presetData");
+        return data && data->IsObject() ? SortedTextOf(*data) : String();
+    }
+
     void ArtInbox::SetRoot(StringView appRoot) {
         if (StringView(_appRoot) == appRoot) {
             return;
         }
         _appRoot = String(appRoot);
         _state = _appRoot.empty() ? ArtInboxState() : ArtInboxState::Load(Path(appRoot));
+        _appName = _appRoot.empty() ? String() : ArtGenOrderAppName(Path(appRoot));
         Rescan();
     }
 
     void ArtInbox::Rescan() {
         _orders = _appRoot.empty() ? Vector<ArtInboxOrder>() : ScanArtInbox(Path(StringView(_appRoot)));
+        const Path root{StringView(_appRoot)};
+        for (ArtInboxOrder& order : _orders) {
+            // The service names a project by its folder, an order of the machine by the same name made fit for the server
+            if (!order.app.empty() && order.app != _appName && StringView(order.app) != root.Filename().View()) {
+                order.madeFor = order.app;
+            }
+        }
         ++_version;
     }
 

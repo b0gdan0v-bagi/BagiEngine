@@ -12,6 +12,7 @@
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSound.h>
+#include <Widgets/ArtGen/Inbox/ArtInbox.h>
 #include <Widgets/ArtGen/Provider/ArtGenPrice.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
@@ -26,6 +27,9 @@ namespace BECore {
     class ControlService;
     class IArtGenGpuTransport;
     class SceneNode;
+    struct ArtInboxAcceptRequest;
+    struct ArtInboxAnswer;
+    struct ArtInboxFound;
     class TodoSecret;
     struct ArtGenSessionGpu;
     struct ArtGenSoundTarget;
@@ -364,6 +368,16 @@ namespace BECore {
         /// Accepts the model variant @p seed as the model @p name; on the selected node's ModelRendererComponent when @p useOnSelected
         std::expected<ArtGenAcceptAnswer, ControlError> AcceptModel(int64_t seed, StringView name, bool useOnSelected);
 
+        /// The art of the app that has arrived from every source (Inbox/CLAUDE.md). Read from disk at a change of the app root and again,
+        /// here, after a run or a set job ended; else nothing is read
+        [[nodiscard]] ArtInbox& GetInbox();
+        /// Chooses, rejects or takes back (@p seed none: the whole order). A choice of a row of a set is its pick, so a live row switches
+        /// the app (PickVariant)
+        std::expected<void, ControlError> SetInboxChoice(StringView order, Optional<int64_t> seed, ArtInboxChoice choice);
+        /// Accepts the variant @p seed of an inbox order through the acceptors of Accept (a row of a set image: its set's frame, the
+        /// manifest untouched); it becomes the chosen one
+        std::expected<ArtGenAcceptAnswer, ControlError> AcceptInboxVariant(StringView order, int64_t seed, const ArtInboxAcceptRequest& request);
+
         [[nodiscard]] bool IsServiceConnected() const;
         [[nodiscard]] const ArtGenServiceStatus& GetServiceStatus() const {
             return _status;
@@ -476,6 +490,7 @@ namespace BECore {
         std::expected<ArtGenQueuedAnswer, ControlError> HandleGenerate(JsonView params);
         std::expected<ArtGenCancelAnswer, ControlError> HandleCancel(JsonView params);
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
+        std::expected<ArtInboxAnswer, ControlError> HandleInbox(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
         std::expected<ArtGenSetupQueuedAnswer, ControlError> HandleSetup(JsonView params);
         std::expected<ArtGenSavedAnswer, ControlError> HandleSavePreset(JsonView params);
@@ -489,6 +504,17 @@ namespace BECore {
         [[nodiscard]] ArtGenStateAnswer BuildState() const;
 
     private:
+        /// The write of an accept of a variant, whoever holds it: the run or the inbox
+        std::expected<ArtGenAcceptAnswer, ControlError> AcceptImageVariant(const ArtGenVariant& variant, StringView sprite, bool useOnSelected, const ArtGenImageSettings& settings,
+                                                                           const String& atlas);
+        std::expected<ArtGenAcceptAnswer, ControlError> AcceptSoundVariant(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& settings, bool useOnSelected);
+        std::expected<ArtGenAcceptAnswer, ControlError> AcceptModelVariant(const ArtGenVariant& variant, StringView name, bool useOnSelected);
+        /// The write of AcceptSetVariant, on @p node too when given
+        std::expected<ArtGenAcceptAnswer, ControlError> WriteSetVariant(StringView set, StringView job, int64_t seed, StringView sprite, SceneNode* node);
+        /// The node "Use on selected" asks for: null when it was not asked, the refusal when none is selected
+        [[nodiscard]] std::expected<SceneNode*, ControlError> NodeToUse(bool useOnSelected) const;
+        void RegisterInboxControl(ControlService& service);
+        [[nodiscard]] std::expected<ArtInboxFound, ControlError> FindInboxVariant(StringView order, int64_t seed);
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
@@ -571,6 +597,9 @@ namespace BECore {
         ArtGenRun _run;
         ArtGenRun _lastSingleRun;  // moved here when a set's job takes `_run`, so a job that follows the single run still reads its end
         Optional<ArtGenReference> _referenceSlot;
+        ArtInbox _inbox;
+        uint32_t _inboxRunId = 0;  // the run the inbox was last scanned for, and whether it had ended
+        bool _inboxRunEnded = false;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;
         bool _stopService = false;

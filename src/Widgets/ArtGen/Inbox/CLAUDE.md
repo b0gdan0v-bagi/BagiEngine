@@ -13,3 +13,9 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 ## What the person did
 
 `artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, the chosen seed, the rejected seeds and the name of the last accept, plus the ids of server orders already fetched. The choice is kept on this computer only: the order API has no route for it. A row of a set keeps its pick in the manifest; a choice here overrides it (an accept from the inbox must not switch a live row).
+
+## In the session
+
+`ArtGenSession` holds the one inbox (`GetInbox()`) and reads `artgen/out/` at a change of the app root, after a run ended (seen at the next `GetInbox()`, since `Gpu/` also ends runs) and on request, so a steady frame reads nothing.
+
+An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what the request leaves out comes from the variant's record (`presetData`). A row of a set the session holds is written like a drop of the variant, by the set's frame. An order whose record names another project is accepted the same and says so (`madeFor`). A choice of a set's row is `PickVariant`; the manifest cannot drop a pick, so `none` takes back only what `inbox.json` holds.
