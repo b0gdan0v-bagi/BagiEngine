@@ -265,7 +265,12 @@ namespace BECore {
 
         String commandLine;
         for (const String& argument : options.arguments) {
-            WindowsProcessText::AppendArgument(commandLine, argument);
+            if (options.verbatimArguments && !commandLine.empty()) {
+                commandLine.push_back(' ');
+                commandLine.append(argument);
+            } else {
+                WindowsProcessText::AppendArgument(commandLine, argument);
+            }
         }
         Vector<wchar_t> wideCommandLine = WindowsProcessText::Wide(commandLine);
         Vector<wchar_t> block = WindowsProcessText::EnvironmentBlock(*environment);

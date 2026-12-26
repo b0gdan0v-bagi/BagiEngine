@@ -556,7 +556,11 @@ namespace BECore {
 namespace BECore {
 
     bool PtyProcess::IsAvailable() {
+#if defined(SDL_PLATFORM_WINDOWS)
+        return true;
+#else
         return BE_PTY_AVAILABLE != 0;
+#endif
     }
 
 }  // namespace BECore

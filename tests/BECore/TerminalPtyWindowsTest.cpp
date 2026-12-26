@@ -5,6 +5,7 @@
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalLaunchers.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <gtest/gtest.h>
 
@@ -321,6 +322,79 @@ namespace BECore::Tests {
             PtyOptions missingFolder = ProbeOptions({"exit", "0"});
             missingFolder.workingDirectory = "C:\\bagi-no-such-folder";
             EXPECT_FALSE(PtyProcess::Start(std::move(missingFolder)).has_value());
+        }
+
+        String CommandProcessor() {
+            const char* const processor = SDL_getenv("COMSPEC");
+            return processor != nullptr ? String(processor) : String(kTerminalFallbackCommandProcessor);
+        }
+
+        PtyOptions LineOptions(const TerminalStartLine& line) {
+            PtyOptions options;
+            options.arguments = line.arguments;
+            options.verbatimArguments = line.verbatimArguments;
+            options.rows = kStartRows;
+            options.cols = kStartCols;
+            options.killGraceMs = kShortGraceMs;
+            return options;
+        }
+
+        TEST(TerminalPtyWindowsTest, AnAgentsBatchFileGetsEveryArgumentUnchanged) {
+            // A space, and what `cmd.exe` reads as its own outside quotes
+            const TestTempFolder folder("terminal agents & (co)");
+            const String report = Format("\"{}\" args \"%~dp0args.txt\" %*\r\n", BAGI_PTY_PROBE_PATH);
+            folder.Write("claude.cmd", Format("@ECHO off\r\nSETLOCAL\r\n{}", report));
+            const Vector<String> folders = {folder.PathOf(".")};
+            const Path received(folder.PathOf("args.txt"));
+
+            struct Case {
+                TerminalLauncherKind kind;
+                bool listsStandalone;
+            };
+            for (const Case& each : {Case{TerminalLauncherKind::Claude, false}, Case{TerminalLauncherKind::OpenCode, false}, Case{TerminalLauncherKind::OpenCode, true}}) {
+                // The help goes to the error stream and the shim ends `cmd.exe`, as the one of an npm install does
+                folder.Write("opencode.cmd",
+                             Format("@ECHO off\r\nIF \"%~1\"==\"--help\" (\r\nECHO   {}  an option 1>&2\r\nexit 0\r\n)\r\n{}exit 0\r\n", each.listsStandalone ? "--standalone" : "--prompt", report));
+                const Optional<String> program = FindTerminalProgramIn(GetTerminalLauncherProgram(each.kind), folders);
+                ASSERT_TRUE(program.has_value());
+                for (const TerminalAgentHint hint : {TerminalAgentHint::Neutral, TerminalAgentHint::Content, TerminalAgentHint::NoProject}) {
+                    RemoveFileIfPresent(received);
+                    const auto line = MakeWindowsLauncherArguments(each.kind, *program, CommandProcessor(), hint);
+                    ASSERT_TRUE(line.has_value()) << line.error().c_str();
+                    auto pty = PtyProcess::Start(LineOptions(*line));
+                    ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+                    Output output;
+                    EXPECT_EQ(WaitForExit(**pty, output), 0) << output.Plain().c_str();
+
+                    String expected;
+                    if (each.kind == TerminalLauncherKind::Claude) {
+                        // What an `.exe` of the same agent is given, which the pure tests pin
+                        const auto direct = MakeWindowsLauncherArguments(each.kind, "claude.exe", CommandProcessor(), hint);
+                        ASSERT_TRUE(direct.has_value());
+                        for (size_t i = 1; i < direct->arguments.size(); ++i) {
+                            expected += direct->arguments[i] + "\n";
+                        }
+                    } else {
+                        expected = Format("{}--prompt\n{}\n", each.listsStandalone ? "--standalone\n" : "", GetTerminalAgentHint(hint));
+                    }
+                    ASSERT_TRUE(PathExists(received)) << output.Plain().c_str();
+                    EXPECT_EQ(ReadFile(received), expected);
+                }
+            }
+        }
+
+        TEST(TerminalPtyWindowsTest, TheShellOfThisMachineStarts) {
+            const String processor = CommandProcessor();
+            const String shell = ChooseWindowsShell([](StringView name) { return FindTerminalProgram(name); }, processor);
+            const auto line = MakeWindowsLauncherArguments(TerminalLauncherKind::Shell, shell, processor, TerminalAgentHint::Neutral);
+            ASSERT_TRUE(line.has_value()) << line.error().c_str();
+            auto pty = PtyProcess::Start(LineOptions(*line));
+            ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+            Output output;
+            // Its prompt; nothing is typed, which the shell would keep in the person's history
+            EXPECT_TRUE(WaitForText(**pty, output, ">")) << output.Plain().c_str();
+            EXPECT_FALSE((*pty)->GetExitCode().has_value()) << output.Plain().c_str();
+            EXPECT_TRUE(DestroyLeavesNothing(*pty));
         }
 
         /// Tall and wide enough that nothing a case reports scrolls away or wraps

@@ -29,6 +29,9 @@ namespace BECore {
         /// path with a folder must be absolute (the program starts after the change of folder, so a relative one would mean another file).
         /// Windows: the arguments are quoted for the C runtime of the program, and a batch file is refused (`cmd.exe` reads them by other rules)
         Vector<String> arguments;
+        /// Windows only: the arguments after the first are joined as they are, with no quoting. For `cmd.exe`, which reads its line by rules of
+        /// its own; the caller answers for every byte of it
+        bool verbatimArguments = false;
         /// The folder the program starts in; empty: the one of this process. Must exist
         String workingDirectory;
         /// Variables added to the inherited environment; one that is inherited too is replaced. Windows compares variable names without case
@@ -58,7 +61,7 @@ namespace BECore {
 #endif
 
     public:
-        /// Whether this platform can start a program in a pseudo-terminal at all
+        /// Whether this platform can start a program in a pseudo-terminal at all (macOS, Linux, Windows): what turns the chats on
         [[nodiscard]] static bool IsAvailable();
 
         [[nodiscard]] static std::expected<UniquePtr<PtyProcess>, String> Start(PtyOptions options);

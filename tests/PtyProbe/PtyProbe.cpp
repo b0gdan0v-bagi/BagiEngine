@@ -33,6 +33,25 @@ namespace {
         Write(L"]\r\n");
     }
 
+    /// The arguments as this program got them, a line each in UTF-8, into the file @p path: the console would wrap a long one
+    bool SaveArguments(const wchar_t* path, int count, wchar_t** arguments) {
+        const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        for (int i = 0; i < count; ++i) {
+            static char line[kTextLimit];
+            const int size = WideCharToMultiByte(CP_UTF8, 0, arguments[i], -1, line, kTextLimit, nullptr, nullptr);
+            DWORD written = 0;
+            if (size > 0) {
+                line[size - 1] = '\n';
+                WriteFile(file, line, static_cast<DWORD>(size), &written, nullptr);
+            }
+        }
+        CloseHandle(file);
+        return true;
+    }
+
     void ReportEnvironment(const wchar_t* prefix) {
         wchar_t* const block = GetEnvironmentStringsW();
         const size_t length = wcslen(prefix);
@@ -194,6 +213,8 @@ int wmain(int argc, wchar_t** argv) {
         for (int i = 2; i < argc; ++i) {
             Report(L"arg", argv[i]);
         }
+    } else if (wcscmp(mode, L"args") == 0) {
+        return argc > 2 && SaveArguments(value, argc - 3, argv + 3) ? 0 : kUsageExit;
     } else if (wcscmp(mode, L"env") == 0) {
         ReportEnvironment(value);
     } else if (wcscmp(mode, L"cwd") == 0) {

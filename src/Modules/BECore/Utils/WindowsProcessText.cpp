@@ -15,12 +15,19 @@
 namespace BECore::WindowsProcessText {
 
     void AppendArgument(String& line, StringView argument) {
-        if (!line.empty()) {
-            line.push_back(' ');
-        }
         if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == StringView::npos) {
+            if (!line.empty()) {
+                line.push_back(' ');
+            }
             line.append(argument.data(), argument.size());
             return;
+        }
+        AppendQuotedArgument(line, argument);
+    }
+
+    void AppendQuotedArgument(String& line, StringView argument) {
+        if (!line.empty()) {
+            line.push_back(' ');
         }
         // Backslashes count only in front of a quote
         line.push_back('"');

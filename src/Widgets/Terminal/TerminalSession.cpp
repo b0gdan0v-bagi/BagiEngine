@@ -31,6 +31,7 @@ namespace BECore {
 
         PtyOptions pty;
         pty.arguments = std::move(options.arguments);
+        pty.verbatimArguments = options.verbatimArguments;
         pty.workingDirectory = std::move(options.workingDirectory);
         pty.environment = std::move(options.environment);
         pty.removedVariablePrefixes = std::move(options.removedVariablePrefixes);

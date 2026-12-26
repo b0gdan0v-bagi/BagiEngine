@@ -9,7 +9,9 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **The token is on no command line.** Claude gets the `bagi-editor` server through `--mcp-config` as `${BAGI_MCP_URL}` / `${BAGI_MCP_TOKEN}`, which claude expands itself, and the project's `.mcp.json` copy of the server is turned off, so it is neither asked about nor listed twice.
 - **OpenCode starts with `--standalone`** where its `--help` lists it. Without the flag OpenCode 2 talks to a shared background service, which expands the `{env:BAGI_MCP_*}` of the project's `opencode.json` from its own environment, not from the chat's, so `bagi-editor` never connects; a private server gets the chat's. The probe runs in the shell of the chat, on the same `PATH` as the program and off the main thread.
 - **The agent hints** (`TerminalLaunchers.h`; which one a chat gets: `ChooseTerminalAgentHint`) are ASCII with no `'`, and the content and no-project ones have no `"` or `\` either: `tools/control/eval/eval_agent.py` reads the content text from the header. The no-project one names the plain editor's page (`kPlainEditorPageUrl`, `EditorHost.h`), where an app of one's own is made.
-- **Availability** is `FindProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
+- **Availability** is `FindTerminalProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
+- **Windows** has no login profile to set `PATH`, so an agent is started without a shell (`MakeWindowsLauncherArguments`). An `.exe` anywhere on `PATH` wins over a `.cmd`, since its arguments meet no `cmd.exe` rules. A batch file (an npm install) and OpenCode, for the probe, go through `cmd.exe` with `verbatimArguments`.
+- **`cmd.exe` reads a line before the program does:** it expands `%` and `!` even inside quotes, and a quote of the text turns its quoting off, so an argument it would read otherwise is refused, never escaped. Hence a hint has no `%`, `!` or `"`. Programs are named by full path: `cmd.exe` looks in the chat's folder first.
 - **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher` (`shell`, `claude`, `opencode`, `gemini`: the last pick of the New chat dialog), `chats` (a list of `{id, kind, title}`, what `TerminalChats::Restore` takes) and `nextChatId`. A bad or wrong-typed value is the default, a chat entry of the wrong type is dropped alone, a title is cleaned and cut; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
 
 ## Chats and tokens
@@ -83,7 +85,7 @@ On Windows the console stands between: it parses what is written back into key p
 - **The input bound** holds what the terminal has not taken, not what the program has not read: in line mode the terminal drops unread input past its line limit instead of pushing back, so a test of the bound puts the terminal in non-canonical mode first.
 - **Exit.** The thread polls `waitpid(WNOHANG)`, because a grandchild may keep the terminal open after the program has ended.
 - **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`; signals are blocked across the fork and the child resets the handlers it copied (SDL ignores `SIGPIPE`). `TERM` and `COLORTERM` are the caller's `environment`.
-- **Platforms.** `Start` works on macOS and Linux (`forkpty`) and on Windows (ConPTY, `PtyProcessWindows.cpp`; Windows 10 1809 is the floor of an editor build); elsewhere it is an error. `IsAvailable()`, which turns the chats on, is true on macOS and Linux only.
+- **Platforms.** `Start` works on macOS and Linux (`forkpty`) and on Windows (ConPTY, `PtyProcessWindows.cpp`; Windows 10 1809 is the floor of an editor build); elsewhere it is an error. `IsAvailable()`, which turns the chats on, is true on those three.
 
 On Windows the contract is the same, by other means:
 
@@ -95,5 +97,5 @@ On Windows the contract is the same, by other means:
 - **The bytes are the console's, not the program's:** it draws the text anew with its own cursor moves and title, so a test cannot count them.
 - **The console reads input whether the program does or not**, so the input bound holds only what it has not taken.
 - **Ctrl+C.** A process may have inherited "ignore Ctrl+C" from what launched it, and hands it on, so it is cleared before the program is made.
-- **No batch file:** `cmd.exe` would read the arguments by its own rules.
+- **No batch file by name:** `cmd.exe` would read the quoted arguments by its own rules; who needs one makes the line of `cmd.exe` itself.
 - **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it; the layers above run scripts in the shell Git brings (`tests/Common/TestShell.h`) and are skipped without it.

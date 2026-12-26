@@ -21,6 +21,8 @@ namespace BECore {
     struct TerminalSessionOptions {
         /// The program and its arguments (`PtyOptions::arguments`)
         Vector<String> arguments;
+        /// `PtyOptions::verbatimArguments`
+        bool verbatimArguments = false;
         String workingDirectory;
         /// Added to the inherited environment; `TERM` and `COLORTERM` are added here unless named
         Vector<Pair<String, String>> environment;
