@@ -28,15 +28,15 @@ namespace BECore {
 #endif
 
         /// What neither a browser nor a phone can do: a command id, or with a trailing dot every command whose id starts so.
-        /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
+        /// Generate and the Art Inbox need the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
         /// File changes a watch of the project's files, the Chrome trace a file to open, Shaders a compiler and another program, a page opens no control
         /// link to attach with, a saved picture of the viewport would be gone at the next reload, chat windows need a PTY and a shell of the machine, MCP a socket to serve,
         /// the Todo tab has no browser transport until editor-todo-web, the Agents workspace is that panel and the Viewport, the Chat workspace is the chat windows, and a page replaces no program;
         /// the files of a state dump were not checked on a page or a phone
-        constexpr StringView kNotInBrowser[] = {"view.generate",   "artgen.",       "view.export",      "export.",        "view.fileChanges", "project.",   "fileChanges.",      "profiler.trace",
-                                                "view.attach",     "remote.",       "viewport.capture", "view.shaders",   "shaders.",         "terminal.",  "view.todo",         "todo.",
-                                                "view.mcpConnect", "mcpConnect.",   "workspace.agents", "workspace.chat", "help.updateApp",   "view.agent", "help.cancelUpdate", "file.restart",
-                                                "play.saveState",  "play.loadState"};
+        constexpr StringView kNotInBrowser[] = {"view.generate",     "artgen.",        "view.artInbox",   "artInbox.",     "view.export",      "export.",        "view.fileChanges", "project.",
+                                                "fileChanges.",      "profiler.trace", "view.attach",     "remote.",       "viewport.capture", "view.shaders",   "shaders.",         "terminal.",
+                                                "view.todo",         "todo.",          "view.mcpConnect", "mcpConnect.",   "workspace.agents", "workspace.chat", "help.updateApp",   "view.agent",
+                                                "help.cancelUpdate", "file.restart",   "play.saveState",  "play.loadState"};
 
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};
@@ -45,8 +45,8 @@ namespace BECore {
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
-        /// The rest of Generate works over the service or over "My GPU machine", which takes sockets and no script
-        constexpr StringView kNeedsArtGen[] = {"view.generate", "artgen."};
+        /// The rest of Generate, and the Art Inbox with it, works over the service or over "My GPU machine", which takes sockets and no script
+        constexpr StringView kNeedsArtGen[] = {"view.generate", "artgen.", "view.artInbox", "artInbox."};
         constexpr bool kHasGpuTarget = BE_WITH_REMOTE_CONTROL;
 
         struct UnofferedRow {

@@ -19,9 +19,9 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Scene,
                  {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.listOpened", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard",
                   "scene.openCancel", "scene.delete", "scene.deleteConfirm", "scene.deleteCancel", "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},
-                {EditorCommandCategory::Assets,
-                 {"config.save", "texture.save", "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*", "view.fileChanges",
-                  "fileChanges.*", "view.shaders", "shaders.*", "view.stringTable", "stringTable.*", "view.themeEditor", "themeEditor.*", "view.generate", "artgen.*"}},
+                {EditorCommandCategory::Assets, {"config.save",      "texture.save",     "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*",  "view.assetBrowser",
+                                                 "assetBrowser.*",   "view.fileChanges", "fileChanges.*",     "view.shaders",   "shaders.*",          "view.stringTable", "stringTable.*",
+                                                 "view.themeEditor", "themeEditor.*",    "view.generate",     "artgen.*",       "view.artInbox",      "artInbox.*"}},
                 {EditorCommandCategory::App, {"play.*", "view.app", "appPanel.*", "view.attach", "remote.*", "view.physics", "physics.*"}},
                 {EditorCommandCategory::Agents, {"view.agent", "terminal.*", "view.mcpConnect", "mcpConnect.*", "view.todo", "todo.*", "view.activity", "activity.*"}},
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
@@ -59,9 +59,10 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kInMenu[] = {
-            "scene.save",       "view.scenes",   "view.viewport", "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.fileChanges", "view.shaders",    "view.stringTable",
-            "view.themeEditor", "view.generate", "view.app",      "view.physics",     "view.attach",         "terminal.newChat",  "view.todo",        "view.mcpConnect", "view.activity",
-            "view.export",      "view.console",  "view.profiler", "view.poolStrings", "view.fieldHelp",      "play.saveState",    "play.loadState",   "view.agent",      "view.allPanels",
+            "scene.save",    "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.fileChanges",
+            "view.shaders",  "view.stringTable", "view.themeEditor", "view.generate",    "view.artInbox",       "view.app",          "view.physics",
+            "view.attach",   "terminal.newChat", "view.todo",        "view.mcpConnect",  "view.activity",       "view.export",       "view.console",
+            "view.profiler", "view.poolStrings", "view.fieldHelp",   "play.saveState",   "play.loadState",      "view.agent",        "view.allPanels",
         };
 
     }  // namespace

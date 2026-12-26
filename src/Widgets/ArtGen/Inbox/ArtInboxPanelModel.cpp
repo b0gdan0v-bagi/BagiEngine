@@ -1,0 +1,310 @@
+#include "ArtInboxPanelModel.h"
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Time/FrameDemand.h>
+#include <Events/RenderEvents.h>
+#include <Generated/ArtInboxPanelModel.gen.hpp>
+#include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
+#include <Widgets/ArtGen/Sets/ArtGenSet.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
+#include <chrono>
+
+namespace BECore {
+
+    namespace {
+
+        /// `2026-01-31 10:15` of an `ArtGenTimestamp`
+        String ShortDate(StringView date) {
+            constexpr size_t kMinutesEnd = 16;
+            constexpr size_t kTimeSeparator = 10;
+            String text(date.substr(0, kMinutesEnd));
+            if (text.size() > kTimeSeparator && text[kTimeSeparator] == 'T') {
+                text[kTimeSeparator] = ' ';
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    ArtInboxPanelModel::ArtInboxPanelModel() = default;
+
+    ArtInboxPanelModel::~ArtInboxPanelModel() {
+        // Nothing ticks the reader until the next model: its request must not stay in flight
+        if (_services.session == nullptr && ArtGenSession::IsInstanceCreated()) {
+            if (ArtInboxServer* server = ArtGenSession::GetInstance().GetArtInboxServer()) {
+                server->Suspend();
+            }
+        }
+        DropTiles();
+    }
+
+    void ArtInboxPanelModel::SetServices(ArtInboxPanelServices services) {
+        _services = std::move(services);
+        _stale = true;
+    }
+
+    ArtGenSession& ArtInboxPanelModel::GetSession() const {
+        return _services.session != nullptr ? *_services.session : ArtGenSession::GetInstance();
+    }
+
+    void ArtInboxPanelModel::Initialize() {
+        ArtGenSession& session = GetSession();
+        if (_services.transport) {
+            session.EnableArtInboxServer(std::move(_services.transport), Path(_services.userDirectory));
+        } else if (_services.session == nullptr) {
+            // A session that was handed in reads no sign-in of this computer and reaches no server
+            if (const Path user = EditorUserDirectory(); !user.Empty()) {
+                session.EnableArtInboxServer(MakeArtGenGpuTransport(), user);
+            }
+        }
+        Subscribe<RenderEvents::NewFrameEvent, &ArtInboxPanelModel::OnNewFrame>(this);
+        _slots.Register();
+    }
+
+    TypedRef ArtInboxPanelModel::GetObject() {
+        return TypedRef::Of(_view);
+    }
+
+    void ArtInboxPanelModel::OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
+        ArtGenSession& session = GetSession();
+        session.TickArtInbox(std::chrono::steady_clock::now());
+        if (const ArtInboxServer* server = session.GetArtInboxServer()) {
+            if (const auto next = server->GetNextRequestTime()) {
+                CoreManager::GetFrameDemand().WakeAt(*next);
+            }
+        }
+    }
+
+    void ArtInboxPanelModel::OnOpenChanged(bool open) {
+        // The last call may come at shutdown, when asking for a gone session would make a new one
+        if (_services.session == nullptr && !open && !ArtGenSession::IsInstanceCreated()) {
+            return;
+        }
+        ArtGenSession& session = GetSession();
+        if (ArtInboxServer* server = session.GetArtInboxServer()) {
+            server->SetPanelOpen(open);
+        }
+        if (open) {
+            // Files may have been put under artgen/out by hand, such as the archive of a CI run
+            session.GetInbox().Rescan();
+        }
+    }
+
+    void ArtInboxPanelModel::Update() {
+        ArtGenSession& session = GetSession();
+        const ArtInbox& inbox = session.GetInbox();
+        const ArtInboxServer* server = session.GetArtInboxServer();
+        const uint32_t serverVersion = server != nullptr ? server->GetVersion() : 0;
+        if (_stale || _inboxVersion != inbox.Version() || _serverVersion != serverVersion) {
+            _stale = false;
+            _inboxVersion = inbox.Version();
+            _serverVersion = serverVersion;
+            Refresh();
+        }
+    }
+
+    void ArtInboxPanelModel::EndUpdate() {
+        const Optional<int64_t> picked = std::exchange(_pickedSeed, std::nullopt);
+        if (picked && picked != _seed) {
+            _seed = picked;
+            SetMessage({}, false);
+            _stale = true;
+        }
+    }
+
+    void ArtInboxPanelModel::Refresh() {
+        ArtGenSession& session = GetSession();
+        const ArtInbox& inbox = session.GetInbox();
+
+        _view.orders.clear();
+        for (const ArtInboxOrder& order : inbox.Orders()) {
+            ArtInboxOrderView& row = _view.orders.emplace_back();
+            row.id = order.id;
+            row.selected = order.id == _selected;
+            row.newMark = inbox.IsSeen(StringView(order.id)) ? "" : "new";
+            row.subject = order.subject.empty() ? order.folder : order.subject;
+            row.source = order.sourceTitle;
+            row.date = ShortDate(StringView(order.date));
+            row.kind = order.kind;
+            row.count = order.variants.size();
+            if (!order.madeFor.empty()) {
+                row.madeFor = Format("made for {}", order.madeFor);
+            }
+        }
+        _view.hasOrders = !_view.orders.empty();
+        _view.countText = Format("{} orders", _view.orders.size());
+
+        _view.remote.clear();
+        const ArtInboxServer* server = session.GetArtInboxServer();
+        if (server != nullptr) {
+            for (const ArtInboxRemoteOrder& order : server->Remote()) {
+                ArtInboxRemoteView& row = _view.remote.emplace_back();
+                row.id = order.id;
+                if (!order.ofThisApp && !order.app.empty()) {
+                    row.madeFor = Format("made for {}", order.app);
+                }
+                row.canGet = !order.IsTaken();
+                row.state = order.IsTaken() ? "on the way" : "not taken";
+            }
+        }
+        _view.hasRemote = !_view.remote.empty();
+        _view.empty = !_view.hasOrders && !_view.hasRemote;
+        _view.notice = server != nullptr ? server->GetNotice() : String();
+        _view.hasNotice = !_view.notice.empty();
+        RefreshPicked();
+    }
+
+    void ArtInboxPanelModel::RefreshPicked() {
+        const ArtInbox& inbox = GetSession().GetInbox();
+        ArtInboxPickedView& view = _view.picked;
+        const ArtInboxOrder* order = _selected.empty() ? nullptr : inbox.Find(StringView(_selected));
+        view.has = order != nullptr;
+        view.canChoose = false;
+        view.canReject = false;
+        view.canUnmark = false;
+        if (order == nullptr) {
+            _selected.clear();
+            _seed.reset();
+            view.title.clear();
+            view.details.clear();
+            DropTiles();
+            return;
+        }
+        SyncTiles(*order);
+        view.title = order->subject.empty() ? order->folder : order->subject;
+        view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, ShortDate(StringView(order->date)));
+        if (!order->madeFor.empty()) {
+            view.details += Format(", made for {}", order->madeFor);
+        }
+        for (const ArtInboxTile& tile : _tiles) {
+            if (tile.seed == _seed) {
+                view.canChoose = !tile.chosen;
+                view.canReject = !tile.rejected;
+                view.canUnmark = tile.chosen || tile.rejected;
+            }
+        }
+    }
+
+    void ArtInboxPanelModel::SyncTiles(const ArtInboxOrder& order) {
+        const ArtInbox& inbox = GetSession().GetInbox();
+        bool same = _tiles.size() == order.variants.size();
+        for (size_t i = 0; same && i < _tiles.size(); ++i) {
+            same = _tiles[i].path == order.variants[i].path;
+        }
+        if (!same) {
+            DropTiles();
+            auto& resources = CoreManager::GetResourceManager();
+            for (const ArtInboxVariant& variant : order.variants) {
+                ArtInboxTile& tile = _tiles.emplace_back();
+                tile.seed = variant.seed;
+                tile.path = variant.path;
+                tile.kind = variant.kind;
+                if (variant.kind == kKindImage) {
+                    tile.texture = resources.Load<ITexture>(StringView(variant.path));
+                }
+            }
+        }
+        const Optional<int64_t> chosen = inbox.ChosenOf(order);
+        for (ArtInboxTile& tile : _tiles) {
+            tile.chosen = chosen == tile.seed;
+            tile.rejected = inbox.IsRejected(StringView(order.id), tile.seed);
+        }
+    }
+
+    void ArtInboxPanelModel::DropTiles() {
+        // Like the Generate panel's thumbnails: what was looked at must not stay in the cache until the editor closes
+        for (const ArtInboxTile& tile : _tiles) {
+            if (tile.texture) {
+                CoreManager::GetResourceManager().Evict(StringView(tile.path));
+            }
+        }
+        _tiles.clear();
+    }
+
+    void ArtInboxPanelModel::Select(StringView order) {
+        ArtGenSession& session = GetSession();
+        const ArtInbox& inbox = session.GetInbox();
+        const ArtInboxOrder* found = inbox.Find(order);
+        if (found == nullptr || StringView(_selected) == order) {
+            return;
+        }
+        _selected = String(order);
+        _seed = inbox.ChosenOf(*found);
+        for (const ArtInboxVariant& variant : found->variants) {
+            if (!_seed && !inbox.IsRejected(order, variant.seed)) {
+                _seed = variant.seed;
+            }
+        }
+        if (!_seed && !found->variants.empty()) {
+            _seed = found->variants.front().seed;
+        }
+        SetMessage({}, false);
+        if (const auto marked = session.GetInbox().MarkSeen(order); !marked) {
+            SetMessage(marked.error(), true);
+        }
+        _stale = true;
+    }
+
+    void ArtInboxPanelModel::Mark(Optional<int64_t> seed, ArtInboxChoice choice) {
+        if (_selected.empty()) {
+            return;
+        }
+        const auto done = GetSession().SetInboxChoice(StringView(_selected), seed, choice);
+        SetMessage(done ? String() : done.error().message, !done);
+        _stale = true;
+    }
+
+    void ArtInboxPanelModel::SetMessage(String message, bool failed) {
+        _view.picked.message = std::move(message);
+        _view.picked.hasMessage = !_view.picked.message.empty();
+        _view.picked.failed = failed;
+    }
+
+    bool ArtInboxPanelModel::RunCommand(StringView id, StringView argument) {
+        const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        if (is(EditorCommandIds::kArtInboxSelect)) {
+            Select(argument);
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxRefresh)) {
+            GetSession().GetInbox().Rescan();
+            if (ArtInboxServer* server = GetSession().GetArtInboxServer()) {
+                server->Refresh();
+            }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxGet)) {
+            ArtInboxServer* server = GetSession().GetArtInboxServer();
+            if (server != nullptr && server->Get(argument)) {
+                _stale = true;
+            }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxChoose)) {
+            if (_seed) {
+                Mark(_seed, ArtInboxChoice::Chosen);
+            }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxReject)) {
+            if (_seed) {
+                Mark(_seed, ArtInboxChoice::Rejected);
+            }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxUnmark)) {
+            if (_seed) {
+                Mark(_seed, ArtInboxChoice::None);
+            }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxRejectOrder)) {
+            Mark(std::nullopt, ArtInboxChoice::Rejected);
+            return true;
+        }
+        return false;
+    }
+
+}  // namespace BECore

@@ -33,3 +33,13 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what the request leaves out comes from the variant's record (`presetData`). A row of a set the session holds is written like a drop of the variant, by the set's frame. An order whose record names another project is accepted the same and says so (`madeFor`). A choice of a set's row is `PickVariant`; the manifest cannot drop a pick, so `none` takes back only what `inbox.json` holds.
 
 `ArtGenSession` also owns the server's reader (`EnableArtInboxServer`, `TickArtInbox`), which needs `EnableGpu` for the address signed in to.
+
+## The panel
+
+`config/panels/ArtInboxPanel.xml` over `ArtInboxPanelModel` (no ImGui) and the slot `artInboxVariants` (`ArtInboxPanelSlots`): View, Art Inbox (`view.artInbox`). Every action is an asset button with an `artInbox.*` command; the slot only picks a variant.
+
+- The view is made again only when the inbox, the server's reader or the pick moved, so a steady frame builds nothing. Opening the panel reads `artgen/out/` again, since an archive can be put there by hand.
+- Picking an order marks it seen and picks its chosen variant, else the first not rejected. Pictures are loaded only for the picked order and evicted with it.
+- The model gives the server's reader its transport and ticks it on every frame, open or not; it is listed after the Generate panel in `WidgetsConfig.xml`, whose model installs the acceptors and the app root.
+- A test hands the model a session, and its own transport or none, so no case reads this computer's sign-in.
+- The host offers it where it offers Generate.
