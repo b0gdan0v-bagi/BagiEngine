@@ -174,7 +174,7 @@ namespace BECore {
             Vector<Vec2> uvs;
             Vector<ModelSkinInfluence> influences;
             Vector<uint32_t> indices;
-            bool isCards = false;
+            ModelCards cards = ModelCards::None;
 
             [[nodiscard]] ModelMeshView View() const {
                 return {positions, normals, uvs, influences, indices};
@@ -182,8 +182,8 @@ namespace BECore {
 
             [[nodiscard]] ModelReducedMesh Reduce(float ratio) const {
                 const ModelMeshView view = View();
-                if (isCards) {
-                    return ThinModelCards(view, ratio);
+                if (cards != ModelCards::None) {
+                    return ThinModelCards(view, ratio, cards);
                 }
                 const auto target = static_cast<size_t>(std::lround(double{ratio} * static_cast<double>(indices.size() / kCorners)));
                 const Vector<uint32_t> simplified = SimplifyModelMesh(view, std::max<size_t>(target, 1));
@@ -403,7 +403,7 @@ namespace BECore {
                     SourcePrimitive& source = result.emplace_back();
                     source.json = primitive;
                     source.attributes = **attributes;
-                    source.isCards = *material && IsCardMaterial(_model.materials[**material]);
+                    source.cards = *material ? ModelCardsOf(_model.materials[**material]) : ModelCards::None;
                     if (auto read = ReadGeometry(source); !read) {
                         return std::unexpected(std::move(read.error()));
                     }

@@ -12,6 +12,8 @@ namespace BECore {
         constexpr uint32_t kCorners = 3;
         /// The cells of the space-filling key along the largest side of the cards' middles
         constexpr uint32_t kKeyBits = 10;
+        /// A closed piece whose volume is below this share of the cube of its area's square root encloses nothing: a front and back face
+        constexpr double kEmptyVolume = 1e-6;
 
         constexpr uint32_t kNone = std::numeric_limits<uint32_t>::max();
 
@@ -62,6 +64,35 @@ namespace BECore {
                 pieces[pieceOf[root]].triangles.push_back(triangle);
             }
             return pieces;
+        }
+
+        /// Whether some edge of the measured @p piece has a triangle on one side alone, or its faces enclose no volume
+        bool IsOpenOrEmpty(const Piece& piece, const ModelMeshView& mesh, const ModelTriangles& triangles) {
+            Vector<uint64_t> edges;
+            edges.reserve(piece.triangles.size() * kCorners);
+            double sixVolumes = 0.0;
+            for (const uint32_t triangle : piece.triangles) {
+                const uint32_t* corners = triangles.corners.data() + triangle * kCorners;
+                for (uint32_t i = 0; i < kCorners; ++i) {
+                    const uint32_t from = triangles.places[corners[i]];
+                    const uint32_t to = triangles.places[corners[(i + 1) % kCorners]];
+                    edges.push_back((static_cast<uint64_t>(eastl::min(from, to)) << 32) | eastl::max(from, to));
+                }
+                const Vec3d a = Vec3d{mesh.positions[corners[0]]} - piece.middle;
+                const Vec3d b = Vec3d{mesh.positions[corners[1]]} - piece.middle;
+                const Vec3d c = Vec3d{mesh.positions[corners[2]]} - piece.middle;
+                sixVolumes += Dot(a, Cross(b, c));
+            }
+            if (std::abs(sixVolumes) / 6.0 <= kEmptyVolume * piece.area * std::sqrt(piece.area)) {
+                return true;
+            }
+            eastl::sort(edges.begin(), edges.end());
+            for (size_t i = 0; i < edges.size(); ++i) {
+                if ((i == 0 || edges[i - 1] != edges[i]) && (i + 1 == edges.size() || edges[i + 1] != edges[i])) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         void Measure(Piece& piece, const ModelMeshView& mesh, const ModelTriangles& triangles) {
@@ -128,8 +159,11 @@ namespace BECore {
 
     }  // namespace
 
-    bool IsCardMaterial(const ModelMaterial& material) {
-        return material.alphaMode != ModelAlphaMode::Opaque || material.doubleSided;
+    ModelCards ModelCardsOf(const ModelMaterial& material) {
+        if (material.alphaMode != ModelAlphaMode::Opaque) {
+            return ModelCards::CutOut;
+        }
+        return material.doubleSided ? ModelCards::TwoSided : ModelCards::None;
     }
 
     ModelReducedMesh CompactModelMesh(const ModelMeshView& mesh, Span<const uint32_t> indices) {
@@ -152,20 +186,24 @@ namespace BECore {
         return result;
     }
 
-    ModelReducedMesh ThinModelCards(const ModelMeshView& mesh, float ratio) {
+    ModelReducedMesh ThinModelCards(const ModelMeshView& mesh, float ratio, ModelCards rule) {
         const ModelTriangles triangles = WeldModelTriangles(mesh);
         const double share = eastl::clamp(static_cast<double>(ratio), 0.0, 1.0);
         Vector<Piece> pieces = SplitPieces(triangles);
 
         Vector<uint32_t> cards;
-        Vector<uint32_t> surfaces;  // the corners of the pieces too large to be cards
+        Vector<uint32_t> surfaces;  // the corners of the pieces that are no cards
         double totalArea = 0.0;
         for (uint32_t i = 0; i < pieces.size(); ++i) {
-            if (pieces[i].triangles.size() > kMaxCardTriangles) {
+            bool isCard = rule != ModelCards::None && pieces[i].triangles.size() <= kMaxCardTriangles;
+            if (isCard) {
+                Measure(pieces[i], mesh, triangles);
+                isCard = rule == ModelCards::CutOut || IsOpenOrEmpty(pieces[i], mesh, triangles);
+            }
+            if (!isCard) {
                 AppendTriangles(pieces[i], triangles, surfaces);
                 continue;
             }
-            Measure(pieces[i], mesh, triangles);
             totalArea += pieces[i].area;
             cards.push_back(i);
         }

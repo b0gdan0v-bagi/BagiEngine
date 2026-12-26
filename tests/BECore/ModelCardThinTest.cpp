@@ -14,6 +14,17 @@ namespace BECore::Tests {
             Vector<Vec3> positions;
             Vector<uint32_t> indices;
 
+            /// A closed box of half sizes @p half around @p middle, wound outwards
+            void AddBox(const Vec3& middle, const Vec3& half) {
+                const uint32_t first = static_cast<uint32_t>(positions.size());
+                for (int corner = 0; corner < 8; ++corner) {
+                    positions.push_back(middle + Vec3{(corner & 1) != 0 ? half.x : -half.x, (corner & 2) != 0 ? half.y : -half.y, (corner & 4) != 0 ? half.z : -half.z});
+                }
+                for (const uint32_t corner : {0u, 2u, 1u, 1u, 2u, 3u, 4u, 5u, 6u, 5u, 7u, 6u, 0u, 1u, 4u, 1u, 5u, 4u, 2u, 6u, 3u, 3u, 6u, 7u, 0u, 4u, 2u, 2u, 4u, 6u, 1u, 3u, 5u, 3u, 7u, 5u}) {
+                    indices.push_back(first + corner);
+                }
+            }
+
             /// A square of side @p side around @p middle in the plane of @p right and @p up, seen from one side or, with @p isTwoSided,
             /// from both by vertices of their own at the same places
             void AddCard(const Vec3& middle, const Vec3& right, const Vec3& up, float side, bool isTwoSided = false) {
@@ -77,7 +88,7 @@ namespace BECore::Tests {
     TEST(ModelCardThinTest, ACrownKeepsItsAreaAndSizeWithTheRatiosShareOfTheCards) {
         const Mesh mesh = Crown(200, 0.1f);
 
-        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.4f);
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.4f, ModelCards::CutOut);
 
         EXPECT_NEAR(static_cast<double>(level.indices.size() / 3), 160.0, 2.0);
         EXPECT_EQ(level.positions.size(), level.vertices.size());
@@ -94,7 +105,7 @@ namespace BECore::Tests {
             mesh.AddCard({x, static_cast<float>(i / 2) * 0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.2f);
         }
 
-        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.5f);
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.5f, ModelCards::CutOut);
 
         const auto left = static_cast<size_t>(std::count_if(level.positions.begin(), level.positions.end(), [](const Vec3& p) { return p.x < 0.0f; }));
         EXPECT_GT(left, level.positions.size() / 3);
@@ -107,7 +118,7 @@ namespace BECore::Tests {
             mesh.AddCard({static_cast<float>(i), 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.5f, true);
         }
 
-        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.5f);
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.5f, ModelCards::TwoSided);
 
         EXPECT_EQ(level.indices.size() / 3, 40u);
         // Both faces of every kept card: each of its places is there twice
@@ -116,11 +127,42 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(ModelCardThinTest, SolidPartsOfAnOpaqueTwoSidedMaterialAreNeitherDroppedNorGrown) {
+        ModelMaterial material;
+        material.doubleSided = true;
+        constexpr int kPlanks = 12;
+        Mesh mesh;
+        for (int i = 0; i < kPlanks; ++i) {
+            mesh.AddBox({0.0f, static_cast<float>(i) * 0.1f, 0.0f}, {0.5f, 0.022f, 0.025f});
+        }
+
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.16f, ModelCardsOf(material));
+
+        Array<bool, kPlanks> isThere{};
+        for (size_t i = 0; i < level.vertices.size(); ++i) {
+            EXPECT_EQ(level.positions[i], mesh.positions[level.vertices[i]]);
+            isThere[level.vertices[i] / 8] = true;
+        }
+        EXPECT_EQ(std::count(isThere.begin(), isThere.end(), true), kPlanks);
+    }
+
+    TEST(ModelCardThinTest, OpenPiecesOfAnOpaqueTwoSidedMaterialAreStillThinned) {
+        Mesh mesh;
+        for (int i = 0; i < 20; ++i) {
+            mesh.AddCard({static_cast<float>(i), 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.5f);
+        }
+
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.5f, ModelCards::TwoSided);
+
+        EXPECT_EQ(level.indices.size() / 3, 20u);
+        EXPECT_NEAR(Area(level.positions, level.indices), 20.0f * 0.5f * 0.5f, 1e-4f);
+    }
+
     TEST(ModelCardThinTest, AKeptCardGrowsNoMoreThanTheCap) {
         constexpr float kSide = 0.1f;
         const Mesh mesh = Crown(100, kSide);
 
-        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.001f);
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.001f, ModelCards::CutOut);
 
         ASSERT_EQ(level.indices.size(), 6u);
         ASSERT_EQ(level.positions.size(), 4u);
@@ -144,7 +186,7 @@ namespace BECore::Tests {
             }
         }
 
-        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.25f);
+        const ModelReducedMesh level = ThinModelCards(mesh.View(), 0.25f, ModelCards::CutOut);
 
         EXPECT_LE(level.indices.size() / 3, 50u);
         EXPECT_NEAR(Area(level.positions, level.indices), 1.0f, 1e-4f);
