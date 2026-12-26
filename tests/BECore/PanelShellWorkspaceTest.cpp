@@ -193,6 +193,7 @@ namespace BECore::Tests {
         entry.chat = false;
         entry.leftWidth = 0.4f;
         entry.centerBottomHeight = 0.5f;
+        entry.rightBottomHeight = 0.6f;
         const WorkspaceCatalog catalog = CatalogOf(entry);
         PanelShellModel model = MakeModel();
         model.SetChatWidth(0.35f);
@@ -201,6 +202,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(model.IsChatShown());
         EXPECT_FLOAT_EQ(model.GetLeftWidth(), 0.4f);
         EXPECT_FLOAT_EQ(model.GetBottomHeight(), 0.5f);
+        EXPECT_FLOAT_EQ(model.GetRightBottomHeight(), 0.6f);
         EXPECT_FLOAT_EQ(model.GetChatWidth(), 0.35f) << "not said, so it stays the person's";
 
         model.SetLeftWidth(0.15f);
@@ -216,6 +218,64 @@ namespace BECore::Tests {
         model.ApplyPreset(CatalogOf(shown), WorkspaceId(kLab));
         EXPECT_TRUE(model.IsChatShown());
         EXPECT_FLOAT_EQ(model.GetChatWidth(), 0.3f);
+
+        model.ResetToStart(WorkspaceCatalog());
+        EXPECT_FLOAT_EQ(model.GetRightBottomHeight(), kDockRightBottomHeight);
+    }
+
+    TEST_F(PanelShellWorkspaceTest, PanelsTakeTheRightColumnInTurnAndTheLeftOneStaysAsItIsAlsoAfterARestart) {
+        const WorkspaceCatalog catalog = CatalogOf(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Viewport", "Center"}, {"History", "Right"}, {"Profiler", "Right"}}));
+        {
+            PanelShellModel model = MakeModel();
+            Screen screen(Panels());
+            Take(model, screen, catalog, WorkspaceId(kLab));
+            EXPECT_TRUE(screen.IsOpen(kScene));
+            EXPECT_TRUE(screen.IsOpen(kHistory));
+            EXPECT_FALSE(screen.IsOpen(kProfiler));
+            EXPECT_EQ(model.GetPlace(kProfiler), PanelPlace::Right);
+
+            screen.Open(model, kProfiler);
+            (void)screen.Step(model);
+            EXPECT_TRUE(screen.IsOpen(kProfiler));
+            EXPECT_FALSE(screen.IsOpen(kHistory));
+            EXPECT_TRUE(screen.IsOpen(kScene));
+
+            ASSERT_TRUE(model.Move(kFiles, PanelPlace::Right));
+            screen.Dock(model);
+            (void)screen.Step(model);
+            EXPECT_TRUE(screen.IsOpen(kFiles));
+            EXPECT_FALSE(screen.IsOpen(kProfiler));
+            EXPECT_TRUE(screen.IsOpen(kScene)) << "a move to the right closes nothing on the left";
+
+            // The person drags the right one over to the left, once its window has been seen on the right
+            (void)screen.Step(model);
+            screen.At(kFiles).place = PanelPlace::Left;
+            (void)screen.Step(model);
+            (void)screen.Step(model);
+            EXPECT_EQ(model.GetPlace(kFiles), PanelPlace::Left);
+            EXPECT_FALSE(screen.IsOpen(kScene));
+
+            screen.Open(model, kHistory);
+            (void)screen.Step(model);
+            model.SetRightBottomHeight(0.7f);
+            ASSERT_TRUE(model.Save());
+        }
+
+        PanelShellModel model = MakeModel();
+        EXPECT_EQ(model.GetPlace(kHistory), PanelPlace::Right);
+        EXPECT_EQ(model.FindOpen(kHistory), Optional<bool>(true));
+        EXPECT_EQ(model.FindOpen(kFiles), Optional<bool>(true));
+        EXPECT_FLOAT_EQ(model.GetRightBottomHeight(), 0.7f);
+    }
+
+    TEST_F(PanelShellWorkspaceTest, ProfilingKeepsTheProfilerUnderTheViewport) {
+        PanelShellModel model = MakeModel();
+        Screen screen(Panels());
+
+        Take(model, screen, WorkspaceCatalog(), EditorWorkspace::Profiling);
+
+        EXPECT_TRUE(screen.IsOpen(kProfiler));
+        EXPECT_EQ(model.GetPlace(kProfiler), PanelPlace::Bottom);
     }
 
     TEST_F(PanelShellWorkspaceTest, APanelInFrontIsBroughtForwardOnceAfterTheWindowsBesideItAreThere) {

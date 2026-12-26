@@ -214,10 +214,11 @@ namespace BECore {
     }
 
     Optional<PanelPlace> PanelDock::FindPanelColumn(PoolString panel) const {
-        if (_paged || _model.GetPlace(panel) != PanelPlace::Left) {
+        const PanelPlace place = _model.GetPlace(panel);
+        if (_paged || !IsDockColumn(place)) {
             return std::nullopt;
         }
-        return PanelPlace::Left;
+        return place;
     }
 
     void PanelDock::LoadLayout(String text) {

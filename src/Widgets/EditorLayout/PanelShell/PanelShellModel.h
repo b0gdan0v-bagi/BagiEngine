@@ -16,6 +16,11 @@ namespace BECore {
     /// Name of the user file in the editor folder (EditorUserDirectory())
     inline constexpr StringView kPanelsFileName = "panels.json";
 
+    /// The column on the left or on the right, where one panel is open at a time
+    [[nodiscard]] constexpr bool IsDockColumn(PanelPlace place) {
+        return place == PanelPlace::Left || place == PanelPlace::Right;
+    }
+
     /// What a press of a panel's tab, or of its command, has to do
     CORE_ENUM(PanelPress, uint8_t, Open, Close, Front)
 
@@ -122,7 +127,7 @@ namespace BECore {
 
         /**
          * @brief A command of the person or an agent sends the panel to @p place (never `Default`): the place is stored, the panel opens and comes to the front, and
-         * on the left it closes the other left one. The next Note puts it on the screen, whatever that shows it at. False for a panel this run does not have
+         * in a column it closes the other one there. The next Note puts it on the screen, whatever that shows it at. False for a panel this run does not have
          */
         bool Move(PoolString id, PanelPlace place);
 
@@ -155,7 +160,8 @@ namespace BECore {
 
         void SetChatShown(bool shown);
 
-        /// The sizes are shares of the dock space: of the column on the left, of the part under the viewport and of the chat column
+        /// The sizes are shares of the dock space: of the column on the left, of the part under the viewport, of the column on the right, which the chats share with
+        /// the panels there, and of the height of those panels under the chats
         [[nodiscard]] float GetLeftWidth() const {
             return _leftWidth;
         }
@@ -168,10 +174,15 @@ namespace BECore {
             return _chatWidth;
         }
 
+        [[nodiscard]] float GetRightBottomHeight() const {
+            return _rightBottomHeight;
+        }
+
         /// A share out of kMinDockShare..kMaxDockShare is clamped
         void SetLeftWidth(float share);
         void SetBottomHeight(float share);
         void SetChatWidth(float share);
+        void SetRightBottomHeight(float share);
 
     private:
         struct Record {
@@ -215,11 +226,11 @@ namespace BECore {
 
         /// Sets the stored flag and the order of the open panels; a first value of a flag is no change to save
         void StoreOpen(Record& record, bool open);
-        /// Closes every other panel open on the left; @p onScreen: the orders of this Note close it, else the next Note does
-        void TakeLeft(size_t keeper, bool onScreen);
+        /// Closes every other panel open in the column of @p keeper; @p onScreen: the orders of this Note close it, else the next Note does
+        void TakeColumn(size_t keeper, bool onScreen);
         /// Puts the pins of @p definition over the asset's, a panel it leaves closed pinned among them: its tab is how a person reaches it
         void ApplyPins(const ReadyWorkspace& definition);
-        /// On the way from a workspace of the app to one of the engine's: opens the documents' panels that the app's one closed, on the left only one and only
+        /// On the way from a workspace of the app to one of the engine's: opens the documents' panels that the app's one closed, in a column only one and only
         /// where no panel stands
         void ReopenDocumentPanels(const WorkspaceCatalog& catalog, WorkspaceId preset);
         void SetSize(float& size, float share);
@@ -236,6 +247,7 @@ namespace BECore {
         float _leftWidth = kDockLeftWidth;
         float _bottomHeight = kDockBottomHeight;
         float _chatWidth = kDockSideWidth;
+        float _rightBottomHeight = kDockRightBottomHeight;
         bool _chatShown = true;
         bool _wholePins = false;  // the last workspace listed every pin, so an asset's own gives no tab, also to a panel that comes later
         bool _startDue = true;

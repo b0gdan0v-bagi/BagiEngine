@@ -19,6 +19,7 @@ namespace BECore {
         constexpr StringView kLeftWidthKey = "leftWidth";
         constexpr StringView kBottomHeightKey = "bottomHeight";
         constexpr StringView kChatWidthKey = "chatWidth";
+        constexpr StringView kRightBottomHeightKey = "rightBottomHeight";
         constexpr StringView kOrderKey = "order";
         constexpr StringView kPanelsKey = "panels";
         constexpr StringView kStartDueKey = "startDue";  // written only while the start layout is due
@@ -70,6 +71,9 @@ namespace BECore {
             if (slot == WorkspaceSlot::Left) {
                 return PanelPlace::Left;
             }
+            if (slot == WorkspaceSlot::Right) {
+                return PanelPlace::Right;
+            }
             return slot == WorkspaceSlot::Window ? PanelPlace::Window : PanelPlace::Bottom;
         }
 
@@ -108,7 +112,7 @@ namespace BECore {
             return false;
         }
         const JsonView content(tape, 0);
-        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey, kStartDueKey, kWholePinsKey});
+        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kRightBottomHeightKey, kOrderKey, kPanelsKey, kStartDueKey, kWholePinsKey});
         ReadContent(content, false);
         _startDue = false;
         if (const Optional<JsonView> due = FindParam(content, kStartDueKey)) {
@@ -210,6 +214,7 @@ namespace BECore {
         ReadShare(content, kLeftWidthKey, _leftWidth);
         ReadShare(content, kBottomHeightKey, _bottomHeight);
         ReadShare(content, kChatWidthKey, _chatWidth);
+        ReadShare(content, kRightBottomHeightKey, _rightBottomHeight);
 
         if (const Optional<JsonView> panels = FindParam(content, kPanelsKey)) {
             if (!panels->IsObject()) {
@@ -255,7 +260,7 @@ namespace BECore {
                         if (place->IsString() && read && *read != PanelPlace::Default) {
                             record.place = read;
                         } else {
-                            WarnWrongType(kPlaceKey, "Left, Bottom or Window");
+                            WarnWrongType(kPlaceKey, "Left, Bottom, Window or Right");
                         }
                     }
                     const auto readPin = [&member](StringView key, Optional<uint32_t>& pin) {
@@ -352,6 +357,7 @@ namespace BECore {
         SetValue(content, kLeftWidthKey, _leftWidth);
         SetValue(content, kBottomHeightKey, _bottomHeight);
         SetValue(content, kChatWidthKey, _chatWidth);
+        SetValue(content, kRightBottomHeightKey, _rightBottomHeight);
         content.SetWith(kOrderKey, [&](JsonWriter& writer) {
             writer.BeginArray();
             for (const PoolString& id : _order) {
@@ -397,8 +403,12 @@ namespace BECore {
         _orders.open.clear();
         _orders.close.clear();
         _orders.front.clear();
-        Optional<size_t> keeper;   // the panel that takes the left column: of those that came there, the one opened last
-        bool keeperMoved = false;  // a command's move wins over the order of opening
+        // The panel that takes a column, by its place: of those that came there, the one opened last
+        struct Taker {
+            Optional<size_t> panel;
+            bool moved = false;  // by a command, which wins over the order of opening
+        };
+        Array<Taker, EnumUtils<PanelPlace>::Count()> takers;
         for (const PanelSighting& sighting : sightings) {
             const Optional<size_t> index = FindIndex(sighting.id);
             if (!index || !_records[*index].listed) {
@@ -442,15 +452,17 @@ namespace BECore {
             if (reopened && PlaceOf(record) == PanelPlace::Bottom) {
                 _orders.front.push_back(record.id);
             }
-            if (open && arrived && PlaceOf(record) == PanelPlace::Left && !keeperMoved) {
-                if (moved || !keeper || eastl::find(_order.begin(), _order.end(), _records[*keeper].id) < eastl::find(_order.begin(), _order.end(), record.id)) {
-                    keeper = *index;
-                    keeperMoved = moved;
+            if (const PanelPlace place = PlaceOf(record); open && arrived && IsDockColumn(place)) {
+                Taker& taker = takers[static_cast<size_t>(place)];
+                if (!taker.moved && (moved || !taker.panel || eastl::find(_order.begin(), _order.end(), _records[*taker.panel].id) < eastl::find(_order.begin(), _order.end(), record.id))) {
+                    taker = {*index, moved};
                 }
             }
         }
-        if (keeper) {
-            TakeLeft(*keeper, true);
+        for (const Taker& taker : takers) {
+            if (taker.panel) {
+                TakeColumn(*taker.panel, true);
+            }
         }
 
         for (const PanelSighting& sighting : sightings) {
@@ -549,8 +561,8 @@ namespace BECore {
         // Where the window stands until the screen follows is no move of the person
         record.seenPlace.reset();
         _changed = true;
-        if (place == PanelPlace::Left) {
-            TakeLeft(*index, false);
+        if (IsDockColumn(place)) {
+            TakeColumn(*index, false);
         }
         if (_railDue) {
             RebuildRail();
@@ -590,7 +602,7 @@ namespace BECore {
                 record.follows = false;
             }
         }
-        Optional<PoolString> left;
+        Array<Optional<PoolString>, EnumUtils<PanelPlace>::Count()> columns;  // the panel each column is given to
         for (const WorkspaceDock& dock : definition.docks) {
             if (dock.panel == EditorPanelIds::kViewport) {
                 continue;
@@ -604,16 +616,18 @@ namespace BECore {
             // Closed first, so that the tabs take the order of the workspace
             StoreOpen(record, false);
             StoreOpen(record, true);
-            if (record.place == PanelPlace::Left) {
-                left = dock.panel;
+            if (IsDockColumn(*record.place)) {
+                columns[static_cast<size_t>(*record.place)] = dock.panel;
             } else {
                 record.frontDue = dock.front;
             }
         }
-        if (left) {
-            const size_t keeper = *FindIndex(*left);
-            if (_records[keeper].listed) {
-                TakeLeft(keeper, false);
+        for (const Optional<PoolString>& panel : columns) {
+            if (panel) {
+                const size_t keeper = *FindIndex(*panel);
+                if (_records[keeper].listed) {
+                    TakeColumn(keeper, false);
+                }
             }
         }
         ApplyPins(definition);
@@ -633,6 +647,9 @@ namespace BECore {
             }
             if (definition.centerBottomHeight > 0.0f) {
                 SetBottomHeight(definition.centerBottomHeight);
+            }
+            if (definition.rightBottomHeight > 0.0f) {
+                SetRightBottomHeight(definition.rightBottomHeight);
             }
         }
         _preset = preset.name;
@@ -672,7 +689,12 @@ namespace BECore {
         if (_preset.Empty() || !catalog.IsDeclared(left) || catalog.IsDeclared(preset)) {
             return;
         }
-        bool leftHeld = eastl::any_of(_records.begin(), _records.end(), [this](const Record& record) { return record.listed && record.open.value_or(false) && PlaceOf(record) == PanelPlace::Left; });
+        Array<bool, EnumUtils<PanelPlace>::Count()> held = {};  // by a place: a panel is open there
+        for (const Record& record : _records) {
+            if (record.listed && record.open.value_or(false)) {
+                held[static_cast<size_t>(PlaceOf(record))] = true;
+            }
+        }
         // The engine's workspaces list no document panel, so one the app's workspace closed would stay closed with nobody having closed it
         const WorkspaceState closed = catalog.MakeReadyState(left);
         for (const PoolString panel : catalog.GetNamedPanels()) {
@@ -681,11 +703,11 @@ namespace BECore {
                 continue;
             }
             Record& record = Obtain(panel);
-            if (PlaceOf(record) == PanelPlace::Left) {
-                if (leftHeld) {
+            if (const PanelPlace place = PlaceOf(record); IsDockColumn(place)) {
+                if (held[static_cast<size_t>(place)]) {
                     continue;
                 }
-                leftHeld = true;
+                held[static_cast<size_t>(place)] = true;
             }
             StoreOpen(record, true);
             record.follows = false;
@@ -700,6 +722,7 @@ namespace BECore {
         _leftWidth = kDockLeftWidth;
         _bottomHeight = kDockBottomHeight;
         _chatWidth = kDockSideWidth;
+        _rightBottomHeight = kDockRightBottomHeight;
         // The ready state closes the docked panels only
         for (Record& record : _records) {
             if (record.listed && record.byCommand) {
@@ -726,6 +749,10 @@ namespace BECore {
 
     void PanelShellModel::SetChatWidth(float share) {
         SetSize(_chatWidth, share);
+    }
+
+    void PanelShellModel::SetRightBottomHeight(float share) {
+        SetSize(_rightBottomHeight, share);
     }
 
     Optional<size_t> PanelShellModel::FindIndex(PoolString id) const {
@@ -787,10 +814,11 @@ namespace BECore {
         }
     }
 
-    void PanelShellModel::TakeLeft(size_t keeper, bool onScreen) {
+    void PanelShellModel::TakeColumn(size_t keeper, bool onScreen) {
+        const PanelPlace column = PlaceOf(_records[keeper]);
         for (size_t i = 0; i < _records.size(); ++i) {
             Record& record = _records[i];
-            if (i == keeper || !record.listed || !record.open.value_or(false) || PlaceOf(record) != PanelPlace::Left) {
+            if (i == keeper || !record.listed || !record.open.value_or(false) || PlaceOf(record) != column) {
                 continue;
             }
             StoreOpen(record, false);

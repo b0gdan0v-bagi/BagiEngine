@@ -24,8 +24,8 @@ namespace BECore {
         PoolString name;
     };
 
-    /// Where a ready layout puts a panel: the column on the left, the middle (the viewport's alone), under the viewport or a window of its own. The other slot words
-    /// stand for a place under the viewport
+    /// Where a ready layout puts a panel: the column on the left or on the right, the middle (the viewport's alone), under the viewport or a window of its own.
+    /// `LeftBottom` and `RightBottom` are no places: the catalogue reads them as another one
     CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom, Window)
 
     /// An engine panel that a ready layout opens or closes

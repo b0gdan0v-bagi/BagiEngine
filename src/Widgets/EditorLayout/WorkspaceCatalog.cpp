@@ -54,28 +54,36 @@ namespace BECore {
                 }
                 return WorkspaceSlot::Center;
             }
+            Optional<WorkspaceSlot> instead;
             if (said == WorkspaceSlot::LeftBottom || said == WorkspaceSlot::Center) {
-                LOG_WARNING("EditorWorkspaces: '{}' of '{}' cannot stand in {}; it is put in CenterBottom", panel.ToStringView(), workspace, EnumUtils<WorkspaceSlot>::ToString(said));
-                return WorkspaceSlot::CenterBottom;
+                instead = WorkspaceSlot::CenterBottom;
+            } else if (said == WorkspaceSlot::RightBottom) {
+                instead = WorkspaceSlot::Right;
             }
-            return said;
+            if (!instead) {
+                return said;
+            }
+            LOG_WARNING("EditorWorkspaces: '{}' of '{}' cannot stand in {}; it is put in {}", panel.ToStringView(), workspace, EnumUtils<WorkspaceSlot>::ToString(said),
+                        EnumUtils<WorkspaceSlot>::ToString(*instead));
+            return *instead;
         }
 
-        /// One panel stands in the left column at a time: the first open one that asks for the front, else the first open one. @p saidOpen: the panels the
+        /// One panel stands in the column @p column at a time: the first open one that asks for the front, else the first open one. @p saidOpen: the panels the
         /// file says are open, which are told when they are closed all the same
-        void KeepOneOpenOnTheLeft(Vector<WorkspaceDock>& docks, Span<const PoolString> saidOpen, StringView workspace) {
-            const auto isOpenLeft = [](const WorkspaceDock& dock) { return dock.slot == WorkspaceSlot::Left && dock.open; };
-            auto keeper = eastl::find_if(docks.begin(), docks.end(), [&isOpenLeft](const WorkspaceDock& dock) { return isOpenLeft(dock) && dock.front; });
+        void KeepOneOpenInColumn(Vector<WorkspaceDock>& docks, WorkspaceSlot column, Span<const PoolString> saidOpen, StringView workspace) {
+            const auto isOpenThere = [column](const WorkspaceDock& dock) { return dock.slot == column && dock.open; };
+            auto keeper = eastl::find_if(docks.begin(), docks.end(), [&isOpenThere](const WorkspaceDock& dock) { return isOpenThere(dock) && dock.front; });
             if (keeper == docks.end()) {
-                keeper = eastl::find_if(docks.begin(), docks.end(), isOpenLeft);
+                keeper = eastl::find_if(docks.begin(), docks.end(), isOpenThere);
             }
+            const StringView side = column == WorkspaceSlot::Left ? "left" : "right";
             for (auto dock = docks.begin(); dock != docks.end(); ++dock) {
-                if (dock == keeper || !isOpenLeft(*dock)) {
+                if (dock == keeper || !isOpenThere(*dock)) {
                     continue;
                 }
                 dock->open = false;
                 if (eastl::find(saidOpen.begin(), saidOpen.end(), dock->panel) != saidOpen.end()) {
-                    LOG_WARNING("EditorWorkspaces: '{}' of '{}' says it is open, but '{}' is the one open on the left", dock->panel.ToStringView(), workspace, keeper->panel.ToStringView());
+                    LOG_WARNING("EditorWorkspaces: '{}' of '{}' says it is open, but '{}' is the one open on the {}", dock->panel.ToStringView(), workspace, keeper->panel.ToStringView(), side);
                 }
             }
         }
@@ -127,7 +135,7 @@ namespace BECore {
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
             {kConsole, Slot::CenterBottom},
-            {kProfiler, Slot::Right},
+            {kProfiler, Slot::CenterBottom},
         }};
         static const Array<WorkspaceDock, 2> agents = {{
             {kTodo, Slot::Left},
@@ -206,7 +214,9 @@ namespace BECore {
                 _namedPanels.push_back(panel.panel);
             }
         }
-        KeepOneOpenOnTheLeft(declared.docks, {saidOpen.data(), saidOpen.size()}, name);
+        for (const WorkspaceSlot column : {WorkspaceSlot::Left, WorkspaceSlot::Right}) {
+            KeepOneOpenInColumn(declared.docks, column, {saidOpen.data(), saidOpen.size()}, name);
+        }
         if (entry.pins) {
             Vector<PoolString>& pins = declared.pins.emplace();
             for (const EditorWorkspacePinEntry& pin : *entry.pins) {

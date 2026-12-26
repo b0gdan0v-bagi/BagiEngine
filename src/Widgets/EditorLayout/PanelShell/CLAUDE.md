@@ -14,18 +14,18 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 `PanelShellModel` holds the place, pin and open flag of every panel, the sizes, the chat column and the last preset, per user in `panels.json`. It touches no window: the caller tells it what the screen shows (`Note`, every frame) and carries out what it answers before the next call.
 
-- **One on the left.** A panel that turns open on the left, or whose window is moved there, closes the other left one. Under the viewport panels are tabs, and one that opens there comes to the front; a window of its own is just a window.
+- **One per column.** A panel that turns open in the left or the right column, or whose window is moved there, closes the other one of that column. Under the viewport panels are tabs, and one that opens there comes to the front; a window of its own is just a window.
 - **A tab owed to a panel** (by a workspace, a loaded layout or a command's move) is stored until its window is there and nothing is left to open, because a window that appears takes the tab of its node. So a document's panel gets it when its document opens, also after a restart; closing the panel drops it.
 - **A move by the person** is a change of the place a window stands at between two frames, and becomes the panel's place. A window that merely stands elsewhere than the model says is no move, so a preset does not lose to a window not yet moved.
 - **A pin** is in three layers: the person's, else the last workspace's (`appPin`), else the asset's. A new one goes after the last, so an order below stays free: a panel its workspace or asset pins takes that order back. An unpinned panel that is open keeps its tab until it closes.
 - **A workspace and the pins.** Taking any workspace clears the workspace layer. One with `<pins>` lists every tab in order: the person's pins go and no asset's counts until the next workspace, also for a panel that comes later. A panel a workspace places but leaves closed is pinned after the others, the person's unpin of it cleared: its tab is how it is reached.
-- **A move by a command** (`PanelShellModel::Move`) stores the place as the person's, opens the panel and brings it to the front; on the left it closes the other left one, and the next `Note` sets the screen. Where the window stands until then is no move of the person.
+- **A move by a command** (`PanelShellModel::Move`) stores the place as the person's, opens the panel and brings it to the front; in a column it closes the other one there, and the next `Note` sets the screen. Where the window stands until then is no move of the person.
 - **Press** (a tab or the panel's command): a closed panel opens at its place, a covered one comes to the front, one in front closes; a window of its own that is open closes.
 - **Stored against shown.** The first word about a panel, and the one after a preset or reset, sets the screen by the stored flag; after that the screen is stored. A panel nothing is stored of stays as its asset says. A panel that comes and goes by itself (`PanelSighting::kept` false) keeps its own open flag.
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **A retired panel** (`kRetiredPanels`: the engine moved what it did elsewhere) is the exception: what `panels.json` or a loaded layout holds of it is dropped, and the person is told once per editor, in a toast that says where it went.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
-- **Presets** are the workspaces of `WorkspaceCatalog`: each panel takes the place of its slot (`Left`, `Window`, else under the viewport) and is open or closed as the definition says, and what the ready state lists as closed is closed. These places become the panels' own. A said `chat` sets the column; only `Chat` shows it otherwise. The start layout is the `Chat` preset with default places, pins and sizes, and every panel with a command closed, floating ones too; a panel with none (a document's) stays as it is.
+- **Presets** are the workspaces of `WorkspaceCatalog`: each panel takes the place of its slot (`Left`, `Right`, `Window`, else under the viewport) and is open or closed as the definition says, and what the ready state lists as closed is closed. These places become the panels' own. A said `chat` sets the column; only `Chat` shows it otherwise. The start layout is the `Chat` preset with default places, pins and sizes, and every panel with a command closed, floating ones too; a panel with none (a document's) stays as it is.
 
 ## The list of all panels
 
@@ -61,9 +61,9 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
-- **Slots:** all `Left` panels stand in the left column and one of them is open there; a press on the tab of another swaps them. The shares a workspace says are applied when it is taken; a share it does not say, and every one of an engine's workspace, stays the person's.
+- **Slots:** all `Left` panels stand in the left column and all `Right` ones in the right, and one of each is open there; a press on the tab of another swaps them. The shares a workspace says are applied when it is taken; a share it does not say, and every one of an engine's workspace, stays the person's.
 - **What can be placed:** a panel of `PanelCatalog`, by its id: a panel asset needs a `command`, a document's panel none. Dialog hosts, bars, an app's debug panels and chat windows are none.
-- **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones, and an engine's workspace taken after such a one opens it again, on the left only one and only where no panel stands.
+- **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones, and an engine's workspace taken after such a one opens it again, in a column only one and only where no panel stands.
 - **Problems** are one log line each and the rest works: a bad name drops the workspace, a bad slot or a repeated panel drops the panel, an id that is no panel is told once the panels are there.
 
 ## The dock shell

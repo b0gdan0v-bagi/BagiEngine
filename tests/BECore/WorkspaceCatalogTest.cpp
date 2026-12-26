@@ -178,7 +178,7 @@ namespace BECore::Tests {
         const WorkspaceCatalog catalog = Read(R"(<root><workspaces><item name="Lab" leftBottomHeight="0.5">
             <panels>
                 <item panel="Viewport" slot="Left"/><item panel="Experiment" slot="LeftBottom"/><item panel="Notes" slot="Center"/>
-                <item panel="Console" slot="Right"/>
+                <item panel="Console" slot="Right"/><item panel="History" slot="RightBottom" open="true"/>
             </panels>
         </item></workspaces></root>)");
         LogEvent::Flush();
@@ -188,11 +188,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(Docks(lab, kExperiment, WorkspaceSlot::CenterBottom));
         EXPECT_TRUE(Docks(lab, kNotes, WorkspaceSlot::CenterBottom));
         EXPECT_TRUE(Docks(lab, "Console"_intern, WorkspaceSlot::Right));
+        EXPECT_TRUE(Docks(lab, "History"_intern, WorkspaceSlot::Right));
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "History", "RightBottom", "put in Right"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "History", "open on the right"}), 1u) << "one panel is open in the right column too";
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "slot Left is read as Center"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Experiment", "LeftBottom"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Notes", "CenterBottom"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "leftBottomHeight", "centerBottomHeight"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 4u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 6u);
     }
 
     TEST_F(WorkspaceCatalogTest, APinWithNoPanelOrOfOneNamedBeforeIsLeftOut) {
