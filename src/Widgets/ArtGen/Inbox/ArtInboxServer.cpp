@@ -84,6 +84,11 @@ namespace BECore {
         ++_version;
     }
 
+    void ArtInboxServer::AskList() {
+        _listWanted = true;
+        _nextRequest = {};
+    }
+
     bool ArtInboxServer::Get(StringView id) {
         const auto it = std::find_if(_remote.begin(), _remote.end(), [id](const ArtInboxRemoteOrder& order) { return StringView(order.id) == id; });
         if (it == _remote.end()) {
@@ -213,6 +218,7 @@ namespace BECore {
     void ArtInboxServer::Reset() {
         DropRequest();
         _remote.clear();
+        _openOrders.reset();
         _current.clear();
         _files.clear();
         _done.clear();
@@ -349,6 +355,7 @@ namespace BECore {
             Reached();
             _listWanted = false;
             _remote.clear();
+            _openOrders.reset();
             _notice = reply.status == kStatusNotFound ? String(kNoOrders) : Said(reply);
             ++_version;
             return;
@@ -374,6 +381,8 @@ namespace BECore {
             remote.push_back({row.id, row.app, !row.app.empty() && !_inbox.IsAnotherApp(row.app), known != _remote.end() && known->asked});
         }
         _remote = std::move(remote);
+        _openOrders = static_cast<int32_t>(
+            std::count_if(rows->begin(), rows->end(), [](const ArtGenGpuOrderRow& row) { return row.state == ArtGenGpuOrderState::Queued || row.state == ArtGenGpuOrderState::Running; }));
         ++_version;
 
         const Vector<String> before = std::move(_done);
@@ -564,6 +573,7 @@ namespace BECore {
     void ArtInboxServer::Refused() {
         _refusedToken = true;
         _remote.clear();
+        _openOrders.reset();
         _current.clear();
         _files.clear();
         _sync.clear();

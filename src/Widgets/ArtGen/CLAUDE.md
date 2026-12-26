@@ -4,7 +4,7 @@
 
 The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**, or from the owner's GPU machine through a server (`Gpu/CLAUDE.md`); the editor knows no model, and a provider only as the service describes it. Editor only.
 
-The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Inbox/` (all the art that has arrived, from every source), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
+The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Inbox/` (all the art that has arrived, from every source), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sources/` (where art can be made and which place is the default), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
 
 ## The contract
 
@@ -29,6 +29,7 @@ The control API cannot drop a handler and the panel is re-created at every switc
 
 ## The panel
 
+- **Where art can be made** and which place is the default has a panel of its own, Art Sources (`Sources/CLAUDE.md`).
 - **The model** is made with its `AssetPanelWidget`, open or not; `Update` runs while open. A slot notes a click, the model applies it in `EndUpdate`; a frame that did not draw `artgenSetTab`, and a close, give the Set tab's pictures and sound back.
 - **Tabs.** Above them, shared: the service line and setup, both of the form's provider (`Provider/CLAUDE.md`, "Readiness"; on "My GPU machine" its line and sign-in instead), and the preset form. **Generate** has the run form and the run view, **Set** (`ArtGenSetPanel`) the queue and the sets (`Sets/CLAUDE.md`, "The panel"). Generate is off while a set is active (one that only waits for its provider aside) or the form's provider is not ready; it says its price first (`Provider/CLAUDE.md`, "Price").
 - **"My GPU machine"** is a row of the Provider combo that moves the session's target and leaves the preset a `comfyui` one. While the form's run goes there, the panel has no setup and no price, Generate is off with the row's reason while the machine cannot take orders, and the model asks the server about the machine while the panel is open. Signing in is the person's alone: the address is typed, the token is read from the clipboard by a button and held by no field, and the command table and the panel access list keep both from agents.
