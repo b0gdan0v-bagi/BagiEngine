@@ -338,6 +338,8 @@ A 3D model can also be made from a picture, such as one you accepted. Pick the p
 
 **Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. For an order of your server the choice travels both ways: what you choose or reject here is sent to the server, also after you were offline, and what was marked there, on a web page for instance, shows here after **Refresh**. A connected agent can do the same.
 
+**Assets**, then **Art Sources**, shows where art can be made: this computer, your GPU machine, the CI and Gemini. Each row says whether the source is ready, what it makes (pictures, sounds, models) and how long its queue is; a dash means the editor does not know. **Use** makes this computer or your GPU machine the default, which is kept on this computer and not in your project. The CI is ordered on its own page, not from the editor. A connected agent can do the same.
+
 ## Update it
 
 When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)

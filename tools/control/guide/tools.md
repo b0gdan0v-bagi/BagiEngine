@@ -886,6 +886,14 @@ Writes one variant of the current run, or with `order` of an order of `artgen_in
 - With `order`: what the request leaves out comes from the variant's record; a picture of a set keeps the set's frame and leaves the manifest, as a drop does. `madeFor`: the other project the order was made for.
 - Errors: `artgen_no_variant`, `artgen_no_order`, `invalid_params`, `artgen_accept_failed` (a bad name, no sprite library, no selected node or component).
 
+## artgen_sources
+<!-- keywords: artgen_sources, art sources, default generator, gpu machine state, queue -->
+
+Where art can be made: `{target, sources: [{id, title, state, reason?, answers?, kinds, queue?, canBeDefault}]}`, the rows `comfyui`, `gpu`, `ci`, `gemini`.
+
+- Each call also asks the GPU server again and answers with what is known now; an absent `queue` or `answers` means not known.
+- `target` (`comfyui` or `gpu`) makes it the default, kept on this computer. Errors: `invalid_params` for any other word or a source that cannot be the default, which changes nothing.
+
 ## artgen_inbox
 <!-- keywords: artgen_inbox, inbox, arrived art, choose, reject, remote order -->
 

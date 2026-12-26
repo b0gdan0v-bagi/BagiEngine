@@ -494,7 +494,16 @@ def make_art_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("artgen_inbox", bagi_mcp.given(order=order, seed=seed, choice=choice, refresh=refresh, get=get))
 
-    return {"artgen_state": artgen_state, "artgen_generate": artgen_generate, "artgen_cancel": artgen_cancel, "artgen_accept": artgen_accept, "artgen_inbox": artgen_inbox}
+    @reports_refusals
+    def artgen_sources(target: str | None = None) -> dict[str, Any]:
+        """Where art can be made, each source's state, kinds and queue; `target` makes one the default of this computer.
+
+        target: "comfyui" for this computer or "gpu" for My GPU machine.
+        """
+        return call("artgen_sources", bagi_mcp.given(target=target))
+
+    return {"artgen_state": artgen_state, "artgen_generate": artgen_generate, "artgen_cancel": artgen_cancel, "artgen_accept": artgen_accept, "artgen_inbox": artgen_inbox,
+            "artgen_sources": artgen_sources}
 
 
 def make_list_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

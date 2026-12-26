@@ -55,6 +55,7 @@ FOLLOWED = (
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
+    ("art", "choose-where-art-is-made"),
     ("panels", "lay-out-the-editor"),
 )
 
@@ -387,6 +388,22 @@ def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], 
         time.sleep(POLL_SECONDS)
 
 
+def choose_source(server: Server, recipe: Recipe) -> None:
+    """The four sources read once the GPU server has answered, and My GPU machine made the default, by the recipe."""
+    deadline = time.monotonic() + ART_SECONDS
+    while True:
+        listed = recipe.run("artgen_sources")
+        sources = {source["id"]: source for source in listed["sources"]}
+        check(list(sources) == ["comfyui", "gpu", "ci", "gemini"], f"{recipe.name}: other sources: {listed}")
+        if sources["gpu"]["state"] == "ready":
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: My GPU machine is not ready in {ART_SECONDS} s: {sources['gpu']}")
+        time.sleep(POLL_SECONDS)
+    recipe.run("artgen_sources", target="gpu")
+    kept = recipe.run("artgen_sources")["target"]
+    check(kept == "gpu", f"{recipe.name}: the default is {kept!r}")
+
+
 def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) -> list[str]:
     """A picture, a sound, a model and a model from the accepted picture ordered, followed and accepted by the recipes, and one order
     cancelled. Answers the files the project has to hold."""
@@ -584,6 +601,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play(server, recipes, made)
             play_touch(server, recipes, made)
             check_export(server, recipes)
+            choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
             check_logs(server)
