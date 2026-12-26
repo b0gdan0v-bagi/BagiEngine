@@ -18,6 +18,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--engine <an app executable>]
     python3 tools/artgen/artgen.py pipeline --app-root <app repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
+    python3 tools/artgen/artgen.py pipeline --engine [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --app-root <app repository> [--exe <the app's Debug editor>]
                                             [--into <folder>] [--models <folder>] [--name a,b,c] [--replace] [--dry-run]
                                             [--bagi-ci <program>]
@@ -52,6 +53,8 @@ each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML ne
 `--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
 from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
 holds either form without it.
+`--engine` is the engine's own pipeline `artgen` instead, which any project orders from: it prints that block, and with `--check`
+compares the file's pipeline with it key by key. It takes none of the app's options.
 
 `accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the app: `bagi-ci picks N --into <folder>`
 (default `<app root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
@@ -354,10 +357,16 @@ def cmd_pipeline(args):
         if sys.version_info < (3, 11):
             print("skipped: reading pipelines.toml needs Python 3.11")
             return EXIT_SKIPPED
-        problems = artgen_ci.check(args.check, args.app_root, args.engine_dir, args.name, args.todo_tag)
+        if args.engine:
+            problems = artgen_ci.check_engine(args.check)
+        else:
+            problems = artgen_ci.check(args.check, args.app_root, args.engine_dir, args.name, args.todo_tag)
         print("\n".join(problems) if problems else "ok")
         return EXIT_FAILED if problems else EXIT_OK
-    print(artgen_ci.block(args.app_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
+    if args.engine:
+        print(artgen_ci.engine_block(), end="")
+    else:
+        print(artgen_ci.block(args.app_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
     return EXIT_OK
 
 
@@ -621,7 +630,9 @@ def main(argv=None):
     check.add_argument("--app-root", help="the app repository, to find the preset")
     check.add_argument("--json", action="store_true")
     pipeline = sub.add_parser("pipeline", help="print or check the artgen block of an app's pipelines.toml")
-    pipeline.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
+    whose = pipeline.add_mutually_exclusive_group(required=True)
+    whose.add_argument("--app-root", help="the app repository (its artgen/presets/)")
+    whose.add_argument("--engine", action="store_true", help="the engine's own pipeline; the options of an app's block are not read")
     pipeline.add_argument("--engine-dir", default="engine", help="where the app's CI steps find the engine (default engine)")
     pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
     pipeline.add_argument("--title", help="the app's name in the pipeline's title (default: the app folder's name)")

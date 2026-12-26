@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-The generation step of an app's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md). Standard library only.
+The generation step of the `artgen` CI pipeline of an app or of the engine (tools/artgen/ci/CLAUDE.md). Standard library only.
 
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
-                                          [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
+                                          [--subject-file <file>] [--any-app] [--seed N] [--out <folder>]
+                                          [--generator comfyui|fake] [--url URL]
 
 The subject comes from the environment, or from a file. In the env form a person's free text goes through
 `env = { ARTGEN_SUBJECT = ... }` and no command line: a step runs without a shell, so the text would become arguments split at spaces;
@@ -13,6 +14,11 @@ title, a blank line and the body), joined into one line (every run of whitespace
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
 cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
 MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the app (or the engine's starters) has.
+
+`--any-app` is the engine's own pipeline: `--app-root` is the engine's checkout, which only takes the outputs. The project the run is
+for is named by `ARTGEN_APP` (the environment only; APP_NAME, not `inbox`) and goes into the provenance, the model store's folder and
+a `for the app <name>` line; the presets are the engine's starters, no sketch or reference is read from the checkout, and a run
+of no 3D model still leaves the scene's and the models' folders, which that pipeline declares for every run.
 
 A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
 is `- name: text` or `- name [preset]: text` (the dash is optional; without a preset the run's). `--count` pictures are made of each,
@@ -31,7 +37,8 @@ or an error of a later service run, ends the run early. A run that made any pict
 Exit codes: 0 done (a failed check or a lost picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
 reachable or not started, an error before the first picture, no image, no model with a picture), 2 a refusal before anything ran
 (bad subject, a subject file that is missing, too big, no UTF-8, with a control character or empty, bad count, preset or folder, a
-paid preset, models mixed with another kind, models without a Blender; nothing is written), 130 cancelled.
+paid preset, a missing or bad ARTGEN_APP with --any-app, models mixed with another kind, models without a Blender; nothing is
+written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
 the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
@@ -72,6 +79,9 @@ from artgen_comfyui import LOCAL_HOSTS  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 SUBJECT_ENV = artgen_ci.SUBJECT_ENV
+APP_ENV = artgen_ci.APP_ENV
+# A folder of the model store and a word of a log line
+APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_SUBJECT = 200
 # The CI writes at most this much of an entry into the file (docs/ci.md of BagiEngineSite); the subject is cut much shorter, as a
 # prompt holds little and the body of an entry is longer than a line
@@ -113,6 +123,15 @@ def subject_of(environ):
         raise Refusal(f"{SUBJECT_ENV} must be one line without control characters")
     if len(value) > MAX_SUBJECT:
         raise Refusal(f"{SUBJECT_ENV} is {len(value)} characters, at most {MAX_SUBJECT}")
+    return value
+
+
+def app_of(environ):
+    """The project an `--any-app` run is for; a Refusal for a missing or bad name."""
+    value = environ.get(APP_ENV) or ""
+    if not APP_NAME.fullmatch(value) or value.lower() == artgen_store.INBOX:
+        raise Refusal(f"{APP_ENV} must name the project: 1 to 40 of A-Z a-z 0-9 _ -, the first a letter or a digit, not "
+                      f"'{artgen_store.INBOX}', not {value!r}")
     return value
 
 
@@ -277,10 +296,15 @@ def take_down(args, owned):
             print("the ComfyUI of this job is already gone: nothing to stop", flush=True)
 
 
+def preset_root(args):
+    """Where the app's presets, sketches and references are read from; None with `--any-app`, whose checkout is nobody's app."""
+    return None if args.any_app else Path(args.app_root)
+
+
 def requests_of(args, items, count, presets, folder):
     """The service runs of the objects: at most MAX_COUNT pictures each, seeds consecutive over the whole run, so that no two
     pictures of it share one (the Accept of the picks tells them apart by it)."""
-    app_root = Path(args.app_root)
+    app_root = preset_root(args)
     plain = len(items) == 1 and not items[0].name and count <= artgen_service.MAX_COUNT
     seed = args.seed
     if seed is None and not plain:
@@ -291,12 +315,12 @@ def requests_of(args, items, count, presets, folder):
         preset = presets[item.preset]
         sketch = f"{SKETCHES}/{item.name}.png"
         reference = None
-        if item.name and preset.kind == artgen_preset.KIND_IMAGE and (app_root / sketch).is_file():
+        if app_root and item.name and preset.kind == artgen_preset.KIND_IMAGE and (app_root / sketch).is_file():
             reference = {"mode": "structure", "image": sketch}
         for first in range(0, count, artgen_service.MAX_COUNT):
             size = min(count - first, artgen_service.MAX_COUNT)
             requests.append(artgen_service.Request(preset, item.text, size, seed, folder, item.name, reference, app_root,
-                                                   extra=None if plain else 0, blender_program=blender))
+                                                   extra=None if plain else 0, blender_program=blender, app=args.app))
             if seed is not None:
                 seed += size
     return requests
@@ -417,7 +441,7 @@ def run_models(args, items, count, presets, pictures):
     stores = []
 
     def destination():
-        stores.append(artgen_store.new_run_folder(args.app_root))
+        stores.append(artgen_store.new_run_folder(args.app_root, name=args.app or None))
         print(f"the models are kept in {stores[0]}", flush=True)
         return stores[0]
 
@@ -434,6 +458,7 @@ def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
     parser.add_argument("--preset", required=True, help="a preset name of the app or the engine")
+    parser.add_argument("--any-app", action="store_true", help=f"the engine's pipeline: the project is named by {APP_ENV}, the presets are the engine's")
     parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {MAX_CI_COUNT}, of each object")
     parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
     parser.add_argument("--seed", type=int)
@@ -442,7 +467,9 @@ def main(argv=None, environ=None):
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
     args = parser.parse_args(argv)
+    environ = os.environ if environ is None else environ
     try:
+        args.app = app_of(environ) if args.any_app else ""
         items = None
         if args.subject_file:
             text = read_subject_file(args.subject_file)
@@ -452,27 +479,29 @@ def main(argv=None, environ=None):
                 if len(subject) < whole:
                     print(f"subject cut: the text has {whole} characters, the first {len(subject)} are used", flush=True)
         else:
-            subject = subject_of(os.environ if environ is None else environ)
+            subject = subject_of(environ)
         items = items or [Item("", "", subject)]
         count = count_of(args.count)
         if len(items) * count > MAX_PICTURES:
             raise Refusal(f"{len(items)} objects of {count} pictures are more than the {MAX_PICTURES} a run may hold")
-        presets = {"": preset_of(args.app_root, args.preset)}
-        presets.update({item.preset: preset_of(args.app_root, item.preset) for item in items if item.preset})
+        presets = {"": preset_of(preset_root(args), args.preset)}
+        presets.update({item.preset: preset_of(preset_root(args), item.preset) for item in items if item.preset})
         folder = Path(args.out) if args.out else Path(args.app_root).joinpath(*CI_OUT.split("/"))
         models = models_run(items, presets)
         if models and artgen_blender.find_blender() is None:
             raise Refusal(f"a run of 3D models needs Blender and none is found: install it or set "
                           f"\"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json")
-        # The pipeline of an app with a model preset declares the scene and the models for every run of it
+        # The pipeline of an app with a model preset, and the engine's, declare the scene and the models for every run of them
         beside = []
-        if models or artgen_ci.model_presets(args.app_root):
+        if models or args.any_app or artgen_ci.model_presets(args.app_root):
             beside = [artgen_ci_models.scene_folder(folder), artgen_ci_models.models_folder(folder)]
         for each in (folder, *beside):
             check_folder(each)
     except Refusal as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_REFUSED
+    if args.app:
+        print(f"for the app {args.app}", flush=True)
     if models:
         return run_models(args, items, count, presets, folder)
     code = generate_into(args, items, count, presets, lambda: folder)

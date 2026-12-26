@@ -1,6 +1,6 @@
 # Art from the owner's CI
 
-A person orders a batch of pictures, sounds or 3D models from the CI page (an app's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+A person orders a batch of pictures, sounds or 3D models from the CI page (the pipeline `artgen` of an app or of the engine), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
 
 ## The pipeline
 
@@ -44,6 +44,15 @@ steps = ["${python} engine/tools/artgen/ci_folder.py --app-root ."]
 - **The folder.** The images and their `.artgen.json` go to `artgen/out/ci` (the constant `CI_OUT` of `artgen_ci.py`, the pipeline's artifact path): a run's folder is its own, and a non-empty one is refused. The app ignores `artgen/out/`.
 - **The gate `pick`.** The person marks pictures on the page; Approve ends the picking. The reference image of a run is not a CI parameter (a parameter cannot carry a file): later.
 - **The check an app's test calls:** `python engine/tools/artgen/artgen.py pipeline --check pipelines.toml --app-root .` prints what no longer fits (a preset added or removed, a changed key, a `${params.subject}` in a step), exit 1, or `ok`; it holds the env form and the todo form (a `todo` table on `subject`: area `artgen`, a tag of the CI's rule, the file in the `generate` step only, no `env.ARTGEN_SUBJECT`), and `--todo-tag T` demands the todo form with that tag. The artifacts it expects follow the app's presets, so a first model preset (or the last one removed) fails it too; `artgen-folder` is held whenever the file has it (the env exact, no `${params.folder}` in a step, the script, the three artifacts, the gate) and is not demanded. Exit 77 below Python 3.11 (`tomllib`). The app's own test runs it, so a new preset shows up as a red test until the block is printed again.
+
+## The engine's pipeline
+
+The engine's own `pipelines.toml` has `artgen` too, so that a project orders art with no block, preset or checkout of its own. `artgen.py pipeline --engine` prints it and `--engine --check pipelines.toml` holds the file to it, key by key. Everything above and below holds for it, except:
+
+- **The page.** `preset` offers the engine's starters of a local provider, `subject` is the todo form with the tag `engine`, and `app`, a param of its own, names the project. `app` is text from a page, so it travels in the environment only (`ARTGEN_APP`); a missing or bad name is a refusal (`ci_generate.APP_NAME`; not `inbox`, a folder of the model store).
+- **The run** (`ci_generate.py --any-app`) is in the engine's checkout, which is nobody's app: only the engine's presets, no sketch or reference from it. The name goes into the provenance (`app`), the store's folder `<app>/<run>` and a `for the app <name>` line.
+- **The artifacts.** The page's preset decides whether a run makes models, so all three are declared for every run and a run without models leaves `none.txt` in the two beside the pictures.
+- No `artgen-folder`. An app's own block stays as it is until the app drops it.
 
 ## Model runs
 

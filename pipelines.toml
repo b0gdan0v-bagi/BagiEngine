@@ -202,3 +202,42 @@ steps = [
     "cmake --build --preset windows-clang-debug",
     "ctest --preset windows-clang-debug-all",
 ]
+
+# Art, sounds and 3D models for any project, made on the machine with ComfyUI (tools/artgen/ci/CLAUDE.md, "The engine's pipeline").
+# The tables are what `tools/artgen/artgen.py pipeline --engine` prints, and `--engine --check` holds them.
+[pipelines.artgen]
+title = "Generate art, sounds or 3D models for any project on the GPU, pick the good ones"
+priority = "low"
+pictures-days = 30
+
+[pipelines.artgen.params.app]
+title = "Project the order is for (its name: A-Z a-z 0-9 _ -)"
+default = ""
+
+[pipelines.artgen.params.preset]
+title = "Preset (the engine's starters)"
+default = "sprite"
+options = ["icon", "model", "sfx", "sprite"]
+
+[pipelines.artgen.params.subject]
+title = "Subject (free text, or an open entry of the area artgen with the tag engine)"
+default = ""
+todo = { area = "artgen", tag = "engine" }
+
+[pipelines.artgen.params.count]
+title = "How many of each (1 to 64)"
+default = "4"
+options = ["1", "2", "4", "8", "16", "32", "64"]
+
+[pipelines.artgen.jobs.generate]
+title = "Generate on ComfyUI"
+runs-on = ["comfyui"]
+timeout-minutes = 240
+env = { ARTGEN_APP = "${params.app}" }
+steps = ["${python} tools/artgen/ci_generate.py --app-root . --any-app --preset ${params.preset} --count ${params.count} --subject-file ${params.subject.file}"]
+artifacts = { art = { path = "artgen/out/ci", kind = "images" }, scene = "artgen/out/ci-scene", models = "artgen/out/ci-models" }
+
+[pipelines.artgen.jobs.pick]
+title = "Pick the good ones"
+needs = ["generate"]
+gate = "Mark the good ones. Approve ends the picking."

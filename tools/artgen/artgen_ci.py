@@ -1,7 +1,8 @@
 """
 The `artgen` pipeline of an app's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the app's presets (with a
 model preset, `artgen-folder` too) and `check()` says what of an existing file no longer fits the presets or the scripts, so an
-app's own test can hold it (`artgen.py pipeline --check`). Standard library only; reading TOML needs Python 3.11 (`tomllib`),
+app's own test can hold it (`artgen.py pipeline --check`). `engine_block()` and `check_engine()` are the same for the engine's own
+pipeline, which any project orders from (`--engine`). Standard library only; reading TOML needs Python 3.11 (`tomllib`),
 writing does not.
 
 The block has two forms. In the env form the param `subject` is free text and the job `generate` reads it from `env.ARTGEN_SUBJECT`.
@@ -24,6 +25,12 @@ FOLDER_SCRIPT = "tools/artgen/ci_folder.py"
 # The free text of a run reaches its script through these variables only; defined here so that the scripts and the pipeline agree
 SUBJECT_ENV = "ARTGEN_SUBJECT"
 FOLDER_ENV = "ARTGEN_FOLDER"
+# The engine's pipeline: the project an order is for comes from a param of the page, through the environment only
+APP_ENV = "ARTGEN_APP"
+APP_PARAM = "${params.app}"
+# The todo tag of the engine's own orders (an app's are tagged by the app)
+ENGINE_TAG = "engine"
+ENGINE_PRESET = "sprite"
 # The folder of a run, `/`-separated as a pipeline's `artifacts` path writes it; ci_generate.py writes into it
 CI_OUT = "artgen/out/ci"
 # A run of 3D models hands on two folders more, each named after the folder of its pictures (artgen_ci_models.py)
@@ -82,6 +89,13 @@ def model_presets(app_root):
 
 def _is_local(preset):
     return artgen_providers.spec_of(preset.provider, preset.name).capabilities.local_setup
+
+
+def engine_presets():
+    """The engine's starters that a CI machine can run: what the engine's pipeline offers."""
+    return sorted(
+        name for name, preset in artgen_preset.find_presets().items() if not isinstance(preset, Exception) and _is_local(preset)
+    )
 
 
 def why_not_offered(app_root, name):
@@ -158,6 +172,20 @@ def _head_lines(base, title):
     ]
 
 
+def _param_lines(base, name, title, default, *extra):
+    return [f"[{base}.params.{name}]", f"title = {_quote(title)}", f"default = {_quote(default)}", *extra, ""]
+
+
+def _todo_subject_lines(base, tag):
+    return _param_lines(base, "subject", f"Subject (free text, or an open entry of the area {TODO_AREA} with the tag {tag})", "",
+                        f"todo = {{ area = {_quote(TODO_AREA)}, tag = {_quote(tag)} }}")
+
+
+def _count_lines(base):
+    return _param_lines(base, "count", f"How many of each ({COUNT_OPTIONS[0]} to {COUNT_OPTIONS[-1]})", DEFAULT_COUNT,
+                        f"options = {_array(COUNT_OPTIONS)}")
+
+
 def _folder_lines(base, title, engine_dir):
     """The pipeline that hands on the models of a folder of the machine's inbox (ci_folder.py)."""
     return [
@@ -186,37 +214,41 @@ def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, ti
     base = f"pipelines.{pipeline}"
     step = f"${{python}} {engine_dir}/{SCRIPT} --app-root . --preset ${{params.preset}} --count ${{params.count}}"
     if todo_tag is None:
-        subject_title = "Subject (free text: what to draw or to sound)"
-        subject_extra = []
+        subject_lines = _param_lines(base, "subject", "Subject (free text: what to draw or to sound)", "")
         job_subject = [f"env = {{ {SUBJECT_ENV} = {_quote(SUBJECT_PARAM)} }}"]
     else:
-        subject_title = f"Subject (free text, or an open entry of the area {TODO_AREA} with the tag {todo_tag})"
-        subject_extra = [f"todo = {{ area = {_quote(TODO_AREA)}, tag = {_quote(todo_tag)} }}"]
+        subject_lines = _todo_subject_lines(base, todo_tag)
         job_subject = []
         step = f"{step} {SUBJECT_FILE_ARGS}"
     models = bool(model_presets(app_root))
     made = "art, sounds or 3D models" if models else "art or sounds"
     lines = [
         *_head_lines(base, f"{title}: generate {made} on the GPU, pick the good ones"),
-        f"[{base}.params.preset]",
-        'title = "Preset (the app\'s ComfyUI presets)"',
-        f"default = {_quote(presets[0])}",
-        f"options = {_array(presets)}",
-        "",
-        f"[{base}.params.subject]",
-        f"title = {_quote(subject_title)}",
-        'default = ""',
-        *subject_extra,
-        "",
-        f"[{base}.params.count]",
-        f'title = "How many of each ({COUNT_OPTIONS[0]} to {COUNT_OPTIONS[-1]})"',
-        f"default = {_quote(DEFAULT_COUNT)}",
-        f"options = {_array(COUNT_OPTIONS)}",
-        "",
+        *_param_lines(base, "preset", "Preset (the app's ComfyUI presets)", presets[0], f"options = {_array(presets)}"),
+        *subject_lines,
+        *_count_lines(base),
         *_job_lines(base, "Generate on ComfyUI", job_subject, step, MODEL_ARTIFACTS if models else {"art": ARTIFACT}),
     ]
     if models:
         lines += _folder_lines(f"{base}{FOLDER_PIPELINE_SUFFIX}", title, engine_dir)
+    return "\n".join(lines)
+
+
+def engine_block():
+    """The TOML of the engine's own pipeline `artgen`: the engine's starters on the page, the project's name as a param, the
+    subject always a todo param. It runs in the engine's own checkout, so the scripts have no engine folder before them."""
+    base = f"pipelines.{DEFAULT_PIPELINE}"
+    presets = engine_presets()
+    step = (f"${{python}} {SCRIPT} --app-root . --any-app --preset ${{params.preset}} --count ${{params.count}} "
+            f"{SUBJECT_FILE_ARGS}")
+    lines = [
+        *_head_lines(base, "Generate art, sounds or 3D models for any project on the GPU, pick the good ones"),
+        *_param_lines(base, "app", "Project the order is for (its name: A-Z a-z 0-9 _ -)", ""),
+        *_param_lines(base, "preset", "Preset (the engine's starters)", ENGINE_PRESET, f"options = {_array(presets)}"),
+        *_todo_subject_lines(base, ENGINE_TAG),
+        *_count_lines(base),
+        *_job_lines(base, "Generate on ComfyUI", [f"env = {{ {APP_ENV} = {_quote(APP_PARAM)} }}"], step, MODEL_ARTIFACTS),
+    ]
     return "\n".join(lines)
 
 
@@ -395,27 +427,63 @@ def _check_subject_param(param, key, todo_tag, problems):
     return True
 
 
+def _document(pipelines_file):
+    """The parsed file as `(document, None)`, else `(None, problem)`."""
+    import tomllib
+
+    path = Path(pipelines_file)
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8")), None
+    except OSError as error:
+        return None, f"{path}: cannot be read: {error}"
+    except tomllib.TOMLDecodeError as error:
+        return None, f"{path}: is not TOML: {error}"
+
+
+def _differences(expected, actual, key, problems):
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for name, value in expected.items():
+            if name not in actual:
+                problems.append(f"{key}.{name}: missing, must be {json.dumps(value)}")
+            else:
+                _differences(value, actual[name], f"{key}.{name}", problems)
+        problems.extend(f"{key}.{name}: is not in the engine's block" for name in actual if name not in expected)
+    elif type(expected) is not type(actual) or expected != actual:
+        problems.append(f"{key}: must be {json.dumps(expected)} (`artgen.py pipeline --engine` prints the block)")
+
+
+def check_engine(pipelines_file):
+    """What of the file's pipeline `artgen` differs from `engine_block()` (comments and layout aside), one sentence each, naming its
+    key; an empty list when it holds."""
+    import tomllib
+
+    document, problem = _document(pipelines_file)
+    if problem:
+        return [problem]
+    base = f"pipelines.{DEFAULT_PIPELINE}"
+    node = _table(_table(document, "pipelines"), DEFAULT_PIPELINE)
+    if node is None:
+        return [f"{base}: missing in {Path(pipelines_file)}"]
+    problems = []
+    _differences(tomllib.loads(engine_block())["pipelines"][DEFAULT_PIPELINE], node, base, problems)
+    return problems
+
+
 def check(pipelines_file, app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
     """What of the file's pipeline `pipeline` does not fit the app's presets and the script, one sentence each, naming its key; an
     empty list when it holds. `engine_dir` is where the app's steps find the script. The form is the file's own (a `todo` on the
     param `subject` or none); `todo_tag` also demands the todo form with exactly that tag. The pipeline of a folder of the inbox
     beside it is held too when the file has it, and is not demanded."""
-    import tomllib
-
     if todo_tag is not None and (problem := _tag_problem(todo_tag)):
         return [problem]
 
-    path = Path(pipelines_file)
-    try:
-        document = tomllib.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        return [f"{path}: cannot be read: {error}"]
-    except tomllib.TOMLDecodeError as error:
-        return [f"{path}: is not TOML: {error}"]
+    document, problem = _document(pipelines_file)
+    if problem:
+        return [problem]
     base = f"pipelines.{pipeline}"
     node = _table(_table(document, "pipelines"), pipeline)
     if node is None:
-        return [f"{base}: missing in {path}"]
+        return [f"{base}: missing in {Path(pipelines_file)}"]
     problems = []
     params = _table(node, "params") or {}
     models = bool(model_presets(app_root))

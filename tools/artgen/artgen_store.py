@@ -70,12 +70,13 @@ def app_name(app_root):
     return f"{name}_" if name.lower() == INBOX else name
 
 
-def new_run_folder(app_root, environ=None):
+def new_run_folder(app_root, environ=None, name=None):
     """Makes and returns the folder of this run, which holds nothing. Two runs can carry one number (the server and a local run
-    count apart), so a folder that holds anything is left as it is and the next free `<run>-2`, `-3` is taken."""
+    count apart), so a folder that holds anything is left as it is and the next free `<run>-2`, `-3` is taken. `name` is the app's
+    when the checkout is not the app's: the caller holds it to one plain folder name that is not INBOX."""
     environ = os.environ if environ is None else environ
     run = _safe(environ.get(RUN_ENV) or "") or f"local-{time.strftime('%Y%m%d-%H%M%S')}"
-    parent = root(environ) / app_name(app_root)
+    parent = root(environ) / (name or app_name(app_root))
     parent.mkdir(parents=True, exist_ok=True)
     number = 1
     while True:
