@@ -133,6 +133,12 @@ def parse_reference(data, label, spec=None):
     return reference
 
 
+def is_of_model(data):
+    """True for a `reference`, unchecked, whose mode is a model preset's."""
+    mode = data.get("mode") if isinstance(data, dict) else None
+    return isinstance(mode, str) and mode in MODES and MODES[mode].of_model
+
+
 def images_of(reference):
     """The paths of a parsed reference's pictures, in the order a provider gets them."""
     return (reference["image"], *reference.get(MORE_IMAGES_KEY, ()))
