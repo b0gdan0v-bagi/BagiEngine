@@ -3,6 +3,8 @@ store, no network. Run: .venv/bin/python -m pytest tools/alltests/tests"""
 
 import contextlib
 import functools
+import html
+import importlib.util
 import json
 import os
 import platform
@@ -20,6 +22,7 @@ import alltests  # noqa: E402
 import alltests_results  # noqa: E402
 
 FAKES = TESTS_DIR / "fakes.py"
+STRESS_SMOKE = TESTS_DIR.parents[1] / "stress" / "tests" / "stress_smoke.py"
 TESTS = "Core.Adds,Core.Sorts,Scene/Param.Case/0,BagiStressControlSmoke"
 BOTH = ["macos-debug-all", "macos-profile-all"]
 
@@ -763,6 +766,30 @@ def test_a_skipped_test_labelled_smoke_is_read_from_the_labels_ctest_writes(tmp_
                                        '<properties>\n\t\t\t<property name="cmake_labels" value="smoke;extended"/>\n\t\t</properties>\n\t\t<system-out>gone</system-out>'),
                     encoding="utf-8")
     assert alltests.read_junit(path).smoke_skipped == {"Skip": "gone"}
+
+
+@pytest.mark.parametrize("built", [True, False], ids=["backend unavailable", "executable missing"])
+def test_a_skip_of_the_stress_smoke_fails_a_run_only_without_its_executable(tmp_path, monkeypatch, capsys, built):
+    spec = importlib.util.spec_from_file_location("stress_smoke", STRESS_SMOKE)
+    stress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stress)
+
+    def unavailable(*args, **kwargs):
+        raise stress.BackendUnavailable("the backend cannot start")
+
+    monkeypatch.setattr(stress, "play_with_retry", unavailable)
+    exe = tmp_path / "BagiStress"
+    if built:
+        exe.touch()
+    monkeypatch.setattr(sys, "argv", [str(STRESS_SMOKE), "--exe", str(exe), "--part", "vulkan"])
+    assert stress.main() == stress.EXIT_SKIPPED
+    path = tmp_path / "ctest.xml"
+    path.write_text(REAL_JUNIT.replace("<properties/>\n\t\t<system-out></system-out>",
+                                       '<properties>\n\t\t\t<property name="cmake_labels" value="smoke"/>\n\t\t</properties>\n\t\t'
+                                       f'<system-out>{html.escape(capsys.readouterr().out)}</system-out>'),
+                    encoding="utf-8")
+    junit = alltests.read_junit(path)
+    assert (junit.skipped, list(junit.smoke_skipped)) == (["Skip"], [] if built else ["Skip"])
 
 
 class TestGate:

@@ -41,6 +41,8 @@ from schema_to_xsd import Binding, check_files, convert_config_dir, find_xmllint
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_scene_methods, check_window_control, expect_error, take_screenshot  # noqa: E402
 
 STATUS_STARTUP_TIMEOUT = 30.0
+# The start of the line that keeps a skip from failing a full run (tools/alltests/CLAUDE.md): the product is there
+UNAVAILABLE_SKIP = "SKIPPED: not available on this machine"
 SHUTDOWN_TIMEOUT = 60.0  # above what load alone takes to exit; a hang is still killed, and its threads printed
 STEADY_FRAMES = 6  # a window of frames of an unchanged scene
 SETTLE_FRAMES = 3  # a change made through the control API reaches the scene in the next frame; one more for the scene switch
@@ -1067,7 +1069,7 @@ def main() -> int:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED
     if args.part in GPU_BACKENDS and not ran:
-        print(f"SKIPPED: the {args.part} backend is not available on this machine")
+        print(f"{UNAVAILABLE_SKIP}: the {args.part} backend")
         return EXIT_SKIPPED
     print("PASSED")
     return EXIT_PASSED

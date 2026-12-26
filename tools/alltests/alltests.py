@@ -94,6 +94,8 @@ JUNIT_NOT_RUN = {"notrun", "disabled"}
 SMOKE_LABEL = "smoke"
 # A smoke test proves that a product starts; it skips (exit 77) when the product or its Python is missing, which a full run must not pass
 SMOKE_SKIPPED = "skipped (exit 77): a smoke test that skips found no product or no Python, so the full run proved nothing of it"
+# A skip with this line in the output has its product and lacks something of the machine (a GPU backend), so it stays a skip
+UNAVAILABLE_SKIP = re.compile(r"^SKIPPED: not available on this machine", re.M)
 
 
 class RunError(Exception):
@@ -317,8 +319,8 @@ def has_commit(repo: Path, commit: str) -> bool:
 
 
 def read_junit(path: Path) -> Junit:
-    """The failed test names in the file's order, the count of tests, the output of each failed one, the skipped names and the
-    skipped smoke tests with their output.
+    """The failed test names in the file's order, the count of tests, the output of each failed one, the skipped names and, with
+    their output, the skipped smoke tests that fail a run.
 
     Read with patterns rather than an XML parser: ctest writes a fixed form, and the parser needs pyexpat, which a Homebrew Python
     can lack (a library of the OS older than the one it was built against)."""
@@ -338,7 +340,7 @@ def read_junit(path: Path) -> Junit:
         elif attributes.get("status") in JUNIT_NOT_RUN or "<skipped" in content:
             junit.skipped.append(name)
             labels = JUNIT_LABELS.search(content)
-            if labels and SMOKE_LABEL in html.unescape(labels[1]).split(";"):
+            if labels and SMOKE_LABEL in html.unescape(labels[1]).split(";") and not UNAVAILABLE_SKIP.search(text):
                 junit.smoke_skipped[name] = text
         else:
             junit.passed.append(name)
