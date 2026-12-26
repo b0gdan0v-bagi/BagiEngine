@@ -1,5 +1,6 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
@@ -107,6 +108,72 @@ namespace BECore::Tests {
             return SDL_AttachVirtualJoystick(&desc);
         }
 
+        void PushWheel() {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.wheel.which = 1;
+            event.wheel.y = 1.0f;
+            event.wheel.mouse_x = 10.0f;
+            event.wheel.mouse_y = 10.0f;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushWindowEvent(SDL_EventType type) {
+            SDL_Event event{};
+            event.type = type;
+            event.window.windowID = kWindowId;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        /// What is on the output and nothing off it: takes every event there, as an element of the HUD under the cursor does
+        class HudElement : public IUIInputHandler {
+        public:
+            HudElement() {
+                CoreManager::GetUIInput().Register(*this, 0);
+            }
+
+            ~HudElement() override {
+                CoreManager::GetUIInput().Unregister(*this);
+            }
+
+            HudElement(const HudElement&) = delete;
+            HudElement& operator=(const HudElement&) = delete;
+
+            bool ContainsPoint(float x, float y) const override {
+                return x >= 0.0f && y >= 0.0f;
+            }
+
+            bool OnMouseButtonDown(const SDL_MouseButtonEvent&) override {
+                ++presses;
+                return true;
+            }
+
+            bool OnMouseButtonUp(const SDL_MouseButtonEvent&) override {
+                ++releases;
+                return true;
+            }
+
+            bool OnMouseMotion(const SDL_MouseMotionEvent&) override {
+                ++motions;
+                return true;
+            }
+
+            bool OnMouseWheel(const SDL_MouseWheelEvent&) override {
+                ++wheels;
+                return true;
+            }
+
+            void OnPointerLeave(uint32_t) override {
+                ++leaves;
+            }
+
+            int presses = 0;
+            int releases = 0;
+            int motions = 0;
+            int wheels = 0;
+            int leaves = 0;
+        };
+
         /// Takes every press
         class Shield : public IUIInputHandler {
         public:
@@ -183,7 +250,7 @@ namespace BECore::Tests {
             _provider.Destroy();
             CoreManager::GetUIInput().GetTextInput().Release(_field);
             CoreManager::GetPause().SetPaused(false);
-            CoreManager::GetPlaySession().Reset();
+            CoreManager::GetPlaySession().Reset();  // the cursor capture with it
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             if (ImGui::GetCurrentContext() != nullptr) {
                 ImGui::DestroyContext();
@@ -355,6 +422,83 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_TOUCH_MOUSEID, 6.0f, 0.0f));
         EXPECT_FLOAT_EQ(Look(), 0.0f) << "a synthesized touch";
         SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION, true);
+    }
+
+    TEST_F(InputMapProviderTest, ACapturedMouseMovesItsAxisPastImGuiAndTheUi) {
+        HudElement hud;
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureMouse = true;
+        CoreManager::GetCursorCapture().Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 6.0f);
+        EXPECT_EQ(hud.motions, 0);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_TOUCH_MOUSEID, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a finger never moves a mouse axis";
+    }
+
+    TEST_F(InputMapProviderTest, AClickOfACapturedCursorReachesTheBindingsAndNoElement) {
+        HudElement hud;
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureMouse = true;
+        CoreManager::GetCursorCapture().Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushMouse(true));
+        EXPECT_TRUE(IsJumpDown());
+        ASSERT_NO_FATAL_FAILURE(PushMouse(false));
+        ASSERT_NO_FATAL_FAILURE(PushWheel());
+        EXPECT_FALSE(IsJumpDown());
+        EXPECT_EQ(hud.presses + hud.releases + hud.wheels, 0);
+    }
+
+    TEST_F(InputMapProviderTest, APressBegunBeforeTheCaptureStillGetsItsRelease) {
+        HudElement hud;
+        ASSERT_NO_FATAL_FAILURE(PushMouse(true));
+        _provider.ProcessEvents();
+        ASSERT_EQ(hud.presses, 1);
+
+        CoreManager::GetCursorCapture().Request(true);
+        ASSERT_NO_FATAL_FAILURE(PushMouse(false));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(hud.releases, 1);
+    }
+
+    TEST_F(InputMapProviderTest, TheCaptureEndsTheHoverOfTheElementUnderTheCursor) {
+        HudElement hud;
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 0.0f, 0.0f));
+        _provider.ProcessEvents();
+
+        CoreManager::GetCursorCapture().Request(true);
+        _provider.ProcessEvents();
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(hud.leaves, 1);
+    }
+
+    TEST_F(InputMapProviderTest, TheViewStandsWhileARequestedCaptureIsNotInEffect) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        capture.Request(true);
+        capture.SetGranted(false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f);
+
+        // Without a request the movement is a drag to look around, and the UI's own when it takes it
+        capture.Request(false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 6.0f);
+    }
+
+    TEST_F(InputMapProviderTest, AWindowWithoutTheFocusHoldsNoCursor) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        capture.Request(true);
+
+        ASSERT_NO_FATAL_FAILURE(PushWindowEvent(SDL_EVENT_WINDOW_FOCUS_LOST));
+        _provider.ProcessEvents();
+        EXPECT_FALSE(capture.IsInEffect());
+        ASSERT_NO_FATAL_FAILURE(PushWindowEvent(SDL_EVENT_WINDOW_FOCUS_GAINED));
+        _provider.ProcessEvents();
+        EXPECT_TRUE(capture.IsInEffect());
     }
 
     TEST_F(InputMapProviderTest, AnInjectedClickPressesThroughAPauseAndNotWhileTheScenesAreEdited) {

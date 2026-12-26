@@ -22,6 +22,7 @@ namespace BECore {
     class ContentDocuments;
     class ContentDocumentsHandle;
     class ControlService;
+    class CursorCapture;
     class DrawWriteLedger;
     class EventsProviderManager;
     class FileSystem;
@@ -298,6 +299,11 @@ namespace BECore {
             return *GetInstance()._inputMap;
         }
 
+        /// Whether the cursor is captured for mouse look (`Input/CursorCapture.h`). Main thread only
+        static CursorCapture& GetCursorCapture() {
+            return *GetInstance()._cursorCapture;
+        }
+
         /// The action names of the components (`Input/ActionsLibrary.h`). Main thread only
         static ActionsLibrary& GetActionsLibrary() {
             return *GetInstance()._actionsLibrary;
@@ -462,6 +468,7 @@ namespace BECore {
         UniquePtr<TutorialHub> _tutorials;
         UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
         UniquePtr<InputMap> _inputMap;              // after _actionsLibrary, which its names go into, and before _sceneManager, whose components read it
+        UniquePtr<CursorCapture> _cursorCapture;
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it

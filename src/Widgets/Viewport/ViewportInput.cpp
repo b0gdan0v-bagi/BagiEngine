@@ -10,9 +10,6 @@ namespace BECore {
 
     namespace {
 
-        // Where a press is released that nobody let go of: left of and above everything, so no element and no shape is under it
-        constexpr float kOffTheOutput = -1.0e6f;
-
         // The ImGui button index (0 left, 1 right, 2 middle) to the SDL button
         constexpr Uint8 kSDLButtons[kViewportButtonCount] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE};
 

@@ -3,6 +3,7 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
@@ -138,6 +139,23 @@ namespace BECore {
             return which == SDL_TOUCH_MOUSEID && FingerEventsAreSent();
         }
 
+        /// The cursor is captured and this device moves it: it points at nothing. A finger still points
+        bool IsCaptured(SDL_MouseID which) {
+            return !IsTouchPointer(which) && CoreManager::GetCursorCapture().IsInEffect();
+        }
+
+        SDL_MouseButtonEvent PointingAtNothing(SDL_MouseButtonEvent e) {
+            e.x = kOffTheOutput;
+            e.y = kOffTheOutput;
+            return e;
+        }
+
+        SDL_MouseWheelEvent PointingAtNothing(SDL_MouseWheelEvent e) {
+            e.mouse_x = kOffTheOutput;
+            e.mouse_y = kOffTheOutput;
+            return e;
+        }
+
         // The position of a finger is normalized to the window; its output position is that times the window size (units) times the density
         struct FingerPlace {
             float x = 0.0f;
@@ -207,11 +225,13 @@ namespace BECore {
 
     void SDLEventsProvider::Destroy() {
         if (_isInitialized) {
+            LeaveRelativeMouseMode();
             SDL_RemoveEventWatch(&OnAppEvent, nullptr);
             _frameWaiter.Detach();
             StopGamepads();
         }
         _isInitialized = false;
+        _wasCaptured = false;
         _fingers = FingerPointers();
     }
 
@@ -280,6 +300,7 @@ namespace BECore {
         while (SDL_PollEvent(&event)) {
             ConvertSDLEvent(event);
         }
+        ApplyCursorCapture();
     }
 
     void SDLEventsProvider::ConvertSDLEvent(const SDL_Event& sdlEvent) {
@@ -295,14 +316,18 @@ namespace BECore {
             // Editor: ViewportWidget re-emits with viewport-local coords when the image is hovered.
             // Play: no ImGui, the positions are the output pixels (window units times the pixel density).
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
+                if (IsCaptured(sdlEvent.button.which)) {
+                    CoreManager::GetUIInput().DispatchMouseButtonDown(PointingAtNothing(sdlEvent.button));
+                } else if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
                     CoreManager::GetUIInput().DispatchMouseButtonDown(InOutputPixels(sdlEvent.button));
                 }
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
-                if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
+                if (IsCaptured(sdlEvent.button.which)) {
+                    CoreManager::GetUIInput().DispatchMouseButtonUp(PointingAtNothing(sdlEvent.button));
+                } else if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
                     CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(sdlEvent.button));
                 } else {
                     ReleaseMouseButton(sdlEvent.button.button, sdlEvent.button.which);
@@ -310,17 +335,13 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
-                if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.motion.which)) {
-                    const bool consumed = CoreManager::GetUIInput().DispatchMouseMotion(InOutputPixels(sdlEvent.motion));
-                    // In window units, so the same movement of the hand turns the same whatever the pixel density
-                    if (!consumed && !IsTouchPointer(sdlEvent.motion.which)) {
-                        CoreManager::GetInputMap().AddMouseMovement(sdlEvent.motion.xrel, sdlEvent.motion.yrel);
-                    }
-                }
+                ConvertMouseMotion(sdlEvent.motion);
                 break;
 
             case SDL_EVENT_MOUSE_WHEEL:
-                if (MouseReachesGame()) {
+                if (IsCaptured(sdlEvent.wheel.which)) {
+                    CoreManager::GetUIInput().DispatchMouseWheel(PointingAtNothing(sdlEvent.wheel));
+                } else if (MouseReachesGame()) {
                     CoreManager::GetUIInput().DispatchMouseWheel(InOutputPixels(sdlEvent.wheel));
                 }
                 break;
@@ -409,12 +430,15 @@ namespace BECore {
                 break;
             }
 
+            // A window in the background holds no cursor; the request stays and the focus gives it back
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                CoreManager::GetCursorCapture().SetFocused(sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED);
+                [[fallthrough]];
             case SDL_EVENT_WINDOW_RESIZED:
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
             case SDL_EVENT_WINDOW_MOVED:
-            case SDL_EVENT_WINDOW_FOCUS_GAINED:
-            case SDL_EVENT_WINDOW_FOCUS_LOST:
                 SDLEvents::WindowEvent::Emit(sdlEvent.window);
                 break;
 
@@ -451,6 +475,60 @@ namespace BECore {
             default:
                 break;
         }
+    }
+
+    // The movement is in window units, so the same movement of the hand turns the same whatever the pixel density
+    void SDLEventsProvider::ConvertMouseMotion(const SDL_MouseMotionEvent& motion) {
+        if (IsCaptured(motion.which)) {
+            NoteDeviceInput();
+            CoreManager::GetInputMap().AddMouseMovement(motion.xrel, motion.yrel);
+            return;
+        }
+        if (!MouseReachesGame() || IsDuplicateOfFinger(motion.which)) {
+            return;
+        }
+        if (!IsTouchPointer(motion.which)) {
+            _hoveringMouse = motion.which;
+        }
+        const bool consumed = CoreManager::GetUIInput().DispatchMouseMotion(InOutputPixels(motion));
+        // While a capture is asked for and not in effect the person has the cursor back, and the game's view stands
+        if (!consumed && !IsTouchPointer(motion.which) && !CoreManager::GetCursorCapture().IsRequested()) {
+            CoreManager::GetInputMap().AddMouseMovement(motion.xrel, motion.yrel);
+        }
+    }
+
+    void SDLEventsProvider::ApplyCursorCapture() {
+        const bool inEffect = CoreManager::GetCursorCapture().IsInEffect();
+        if (inEffect && !_wasCaptured) {
+            // The cursor points at nothing from here on, so no element keeps the look of one under it
+            CoreManager::GetUIInput().EndHover(_hoveringMouse);
+        }
+        _wasCaptured = inEffect;
+
+        SDL_Window* const focused = inEffect ? SDL_GetKeyboardFocus() : nullptr;
+        const SDL_WindowID wanted = focused != nullptr ? SDL_GetWindowID(focused) : 0;
+        if (_relativeWindow != wanted) {
+            LeaveRelativeMouseMode();
+        }
+        if (focused == nullptr) {
+            return;
+        }
+        _relativeWindow = wanted;
+        if (!SDL_GetWindowRelativeMouseMode(focused) && !SDL_SetWindowRelativeMouseMode(focused, true) && !_relativeModeFailed) {
+            _relativeModeFailed = true;
+            LOG_WARNING("SDL events: cannot capture the cursor ({})", SDL_GetError());
+        }
+    }
+
+    void SDLEventsProvider::LeaveRelativeMouseMode() {
+        if (_relativeWindow == 0) {
+            return;
+        }
+        // A window that was destroyed since took its mode with it
+        if (SDL_Window* const window = SDL_GetWindowFromID(_relativeWindow)) {
+            SDL_SetWindowRelativeMouseMode(window, false);
+        }
+        _relativeWindow = 0;
     }
 
     void SDLEventsProvider::ConvertFingerEvent(const SDL_TouchFingerEvent& finger, SDL_EventType type) {
