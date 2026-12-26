@@ -10,4 +10,8 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 - **A refusal stays in the dialog.** When the project was made and only the start failed, the message says where it is: a second Create of the same folder is refused.
 - **Open project checks first** (`CheckProjectOpens`, `ProjectFolder.h`), in this process: a program started on a folder it refuses would only print to a console nobody sees. The check writes nothing and leaves the migration of an older project to the program that opens it. A refusal is a popup of its own, so this program stays as it was.
 
+## The projects of this computer
+
+`ProjectLibrary` (`projects.json` of the editor's user folder, so it is personal and never travels with a project) holds the folders this editor opened or fetched, and which sent build a fetched one came from; a folder moved by hand loses that and counts as unknown. The list is those folders plus the ones directly below `Bagi/` (`ProjectFolders.h`). `Builds/ProjectFetch` makes a sent build one of them: a recorded folder of that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. The program itself: `Builds/CLAUDE.md`.
+
 Tests: `NewProjectPanelTest` (the model, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.
