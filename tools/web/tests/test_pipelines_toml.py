@@ -176,12 +176,13 @@ class MacosPipelineTest(unittest.TestCase):
     def test_desktop_keeps_only_the_windows_job(self):
         self.assertEqual(list(self.document["pipelines"]["desktop"]["jobs"]), ["windows"])
 
-    def test_the_windows_editor_hands_on_the_folder_the_build_step_writes(self):
+    def test_the_windows_editor_hands_on_the_output_folder_that_holds_the_zip(self):
         job = self.jobs_of("editor-windows")["windows"]
         self.assertEqual(job["runs-on"], ["windows"])
         build = job["steps"][-1]
         self.assertEqual(option_of(build, "--target"), "BagiPlayer")
-        self.assertEqual(Path(job["artifacts"]["package"]), Path(option_of(build, "--out")) / package_windows.APP_FOLDER)
+        # Not the unpacked folder inside it: `bagi-ci put` sends only a zip
+        self.assertEqual(Path(job["artifacts"]["package"]), Path(option_of(build, "--out")))
         words = build.split()
         self.assertIn("--app", words)
         # export.py refuses these on Windows, and there is no page to ask for a newer release

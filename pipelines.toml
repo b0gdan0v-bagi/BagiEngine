@@ -205,8 +205,8 @@ steps = [
     "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
     "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --out dist/BagiPlayer-windows",
 ]
-# The folder and not the zip beside it, whose name holds the engine's version
-artifacts = { package = "dist/BagiPlayer-windows/BagiEngine" }
+# The whole output: `bagi-ci put` sends the zip it finds in a folder, and the zip's own name holds the engine's version
+artifacts = { package = "dist/BagiPlayer-windows" }
 
 # A job of its own: a sending that fails is run again without the build. Needs a bagi-ci that has `put`
 [pipelines.editor-windows.jobs.send]
