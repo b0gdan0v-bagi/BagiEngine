@@ -2,6 +2,7 @@
 #include <BECore/ExportTestModel.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -161,6 +162,8 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Before the asset is prepared, which drops the button of a command the host does not offer
+        const ScopedExportUploadTool _uploadTool{true};
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _manager{_configFiles};
@@ -170,6 +173,27 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
+
+    TEST_F(ExportAssetTest, UploadToBuildsIsOfferedWithTheToolAndThePageOfASendCanBeOpened) {
+        EXPECT_EQ(Find("Upload to builds"), nullptr);
+        const Path project = _fixture.OpenProject();
+        WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
+        ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click("Upload to builds"));
+        EXPECT_TRUE(View().upload);
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        Settle();
+        ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(Find(" Open builds page"), nullptr);
+        _fixture.launcher.EndUpload(0, R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click(" Open builds page"));
+        EXPECT_EQ(_fixture.openedUrl, "https://example.invalid/builds");
+    }
 
     TEST_F(ExportAssetTest, TheButtonsRunTheirCommandsAndFollowTheState) {
         EXPECT_EQ(Find(" Open folder"), nullptr);

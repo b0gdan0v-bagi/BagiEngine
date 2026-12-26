@@ -94,6 +94,7 @@ namespace BECore::Tests {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
+        const ScopedExportUploadTool upload(true);
         for (const EditorCommand& command : GetEditorCommands()) {
             const bool offered = command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport && command.id != EditorCommandIds::kHelpGetEditor;
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), offered) << command.id.ToStringView().data();
@@ -183,6 +184,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
         EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
         EXPECT_FALSE(IsEditorCommandAvailable("artgen.service"));
+    }
+
+    TEST(EditorHostTest, TheBuildsPageIsOfferedOnlyWhereTheProgramThatSendsIs) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(true);
+        {
+            const ScopedExportUploadTool upload(true);
+            EXPECT_TRUE(IsEditorCommandAvailable("export.openPage"));
+        }
+        EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("export.openPage");
+        ASSERT_TRUE(reason.has_value());
+        EXPECT_NE(reason->find("bagi-ci"), StringView::npos) << reason->data();
     }
 
     TEST(EditorHostTest, GenerateNeedsNoScriptOnADesktopThatCanReachAGpuMachine) {

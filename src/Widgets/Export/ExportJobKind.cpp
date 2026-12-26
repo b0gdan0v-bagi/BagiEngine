@@ -37,13 +37,28 @@ namespace BECore {
             return {};
         }
 
+        StringView UploadWord(ExportUploadStatus status) {
+            switch (status) {
+                case ExportUploadStatus::Sent:
+                    return "sent";
+                case ExportUploadStatus::Already:
+                    return "already";
+                case ExportUploadStatus::Failed:
+                    return "failed";
+            }
+            return {};
+        }
+
         /// The result of an ended run; the folder is that of the first target that succeeded
-        void WriteResult(String& out, uint32_t errors, uint32_t warnings, const String& folder, const Vector<ExportTargetRun>& targets) {
+        void WriteResult(String& out, uint32_t errors, uint32_t warnings, const String& folder, StringView page, const Vector<ExportTargetRun>& targets) {
             JsonWriter writer(out);
             writer.BeginObject();
             writer.Member("errors", errors);
             if (!folder.empty()) {
                 writer.Member("folder", folder);
+            }
+            if (!page.empty()) {
+                writer.Member("page", page);
             }
             writer.Key("targets");
             writer.BeginArray();
@@ -56,6 +71,12 @@ namespace BECore {
                 }
                 if (!target.error.empty()) {
                     writer.Member("error", target.error);
+                }
+                if (target.upload) {
+                    writer.Member("upload", UploadWord(*target.upload));
+                }
+                if (!target.uploadError.empty()) {
+                    writer.Member("uploadError", target.uploadError);
                 }
                 writer.EndObject();
             }
@@ -89,9 +110,12 @@ namespace BECore {
             case ExportState::Idle:
             case ExportState::Running:
                 reading.state = ControlJobState::Running;
+                if (_model._send.IsRunning()) {
+                    reading.fraction = _model._send.GetFraction();
+                }
                 return;
         }
-        WriteResult(reading.result, _model._log.GetErrorCount(), _model._log.GetWarningCount(), _model._view.resultFolder, _model._targets);
+        WriteResult(reading.result, _model._log.GetErrorCount(), _model._log.GetWarningCount(), _model._view.resultFolder, _model._view.pageUrl, _model._targets);
     }
 
     ControlJobLineWindow ExportJobKind::ReadLines(uint64_t from, size_t max, Vector<ControlJobLine>& out) {

@@ -238,6 +238,7 @@ namespace BECore {
                 {kExportRun, "Export: Run", std::nullopt, false},
                 {kExportStop, "Export: Stop Server", std::nullopt, false},
                 {kExportCheck, "Export: Check Assets", std::nullopt, false},
+                {kExportOpenPage, "Export: Open Builds Page", std::nullopt, false},
                 InMenu({kViewActivity, "Activity", std::nullopt, true}),
                 {kActivityClear, "Activity: Clear", std::nullopt, false},
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},

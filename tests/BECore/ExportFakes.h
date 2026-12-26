@@ -196,6 +196,7 @@ namespace BECore::Tests {
         /// Everything but the scenes: the model then reads them from AppManager
         void ApplyWithoutGameScenes(ExportPanelModel& model) {
             model.SetLauncher(launcher);
+            model.SetUploadTool(uploadTool);
             model.SetLogPath(logPath);
             model.SetCommandLine(commandLine);
             model.SetFileSystem(files);
@@ -261,6 +262,8 @@ namespace BECore::Tests {
         TestTempFolder folder;
         Path root;
         Vector<PoolString> askedScenes;
+        /// The program that sends; none unless a case names one, and never this computer's
+        String uploadTool;
         String program;
         String script;
         String logPath;

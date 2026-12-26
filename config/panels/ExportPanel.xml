@@ -12,6 +12,7 @@
         <element type="PanelCheckbox" id="android" bind="export.android" text="Android" enableWhen="!export.running" tooltip="An APK for an Android phone. An editor run from a build compiles it with the Android SDK, NDK, a JDK and the Vulkan SDK" visible="export.offersAndroid"/>
       </elements>
     </element>
+    <element type="PanelCheckbox" id="upload" bind="export.upload" text="Upload to builds" enableWhen="!export.running" tooltip="After the export, send the packages that succeeded to your builds page with bagi-ci. The choice is kept on this computer" visible="export.offersUpload"/>
     <element type="PanelRow" id="configuration" visible="export.offersConfig">
       <elements>
         <element type="PanelText" id="configurationLabel" text="Configuration"/>
@@ -68,6 +69,12 @@
       </columns>
     </element>
     <element type="PanelText" id="resultFolder" bind="export.resultFolder" mono="true" wrap="true" visible="export.hasResult"/>
+    <element type="PanelRow" id="page" visible="export.offersPage">
+      <elements>
+        <element type="PanelButton" id="openPage" icon="globe" text="Open builds page" command="export.openPage" tooltip="Open the page that lists your builds in the browser"/>
+        <element type="PanelText" id="pageUrl" bind="export.pageUrl" mono="true"/>
+      </elements>
+    </element>
     <element type="PanelRow" id="outputBar">
       <elements>
         <element type="PanelCheckbox" id="errorsOnly" bind="export.errorsOnly" text="Errors only" tooltip="Show only the error lines of the output"/>

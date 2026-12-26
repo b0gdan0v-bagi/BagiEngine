@@ -1,8 +1,24 @@
 #include <Common/Printers.h>
+#include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Export/Upload/ExportSend.h>
 #include <Widgets/Export/Upload/ExportUpload.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
+
+    namespace {
+
+        /// No case of this program may see the computer's own tool: what it sends would be sent
+        class NoUploadToolEnvironment : public ::testing::Environment {
+        public:
+            void SetUp() override {
+                SetEditorExportUploadTool(false);
+            }
+        };
+
+        [[maybe_unused]] const ::testing::Environment* const kNoUploadTool = ::testing::AddGlobalTestEnvironment(new NoUploadToolEnvironment());
+
+    }  // namespace
 
     TEST(ExportUploadTest, OnePutTakesEveryFolderWithTheProjectsNameAndTheEnginesVersion) {
         const Vector<String> folders{"/my game/dist/mac", "/my game/dist/web"};
@@ -45,6 +61,20 @@ namespace BECore::Tests {
               StringView(R"({"ok": true, "builds": [1]})"), StringView(R"({"ok": true, "builds": [{"status": "lost"}]})"), StringView(R"({"ok": true, "builds": [], "page": 1})")}) {
             EXPECT_FALSE(ParseExportUploadReport(text).has_value()) << String(text).c_str();
         }
+    }
+
+    TEST(ExportUploadTest, AFolderTheReportDoesNotNameWasNotSentAndNoReportLeavesTheLastLineAsTheReason) {
+        const ExportSendOutcome stopped = ReadExportSendOutcome(R"({"ok": false, "error": "stopped", "builds": [{"status": "sent"}], "page": null})", 2, 1, "[2/2] b 5%");
+        ASSERT_EQ(stopped.builds.size(), 2u);
+        EXPECT_EQ(stopped.builds[0].status, ExportUploadStatus::Sent);
+        EXPECT_EQ(stopped.builds[1].status, ExportUploadStatus::Failed);
+        EXPECT_EQ(stopped.builds[1].error, "stopped");
+        EXPECT_EQ(stopped.error, "stopped");
+
+        const ExportSendOutcome killed = ReadExportSendOutcome({}, 1, -9, "[1/1] a 5%");
+        ASSERT_EQ(killed.builds.size(), 1u);
+        EXPECT_EQ(killed.builds[0].status, ExportUploadStatus::Failed);
+        EXPECT_NE(killed.error.find("-9"), String::npos) << "a line of progress is no reason";
     }
 
     TEST(ExportUploadTest, ProgressCountsTheFilesBeforeAndTheShareOfTheOneBeingSent) {

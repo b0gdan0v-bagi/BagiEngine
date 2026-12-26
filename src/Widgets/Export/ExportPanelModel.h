@@ -12,6 +12,8 @@
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
 #include <Widgets/Export/ExportSlots.h>
+#include <Widgets/Export/Upload/ExportSend.h>
+#include <Widgets/Export/Upload/ExportUploadChoice.h>
 #include <Widgets/Feedback/EditorProgress.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
@@ -36,6 +38,10 @@ namespace BECore {
         String folder;
         /// Why it failed
         String error;
+        /// What became of its package on the way to the builds; nothing while it was not sent there
+        Optional<ExportUploadStatus> upload;
+        /// Why it was not sent
+        String uploadError;
     };
 
     /// The lines of a server's output the model keeps: it needs the address and the reason of an end
@@ -89,7 +95,7 @@ namespace BECore {
     /**
      * @brief What the Export window's asset binds to
      *
-     * `desktop`, `web`, `android`, `config`, `outputDirectory`, `errorsOnly` and the `included` of a scene are written by the controls of the panel;
+     * `desktop`, `web`, `android`, `upload`, `config`, `outputDirectory`, `errorsOnly` and the `included` of a scene are written by the controls of the panel;
      * the rest is written by the model. The choices are read when an export starts. A condition of an asset is one bool or one comparison, so every state the panel shows
      * is a field of its own.
      */
@@ -113,6 +119,14 @@ namespace BECore {
         BE_REFLECT_FIELD bool offersAndroid = false;
         /// The export takes a choice of the scenes: a project is exported with all of them
         BE_REFLECT_FIELD bool offersScenes = true;
+        /// "Upload to builds" can be chosen: this computer has the tool and a project is open
+        BE_REFLECT_FIELD bool offersUpload = false;
+        /// The packages that succeed are sent to the person's builds; kept per computer
+        BE_REFLECT_FIELD bool upload = false;
+        /// The page that lists the builds, as the last send named it
+        BE_REFLECT_FIELD String pageUrl;
+        /// There is a page to open and nothing runs
+        BE_REFLECT_FIELD bool offersPage = false;
         /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
         BE_REFLECT_FIELD bool offersConfig = true;
         BE_REFLECT_FIELD String status;
@@ -168,13 +182,16 @@ namespace BECore {
      * with no new output allocates nothing. The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export starts.
      * The assets are checked on command and at each start; a finding never stops an export.
      *
+     * With "Upload to builds" ticked the targets that succeeded are then sent in one `put` (`Upload/CLAUDE.md`), a last phase of the same run.
+     * Nothing is sent after a cancel.
+     *
      * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves once, when the run launches its first process, so only a start that took is a job.
      *
      * Running a web result starts a server with a log of its own: `export.stop`, a new export and the model's end stop it, closing the panel does
      * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
-     * `export.stop` and `export.check`. `export.openFolder` and `export.run` take the name of a target's platform, or nothing.
+     * `export.stop`, `export.check` and `export.openPage`. `export.openFolder` and `export.run` take the name of a target's platform, or nothing.
      */
     class ExportPanelModel : public IPanelModel {
         BE_CLASS(ExportPanelModel)
@@ -209,7 +226,8 @@ namespace BECore {
             _editorStale = true;
         }
 
-        /// Writes the output to @p path instead of `export.log` in the editor's user folder; a server's output goes beside it
+        /// Writes the output to @p path instead of `export.log` in the editor's user folder; a server's output, a send's and the upload choice go
+        /// beside it
         void SetLogPath(StringView path) {
             _logPath.assign(path.data(), path.size());
         }
@@ -234,6 +252,12 @@ namespace BECore {
         /// Registers the job kind `export` with @p service instead of CoreManager's; it must outlive the model and be set before Initialize
         void SetControlService(ControlService& service) {
             _controlService = &service;
+        }
+
+        /// Sends with @p tool instead of the program this computer has; an empty one means it has none
+        void SetUploadTool(StringView tool) {
+            _uploadTool = String(tool.data(), tool.size());
+            _editorStale = true;
         }
 
         void SetFolderOpener(FolderOpener opener) {
@@ -276,10 +300,17 @@ namespace BECore {
         /// The folder of the target @p platform: below the named one when the run has several, since an export replaces its folder whole
         [[nodiscard]] String OutputOf(ExportPlatform platform) const;
         [[nodiscard]] StringView LabelOf(ExportPlatform platform) const;
+        /// Sends the targets that succeeded when the run was to, else ends it
+        void FinishTargets();
+        /// Starts the send as the run's last phase; false when there is nothing to send or it did not start
+        [[nodiscard]] bool StartSend();
+        void FinishSend(int exitCode);
         /// The state, the reason and the result of the run from its targets
         void EndRun();
         /// Makes the export's log anew and follows it, keeping the lines of the run; its path
         [[nodiscard]] std::expected<String, String> StartLog();
+        /// The same for a log at @p path
+        [[nodiscard]] std::expected<String, String> FollowNewLog(String path);
         /// Takes the process of a start that took
         [[nodiscard]] std::expected<void, String> Adopt(std::expected<UniquePtr<IExportProcess>, String> process);
         void Cancel();
@@ -290,6 +321,9 @@ namespace BECore {
         void RunPackage(StringView platform);
         /// The first target of the last run that left a package and fits @p platform (empty: any); with @p runnable one that can be run now
         [[nodiscard]] const ExportTargetRun* FindResult(StringView platform, bool runnable) const;
+        void OpenPage();
+        /// The program that sends; empty without one
+        [[nodiscard]] StringView UploadTool() const;
         /// Starts the server of the web result in @p folder
         void Serve(const String& folder);
         /// The script's server, or the package's own, over @p folder with its output in @p log
@@ -334,6 +368,12 @@ namespace BECore {
         String _script;
         /// Set by `SetPackage`
         Optional<Path> _package;
+        /// Set by `SetUploadTool`
+        Optional<String> _uploadTool;
+        ExportUploadChoice _uploadChoice;
+        ExportSend _send;
+        /// Why the run's send did not take everything
+        String _uploadError;
         /// Why the export failed
         String _reason;
         /// The targets of the last run
@@ -358,6 +398,9 @@ namespace BECore {
         /// The last export was the package's own, so its app is started without the script
         bool _startedInPackage = false;
         bool _stopRequested = false;
+        /// The run was started to send what succeeds
+        bool _sendWanted = false;
+        bool _uploadChoiceRead = false;
         uint32_t _shownRevision = 0;
         bool _viewStale = true;
         bool _cancelRequested = false;

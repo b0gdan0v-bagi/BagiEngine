@@ -363,6 +363,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kExportRun, "export.run", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportStop, "export.stop", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCheck, "export.check", CATEGORY = Build);
+        /// Opens the builds page the last send named, when it is a web address
+        BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open

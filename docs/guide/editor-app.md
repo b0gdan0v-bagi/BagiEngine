@@ -193,6 +193,16 @@ The Windows editor has no **Export**, so it cannot make an app of your project.
 
 To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window lists the result of each, with its own **Open folder** and **Run**. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
 
+### Send the packages to your builds
+
+On a computer where the program `bagi-ci` is installed and signed in, the window also has the box **Upload to builds**. It is off until you tick it, and your choice is kept on this computer.
+
+1. Tick **Upload to builds** and press **Export**.
+2. After the packages are made, the editor sends those that succeeded. The status says **Uploading to builds...**, and **Cancel** stops the send.
+3. Press **Open builds page** to see your builds in the browser.
+
+A package that could not be sent stays in its folder, and the window says why it was not sent.
+
 ### A web page of your project
 
 The same window makes a page that runs in a browser, with no compiler and no Python either:

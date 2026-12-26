@@ -88,6 +88,7 @@ A package makes a project folder into its macOS app (`ExportApp`), its web page 
 ## Model
 
 - One run at a time: `export.start` does nothing while one runs. A run makes the ticked and offered targets one after another (`kTargets`: a new platform is one row, one view field and one check box). A target that fails or is refused does not stop the rest; a cancel stops the one that runs and drops the rest. The exit code decides the state of a target; a cancelled script that was killed has none of its own and counts as cancelled. The run succeeds only when every target did, and a result stays usable beside a failure or a cancel.
+- With "Upload to builds" ticked, a last phase of the run sends what succeeded (`Upload/CLAUDE.md`).
 - With several targets and a named output folder each goes into `<folder>/desktop`, `web` or `android`, since an export replaces its folder whole.
 - **Lifetime.** The model owns the process. Closing the window keeps the export running: the progress source of the status bar (`PollProgress`; `src/Widgets/Feedback/CLAUDE.md`), else the next `Update`, takes its end and the rest of the log; destroying the model, which a switch to Play mode does, cancels it.
 - **The log** is `export.log` in the editor's user folder, removed and made again for each target (it holds the last one only; the window keeps the lines of the whole run), so a cancelled export that is still ending writes on into its own file. Two editors share the name.
@@ -96,7 +97,7 @@ A package makes a project folder into its macOS app (`ExportApp`), its web page 
 
 ## Job
 
-`ExportJobKind` (a member of the model, registered in `Initialize()` with `CoreManager::GetControlService()` or the service `SetControlService` names; `.claude/rules/control-jobs-api.md`) is what `job_status` reads. The operation serial moves once a run, at the first process `Launch` makes, so an `export.start` that was refused (a run is going, the export cannot start) is no operation and gets no job. Every read first takes the end and the new output of the process, so the job is true while the window is closed; its lines are the log's by absolute number (`GetDroppedCount() + index`), its cancel is the button's `Cancel()`, its result is `{errors, folder, targets: [{platform, state, folder?, error?}], warnings}`, on a failed and a cancelled job too (`folder` is the first success, absent without one). The model's end ends the job `cancelled`.
+`ExportJobKind` (a member of the model, registered in `Initialize()` with `CoreManager::GetControlService()` or the service `SetControlService` names; `.claude/rules/control-jobs-api.md`) is what `job_status` reads. The operation serial moves once a run, at the first process `Launch` makes, so an `export.start` that was refused (a run is going, the export cannot start) is no operation and gets no job. Every read first takes the end and the new output of the process, so the job is true while the window is closed; its lines are the log's by absolute number (`GetDroppedCount() + index`), its cancel is the button's `Cancel()`, its result is `{errors, folder, page?, targets: [{platform, state, folder?, error?, upload?, uploadError?}], warnings}`, on a failed and a cancelled job too (`folder` is the first success, absent without one). The model's end ends the job `cancelled`.
 
 ## The server of a web result
 

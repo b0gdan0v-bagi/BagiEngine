@@ -34,6 +34,22 @@ namespace BECore::Tests {
         ScopedEngineTools& operator=(const ScopedEngineTools&) = delete;
     };
 
+    /// Says for the life of the object whether this computer has the program that sends packages, then goes back to none: the test program
+    /// never asks the computer (`ExportUploadTest.cpp`)
+    class ScopedExportUploadTool {
+    public:
+        explicit ScopedExportUploadTool(bool present) {
+            SetEditorExportUploadTool(present);
+        }
+
+        ~ScopedExportUploadTool() {
+            SetEditorExportUploadTool(false);
+        }
+
+        ScopedExportUploadTool(const ScopedExportUploadTool&) = delete;
+        ScopedExportUploadTool& operator=(const ScopedExportUploadTool&) = delete;
+    };
+
     /// Says for the life of the object whether the program runs from a package that exports by itself, then lets the package say again
     class ScopedExportPackage {
     public:
