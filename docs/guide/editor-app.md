@@ -185,7 +185,7 @@ The folder is `dist/<Name>-app` inside your project, unless you named another on
 | `<Name>-macos-arm64.zip` | the same app, ready to send |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
-The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it.
+The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it, and **Ctrl+Shift+P** opens no profiler in it.
 
 The app has no certificate. It opens on your Mac as it is, but a person who downloads it goes through step 3 once, with the name of your app in the place of `BagiEngine`.
 
