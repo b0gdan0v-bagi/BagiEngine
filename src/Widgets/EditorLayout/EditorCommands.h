@@ -389,6 +389,12 @@ namespace BECore {
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
         BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = App);
         BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = App);
+        /// Show and hide the Scenarios panel (the `command` of its asset); hidden at start, no default chord
+        BE_EDITOR_COMMAND(kViewScenarios, "view.scenarios", CATEGORY = App);
+        /// The buttons of the Scenarios panel: ScenariosPanelModel runs the scenario the argument names, every one, or ends the run, only while its panel is open
+        BE_EDITOR_COMMAND(kScenarioRun, "scenario.run", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioRunAll, "scenario.runAll", CATEGORY = App);
+        BE_EDITOR_COMMAND(kScenarioStop, "scenario.stop", CATEGORY = App);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only

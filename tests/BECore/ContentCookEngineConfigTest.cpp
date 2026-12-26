@@ -22,7 +22,7 @@ namespace BECore::Tests {
         };
 
         /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
-        constexpr Array<ListedConfig, 44> kCopied = {{
+        constexpr Array<ListedConfig, 45> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
             {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Play mode never reads "
@@ -64,6 +64,7 @@ namespace BECore::Tests {
             {"ScenesPanel", "an editor-only panel asset, like HistoryPanel"},
             {"PhysicsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ParticleEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"ScenariosPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"TodoPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"FieldHelpConfig", "editor data: the scene editor's field help reads the XML through the file system, so that a file written during the run is read at once"},
             {"ParticlePresets", "editor data: the particle editor reads the XML through the file system, so that a file written during the run is read at once"},

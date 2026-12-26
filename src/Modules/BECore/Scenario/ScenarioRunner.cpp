@@ -123,6 +123,11 @@ namespace BECore {
         return progress;
     }
 
+    size_t ScenarioRunner::CountEnded() const {
+        // The last one of the report is under way until the runner has moved past it
+        return IsRunning() ? std::min(_index, _report.scenarios.size()) : _report.scenarios.size();
+    }
+
     void ScenarioRunner::BeforeDrain() {
         ProcessReply();
         // A file that cannot be played ends at once, so the next one starts in the same frame

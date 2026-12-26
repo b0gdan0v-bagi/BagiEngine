@@ -33,9 +33,6 @@ namespace BECore {
         void Cancel() override;
 
     private:
-        /// The scenarios of the report that have ended
-        [[nodiscard]] size_t CountEnded() const;
-
         ScenarioRunner& _runner;
         uint64_t _operation = 0;
     };

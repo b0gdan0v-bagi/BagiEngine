@@ -83,6 +83,9 @@ namespace BECore {
 
         [[nodiscard]] ScenarioProgress GetProgress() const;
 
+        /// The first scenarios of the report that have ended
+        [[nodiscard]] size_t CountEnded() const;
+
         /// Right before ControlService::Drain(): a scenario starts here, so its scene switch and its `play` happen in one frame
         void BeforeDrain();
 

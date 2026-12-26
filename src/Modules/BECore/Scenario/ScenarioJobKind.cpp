@@ -14,11 +14,6 @@ namespace BECore {
         _runner.Cancel();
     }
 
-    size_t ScenarioJobKind::CountEnded() const {
-        // The last one of the report is under way until the runner has moved past it
-        return _runner.IsRunning() ? std::min(_runner.GetProgress().scenario, _runner.GetReport().scenarios.size()) : _runner.GetReport().scenarios.size();
-    }
-
     void ScenarioJobKind::Read(ControlJobReading& reading) {
         const ScenarioReport& report = _runner.GetReport();
         const ScenarioProgress progress = _runner.GetProgress();
@@ -30,7 +25,7 @@ namespace BECore {
             reading.text = "scenario {} of {}, {} of {} line(s) passed"_format(std::min(progress.scenario + 1, progress.scenarioCount), progress.scenarioCount, progress.step, progress.stepCount);
             return;
         }
-        const ScenarioReportAnswer answer = MakeScenarioReportAnswer(report, CountEnded());
+        const ScenarioReportAnswer answer = MakeScenarioReportAnswer(report, _runner.CountEnded());
         reading.text = "{} passed, {} failed"_format(answer.passed, answer.failed);
         if (report.cancelled) {
             reading.state = ControlJobState::Cancelled;
@@ -46,7 +41,7 @@ namespace BECore {
     }
 
     ControlJobLineWindow ScenarioJobKind::ReadLines(uint64_t from, size_t max, Vector<ControlJobLine>& out) {
-        const size_t ended = CountEnded();
+        const size_t ended = _runner.CountEnded();
         const Vector<ScenarioResult>& results = _runner.GetReport().scenarios;
         for (size_t i = static_cast<size_t>(std::min<uint64_t>(from, ended)); i < ended && out.size() < max; ++i) {
             const ScenarioResult& result = results[i];

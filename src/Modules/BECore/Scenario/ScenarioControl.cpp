@@ -212,7 +212,7 @@ namespace BECore {
         call.ReplyObject(answer);
     }
 
-    void ScenarioControl::HandleWrite(ControlCall& call) const {
+    void ScenarioControl::HandleWrite(ControlCall& call) {
         const std::expected<String, ControlError> name = RequireParamString(call.Params(), "name");
         if (!name) {
             call.Fail(name.error());
@@ -237,6 +237,7 @@ namespace BECore {
             return;
         }
         _service.ReportFileTouch(path.View(), ControlFileChange::Saved);
+        ++_writeSerial;
         ScenarioWriteAnswer answer;
         answer.name = *name;
         answer.path = String(path.View());

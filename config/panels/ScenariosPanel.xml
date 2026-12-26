@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<PanelAsset id="Scenarios" title="Scenarios" command="view.scenarios" description="The playtest scenarios of the project: run them and read what failed" category="App" icon="list-checks" open="false" window="Floating" width="520" height="420">
+  <sources>
+    <item name="scenarios" model="ScenariosPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelRow" id="toolbar">
+      <elements>
+        <element type="PanelButton" id="runAll" icon="play" text="Run all" command="scenario.runAll" enableWhen="scenarios.canRunAll" tooltip="Play every scenario of the project, one after another"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop" command="scenario.stop" enableWhen="scenarios.running" tooltip="End the run after the call under way"/>
+      </elements>
+    </element>
+    <element type="PanelEmptyState" id="nothing" icon="list-checks" text="The project has no scenario: a file scenarios/&lt;name>.jsonl is one" visible="scenarios.showEmpty"/>
+    <element type="PanelTable" id="list" source="scenarios.rows" scrollRows="10" visible="scenarios.hasRows">
+      <columns>
+        <item type="Button" id="run" icon="play" tooltip="Play this scenario" command="scenario.run" argument="name" enableField="canRun"/>
+        <item type="Text" id="name" title="Scenario" field="name"/>
+        <item type="Text" id="result" title="Last result" field="result" styleField="style"/>
+        <item type="Text" id="note" title="Note" field="note"/>
+      </columns>
+    </element>
+    <element type="PanelText" id="error" bind="scenarios.error" style="Error" wrap="true" visible="scenarios.hasError"/>
+    <element type="PanelText" id="status" bind="scenarios.status" visible="scenarios.hasStatus"/>
+    <element type="PanelText" id="report" bind="scenarios.report" wrap="true" visible="scenarios.hasReport"/>
+  </elements>
+</PanelAsset>

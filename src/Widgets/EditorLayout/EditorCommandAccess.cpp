@@ -98,6 +98,7 @@ namespace BECore {
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
+            {"scenario.run", Text("the name of a scenario (`name` of its row on the Scenarios panel, `scenario_list` gives them)")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},
@@ -131,6 +132,8 @@ namespace BECore {
         constexpr StringView kArtGenRunWatch[] = {"art.run.state", "art.run.progress", "art.run.doneText", "art.run.failedText", "art.run.requestError"};
         constexpr StringView kArtGenSetupWatch[] = {"art.setup.busy", "art.setup.current", "art.setup.progress", "art.setup.failed", "art.setup.error"};
 
+        constexpr StringView kScenarioWatch[] = {"scenarios.status", "scenarios.error", "scenarios.report"};
+
         constexpr EditorLongRow kLongRows[] = {
             {"export.start", {}, kExportStartWatch, "export"},
             {"export.check", {}, kExportCheckWatch, {}},
@@ -139,6 +142,8 @@ namespace BECore {
             {"artgen.run", "generate", kArtGenRunWatch, "artgen.run"},
             {"artgen.setup", "install", kArtGenSetupWatch, "artgen.setup"},
             {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},
+            {"scenario.run", {}, kScenarioWatch, "scenario"},
+            {"scenario.runAll", {}, kScenarioWatch, "scenario"},
         };
 
         bool Matches(StringView entry, StringView id) {

@@ -42,6 +42,16 @@ namespace BECore {
         ScenarioControl(const ScenarioControl&) = delete;
         ScenarioControl& operator=(const ScenarioControl&) = delete;
 
+        /// Grows with every run that started, whoever started it
+        [[nodiscard]] uint64_t GetRunSerial() const {
+            return _job.GetOperation();
+        }
+
+        /// Grows with every file `scenario_write` wrote; a file changed by other means does not move it
+        [[nodiscard]] uint64_t GetWriteSerial() const {
+            return _writeSerial;
+        }
+
         /// Sorted by name
         [[nodiscard]] Vector<ScenarioListing> List() const;
 
@@ -69,6 +79,10 @@ namespace BECore {
             return _runner.GetProgress();
         }
 
+        [[nodiscard]] size_t CountEnded() const {
+            return _runner.CountEnded();
+        }
+
         /// ScenarioRunner::BeforeDrain() and AfterDrain()
         void BeforeDrain() {
             _runner.BeforeDrain();
@@ -87,7 +101,7 @@ namespace BECore {
         [[nodiscard]] ScenarioRunEntry Load(StringView name, StringView path) const;
 
         void HandleList(ControlCall& call) const;
-        void HandleWrite(ControlCall& call) const;
+        void HandleWrite(ControlCall& call);
         void HandleRun(ControlCall& call);
 
         ControlService& _service;
@@ -95,6 +109,7 @@ namespace BECore {
         ScenarioRunner _runner;
         ScenarioJobKind _job;
         ControlJobKindHandle _jobHandle;
+        uint64_t _writeSerial = 0;
     };
 
 }  // namespace BECore

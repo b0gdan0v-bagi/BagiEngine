@@ -169,7 +169,7 @@ namespace BECore::Tests {
                                       "AssetPanelWidget",    "SceneEditorWidget",   "AssetPanelWidget", "AssetPanelWidget",     "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
                                       "TerminalChatsWidget", "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget",     "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
                                       "AssetPanelWidget",    "AssetPanelWidget",    "AssetPanelWidget", "AssetInspectorWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
-                                      "AssetPanelWidget",    "AssetPanelWidget"};
+                                      "AssetPanelWidget",    "AssetPanelWidget",    "AssetPanelWidget"};
         EXPECT_EQ(types, expected);
     }
 
