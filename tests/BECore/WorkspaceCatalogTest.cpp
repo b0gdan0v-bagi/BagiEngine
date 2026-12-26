@@ -74,7 +74,7 @@ namespace BECore::Tests {
 
     TEST_F(WorkspaceCatalogTest, AnAppsFileAddsItsWorkspacesAfterTheEnginesWithTheirDocks) {
         const WorkspaceCatalog catalog = Read(R"(<?xml version="1.0"?><root><workspaces>
-            <item name="Lab" rightWidth="0.4" leftBottomHeight="0.5">
+            <item name="Lab" rightWidth="0.4" centerBottomHeight="0.5">
                 <panels><item panel="Experiment" slot="Left"/><item panel="Viewport" slot="Center"/></panels>
             </item>
             <item name="Bench_2"><panels><item panel="Notes" slot="RightBottom"/></panels></item>
@@ -87,8 +87,127 @@ namespace BECore::Tests {
         EXPECT_TRUE(Docks(lab, kExperiment, WorkspaceSlot::Left));
         EXPECT_TRUE(Docks(lab, kViewport, WorkspaceSlot::Center));
         EXPECT_FLOAT_EQ(lab.rightWidth, 0.4f);
-        EXPECT_FLOAT_EQ(lab.leftBottomHeight, 0.5f);
-        EXPECT_FLOAT_EQ(lab.leftWidth, kDockLeftWidth) << "an omitted size";
+        EXPECT_FLOAT_EQ(lab.centerBottomHeight, 0.5f);
+    }
+
+    TEST_F(WorkspaceCatalogTest, AWorkspaceSaysWhatIsOpenInFrontPinnedSizedAndWhetherTheChatShows) {
+        const WorkspaceCatalog catalog = Read(R"(<root><workspaces>
+            <item name="Lab" chat="false" leftWidth="0.2" rightWidth="0.3" centerBottomHeight="0.4" rightBottomHeight="0.6">
+                <panels>
+                    <item panel="Experiment" slot="Window" front="true"/>
+                    <item panel="Notes" slot="CenterBottom" open="false"/>
+                </panels>
+                <pins><item panel="Notes"/><item panel="Console"/></pins>
+            </item>
+        </workspaces></root>)");
+
+        const ReadyWorkspace lab = catalog.GetReady(WorkspaceId(kLab));
+        ASSERT_EQ(lab.docks.size(), 2u);
+        EXPECT_EQ(lab.docks[0].slot, WorkspaceSlot::Window);
+        EXPECT_TRUE(lab.docks[0].open);
+        EXPECT_TRUE(lab.docks[0].front);
+        EXPECT_FALSE(lab.docks[1].open);
+        EXPECT_FALSE(lab.docks[1].front);
+        EXPECT_EQ(lab.chat, Optional<bool>(false));
+        EXPECT_FLOAT_EQ(lab.leftWidth, 0.2f);
+        EXPECT_FLOAT_EQ(lab.rightWidth, 0.3f);
+        EXPECT_FLOAT_EQ(lab.centerBottomHeight, 0.4f);
+        EXPECT_FLOAT_EQ(lab.rightBottomHeight, 0.6f);
+        ASSERT_TRUE(lab.pins);
+        ASSERT_EQ(lab.pins->size(), 2u);
+        EXPECT_EQ((*lab.pins)[0], kNotes);
+        EXPECT_EQ((*lab.pins)[1], "Console"_intern);
+        EXPECT_EQ(Flag(catalog.MakeReadyState(WorkspaceId(kLab)), kNotes), Optional<bool>(false));
+    }
+
+    TEST_F(WorkspaceCatalogTest, WhatAWorkspaceDoesNotSayIsNotAnswered) {
+        const LogRecorder log;
+
+        const WorkspaceCatalog catalog = Read(R"(<root><workspaces>
+            <item name="Lab"><panels><item panel="Experiment" slot="Left"/></panels></item>
+            <item name="Bare"><pins/></item>
+        </workspaces></root>)");
+        LogEvent::Flush();
+
+        const ReadyWorkspace lab = catalog.GetReady(WorkspaceId(kLab));
+        ASSERT_EQ(lab.docks.size(), 1u);
+        EXPECT_TRUE(lab.docks[0].open);
+        EXPECT_FALSE(lab.docks[0].front);
+        EXPECT_FALSE(lab.chat);
+        EXPECT_FALSE(lab.pins);
+        for (const float share : {lab.leftWidth, lab.rightWidth, lab.leftBottomHeight, lab.centerBottomHeight, lab.rightBottomHeight}) {
+            EXPECT_EQ(share, 0.0f);
+        }
+        const ReadyWorkspace bare = catalog.GetReady(Require(catalog.Find("Bare")));
+        ASSERT_TRUE(bare.pins) << "an empty list pins nothing, which is not the same as no list";
+        EXPECT_TRUE(bare.pins->empty());
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 0u);
+    }
+
+    TEST_F(WorkspaceCatalogTest, OfTheLeftPanelsOneIsOpenTheOneInFrontElseTheFirst) {
+        const LogRecorder log;
+        WorkspaceCatalog catalog;
+        ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("First", {{"Notes", "Left", false}, {"Experiment", "Left"}, {"Console", "Left"}})));
+        ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("Front", {{"Notes", "Left"}, {"Experiment", "Left", std::nullopt, true}, {"Console", "Left", std::nullopt, true}})));
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 0u) << "closing a panel nobody called open is no problem";
+
+        const auto open = [&catalog](StringView workspace) {
+            String names;
+            for (const WorkspaceDock& dock : catalog.GetReady(Require(catalog.Find(workspace))).docks) {
+                if (dock.open) {
+                    const StringView name = dock.panel.ToStringView();
+                    names.append(name.begin(), name.end());
+                }
+            }
+            return names;
+        };
+        EXPECT_EQ(open("First"), "Experiment");
+        EXPECT_EQ(open("Front"), "Experiment");
+
+        ASSERT_TRUE(catalog.Add(MakeWorkspaceEntry("Both", {{"Notes", "Left", true}, {"Experiment", "Left", true}})));
+        LogEvent::Flush();
+        EXPECT_EQ(open("Both"), "Notes");
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Experiment", "open on the left"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 1u);
+    }
+
+    TEST_F(WorkspaceCatalogTest, ASlotThatAPanelCannotStandInIsReadAsAnotherWithOneLineEach) {
+        const LogRecorder log;
+
+        const WorkspaceCatalog catalog = Read(R"(<root><workspaces><item name="Lab" leftBottomHeight="0.5">
+            <panels>
+                <item panel="Viewport" slot="Left"/><item panel="Experiment" slot="LeftBottom"/><item panel="Notes" slot="Center"/>
+                <item panel="Console" slot="Right"/>
+            </panels>
+        </item></workspaces></root>)");
+        LogEvent::Flush();
+
+        const ReadyWorkspace lab = catalog.GetReady(WorkspaceId(kLab));
+        EXPECT_TRUE(Docks(lab, kViewport, WorkspaceSlot::Center));
+        EXPECT_TRUE(Docks(lab, kExperiment, WorkspaceSlot::CenterBottom));
+        EXPECT_TRUE(Docks(lab, kNotes, WorkspaceSlot::CenterBottom));
+        EXPECT_TRUE(Docks(lab, "Console"_intern, WorkspaceSlot::Right));
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "slot Left is read as Center"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Experiment", "LeftBottom"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Notes", "CenterBottom"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "leftBottomHeight", "centerBottomHeight"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces"}), 4u);
+    }
+
+    TEST_F(WorkspaceCatalogTest, APinWithNoPanelOrOfOneNamedBeforeIsLeftOut) {
+        const LogRecorder log;
+
+        const WorkspaceCatalog catalog = Read(R"(<root><workspaces><item name="Lab">
+            <pins><item panel="Notes"/><item/><item panel="Notes"/><item panel="Experiment"/></pins>
+        </item></workspaces></root>)");
+        LogEvent::Flush();
+
+        const ReadyWorkspace lab = catalog.GetReady(WorkspaceId(kLab));
+        ASSERT_TRUE(lab.pins);
+        ASSERT_EQ(lab.pins->size(), 2u);
+        EXPECT_EQ((*lab.pins)[1], kExperiment);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "pin of"}), 2u);
     }
 
     TEST_F(WorkspaceCatalogTest, AProductWithoutTheFileHasTheEnginesWorkspacesAloneAndSaysNothing) {

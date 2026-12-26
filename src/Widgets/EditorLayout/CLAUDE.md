@@ -93,13 +93,15 @@ An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. 
 
 ```xml
 <root><workspaces>
-    <item name="Lab">
-        <panels><item panel="Experiment" slot="Left"/><item panel="Viewport" slot="Center"/></panels>
+    <item name="Lab" chat="false" leftWidth="0.2" centerBottomHeight="0.3">
+        <panels><item panel="Experiment" slot="Left"/><item panel="Console" slot="CenterBottom" front="true"/></panels>
+        <pins><item panel="Console"/></pins>
     </item>
 </workspaces></root>
 ```
 
-- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. `slot`: a `WorkspaceSlot` name.
+- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. A panel may say `open` and `front`; the workspace `chat`, `rightWidth`, `leftWidth`, `centerBottomHeight`, `rightBottomHeight` (shares of the dock) and `<pins>`, the whole set in order. What is not said stays as the person has it.
+- **Slot words.** `Left`, `CenterBottom`, `Window`, and `Center` for the Viewport; `LeftBottom`, or `Center` on another panel, is read as `CenterBottom` with a warning.
 - **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (palette, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
 - **Where its panels stand,** what it closes and which problems are one log line: `PanelShell/CLAUDE.md`, "Workspaces of an app".
 - The file is read when the editor starts and at a mode switch; there is no hot reload.

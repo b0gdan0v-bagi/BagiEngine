@@ -24,8 +24,9 @@ namespace BECore {
         PoolString name;
     };
 
-    /// Where a ready layout puts a panel. The first `Left` of a definition is the column on the left; every other slot of a panel but the viewport is under the viewport
-    CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom)
+    /// Where a ready layout puts a panel: the column on the left, the middle (the viewport's alone), under the viewport or a window of its own. The other slot words
+    /// stand for a place under the viewport
+    CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom, Window)
 
     /// An engine panel that a ready layout opens or closes
     struct WorkspacePanel {
@@ -37,6 +38,8 @@ namespace BECore {
     struct WorkspaceDock {
         PoolString panel;
         WorkspaceSlot slot = WorkspaceSlot::Center;
+        bool open = true;
+        bool front = false;  // asks for the tab in front of those that share its place
     };
 
     /// The ready definition of a workspace. The `*Width` / `*Height` shares are read but not applied: the sizes of the dock are the person's
@@ -46,7 +49,9 @@ namespace BECore {
         float leftBottomHeight = 0.0f;
         float centerBottomHeight = 0.0f;
         float rightBottomHeight = 0.0f;
-        Span<const WorkspaceDock> docks;  // every panel it opens; the others are closed
+        Span<const WorkspaceDock> docks;        // every panel it places; the others are closed
+        Optional<bool> chat;                    // whether the chat column is shown; nothing: as the person has it
+        Optional<Span<const PoolString>> pins;  // the tabs the rail keeps, all of them and in order; nothing: pins stay
     };
 
     /// Which panels are open, by id
@@ -57,7 +62,7 @@ namespace BECore {
         WorkspacePanelStates open;  // a panel it does not list stays as it is
     };
 
-    /// The default shares of the dock space (the chat column, the left column, the part under the viewport), which a workspace also gets for a size it omits
+    /// The default shares of the dock space (the chat column, the left column, the part under the viewport)
     inline constexpr float kDockSideWidth = 0.25f;
     inline constexpr float kDockLeftWidth = 0.22f;
     inline constexpr float kDockBottomHeight = 0.3f;
@@ -70,21 +75,32 @@ namespace BECore {
     struct EditorWorkspacePanelEntry {
         BE_CLASS(EditorWorkspacePanelEntry)
 
-        BE_REFLECT_FIELD PoolString panel;  // as EditorPanelRegistry knows it
-        BE_REFLECT_FIELD String slot;       // a WorkspaceSlot name; text, so that a bad one drops its panel
+        BE_REFLECT_FIELD PoolString panel;     // as EditorPanelRegistry knows it
+        BE_REFLECT_FIELD String slot;          // a WorkspaceSlot name; text, so that a bad one drops its panel
+        BE_REFLECT_FIELD Optional<bool> open;  // nothing: open, unless another panel takes its column
+        BE_REFLECT_FIELD Optional<bool> front;
     };
 
-    /// A workspace in `EditorWorkspaces.xml`
+    /// A pinned tab of a workspace in `EditorWorkspaces.xml`
+    struct EditorWorkspacePinEntry {
+        BE_CLASS(EditorWorkspacePinEntry)
+
+        BE_REFLECT_FIELD PoolString panel;
+    };
+
+    /// A workspace in `EditorWorkspaces.xml`. What it does not say stays as the person has it
     struct EditorWorkspaceEntry {
         BE_CLASS(EditorWorkspaceEntry)
 
         BE_REFLECT_FIELD String name;  // a letter, then letters, digits and `_`
-        BE_REFLECT_FIELD float rightWidth = kDockSideWidth;
-        BE_REFLECT_FIELD float leftWidth = kDockLeftWidth;
-        BE_REFLECT_FIELD float leftBottomHeight = kDockBottomHeight;
-        BE_REFLECT_FIELD float centerBottomHeight = kDockBottomHeight;
-        BE_REFLECT_FIELD float rightBottomHeight = kDockRightBottomHeight;
+        BE_REFLECT_FIELD Optional<bool> chat;
+        BE_REFLECT_FIELD Optional<float> rightWidth;
+        BE_REFLECT_FIELD Optional<float> leftWidth;
+        BE_REFLECT_FIELD Optional<float> leftBottomHeight;  // not read, only answered with a warning that names centerBottomHeight
+        BE_REFLECT_FIELD Optional<float> centerBottomHeight;
+        BE_REFLECT_FIELD Optional<float> rightBottomHeight;
         BE_REFLECT_FIELD Vector<EditorWorkspacePanelEntry> panels;
+        BE_REFLECT_FIELD Optional<Vector<EditorWorkspacePinEntry>> pins;  // an empty list pins nothing, no list leaves the pins
     };
 
     /// `config/EditorWorkspaces.xml`, the workspaces an app adds to the engine's. The engine ships none
@@ -117,7 +133,8 @@ namespace BECore {
         /**
          * @brief Declares a workspace of the app; false, with a warning, for a name that is not one or that another workspace has in any case
          *
-         * A panel with no id, a bad slot or listed before is left out and a size out of bounds is clamped, each with a warning.
+         * A panel or pin with no id or listed before and a panel with a bad slot are left out and a size out of bounds is clamped, each with a warning. A slot that
+         * means another is resolved, and of the panels of one column all but one are closed, so that every reader of the definition agrees.
          */
         bool Add(const EditorWorkspaceEntry& entry);
 
@@ -154,7 +171,7 @@ namespace BECore {
         /// The workspace of exactly this name
         [[nodiscard]] Optional<WorkspaceId> Find(StringView name) const;
 
-        /// The ready definition; that of Scene for a workspace the catalog lacks. `docks` is valid until the next Add
+        /// The ready definition; that of Scene for a workspace the catalog lacks. A size a declared one does not say is 0. `docks` and `pins` are valid until the next Add
         [[nodiscard]] ReadyWorkspace GetReady(WorkspaceId id) const;
 
         /// The panels the ready definition opens and closes
@@ -162,8 +179,9 @@ namespace BECore {
 
     private:
         struct Declared {
-            ReadyWorkspace sizes;  // `docks` stays empty: GetReady points it at the vector, which a copy of the catalog keeps right
+            ReadyWorkspace ready;  // `docks` and `pins` stay empty: GetReady points them at the vectors, which a copy of the catalog keeps right
             Vector<WorkspaceDock> docks;
+            Optional<Vector<PoolString>> pins;
         };
 
         Vector<WorkspaceId> _ids;
