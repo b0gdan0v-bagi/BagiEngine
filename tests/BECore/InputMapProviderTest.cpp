@@ -6,11 +6,15 @@
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/UIInputEvents.h>
@@ -55,12 +59,12 @@ namespace BECore::Tests {
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
         }
 
-        void PushFinger(SDL_EventType type) {
+        void PushFinger(SDL_EventType type, SDL_FingerID finger = 5, float x = 0.5f) {
             SDL_Event event{};
             event.type = type;
             event.tfinger.touchID = kScreenTouch;
-            event.tfinger.fingerID = 5;
-            event.tfinger.x = 0.5f;
+            event.tfinger.fingerID = finger;
+            event.tfinger.x = x;
             event.tfinger.y = 0.5f;
             event.tfinger.windowID = kWindowId;
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
@@ -196,6 +200,21 @@ namespace BECore::Tests {
                 return true;
             }
         };
+
+        // A stick over the left half of the output, its base centred there, and a button over the right half
+        constexpr const char* kTouchScreenXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+    <elements>
+      <element type="UIElement" name="Stick" anchorMin="0,0" anchorMax="0.5,1">
+        <components><component type="UITouchStickComponent" axisX="Move"/></components>
+      </element>
+      <element type="UIElement" name="Jump" anchorMin="0.5,0" anchorMax="1,1">
+        <components><component type="UITouchButtonComponent" action="Jump"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
 
         /// What the map said when the raw key event arrived
         class KeyDownProbe : public SubscriptionHolder {
@@ -659,6 +678,34 @@ namespace BECore::Tests {
         ASSERT_TRUE(SDL_DetachVirtualJoystick(pad)) << SDL_GetError();
         EXPECT_FALSE(IsJumpDown());
         EXPECT_EQ(SDL_GetGamepadFromID(pad), nullptr);
+    }
+
+    TEST_F(InputMapProviderTest, ACancelledFingerLetsGoOfTheStickAndTheButtonItHeld) {
+        auto renderer = New<RecordingRenderer>();
+        renderer->width = 1600.0f;
+        renderer->height = 1200.0f;
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kTouchScreenXml));
+            auto scenes = New<SceneManager>();
+            scenes->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            scenes->Initialize();
+            scenes->DrawAll();
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 2, 0.75f));
+            EXPECT_GT(Move(), 0.0f);
+            EXPECT_TRUE(IsJumpDown());
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_CANCELED, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_CANCELED, 2, 0.75f));
+            EXPECT_EQ(Move(), 0.0f);
+            EXPECT_FALSE(IsJumpDown());
+            EXPECT_FALSE(Map().IsAnyHeld());
+        }
+        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

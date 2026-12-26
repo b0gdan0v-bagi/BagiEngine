@@ -243,6 +243,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD Optional<PoolString> action;
         BE_REFLECT_FIELD Optional<uint32_t> anchor;
+        /// Of a touch stick: the axes it feeds, "" for none
+        BE_REFLECT_FIELD Optional<PoolString> axisX;
+        BE_REFLECT_FIELD Optional<PoolString> axisY;
         BE_REFLECT_FIELD Optional<UIBadgeAnswer> badge;
         BE_REFLECT_FIELD Optional<PoolString> bind;
         BE_REFLECT_FIELD bool blocksInput = false;

@@ -496,11 +496,11 @@ A key that `config/InputActions.xml` maps to a button's `action` sends the same 
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
-`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1; not a mouse axis: "Mouse look"). Scripts know only the names, so a key, a gamepad and a button on the screen are alike.
+`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1; not a mouse axis: "Mouse look"). Scripts know only the names, so a key, a gamepad and a touch control are alike.
 
 - A press: `ActionEvent` with `event.action`, once when the action goes down. There is no release event.
-- A held action: `input:down("Jump")`, true while something holds it (a button on the screen only sends the press).
-- An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards, as on the screen.
+- A held action: `input:down("Jump")`, true while something holds it (a click button only sends the press; a touch one holds: "Touch controls").
+- An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards.
 - A name the map does not have is the error `not_found`; `script_guide()` lists this app's names.
 
 ```lua
@@ -542,7 +542,7 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 </root>
 ```
 
-A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is logged and skipped.
+A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button takes fires no `mouse` binding. A bad row is logged and skipped.
 
 ## Mouse look
 <!-- keywords: mouse look, camera, cursor, capture, look around, first person, LookX, sensitivity -->

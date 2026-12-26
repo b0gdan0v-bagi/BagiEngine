@@ -297,7 +297,7 @@ namespace BECore {
         const IntrusivePtr<UICanvasComponent>& canvas = selected.canvas;
         UIElement* const element = selected.element;
         // A World canvas follows its node: its elements are not dragged here
-        if (!canvas->IsEnabled() || !canvas->_visible || canvas->_space == CanvasSpace::World) {
+        if (!canvas->IsEnabled() || !canvas->IsShown() || canvas->_space == CanvasSpace::World) {
             return false;
         }
 

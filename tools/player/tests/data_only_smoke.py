@@ -38,6 +38,7 @@ FOLLOWED = (
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
+    ("content", "touch-controls"),
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
     ("scene3d", "ground-from-nothing-material-node-walker"),
@@ -60,8 +61,20 @@ HERO_NODE = "Hero"
 PROBE_NODE = "Probe"
 PROBE_SCRIPT = "assets/scripts/probe.luau"
 SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
-# Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met
+# Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met.
+# It also counts what the game hears of the touch button
 PROBE = """local Probe = {{}}
+
+function Probe:start()
+    self.jumps = 0
+    self:on("ActionEvent", self.onAction)
+end
+
+function Probe:onAction(event)
+    if event.action == "{jump}" then
+        self.jumps += 1
+    end
+end
 
 function Probe:update()
     local from = vector.create(10, 30, 10)
@@ -254,6 +267,8 @@ class Made:
     label: str
     script: str
     source: str
+    touch_button: str
+    touch_action: str
 
 
 def add_content(recipes: dict[str, Recipe]) -> Made:
@@ -270,15 +285,23 @@ def add_content(recipes: dict[str, Recipe]) -> Made:
     for tool in ("doc_open", "doc_list_insert", "doc_save"):
         key.run(tool)
 
+    touch = recipes["touch-controls"]
+    touch.run("scene_add_node")
+    elements = [json.loads(block) for block in touch.blocks.get("json", [])]
+    check(len(elements) == 2, f"{touch.name} has no two json blocks, a stick and a button")
+    for control in elements:
+        touch.run("scene_list_insert", {"value": control})
+    jump = elements[1]
+
     look = recipes["mouse-look"]
     source = look.block("lua")
     look.run("script_write", {"text": source})
     look.run("scene_add_node", {"<name>": LOOK_NODE})
     return Made(element["name"], key.arguments("doc_list_insert")["value"]["key"], rule.arguments("scene_list_insert", fill)["value"]["name"],
-                look.arguments("script_write", {"text": source})["path"], source)
+                look.arguments("script_write", {"text": source})["path"], source, jump["name"], jump["components"][0]["action"])
 
 
-def add_ground(server: Server, recipes: dict[str, Recipe]) -> dict[str, str]:
+def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[str, str]:
     """The ground and the walker by their recipes, and the probe of the queries. Answers the files the project has to hold, each with
     the name of the recipe that writes its path."""
     fill = {"<name>": GROUND}
@@ -286,7 +309,7 @@ def add_ground(server: Server, recipes: dict[str, Recipe]) -> dict[str, str]:
     shape.follow_all(fill)
     scene.follow_all(fill)
 
-    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE)
+    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE, jump=made.touch_action)
     server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})
     server.ask("scene_add_node", {"name": PROBE_NODE, "components": [{"type": "ScriptComponent", "script": PROBE_SCRIPT}]})
     # No check of the editor reports a texture of a material that is not there
@@ -384,6 +407,21 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     playing.run("stop")
 
 
+def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
+    """The touch controls as their recipe tries them on a desktop: shown for the try, pressed, then left to touch devices and saved."""
+    touch, playing = recipes["touch-controls"], recipes["playing"]
+    touch.run("scene_set", value="Always")
+    playing.run("play", paused=True)
+    playing.run("step")
+    playing.run("ui_click", {"name": made.touch_button})
+    playing.run("step")
+    heard = server.ask("script_state", {"node": PROBE_NODE})["state"].get("jumps")
+    check(heard == 1, f"{touch.name}: a script heard the action of {made.touch_button!r} {heard} times, not once")
+    playing.run("stop")
+    touch.run("scene_set", value="Touch")
+    touch.run("scene_save")
+
+
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
     check(not logged["lines"] and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}, dropped {logged['dropped']}")
@@ -395,7 +433,8 @@ def check_logs(server: Server) -> None:
 def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
     for relative, text in ((player_smoke.SCENE_CONFIG, f'name="{made.button}"'), (player_smoke.SCENE_CONFIG, f'name="{made.label}"'),
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
-                           (Path(made.script), made.source)):
+                           (Path(made.script), made.source),
+                           (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"')):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
     for relative, recipe in ground.items():
@@ -411,9 +450,10 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
     with editor(package, work, [f"--project={project}"]) as server:
         recipes = follow(server)
         made = add_content(recipes)
-        ground = add_ground(server, recipes)
+        ground = add_ground(server, recipes, made)
         check_and_save(recipes)
         play(server, recipes, made)
+        play_touch(server, recipes, made)
         check_export(server, recipes)
         check_logs(server)
     check_saved(project, made, ground)

@@ -39,6 +39,14 @@ namespace BECore {
         return false;
     }
 
+    bool UIComponent::HoldsPointer() const {
+        return false;
+    }
+
+    void UIComponent::OnHold(UIElement& /*owner*/, uint32_t /*which*/, float /*x*/, float /*y*/) {}
+
+    void UIComponent::OnHoldEnd(UIElement& /*owner*/, uint32_t /*which*/) {}
+
     void UIComponent::OnRecycled(UIElement& /*owner*/) {}
 
     void UIComponent::BindItemTokens(const UIComponent& /*from*/, const UIListItemScope& /*scope*/) {}

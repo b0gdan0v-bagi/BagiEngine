@@ -292,6 +292,10 @@ namespace BECore {
         }
         uint16_t& holders = _mouse[button - SDL_BUTTON_LEFT];
         holders = static_cast<uint16_t>(down ? holders | HolderBit(which) : holders & ~HolderBit(which));
+        // Every lifted or cancelled finger gets here, so a control that lost track of it leaves nothing held
+        if (button == SDL_BUTTON_LEFT && !down) {
+            ErasePointerHolds(which);
+        }
         Commit();
     }
 
@@ -353,6 +357,58 @@ namespace BECore {
         }
     }
 
+    void InputMap::SetPointerAction(uint32_t which, PoolString action, bool down) {
+        if (const Optional<size_t> place = PlaceOf(_actionNames, action)) {
+            SetPointerHold(which, false, *place, down ? 1.0f : 0.0f);
+        }
+    }
+
+    void InputMap::SetPointerAxis(uint32_t which, PoolString axis, float value) {
+        if (const Optional<size_t> place = PlaceOf(_axisNames, axis); place && !_axes[*place].fromMouse) {
+            SetPointerHold(which, true, *place, Clamped(value));
+        }
+    }
+
+    void InputMap::SetPointerHold(uint32_t which, bool toAxis, size_t target, float value) {
+        const auto hold = eastl::find_if(_pointerHolds.begin(), _pointerHolds.end(),
+                                         [which, toAxis, target](const PointerHold& held) { return held.which == which && held.toAxis == toAxis && held.target == target; });
+        const bool held = hold != _pointerHolds.end();
+        if (value == 0.0f) {
+            if (!held) {
+                return;
+            }
+            _pointerHolds.erase(hold);
+        } else if (held) {
+            hold->value = value;
+        } else if (_pointerHolds.size() < kMaxPointerHolds) {
+            _pointerHolds.push_back({.which = which, .target = static_cast<uint16_t>(target), .toAxis = toAxis, .value = value});
+        } else {
+            return;
+        }
+        Commit();
+    }
+
+    bool InputMap::ErasePointerHolds(uint32_t which) {
+        const auto kept = eastl::remove_if(_pointerHolds.begin(), _pointerHolds.end(), [which](const PointerHold& hold) { return hold.which == which; });
+        const bool erased = kept != _pointerHolds.end();
+        _pointerHolds.erase(kept, _pointerHolds.end());
+        return erased;
+    }
+
+    void InputMap::ReleasePointer(uint32_t which) {
+        if (ErasePointerHolds(which)) {
+            Commit();
+        }
+    }
+
+    void InputMap::ReleasePointers() {
+        ++_pointerReleaseCount;
+        if (!_pointerHolds.empty()) {
+            _pointerHolds.clear();
+            Commit();
+        }
+    }
+
     void InputMap::AddMouseMovement(float dx, float dy) {
         _pendingMovement[0] += dx;
         _pendingMovement[1] += dy;
@@ -371,6 +427,8 @@ namespace BECore {
         _keys = {};
         _mouse = {};
         _gamepads = {};
+        _pointerHolds.clear();
+        ++_pointerReleaseCount;
         _pendingMovement = {};
         _movement = {};
         eastl::fill(_actions.begin(), _actions.end(), ActionState{});
@@ -491,6 +549,13 @@ namespace BECore {
         }
         for (AxisState& axis : _axes) {
             axis.value = axis.injected;
+        }
+        for (const PointerHold& hold : _pointerHolds) {
+            if (hold.toAxis) {
+                TakeLarger(_axes[hold.target].value, hold.value);
+            } else {
+                _actions[hold.target].down = true;
+            }
         }
         for (const Binding& binding : _bindings) {
             if (binding.toAxis) {

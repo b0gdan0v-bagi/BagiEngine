@@ -67,7 +67,7 @@ namespace BECore::ScenePick {
         /// The canvas of a node that is drawn and has been laid out, or null
         IntrusivePtr<UICanvasComponent> LaidOutCanvas(const SceneNode& node) {
             auto canvas = node.GetComponent<UICanvasComponent>();
-            return canvas && canvas->IsEnabled() && canvas->_visible && canvas->GetLayout().HasLayout() ? canvas : IntrusivePtr<UICanvasComponent>{};
+            return canvas && canvas->IsEnabled() && canvas->IsShown() && canvas->GetLayout().HasLayout() ? canvas : IntrusivePtr<UICanvasComponent>{};
         }
 
         Quad RectCorners(const Rect& rect) {

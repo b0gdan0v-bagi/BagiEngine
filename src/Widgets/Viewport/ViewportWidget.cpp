@@ -422,8 +422,10 @@ namespace BECore {
             renderer->SetRenderTarget(_renderTarget.Get());
             // The target is not the window, so its safe area is the simulated one (the whole target for "No safe area"), never the window's
             UIEnvironment& uiEnvironment = CoreManager::GetUIEnvironment();
-            const Rect safeArea = UIPreview::SimulatedSafeArea(preview.safeArea, DeviceOf(preview.shape), size.x, size.y);
+            const PreviewDevice* device = DeviceOf(preview.shape);
+            const Rect safeArea = UIPreview::SimulatedSafeArea(preview.safeArea, device, size.x, size.y);
             uiEnvironment.SetSafeAreaOverride(safeArea);
+            uiEnvironment.SetTouchDeviceOverride(device ? Optional<bool>(device->touch) : Optional<bool>());
             // The target has one pixel per ImGui unit at zoom 1, so its pixel density is 1 even when the window runs in the
             // high-density mode, where canvases would otherwise lay out twice as big
             uiEnvironment.SetPixelDensityOverride(1.0f);
@@ -451,6 +453,7 @@ namespace BECore {
             }
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
+            uiEnvironment.SetTouchDeviceOverride(std::nullopt);
             _documentMode.Draw(*renderer, activeScene);
             renderer->UnsetRenderTarget();
             if (CaptureCallback onImage = _capture.Take()) {
@@ -664,7 +667,7 @@ namespace BECore {
             const float minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
             for (const auto& canvas : _overlayCanvases) {
                 const UICanvasLayout& layout = canvas->GetLayout();
-                if (!canvas->IsEnabled() || !canvas->_visible || !layout.HasLayout()) {
+                if (!canvas->IsEnabled() || !canvas->IsShown() || !layout.HasLayout()) {
                     continue;
                 }
                 if (overlays.canvasBounds) {
@@ -726,7 +729,7 @@ namespace BECore {
         // The selected element in the shapes checked in the popup, nothing is probed while none is
         _uiShapes.SetShapes(toolbar.GetShapeMask(), toolbar.IsLandscapeShapes());
         const UISelectedElement selected = scene && _uiShapes.AnyChecked() ? _uiGizmos.FindSelected(scene) : UISelectedElement{};
-        if (selected && selected.canvas->IsEnabled() && selected.canvas->_visible) {
+        if (selected && selected.canvas->IsEnabled() && selected.canvas->IsShown()) {
             _uiShapes.Draw(*drawList, frame, {outputSize.x, outputSize.y}, selected.canvas->GetLayout(), *selected.element);
         } else {
             _uiShapes.Release();

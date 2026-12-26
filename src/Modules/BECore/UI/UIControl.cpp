@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
@@ -36,6 +37,8 @@
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
+#include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWindowButtonComponent.h>
@@ -427,7 +430,7 @@ namespace BECore {
             out.interactive = element.IsInteractive();
             out.blocksInput = element.blocksInput;
             out.hovered = element.hovered;
-            out.pressed = element.pressed;
+            out.pressed = element.pressed || element.held;
             if (resolved != nullptr) {
                 const Rect& rect = element.rect;
                 out.visible = !rect.IsEmpty();
@@ -502,6 +505,15 @@ namespace BECore {
                 out.sliderValue = slider->GetValue();
                 out.fraction = slider->GetFraction();
                 out.action = slider->action;
+                out.disabled = element.IsDisabled();
+            }
+            if (const auto* stick = element.GetComponent<UITouchStickComponent>()) {
+                out.axisX = stick->axisX;
+                out.axisY = stick->axisY;
+                out.disabled = element.IsDisabled();
+            }
+            if (const auto* touch = element.GetComponent<UITouchButtonComponent>()) {
+                out.action = touch->action;
                 out.disabled = element.IsDisabled();
             }
             if (const auto* field = element.GetComponent<UITextFieldComponent>()) {
@@ -584,7 +596,7 @@ namespace BECore {
             UICanvasAnswer answer;
             answer.node = entry.node;
             answer.space = canvas._space;
-            answer.visible = canvas._visible && canvas.IsEnabled();
+            answer.visible = canvas.IsShown() && canvas.IsEnabled();
             answer.modal = canvas._modal;
             answer.inputEnabled = canvas._inputEnabled;
             answer.takesInput = canvas.TakesInput();
@@ -1265,6 +1277,11 @@ namespace BECore {
                 // The slider: what the press emitted is read after the click. A disabled one is not asked, its last value is of an earlier press
                 const auto* sliderComponent = target.element->GetComponent<UISliderComponent>();
                 const bool sliderCanEmit = sliderComponent != nullptr && !target.element->IsDisabled();
+                // A touch button holds its action for the press: a name the map does not have emits nothing. A held control is no click, so its clicker emits nothing either
+                const auto* touchButton = target.element->GetComponent<UITouchButtonComponent>();
+                const bool touchEmits = touchButton != nullptr && !target.element->IsDisabled() && CoreManager::GetInputMap().HasAction(touchButton->action);
+                const PoolString touchAction = touchEmits ? touchButton->action : PoolString{};
+                const bool holds = target.element->HoldsPointer();
                 // An option of a dropdown emits the dropdown's action with its own value (the option's `action` is empty), nothing when the choice is refused; the header emits nothing
                 const UIDropdown* owner = UIChoice::IsOption(*target.element) ? FindDropdownOf(*target.canvas->GetLayout().root, target.element.Get()) : nullptr;
                 const bool optionEmits = owner != nullptr && owner->EmitsOnChoice(*target.element);
@@ -1282,7 +1299,10 @@ namespace BECore {
                 answer.y = press.y;
                 answer.consumed = press.consumed;
                 answer.takenBy = !press.consumed ? PoolString(ClickNames::takenByNone) : press.takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
-                if (owner != nullptr) {
+                if (holds) {
+                    answer.action = touchAction;
+                    answer.value = PoolString{};
+                } else if (owner != nullptr) {
                     answer.action = optionAction;
                     answer.value = optionValue;
                 } else if (toggleComponent != nullptr) {

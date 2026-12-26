@@ -102,6 +102,7 @@ namespace BECore {
         /// Pointer state, set by the canvas that owns the tree: the pointer is over the element; a press that began on the element is still held
         bool hovered = false;
         bool pressed = false;
+        bool held = false;           ///< runtime: a pointer holds the element (`UIComponent::HoldsPointer`), so it is drawn as pressed wherever that pointer is
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
         bool stateOwner = false;     ///< runtime, set by a view whose rows are chosen (`UITreeView`): it gives and owns the state look with no `UIInputClicker`
@@ -241,6 +242,10 @@ namespace BECore {
         /// The hover of this element ended: forwarded to the components
         void OnPointerOut();
 
+        /// The press and each motion of a pointer that holds the element, and the end of that hold: forwarded to the components in list order (`UIComponent::OnHold`, `OnHoldEnd`)
+        void OnHold(uint32_t which, float x, float y);
+        void OnHoldEnd(uint32_t which);
+
         /// The wheel turned over this element: the components are asked in list order until one uses the turn (`UIComponent::OnWheel`)
         [[nodiscard]] bool OnWheel(float x, float y, float dx, float dy);
 
@@ -316,8 +321,8 @@ namespace BECore {
         /// text of a button's children follow it
         [[nodiscard]] UIStateLook::State GetVisualState() const;
 
-        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, is a `stateOwner`, or is a control that
-        /// reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
+        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, `HoldsPointer()`, is a `stateOwner`, or is a
+        /// control that reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
         [[nodiscard]] virtual bool OwnsState() const;
 
         /// Runtime, called by the canvas before it draws the element: the state of the nearest ancestor that `OwnsState()`, null for none. Ignored by an element that `OwnsState()`. Not
@@ -388,6 +393,9 @@ namespace BECore {
 
         /// Some component reads the pointer over it (`UIComponent::TakesPointer`)
         [[nodiscard]] bool TakesPointer() const;
+
+        /// Some component keeps the pointer that goes down on it (`UIComponent::HoldsPointer`)
+        [[nodiscard]] bool HoldsPointer() const;
 
         [[nodiscard]] bool IsHitTestable() const {
             return blocksInput || IsInteractive() || TakesPointer();

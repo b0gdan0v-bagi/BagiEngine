@@ -17,6 +17,9 @@
 #include <Generated/SDLWindowConfig.gen.hpp>
 #include <Generated/SDLWindowFile.gen.hpp>
 #include <cmath>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/em_asm.h>
+#endif
 #ifdef SDL_PLATFORM_ANDROID
 #include <jni.h>
 #endif
@@ -53,6 +56,14 @@ namespace BECore {
             SDL_DestroyProperties(properties);
             return started;
         }
+
+#ifdef __EMSCRIPTEN__
+        // clang-format off
+        bool IsPrimaryPointerCoarse() {
+            return EM_ASM_INT({ return window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 1 : 0; }) != 0;
+        }
+        // clang-format on
+#endif
 
 #ifdef SDL_PLATFORM_ANDROID
         /// The static field `keyboardInset` of the activity (BagiActivity): the pixels the on-screen keyboard covers, 0 for an activity without it.
@@ -314,6 +325,17 @@ namespace BECore {
 
     bool SDLMainWindow::IsTextInputActive() const {
         return _window != nullptr && SDL_TextInputActive(_window);
+    }
+
+    bool SDLMainWindow::IsTouchDevice() const {
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+        return true;
+#elif defined(__EMSCRIPTEN__)
+        static const bool coarse = IsPrimaryPointerCoarse();  // asked once: a canvas asks at every draw
+        return coarse;
+#else
+        return false;
+#endif
     }
 
     float SDLMainWindow::GetKeyboardInset() const {
