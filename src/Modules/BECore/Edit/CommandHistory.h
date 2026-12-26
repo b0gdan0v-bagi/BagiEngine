@@ -37,6 +37,8 @@ namespace BECore {
         uint64_t node = 0;
         /// The class name of the component, static storage; empty for none
         StringView component;
+        /// The place of that component among all components of its node, at the time of the edit
+        size_t componentPlace = 0;
         /// The name of the node an Add or a Remove of a node is about, which may be in no tree any more; static storage
         StringView name;
         /// The views look at the command and are good until it changes or describes itself again. An Add or a Remove of a list element names the element
@@ -91,6 +93,8 @@ namespace BECore {
         bool kept = false;
         /// An agent's step that holds an edit the person made as well
         bool mixed = false;
+        /// The document was saved while the step was an open group, so the file holds it although no saved position says so
+        bool savedWhileOpen = false;
     };
 
     /**

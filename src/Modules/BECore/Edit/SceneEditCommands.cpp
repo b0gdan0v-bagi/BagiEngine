@@ -50,12 +50,14 @@ namespace BECore {
         into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
         into.node = _address.node;
         into.component = _address.type;
+        into.componentPlace = _address.index;
     }
 
     void SceneComponentMoveCommand::Describe(EditDescription& into) const {
         into.action = EditAction::Move;
         into.node = _after.node;
         into.component = _after.type;
+        into.componentPlace = _after.index;
     }
 
     void SceneNodeMoveCommand::Describe(EditDescription& into) const {
@@ -67,6 +69,7 @@ namespace BECore {
         into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
         into.node = _address.node;
         into.component = _address.type;
+        into.componentPlace = _address.index;
         into.changes.push_back({"{}[{}]"_format(FormatPropertyPath(_path.segments, _path.segments.size()), _at), {}, {}});
     }
 

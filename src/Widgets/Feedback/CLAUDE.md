@@ -9,6 +9,7 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 | `ToastFeed.{h,cpp}` | what fills the list from events and the control journal; no ImGui |
 | `ToastOverlay.{h,cpp}` | the toasts on screen; ImGui |
 | `EditorProgress.{h,cpp}` | `EditorProgressRegistry`: the sources of the status bar's progress strip; no ImGui |
+| `AgentChanges.{h,cpp}` | the cards of what agents changed and the person has not decided on, with Keep and Revert; no ImGui |
 | `ActivityPanelModel.{h,cpp}` | the model of the Activity panel (`config/panels/ActivityPanel.xml`): the control journal as rows; no ImGui |
 | `UIMotion.{h,cpp}` | what moves by the frame's time: `Fade`, `HoverBlendTable`, the durations; no ImGui |
 | `TouchHighlights.{h,cpp}` | the flashes and the "who changed it" marks of what control API clients touched; no ImGui |
@@ -55,6 +56,17 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 - **Inspector.** The header of a flashing component flashes, also while collapsed. `RenderComponentInspector` takes a `ComponentTouches`: the generic inspector marks the **top-level** field (`color.r` marks `color`), with its flash over it and the line under it; a custom inspector draws a line per mark at its top, with the field's name. A component is matched by its type name and, for a type a node holds several of, by its `index` among them (`ControlTouch`), so each script has its own marks; an index is a place, so the inspector's Remove and Move drop the marks of the type, while after such a change by a client or an undo a mark stays at the place. The App panel's use of the visitor passes nothing and stays unmarked.
 - **A mark goes with the user's edit** of the field: in the inspector (a custom one cannot say which field, so any edit drops the component's marks), an element's rect for a canvas's `elements`, and a committed gizmo drag for the transform fields it moved. Other panels that write a component (the Generate panel's accept) leave the mark.
 - Tests: `TouchHighlightsTest`, `InspectorMarksTest`; the header's flash and the look are not covered.
+
+## Agent changes
+
+`AgentChanges` answers "what did an agent change that I have not decided on" from the applied steps of the scene history (`BECore/Edit/CLAUDE.md`), so before and after cannot disagree with an undo, and nothing is stored beside the history: whatever drops the steps drops the cards, the content staying as it is.
+
+- **A card** is a run of consecutive applied, not kept steps of one agent (`IsAgentAuthor`). Its id is made of the serials of its ends, so `Keep` and `Revert` act only on a card that is still as it was read.
+- **Rows** are what the run changed in the end: a field written back is no row, nor is what came and went inside the run. A card of steps that left nothing is not listed. `CollapseAgentChanges` shortens a long card to lines.
+- **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes").
+- **In a Play** the history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
+- Files an agent wrote with its own tools are not in the history and in no card.
+- `Update` reads the history only when its version, the active scene, an open group, a remote program or a trial moved.
 
 ## Motion
 

@@ -235,6 +235,11 @@ namespace BECore {
             return _journal;
         }
 
+        /// A trial is open: the steps held now are thrown away at its end
+        [[nodiscard]] bool IsTrialOpen() const {
+            return _setAside.has_value();
+        }
+
         /// CommandHistory::MarkKept of GetSteps()
         void MarkKept(size_t first, size_t count) {
             _steps.MarkKept(first, count);

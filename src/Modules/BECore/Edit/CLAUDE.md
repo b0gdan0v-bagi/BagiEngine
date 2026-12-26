@@ -11,7 +11,7 @@ The history of an editor's changes, in every build, with no ImGui and no window.
 - **Merging** makes one step of a gesture: a step with the open top step's non-empty target joins it. The top step is open until `Seal`, an undo, a redo or a jump; the step at the saved point takes nothing; a joined step that ends where it began is removed.
 - **The saved point** is a position, so undo and redo come back to it. It is unreachable once its step was in a dropped tail, fell off the cap (`kMaxSteps`) or a step failed.
 - **A failed command** (what it names is gone) drops its whole step after the others have run (`StepDropped`). A jump goes on, and the document then matches no saved point until the next save.
-- **What a step remembers:** a `serial` that no other step of the run has, `kept` (`MarkKept`: it is settled as it is) and `mixed` (a person's edit is inside an agent's step). No push merges into a kept step or into a step of another author. `IsAgentAuthor` is the one rule for who is a program and who the person.
+- **What a step remembers:** a `serial` that no other step of the run has, `kept` (`MarkKept`: it is settled as it is) `mixed` (a person's edit is inside an agent's step) and `savedWhileOpen` (the file holds it although no saved position says so). No push merges into a kept step or into a step of another author. `IsAgentAuthor` is the one rule for who is a program and who the person.
 - **`Describe`** is for readers only. A field edit of a component is a `Write` with its changes; a structural command names its `EditAction` and node, and a removed node by name, since no path leads to it. `history` of the control API lists the edits of component fields alone.
 
 ## Gestures

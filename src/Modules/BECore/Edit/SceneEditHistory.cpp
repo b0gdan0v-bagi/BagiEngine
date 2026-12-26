@@ -250,6 +250,7 @@ namespace BECore {
         const uint64_t version = _steps.Version();
         EditStep step{eastl::move(group.label), {}, eastl::move(group.commands), eastl::move(group.author)};
         step.mixed = group.mixed;
+        step.savedWhileOpen = group.savedWhileOpen;
         _steps.Push(eastl::move(step));
         ++_versionOffset;
         if (group.savedWhileOpen) {

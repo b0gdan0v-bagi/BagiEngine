@@ -22,7 +22,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 
 ## Revert
 
-`FindRevertableSteps` counts the newest applied steps authored by the chat's client and stops at anyone else's. **A step is not always one author's:** while the agent's edit group is open, a person's scene edits join it, and the group keeps the agent's name, so Revert takes them with it. The group commits after `McpServer::kGroupIdleCommit` without a call, and Revert does nothing while it is open. The reverted steps stay in redo (`TerminalRevert.h` has the other refusals).
+`FindRevertableSteps` counts the newest applied steps authored by the chat's client and stops at anyone else's. **A step is not always one author's:** while the agent's edit group is open, a person's scene edits join it, and the group keeps the agent's name, so Revert takes them with it. The group commits after `McpServer::kGroupIdleCommit` without a call, and Revert does nothing while it is open. The reverted steps stay in redo (`TerminalRevert.h` has the other refusals). A step kept on a card (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes") ends the run too.
 
 ## The chat window
 

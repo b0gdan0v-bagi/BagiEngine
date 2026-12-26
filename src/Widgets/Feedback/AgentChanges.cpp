@@ -1,0 +1,306 @@
+#include "AgentChanges.h"
+
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
+#include <EASTL/algorithm.h>
+#include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// Whether @p row is of the component that @p thing names
+        bool IsOfThing(const AgentChangeRow& row, const EditDescription& thing) {
+            // componentIndex holds the place among all components until the rows are done
+            return row.node == thing.node && row.component == thing.component && row.componentIndex == thing.componentPlace;
+        }
+
+        void AddWrites(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& label) {
+            for (const EditDescription::Change& change : description.changes) {
+                auto* row = eastl::find_if(rows.begin(), rows.end(),
+                                           [&](const AgentChangeRow& known) { return known.action == EditAction::Write && IsOfThing(known, description) && known.field == change.path; });
+                if (row == rows.end()) {
+                    row = &rows.emplace_back();
+                    row->node = description.node;
+                    row->component = description.component;
+                    row->componentIndex = static_cast<uint32_t>(description.componentPlace);
+                    row->field = change.path;
+                    row->before.assign(change.before.data(), change.before.size());
+                }
+                row->after.assign(change.after.data(), change.after.size());
+                row->label = label;
+            }
+        }
+
+        /// Takes a node, a component or a list element that came, went or moved into @p rows
+        void AddStructure(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& label) {
+            const String field = description.changes.empty() ? String{} : description.changes.front().path;
+            // A list element is named by its place, which says nothing about which element an earlier row meant: its rows are all kept
+            if (field.empty()) {
+                const bool isNode = description.component.empty();
+                const auto ofThing = [&](const AgentChangeRow& row) { return isNode ? row.node == description.node : IsOfThing(row, description); };
+                const auto had = [&](EditAction action) {
+                    return eastl::any_of(rows.begin(), rows.end(),
+                                         [&](const AgentChangeRow& row) { return row.action == action && row.field.empty() && row.component == description.component && ofThing(row); });
+                };
+                if (description.action == EditAction::Move && had(EditAction::Move)) {
+                    return;
+                }
+                if (description.action == EditAction::Remove) {
+                    const bool cameInTheRun = had(EditAction::Add);
+                    // What is gone has no fields left to show, and what came and went in one run is no change. An earlier removal is of another
+                    // component, whose place this one has taken
+                    rows.erase(eastl::remove_if(rows.begin(), rows.end(), [&](const AgentChangeRow& row) { return row.action != EditAction::Remove && ofThing(row); }), rows.end());
+                    if (cameInTheRun) {
+                        return;
+                    }
+                }
+            }
+            AgentChangeRow& row = rows.emplace_back();
+            row.node = description.node;
+            row.action = description.action;
+            row.component = description.component;
+            row.componentIndex = static_cast<uint32_t>(description.componentPlace);
+            row.field = field;
+            row.label = label;
+        }
+
+        /// Puts the paths of the nodes and the place of each component among its class into @p rows; @p names are those of nodes that came or went
+        void Resolve(Vector<AgentChangeRow>& rows, Scene* scene, const Vector<Pair<uint64_t, StringView>>& names) {
+            const SceneNode* node = nullptr;
+            uint64_t found = 0;
+            for (AgentChangeRow& row : rows) {
+                if (scene != nullptr && row.node != found) {
+                    found = row.node;
+                    node = FindNodeByRuntimeId(scene->GetRootNode(), row.node);
+                }
+                const size_t place = eastl::exchange(row.componentIndex, 0U);
+                if (node != nullptr) {
+                    AppendSceneNodePath(row.nodePath, *node);
+                    if (!row.component.empty() && place < node->GetComponents().size() && node->GetComponents()[place]->GetTypeMeta().typeName == row.component) {
+                        row.componentIndex = ComponentOrdinalOf(*node, *node->GetComponents()[place]);
+                    }
+                } else if (scene != nullptr) {
+                    const auto name = eastl::find_if(names.begin(), names.end(), [&](const Pair<uint64_t, StringView>& known) { return known.first == row.node; });
+                    if (name != names.end()) {
+                        row.nodePath.assign(name->second.data(), name->second.size());
+                    }
+                }
+            }
+        }
+
+        void ReadRows(const CommandHistory& steps, Scene* scene, AgentChangeGroup& group) {
+            Vector<Pair<uint64_t, StringView>> names;
+            for (size_t index = group.firstStep; index < group.firstStep + group.stepCount; ++index) {
+                const EditStep& step = steps.GetStep(index);
+                group.mixed = group.mixed || step.mixed;
+                group.saved = group.saved || step.savedWhileOpen;
+                for (const UniquePtr<IEditCommand>& command : step.commands) {
+                    EditDescription description;
+                    command->Describe(description);
+                    if (description.node == 0) {
+                        continue;  // the journal's and the node ids' commands go with an edit and are none
+                    }
+                    if (!description.name.empty()) {
+                        names.push_back({description.node, description.name});
+                    }
+                    if (description.action == EditAction::Write) {
+                        AddWrites(group.rows, description, step.label);
+                    } else {
+                        AddStructure(group.rows, description, step.label);
+                    }
+                }
+            }
+            group.rows.erase(eastl::remove_if(group.rows.begin(), group.rows.end(), [](const AgentChangeRow& row) { return row.action == EditAction::Write && row.before == row.after; }),
+                             group.rows.end());
+            Resolve(group.rows, scene, names);
+        }
+
+        /// One line per set of rows that @p isSame puts together, in the order of their first rows
+        template <typename TSame>
+        Vector<AgentChangeLine> LinesBy(Span<const AgentChangeRow> rows, AgentChangeLineKind kind, const TSame& isSame) {
+            Vector<AgentChangeLine> lines;
+            for (size_t i = 0; i < rows.size(); ++i) {
+                auto* const line = eastl::find_if(lines.begin(), lines.end(), [&](const AgentChangeLine& known) { return isSame(rows[known.row], rows[i]); });
+                if (line == lines.end()) {
+                    lines.push_back({AgentChangeLineKind::Row, i, 1, 1});
+                    continue;
+                }
+                line->kind = kind;
+                ++line->rows;
+                const bool seen = eastl::any_of(rows.begin() + line->row, rows.begin() + i, [&](const AgentChangeRow& other) { return other.node == rows[i].node && isSame(rows[line->row], other); });
+                if (!seen) {
+                    ++line->nodes;
+                }
+            }
+            return lines;
+        }
+
+        void DismissMarks(const AgentChangeGroup& group) {
+            TouchHighlights& highlights = TouchHighlights::GetInstance();
+            for (const AgentChangeRow& row : group.rows) {
+                if (row.component.empty()) {
+                    continue;
+                }
+                if (row.field.empty()) {
+                    highlights.DismissComponent(row.node, row.component, row.componentIndex);
+                } else {
+                    // A mark belongs to the field of the component that a longer path goes into
+                    const StringView field(row.field);
+                    highlights.Dismiss(row.node, row.component, field.substr(0, field.find_first_of(".[")), row.componentIndex);
+                }
+            }
+        }
+
+    }  // namespace
+
+    void CollapseAgentChanges(Span<const AgentChangeRow> rows, Vector<AgentChangeLine>& lines) {
+        lines.clear();
+        if (rows.size() <= kMaxAgentChangeLines) {
+            for (size_t i = 0; i < rows.size(); ++i) {
+                lines.push_back({AgentChangeLineKind::Row, i, 1, 1});
+            }
+            return;
+        }
+        lines = LinesBy(rows, AgentChangeLineKind::Field, [](const AgentChangeRow& a, const AgentChangeRow& b) { return a.action == b.action && a.component == b.component && a.field == b.field; });
+        if (lines.size() > kMaxAgentChangeLines) {
+            Vector<AgentChangeLine> byNode = LinesBy(rows, AgentChangeLineKind::Node, [](const AgentChangeRow& a, const AgentChangeRow& b) { return a.node == b.node; });
+            if (byNode.size() < lines.size()) {
+                lines = eastl::move(byNode);
+            }
+        }
+        if (lines.size() <= kMaxAgentChangeLines) {
+            return;
+        }
+        AgentChangeLine more{AgentChangeLineKind::More, lines[kMaxAgentChangeLines - 1].row, 0, 0};
+        for (size_t i = kMaxAgentChangeLines - 1; i < lines.size(); ++i) {
+            more.rows += lines[i].rows;
+        }
+        lines.resize(kMaxAgentChangeLines - 1);
+        lines.push_back(more);
+    }
+
+    StringView AgentRevertBlockText(AgentRevertBlock block) {
+        switch (block) {
+            case AgentRevertBlock::None:
+                return {};
+            case AgentRevertBlock::NewerStep:
+                return "A newer step is on top of this change.";
+            case AgentRevertBlock::OpenGroup:
+                return "An edit group is open: Revert waits until it ends.";
+            case AgentRevertBlock::RemoteAttached:
+                return "A remote program is attached to the editor.";
+            case AgentRevertBlock::OtherScene:
+                return "This change is in another scene than the active one.";
+            case AgentRevertBlock::Play:
+                return "A Play is running, and its Stop takes this change back.";
+        }
+        return {};
+    }
+
+    void AgentChanges::Connect(SceneEditHistory& history, SceneProvider activeScene) {
+        Reset();
+        _history = &history;
+        _activeScene = eastl::move(activeScene);
+    }
+
+    void AgentChanges::Reset() {
+        _history = nullptr;
+        _activeScene = {};
+        _groups.clear();
+        _key.reset();
+        ++_revision;
+    }
+
+    void AgentChanges::Update() {
+        if (_history == nullptr) {
+            return;
+        }
+        Scene* const scene = _activeScene ? _activeScene() : nullptr;
+        const Key key{_history->Version(), scene != nullptr ? scene->GetRootNode().GetRuntimeId() : 0, _history->GetOpenGroup() != nullptr, RemoteSessionRegistry::GetInstance().GetRemote() != nullptr,
+                      _history->IsTrialOpen()};
+        if (_key != key) {
+            _key = key;
+            Read(scene, key);
+        }
+    }
+
+    void AgentChanges::Read(Scene* scene, const Key& key) {
+        ++_revision;
+        _groups.clear();
+        const CommandHistory& steps = _history->GetSteps();
+        const bool bound = scene != nullptr && _history->IsBoundTo(*scene);
+        const Optional<size_t> saved = steps.GetSavedPosition();
+        const auto isPending = [](const EditStep& step) { return !step.kept && IsAgentAuthor(step.author); };
+        for (size_t end = steps.GetPosition(); end > 0;) {
+            const EditStep& last = steps.GetStep(end - 1);
+            if (!isPending(last)) {
+                --end;
+                continue;
+            }
+            size_t first = end - 1;
+            while (first > 0 && isPending(steps.GetStep(first - 1)) && steps.GetStep(first - 1).author == last.author) {
+                --first;
+            }
+            AgentChangeGroup group;
+            group.id = {steps.GetStep(first).serial, last.serial};
+            group.author = last.author;
+            group.firstStep = first;
+            group.stepCount = end - first;
+            group.saved = saved && *saved > first;
+            if (key.remote) {
+                group.block = AgentRevertBlock::RemoteAttached;
+            } else if (!bound) {
+                group.block = AgentRevertBlock::OtherScene;
+            } else if (key.trial) {
+                group.block = AgentRevertBlock::Play;
+            } else if (key.openGroup) {
+                group.block = AgentRevertBlock::OpenGroup;
+            } else if (end != steps.GetPosition()) {
+                group.block = AgentRevertBlock::NewerStep;
+            }
+            ReadRows(steps, bound ? scene : nullptr, group);
+            if (!group.rows.empty()) {
+                CollapseAgentChanges({group.rows.data(), group.rows.size()}, group.lines);
+                _groups.push_back(eastl::move(group));
+            }
+            end = first;
+        }
+    }
+
+    const AgentChangeGroup* AgentChanges::Find(AgentChangeId id) const {
+        const auto* const group = eastl::find_if(_groups.begin(), _groups.end(), [id](const AgentChangeGroup& known) { return known.id == id; });
+        return group != _groups.end() ? group : nullptr;
+    }
+
+    bool AgentChanges::Keep(AgentChangeId id) {
+        Update();
+        const AgentChangeGroup* const group = Find(id);
+        if (group == nullptr) {
+            return false;
+        }
+        DismissMarks(*group);
+        _history->MarkKept(group->firstStep, group->stepCount);
+        return true;
+    }
+
+    AgentSettleResult AgentChanges::Revert(AgentChangeId id) {
+        Update();
+        const AgentChangeGroup* const group = Find(id);
+        if (group == nullptr) {
+            return AgentSettleResult::Stale;
+        }
+        if (group->block != AgentRevertBlock::None) {
+            return AgentSettleResult::Blocked;
+        }
+        DismissMarks(*group);
+        // A card with no block has a bound scene, no open group and steps to go down
+        const EditResult result = _history->JumpTo(*_activeScene(), group->firstStep);
+        return result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Blocked;
+    }
+
+}  // namespace BECore
