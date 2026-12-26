@@ -60,6 +60,8 @@ namespace BECore {
         // SCREEN_REFLECTION_COPY or SCREEN_REFLECTION_DOWNSAMPLE
         static constexpr auto screenReflectionCopy = "ScreenReflectionCopy"_intern;
         static constexpr auto screenReflectionDownsample = "ScreenReflectionDownsample"_intern;
+        // The screen-space reflections over the lit picture (ScreenReflectionPass): Lit3D.slang compiled with REFLECT, SURFACE and INSTANCED
+        static constexpr auto lit3DReflectInstanced = "Lit3DReflectInstanced"_intern;
         // The LDR steps after the tonemap (LdrChain): config/shaders/Fxaa.slang, and ColorGrade.slang compiled with GRADE_LUT, GRADE_VIGNETTE or both
         static constexpr auto fxaa = "Fxaa"_intern;
         static constexpr auto colorGradeLut = "ColorGradeLut"_intern;

@@ -69,6 +69,22 @@ struct LitPoint {
     float lightCount;
 };
 
+// The environment's prefiltered radiance that a surface of `roughness` mirrors toward the viewer, before its intensity
+float3 ReflectedEnvironment(Sampler2D environmentMap, float3 normal, float3 toViewer, float roughness) {
+    // The sky turns by the yaw: the directions it is asked for turn the other way
+    const float3 reflected = RotateAboutY(ReflectionVector(normal, toViewer), frame.environment.z, -frame.environment.w);
+    return environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(roughness, frame.environment.y)).rgb;
+}
+
+// The radiance that the specular part of LitColor()'s ambient light takes: what a screen-space reflection puts the picture in the place of
+float3 AmbientSpecularRadiance(Sampler2D environmentMap, float3 normal, float3 toViewer, float roughness) {
+    float3 radiance = frame.lit.ambientColor.rgb;
+    if (frame.environment.x > 0.0) {
+        radiance = ReflectedEnvironment(environmentMap, normal, toViewer, roughness) * frame.environment.x;
+    }
+    return radiance;
+}
+
 // What a point sends toward the camera before the fog. `environmentMap` is the environment's prefiltered radiance, not read without one
 float3 LitColor(Sampler2D environmentMap, LitPoint shaded) {
     const PbrSurface pbr = shaded.surface;
@@ -80,9 +96,8 @@ float3 LitColor(Sampler2D environmentMap, LitPoint shaded) {
         // The sky turns by the yaw: the directions it is asked for turn the other way
         const float yawCosine = frame.environment.z;
         const float yawSine = -frame.environment.w;
-        const float3 reflected = RotateAboutY(ReflectionVector(shaded.normal, toViewer), yawCosine, yawSine);
         const float3 irradiance = EnvironmentIrradiance(frame.irradiance, RotateAboutY(shaded.normal, yawCosine, yawSine));
-        const float3 prefiltered = environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(pbr.roughness, frame.environment.y)).rgb;
+        const float3 prefiltered = ReflectedEnvironment(environmentMap, shaded.normal, toViewer, pbr.roughness);
         color = shaded.emission + PbrEnvironmentResponse(pbr, shaded.normal, toViewer, irradiance, prefiltered, shaded.occlusion) * frame.environment.x + sun;
     } else {
         color = shaded.emission + PbrAmbientResponse(pbr, shaded.normal, toViewer) * (frame.lit.ambientColor.rgb * shaded.occlusion) + sun;

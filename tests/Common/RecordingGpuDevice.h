@@ -697,6 +697,7 @@ namespace BECore::Tests {
         void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
         void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
         void SetViewport(const Rect&) override {}
+        void SetScissor(const Rect&) override {}
         using IGpuDevice::SetTexture;
         void SetTexture(uint32_t, ITexture&, const TextureSampling&) override {}
         void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}

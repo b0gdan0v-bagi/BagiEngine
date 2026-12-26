@@ -48,6 +48,7 @@ namespace BECore::Tests {
                     ShaderIds::motionBlurTileY,
                     ShaderIds::motionBlurNeighbors,
                     ShaderIds::motionBlurGather,
+                    ShaderIds::lit3DReflectInstanced,
                     ShaderIds::screenReflectionCopy,
                     ShaderIds::screenReflectionDownsample,
                     ShaderIds::fxaa,
