@@ -23,6 +23,8 @@ float4 fsMain(SpriteVertexOutput input) : SV_Target {
     const float2 reach = width / float2(textureWidth, textureHeight);
 
     float around = 0.0;
+    // Unrolled: the loop would stay one with a `break` in GLSL ES, where ANGLE on Direct3D 11 samples mip level 0 inside it
+    [ForceUnroll]
     for (int i = 0; i < 8; ++i) {
         // Half way too: at the full width alone a part thinner than the line would be stepped over
         around = max(around, SampleSpriteInside(input, input.uv + kDirections[i] * reach).a);

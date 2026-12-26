@@ -272,12 +272,15 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
     const float3 tangent = (dp2perp * duv1.x + dp1perp * duv2.x) * handedness;
     const float3 bitangent = (dp2perp * duv1.y + dp1perp * duv2.y) * handedness;
     const float longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
-    if (!(longest > 0.0)) {
-        return surface;  // UVs that do not change over the surface
+    // One return: an early one becomes a loop with a `break` in GLSL ES, where ANGLE on Direct3D 11 gives 0 for the derivatives above
+    float3 normal = surface;
+    // UVs that do not change over the surface keep its own normal
+    if (longest > 0.0) {
+        const float3 map = texel * 2.0 - 1.0;
+        const float2 lean = float2(map.x, -map.y) * (scale * rsqrt(longest));
+        normal = normalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
     }
-    const float3 map = texel * 2.0 - 1.0;
-    const float2 lean = float2(map.x, -map.y) * (scale * rsqrt(longest));
-    return normalize(tangent * lean.x + bitangent * lean.y + surface * map.z);
+    return normal;
 }
 #endif
 
