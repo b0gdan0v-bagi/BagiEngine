@@ -412,6 +412,12 @@ namespace BECore::Tests {
                   "---@return UIElement|nil\n"
                   "function ScriptSelf:element(name) end\n"
                   "\n"
+                  "---The object of the scene's system of that type, nil while the scene has made none.\n"
+                  "---@generic T\n"
+                  "---@param name `T`\n"
+                  "---@return T|nil\n"
+                  "function ScriptSelf:sceneSystem(name) end\n"
+                  "\n"
                   "### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n"
                   "\n"
                   "- DoorComponent: width, mode, tags, links, target, tint, Toggle\n"
@@ -503,6 +509,51 @@ namespace BECore::Tests {
         EXPECT_NE(text->find("---@param by Vec3d\n"), String::npos) << text->c_str();
         EXPECT_NE(text->find("function StarComponent:Move(by) end"), String::npos) << text->c_str();
         EXPECT_EQ(text->find("Place"), String::npos) << text->c_str();
+    }
+
+    TEST_F(ScriptGuideTest, AMethodOfStructsListsAndLinksHasAStubByTheRuleOfTheHost) {
+        SchemaAnswer schema;
+        TypeSchemaEntry& hit = Add(schema, "Hit");
+        hit.fields.push_back(Field("node", Kind("node")));
+        hit.fields.push_back(Field("distance", Kind("float")));
+        Add(schema, "Branch").fields.push_back(Field("children", Holding("list", Named("object", "Branch"))));
+        Add(schema, "Bag").fields.push_back(Field("counts", Holding("map", Kind("int32"), Kind("string"))));
+        Add(schema, "Sack").fields.push_back(Field("bags", Holding("list", Named("object", "Bag"))));
+        Add(schema, "DoorComponent");
+        const Desc constNode = Kind("node");
+        constNode->constPointee = true;
+
+        TypeSchemaEntry& world = Add(schema, "World");
+        world.methods.push_back(Method("Cast", {{"from", Named("opaque", "Vec3")}, {"skip", constNode}}, Holding("list", Named("object", "Hit"))));
+        world.methods.push_back(Method("Open", {{"by", Named("uint64", "NodeId")}}, Named("component", "DoorComponent")));
+        world.methods.push_back(Method("Grow", {{"from", Named("object", "Branch")}}, Kind("node")));
+        world.methods.push_back(Method("Owner", {}, constNode));
+        world.methods.push_back(Method("Pack", {{"sack", Named("object", "Sack")}}, Kind("void")));
+        world.methods.push_back(Method("Lost", {{"what", Named("object", "Nowhere")}}, Kind("void")));
+
+        const auto stubs = MakeScriptGuide(schema, "World");
+        const auto fields = MakeScriptGuide(schema, "Hit");
+
+        ASSERT_TRUE(stubs.has_value());
+        EXPECT_EQ(*stubs, "do\n"
+                          "    ---@class World\n"
+                          "    local World = {}\n"
+                          "\n"
+                          "    ---@param from Vec3\n"
+                          "    ---@param skip ScriptNode\n"
+                          "    ---@return Hit[]\n"
+                          "    function World:Cast(from, skip) end\n"
+                          "\n"
+                          "    ---@param by ScriptNode\n"
+                          "    ---@return DoorComponent|nil\n"
+                          "    function World:Open(by) end\n"
+                          "\n"
+                          "    ---@param from Branch\n"
+                          "    ---@return ScriptNode|nil\n"
+                          "    function World:Grow(from) end\n"
+                          "end\n");
+        ASSERT_TRUE(fields.has_value());
+        EXPECT_EQ(*fields, "---@class Hit\n---@field node ScriptNode|nil\n---@field distance number\n");
     }
 
     TEST_F(ScriptGuideTest, AnUnknownTypeIsRefusedWithTheWayToTheList) {

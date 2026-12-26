@@ -254,6 +254,13 @@ namespace BECore::Tests {
         EXPECT_EQ(component->kind.View(), "component");
         ASSERT_TRUE(component->object.has_value());
         EXPECT_EQ(component->object->View(), "LinkProbeComponent");
+
+        // What the script stubs are written by: what may not be given to a script, and a number that is a node to it
+        EXPECT_FALSE(node->constPointee.has_value());
+        EXPECT_TRUE(component->constPointee.value_or(false));
+        const auto id = MakeTypeSchemaDesc(DescribeType<NodeId>());
+        ASSERT_TRUE(id->object.has_value());
+        EXPECT_EQ(id->object->View(), "NodeId");
     }
 
 }  // namespace BECore::Tests

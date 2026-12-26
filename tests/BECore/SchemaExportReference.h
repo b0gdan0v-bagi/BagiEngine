@@ -211,6 +211,9 @@ namespace BECore::Tests {
         if (desc.capacity != 0) {
             writer.Member("capacity", desc.capacity);
         }
+        if (desc.constPointee) {
+            writer.Member("constPointee", true);
+        }
         if (desc.element != nullptr) {
             writer.Key("element");
             WriteReferenceTypeDesc(writer, *desc.element);
@@ -234,6 +237,8 @@ namespace BECore::Tests {
             writer.Member("object", desc.ObjectName());
         } else if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
             writer.Member("object", *math);
+        } else if (desc.nodeId) {
+            writer.Member("object", StringView("NodeId"));
         }
         if (isReference) {
             const StringView target = desc.referenceTarget == ReferenceTarget::Node ? "node" : desc.referenceTarget == ReferenceTarget::Component ? "component" : "asset";

@@ -152,6 +152,12 @@ function ScriptNode:element(name) end
 ---@param name string
 ---@return UIElement|nil
 function ScriptSelf:element(name) end
+
+---The object of the scene's system of that type, nil while the scene has made none.
+---@generic T
+---@param name `T`
+---@return T|nil
+function ScriptSelf:sceneSystem(name) end
 )";
         /// What LuauHost gives every UI element besides its reflected members, the same lines `tools/schema/schema_to_luals.py` writes
         constexpr Array<StringView, 5> kElementComponentStub = {"---The component of that type of the element, nil when it has none.", "---@generic T", "---@param type `T`", "---@return T|nil",
@@ -299,6 +305,9 @@ function bagi.charts.cell(name, column, row, value) end
         constexpr StringView kNoNames = "(none)";
 
         constexpr StringView kAny = "any";
+        constexpr StringView kScriptNode = "ScriptNode";
+        /// The `object` of a `uint64` that is a `NodeId`
+        constexpr StringView kNodeId = "NodeId";
         /// What a field of a turn takes besides its table
         constexpr StringView kTurnForms = "|number|vector";
         constexpr StringView kSelfParameter = "self";
@@ -330,6 +339,16 @@ function bagi.charts.cell(name, column, row, value) end
             return desc.object && EnumUtils<MathType>::Cast(desc.object->View()).has_value();
         }
 
+        bool IsNodeId(const TypeSchemaDesc& desc) {
+            return desc.object && desc.object->View() == kNodeId;
+        }
+
+        /// A value a script holds as a node or a component, or nil for none
+        bool IsLink(const TypeSchemaDesc& desc) {
+            const TypeKind kind = KindOf(desc);
+            return kind == TypeKind::Node || kind == TypeKind::Component || (kind == TypeKind::UInt64 && IsNodeId(desc));
+        }
+
         /// A turn that a script writes: it takes degrees too (BECore/Scripting/CLAUDE.md, "Reads and writes")
         bool IsTurn(const TypeSchemaDesc& desc) {
             return KindOf(desc) == TypeKind::Opaque && desc.object && desc.object->View() == EnumUtils<MathType>::ToString(MathType::Quat);
@@ -356,8 +375,11 @@ function bagi.charts.cell(name, column, row, value) end
                 case TypeKind::UInt8:
                 case TypeKind::UInt16:
                 case TypeKind::UInt32:
-                case TypeKind::UInt64:
                     return "integer";
+                case TypeKind::UInt64:
+                    return String(IsNodeId(*desc) ? kScriptNode : "integer");
+                case TypeKind::Node:
+                    return String(kScriptNode);
                 case TypeKind::Float:
                 case TypeKind::Double:
                     return "number";
@@ -377,6 +399,7 @@ function bagi.charts.cell(name, column, row, value) end
                     return IsMathObject(*desc) ? String(desc->object->View()) : String(kAny);
                 case TypeKind::Object:
                 case TypeKind::Pointer:
+                case TypeKind::Component:
                     return desc->object && types.contains(desc->object->View()) ? String(desc->object->View()) : String(kAny);
                 case TypeKind::List: {
                     const String element = LuaType(desc->element.Get(), types);
@@ -398,34 +421,13 @@ function bagi.charts.cell(name, column, row, value) end
             return KindOf(desc) == TypeKind::Optional && desc.element ? *desc.element.Get() : desc;
         }
 
-        /// Whether a method may take or give @p desc when a script calls it (BECore/Scripting/CLAUDE.md, "Calls")
-        bool CrossesAsValue(const TypeSchemaDesc& desc) {
-            const TypeSchemaDesc& held = Held(desc);
-            switch (KindOf(held)) {
-                case TypeKind::Bool:
-                case TypeKind::Int8:
-                case TypeKind::Int16:
-                case TypeKind::Int32:
-                case TypeKind::Int64:
-                case TypeKind::UInt8:
-                case TypeKind::UInt16:
-                case TypeKind::UInt32:
-                case TypeKind::UInt64:
-                case TypeKind::Float:
-                case TypeKind::Double:
-                case TypeKind::String:
-                case TypeKind::Enum:
-                    return true;
-                case TypeKind::Opaque:
-                    return IsMathObject(held);
-                default:
-                    return false;
+        /// The annotation of what the engine hands to a script, where a link may be nil
+        String GivenType(const TypeSchemaDesc& desc, const TypeMap& types) {
+            String type = LuaType(&desc, types);
+            if (IsLink(desc) && type != kAny) {
+                Append(type, "|nil");
             }
-        }
-
-        bool ScriptCanCall(const TypeSchemaMethod& method) {
-            return method.callable && eastl::all_of(method.params.begin(), method.params.end(), [](const TypeSchemaParam& param) { return CrossesAsValue(*param.type.Get()); }) &&
-                   (KindOf(*method.result.Get()) == TypeKind::Void || CrossesAsValue(*method.result.Get()));
+            return type;
         }
 
         /// The entries of a type and of its ancestors, the type first; empty for a name the schema does not have
@@ -440,6 +442,74 @@ function bagi.charts.cell(name, column, row, value) end
                 found = entry->parent ? types.find(entry->parent->View()) : types.end();
             }
             return chain;
+        }
+
+        /// The rule of `ScriptShapeOf` read off the schema, for one direction of a signature: a `const` link is taken but never given
+        class CrossingWalk {
+        public:
+            CrossingWalk(const TypeMap& types, bool given) : _types(types), _given(given) {}
+
+            bool Carries(const TypeSchemaDesc& desc) {
+                switch (KindOf(desc)) {
+                    case TypeKind::Bool:
+                    case TypeKind::Int8:
+                    case TypeKind::Int16:
+                    case TypeKind::Int32:
+                    case TypeKind::Int64:
+                    case TypeKind::UInt8:
+                    case TypeKind::UInt16:
+                    case TypeKind::UInt32:
+                    case TypeKind::UInt64:
+                    case TypeKind::Float:
+                    case TypeKind::Double:
+                    case TypeKind::String:
+                    case TypeKind::Enum:
+                        return true;
+                    case TypeKind::Opaque:
+                        return IsMathObject(desc);
+                    case TypeKind::Optional:
+                    case TypeKind::List:
+                        return desc.element && Carries(*desc.element.Get());
+                    case TypeKind::Node:
+                    case TypeKind::Component:
+                        return !(_given && desc.constPointee.value_or(false));
+                    case TypeKind::Object:
+                        return desc.object && CarriesFields(desc.object->View());
+                    default:
+                        return false;
+                }
+            }
+
+        private:
+            bool CarriesFields(StringView name) {
+                if (!_types.contains(name)) {
+                    return false;
+                }
+                // A struct that is being walked answers for itself
+                if (!_entered.insert(name).second) {
+                    return true;
+                }
+                for (const TypeSchemaEntry* const owner : Chain(name, _types)) {
+                    for (const TypeSchemaField& field : owner->fields) {
+                        if (!Carries(*field.type.Get())) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            const TypeMap& _types;
+            const bool _given;
+            HashSet<StringView> _entered;
+        };
+
+        bool ScriptCanCall(const TypeSchemaMethod& method, const TypeMap& types) {
+            CrossingWalk taken(types, false);
+            if (!method.callable || !eastl::all_of(method.params.begin(), method.params.end(), [&taken](const TypeSchemaParam& param) { return taken.Carries(*param.type.Get()); })) {
+                return false;
+            }
+            return KindOf(*method.result.Get()) == TypeKind::Void || CrossingWalk(types, true).Carries(*method.result.Get());
         }
 
         /// A comment of an annotation ends with its line
@@ -480,7 +550,7 @@ function bagi.charts.cell(name, column, row, value) end
             if (field.attributes.tooltip && !field.attributes.tooltip->View().empty()) {
                 note(OneLine(field.attributes.tooltip->View()));
             }
-            String type = LuaType(field.type.Get(), types);
+            String type = GivenType(*field.type.Get(), types);
             if (IsTurn(*field.type.Get()) && !field.attributes.readonly.value_or(false)) {
                 Append(type, kTurnForms);
             }
@@ -500,7 +570,7 @@ function bagi.charts.cell(name, column, row, value) end
                 lines.push_back("---@param {}{} {}"_format(name, optional ? "?" : "", LuaType(&Held(*param.type.Get()), types)));
             }
             if (KindOf(*method.result.Get()) != TypeKind::Void) {
-                lines.push_back("---@return {}"_format(LuaType(method.result.Get(), types)));
+                lines.push_back("---@return {}"_format(GivenType(*method.result.Get(), types)));
             }
             lines.push_back("function {}:{}({}) end"_format(owner, method.name.View(), names));
         }
@@ -522,7 +592,7 @@ function bagi.charts.cell(name, column, row, value) end
             }
             Vector<String> stubs;
             for (const TypeSchemaMethod& method : entry.methods) {
-                if (ScriptCanCall(method) && !fieldNames.contains(method.name.View()) && !IsLuaKeyword(method.name.View())) {
+                if (ScriptCanCall(method, types) && !fieldNames.contains(method.name.View()) && !IsLuaKeyword(method.name.View())) {
                     stubs.push_back({});
                     AppendMethodStub(stubs, name, method, types);
                 }

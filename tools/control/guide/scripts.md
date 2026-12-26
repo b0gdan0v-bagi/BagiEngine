@@ -764,6 +764,22 @@ bagi.set(app, "slots[0]", 3)
 
 The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`, and `:remove()`, which does nothing).
 
+## Methods with tables, lists and nodes
+<!-- keywords: method arguments, struct, list result, out list, sceneSystem, scene system, component argument -->
+
+```lua
+local waves = self:sceneSystem("WaveSystem")        -- a system of the scene by its type name, nil while the scene has made none
+local spawned = waves:Spawn({ count = 3, at = self:node("Gate") })
+for _, enemy in spawned do enemy.visible = true end
+```
+
+The block shows the form only. `script_guide` with `type` gives a stub of each method a script can call, with the types it names; a method with no stub cannot be called.
+
+- A struct is a table by field name: a field left out keeps its default, an unknown one refuses the call. A list is a table from 1. An enum is its name, a math value as in "Values" (a `Quat` is the table here, never degrees).
+- A node is a node value, a component the object that `self:component` gives. A removed node or a component of another type is `bad_arguments`, and the method does not run.
+- A struct or a list given back is a new table, so read it directly: `hits[1].node`. Where the C++ method fills a list of its caller (the hits of a ray), that list is its result.
+- A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
+
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->
 

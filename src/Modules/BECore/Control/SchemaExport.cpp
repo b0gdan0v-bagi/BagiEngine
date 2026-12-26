@@ -392,6 +392,12 @@ namespace BECore {
             default:
                 break;
         }
+        if (desc.nodeId) {
+            result->object = TextView("NodeId");  // a `uint64` that a script holds as a node
+        }
+        if (desc.constPointee) {
+            result->constPointee = true;
+        }
         if (desc.element != nullptr) {
             result->element = MakeTypeSchemaDesc(*desc.element);
         }
