@@ -402,6 +402,7 @@ namespace BECore {
     }
 
     void InputMap::ReleasePointers() {
+        ++_pointerReleaseCount;
         if (!_pointerHolds.empty()) {
             _pointerHolds.clear();
             Commit();
@@ -427,6 +428,7 @@ namespace BECore {
         _mouse = {};
         _gamepads = {};
         _pointerHolds.clear();
+        ++_pointerReleaseCount;
         _pendingMovement = {};
         _movement = {};
         eastl::fill(_actions.begin(), _actions.end(), ActionState{});

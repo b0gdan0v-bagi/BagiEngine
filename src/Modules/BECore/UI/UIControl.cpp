@@ -427,7 +427,7 @@ namespace BECore {
             out.interactive = element.IsInteractive();
             out.blocksInput = element.blocksInput;
             out.hovered = element.hovered;
-            out.pressed = element.pressed;
+            out.pressed = element.pressed || element.held;
             if (resolved != nullptr) {
                 const Rect& rect = element.rect;
                 out.visible = !rect.IsEmpty();

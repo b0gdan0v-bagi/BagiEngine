@@ -8,6 +8,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIAmbient.h>
+#include <BECore/UI/UICanvasHolds.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UICanvasSeam.h>
 #include <BECore/UI/UICanvasTextFocus.h>
@@ -39,7 +40,8 @@ namespace BECore {
      *
      * **Input** (the rules: `UI/CLAUDE.md`, "Canvases"). The canvas registers as a UIInput handler, with the draw rank of its node as the order, uses the layout of its
      * last draw, and follows a press that it consumed to the release. The press of an element that `IsInteractive()` and the motion while it is held reach the element
-     * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`.
+     * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`. An element that `HoldsPointer()` takes its pointer apart from all of that
+     * (UICanvasHolds).
      *
      * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
      * click). The hit element is asked about a wheel turn before the views (`UIElement::OnWheel`). The draw moves the views by the game time of the frame and asks the loop for the next one while one
@@ -115,6 +117,7 @@ namespace BECore {
         /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
         bool OnBack() override;
         [[nodiscard]] bool BlocksBack() const override;
+        /// Also ends the hold of @p which: a pointer that left is one the canvas cannot follow
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
@@ -212,7 +215,7 @@ namespace BECore {
             return _textFocus.GetFocused();
         }
 
-        /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between
+        /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between. The press of a held control is not counted
         BE_CPP_ONLY("tools and tests: whether a press is held") [[nodiscard]] bool HoldsPress() const {
             return _input.HoldsAnyButton();
         }
@@ -272,6 +275,14 @@ namespace BECore {
         // Pointer state of the interactive elements (UIElement::hovered, pressed, OnClick)
         void SetHovered(UIElement* element);
         void ClearPointerState();
+        /// A left press on an element that `HoldsPointer()`
+        void PressHold(UIElement& element, const SDL_MouseButtonEvent& event);
+        /// A motion of a pointer of `_holds` with the left button down
+        void MoveHold(const SDL_MouseMotionEvent& event);
+        /// Ends the holds that InputMap dropped already and those of elements that show another item of a list
+        void EndStaleHolds();
+        /// At the draw, with the draw list of the tree as it is: ends the holds of elements that are no longer drawn or take no input
+        void EndLostHolds();
         /// Tells the tooltip rule what the pointer is over (@p under, null for nothing) and whether it is a finger, from an event
         void UpdateTooltip(UIElement* under, bool touch);
         /// Feeds the rule again with the same pointer at the time now (every draw, so a delay runs out with no event)
@@ -320,6 +331,8 @@ namespace BECore {
         IntrusivePtr<UIElement> _hovered;                // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;                // the interactive element the left button went down on and is not up yet
         uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
+        UICanvasHolds _holds;                            // the pointers of held elements
+        uint32_t _hoverPointer = 0;                      // the pointer that `_hovered` and `_pointerOver` follow
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw
         bool _extendWarned = false;                      // the ignored `extendToOutput` of a Screen or World canvas was reported
         bool _authoredAdopted = false;                   // Initialize() has handed `_elements` and `_variants` to the layout

@@ -79,6 +79,10 @@ namespace BECore {
         void ReleasePointer(uint32_t which);
         /// The same for every pointer
         void ReleasePointers();
+        /// Moves at each release of all pointers (ReleasePointers(), ReleaseAll()): a control that held before one holds nothing since
+        [[nodiscard]] uint32_t GetPointerReleaseCount() const {
+            return _pointerReleaseCount;
+        }
 
         /// Adds mouse movement in window units, +y down, to what the next LatchMouseMovement() takes
         void AddMouseMovement(float dx, float dy);
@@ -178,6 +182,7 @@ namespace BECore {
         Array<uint16_t, kMouseButtons> _mouse{};     // bit 0 the mouse, then a bit per finger and one for the synthesized touch
         Array<Gamepad, kMaxGamepads> _gamepads{};
         FixedVector<PointerHold, kMaxPointerHolds> _pointerHolds;
+        uint32_t _pointerReleaseCount = 0;
         Array<float, kMovementSides> _pendingMovement{};  // added since the last latch
         Array<float, kMovementSides> _movement{};         // what the mouse axes read in this game frame
     };

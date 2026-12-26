@@ -180,6 +180,10 @@ namespace BECore {
         return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->TakesPointer(); });
     }
 
+    bool UIElement::HoldsPointer() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->HoldsPointer(); });
+    }
+
     bool UIElement::ClaimsDrag(bool horizontal) const {
         return std::any_of(components.begin(), components.end(), [this, horizontal](const auto& component) { return component->ClaimsDrag(*this, horizontal); });
     }
@@ -233,7 +237,7 @@ namespace BECore {
         }
         // A press that moved off the element is not shown as pressed: letting go there does nothing
         const bool checked = std::any_of(components.begin(), components.end(), [this](const auto& component) { return component->IsChecked(*this); });
-        return {hovered, pressed && hovered, IsDisabled(), selected, checked};
+        return {hovered, (pressed && hovered) || held, IsDisabled(), selected, checked};
     }
 
     bool UIElement::IsDisabled() const {
@@ -382,6 +386,20 @@ namespace BECore {
         for (size_t i = 0; i < components.size(); ++i) {
             const IntrusivePtr<UIComponent> component = components[i];
             component->OnPointerOut(*this);
+        }
+    }
+
+    void UIElement::OnHold(uint32_t which, float x, float y) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnHold(*this, which, x, y);
+        }
+    }
+
+    void UIElement::OnHoldEnd(uint32_t which) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnHoldEnd(*this, which);
         }
     }
 
