@@ -114,6 +114,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArenaVector<EditorCommandInputAnswer>> inputs;
         BE_REFLECT_FIELD TextView label;
         BE_REFLECT_FIELD Optional<EditorCommandPanelAnswer> panel;
+        /// Why the host does not offer the row and what to do instead (`FindEditorCommandUnavailableReason`); absent when it does
+        BE_REFLECT_FIELD Optional<TextView> unavailable;
         /// The bindings of the panel that show how far a long row has come (`EditorLongRow`), `editor_panels {id, bind}` reads them; present for a row that is long for some
         /// argument, absent for any other
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> watch;

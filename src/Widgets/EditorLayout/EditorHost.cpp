@@ -45,15 +45,42 @@ namespace BECore {
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
         constexpr StringView kNeedsArtGenBridge[] = {"view.generate", "artgen."};
 
-        /// What a phone cannot do on top of kNotInBrowser, matched like it: Play mode has no ImGui, so only a keyboard's chord would lead back from it, nothing hands a file out of
-        /// the app's storage, and the editor that makes games does not run on a phone
-        constexpr StringView kNotOnPhone[] = {"mode.toggle", "editLayer.export", "help.getEditor"};
+        struct UnofferedRow {
+            StringView id;
+            StringView reason;
+        };
+
+        /// What a phone cannot do on top of kNotInBrowser, each row with why
+        constexpr UnofferedRow kNotOnPhone[] = {
+            {"mode.toggle", "Play mode has no ImGui, so on a phone only a keyboard\nwould lead back from it."},
+            {"editLayer.export", "Nothing on a phone hands a file out of the app's storage."},
+            {"help.getEditor", "The editor that makes apps does not run on a phone."},
+        };
 
         /// What needs an edit layer, a folder of the editor's own that keeps the saves, matched like kNotInBrowser
         constexpr StringView kNeedsEditLayer[] = {"editLayer."};
 
         /// What sends a person to the editor that makes games, matched like kNotInBrowser: of no use where this one can
         constexpr StringView kOnlyWithoutProjects[] = {"help.getEditor"};
+
+        // The reasons are read by an agent and, broken into lines, by a person in a menu
+        constexpr StringView kNoTemplatesReason = "This program ships no project templates,\nso it makes and opens no projects.";
+        constexpr StringView kDeveloperCheckoutReason = "This program is not a downloaded editor,\nso it sends nobody to download one.";
+        constexpr StringView kMakesAppsReason = "This editor makes new apps itself.";
+        constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
+        constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
+        constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
+                                                   "for a Mac exports a project, and a build of the engine's\n"
+                                                   "sources does with\n"
+                                                   "python3 tools/export/export.py build --project <folder>";
+        constexpr StringView kNoExportNoProjectsReason = "This editor has no export tool and no projects.\n"
+                                                         "Make an app of your own in the plain BagiEngine editor\n"
+                                                         "(File > Get the editor to make an app...).";
+        constexpr StringView kNoExportHereReason = "No program can be started here, so nothing is exported.\n"
+                                                   "Export with the downloaded editor for a Mac, or with\n"
+                                                   "a build of the engine's sources.";
+        constexpr StringView kNotInBrowserReason = "A browser page or a phone cannot do this: it needs a program,\n"
+                                                   "a file watch or a file to take away.";
 
         template <size_t N>
         bool IsListed(const StringView (&table)[N], StringView commandId) {
@@ -156,19 +183,46 @@ namespace BECore {
         SealedPackageOfTest() = sealed;
     }
 
-    bool IsEditorCommandAvailable(StringView commandId) {
+    Optional<StringView> FindEditorCommandUnavailableReason(StringView commandId) {
         if (IsListed(kNeedsTemplates, commandId) && !ShipsTemplates()) {
-            return false;
+            return kNoTemplatesReason;
         }
         const EditorHostKind host = GetEditorHost();
-        if (IsListed(kOnlyWithoutProjects, commandId) &&
-            ((host == EditorHostKind::Desktop && !IsEditorSealedPackage()) || IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView()))) {
-            return false;
+        if (IsListed(kOnlyWithoutProjects, commandId)) {
+            if (host == EditorHostKind::Desktop && !IsEditorSealedPackage()) {
+                return kDeveloperCheckoutReason;
+            }
+            if (IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView())) {
+                return kMakesAppsReason;
+            }
         }
         if (host == EditorHostKind::Desktop) {
-            return !IsListed(kNeedsEditLayer, commandId) && HasEngineTool(commandId);
+            if (IsListed(kNeedsEditLayer, commandId)) {
+                return kNoEditLayerReason;
+            }
+            if (HasEngineTool(commandId)) {
+                return {};
+            }
+            if (!IsListed(kNeedsExportScript, commandId)) {
+                return kNoArtGenReason;
+            }
+            // Only the editor that makes apps ships templates, so it is told apart from an app's own editor
+            return ShipsTemplates() ? kNoExportToolReason : kNoExportNoProjectsReason;
         }
-        return !IsListed(kNotInBrowser, commandId) && (host != EditorHostKind::Phone || !IsListed(kNotOnPhone, commandId));
+        if (IsListed(kNotInBrowser, commandId)) {
+            return IsListed(kNeedsExportScript, commandId) ? kNoExportHereReason : kNotInBrowserReason;
+        }
+        if (host == EditorHostKind::Phone) {
+            const auto refused = std::ranges::find(kNotOnPhone, commandId, &UnofferedRow::id);
+            if (refused != std::end(kNotOnPhone)) {
+                return refused->reason;
+            }
+        }
+        return {};
+    }
+
+    bool IsEditorCommandAvailable(StringView commandId) {
+        return !FindEditorCommandUnavailableReason(commandId).has_value();
     }
 
     ReloadNoticeContent ReloadNoticeText(EditLayerState state) {

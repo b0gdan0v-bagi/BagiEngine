@@ -46,6 +46,10 @@ namespace BECore {
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 
+    /// Why the host does not offer @p commandId and what to do instead, or nothing when it does (the rule is `IsEditorCommandAvailable`'s).
+    /// A static text, broken with `\n` into lines short enough for a menu
+    [[nodiscard]] Optional<StringView> FindEditorCommandUnavailableReason(StringView commandId);
+
     /// The notice of an editor with an edit layer (a browser's, a phone's): what is kept and what is not, as a window title and one paragraph
     struct ReloadNoticeContent {
         StringView title;

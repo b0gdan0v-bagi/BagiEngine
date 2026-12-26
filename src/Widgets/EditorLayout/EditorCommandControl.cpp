@@ -178,9 +178,13 @@ namespace BECore {
         void AnswerInfo(ControlCall& call, const EditorCommand& row) {
             const StringView id = row.id.ToStringView();
             const Optional<StringView> refusal = FindAgentRefusal(id);
-            const bool available = IsEditorCommandAvailable(id);
+            const Optional<StringView> unavailable = FindEditorCommandUnavailableReason(id);
+            const bool available = !unavailable;
             EditorCommandInfoAnswer answer;
             answer.available = available;
+            if (unavailable) {
+                answer.unavailable = TextView(*unavailable);
+            }
             answer.enabled = available && !refusal && FindClosedOwner(id) == nullptr;
             answer.group = TextView(GetCommandGroup(id));
             answer.id = TextView(id);
@@ -482,8 +486,8 @@ namespace BECore {
             if (const EditorCommandArgument* const spec = FindCommandArgument(rowId); spec != nullptr && spec->kind == EditorArgumentKind::Integer && text) {
                 text = Format("{}", *ParseWholeNumber(StringView(*text)));
             }
-            if (!IsEditorCommandAvailable(rowId)) {
-                call.Fail(EditorCommandControlErrors::kCommandUnavailable, Format("'{}' is not offered by this editor (a browser page or a program without the tool it needs)", rowId));
+            if (const Optional<StringView> reason = FindEditorCommandUnavailableReason(rowId)) {
+                call.Fail(EditorCommandControlErrors::kCommandUnavailable, Format("'{}' is not offered by this editor: {}", rowId, *reason));
                 return;
             }
             if (const IPanelControl* const closed = FindClosedOwner(rowId)) {
