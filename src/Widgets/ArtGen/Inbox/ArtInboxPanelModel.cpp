@@ -1,11 +1,17 @@
 #include "ArtInboxPanelModel.h"
 
+#include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Events/RenderEvents.h>
 #include <Generated/ArtInboxPanelModel.gen.hpp>
+#include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/ArtGen/ArtGenDrag.h>
+#include <Widgets/ArtGen/ArtGenSound.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxControl.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -26,6 +32,17 @@ namespace BECore {
             return text;
         }
 
+        /// The line of a done accept: what was written
+        String AcceptedText(const ArtGenAcceptAnswer& answer, StringView name) {
+            if (answer.model) {
+                return Format("Accepted as {}", *answer.model);
+            }
+            if (const Optional<String>& sound = answer.clip ? answer.clip : answer.wav) {
+                return Format("Accepted as {}", *sound);
+            }
+            return answer.texturePath ? Format("Accepted as '{}' ({})", name, *answer.texturePath) : Format("Accepted as '{}'", name);
+        }
+
     }  // namespace
 
     ArtInboxPanelModel::ArtInboxPanelModel() = default;
@@ -37,6 +54,7 @@ namespace BECore {
                 server->Suspend();
             }
         }
+        StopSound();
         DropTiles();
     }
 
@@ -86,7 +104,12 @@ namespace BECore {
         if (ArtInboxServer* server = session.GetArtInboxServer()) {
             server->SetPanelOpen(open);
         }
-        if (open) {
+        if (!open) {
+            StopSound();
+            // The next refresh, after a reopening, loads them again
+            DropTiles();
+            _stale = true;
+        } else {
             // Files may have been put under artgen/out by hand, such as the archive of a CI run
             session.GetInbox().Rescan();
         }
@@ -103,11 +126,43 @@ namespace BECore {
             _serverVersion = serverVersion;
             Refresh();
         }
+        UpdatePicked();
+    }
+
+    void ArtInboxPanelModel::UpdatePicked() {
+        ArtInboxPickedView& view = _view.picked;
+        if (_playing.IsValid() && !CoreManager::GetAudio().IsPlaying(_playing)) {
+            _playing = AudioHandle{};
+            _playingSeed.reset();
+        }
+        StringView model;
+        view.isSound = false;
+        view.canListen = false;
+        for (ArtInboxTile& tile : _tiles) {
+            if (!tile.measured && tile.clip && tile.clip->GetState() == ResourceState::Loaded) {
+                tile.waveform = BuildArtGenWaveform(DecodedOfArtGenClip(*tile.clip), kArtGenWaveformBuckets);
+                tile.seconds = tile.clip->GetDurationSeconds();
+                tile.measured = true;
+            }
+            if (tile.seed != _seed) {
+                continue;
+            }
+            if (tile.kind == kKindModel) {
+                model = StringView(tile.path);
+            }
+            view.isSound = tile.kind == kKindAudio;
+            view.canListen = view.isSound && tile.measured;
+        }
+        _modelView.Show(model);
+        view.playing = _playingSeed.has_value();
+        view.haveNode = GetSession().GetSelectedNodeIfAlive() != nullptr;
+        view.canAccept = view.has && _seed && IsValidSpriteName(StringView(view.name));
     }
 
     void ArtInboxPanelModel::EndUpdate() {
         const Optional<int64_t> picked = std::exchange(_pickedSeed, std::nullopt);
         if (picked && picked != _seed) {
+            StopSound();
             _seed = picked;
             SetMessage({}, false);
             _stale = true;
@@ -169,15 +224,17 @@ namespace BECore {
             _seed.reset();
             view.title.clear();
             view.details.clear();
+            view.madeFor.clear();
+            view.hasMadeFor = false;
+            StopSound();
             DropTiles();
             return;
         }
         SyncTiles(*order);
         view.title = order->subject.empty() ? order->folder : order->subject;
         view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, ShortDate(StringView(order->date)));
-        if (!order->madeFor.empty()) {
-            view.details += Format(", made for {}", order->madeFor);
-        }
+        view.madeFor = order->madeFor.empty() ? String() : Format("made for {}", order->madeFor);
+        view.hasMadeFor = !view.madeFor.empty();
         for (const ArtInboxTile& tile : _tiles) {
             if (tile.seed == _seed) {
                 view.canChoose = !tile.chosen;
@@ -194,6 +251,7 @@ namespace BECore {
             same = _tiles[i].path == order.variants[i].path;
         }
         if (!same) {
+            StopSound();
             DropTiles();
             auto& resources = CoreManager::GetResourceManager();
             for (const ArtInboxVariant& variant : order.variants) {
@@ -203,6 +261,8 @@ namespace BECore {
                 tile.kind = variant.kind;
                 if (variant.kind == kKindImage) {
                     tile.texture = resources.Load<ITexture>(StringView(variant.path));
+                } else if (variant.kind == kKindAudio) {
+                    tile.clip = resources.Load<AudioClip>(StringView(variant.path));
                 }
             }
         }
@@ -214,13 +274,15 @@ namespace BECore {
     }
 
     void ArtInboxPanelModel::DropTiles() {
-        // Like the Generate panel's thumbnails: what was looked at must not stay in the cache until the editor closes
+        // Like the Generate panel's thumbnails and sounds: what was looked at must not stay in the cache until the editor closes
         for (const ArtInboxTile& tile : _tiles) {
-            if (tile.texture) {
+            if (tile.texture || tile.clip) {
                 CoreManager::GetResourceManager().Evict(StringView(tile.path));
             }
         }
         _tiles.clear();
+        // Also forgets the file of the model, so one written again under the same path is read again
+        _modelView.Show({});
     }
 
     void ArtInboxPanelModel::Select(StringView order) {
@@ -230,7 +292,9 @@ namespace BECore {
         if (found == nullptr || StringView(_selected) == order) {
             return;
         }
+        StopSound();
         _selected = String(order);
+        _view.picked.name = SuggestedArtGenSpriteName(StringView(found->job), StringView(found->subject));
         _seed = inbox.ChosenOf(*found);
         for (const ArtInboxVariant& variant : found->variants) {
             if (!_seed && !inbox.IsRejected(order, variant.seed)) {
@@ -253,6 +317,40 @@ namespace BECore {
         }
         const auto done = GetSession().SetInboxChoice(StringView(_selected), seed, choice);
         SetMessage(done ? String() : done.error().message, !done);
+        _stale = true;
+    }
+
+    void ArtInboxPanelModel::Listen() {
+        if (_playingSeed) {
+            StopSound();
+            return;
+        }
+        for (const ArtInboxTile& tile : _tiles) {
+            if (tile.seed == _seed && tile.clip && tile.clip->GetState() == ResourceState::Loaded) {
+                // The Ui bus, as the Generate panel's previews: the game's Sfx level does not hide them
+                _playing = CoreManager::GetAudio().Play(*tile.clip, AudioBus::Ui);
+                _playingSeed = tile.seed;
+            }
+        }
+    }
+
+    void ArtInboxPanelModel::StopSound() {
+        if (_playing.IsValid()) {
+            CoreManager::GetAudio().Stop(_playing);
+        }
+        _playing = AudioHandle{};
+        _playingSeed.reset();
+    }
+
+    void ArtInboxPanelModel::Accept() {
+        if (_selected.empty() || !_seed || !IsValidSpriteName(StringView(_view.picked.name))) {
+            return;
+        }
+        ArtInboxAcceptRequest request;
+        request.name = _view.picked.name;
+        request.useOnSelected = _view.picked.useOnSelected && GetSession().GetSelectedNodeIfAlive() != nullptr;
+        const auto accepted = GetSession().AcceptInboxVariant(StringView(_selected), *_seed, request);
+        SetMessage(accepted ? AcceptedText(*accepted, StringView(request.name)) : accepted.error().message, !accepted);
         _stale = true;
     }
 
@@ -298,6 +396,14 @@ namespace BECore {
             if (_seed) {
                 Mark(_seed, ArtInboxChoice::None);
             }
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxListen)) {
+            Listen();
+            return true;
+        }
+        if (is(EditorCommandIds::kArtInboxAccept)) {
+            Accept();
             return true;
         }
         if (is(EditorCommandIds::kArtInboxRejectOrder)) {

@@ -43,6 +43,21 @@
         <element type="PanelButton" id="rejectOrder" icon="trash-2" text="Reject order" command="artInbox.rejectOrder" tooltip="Reject every variant of this order; the files stay"/>
       </elements>
     </element>
+    <element type="PanelRow" id="listenRow" visible="inbox.picked.has and inbox.picked.isSound">
+      <elements>
+        <element type="PanelButton" id="play" icon="play" text="Play" command="artInbox.listen" enableWhen="inbox.picked.canListen" visible="!inbox.picked.playing" tooltip="Listen to the picked sound (the editor's Ui bus)"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop" command="artInbox.listen" visible="inbox.picked.playing"/>
+      </elements>
+    </element>
+    <element type="PanelSeparator" id="acceptLine" title="Accept" visible="inbox.picked.has"/>
+    <element type="PanelInput" id="name" bind="inbox.picked.name" text="Name" visible="inbox.picked.has" tooltip="The sprite, sound or model the variant becomes in the project: 1 to 64 of A-Z a-z 0-9 _ -"/>
+    <element type="PanelCheckbox" id="useOnSelected" bind="inbox.picked.useOnSelected" text="Use on selected" enableWhen="inbox.picked.haveNode" visible="inbox.picked.has" tooltip="Put it on the node selected in the Scene Editor too"/>
+    <element type="PanelRow" id="acceptRow" visible="inbox.picked.has">
+      <elements>
+        <element type="PanelButton" id="accept" icon="check-check" text="Accept" command="artInbox.accept" enableWhen="inbox.picked.canAccept" tooltip="Write the picked variant into the project"/>
+        <element type="PanelText" id="acceptMadeFor" bind="inbox.picked.madeFor" style="Warning" visible="inbox.picked.hasMadeFor"/>
+      </elements>
+    </element>
     <element type="PanelText" id="saved" bind="inbox.picked.message" style="Success" wrap="true" visible="inbox.picked.hasMessage and !inbox.picked.failed"/>
     <element type="PanelText" id="failed" bind="inbox.picked.message" style="Error" wrap="true" visible="inbox.picked.hasMessage and inbox.picked.failed"/>
     <element type="PanelSlot" id="variants" name="artInboxVariants" visible="inbox.picked.has"/>

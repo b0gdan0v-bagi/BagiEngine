@@ -20,6 +20,8 @@ namespace BECore {
     private:
         void DrawVariants();
         void DrawPictures();
+        void DrawSounds();
+        void DrawModels();
 
         ArtInboxPanelModel& _model;
         PanelSlotHandle _variants;

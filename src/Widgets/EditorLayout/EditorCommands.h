@@ -284,6 +284,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtInboxReject, "artInbox.reject", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxUnmark, "artInbox.unmark", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu

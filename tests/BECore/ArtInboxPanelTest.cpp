@@ -1,14 +1,19 @@
 #include <BECore/ArtInboxPanelTestModel.h>
+#include <BECore/Audio/AudioManager.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
+#include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ArtInboxPanelTestModel.gen.hpp>
@@ -38,6 +43,28 @@ namespace BECore::Tests {
         constexpr StringView kShippedModel = "model=\"ArtInboxPanelModel\"";
         constexpr StringView kTestModel = "model=\"ArtInboxPanelTestModel\"";
 
+        /// What the fake acceptors were handed, as `<kind> <name> <seed>`
+        Vector<String> gAccepted;
+
+        std::expected<ArtGenAcceptAnswer, ControlError> WriteImage(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& /*plan*/, SceneNode* /*node*/) {
+            gAccepted.push_back(Format("image {} {}", sprite, variant.seed));
+            ArtGenAcceptAnswer answer;
+            answer.texturePath = Format("assets/artgen/{}.png", sprite);
+            return answer;
+        }
+
+        std::expected<ArtGenAcceptAnswer, ControlError> WriteSound(const ArtGenVariant& variant, const ArtGenSoundTarget& target, const ArtGenSoundSettings& /*settings*/, SceneNode* /*node*/) {
+            gAccepted.push_back(Format("sound {} {}", target.name, variant.seed));
+            ArtGenAcceptAnswer answer;
+            answer.clip = Format("assets/artgen/{}.wav", target.name);
+            return answer;
+        }
+
+        std::expected<ArtGenAcceptAnswer, ControlError> WriteModel(const ArtGenVariant& variant, StringView name, SceneNode* /*node*/) {
+            gAccepted.push_back(Format("model {} {}", name, variant.seed));
+            return std::unexpected(ControlError{"artgen_accept_failed", "the engine refuses the file"});
+        }
+
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ArtInboxPanel.xml";
         }
@@ -61,6 +88,10 @@ namespace BECore::Tests {
                 ArtInboxPanelTestModel::session = &_session;
                 ArtInboxPanelTestModel::userDirectory = String(User().View());
                 MakeDirectory(Game());
+                gAccepted.clear();
+                _session.SetAcceptor(&WriteImage);
+                _session.SetSoundAcceptor(&WriteSound);
+                _session.SetModelAcceptor(&WriteModel);
             }
 
             void TearDown() override {
@@ -88,6 +119,22 @@ namespace BECore::Tests {
                 ASSERT_TRUE(WriteFileAtomically(path.View(), StringView("bytes")).has_value());
                 const String stem(file.substr(0, file.rfind('.')));
                 ASSERT_TRUE(WriteFileAtomically((Game() / kArtGenOutFolder / Format("{}.artgen.json", stem)).View(), record).has_value());
+            }
+
+            /// Replaces the bytes of a file that was put
+            void SetBytes(StringView file, StringView bytes) {
+                ASSERT_TRUE(WriteFileAtomically((Game() / kArtGenOutFolder / file).View(), bytes).has_value());
+            }
+
+            /// Frames until the picked sound has loaded
+            void WaitForSound() {
+                constexpr int kFrames = 2000;
+                for (int frame = 0; frame < kFrames && !View().picked.canListen; ++frame) {
+                    CoreManager::GetResourceManager().Update();
+                    Frame();
+                }
+                ASSERT_TRUE(View().picked.canListen);
+                Settle();
             }
 
             /// Opens the panel over what was put
@@ -237,6 +284,56 @@ namespace BECore::Tests {
 
         ASSERT_EQ(View().remote.size(), 1u);
         EXPECT_FALSE(View().remote[0].canGet);
+    }
+
+    TEST_F(ArtInboxPanelTest, APictureIsAcceptedUnderTheNameItsSubjectSuggests) {
+        Put("x/a.png", R"({"seed":1,"subject":"red pawn","preset":"wood","app":"Another"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("red pawn"));
+        EXPECT_EQ(View().picked.name, "red_pawn");
+        EXPECT_EQ(View().picked.madeFor, "made for Another");
+        EXPECT_FALSE(View().picked.haveNode);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK_CHECK " Accept"));
+
+        ASSERT_EQ(gAccepted.size(), 1u);
+        EXPECT_EQ(gAccepted[0], "image red_pawn 1");
+        EXPECT_FALSE(View().picked.failed);
+        EXPECT_EQ(View().picked.message, "Accepted as 'red_pawn' (assets/artgen/red_pawn.png)");
+    }
+
+    TEST_F(ArtInboxPanelTest, ASoundPlaysStopsAndIsAccepted) {
+        Put("x/a.flac", R"({"seed":4,"subject":"knock","preset":"tune"})");
+        SetBytes("x/a.flac", StringView(ReadFile(Path(__FILE__).Parent() / "AudioData" / "stereo-tone.flac")));
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("knock"));
+        ASSERT_NO_FATAL_FAILURE(WaitForSound());
+        const uint64_t plays = CoreManager::GetAudio().GetRequestCount();
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_PLAY " Play"));
+        EXPECT_GT(CoreManager::GetAudio().GetRequestCount(), plays);
+        EXPECT_TRUE(View().picked.playing);
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_SQUARE " Stop"));
+        EXPECT_FALSE(View().picked.playing);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK_CHECK " Accept"));
+        ASSERT_EQ(gAccepted.size(), 1u);
+        EXPECT_EQ(gAccepted[0], "sound knock 4");
+        EXPECT_EQ(View().picked.message, "Accepted as assets/artgen/knock.wav");
+    }
+
+    TEST_F(ArtInboxPanelTest, ARefusedModelSaysWhy) {
+        Put("x/a.glb", R"({"seed":7,"subject":"crate","preset":"mesh"})");
+        SetBytes("x/a.glb", StringView(MakeTriangleModelBytes(1)));
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("crate"));
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK_CHECK " Accept"));
+
+        ASSERT_EQ(gAccepted.size(), 1u);
+        EXPECT_EQ(gAccepted[0], "model crate 7");
+        EXPECT_TRUE(View().picked.failed);
+        EXPECT_EQ(View().picked.message, "the engine refuses the file");
     }
 
     TEST_F(ArtInboxPanelTest, ASteadyFrameAllocatesNothing) {

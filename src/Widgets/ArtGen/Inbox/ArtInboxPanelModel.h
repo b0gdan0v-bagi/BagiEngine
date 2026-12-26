@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Audio/AudioClip.h>
+#include <BECore/Audio/AudioTypes.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceHandle.h>
@@ -8,6 +10,7 @@
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuTransport.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxPanelSlots.h>
+#include <Widgets/ArtGen/Model3D/ArtGenModelView.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
 
@@ -51,6 +54,15 @@ namespace BECore {
         BE_REFLECT_FIELD bool canChoose = false;
         BE_REFLECT_FIELD bool canReject = false;
         BE_REFLECT_FIELD bool canUnmark = false;
+        BE_REFLECT_FIELD bool isSound = false;
+        BE_REFLECT_FIELD bool canListen = false;
+        BE_REFLECT_FIELD bool playing = false;
+        BE_REFLECT_FIELD String name;  // what Accept writes the variant as; typed by the person
+        BE_REFLECT_FIELD bool useOnSelected = false;
+        BE_REFLECT_FIELD bool haveNode = false;
+        BE_REFLECT_FIELD bool canAccept = false;
+        BE_REFLECT_FIELD String madeFor;
+        BE_REFLECT_FIELD bool hasMadeFor = false;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD bool hasMessage = false;
         BE_REFLECT_FIELD bool failed = false;
@@ -79,6 +91,10 @@ namespace BECore {
         bool chosen = false;
         bool rejected = false;
         ResourceHandle<ITexture> texture;  // of an image
+        ResourceHandle<AudioClip> clip;    // of a sound
+        Vector<float> waveform;            // of the loaded clip
+        float seconds = 0.0f;
+        bool measured = false;
     };
 
     /// What a test hands the model in place of the editor's own
@@ -125,6 +141,16 @@ namespace BECore {
             return _seed;
         }
 
+        /// The seed of the sound that plays; none when nothing does
+        [[nodiscard]] const Optional<int64_t>& GetPlayingSeed() const {
+            return _playingSeed;
+        }
+
+        /// The preview of the picked model
+        [[nodiscard]] ArtGenModelView& GetModelView() {
+            return _modelView;
+        }
+
         /// The slot's click, applied in `EndUpdate`
         void NotePick(int64_t seed) {
             _pickedSeed = seed;
@@ -141,6 +167,11 @@ namespace BECore {
         void RefreshPicked();
         void SyncTiles(const ArtInboxOrder& order);
         void DropTiles();
+        /// Waveforms of the clips that have loaded since the last frame, the picked model's preview and what Accept and Play may do now
+        void UpdatePicked();
+        void Listen();
+        void Accept();
+        void StopSound();
 
         ArtInboxPanelView _view;
         ArtInboxPanelServices _services;
@@ -150,6 +181,9 @@ namespace BECore {
         Optional<int64_t> _seed;
         Optional<int64_t> _pickedSeed;
         Vector<ArtInboxTile> _tiles;
+        ArtGenModelView _modelView;
+        AudioHandle _playing;
+        Optional<int64_t> _playingSeed;
 
         // The keys of the last refresh
         bool _stale = true;

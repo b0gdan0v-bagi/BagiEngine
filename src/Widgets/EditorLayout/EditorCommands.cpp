@@ -201,6 +201,8 @@ namespace BECore {
                 {kArtInboxReject, "Art Inbox: Reject Variant", std::nullopt, false},
                 {kArtInboxUnmark, "Art Inbox: Unmark Variant", std::nullopt, false},
                 {kArtInboxRejectOrder, "Art Inbox: Reject Order", std::nullopt, false},
+                {kArtInboxListen, "Art Inbox: Play or Stop Sound", std::nullopt, false},
+                {kArtInboxAccept, "Art Inbox: Accept Variant", std::nullopt, false},
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
                 {kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true},
                 {kFileChangesApply, "File Changes: Apply One", std::nullopt, true},

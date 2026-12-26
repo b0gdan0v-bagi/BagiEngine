@@ -41,5 +41,7 @@ An accept takes the acceptors of the Generate panel (`AcceptInboxVariant`); what
 - The view is made again only when the inbox, the server's reader or the pick moved, so a steady frame builds nothing. Opening the panel reads `artgen/out/` again, since an archive can be put there by hand.
 - Picking an order marks it seen and picks its chosen variant, else the first not rejected. Pictures are loaded only for the picked order and evicted with it.
 - The model gives the server's reader its transport and ticks it on every frame, open or not; it is listed after the Generate panel in `WidgetsConfig.xml`, whose model installs the acceptors and the app root.
+- A sound plays on the `Ui` bus, one at a time, and stops when the pick moves; the panel drops clips and pictures when it closes. A model turns in `ArtGenModelView`. The waveform drawing (`ArtInboxWaveform`) is the Generate panel's too.
+- Accept writes the picked variant under the name field, which starts as the subject's (a set row: its job's); what the field does not say comes from the record, a sound takes the default processing into `assets/artgen/<name>.wav`. Replacing an app's clip is `artgen_accept`'s and the Generate panel's only.
 - A test hands the model a session, and its own transport or none, so no case reads this computer's sign-in.
 - The host offers it where it offers Generate.
