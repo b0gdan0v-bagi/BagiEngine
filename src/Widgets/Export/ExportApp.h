@@ -22,6 +22,8 @@ namespace BECore {
         Path output;
         /// Which export it is: the app of `PlanExportApp`, or the page of `PlanExportWeb` (`ExportWeb.h`)
         ExportPlatform platform = ExportPlatform::Desktop;
+        /// The folder of the person's signing key, which no export removes. Empty: `GetExportKeyFolder`
+        Path keyFolder = {};
     };
 
     /// What an export was found to need before anything is written

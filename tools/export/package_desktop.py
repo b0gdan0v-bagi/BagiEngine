@@ -94,7 +94,9 @@ def _same_file(first: Path, second: Path) -> bool:
 def is_within(path: Path, folder: Path) -> bool:
     """Whether `path` is `folder` or lies below it, also under another spelling of it (a link, another letter case)."""
     folder = folder.resolve()
-    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents))
+    # As written finds a link that lies in the folder, resolved one that leads into it from outside
+    resolved = path.resolve()
+    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents, resolved, *resolved.parents))
 
 
 def _check_replaceable(folder: Path) -> None:

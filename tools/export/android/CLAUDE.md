@@ -71,7 +71,7 @@ A phone gives a project its screen and nothing else, so the export warns, on one
 
 One key per person signs the APKs of all their projects (`android_signing.py`). A phone installs an update only over an app signed with the same key, so **losing the folder ends the updates** of every app signed with it: the person has to uninstall, losing the app's data, and install again. Nothing can make the key a second time.
 
-It lies outside every project, so no repository or package takes it along: `BagiEngine/android-signing` of the person's data (`~/Library/Application Support/`, `%APPDATA%\`, else `~/.local/share/`), or the folder `BAGI_ANDROID_KEY_DIR` names. A folder inside the project, or inside a folder the export removes (the output folder and its partial and previous siblings), is refused; the second holds for every `export.py build`, whatever it makes.
+It lies outside every project, so no repository or package takes it along: `BagiEngine/android-signing` of the person's data (`~/Library/Application Support/`, `%APPDATA%\`, else `~/.local/share/`), or the folder `BAGI_ANDROID_KEY_DIR` names. A folder inside the project, or inside a folder the export removes (the output folder and its partial and previous siblings), is refused; the second holds for every `export.py build`, whatever it makes, and for every export the editor makes by itself.
 
 | File | What |
 |------|------|
@@ -81,6 +81,7 @@ It lies outside every project, so no repository or package takes it along: `Bagi
 - **Why two plain files and no password:** `apksigner` takes them as they are (`--key`, `--cert`), and the export reads them with a standard library. A password file beside a keystore would protect nothing more.
 - **Made by the export's own code** (`rsa_key.py`: an RSA pair and a certificate it signs itself), so a machine with no JDK has a key too. A key the JDK made has the same two files and is read and kept. Both files appear together or not at all.
 - An existing key is never replaced. One file without the other is refused, not completed.
+- **The editor finds, makes, reads and signs with the same files** (`ExportSigningKey` of `src/Widgets/Export/`, on macOS alone: the Security framework, and the key never enters the keychain), so a change of the folder or of a file's form is made on both sides.
 - A signature is checked with the public key before it is returned: a damaged key file is an error here, not an APK a phone refuses.
 - No line and no error text holds bytes of the key.
 

@@ -240,6 +240,24 @@ def test_a_key_folder_in_the_project_is_refused(tmp_path):
     assert not (project / "keys").exists() and not (tmp_path / "keys").exists()
 
 
+@pytest.mark.parametrize("replaced", ["out", "project"])
+def test_a_key_folder_reached_through_a_linked_folder_is_refused(tmp_path, replaced):
+    project, out = tmp_path / "project", tmp_path / "out"
+    (tmp_path / replaced / "sub" / "keys").mkdir(parents=True)
+    linked = tmp_path / "linked"
+    try:
+        linked.symlink_to(tmp_path / replaced / "sub", target_is_directory=True)
+    except OSError:
+        pytest.skip("no link can be made here")
+    keys = linked / "keys"
+
+    with pytest.raises(PackageError, match=f"cannot lie in the {'output folder' if replaced == 'out' else 'project'}"):
+        android_signing.check(keys, project, out)
+    if replaced == "out":
+        with pytest.raises(PackageError, match="cannot lie in the output folder"):
+            android_signing.check_output(keys, out)
+
+
 @pytest.mark.parametrize("system, environment, folder", [
     ("Darwin", {}, "home/Library/Application Support/BagiEngine/android-signing"),
     ("Windows", {"APPDATA": "roaming"}, "roaming/BagiEngine/android-signing"),

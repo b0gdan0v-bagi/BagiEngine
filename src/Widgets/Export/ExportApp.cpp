@@ -297,7 +297,7 @@ namespace BECore {
             return std::unexpected(libraries.error());
         }
         plan.libraries = eastl::move(*libraries);
-        auto output = ResolveExportOutput(request.output, plan.project.folder / "dist" / Format("{}-app", plan.project.name), plan.project.folder, *roots, contents.Parent());
+        auto output = ResolveExportOutput(request.output, plan.project.folder / "dist" / Format("{}-app", plan.project.name), plan.project.folder, *roots, contents.Parent(), request.keyFolder);
         if (!output) {
             return std::unexpected(output.error());
         }

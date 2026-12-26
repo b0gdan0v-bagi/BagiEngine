@@ -58,8 +58,9 @@ endif()
 
 # The macOS readings of the editor's status bar (Widgets/EditorLayout/Hardware): IOKit for the IOAccelerator statistics and the SMC,
 # CoreFoundation for what they return. BagiEngineTests and the games get them through RuntimeModule.
+# The editor's APK export (Widgets/Export) takes RSA from Security and deflate from the system's zlib.
 if(APPLE AND BE_EDITOR_ENABLED)
-    target_link_libraries(RuntimeModule PUBLIC "-framework IOKit" "-framework CoreFoundation")
+    target_link_libraries(RuntimeModule PUBLIC "-framework IOKit" "-framework CoreFoundation" "-framework Security" z)
 endif()
 
 # The chat windows' screen model; no engine header includes vterm.h, so nothing above RuntimeModule needs it

@@ -73,7 +73,7 @@ namespace BECore::Tests {
             }
 
             std::expected<ExportAppPlan, String> Plan(const Path& output = {}) const {
-                return PlanExportApp({_contents / "Resources", _project, output});
+                return PlanExportApp({.package = _contents / "Resources", .project = _project, .output = output, .keyFolder = Path(_folder.PathOf("keys"))});
             }
 
             /// A launcher whose export runs the fake tools, the first of them only after @p beforeFirstTool returned
@@ -87,7 +87,7 @@ namespace BECore::Tests {
             }
 
             std::expected<UniquePtr<IExportProcess>, String> Start(IExportLauncher& launcher) const {
-                return launcher.StartPackageExport({.package = _contents / "Resources", .project = _project, .output = {}}, _folder.PathOf("export.log"));
+                return launcher.StartPackageExport({.package = _contents / "Resources", .project = _project, .output = {}, .keyFolder = Path(_folder.PathOf("keys"))}, _folder.PathOf("export.log"));
             }
 
             /// The exit code of one export into the default folder; the log is in _log
