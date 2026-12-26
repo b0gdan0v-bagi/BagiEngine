@@ -79,6 +79,8 @@ def test_a_reference_gets_the_default_weight():
     ({"mode": "init", "image": "a.png", "weight": 1}, "reference.weight"),
     ({"mode": "init", "image": "a.png", "weight": -0.2}, "reference.weight"),
     ({"mode": "init", "image": "a.png", "strength": 0.5}, "no key 'strength'"),
+    ({"mode": "source", "image": "a.png", "weight": 0.5}, "mode 'source' has no weight"),
+    ({"mode": "source", "image": "a.png", "moreImages": ["b.png"]}, "for the mode 'style' only"),
 ])
 def test_a_malformed_reference_is_refused_by_its_key(data, message):
     with pytest.raises(artgen_preset.PresetError, match=message) as error:
@@ -110,6 +112,11 @@ def test_the_weight_of_structure_goes_to_the_controlnet_as_it_is():
     assert artgen_reference.weight_value("structure", 1.1) == 1.1
 
 
+def test_the_source_of_a_model_has_no_weight_to_default():
+    reference = {"mode": "source", "image": "a.png"}
+    assert artgen_reference.parse_reference(reference, "x") == {**reference, "weight": None}
+
+
 def test_only_a_mode_beyond_the_image_models_names_a_kind():
     assert artgen_reference.MODES["init"].kind is None
     assert artgen_reference.MODES["style"].kind == "style"
@@ -135,8 +142,8 @@ def panel_modes():
     return {row["mode"]: (float(row["default"]), float(row["min"]), float(row["max"])) for row in PANEL_ROW.finditer(block)}
 
 
-def test_the_panels_modes_are_the_modes_of_the_service_in_the_same_order():
-    assert list(panel_modes()) == list(artgen_reference.MODES)
+def test_the_panels_modes_are_the_weighted_modes_of_the_service_in_the_same_order():
+    assert list(panel_modes()) == [name for name, mode in artgen_reference.MODES.items() if mode.weight_input is not None]
 
 
 def test_the_panels_default_weights_are_the_services():
@@ -192,6 +199,29 @@ def test_the_requests_reference_replaces_the_presets_whole(game):
         artgen_reference.reference_of(preset, {"mode": "init"})
 
 
+MODEL_PRESET = {"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}"}
+
+
+def test_a_model_is_made_from_a_source_and_takes_no_images_mode(game):
+    preset = artgen_preset.parse_preset(MODEL_PRESET, "toy", game)
+    source = {"mode": "source", "image": "a.png"}
+    assert artgen_reference.reference_of(preset, source)["mode"] == "source"
+    for mode in ("init", "style", "structure"):
+        with pytest.raises(artgen_preset.PresetError, match=f"'toy' makes a model, which has no reference mode '{mode}'"):
+            artgen_reference.reference_of(preset, {"mode": mode, "image": "a.png"})
+
+
+def test_an_image_and_a_sound_take_no_source(game):
+    source = {"mode": "source", "image": "a.png"}
+    with pytest.raises(artgen_preset.PresetError, match="makes an image, which has no reference mode 'source'"):
+        artgen_reference.reference_of(preset_with(game), source)
+    sfx = json.loads((artgen_preset.ENGINE_PRESETS / "sfx.json").read_text(encoding="utf-8"))
+    with pytest.raises(artgen_preset.PresetError, match="makes a sound, which has no reference mode 'source'"):
+        artgen_reference.reference_of(artgen_preset.parse_preset(sfx, "sfx", game), source)
+    with pytest.raises(artgen_preset.PresetError, match=r"wood.json: .*cannot run the reference mode 'source'"):
+        preset_with(game, reference=source)
+
+
 # --- the workflow that runs a mode
 
 
@@ -227,7 +257,11 @@ def test_a_preset_whose_workflow_cannot_run_its_reference_is_refused_at_load(gam
         preset_with(game, workflow="plain", reference=REFERENCE)
 
 
-def test_the_engines_maps_keep_every_input_of_their_bases():
+# What only the text part of a model's workflow takes: a source picture replaces that part
+TEXT_PART_INPUTS = {"prompt", "negative", "width", "height", "steps", "cfg", "sampler", "scheduler", "checkpoint", "vae"}
+
+
+def test_the_engines_maps_keep_every_input_of_their_bases_but_the_text_part_a_source_replaces():
     found = artgen_comfyui.find_workflows(None)
     mapped_any = False
     for name, base in found.items():
@@ -236,11 +270,58 @@ def test_the_engines_maps_keep_every_input_of_their_bases():
             mapped_any = True
             variant = found[target]
             assert artgen_comfyui.REFERENCE_IMAGE_INPUT in variant.inputs
-            assert artgen_reference.MODES[mode].weight_input in variant.inputs
             assert variant.kind == base.kind
-            lacking = [k for k in base.inputs if k not in artgen_comfyui.RESERVED_KEYS and k not in variant.inputs]
-            assert lacking == [], f"{target} lacks {lacking} of {name}"
+            lacking = {k for k in base.inputs if k not in artgen_comfyui.RESERVED_KEYS and k not in variant.inputs}
+            if artgen_reference.MODES[mode].of_model:
+                assert lacking == TEXT_PART_INPUTS, f"{target} lacks {lacking} of {name}"
+                assert {"seed", "faces", "texture", "bg_model"} <= set(variant.inputs)
+            else:
+                assert artgen_reference.MODES[mode].weight_input in variant.inputs
+                assert lacking == set(), f"{target} lacks {lacking} of {name}"
     assert mapped_any
+
+
+def test_the_source_graph_lays_the_picture_over_grey_of_its_own_size_and_goes_on_like_its_base():
+    base, variant = artgen_comfyui.load_workflow("trellis2_model"), artgen_comfyui.load_workflow("trellis2_model_source")
+    assert artgen_comfyui.modes_of(base) == artgen_comfyui.modes_of(variant) == ["source"]
+    graph = variant.graph
+    classes = {node["class_type"] for node in graph.values()}
+    assert not classes & {"CheckpointLoaderSimple", "CLIPTextEncode", "EmptyLatentImage"}, "no SDXL"
+    size = graph["26"]["inputs"]
+    assert graph[size["width"][0]]["class_type"] == "GetImageSize" and size["width"][0] == size["height"][0]
+    assert "ImageScale" not in classes, "a trimmed sprite is not square: nothing crops it to a fixed size"
+    assert graph["103"]["inputs"]["image"] == graph["104"]["inputs"]["images"] == ["27", 0]
+    for node in set(graph) - {"20", "21", "22", "26", "27", "103", "104"}:
+        assert graph[node] == base.graph[node], node
+
+
+@pytest.mark.parametrize("name, drop", [
+    ("trellis2_model_source", "reference_image"),
+    ("sdxl_img2img", "prompt"),
+])
+def test_only_a_model_made_from_a_picture_does_without_a_prompt(game, name, drop):
+    graph, inputs = engine_workflow(name)
+    del inputs[drop]
+    write_workflow(game, "mine", graph, inputs)
+    with pytest.raises(artgen_preset.PresetError, match="the input 'prompt' is not named"):
+        artgen_comfyui.load_workflow("mine", game)
+
+
+@pytest.mark.parametrize("base, change, message", [
+    ("sdxl_basic", lambda inputs: None, "mapped from a model workflow only"),
+    ("trellis2_model", lambda inputs: inputs.pop("reference_image") and inputs.update(prompt=["20", "image"]),
+     "does not name the input 'reference_image'"),
+])
+def test_a_source_map_that_cannot_run_is_refused(game, base, change, message):
+    graph, inputs = engine_workflow("trellis2_model_source")
+    change(inputs)
+    write_workflow(game, "variant", graph, inputs)
+    base_graph, base_inputs = engine_workflow(base)
+    base_inputs["reference"] = {"source": "variant"}
+    write_workflow(game, "base", base_graph, base_inputs)
+    with pytest.raises(artgen_preset.PresetError, match=message) as error:
+        artgen_comfyui.load_workflow("base", game)
+    assert "base.inputs.json" in str(error.value)
 
 
 def test_the_img2img_graphs_lay_the_picture_under_the_alpha_and_end_like_their_bases():
