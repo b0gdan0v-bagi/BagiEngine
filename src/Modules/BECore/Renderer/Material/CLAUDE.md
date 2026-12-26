@@ -105,6 +105,8 @@ The include gives the `Frame` block (`Draw2DConstants`: the projection; `options
 - textures from slot 1, which the material names and which are white where it does not;
 - the fragment stage `fsMain`, which takes a `SpriteVertexOutput`.
 
+A loop over `SampleSpriteInside` is unrolled (`[ForceUnroll]`): left a loop, it samples mip level 0 in WebGL on Windows (`.claude/rules/rendering-module.md`, "GLSL ES 3.00").
+
 Its vertex (`SpriteGpuVertex`) carries two values that stay flat over the primitive. `bounds` is the uv rect of the primitive, so a sprite of an atlas knows its own part and can leave its neighbours out. `values` is four numbers of the one sprite: what differs per sprite goes there, since a parameter of the block is the same for every user of the material. Colours are straight alpha, and a `color` parameter arrives linear.
 
 `tests/Common/Gpu2DMaterialCases.h` is a worked example.

@@ -110,6 +110,7 @@ python tools/web/tests/web_gl_tests.py --build build/web-gl-tests/bin
 
 - The page preloads the engine's `config/` and `assets/`, and all cases share one program and one canvas, so one WebGL context object serves them all: a case destroys what it starts (`WithWebGlBackend()` of `WebGlTestSupport.h`).
 - The runner also fails on a WebGL warning about an `INVALID_*` call, which a case does not see unless it asks `glGetError()`.
+- After a change of `config/shaders/` or of `WebGlModule` the page also runs on a real GPU (`web_gl_tests.py --build build/web-gl-tests/bin --chromium-arg=--use-angle=default`, on Windows Direct3D 11): the runner's default is SwiftShader, which does not show what ANGLE's translation changes (`rendering-module.md`, "GLSL ES 3.00"). On Windows, in Git Bash, the shader folder is `-DENGINE_WEB_SHADER_DIR="$(pwd -W)/build/windows-clang-debug/cooked/BagiDemo"`, and the Python with Playwright is the one `python3 CI/scripts/setup_web_venv.py --python` prints.
 
 `BagiWebGpuTests` (`tests/WebGpu/`, over `WebGpuModule`) is the same page for WebGPU, run by the same script and by no ctest preset: run it after a change of that module, of `web/webgpu_device.js`, of `config/shaders/`, of `IGpuDevice` or of the shared cases.
 
