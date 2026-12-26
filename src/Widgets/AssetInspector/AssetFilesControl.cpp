@@ -163,7 +163,7 @@ namespace BECore {
                 return;
             }
             widget.AssetFilesChanged();
-            service.ReportFileTouch(StringView(imported->path));
+            service.ReportFileTouch(StringView(imported->path), ControlFileChange::PastUndo);
 
             AssetImportAnswer answer;
             answer.bytes = imported->bytes;
@@ -288,7 +288,7 @@ namespace BECore {
             return std::nullopt;
         }
 
-        void HandleDelete(ControlCall& call, AssetInspectorWidget& widget) {
+        void HandleDelete(ControlCall& call, ControlService& service, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kDeleteMethod, keys)) {
                 call.Fail(*refused);
@@ -332,6 +332,7 @@ namespace BECore {
             widget.GetHost().Evict(*path);
             AssetMovedEvent::Emit(PoolString::Intern(*path), PoolString());
             widget.AssetFilesChanged();
+            service.ReportFileTouch(StringView(*path), ControlFileChange::PastUndo);
 
             AssetDeleteAnswer answer;
             answer.lowerLayerShows = done->lowerLayerShows;
@@ -387,7 +388,7 @@ namespace BECore {
         service.RegisterHandler(kListMethod, [&widget](ControlCall& call) { HandleList(call, widget); });
         service.RegisterHandler(kImportMethod, [&service, &widget](ControlCall& call) { HandleImport(call, service, widget); });
         service.RegisterHandler(kMakeMethod, [&service, &widget](ControlCall& call) { HandleMake(call, service, widget); });
-        service.RegisterHandler(kDeleteMethod, [&widget](ControlCall& call) { HandleDelete(call, widget); });
+        service.RegisterHandler(kDeleteMethod, [&service, &widget](ControlCall& call) { HandleDelete(call, service, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",
                                              {{"kind", "string", false, "An AssetKind name, case ignored: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other"},

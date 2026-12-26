@@ -59,14 +59,16 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 
 ## Agent changes
 
-`AgentChanges` answers "what did an agent change that I have not decided on" from the applied steps of the scene history (`BECore/Edit/CLAUDE.md`), so before and after cannot disagree with an undo, and nothing is stored beside the history: whatever drops the steps drops the cards, the content staying as it is.
+`AgentChanges` answers "what did an agent change that I have not decided on" from the applied steps of the scene history (`BECore/Edit/CLAUDE.md`) and of the documents a client wrote (`ContentDocuments::GetClientDocuments`), so before and after cannot disagree with an undo, and nothing is stored beside the histories: whatever drops the steps (a closed document too) drops the cards, the content staying as it is.
 
-- **A card** is a run of consecutive applied, not kept steps of one agent (`IsAgentAuthor`). Its id is made of the serials of its ends, so `Keep` and `Revert` act only on a card that is still as it was read.
+- **A card** is a run of consecutive applied, not kept steps of one agent (`IsAgentAuthor`) in one history. Its id is made of the serials of its ends, so `Keep` and `Revert` act only on a card that is still as it was read.
 - **Rows** are what the run changed in the end: a field written back is no row, nor is what came and went inside the run. A card of steps that left nothing is not listed. `CollapseAgentChanges` shortens a long card to lines.
+- **A document's rows** come from what `doc_set` and the other writes named (`DocumentWrite` on the step): one value has its before and after, a put or a list edit its address alone. A scene's `doc_*` writes are steps of the scene history and are in its cards.
+- **A file made or deleted** (`ControlFileChange::PastUndo`) is a row of `GetFiles` that can only be kept: no history holds it.
 - **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes").
-- **In a Play** the history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
-- Files an agent wrote with its own tools are not in the history and in no card.
-- `Update` reads the history only when its version, the active scene, an open group, a remote program or a trial moved.
+- **In a Play** the scene history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
+- Files an agent wrote with its own tools are in no history and in no row.
+- `Update` reads the cards only when a history, the active scene, an open group, a remote program, a trial or the file record moved, and reads no content file: it takes `PeekSteps`, so a change of a document's file on disk shows at the next operation on it, which drops the steps.
 
 ## Motion
 

@@ -276,6 +276,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneControlUndoTest, AStepThatRenamesAndWritesListsTheFieldsOfTheComponentAlone) {
+        const PoolString known = "Renamed"_intern;
+        ASSERT_FALSE(known.Empty());
         ExpectOk("edit_begin", R"({"label":"Both"})");
         ExpectOk("scene_rename_node", R"({"node":"Group/Other","name":"Renamed"})");
         ExpectOk("scene_set_node", R"({"node":"Thing","layer":2})");

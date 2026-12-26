@@ -1,11 +1,15 @@
 #include "AgentChanges.h"
 
+#include <BECore/Control/ControlClient.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 
@@ -30,6 +34,7 @@ namespace BECore {
                     row->componentIndex = static_cast<uint32_t>(description.componentPlace);
                     row->field = change.path;
                     row->before.assign(change.before.data(), change.before.size());
+                    row->hasValues = true;
                 }
                 row->after.assign(change.after.data(), change.after.size());
                 row->label = label;
@@ -93,12 +98,21 @@ namespace BECore {
             }
         }
 
+        /// Drops the rows of values that the run wrote back
+        void DropWrittenBack(Vector<AgentChangeRow>& rows) {
+            rows.erase(eastl::remove_if(rows.begin(), rows.end(), [](const AgentChangeRow& row) { return row.hasValues && !row.cut && row.before == row.after; }), rows.end());
+        }
+
+        void ReadFlags(const EditStep& step, AgentChangeGroup& group) {
+            group.mixed = group.mixed || step.mixed;
+            group.saved = group.saved || step.savedWhileOpen;
+        }
+
         void ReadRows(const CommandHistory& steps, Scene* scene, AgentChangeGroup& group) {
             Vector<Pair<uint64_t, StringView>> names;
             for (size_t index = group.firstStep; index < group.firstStep + group.stepCount; ++index) {
                 const EditStep& step = steps.GetStep(index);
-                group.mixed = group.mixed || step.mixed;
-                group.saved = group.saved || step.savedWhileOpen;
+                ReadFlags(step, group);
                 for (const UniquePtr<IEditCommand>& command : step.commands) {
                     EditDescription description;
                     command->Describe(description);
@@ -115,9 +129,94 @@ namespace BECore {
                     }
                 }
             }
-            group.rows.erase(eastl::remove_if(group.rows.begin(), group.rows.end(), [](const AgentChangeRow& row) { return row.action == EditAction::Write && row.before == row.after; }),
-                             group.rows.end());
+            DropWrittenBack(group.rows);
             Resolve(group.rows, scene, names);
+        }
+
+        /// The row a step of a document stands for, from what the client's write named
+        AgentChangeRow MakeDocumentRow(const EditStep& step) {
+            AgentChangeRow row;
+            row.label = step.label;
+            if (step.write) {
+                row.action = step.write->action;
+                row.field = step.write->address;
+                row.before = step.write->before;
+                row.after = step.write->after;
+                row.hasValues = step.write->hasValues;
+                row.cut = step.write->cut;
+            }
+            return row;
+        }
+
+        /// Takes the later write @p newer of the address of @p row into it
+        void JoinWrite(AgentChangeRow& row, AgentChangeRow&& newer) {
+            row.label = eastl::move(newer.label);
+            row.hasValues = row.hasValues && newer.hasValues;
+            row.cut = row.cut || newer.cut;
+            if (row.hasValues) {
+                row.after = eastl::move(newer.after);
+            } else {
+                row.before.clear();
+                row.after.clear();
+            }
+        }
+
+        void ReadDocumentRows(const CommandHistory& steps, AgentChangeGroup& group) {
+            // Ahead of it are the rows of before a list grew or shrank: an address of then may mean another element now
+            size_t joinFrom = 0;
+            for (size_t index = group.firstStep; index < group.firstStep + group.stepCount; ++index) {
+                const EditStep& step = steps.GetStep(index);
+                ReadFlags(step, group);
+                AgentChangeRow row = MakeDocumentRow(step);
+                if (row.action == EditAction::Write && !row.field.empty()) {
+                    auto* const known =
+                        eastl::find_if(group.rows.begin() + joinFrom, group.rows.end(), [&row](const AgentChangeRow& other) { return other.action == EditAction::Write && other.field == row.field; });
+                    if (known != group.rows.end()) {
+                        JoinWrite(*known, eastl::move(row));
+                        continue;
+                    }
+                }
+                const bool listChanged = row.action != EditAction::Write;
+                group.rows.push_back(eastl::move(row));
+                if (listChanged) {
+                    joinFrom = group.rows.size();
+                }
+            }
+            DropWrittenBack(group.rows);
+        }
+
+        /// Calls @p take with a card, its rows not read yet, and its end for every run of consecutive applied, not kept steps of one agent, the newest first
+        template <typename TTake>
+        void ForEachAgentRun(const CommandHistory& steps, const TTake& take) {
+            const Optional<size_t> saved = steps.GetSavedPosition();
+            const auto isPending = [](const EditStep& step) { return !step.kept && IsAgentAuthor(step.author); };
+            for (size_t end = steps.GetPosition(); end > 0;) {
+                const EditStep& last = steps.GetStep(end - 1);
+                if (!isPending(last)) {
+                    --end;
+                    continue;
+                }
+                size_t first = end - 1;
+                while (first > 0 && isPending(steps.GetStep(first - 1)) && steps.GetStep(first - 1).author == last.author) {
+                    --first;
+                }
+                AgentChangeGroup group;
+                group.id = {steps.GetStep(first).serial, last.serial};
+                group.author = last.author;
+                group.firstStep = first;
+                group.stepCount = end - first;
+                group.saved = saved && *saved > first;
+                take(group, end);
+                end = first;
+            }
+        }
+
+        /// Puts @p group into @p groups unless the run left nothing
+        void AddCard(Vector<AgentChangeGroup>& groups, AgentChangeGroup& group) {
+            if (!group.rows.empty()) {
+                CollapseAgentChanges({group.rows.data(), group.rows.size()}, group.lines);
+                groups.push_back(eastl::move(group));
+            }
         }
 
         /// One line per set of rows that @p isSame puts together, in the order of their first rows
@@ -167,7 +266,8 @@ namespace BECore {
             return;
         }
         lines = LinesBy(rows, AgentChangeLineKind::Field, [](const AgentChangeRow& a, const AgentChangeRow& b) { return a.action == b.action && a.component == b.component && a.field == b.field; });
-        if (lines.size() > kMaxAgentChangeLines) {
+        // The rows of a document have no node to put them together by
+        if (lines.size() > kMaxAgentChangeLines && rows[0].node != 0) {
             Vector<AgentChangeLine> byNode = LinesBy(rows, AgentChangeLineKind::Node, [](const AgentChangeRow& a, const AgentChangeRow& b) { return a.node == b.node; });
             if (byNode.size() < lines.size()) {
                 lines = eastl::move(byNode);
@@ -202,16 +302,21 @@ namespace BECore {
         return {};
     }
 
-    void AgentChanges::Connect(SceneEditHistory& history, SceneProvider activeScene) {
+    void AgentChanges::Connect(AgentChangeSources sources) {
         Reset();
-        _history = &history;
-        _activeScene = eastl::move(activeScene);
+        _history = sources.history;
+        _activeScene = eastl::move(sources.activeScene);
+        _documents = sources.documents;
+        _touches = sources.files;
     }
 
     void AgentChanges::Reset() {
         _history = nullptr;
         _activeScene = {};
+        _documents = nullptr;
+        _touches = nullptr;
         _groups.clear();
+        _files.clear();
         _key.reset();
         ++_revision;
     }
@@ -221,37 +326,53 @@ namespace BECore {
             return;
         }
         Scene* const scene = _activeScene ? _activeScene() : nullptr;
-        const Key key{_history->Version(), scene != nullptr ? scene->GetRootNode().GetRuntimeId() : 0, _history->GetOpenGroup() != nullptr, RemoteSessionRegistry::GetInstance().GetRemote() != nullptr,
-                      _history->IsTrialOpen()};
+        const Key key{_history->Version(),
+                      scene != nullptr ? scene->GetRootNode().GetRuntimeId() : 0,
+                      _history->GetOpenGroup() != nullptr,
+                      RemoteSessionRegistry::GetInstance().GetRemote() != nullptr,
+                      _history->IsTrialOpen(),
+                      StampDocuments(),
+                      _touches != nullptr ? _touches->GetVersion() : 0};
         if (_key != key) {
             _key = key;
             Read(scene, key);
         }
     }
 
+    uint64_t AgentChanges::StampDocuments() const {
+        uint64_t stamp = 0;
+        if (_documents == nullptr) {
+            return stamp;
+        }
+        for (const String& id : _documents->GetClientDocuments()) {
+            ContentDocument* const document = _documents->Find(id);
+            const CommandHistory* const steps = document != nullptr ? document->PeekSteps() : nullptr;
+            HashCombine(stamp, steps != nullptr);
+            if (steps != nullptr) {
+                // The serial tells apart a history made anew that stands at the same version
+                const size_t applied = steps->GetPosition();
+                HashCombine(stamp, steps->Version());
+                HashCombine(stamp, applied > 0 ? steps->GetStep(applied - 1).serial : 0);
+            }
+        }
+        return stamp;
+    }
+
     void AgentChanges::Read(Scene* scene, const Key& key) {
         ++_revision;
         _groups.clear();
+        _files.clear();
+        ReadScene(scene, key);
+        ReadDocuments(key);
+        // Serials count over every history, so they say which card changed last
+        eastl::sort(_groups.begin(), _groups.end(), [](const AgentChangeGroup& a, const AgentChangeGroup& b) { return a.id.last > b.id.last; });
+        ReadFiles();
+    }
+
+    void AgentChanges::ReadScene(Scene* scene, const Key& key) {
         const CommandHistory& steps = _history->GetSteps();
         const bool bound = scene != nullptr && _history->IsBoundTo(*scene);
-        const Optional<size_t> saved = steps.GetSavedPosition();
-        const auto isPending = [](const EditStep& step) { return !step.kept && IsAgentAuthor(step.author); };
-        for (size_t end = steps.GetPosition(); end > 0;) {
-            const EditStep& last = steps.GetStep(end - 1);
-            if (!isPending(last)) {
-                --end;
-                continue;
-            }
-            size_t first = end - 1;
-            while (first > 0 && isPending(steps.GetStep(first - 1)) && steps.GetStep(first - 1).author == last.author) {
-                --first;
-            }
-            AgentChangeGroup group;
-            group.id = {steps.GetStep(first).serial, last.serial};
-            group.author = last.author;
-            group.firstStep = first;
-            group.stepCount = end - first;
-            group.saved = saved && *saved > first;
+        ForEachAgentRun(steps, [&](AgentChangeGroup& group, size_t end) {
             if (key.remote) {
                 group.block = AgentRevertBlock::RemoteAttached;
             } else if (!bound) {
@@ -264,11 +385,48 @@ namespace BECore {
                 group.block = AgentRevertBlock::NewerStep;
             }
             ReadRows(steps, bound ? scene : nullptr, group);
-            if (!group.rows.empty()) {
-                CollapseAgentChanges({group.rows.data(), group.rows.size()}, group.lines);
-                _groups.push_back(eastl::move(group));
+            AddCard(_groups, group);
+        });
+    }
+
+    void AgentChanges::ReadDocuments(const Key& key) {
+        if (_documents == nullptr) {
+            return;
+        }
+        for (const String& id : _documents->GetClientDocuments()) {
+            ContentDocument* const document = _documents->Find(id);
+            const CommandHistory* const steps = document != nullptr ? document->PeekSteps() : nullptr;
+            if (steps == nullptr) {
+                continue;
             }
-            end = first;
+            const EditorDocumentState state = document->GetInfo();
+            ForEachAgentRun(*steps, [&](AgentChangeGroup& group, size_t end) {
+                group.document = id;
+                group.path = state.path;
+                if (key.remote) {
+                    group.block = AgentRevertBlock::RemoteAttached;
+                } else if (end != steps->GetPosition()) {
+                    group.block = AgentRevertBlock::NewerStep;
+                }
+                ReadDocumentRows(*steps, group);
+                AddCard(_groups, group);
+            });
+        }
+    }
+
+    void AgentChanges::ReadFiles() {
+        if (_touches == nullptr) {
+            return;
+        }
+        for (size_t i = _touches->Size(); i > 0; --i) {
+            const ControlFileTouch& touch = _touches->At(i - 1);
+            if (!touch.pastUndo || touch.settled) {
+                continue;
+            }
+            String author = touch.client->GetAuthorName();
+            if (IsAgentAuthor(author)) {
+                _files.push_back({touch.sequence, touch.path, eastl::move(author)});
+            }
         }
     }
 
@@ -284,8 +442,19 @@ namespace BECore {
             return false;
         }
         DismissMarks(*group);
-        _history->MarkKept(group->firstStep, group->stepCount);
+        if (group->document.empty()) {
+            _history->MarkKept(group->firstStep, group->stepCount);
+            return true;
+        }
+        // The card was read just now, so its document is open and has the history
+        _documents->Find(group->document)->PeekSteps()->MarkKept(group->firstStep, group->stepCount);
         return true;
+    }
+
+    bool AgentChanges::KeepFile(uint64_t id) {
+        Update();
+        const bool listed = eastl::any_of(_files.begin(), _files.end(), [id](const AgentFileChange& file) { return file.id == id; });
+        return listed && _touches->Settle(id);
     }
 
     AgentSettleResult AgentChanges::Revert(AgentChangeId id) {
@@ -298,9 +467,14 @@ namespace BECore {
             return AgentSettleResult::Blocked;
         }
         DismissMarks(*group);
-        // A card with no block has a bound scene, no open group and steps to go down
-        const EditResult result = _history->JumpTo(*_activeScene(), group->firstStep);
-        return result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Blocked;
+        if (group->document.empty()) {
+            // A card with no block has a bound scene, no open group and steps to go down
+            const EditResult result = _history->JumpTo(*_activeScene(), group->firstStep);
+            return result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Failed;
+        }
+        // A file that changed since drops the steps here, and one that is gone refuses
+        const std::expected<EditResult, ControlError> result = _documents->Find(group->document)->JumpTo(group->firstStep);
+        return result && *result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Failed;
     }
 
 }  // namespace BECore

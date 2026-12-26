@@ -1,16 +1,30 @@
-// The list of what agents changed in a scene and the person has not decided on (Widgets/Feedback/AgentChanges), over an edit history of its own.
+// The list of what agents changed and the person has not decided on (Widgets/Feedback/AgentChanges), over histories and documents of its own.
 
+#include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Fuzz/FuzzProbeAccess.h>
+#include <Fuzz/MemoryDocuments.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <gtest/gtest.h>
@@ -45,7 +59,7 @@ namespace BECore::Tests {
                 _active = _scene;
                 _history.Bind(*_scene);
                 _history.SetAuthorSource([this] { return _author; });
-                _changes.Connect(_history, [this] { return _active; });
+                _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches()});
             }
 
             void TearDown() override {
@@ -87,7 +101,40 @@ namespace BECore::Tests {
                 return groups[index];
             }
 
+            /// The open document `config:App` over _state, reached by the `doc_*` methods as the client `tool`
+            Fuzz::MemoryDocument& AddDocument() {
+                RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+                _configHandle = _documents.Add(_configs);
+                Fuzz::MemoryDocument& document = _configs.Add("App", Fuzz::MakeProbeRef(_state));
+                document.opened = true;
+                return document;
+            }
+
+            /// One call of the client `tool`, which has to be taken
+            void Client(StringView method, StringView params) {
+                ControlReply reply;
+                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _tool);
+                _service.Drain();
+                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            }
+
+            /// A change of the file @p path that the client `tool` reports
+            void Touch(const char* path, ControlFileChange change) {
+                _service.RegisterHandler("touch", [this, path, change](ControlCall& call) {
+                    _service.ReportFileTouch(path, change);
+                    call.ReplyEmpty();
+                });
+                Client("touch", "{}");
+            }
+
             ControlService _service;
+            IntrusivePtr<ControlClient> _tool = _service.OpenLocalClient("tool");
+            Fuzz::ProbeState _state = Fuzz::MakeFilledProbe();
+            Fuzz::MemoryDocumentSource _configs{EditorDocumentKind::Config};
+            // After the sources: a handle ends before its source
+            ContentDocuments _documents;
+            ContentDocumentsHandle _configHandle;
+            EditorDocuments _panels;
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Scene* _active = nullptr;
@@ -297,6 +344,137 @@ namespace BECore::Tests {
         ASSERT_EQ(group.lines.size(), 1u);
         EXPECT_EQ(group.lines.front().kind, AgentChangeLineKind::Field);
         EXPECT_EQ(group.lines.front().nodes, kNodes);
+    }
+
+    TEST_F(AgentChangesTest, TheWritesOfADocumentAreACardThatIsRevertedOrKept) {
+        const Fuzz::MemoryDocument& document = AddDocument();
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        Client("doc_set", R"({"document":"config:App","path":"text","value":"changed"})");
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":7})");
+
+        ASSERT_EQ(Groups().size(), 1u);
+        EXPECT_EQ(Group(0).document, "config:App");
+        EXPECT_EQ(Group(0).path, "config/App.xml");
+        EXPECT_EQ(Group(0).author, "tool");
+        EXPECT_EQ(Group(0).block, AgentRevertBlock::None);
+        ASSERT_EQ(Group(0).rows.size(), 2u);
+        EXPECT_EQ(Group(0).rows[0].field, "i32");
+        EXPECT_EQ(Group(0).rows[0].before, "-320000");
+        EXPECT_EQ(Group(0).rows[0].after, "7");
+        EXPECT_EQ(Group(0).rows[1].before, "hello");
+        EXPECT_EQ(Group(0).rows[1].after, "changed");
+
+        EXPECT_EQ(_changes.Revert(Group(0).id), AgentSettleResult::Done);
+        EXPECT_EQ(_state.i32, -320000);
+        EXPECT_EQ(_state.text, "hello");
+        EXPECT_TRUE(Groups().empty());
+
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":9})");
+        ASSERT_EQ(Groups().size(), 1u);
+        EXPECT_TRUE(_changes.Keep(Group(0).id));
+        EXPECT_TRUE(Groups().empty());
+        EXPECT_TRUE(document.history.GetStep(0).kept);
+        EXPECT_EQ(_state.i32, 9);
+    }
+
+    TEST_F(AgentChangesTest, APutAndAListEditNameTheirAddressAloneAndAValueWrittenBackIsNoRow) {
+        AddDocument();
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":1})");
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":-320000})");
+        Client("doc_set", R"({"document":"config:App","path":"leaves[0].id","value":8})");
+        Client("doc_put", R"({"document":"config:App","path":"leaf","value":{"id":9}})");
+        Client("doc_list_insert", R"({"document":"config:App","path":"leaves","at":0})");
+        Client("doc_set", R"({"document":"config:App","path":"leaves[0].id","value":4})");
+        Client("doc_list_remove", R"({"document":"config:App","path":"leaves","at":1})");
+
+        ASSERT_EQ(Groups().size(), 1u);
+        const Vector<AgentChangeRow>& rows = Group(0).rows;
+        ASSERT_EQ(rows.size(), 5u) << "the address of an element means another one after a list changed";
+        EXPECT_EQ(rows[0].field, "leaves[0].id");
+        EXPECT_EQ(rows[1].field, "leaf");
+        EXPECT_FALSE(rows[1].hasValues);
+        EXPECT_EQ(rows[2].action, EditAction::Add);
+        EXPECT_EQ(rows[2].field, "leaves[0]");
+        EXPECT_EQ(rows[3].field, "leaves[0].id");
+        EXPECT_EQ(rows[3].after, "4");
+        EXPECT_EQ(rows[4].action, EditAction::Remove);
+        EXPECT_EQ(rows[4].field, "leaves[1]");
+    }
+
+    TEST_F(AgentChangesTest, APersonsStepOnTopBlocksADocumentsCardAndAClosedDocumentDropsIt) {
+        Fuzz::MemoryDocument& document = AddDocument();
+        Layer("tool", "Board", 1);
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        ASSERT_EQ(Groups().size(), 2u);
+        EXPECT_EQ(Group(0).document, "config:App") << "the card changed last is first";
+        EXPECT_TRUE(Group(1).document.empty());
+        const AgentChangeId read = Group(0).id;
+
+        ContentAddress address;
+        address.path = "i32";
+        ASSERT_TRUE(document.Set(address, PropertyValue(int64_t{6})).has_value());
+
+        EXPECT_EQ(_changes.Revert(read), AgentSettleResult::Blocked);
+        EXPECT_EQ(Group(0).block, AgentRevertBlock::NewerStep);
+        EXPECT_EQ(_state.i32, 6);
+
+        document.opened = false;
+        ASSERT_EQ(Groups().size(), 1u);
+        EXPECT_TRUE(Group(0).document.empty());
+        EXPECT_FALSE(_changes.Keep(read));
+    }
+
+    TEST_F(AgentChangesTest, AFileThatWasMadeOrDeletedCanOnlyBeKept) {
+        Touch("config/Saved.xml", ControlFileChange::Edited);
+        Touch("assets/made.png", ControlFileChange::PastUndo);
+        _changes.Update();
+        ASSERT_EQ(_changes.GetFiles().size(), 1u);
+        EXPECT_EQ(_changes.GetFiles()[0].path, "assets/made.png");
+        EXPECT_EQ(_changes.GetFiles()[0].author, "tool");
+        const uint64_t read = _changes.GetFiles()[0].id;
+
+        Touch("assets/made.png", ControlFileChange::Edited);
+        EXPECT_FALSE(_changes.KeepFile(read)) << "a file changed again is another row";
+        ASSERT_EQ(_changes.GetFiles().size(), 1u) << "a later save does not settle the file that was made";
+
+        EXPECT_TRUE(_changes.KeepFile(_changes.GetFiles()[0].id));
+        _changes.Update();
+        EXPECT_TRUE(_changes.GetFiles().empty());
+
+        Touch("assets/made.png", ControlFileChange::Edited);
+        _changes.Update();
+        EXPECT_TRUE(_changes.GetFiles().empty());
+    }
+
+    TEST_F(AgentChangesTest, AnUpdateReadsNoFileOfADocument) {
+        const Path base = AbsoluteNormalPath(TestTempDirectory("BagiEngineAgentChangesTest"));
+        MakeEmptyDirectory(base);
+        const Path file = base / "assets" / "water.material.xml";
+        WriteFile(file, R"(<Material><parameters><item name="tint" x="0.5" y="0.5" z="0.5" w="1"/></parameters></Material>)");
+        {
+            FileSystem fileSystem;
+            fileSystem.AddContentRoot(base);
+            fileSystem.Initialize();
+            ShaderLibrary shaders;
+            MaterialDocumentSource materials(fileSystem, shaders, CoreManager::GetResourceManager());
+            ContentDocuments documents;
+            const ContentDocumentsHandle handle = documents.Add(materials);
+            EditorDocuments panels;
+            RegisterDocumentControl(_service, documents, panels, [] { return true; });
+            _changes.Connect({&_history, [this] { return _active; }, &documents, nullptr});
+            Client("doc_open", R"({"path":"assets/water.material.xml"})");
+            Client("doc_set", R"({"document":"material:assets/water.material.xml","path":"parameters.tint.r","value":0.25})");
+            ASSERT_EQ(Groups().size(), 1u);
+
+            WriteFile(file, "<Material/>");
+            ASSERT_EQ(Groups().size(), 1u) << "a read would have dropped the steps with the change of the file";
+
+            EXPECT_EQ(_changes.Revert(Group(0).id), AgentSettleResult::Failed);
+            EXPECT_TRUE(Groups().empty());
+            _changes.Reset();
+        }
+        CoreManager::GetResourceManager().ClearCache();
+        RemoveDirectory(base);
     }
 
     TEST(AgentChangeLinesTest, ManyFieldsOfFewNodesAreALinePerNodeAndWhatDoesNotFitIsCounted) {

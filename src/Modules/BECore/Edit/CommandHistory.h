@@ -23,6 +23,23 @@ namespace BECore {
     /// Whether @p author, as EditStep::author names one, is a program and not the person: not empty, and not the editor's UI, its Console or a replay
     [[nodiscard]] bool IsAgentAuthor(StringView author);
 
+    /// The bytes a value takes in a description of an edit: a step may hold a whole list or a long text
+    inline constexpr size_t kMaxDescribedValueBytes = 64;
+
+    /// @p text up to @p maxBytes, not cut inside a UTF-8 sequence; @p cut is set when something was left out, else left as it is
+    [[nodiscard]] StringView CutDescribedText(StringView text, size_t maxBytes, bool& cut);
+
+    /// What a client's write of a document named, kept on its step for a list of changes: the commands of a document's step hold whole forms and
+    /// describe nothing
+    struct DocumentWrite {
+        EditAction action = EditAction::Write;
+        String address;  ///< what was written, as a person reads it; client text
+        String before;   ///< of a write of one value: what it held, cut to kMaxDescribedValueBytes
+        String after;    ///< and what it holds since
+        bool hasValues = false;
+        bool cut = false;  ///< `before` or `after` lack a part, so equal texts do not say an equal value
+    };
+
     /// What a command tells a reader about itself (a control client's `history`, the editor's list of changes); nothing here is used to apply it
     struct EditDescription {
         /// One field, as the text its file form holds on either side
@@ -95,6 +112,8 @@ namespace BECore {
         bool mixed = false;
         /// The document was saved while the step was an open group, so the file holds it although no saved position says so
         bool savedWhileOpen = false;
+        /// Set for a client's write of a document alone
+        Optional<DocumentWrite> write;
     };
 
     /**
@@ -149,6 +168,9 @@ namespace BECore {
 
         /// Names who made the step @p index, over its author; nothing for an index of no step. Moves the version, so a view that lists authors follows
         void SetStepAuthor(size_t index, String author);
+
+        /// Keeps @p write with the step @p index; nothing for an index of no step. Moves the version
+        void SetStepWrite(size_t index, DocumentWrite write);
 
         /// Sets `kept` of @p count steps from the step @p first, those past the last left out. The flag stays through undo and redo
         void MarkKept(size_t first, size_t count);

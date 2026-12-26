@@ -180,6 +180,18 @@ namespace BECore {
         return nullptr;
     }
 
+    void ContentDocuments::NoteClientDocument(StringView id) {
+        auto* const known = eastl::find_if(_clientDocuments.begin(), _clientDocuments.end(), [id](const String& document) { return StringView(document) == id; });
+        if (known != _clientDocuments.end()) {
+            eastl::rotate(known, known + 1, _clientDocuments.end());
+            return;
+        }
+        if (_clientDocuments.size() == kMaxClientDocuments) {
+            _clientDocuments.erase(_clientDocuments.begin());
+        }
+        _clientDocuments.emplace_back(id.data(), id.size());
+    }
+
     bool ContentDocuments::Close(StringView id) {
         return eastl::any_of(_sources.begin(), _sources.end(), [id](ContentDocumentSource* source) { return source->Close(id); });
     }

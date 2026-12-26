@@ -8,6 +8,18 @@ namespace BECore {
         return !author.empty() && author != kEditorAuthor && author != "console" && author != "replay";
     }
 
+    StringView CutDescribedText(StringView text, size_t maxBytes, bool& cut) {
+        if (text.size() <= maxBytes) {
+            return text;
+        }
+        cut = true;
+        size_t end = maxBytes;
+        while (end > 0 && (static_cast<uint8_t>(text[end]) & 0xC0U) == 0x80U) {
+            --end;
+        }
+        return text.substr(0, end);
+    }
+
     namespace {
 
         /// Over every history, so that a serial still names one step after a history was set aside for another and brought back
@@ -141,6 +153,14 @@ namespace BECore {
             return;
         }
         _steps[index].author = eastl::move(author);
+        ++_version;
+    }
+
+    void CommandHistory::SetStepWrite(size_t index, DocumentWrite write) {
+        if (index >= _steps.size()) {
+            return;
+        }
+        _steps[index].write = eastl::move(write);
         ++_version;
     }
 

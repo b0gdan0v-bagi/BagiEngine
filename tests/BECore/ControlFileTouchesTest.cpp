@@ -72,4 +72,18 @@ namespace BECore::Tests {
         EXPECT_EQ(service.FileTouches().At(0).path, "a");
     }
 
+    TEST_F(ControlFileTouchesTest, ASettledTouchStaysSettledUntilTheFileIsReportedAgain) {
+        Write("a", tool);
+        const uint64_t sequence = service.FileTouches().At(0).sequence;
+        const uint64_t version = service.FileTouches().GetVersion();
+
+        EXPECT_TRUE(service.FileTouches().Settle(sequence));
+        EXPECT_TRUE(service.FileTouches().At(0).settled);
+        EXPECT_NE(service.FileTouches().GetVersion(), version);
+
+        Write("a", tool);
+        EXPECT_FALSE(service.FileTouches().At(0).settled);
+        EXPECT_FALSE(service.FileTouches().Settle(sequence)) << "the touch that was read is gone";
+    }
+
 }  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Types/Types.h>
@@ -10,6 +11,7 @@
 
 namespace BECore {
 
+    class ContentDocuments;
     class SceneEditHistory;
 
     /// Names one card: the serials of the first and the last step of its run, so a run that grew or lost a step is another card
@@ -20,7 +22,11 @@ namespace BECore {
         [[nodiscard]] bool operator==(const AgentChangeId&) const = default;
     };
 
-    /// What one card changed of one thing: a field over the whole run, or a node, a component or a list element that came, went or moved
+    /**
+     * @brief What one card changed of one thing: a field over the whole run, or a node, a component or a list element that came, went or moved
+     *
+     * A row of a document's card has no node and no component: `field` is the address the client wrote.
+     */
     struct AgentChangeRow {
         uint64_t node = 0;  ///< `SceneNode::GetRuntimeId()`
         /// The node's path now; the name alone of a node that was removed; empty when the scene of the history is not the active one
@@ -32,6 +38,8 @@ namespace BECore {
         String before;                ///< of a Write: what the field held ahead of the run
         String after;                 ///< and what the run left in it
         String label;                 ///< of the last step that touched it
+        bool hasValues = false;       ///< `before` and `after` are known; not of a document's write of more than one value
+        bool cut = false;             ///< one of them lacks a part
     };
 
     /// What one line of a card stands for
@@ -65,6 +73,8 @@ namespace BECore {
     struct AgentChangeGroup {
         AgentChangeId id;
         String author;
+        String document;                ///< the id of the document whose history holds the run; empty for the scene's
+        String path;                    ///< and the virtual path of its file
         Vector<AgentChangeRow> rows;    ///< in the order the run first touched them
         Vector<AgentChangeLine> lines;  ///< CollapseAgentChanges of the rows
         bool mixed = false;             ///< an edit of the person is inside, which a revert takes back too
@@ -74,23 +84,40 @@ namespace BECore {
         size_t stepCount = 0;
     };
 
-    CORE_ENUM(AgentSettleResult, uint8_t, Done, Stale, Blocked)
+    /// A content file an agent made or deleted past every undo history: it can only be kept
+    struct AgentFileChange {
+        uint64_t id = 0;  ///< `ControlFileTouch::sequence`: a file changed again is another row
+        String path;
+        String author;
+    };
+
+    /// `Failed`: the history did not take the revert, as of a document whose file changed since
+    CORE_ENUM(AgentSettleResult, uint8_t, Done, Stale, Blocked, Failed)
+
+    /// What the cards are read from; all of it lives until AgentChanges::Reset()
+    struct AgentChangeSources {
+        SceneEditHistory* history = nullptr;  ///< required
+        SceneProvider activeScene;            ///< the scene the editor shows, or null
+        ContentDocuments* documents = nullptr;
+        ControlFileTouches* files = nullptr;
+    };
 
     /**
-     * @brief What agents changed in the scene and the person has not decided on yet, read off the edit history. No ImGui.
+     * @brief What agents changed and the person has not decided on yet, read off the edit histories of the scene and of the documents, and the files an
+     * agent made or deleted. No ImGui.
      *
-     * Nothing is recorded beside the history: an undo takes a card away and a redo brings it back, and whatever drops the steps (another scene, a reload, a
-     * restart of the editor) drops the cards, the content staying as it is. Update() reads the history only when something that shows moved, and otherwise
-     * allocates nothing. The contract: `CLAUDE.md` of this folder, "Agent changes". Main thread only.
+     * Nothing is recorded beside the histories: an undo takes a card away and a redo brings it back, and whatever drops the steps (another scene, a reload, a
+     * closed document, a restart of the editor) drops the cards, the content staying as it is. Update() reads them only when something that shows moved, and
+     * otherwise allocates nothing; it reads no file. The contract: `CLAUDE.md` of this folder, "Agent changes". Main thread only.
      */
     class AgentChanges : public Singleton<AgentChanges> {
     public:
         AgentChanges() = default;
 
-        /// Starts reading @p history, which must live until Reset(); @p activeScene answers the scene the editor shows, or null
-        void Connect(SceneEditHistory& history, SceneProvider activeScene);
+        /// Starts reading @p sources
+        void Connect(AgentChangeSources sources);
 
-        /// Forgets the history and every card
+        /// Forgets the sources and every card
         void Reset();
 
         void Update();
@@ -102,6 +129,14 @@ namespace BECore {
 
         /// Null when no card has the id; good as long as GetGroups()
         [[nodiscard]] const AgentChangeGroup* Find(AgentChangeId id) const;
+
+        /// The files that can only be kept, the one changed last first; good as long as GetGroups()
+        [[nodiscard]] Span<const AgentFileChange> GetFiles() const {
+            return {_files.data(), _files.size()};
+        }
+
+        /// Settles the touch of a row of GetFiles(); false for a row that is not there as it was read
+        bool KeepFile(uint64_t id);
 
         /// Moves whenever the cards were read again
         [[nodiscard]] uint64_t GetRevision() const {
@@ -122,15 +157,26 @@ namespace BECore {
             bool openGroup = false;
             bool remote = false;
             bool trial = false;
+            uint64_t documents = 0;  ///< StampDocuments()
+            uint64_t files = 0;      ///< ControlFileTouches::GetVersion()
 
             [[nodiscard]] bool operator==(const Key&) const = default;
         };
 
+        /// Moves with the history of every document a client wrote, and with its closing
+        [[nodiscard]] uint64_t StampDocuments() const;
+
         void Read(Scene* scene, const Key& key);
+        void ReadScene(Scene* scene, const Key& key);
+        void ReadDocuments(const Key& key);
+        void ReadFiles();
 
         SceneEditHistory* _history = nullptr;
         SceneProvider _activeScene;
+        ContentDocuments* _documents = nullptr;
+        ControlFileTouches* _touches = nullptr;
         Vector<AgentChangeGroup> _groups;
+        Vector<AgentFileChange> _files;
         Optional<Key> _key;  ///< of the last reading; empty before the first
         uint64_t _revision = 0;
     };
