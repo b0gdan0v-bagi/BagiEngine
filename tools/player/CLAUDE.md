@@ -67,6 +67,8 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app").
 
+The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
+
 ## Web page
 
 ```bash
@@ -90,6 +92,8 @@ ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `ext
 
 ctest `BagiPlayerProjectAppSmoke` (the same script with `--project-app`, macOS, label `extended`) makes the app of a project folder ("An app from a project") from an older copy of the sample and plays it as a friend's Mac would, started with no flag that names a project.
 
-The four are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
+ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way.
+
+The five are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.

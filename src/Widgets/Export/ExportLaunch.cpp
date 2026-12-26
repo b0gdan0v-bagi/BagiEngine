@@ -134,7 +134,7 @@ namespace BECore {
         public:
             SdlExportLauncher(uint64_t killGraceMs, ExportStoredRunner runTool) : _runTool(std::move(runTool)), _killGraceMs(killGraceMs) {
                 if (!_runTool) {
-                    _runTool = [](Span<const StringView> argv) { return RunTool(argv); };
+                    _runTool = [](Span<const StringView> argv, const ToolRunLimits& limits) { return RunTool(argv, limits); };
                 }
             }
 

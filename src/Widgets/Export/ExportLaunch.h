@@ -66,7 +66,7 @@ namespace BECore {
     };
 
     /// Runs one tool for the export a package makes by itself; called on the export's thread
-    using ExportStoredRunner = MoveOnlyFunction<std::expected<ToolResult, String>(Span<const StringView> argv)>;
+    using ExportStoredRunner = MoveOnlyFunction<std::expected<ToolResult, String>(Span<const StringView> argv, const ToolRunLimits& limits)>;
 
     /// Starts the processes of the Export panel (a test sets its own)
     class IExportLauncher {

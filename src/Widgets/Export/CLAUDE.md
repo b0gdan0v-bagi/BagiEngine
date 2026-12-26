@@ -33,7 +33,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 - **Shared with the script, and changed together with it:** the naming and refusals (`ExportProject`, `data_project.py`); the bundle's layout, `Info.plist` and the config rewrite (`package_app.py`); the rules of the output folder and its `.partial` / `.previous` (`package_desktop.py`); the lines and exit codes ("Output").
 - **Where it differs:** no cook and no migration (the project is open in the editor, which did both), the bundle is signed ad hoc and a signing that fails is only a warning, `CFBundleVersion` is 1, and of `permissions.json` only `apple.usage` is taken.
 - Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.
-- **Thread.** `StartPackageExport` plans on the main thread, so a refusal is a failed start, and runs the export on a thread of its own. Destroying the process cancels and joins it: a detached thread could outlive the services it uses, so a switch to Play may wait for one `codesign` or `ditto`.
+- **Thread.** `StartPackageExport` plans on the main thread, so a refusal is a failed start, and runs the export on a thread of its own. Destroying the process cancels and joins it: a detached thread could outlive the services it uses. A cancel kills the running tool (`ToolRunLimits::cancel`), so neither waits for one. The tools have a far longer limit than `RunTool`'s own, since `ditto` and `codesign` take as long as the project is large.
 - `export.run` of its result starts the app with `open -n`; the app's name is read from the marker of the result folder.
 
 ## Process

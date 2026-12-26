@@ -1,12 +1,13 @@
 """Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke), the same app made with `--chat` as the pipeline
 `macos` makes it (BagiEditorChatAppSmoke) and the flat folder of the Windows package (BagiEditorFlatAppSmoke); tools/export/CLAUDE.md,
-"The macOS app" and "The Windows package". And of the macOS app of a project folder of data (ctest BagiPlayerProjectAppSmoke; "A project's
-app").
+"The macOS app" and "The Windows package". And of the macOS app of a project folder of data, made by the script (ctest
+BagiPlayerProjectAppSmoke; "A project's app") or by the Export button of the editor's app (BagiEditorExportSmoke).
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
     python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat workspace, nothing connected
     python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
     python tools/player/tests/app_smoke.py --project-app --exe build/macos-debug/bin/BagiPlayer   # an app of a copy of the sample
+    python tools/player/tests/app_smoke.py --editor-export --exe build/macos-debug/bin/BagiPlayer   # the same app, exported in the editor
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
 
@@ -19,7 +20,8 @@ of the Desktop layout with no MCP server listening. A package that exists is nev
 
 The app of `--project-app` is made from an older copy of the sample and started with no flag that names the project: it plays under the
 name and on the start scene of the manifest, switches scenes, keeps a script's value and its log in the per-user folder and draws over
-Metal, while the source folder and the bundle stay byte for byte.
+Metal, while the source folder and the bundle stay byte for byte. `--editor-export` checks the same of the app that the editor's own app
+makes of that project with `export.start`, on the friend's machine too, and that the editor's package stays byte for byte.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -34,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -70,6 +73,8 @@ POLLS = 200  # frames waited for the answer of the release address: curl reads a
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
 MCP_TIMEOUT_SECONDS = 30.0
 MCP_PROTOCOL = "2025-03-26"
+EXPORT_TIMEOUT_SECONDS = 180.0  # of the editor's own export: the copy, the signing and the zip
+JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
 # else, the developer's tools among it, is gone
@@ -307,6 +312,37 @@ def check_project_app(package: Package, work: Path, source: Path, source_before:
     check(files_under(source) == source_before, f"making and running the app changed the project {source}")
 
 
+def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
+    """Exports `project` with `export.start` of the editor's package and answers the folder the job names."""
+    before = package_files(editor)
+    with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, _process):
+        client.call("step", {"frames": 2})
+        client.call("editor_command", {"id": "view.export"})
+        started = client.call("editor_command", {"id": "export.start"})
+        check("job" in started, f"export.start started no job: {started}")
+        deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
+        job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+        while job["state"] == "running":
+            check(time.monotonic() < deadline, f"the export did not end in {EXPORT_TIMEOUT_SECONDS} s")
+            job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+        lines = "\n".join(line["text"] for line in job["lines"])
+        check(job["state"] == "succeeded", f"the export ended {job['state']}: {job.get('error')}\n{lines}")
+    check_untouched(editor, before, "an export")
+    return Path(job["result"]["folder"])
+
+
+def check_editor_export(editor: Package, work: Path, source: Path, picture: Path | None) -> None:
+    folder = export_in_editor(editor, work, source)
+    name = data_project.read_project(source).name
+    check(folder == source / "dist" / f"{name}-app", f"the export wrote into {folder}")
+    check((folder / f"{name}-macos-arm64.zip").is_file(), f"there is no zip of the app in {folder}")
+    # After the export: the open of the older project migrated it, and the package lies in its dist folder
+    source_before = files_under(source)
+    app = bundle_of(folder / f"{name}.app")
+    check_project_app(app, work, source, source_before)
+    check_window(app, work, picture, [], PLAY_RUN_MODE)
+
+
 def check_chat_at_start(package: Package, work: Path) -> None:
     before = package_files(package)
     with running(package, work, ["--headless", "--manual-clock"]) as (client, process):
@@ -326,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--flat", action="store_true", help="with --exe: make the layout of the Windows package, not the app")
     parser.add_argument("--chat", action="store_true", help="with --exe: make the app as `export.py --app --chat` does and check its start")
     parser.add_argument("--project-app", action="store_true", help="with --exe: make an app of a project folder and play it")
+    parser.add_argument("--editor-export", action="store_true",
+                        help="with --exe: make the editor's app, export a project folder in it and play the exported app")
     parser.add_argument("--picture", type=Path, help="the app only: where to keep the screenshot of the window")
     args = parser.parse_args(argv)
     if args.flat and args.app:
@@ -334,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--chat goes with --exe and makes the macOS app: the layout of --app is seen in its folder")
     if args.project_app and (args.app or args.flat or args.chat):
         parser.error("--project-app goes with --exe alone and makes the macOS app of a project")
+    if args.editor_export and (args.app or args.flat or args.chat or args.project_app):
+        parser.error("--editor-export goes with --exe alone: the editor's macOS app makes the app of a project")
     given = (args.app or args.exe).expanduser().resolve()
     if not given.exists():
         print(f"SKIPPED: there is no {given}")
@@ -356,6 +396,9 @@ def main(argv: list[str] | None = None) -> int:
                 source = make_source_project(work)
                 source_before = files_under(source)
                 package = make_project_app(given, source, work)
+            elif args.editor_export:
+                source = make_source_project(work)
+                package = make_package(given, work, answer.as_uri(), flat=False)
             else:
                 package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             friend_environment(work)
@@ -363,6 +406,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.project_app:
                 steps = [("a project's app", lambda: check_project_app(package, work, source, source_before)),
                          ("window", lambda: check_window(package, work, picture, [], PLAY_RUN_MODE))]
+            elif args.editor_export:
+                steps = [("export in the editor", lambda: check_editor_export(package, work, source, picture))]
             elif args.chat:  # the app of --chat opens the Chat workspace and connects nothing by itself: it has its own step only
                 steps = [("chat at start", lambda: check_chat_at_start(package, work))]
             else:

@@ -34,6 +34,8 @@ namespace BECore {
         constexpr StringView kPlayerProgram = "BagiPlayer";
 
         constexpr int kStepCount = 3;
+        /// Of one tool: `ditto` and `codesign` take as long as the project is large, far past the default, and a cancel does not wait for it
+        constexpr uint32_t kToolTimeoutMs = 30 * 60 * 1000;
 
         using Outcome = std::expected<void, String>;
 
@@ -298,7 +300,7 @@ namespace BECore {
                     command += argument.find(' ') == StringView::npos ? Format(" {}", argument) : Format(" \"{}\"", argument);
                 }
                 Say(command);
-                const auto result = _runTool(argv);
+                const auto result = _runTool(argv, ToolRunLimits{.timeoutMs = kToolTimeoutMs, .cancel = &_cancel});
                 if (!result) {
                     Say(result.error());
                     return std::unexpected(result.error());
@@ -437,6 +439,10 @@ namespace BECore {
                     const StringView argv[] = {kCodesign, "--force", "--sign", "-", "--timestamp=none", target.View()};
                     const auto code = Tool(argv);
                     if (!code || *code != 0) {
+                        // A cancel ends the tool too, and that is no app that cannot be signed
+                        if (auto cancelled = Checkpoint(); !cancelled) {
+                            return cancelled;
+                        }
                         Say(Format("warning: cannot sign {}: the app is not signed and runs on this Mac only", target.View()));
                         return {};
                     }

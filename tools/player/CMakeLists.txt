@@ -43,7 +43,9 @@ if(ENGINE_BUILD_TESTS)
             add_test(NAME BagiEditorChatAppSmoke COMMAND ${APP_SMOKE} --chat)
             # The app of a project folder of data, made from a copy of the sample (tools/export/CLAUDE.md, "A project's app")
             add_test(NAME BagiPlayerProjectAppSmoke COMMAND ${APP_SMOKE} --project-app)
-            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke BagiPlayerProjectAppSmoke)
+            # The same app, made with no compiler and no Python by the Export button of the editor's app
+            add_test(NAME BagiEditorExportSmoke COMMAND ${APP_SMOKE} --editor-export)
+            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke BagiPlayerProjectAppSmoke BagiEditorExportSmoke)
         endif()
         # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(${APP_SMOKES} PROPERTIES

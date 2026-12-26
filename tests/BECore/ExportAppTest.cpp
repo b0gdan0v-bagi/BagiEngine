@@ -38,7 +38,8 @@ namespace BECore::Tests {
 
         /// chmod, codesign and ditto: keeps each command and makes the zip
         struct FakeTools {
-            std::expected<ToolResult, String> operator()(Span<const StringView> argv) {
+            std::expected<ToolResult, String> operator()(Span<const StringView> argv, const ToolRunLimits& limits) {
+                givenLimits.push_back(limits);
                 String command;
                 for (const StringView argument : argv) {
                     command += command.empty() ? "" : " ";
@@ -58,6 +59,7 @@ namespace BECore::Tests {
             }
 
             Vector<String> commands;
+            Vector<ToolRunLimits> givenLimits;
             String failOn;
             String cancelOn;
             std::atomic<bool>* cancelAt = nullptr;
@@ -100,11 +102,11 @@ namespace BECore::Tests {
 
             /// A launcher whose export runs the fake tools, the first of them only after @p beforeFirstTool returned
             UniquePtr<IExportLauncher> Launcher(MoveOnlyFunction<void()> beforeFirstTool) {
-                return MakeExportLauncher(kExportKillGraceMs, [this, wait = std::move(beforeFirstTool)](Span<const StringView> argv) {
+                return MakeExportLauncher(kExportKillGraceMs, [this, wait = std::move(beforeFirstTool)](Span<const StringView> argv, const ToolRunLimits& limits) {
                     if (!_entered.exchange(true)) {
                         wait();
                     }
-                    return _tools(argv);
+                    return _tools(argv, limits);
                 });
             }
 
@@ -242,6 +244,28 @@ namespace BECore::Tests {
                                        Format("/usr/bin/codesign --verify --deep --strict {}", app.View()),
                                        Format("/usr/bin/ditto -c -k --keepParent {} {}", app.View(), (partial / "My Game-macos-arm64.zip").View()),
                                    }));
+    }
+
+    TEST_F(ExportAppTest, EveryToolMayRunAsLongAsALargeProjectNeedsAndIsEndedByTheCancel) {
+        ASSERT_EQ(Export(), 0) << _log.c_str();
+
+        ASSERT_FALSE(_tools.givenLimits.empty());
+        for (const ToolRunLimits& limits : _tools.givenLimits) {
+            EXPECT_GT(limits.timeoutMs, kDefaultToolTimeoutMs);
+            EXPECT_EQ(limits.cancel, &_cancel);
+        }
+    }
+
+    TEST_F(ExportAppTest, ASigningEndedByTheCancelIsACancelAndNoUnsignedApp) {
+        _tools.failOn = "--sign";
+        _tools.cancelOn = "--sign";
+        _tools.cancelAt = &_cancel;
+
+        EXPECT_EQ(Export(), kExportExitCancelled);
+
+        EXPECT_TRUE(Logged("== export cancelled\n")) << _log.c_str();
+        EXPECT_FALSE(Logged("warning: cannot sign ")) << _log.c_str();
+        EXPECT_FALSE(PathExists(Output()));
     }
 
     TEST_F(ExportAppTest, AnExportReplacesTheOneBeforeItAndAFailedOrCancelledOneLeavesIt) {

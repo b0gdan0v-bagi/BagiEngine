@@ -15,7 +15,7 @@ namespace BECore {
     // no Python. `tools/export/data_project.py` with `package_app.py` makes the same app out of a build
 
     /// Runs one tool of the system: `RunTool`, or a test's stand-in
-    using ExportToolRunner = FunctionRef<std::expected<ToolResult, String>(Span<const StringView> argv)>;
+    using ExportToolRunner = FunctionRef<std::expected<ToolResult, String>(Span<const StringView> argv, const ToolRunLimits& limits)>;
 
     struct ExportAppRequest {
         /// The folder of the editor's package, `<bundle>.app/Contents/Resources`
@@ -62,7 +62,7 @@ namespace BECore {
      * "Output")
      *
      * A failure or a cancel leaves the package that was there. Only copies files and runs tools, so any thread may call it; it blocks until it
-     * ends, and @p cancel is looked at between two files or tools.
+     * ends. @p cancel is looked at between two files or tools, and a running tool gets it in its limits.
      *
      * @return the script's exit code: 0, 1 or `kExportExitCancelled`
      */
