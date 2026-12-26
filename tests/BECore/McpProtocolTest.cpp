@@ -658,6 +658,15 @@ namespace BECore::Tests {
         EXPECT_EQ(ContentOf(empty, "text"), "# Tools\n");
     }
 
+    TEST_F(McpProtocolTest, TheGuideTakesARecipeByItsTitleInAnyAsciiCase) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+
+        const ControlReply reply = CallTool("guide", R"({"topic":"tools","recipe":"setting a FIELD"})");
+        EXPECT_FALSE(IsToolError(reply));
+        EXPECT_EQ(ContentOf(reply, "text"), "## Setting a field\nUse scene_set.\n");
+        EXPECT_TRUE(IsToolError(CallTool("guide", R"({"topic":"content","recipe":"Setting a field"})"))) << "a title is of its topic";
+    }
+
     TEST_F(McpProtocolTest, AGuideRecipeThatDoesNotExistListsTheTopicsRecipes) {
         ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
 

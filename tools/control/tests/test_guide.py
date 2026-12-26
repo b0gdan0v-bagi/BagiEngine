@@ -441,6 +441,18 @@ def test_the_native_recipes_of_the_new_topics_have_the_words_the_entry_needs():
     assert "sound" in keywords["audio"]
 
 
+def test_a_recipe_is_read_by_its_slug_or_by_its_title_in_any_case():
+    item = next(item for item in bagi_guide.recipes(NATIVE) if item.topic == "scripts" and " " in item.title)
+
+    by_slug = bagi_guide.read("scripts", NATIVE, item.recipe)
+
+    assert bagi_guide.read("scripts", NATIVE, item.title.upper()) == by_slug
+    with pytest.raises(bagi_guide.GuideError, match=item.recipe):
+        bagi_guide.read("scripts", NATIVE, "no such title")
+    with pytest.raises(bagi_guide.GuideError):
+        bagi_guide.read("tools", NATIVE, item.title)
+
+
 def test_limits_and_calls_are_served_by_the_native_profile_alone():
     for topic in ("limits", "calls"):
         assert topic in bagi_guide.topics(NATIVE)

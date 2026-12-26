@@ -110,9 +110,10 @@ def read(topic: str, profile: str, recipe: str | None = None) -> str:
     text = _compose(topic, profile)
     if recipe is None:
         return without_keywords(text) + "\n"
-    found = [item for item in _recipes_of(topic, text) if item.recipe == recipe]
+    known = _recipes_of(topic, text)
+    found = [item for item in known if item.recipe == recipe] or [item for item in known if _lower(item.title) == _lower(recipe)]
     if not found:
-        slugs = ", ".join(item.recipe for item in _recipes_of(topic, text))
+        slugs = ", ".join(item.recipe for item in known)
         raise GuideError(f"the guide topic '{topic}' has no recipe '{recipe}'; its recipes are: {slugs}")
     return found[0].text + "\n"
 

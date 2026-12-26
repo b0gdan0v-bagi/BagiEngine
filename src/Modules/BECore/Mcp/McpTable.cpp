@@ -7,6 +7,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -354,6 +355,11 @@ namespace BECore {
     const McpRecipe* McpTable::FindRecipe(StringView topic, StringView recipe) const {
         for (const McpRecipe& entry : _recipes) {
             if (StringView(entry.topic) == topic && StringView(entry.recipe) == recipe) {
+                return &entry;
+            }
+        }
+        for (const McpRecipe& entry : _recipes) {
+            if (StringView(entry.topic) == topic && AsciiText::EqualsIgnoreCase(entry.title, recipe)) {
                 return &entry;
             }
         }
