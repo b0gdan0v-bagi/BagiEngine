@@ -1,0 +1,11 @@
+[
+  {"name": "stored entries of every alignment", "certificate": "a stand-in certificate", "publicKeyInfo": "a stand-in public key", "signature": "a stand-in signature", "entries": [
+    {"name": "resources.arsc", "text": "table"},
+    {"name": "res/mipmap-mdpi/ic_launcher.png", "text": "picture"},
+    {"name": "assets/empty.ogg", "text": ""},
+    {"name": "assets/ün/ïcode name.WebP", "text": "x", "repeat": 100},
+    {"name": "lib/arm64-v8a/libgame.so", "text": "0123456789abcdef", "repeat": 80000},
+    {"name": "lib/arm64-v8a/libmore.so", "text": "more"}
+  ], "sha256": "7f490c9d330cc842ff55c658292202af47474c578e002128bcb4df9ac1a24a09"},
+  {"name": "no entry at all", "certificate": "c", "publicKeyInfo": "p", "signature": "s", "entries": [], "sha256": "680999c5f14a2c609233da4a489ca1daf5144873c92f6ffa04d52d086197812d"}
+]

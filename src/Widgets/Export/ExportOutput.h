@@ -32,14 +32,18 @@ namespace BECore {
     /// @p path with its links resolved, as it is when that cannot be done
     [[nodiscard]] Path CanonicalOr(const Path& path);
 
+    /// Whether @p path is @p folder or lies below it, also under another spelling of it (a link, another letter case)
+    [[nodiscard]] bool IsExportWithin(const Path& path, const Path& folder);
+
     /**
      * @brief The canonical folder an export replaces: @p requested, else @p defaultFolder. A relative one is below the working folder.
      *
      * An error sentence for a folder whose replacement could delete or ship files of a person's: one that is or contains @p project or a
      * content root, one inside their content or inside @p bundle (the editor), a link, and a folder (or a `.partial` / `.previous` sibling
-     * of it) that is neither empty nor a package. Writes nothing.
+     * of it) that is neither empty nor a package, or that holds @p keyFolder, the person's signing key (empty: `GetExportKeyFolder`). Writes nothing.
      */
-    [[nodiscard]] std::expected<Path, String> ResolveExportOutput(const Path& requested, const Path& defaultFolder, const Path& project, const PackagedContentRoots& roots, const Path& bundle);
+    [[nodiscard]] std::expected<Path, String> ResolveExportOutput(const Path& requested, const Path& defaultFolder, const Path& project, const PackagedContentRoots& roots, const Path& bundle,
+                                                                  const Path& keyFolder);
 
     /**
      * @brief The text of the application config @p source with the renderers of the config @p overlay and `mode="Play"`, the rest kept, as

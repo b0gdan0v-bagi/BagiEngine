@@ -74,8 +74,12 @@ namespace BECore {
         BE_REFLECT_FIELD ExportConfig config = ExportConfig::Debug;
         /// The folder of the package; empty is the export's default, a folder of `dist/` in the project
         BE_REFLECT_FIELD String outputDirectory;
-        /// The export takes a choice of the target: a package of the editor takes one only when it carries the web player
+        /// The export takes a choice of the target: there is another one than Desktop
         BE_REFLECT_FIELD bool offersPlatform = true;
+        /// A web page can be exported: a package of the editor needs the web player it carries
+        BE_REFLECT_FIELD bool offersWeb = true;
+        /// An APK can be exported: only of an open project, and a package of the editor needs the Android player it carries
+        BE_REFLECT_FIELD bool offersAndroid = false;
         /// The export takes a choice of the scenes: a project is exported with all of them
         BE_REFLECT_FIELD bool offersScenes = true;
         /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
@@ -88,6 +92,8 @@ namespace BECore {
         /// The last export succeeded, so there is a package to open and to run
         BE_REFLECT_FIELD bool hasResult = false;
         BE_REFLECT_FIELD String resultFolder;
+        /// The result is one this computer can run: an APK is not
+        BE_REFLECT_FIELD bool offersRun = false;
         /// There is a result that can be run now: a web one cannot while a server runs
         BE_REFLECT_FIELD bool canRun = false;
         /// A server of a web package runs, one that was told to stop too
@@ -116,9 +122,9 @@ namespace BECore {
     /**
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
-     * What is exported: the running app; with a project open, the project, as an app of its own or its web page. The export is the script's, except in a package
-     * of the editor that can export by itself (`GetExportPackage`), which exports the open project only: as its app, or as its web page when the
-     * package carries the web player (`FindExportWebPlayer`).
+     * What is exported: the running app; with a project open, the project, as an app of its own, its web page or its APK. The export is the script's, except
+     * in a package of the editor that can export by itself (`GetExportPackage`), which exports the open project only: as its app, or as its web page or APK
+     * when the package carries that player (`FindExportWebPlayer`, `FindExportAndroidPlayer`).
      * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
      * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no
      * new output allocates nothing.

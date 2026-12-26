@@ -38,14 +38,7 @@ PACK_STREAMED_INDEX = "/bagi/streamed/index.xml"
 # The engine's web overlay, and the app's settings of its web app manifest
 WEB_FOLDER = "web"
 APP_FILE = Path(WEB_FOLDER) / "app.json"
-SHADER_FOLDER = Path("config") / "shaders"
 APPLICATION_CONFIG = Path("config") / package_app.APPLICATION_CONFIG_NAME
-# The page compiles no shader: it takes what a desktop build cooked
-SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
-SHADER_SUFFIX = ".shader"
-COOKED_SHADER_SUFFIX = ".shaderbin"
-# One folder of a cook per content layer, the lowest first (src/Modules/BECore/Cook/CLAUDE.md)
-LAYER_FOLDER = re.compile(r"layer([0-9]+)")
 TITLE_ELEMENT = re.compile(r"<title>.*?</title>", re.DOTALL)
 ZIP_SUFFIX = "-web.zip"
 TEMP_PREFIX = "bagi-export-web-"
@@ -62,33 +55,17 @@ def _left_out(relative: Path) -> bool:
     """Whether the file at `relative` of the staged copy stays out of project.data."""
     name = relative.name
     return (any(part.startswith(".") for part in relative.parts) or name in package_desktop.SKIPPED_NAMES
-            or name.endswith(package_desktop.SKIPPED_SUFFIXES + SHADER_SOURCE_SUFFIXES)
+            # The page compiles no shader: it takes what a desktop build cooked
+            or name.endswith(package_desktop.SKIPPED_SUFFIXES + data_project.SHADER_SOURCE_SUFFIXES)
             # Published beside the page, which fetches it when it needs it
             or relative.parts[1:2] == (streamed_split.STREAMED_FOLDER,))
 
 
 def _cooked_shaders(staged: Path, cooked: Path, engine_dir: Path) -> list[Path]:
     """The .shaderbin files the pack takes out of `cooked`, the cook of the player opened on `staged`."""
-    own = staged / SHADER_FOLDER
-    layers = sorted((int(match[1]), folder) for folder in cooked.glob("layer*") if (match := LAYER_FOLDER.fullmatch(folder.name)))
-    # The project's layer is the last: its descriptors are cooked there
-    last = layers[-1][1] / SHADER_FOLDER if layers else cooked
-    for descriptor in sorted(own.glob(f"*{SHADER_SUFFIX}")):
-        if descriptor.name.startswith("."):
-            continue  # no content
-        binary = last / (descriptor.stem + COOKED_SHADER_SUFFIX)
-        if not binary.is_file():
-            raise PackageError(f"the project's shader {(SHADER_FOLDER / descriptor.name).as_posix()} has no cooked {binary.name}: "
-                               "the report of the player's cook is above")
-    replaced = [source for suffix in SHADER_SOURCE_SUFFIXES for source in own.glob(f"*{suffix}")
-                if (engine_dir / SHADER_FOLDER / source.name).is_file()]
+    shaders = data_project.cooked_shaders(staged, cooked, engine_dir)
     # A source that replaces one of the engine's changes the engine's shaders too, which the page holds as they were: all of them go
-    taken = layers if replaced else layers[-1:]
-    binaries = {}
-    for _, layer in taken:
-        for binary in (layer / SHADER_FOLDER).glob(f"*{COOKED_SHADER_SUFFIX}"):
-            binaries[binary.name] = binary
-    return [binaries[name] for name in sorted(binaries)]
+    return data_project.shader_binaries(shaders.folders if shaders.replaced else shaders.folders[-1:])
 
 
 def _pack_files(staged: Path, cooked: Path, engine_dir: Path) -> list[tuple[str, Path | bytes]]:
@@ -106,7 +83,7 @@ def _pack_files(staged: Path, cooked: Path, engine_dir: Path) -> list[tuple[str,
         # The project's file wins over the page's web overlay, so it takes the overlay's renderers
         files[APPLICATION_CONFIG.as_posix()] = package_app.play_config_of(config, engine_dir / WEB_FOLDER / "config")
     for binary in _cooked_shaders(staged, cooked, engine_dir):
-        files[(SHADER_FOLDER / binary.name).as_posix()] = binary
+        files[(data_project.SHADER_FOLDER / binary.name).as_posix()] = binary
     return [(f"{PACK_ROOT}/{path}", source) for path, source in files.items()]
 
 
@@ -114,7 +91,7 @@ def _publish_streamed(project: data_project.Project, staged: Path, work: Path) -
     """Splits the streamed/ folders of the project into `work`: the folder of the files to publish beside the page, and the index of
     them for the pack, None when there is no streamed file. A scene that names one is refused."""
     folders = [streamed_split.Folder(PACK_ROOT, name, staged / name, staged / name, True) for name in package_desktop.MOUNT_FOLDERS]
-    excludes = [f"*{suffix}" for suffix in package_desktop.SKIPPED_SUFFIXES + SHADER_SOURCE_SUFFIXES]
+    excludes = [f"*{suffix}" for suffix in package_desktop.SKIPPED_SUFFIXES + data_project.SHADER_SOURCE_SUFFIXES]
     excludes += [f"*/{name}" for name in package_desktop.SKIPPED_NAMES]
     published = work / streamed_split.PUBLISHED_FOLDER
     try:

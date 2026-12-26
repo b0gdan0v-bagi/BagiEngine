@@ -1,7 +1,5 @@
 #include "ExportProject.h"
 
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonView.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Text/Utf8.h>
@@ -14,8 +12,9 @@ namespace BECore {
         constexpr StringView kForbiddenCharacters = "/\\:*?\"<>|";
         constexpr StringView kTrimmedAtTheEnds = " .";
         constexpr size_t kMaxNameCodePoints = 64;
-        /// The per-user folders of the player, the editor and the shader cache; the last is the editor's bundle and zip name
-        constexpr StringView kReservedNames[] = {"player", "editor", "shader-cache", "bagiengine"};
+        /// The per-user folders of the player, the editor and the shader cache, the editor's bundle and zip name, and the folder of the
+        /// person's Android signing key (tools/export/android_signing.py)
+        constexpr StringView kReservedNames[] = {"player", "editor", "shader-cache", "bagiengine", "android-signing"};
 
         constexpr StringView kBundleIdPrefix = "dev.bagiengine.";
         /// macOS would take an app with one of these ids for the editor or the player itself
@@ -32,7 +31,6 @@ namespace BECore {
         constexpr StringView kConfigFolder = "config";
         constexpr StringView kShaderExtensions[] = {".shader", ".slang", ".slangh"};
 
-        constexpr StringView kPermissionsFile = "permissions.json";
         constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
         constexpr StringView kUsageKeyPrefixes[] = {"NS", "NFC"};
         constexpr StringView kUsageKeySuffix = "UsageDescription";
@@ -134,44 +132,10 @@ namespace BECore {
             return false;
         }
 
-        /// A text with something to read that Info.plist can carry
-        bool IsUsageText(StringView text) {
-            bool blank = true;
-            size_t pos = 0;
-            while (pos < text.size()) {
-                const char32_t code = Utf8::DecodeNext(text, pos);
-                if (IsControl(code) || code == 0xFFFE || code == 0xFFFF) {
-                    return false;
-                }
-                blank = blank && IsExportBlank(code);
-            }
-            return !blank;
-        }
-
-        /// An error when @p value is no object, has a key twice or one that is not of @p keys (empty: any key)
-        std::expected<void, String> CheckObject(const JsonView& value, StringView where, Span<const StringView> keys) {
-            if (!value.IsObject()) {
-                return std::unexpected(Format("{} must be an object", where));
-            }
-            Vector<String> seen;
-            String key;
-            for (const JsonMember member : value.Members()) {
-                (void)member.key.ReadText(key);
-                if (eastl::find(seen.begin(), seen.end(), key) != seen.end()) {
-                    return std::unexpected(Format("the key '{}' is twice in {}", key, where));
-                }
-                if (!keys.empty() && eastl::find(keys.begin(), keys.end(), StringView(key.data(), key.size())) == keys.end()) {
-                    return std::unexpected(Format("unknown key '{}' in {}", key, where));
-                }
-                seen.push_back(key);
-            }
-            return {};
-        }
-
         std::expected<Vector<ExportUsageText>, String> ParseUsage(const JsonView& top) {
             static constexpr StringView kTopKeys[] = {"android", "apple"};
             static constexpr StringView kAppleKeys[] = {"usage"};
-            if (auto checked = CheckObject(top, "the file", kTopKeys); !checked) {
+            if (auto checked = CheckExportJsonObject(top, "the file", kTopKeys); !checked) {
                 return std::unexpected(checked.error());
             }
             Vector<ExportUsageText> result;
@@ -179,14 +143,14 @@ namespace BECore {
             if (!apple) {
                 return result;
             }
-            if (auto checked = CheckObject(*apple, "apple", kAppleKeys); !checked) {
+            if (auto checked = CheckExportJsonObject(*apple, "apple", kAppleKeys); !checked) {
                 return std::unexpected(checked.error());
             }
             const Optional<JsonView> usage = apple->Find("usage");
             if (!usage) {
                 return result;
             }
-            if (auto checked = CheckObject(*usage, "apple.usage", {}); !checked) {
+            if (auto checked = CheckExportJsonObject(*usage, "apple.usage", {}); !checked) {
                 return std::unexpected(checked.error());
             }
             for (const JsonMember member : usage->Members()) {
@@ -195,7 +159,7 @@ namespace BECore {
                 if (!IsUsageKey(entry.key)) {
                     return std::unexpected(Format("apple.usage has '{}', which is no usage key (NS...UsageDescription or NFC...UsageDescription)", entry.key));
                 }
-                if (!member.value.ReadText(entry.text) || !IsUsageText(entry.text)) {
+                if (!member.value.ReadText(entry.text) || !IsExportSettingText(entry.text)) {
                     return std::unexpected(Format("apple.usage.{} must be a text of one line that Info.plist can carry, not empty", entry.key));
                 }
                 result.push_back(eastl::move(entry));
@@ -203,23 +167,17 @@ namespace BECore {
             return result;
         }
 
-        /// The Android section is left to the script: it does not reach a macOS app
+        /// The Android section is ExportAndroidProject's: it does not reach a macOS app
         std::expected<Vector<ExportUsageText>, String> ReadUsageTexts(const Path& folder) {
-            const Path file = folder / kPermissionsFile;
-            if (!GetFileInfo(file)) {
-                return Vector<ExportUsageText>{};
-            }
-            const auto text = ReadTextFile(file);
-            if (!text) {
-                return std::unexpected(text.error());
-            }
-            StringView json(text->data(), text->size());
-            if (json.starts_with(kUtf8Bom)) {
-                json.remove_prefix(kUtf8Bom.size());
-            }
+            const Path file = folder / kExportPermissionsFile;
+            String text;
             JsonTape tape;
-            if (const auto parsed = tape.Parse(json); !parsed) {
-                return std::unexpected(Format("'{}' cannot be read: {} at offset {}", file.View(), parsed.error().message, parsed.error().offset));
+            const auto present = ReadExportJson(file, text, tape);
+            if (!present) {
+                return std::unexpected(present.error());
+            }
+            if (!*present) {
+                return Vector<ExportUsageText>{};
             }
             auto usage = ParseUsage(JsonView(tape, 0));
             if (!usage) {
@@ -291,6 +249,57 @@ namespace BECore {
     bool IsExportBlank(char32_t code) {
         return IsAsciiSpace(code) || (code >= 0x1C && code <= 0x1F) || code == 0x85 || code == 0xA0 || code == 0x1680 || (code >= 0x2000 && code <= 0x200A) || code == 0x2028 || code == 0x2029 ||
                code == 0x202F || code == 0x205F || code == 0x3000;
+    }
+
+    bool IsExportSettingText(StringView text) {
+        bool blank = true;
+        size_t pos = 0;
+        while (pos < text.size()) {
+            const char32_t code = Utf8::DecodeNext(text, pos);
+            if (IsControl(code) || code == 0xFFFE || code == 0xFFFF) {
+                return false;
+            }
+            blank = blank && IsExportBlank(code);
+        }
+        return !blank;
+    }
+
+    std::expected<bool, String> ReadExportJson(const Path& file, String& text, JsonTape& tape) {
+        if (!GetFileInfo(file)) {
+            return false;
+        }
+        auto read = ReadTextFile(file);
+        if (!read) {
+            return std::unexpected(read.error());
+        }
+        text = eastl::move(*read);
+        StringView json(text.data(), text.size());
+        if (json.starts_with(kUtf8Bom)) {
+            json.remove_prefix(kUtf8Bom.size());
+        }
+        if (const auto parsed = tape.Parse(json); !parsed) {
+            return std::unexpected(Format("'{}' cannot be read: {} at offset {}", file.View(), parsed.error().message, parsed.error().offset));
+        }
+        return true;
+    }
+
+    std::expected<void, String> CheckExportJsonObject(const JsonView& value, StringView where, Span<const StringView> keys) {
+        if (!value.IsObject()) {
+            return std::unexpected(Format("{} must be an object", where));
+        }
+        Vector<String> seen;
+        String key;
+        for (const JsonMember member : value.Members()) {
+            (void)member.key.ReadText(key);
+            if (eastl::find(seen.begin(), seen.end(), key) != seen.end()) {
+                return std::unexpected(Format("the key '{}' is twice in {}", key, where));
+            }
+            if (!keys.empty() && eastl::find(keys.begin(), keys.end(), StringView(key.data(), key.size())) == keys.end()) {
+                return std::unexpected(Format("unknown key '{}' in {}", key, where));
+            }
+            seen.push_back(key);
+        }
+        return {};
     }
 
     std::expected<String, String> ExportProgramName(StringView manifestName) {

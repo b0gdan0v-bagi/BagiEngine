@@ -23,13 +23,13 @@ namespace BECore {
 
     CORE_ENUM(ExportConfig, uint8_t, Debug, Release)
 
-    CORE_ENUM(ExportPlatform, uint8_t, Desktop, Web)
+    CORE_ENUM(ExportPlatform, uint8_t, Desktop, Web, Android)
 
     /// What the script is asked to export
     struct ExportRequest {
         /// The running program, which names the game to export; not used with a @ref project
         StringView executable;
-        /// A project folder of data to export instead: on the desktop as an app of its own, for the web as its page
+        /// A project folder of data to export instead: on the desktop as an app of its own, for the web as its page, for Android as its APK
         StringView project;
         ExportConfig config = ExportConfig::Debug;
         ExportPlatform platform = ExportPlatform::Desktop;
@@ -77,8 +77,8 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) = 0;
 
         /**
-         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`, or `ExportWeb.h` for the web platform), with its lines
-         * written to the file @p log, which is replaced
+         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`, `ExportWeb.h` for the web platform or
+         * `ExportAndroid.h` for Android), with its lines written to the file @p log, which is replaced
          *
          * Main thread: everything that can be refused is found here, so a refusal is a failed start. The process must not outlive the launcher.
          */

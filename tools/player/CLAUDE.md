@@ -67,7 +67,9 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app"). On Windows the same command makes `<Name>/<Name>.exe` and `<Name>-windows-x64.zip` there (`tools/export/windows/CLAUDE.md`, "A project's app"). `--platform web` in place of `--app --play` makes its web page, on macOS or Windows (`tools/export/web/CLAUDE.md`).
 
-The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
+`--platform android` in place of `--app --play` makes an APK, on macOS or Windows with the Android SDK, its NDK and a JDK (`tools/export/android/CLAUDE.md`), and with none of the three out of a ready Android player (same doc, "From a ready player"). A project may hold `android/app.json` and `android/icon.png` for it (the docstring of `tools/export/android_project.py`); permissions and features come from its `permissions.json`.
+
+The downloaded macOS editor makes the same app with its Export button, and a project's web page and APK, out of its own package, with no compiler, no Python, no SDK and no JDK (`src/Widgets/Export/CLAUDE.md`, "The export without the script"); the last two need the package to carry their players.
 
 ## Web page
 
@@ -94,7 +96,7 @@ ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `ext
 
 ctest `BagiPlayerProjectAppSmoke` (the same script with `--project-app`, macOS, label `extended`) makes the app of a project folder ("An app from a project") from an older copy of the sample and plays it as a friend's Mac would, started with no flag that names a project.
 
-ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way. It then exports the copy as its web page and fetches it from the server of `export.run`. The web player the app carries there is made up, so no Emscripten is needed and no browser plays the page: `tools/web/tests/project_page_smoke.py` does that for a real one.
+ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way. It then exports the copy as its web page and fetches it from the server of `export.run`, and as its APK, whose signature, content and manifest it reads back. The web and Android players the app carries there are made up, so no Emscripten and no Android SDK are needed and neither a browser nor a phone runs the result: `tools/web/tests/project_page_smoke.py` plays a real page, a real APK is tried on a phone or the emulator by hand.
 
 The five are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 

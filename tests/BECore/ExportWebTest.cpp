@@ -131,7 +131,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] ExportAppRequest Request(const Path& output = {}) const {
-                return {.package = _contents / "Resources", .project = _project, .output = output, .platform = ExportPlatform::Web};
+                return {.package = _contents / "Resources", .project = _project, .output = output, .platform = ExportPlatform::Web, .keyFolder = Path(_folder.PathOf("keys"))};
             }
 
             std::expected<ExportWebPlan, String> Plan(const Path& output = {}) const {

@@ -54,7 +54,7 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return found
 
 
-def _object(value: object, where: str, keys: tuple[str, ...] | None = None) -> dict:
+def json_object(value: object, where: str, keys: tuple[str, ...] | None = None) -> dict:
     """`keys` are the only ones allowed; None allows any, which the caller checks."""
     if not isinstance(value, dict):
         raise PackageError(f"{where} must be an object, not {value!r}")
@@ -62,6 +62,11 @@ def _object(value: object, where: str, keys: tuple[str, ...] | None = None) -> d
     if unknown:
         raise PackageError(f"unknown key {unknown[0]!r} in {where}")
     return value
+
+
+def xml_text(value: str) -> bool:
+    """Whether a manifest or an Info.plist can carry `value`."""
+    return not any(unicodedata.category(character) in _REFUSED_CATEGORIES or character in _REFUSED_CHARACTERS for character in value)
 
 
 def _entries(value: object, where: str, keys: tuple[str, ...]) -> list[tuple[str, str, dict]]:
@@ -72,7 +77,7 @@ def _entries(value: object, where: str, keys: tuple[str, ...]) -> list[tuple[str
     names = set()
     for index, item in enumerate(value):
         place = f"{where}[{index}]"
-        entry = _object(item, place, keys)
+        entry = json_object(item, place, keys)
         name = entry.get("name")
         if not isinstance(name, str) or not _ANDROID_NAME.fullmatch(name):
             raise PackageError(f"{place}.name must be a dot-separated name like android.permission.CAMERA, not {name!r}")
@@ -103,18 +108,18 @@ def _usage_text(key: str, value: object) -> str:
         raise PackageError(f"apple.usage has {key!r}, which is no usage key (NS...UsageDescription or NFC...UsageDescription)")
     if not isinstance(value, str) or not value.strip():
         raise PackageError(f"apple.usage.{key} must be a text, not {value!r}")
-    if any(unicodedata.category(character) in _REFUSED_CATEGORIES or character in _REFUSED_CHARACTERS for character in value):
+    if not xml_text(value):
         raise PackageError(f"apple.usage.{key} holds a character Info.plist cannot carry: {value!r}")
     return value
 
 
 def _declarations(data: object) -> Declarations:
-    top = _object(data, "the file", ("android", "apple"))
-    android = _object(top.get("android", {}), "android", ("permissions", "features"))
-    apple = _object(top.get("apple", {}), "apple", ("usage",))
+    top = json_object(data, "the file", ("android", "apple"))
+    android = json_object(top.get("android", {}), "android", ("permissions", "features"))
+    apple = json_object(top.get("apple", {}), "apple", ("usage",))
     permissions = _entries(android.get("permissions", []), "android.permissions", ("name", "maxSdkVersion", "neverForLocation"))
     features = _entries(android.get("features", []), "android.features", ("name", "required"))
-    usage = _object(apple.get("usage", {}), "apple.usage")
+    usage = json_object(apple.get("usage", {}), "apple.usage")
     return Declarations(
         permissions=tuple(_permission(place, name, entry) for place, name, entry in permissions),
         features=tuple(Feature(name, _flag(entry, "required", True, place)) for place, name, entry in features),
@@ -122,15 +127,21 @@ def _declarations(data: object) -> Declarations:
     )
 
 
+def read_json(path: Path, without_file: object) -> object:
+    """The value of a settings file a person writes, `without_file` when there is none; PackageError for a file that cannot be read,
+    is no JSON or has a key twice."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys)
+    except FileNotFoundError:
+        return without_file
+    except (OSError, ValueError, RecursionError) as error:
+        raise PackageError(f"cannot read {path}: {error}") from error
+
+
 def read(app_root: Path) -> Declarations:
     """What the app at `app_root` declares, nothing without the file; PackageError names the file and what is wrong in it."""
     path = app_root / FILE_NAME
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys)
-    except FileNotFoundError:
-        return Declarations()
-    except (OSError, ValueError, RecursionError) as error:
-        raise PackageError(f"cannot read {path}: {error}") from error
+    data = read_json(path, {})
     try:
         return _declarations(data)
     except PackageError as error:
