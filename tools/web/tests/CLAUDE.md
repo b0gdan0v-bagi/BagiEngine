@@ -19,7 +19,7 @@ python tools/web/tests/web_stream_smoke.py --dist build/dist-stream
 
 ## The page of a project folder
 
-`project_page_smoke.py --dir <page>` plays the folder `export.py` wrote (`../../export/web/CLAUDE.md`), under the web venv's interpreter ("The browser smoke"); what it judges and `--do`, which plays a game's own actions for a person to look at the `--shots`, are in its docstring. It is separate from `web_smoke.py`, whose checks are those of an app's page (a still canvas, a match log, the save folder). SwiftShader draws a 3D scene slowly: `--chromium-arg=--use-angle=default` takes the machine's GPU, and `--chromium-arg=--enable-unsafe-webgpu` runs the page on WebGPU.
+`project_page_smoke.py --dir <page>` plays the folder `export.py` wrote (`../../export/web/CLAUDE.md`), under the web venv's interpreter ("The browser smoke"); what it judges, `--do`, which plays a game's own actions for a person to look at the `--shots`, and `--url`, which takes the page from a server that runs already (the editor's own, after `export.run`), are in its docstring. It is separate from `web_smoke.py`, whose checks are those of an app's page (a still canvas, a match log, the save folder). SwiftShader draws a 3D scene slowly: `--chromium-arg=--use-angle=default` takes the machine's GPU, and `--chromium-arg=--enable-unsafe-webgpu` runs the page on WebGPU.
 
 ## The browser smoke
 

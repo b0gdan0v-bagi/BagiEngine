@@ -94,7 +94,7 @@ ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `ext
 
 ctest `BagiPlayerProjectAppSmoke` (the same script with `--project-app`, macOS, label `extended`) makes the app of a project folder ("An app from a project") from an older copy of the sample and plays it as a friend's Mac would, started with no flag that names a project.
 
-ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way.
+ctest `BagiEditorExportSmoke` (the same script with `--editor-export`, macOS, label `extended`) makes the editor's app, runs `export.start` in it on the friend's environment with such a copy open, and plays the app that came out in the same way. It then exports the copy as its web page and fetches it from the server of `export.run`. The web player the app carries there is made up, so no Emscripten is needed and no browser plays the page: `tools/web/tests/project_page_smoke.py` does that for a real one.
 
 The five are registered only in a build with the editor, so not in `macos-profile`: there a package of the editor has nothing to check, and a skipped smoke test reddens a full run (`tools/alltests`).
 

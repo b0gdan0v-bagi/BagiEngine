@@ -4,13 +4,16 @@ serve.py, opens it in a headless Chromium through Playwright for Python and chec
 
     python tools/web/tests/project_page_smoke.py --dir <project>/dist/<Name>-web-release
     python tools/web/tests/project_page_smoke.py --dir <page> --do click:480,300 --do key:w:1.5 --shots <folder>
+    python tools/web/tests/project_page_smoke.py --dir <page> --url http://127.0.0.1:8000/   # the page another server serves
 
 The checks: the project's files are in the page's file system, the tab has the name of the web app file and keeps the title of
 the served page (the smoke adds a mark to it, so that a title the program sets shows), the first frame is not one flat color and
 the console has no error. Each --do is played in order: `click:X,Y` (pixels of the canvas) or
 `key:NAME[:SECONDS]` (a Playwright key name, held that long). Whether it changed the picture is printed and is no verdict, since a
 scene may move by itself: look at --shots. The sample project (tools/player/projects/sample) with no --do is judged instead: its
-menu stands still, so the click on Play has to change the picture and start the script of the level.
+menu stands still, so the click on Play has to change the picture and start the script of the level. With --url the page comes
+from the server at that address, --dir naming the folder it serves; the title then has no mark to keep and is not told apart
+from one the program set.
 
 The interpreter with Playwright: `python CI/scripts/setup_web_venv.py --python`. Not a ctest: it needs a web build. Exit code:
 0 passed, 1 failed, 77 skipped (no Playwright, no browser, or a browser without WebGL 2), 2 a wrong command line.
@@ -58,6 +61,7 @@ def parse_action(text: str) -> tuple:
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Browser smoke of the web page of a project folder.")
     parser.add_argument("--dir", type=Path, required=True, help="the folder the export wrote")
+    parser.add_argument("--url", help="the address of a server that serves that folder already")
     parser.add_argument("--do", dest="actions", type=parse_action, action="append", default=[], metavar="ACTION",
                         help="click:X,Y or key:NAME[:SECONDS], in order")
     parser.add_argument("--shots", type=Path, help="write start.png and after-<n>.png here")
@@ -136,8 +140,10 @@ def check_page(browser, url: str, args: argparse.Namespace, options) -> list[str
     project = json.loads((args.dir / PACK_INDEX).read_text(encoding="utf-8"))["name"]
     console: list = []
     errors: list[str] = []
+    # A server of another program is taken as it is, its answers unchanged
+    mark = "" if args.url else TITLE_MARK
     started = time.monotonic()
-    page, canvas = smoke.open_game_page(browser, url, options, console, errors, before_load=mark_title)
+    page, canvas = smoke.open_game_page(browser, url, options, console, errors, before_load=mark_title if mark else None)
     with contextlib.closing(page):
         page.set_default_timeout(options.timeout * 1000)  # a software renderer draws a 3D scene in seconds a frame
         drawn = smoke.game_draws(page, canvas, options.timeout)
@@ -149,8 +155,8 @@ def check_page(browser, url: str, args: argparse.Namespace, options) -> list[str
             save_shot(args.shots, "start.png", canvas.screenshot())
             if page.evaluate("path => Module.FS.analyzePath(path).exists", PROJECT_MANIFEST_PATH) is not True:
                 problems.append(f"the page has no {PROJECT_MANIFEST_PATH}")
-            if page.title() != name + TITLE_MARK:
-                problems.append(f"the title of the tab is '{page.title()}', not '{name}{TITLE_MARK}'")
+            if page.title() != name + mark:
+                problems.append(f"the title of the tab is '{page.title()}', not '{name}{mark}'")
             if project == SAMPLE_NAME and not args.actions:
                 problems += check_sample(page, canvas, args, console)
             for number, action in enumerate(args.actions, 1):
@@ -177,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         except smoke.BrowserMissing as error:
             print(f"SKIP: {error}")
             return smoke.EXIT_SKIPPED
-        with contextlib.closing(browser), smoke.served(args.dir) as url:
+        server = contextlib.nullcontext(args.url) if args.url else smoke.served(args.dir)
+        with contextlib.closing(browser), server as url:
             if not has_webgl2(browser):
                 print("SKIP: the browser gives no WebGL 2")
                 return smoke.EXIT_SKIPPED

@@ -21,7 +21,9 @@ of the Desktop layout with no MCP server listening. A package that exists is nev
 The app of `--project-app` is made from an older copy of the sample and started with no flag that names the project: it plays under the
 name and on the start scene of the manifest, switches scenes, keeps a script's value and its log in the per-user folder and draws over
 Metal, while the source folder and the bundle stay byte for byte. `--editor-export` checks the same of the app that the editor's own app
-makes of that project with `export.start`, on the friend's machine too, and that the editor's package stays byte for byte.
+makes of that project with `export.start`, on the friend's machine too, and that the editor's package stays byte for byte. It then
+exports the same project as its web page, from a made-up web player that the editor's app was given, and fetches the page from
+the server of `export.run`; no browser plays it (tools/web/tests/project_page_smoke.py).
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -38,6 +40,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,13 +48,16 @@ from pathlib import Path
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "web"))
 
 import data_project  # noqa: E402
+import package as web_packager  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_windows  # noqa: E402
 import player_smoke  # noqa: E402  (also puts tools/control on the path)
 import scenes  # noqa: E402
+import web_project  # noqa: E402
 from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
@@ -74,6 +80,10 @@ TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the sha
 MCP_TIMEOUT_SECONDS = 30.0
 MCP_PROTOCOL = "2025-03-26"
 EXPORT_TIMEOUT_SECONDS = 180.0  # of the editor's own export: the copy, the signing and the zip
+FETCH_TIMEOUT_SECONDS = 30.0
+# A made-up build of the web player: the editor only copies and fills its page, so the smoke needs no Emscripten
+PLAYER_BUILD = {".html": b"<!doctype html><html><head><title>BagiEngine</title></head><body></body></html>",
+                ".js": b"// the loader of the page\n", ".wasm": b"\0asm the program"}
 JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
@@ -120,7 +130,17 @@ def flat_of(folder: Path) -> Package:
                    bundle=False)
 
 
-def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: bool = False) -> Package:
+def make_player_page(work: Path) -> Path:
+    """The page of the player that an editor's app carries, as `package.py` writes it, from a made-up build."""
+    build, page = work / "player-build", work / "player-page"
+    build.mkdir()
+    for suffix, content in PLAYER_BUILD.items():
+        (build / f"{data_project.PLAYER_TARGET}{suffix}").write_bytes(content)
+    web_packager.package(build, page, data_project.PLAYER_TARGET, brotli_module=None, threads=False, compressed=False)
+    return page
+
+
+def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: bool = False, web_player: Path | None = None) -> Package:
     """The package of the build that made `exe`, from the manifest of that build."""
     manifest = exe.parent.parent / "export" / f"{exe.name.removesuffix('.exe')}.json"
     out = work / "package"
@@ -129,7 +149,7 @@ def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: 
         package_windows.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, imports=lambda _binary: [],
                                 release_url=release_address)
         return flat_of(out / package_windows.APP_FOLDER)
-    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat)
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat, web_player=web_player)
     return bundle_of(out / package_app.BUNDLE_NAME)
 
 
@@ -312,23 +332,83 @@ def check_project_app(package: Package, work: Path, source: Path, source_before:
     check(files_under(source) == source_before, f"making and running the app changed the project {source}")
 
 
+def export_job(client) -> Path:
+    """Runs `export.start` as the Export window stands and answers the folder the job names."""
+    started = client.call("editor_command", {"id": "export.start"})
+    check("job" in started, f"export.start started no job: {started}")
+    deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
+    job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+    while job["state"] == "running":
+        check(time.monotonic() < deadline, f"the export did not end in {EXPORT_TIMEOUT_SECONDS} s")
+        job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
+    lines = "\n".join(line["text"] for line in job["lines"])
+    check(job["state"] == "succeeded", f"the export ended {job['state']}: {job.get('error')}\n{lines}")
+    return Path(job["result"]["folder"])
+
+
+def fetch(address: str) -> tuple[bytes, str]:
+    """The body and the content type of a `GET` of `address`, with no proxy of the system in between."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(address, timeout=FETCH_TIMEOUT_SECONDS) as answer:
+        return answer.read(), answer.headers.get("Content-Type", "")
+
+
+def check_web_page(folder: Path, project: Path) -> None:
+    """The folder of the web export: the pack holds the project's files as they are, the zip the page alone."""
+    read = data_project.read_project(project)
+    check(folder == project / "dist" / f"{read.name}-web-release", f"the export wrote into {folder}")
+    index = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+    check(index["name"] == read.title, f"the pack names {index['name']!r}, not {read.title!r}")
+    data = (folder / "project.data").read_bytes()
+    packed, offset = {}, 0
+    for entry in index["files"]:
+        check(entry["path"].startswith(f"{web_project.PACK_ROOT}/"), f"{entry['path']} of the pack is outside the project's folder")
+        packed[entry["path"].removeprefix(f"{web_project.PACK_ROOT}/")] = data[offset:offset + entry["size"]]
+        offset += entry["size"]
+    check(offset == len(data), f"project.data holds {len(data)} bytes, its index {offset}")
+    for relative in (package_app.PROJECT_MANIFEST, player_smoke.SCENE_CONFIG, player_smoke.SCRIPT):
+        check(packed.get(Path(relative).as_posix()) == (project / relative).read_bytes(), f"the pack does not hold {relative} as it is")
+    outside = sorted(path for path in packed if path != package_app.PROJECT_MANIFEST and path.split("/")[0] not in ("config", "assets"))
+    check(not outside, f"the pack holds more than the project's content: {outside}")
+    with zipfile.ZipFile(folder / f"{read.name}-web.zip") as archive:
+        names = set(archive.namelist())
+    page = {web_packager.INDEX_NAME, f"{data_project.PLAYER_TARGET}.wasm", "project.data", "project.json", web_packager.MANIFEST_NAME}
+    check(page <= names and package_desktop.MARKER_NAME not in names, f"the zip holds {sorted(names)}")
+
+
+def check_served_page(client, folder: Path) -> None:
+    """`export.run` serves the page of `folder` to this machine until `export.stop`."""
+    client.call("step", {"frames": 2})
+    client.call("editor_command", {"id": "export.run"})
+    address = client.call("editor_panels", {"id": "ExportPanel", "bind": "export.serveUrl"})["value"]
+    check(address.startswith("http://127.0.0.1:"), f"the panel gives no address of the server: {address!r}")
+    for target, name, kind in (("", web_packager.INDEX_NAME, "text/html"), ("project.json", "project.json", "application/json"),
+                               (f"{data_project.PLAYER_TARGET}.wasm", f"{data_project.PLAYER_TARGET}.wasm", "application/wasm")):
+        body, served_as = fetch(address + target)
+        check(body == (folder / name).read_bytes(), f"{address}{target} is not {name} of the folder")
+        check(served_as.split(";")[0] == kind, f"{name} is served as {served_as!r}, not {kind}")
+    client.call("editor_command", {"id": "export.stop"})
+    client.call("step", {"frames": 2})
+    try:
+        fetch(address)
+    except OSError:
+        return
+    check(False, f"{address} still answers after export.stop")
+
+
 def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
-    """Exports `project` with `export.start` of the editor's package and answers the folder the job names."""
+    """Exports `project` in the editor's package, as its app and then as its web page, and answers the folder of the app."""
     before = package_files(editor)
     with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, _process):
         client.call("step", {"frames": 2})
         client.call("editor_command", {"id": "view.export"})
-        started = client.call("editor_command", {"id": "export.start"})
-        check("job" in started, f"export.start started no job: {started}")
-        deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
-        job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
-        while job["state"] == "running":
-            check(time.monotonic() < deadline, f"the export did not end in {EXPORT_TIMEOUT_SECONDS} s")
-            job = client.call("job_status", {"id": started["job"], "wait": JOB_WAIT_SECONDS})
-        lines = "\n".join(line["text"] for line in job["lines"])
-        check(job["state"] == "succeeded", f"the export ended {job['state']}: {job.get('error')}\n{lines}")
-    check_untouched(editor, before, "an export")
-    return Path(job["result"]["folder"])
+        app = export_job(client)
+        client.call("editor_panel_set", {"id": "ExportPanel", "bind": "export.platform", "value": "Web"})
+        page = export_job(client)
+        check_web_page(page, project)
+        check_served_page(client, page)
+    check_untouched(editor, before, "the exports")
+    return app
 
 
 def check_editor_export(editor: Package, work: Path, source: Path, picture: Path | None) -> None:
@@ -398,7 +478,7 @@ def main(argv: list[str] | None = None) -> int:
                 package = make_project_app(given, source, work)
             elif args.editor_export:
                 source = make_source_project(work)
-                package = make_package(given, work, answer.as_uri(), flat=False)
+                package = make_package(given, work, answer.as_uri(), flat=False, web_player=make_player_page(work))
             else:
                 package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             friend_environment(work)
