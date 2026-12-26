@@ -23,6 +23,11 @@ UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 # The name of a folder of the inbox comes from a web page, so it is one plain folder name: no separator, drive or `..` fits, and no
 # dot or space at the end, which Windows drops from a path
 INBOX_NAME = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9 ._()+-]{0,98}[A-Za-z0-9_()+-])?")
+# The name a project goes by where it has no checkout of its own: a folder of the store and a word of a log line
+APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
+# What Windows takes for a device whatever the folder and the extension: no file or folder of that name can be made there
+DEVICE_NAMES = frozenset(("con", "prn", "aux", "nul", "conin$", "conout$",
+                          *(f"{port}{number}" for port in ("com", "lpt") for number in range(10))))
 
 
 class InboxError(Exception):
@@ -42,6 +47,15 @@ def root(environ=None):
     """The store of this machine."""
     environ = os.environ if environ is None else environ
     return Path(environ.get(HOME_ENV) or Path.home() / ".bagi-ci") / "artgen"
+
+
+def is_device_name(name):
+    return name.split(".")[0].rstrip(" ").casefold() in DEVICE_NAMES
+
+
+def is_app_name(name):
+    """True for an APP_NAME that can be a folder of the store on every machine."""
+    return bool(APP_NAME.fullmatch(name)) and name.casefold() != INBOX and not is_device_name(name)
 
 
 def _safe(text):

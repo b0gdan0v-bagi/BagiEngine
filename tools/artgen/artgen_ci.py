@@ -12,6 +12,7 @@ value is `todo:<id>`, so the job reads the text from the file the CI writes, `${
 
 import json
 import re
+from collections import namedtuple
 from pathlib import Path
 
 import artgen_preset
@@ -49,6 +50,11 @@ DEFAULT_COUNT = "4"
 MIN_COUNT = 1
 MAX_CI_COUNT = int(COUNT_OPTIONS[-1])
 COUNT_TEXT = re.compile(r"[0-9]{1,3}")
+# The most characters of a subject read from a file, and of each object of a list
+MAX_FILE_SUBJECT = 500
+# The name of an object of a run that makes many: a file stem and, with `_<n>`, a sprite's name
+OBJECT_NAME = r"[A-Za-z0-9_-]{1,48}"
+Item = namedtuple("Item", "name preset text")  # `name` "": the subject's slug; `preset` "": the run's
 SUBJECT_PARAM = "${params.subject}"
 # The file of a param that has `todo`: UTF-8 text of the entry, written by the CI; the only way a todo param reaches a step
 SUBJECT_FILE_PARAM = "${params.subject.file}"
@@ -128,6 +134,17 @@ def count_value(text):
     if not MIN_COUNT <= value <= MAX_CI_COUNT:
         raise ValueError(f"must be from {MIN_COUNT} to {MAX_CI_COUNT}, not {value}")
     return value
+
+
+def add_item(items, seen, name, preset, text):
+    """Appends an object to the list of a run under the rules every such list is held to; `seen` holds the names taken, without case
+    (a file system may not tell them apart). A ValueError says what is wrong."""
+    if name.casefold() in seen:
+        raise ValueError(f"the object '{name}' is listed twice")
+    if len(text) > MAX_FILE_SUBJECT:
+        raise ValueError(f"the text of '{name}' is {len(text)} characters, at most {MAX_FILE_SUBJECT}")
+    seen.add(name.casefold())
+    items.append(Item(name, preset, text))
 
 
 def _tag_problem(tag):

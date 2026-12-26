@@ -108,7 +108,7 @@ def test_a_model_run_keeps_the_models_under_the_projects_name(checkout, tmp_path
     assert (artgen_ci_models.models_folder(out_of(checkout)) / "a_red_gem_5.glb").is_file()
 
 
-@pytest.mark.parametrize("value", [None, "", "inbox", "Inbox", "..", "a/b", "a b", "-x", "x" * 41, "match3\n"])
+@pytest.mark.parametrize("value", [None, "", "inbox", "Inbox", "..", "a/b", "a b", "-x", "x" * 41, "match3\n", "nul", "CON", "com1"])
 def test_a_bad_or_missing_project_name_writes_nothing(checkout, monkeypatch, capsys, value):
     if value is None:
         monkeypatch.delenv(artgen_ci.APP_ENV)

@@ -16,8 +16,8 @@ cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJ
 MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the app (or the engine's starters) has.
 
 `--any-app` is the engine's own pipeline: `--app-root` is the engine's checkout, which only takes the outputs. The project the run is
-for is named by `ARTGEN_APP` (the environment only; APP_NAME, not `inbox`) and goes into the provenance, the model store's folder and
-a `for the app <name>` line; the presets are the engine's starters, no sketch or reference is read from the checkout, and a run
+for is named by `ARTGEN_APP` (the environment only; artgen_store.is_app_name) and goes into the provenance, the model store's folder
+and a `for the app <name>` line; the presets are the engine's starters, no sketch or reference is read from the checkout, and a run
 of no 3D model still leaves the scene's and the models' folders, which that pipeline declares for every run.
 
 A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
@@ -80,13 +80,11 @@ from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa
 
 SUBJECT_ENV = artgen_ci.SUBJECT_ENV
 APP_ENV = artgen_ci.APP_ENV
-# A folder of the model store and a word of a log line
-APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_SUBJECT = 200
 # The CI writes at most this much of an entry into the file (docs/ci.md of BagiEngineSite); the subject is cut much shorter, as a
 # prompt holds little and the body of an entry is longer than a line
 MAX_FILE_BYTES = 64 * 1024
-MAX_FILE_SUBJECT = 500
+MAX_FILE_SUBJECT = artgen_ci.MAX_FILE_SUBJECT
 MIN_COUNT = artgen_ci.MIN_COUNT
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
 MAX_CI_COUNT = artgen_ci.MAX_CI_COUNT
@@ -97,7 +95,7 @@ ATTEMPTS = 2
 MAX_LOST_IN_A_ROW = 3
 BATCH_MARK = "subjects:"
 # A name is the file stem and, with `_<n>`, the sprite's name
-BATCH_LINE = re.compile(r"(?:-\s+)?([A-Za-z0-9_-]{1,48})(?:\s+\[([A-Za-z0-9_-]{1,64})\])?\s*:\s*(\S.*)")
+BATCH_LINE = re.compile(rf"(?:-\s+)?({artgen_ci.OBJECT_NAME})(?:\s+\[([A-Za-z0-9_-]{{1,64}})\])?\s*:\s*(\S.*)")
 SKETCHES = "artgen/sketches"
 CI_OUT = artgen_ci.CI_OUT
 EXIT_OK = 0
@@ -108,9 +106,6 @@ EXIT_CANCELLED = 130
 
 class Refusal(Exception):
     """A request that is wrong before anything runs (exit 2)."""
-
-
-Item = namedtuple("Item", "name preset text")  # `name` "": the subject's slug; `preset` "": the run's
 
 
 def subject_of(environ):
@@ -129,9 +124,9 @@ def subject_of(environ):
 def app_of(environ):
     """The project an `--any-app` run is for; a Refusal for a missing or bad name."""
     value = environ.get(APP_ENV) or ""
-    if not APP_NAME.fullmatch(value) or value.lower() == artgen_store.INBOX:
-        raise Refusal(f"{APP_ENV} must name the project: 1 to 40 of A-Z a-z 0-9 _ -, the first a letter or a digit, not "
-                      f"'{artgen_store.INBOX}', not {value!r}")
+    if not artgen_store.is_app_name(value):
+        raise Refusal(f"{APP_ENV} must name the project: 1 to 40 of A-Z a-z 0-9 _ -, the first a letter or a digit, no Windows "
+                      f"device and not '{artgen_store.INBOX}', not {value!r}")
     return value
 
 
@@ -172,13 +167,10 @@ def batch_of(text):
         if not match:
             raise Refusal(f"after `{BATCH_MARK}` a line must be `- name: text` or `- name [preset]: text`, not {line!r}")
         name, preset, words = match.groups()
-        words = " ".join(words.split())
-        if name.casefold() in seen:
-            raise Refusal(f"the object '{name}' is listed twice")
-        if len(words) > MAX_FILE_SUBJECT:
-            raise Refusal(f"the text of '{name}' is {len(words)} characters, at most {MAX_FILE_SUBJECT}")
-        seen.add(name.casefold())
-        items.append(Item(name, preset or "", words))
+        try:
+            artgen_ci.add_item(items, seen, name, preset or "", " ".join(words.split()))
+        except ValueError as error:
+            raise Refusal(str(error)) from error
     if not items:
         raise Refusal(f"no object is listed after `{BATCH_MARK}`")
     return items
@@ -480,7 +472,7 @@ def main(argv=None, environ=None):
                     print(f"subject cut: the text has {whole} characters, the first {len(subject)} are used", flush=True)
         else:
             subject = subject_of(environ)
-        items = items or [Item("", "", subject)]
+        items = items or [artgen_ci.Item("", "", subject)]
         count = count_of(args.count)
         if len(items) * count > MAX_PICTURES:
             raise Refusal(f"{len(items)} objects of {count} pictures are more than the {MAX_PICTURES} a run may hold")
