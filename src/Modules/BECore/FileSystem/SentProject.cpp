@@ -6,90 +6,20 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/ProjectFileList.h>
 #include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 
 namespace BECore {
 
     namespace {
 
-        // The names the pack of `bagi-ci` leaves out, compared without case
-        constexpr Array<StringView, 2> kLeftOutAtTop{"dist", kProjectBackupFolder};
-        constexpr Array<StringView, 7> kLeftOut{".ds_store", "thumbs.db", "desktop.ini", "__pycache__", ".git", ".env", "settings.local.json"};
-        constexpr Array<StringView, 2> kLeftOutPrefixes{"._", ".env."};
-
-        constexpr uint32_t kMaxDepth = 64;
-        /// Files and folders: the pack takes no more files than this
-        constexpr size_t kMaxEntries = 200'000;
         constexpr size_t kPieceBytes = 64 * 1024;
         constexpr size_t kMaxRecordBytes = 64 * 1024;
         constexpr int kRecordIndent = 2;
-        constexpr StringView kCancelled = "cancelled";
-
-        struct ListedFile {
-            /// Below the project folder, `/` between the names
-            String path;
-            uint64_t size = 0;
-            int64_t modifyTimeNs = 0;
-        };
-
-        struct PendingFolder {
-            String path;
-            uint32_t depth = 0;
-        };
 
         bool IsCancelled(const std::atomic<bool>* cancel) {
             return cancel != nullptr && cancel->load(std::memory_order_relaxed);
-        }
-
-        bool IsLeftOut(StringView name, bool atTop) {
-            const auto same = [name](StringView other) { return AsciiText::EqualsIgnoreCase(name, other); };
-            const auto starts = [name](StringView prefix) { return AsciiText::StartsWithIgnoreCase(name, prefix); };
-            return std::any_of(kLeftOut.begin(), kLeftOut.end(), same) || std::any_of(kLeftOutPrefixes.begin(), kLeftOutPrefixes.end(), starts) ||
-                   (atTop && std::any_of(kLeftOutAtTop.begin(), kLeftOutAtTop.end(), same));
-        }
-
-        /// The files of @p folder a send takes, in the order of their paths
-        std::expected<Vector<ListedFile>, String> ListFiles(const Path& folder, const std::atomic<bool>* cancel) {
-            Vector<ListedFile> files;
-            Vector<PendingFolder> pending;
-            pending.push_back({});
-            size_t entries = 0;
-            String error;
-            while (!pending.empty()) {
-                if (IsCancelled(cancel)) {
-                    return std::unexpected(String(kCancelled));
-                }
-                const PendingFolder current = std::move(pending.back());
-                pending.pop_back();
-                const Path listed = current.path.empty() ? folder : folder / current.path;
-                // One folder at a time: the walk of a whole tree does not enter a linked folder
-                const auto walked = WalkDirectory(listed.View(), WalkMode::Folder, [&](StringView name, FileKind kind) {
-                    if (IsLeftOut(name, current.path.empty())) {
-                        return true;
-                    }
-                    String path = current.path.empty() ? String(name) : Format("{}/{}", current.path, name);
-                    if (++entries > kMaxEntries || (kind == FileKind::Directory && current.depth >= kMaxDepth)) {
-                        error = Format("'{}' is too deep or has too many files", folder.View());
-                    } else if (kind == FileKind::Directory) {
-                        pending.push_back({std::move(path), current.depth + 1});
-                    } else if (const Optional<FileInfo> info = GetFileInfo((folder / path).View()); info && info->kind == FileKind::File) {
-                        files.push_back({std::move(path), info->size, info->modifyTimeNs});
-                    } else {
-                        error = Format("'{}' of '{}' cannot be read as a file", path, folder.View());
-                    }
-                    return error.empty();
-                });
-                if (!walked) {
-                    return std::unexpected(walked.error());
-                }
-                if (!error.empty()) {
-                    return std::unexpected(std::move(error));
-                }
-            }
-            std::sort(files.begin(), files.end(), [](const ListedFile& left, const ListedFile& right) { return left.path < right.path; });
-            return files;
         }
 
         /// The NUL after each part keeps two lists of files from giving the same bytes
@@ -99,23 +29,14 @@ namespace BECore {
             hasher.Update({&kEnd, 1});
         }
 
-        String ToHex(const Sha256Digest& digest) {
-            String text;
-            text.reserve(digest.size() * 2);
-            for (const uint8_t byte : digest) {
-                text += "{:02x}"_format(byte);
-            }
-            return text;
-        }
-
-        String StampOf(const Vector<ListedFile>& files) {
+        String StampOf(const Vector<ProjectFileEntry>& files) {
             Sha256Hasher stamp;
-            for (const ListedFile& file : files) {
+            for (const ProjectFileEntry& file : files) {
                 AddPart(stamp, file.path);
                 AddPart(stamp, "{}"_format(file.size));
                 AddPart(stamp, "{}"_format(file.modifyTimeNs));
             }
-            return ToHex(stamp.Finish());
+            return Sha256Hex(stamp.Finish());
         }
 
         /// Puts the path, size and content digest of @p file into @p fingerprint; @p piece is the buffer it is read into
@@ -130,7 +51,7 @@ namespace BECore {
             size_t read = 0;
             do {
                 if (IsCancelled(cancel)) {
-                    return std::unexpected(String(kCancelled));
+                    return std::unexpected(String(kProjectListingCancelled));
                 }
                 const auto got = opened->Read(piece.data(), piece.size());
                 if (!got) {
@@ -155,23 +76,23 @@ namespace BECore {
     }  // namespace
 
     std::expected<ProjectFiles, String> HashProjectFiles(const Path& folder, const std::atomic<bool>* cancel) {
-        const auto listed = ListFiles(folder, cancel);
+        const auto listed = ListProjectFiles(folder, cancel);
         if (!listed) {
             return std::unexpected(listed.error());
         }
         Vector<uint8_t> piece(kPieceBytes);
         Sha256Hasher fingerprint;
-        for (const ListedFile& file : *listed) {
+        for (const ProjectFileEntry& file : *listed) {
             if (auto added = AddFile(fingerprint, folder, file.path, piece, cancel); !added) {
                 return std::unexpected(std::move(added.error()));
             }
         }
         // The stamp of before the reading: a file written meanwhile has another one, and is read again
-        return ProjectFiles{ToHex(fingerprint.Finish()), StampOf(*listed)};
+        return ProjectFiles{Sha256Hex(fingerprint.Finish()), StampOf(*listed)};
     }
 
     std::expected<String, String> StampProjectFiles(const Path& folder, const std::atomic<bool>* cancel) {
-        const auto listed = ListFiles(folder, cancel);
+        const auto listed = ListProjectFiles(folder, cancel);
         if (!listed) {
             return std::unexpected(listed.error());
         }

@@ -159,6 +159,15 @@ namespace BECore {
         return hasher.Finish();
     }
 
+    String Sha256Hex(const Sha256Digest& digest) {
+        String text;
+        text.reserve(digest.size() * 2);
+        for (const uint8_t byte : digest) {
+            text += "{:02x}"_format(byte);
+        }
+        return text;
+    }
+
     Sha256Digest HmacSha256(Span<const uint8_t> key, Span<const uint8_t> data) {
         // A key longer than a block is replaced by its hash; a shorter one is filled with zeros
         Block keyBlock{};
