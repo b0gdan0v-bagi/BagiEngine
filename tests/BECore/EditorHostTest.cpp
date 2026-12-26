@@ -144,11 +144,11 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ExportAndGenerateAreOfferedOnlyWithTheirPythonTools) {
+    TEST(EditorHostTest, ExportAndTheGenerationServiceAreOfferedOnlyWithTheirPythonTools) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool shipped : {false, true}) {
             const ScopedEngineTools tools(shipped);
-            for (const StringView id : {"view.export", "export.start", "view.generate", "artgen.run"}) {
+            for (const StringView id : {"view.export", "export.start", "artgen.service", "artgen.setup"}) {
                 EXPECT_EQ(IsEditorCommandAvailable(id), shipped) << id.data();
             }
             EXPECT_EQ(Offers(FilterCommands("export", GetEditorCommands()), "view.export"), shipped);
@@ -162,7 +162,23 @@ namespace BECore::Tests {
         const ScopedExportPackage package(true);
         EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
         EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
-        EXPECT_FALSE(IsEditorCommandAvailable("view.generate"));
+        EXPECT_FALSE(IsEditorCommandAvailable("artgen.service"));
+    }
+
+    TEST(EditorHostTest, GenerateNeedsNoScriptOnADesktopThatCanReachAGpuMachine) {
+        for (const bool shipped : {false, true}) {
+            const ScopedEngineTools tools(shipped);
+            for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+                const ScopedEditorHost host(kind);
+                const bool desktop = kind == EditorHostKind::Desktop;
+                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut"}) {
+                    EXPECT_EQ(IsEditorCommandAvailable(id), desktop && (shipped || BE_WITH_REMOTE_CONTROL)) << id.data() << shipped << static_cast<int>(desktop);
+                }
+                for (const StringView id : {"artgen.service", "artgen.setup"}) {
+                    EXPECT_EQ(IsEditorCommandAvailable(id), desktop && shipped) << id.data() << shipped << static_cast<int>(desktop);
+                }
+            }
+        }
     }
 
     TEST(EditorHostTest, TheEnginesCheckoutHasTheScriptsOfExportAndGenerate) {

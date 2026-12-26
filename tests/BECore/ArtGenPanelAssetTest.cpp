@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/ScopedEditorHost.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
@@ -276,6 +277,20 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
         int64_t _nextId = 0;
     };
+
+#if BE_WITH_REMOTE_CONTROL
+    /// The editor of a package, with no bridge script below any content root; said before the panel is made, which asks once
+    class ArtGenPanelAssetNoScriptTest : public ArtGenPanelAssetTest {
+    protected:
+        const ScopedEngineTools _tools{false};
+    };
+
+    TEST_F(ArtGenPanelAssetNoScriptTest, ThePanelOpensAndOffersNoServiceToStart) {
+        EXPECT_NE(ImGui::FindWindowByName(kWindowName), nullptr);
+        EXPECT_TRUE(View().service.canStart);
+        EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
+    }
+#endif
 
     TEST_F(ArtGenPanelAssetTest, WithTheControlApiOffStartTurnsItOn) {
         EXPECT_NE(ImGui::FindWindowByName(kWindowName), nullptr);
