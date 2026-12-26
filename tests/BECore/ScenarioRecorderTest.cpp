@@ -324,6 +324,14 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(lines[6]), R"(input_play {"steps":[{"key":"Space","hold":20}]})");
     }
 
+    TEST_F(ScenarioRecorderTest, AWalkToIsOneLineWithoutTheFramesItRan) {
+        service.RegisterHandler("walk_to", [](ControlCall& call) { call.DeferFrames(40, [](ControlCall& done) { done.ReplyEmpty(); }); });
+        Begin();
+        ASSERT_TRUE(Call("walk_to", R"({"node":"Hero","target":"Shop"})").IsOk());
+
+        ExpectLines(StopAndRead(), {R"(step {"frames":1})", R"(walk_to {"node":"Hero","target":"Shop"})"});
+    }
+
     TEST_F(ScenarioRecorderTest, ARecordingPlaysBackAndPasses) {
         ActionLog actions;
         Begin();

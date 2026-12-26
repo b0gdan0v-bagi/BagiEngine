@@ -281,6 +281,24 @@ namespace BECore::Tests {
         EXPECT_EQ(host.cleared, 2);
     }
 
+    TEST_P(ScenarioRunnerTest, AWalkToLineIsReadAndWaitsForItsFrames) {
+        Register("walk_to", [this](ControlCall& call) {
+            call.DeferFrames(30, [this](ControlCall& done) {
+                done.Reply([this](JsonWriter& writer) {
+                    writer.BeginObject();
+                    writer.Member("arrived", frames >= 30);
+                    writer.EndObject();
+                });
+            });
+        });
+
+        const ScenarioReport& report = Run({Entry("walk", R"({"method":"walk_to","params":{"node":"Hero","target":"Shop"},"expect":{"equal":{"arrived":true}}})")});
+
+        ASSERT_EQ(report.scenarios.size(), 1u);
+        EXPECT_FALSE(report.scenarios.front().failure.has_value()) << report.scenarios.front().failure->actual.c_str();
+        EXPECT_EQ(Count("walk_to"), 1);
+    }
+
     TEST_P(ScenarioRunnerTest, WithinTriesALineAgainUntilItHoldsOrTheGameTimeIsUp) {
         const ScenarioReport& report =
             Run({Entry("late", R"({"method":"get_state","expect":{"atLeast":{"/frames":8}},"within":1})"), Entry("never", R"({"method":"get_state","expect":{"equal":{"count":1}},"within":0.1})")});

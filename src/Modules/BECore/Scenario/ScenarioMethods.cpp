@@ -15,7 +15,7 @@ namespace BECore {
             // The UI and the scene
             "ui_tree", "ui_click", "ui_type", "ui_back", "scene_click", "scene_tree", "scene_find", "scene_get", "scene_pick",
             // The app
-            "get_state", "set_state", "list_actions", "perform_action", "reset", "state_load", "script_state", "bindings_state", "audio_state", "get_property",
+            "walk_to", "get_state", "set_state", "list_actions", "perform_action", "reset", "state_load", "script_state", "bindings_state", "audio_state", "get_property",
             // Reading the run
             "status", "frame_stats", "log_mark", "log_since", "screenshot", "viewport_screenshot", "set_window"};
 

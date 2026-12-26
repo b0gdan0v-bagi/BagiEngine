@@ -123,7 +123,18 @@ namespace BECore {
     }
 
     bool CharacterControllerComponent::WalkTo(const Vec3& point, const Optional<CharacterWalkOptions>& options) {
-        return _world3D != nullptr && _world3D->WalkTo(*this, point, options ? *options : CharacterWalkOptions{}, {});
+        return StartWalk(point, options ? *options : CharacterWalkOptions{}).has_value();
+    }
+
+    std::expected<CharacterWalkProgress, CharacterWalkRefusal> CharacterControllerComponent::StartWalk(const Vec3& point, const CharacterWalkOptions& options) {
+        if (_world3D == nullptr) {
+            return std::unexpected(CharacterWalkRefusal{});
+        }
+        return _world3D->StartWalk(*this, point, options, {});
+    }
+
+    Optional<CharacterWalkProgress> CharacterControllerComponent::FindWalk() const {
+        return _world3D != nullptr ? _world3D->FindWalk(*this, {}) : Optional<CharacterWalkProgress>{};
     }
 
     void CharacterControllerComponent::StopWalk() {
@@ -133,7 +144,8 @@ namespace BECore {
     }
 
     CharacterWalkState CharacterControllerComponent::GetWalkState() const {
-        return _world3D != nullptr ? _world3D->FindWalkState(*this, {}) : CharacterWalkState::Idle;
+        const Optional<CharacterWalkProgress> walk = FindWalk();
+        return walk ? walk->state : CharacterWalkState::Idle;
     }
 
     Vec3 CharacterControllerComponent::GetVelocity() const {

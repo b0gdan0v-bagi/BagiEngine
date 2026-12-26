@@ -62,8 +62,9 @@ namespace BECore {
             return left;
         }
 
-        /// A path from where the character stands, in place of the one it has; false when there is none
-        bool Plan(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {
+        /// A path from where the character stands, in place of the one it has, which stays empty where there is none; what the search says of how near
+        /// it came
+        Optional<float> Plan(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {
             PhysicsCharacterWalk3D& walk = record.walk;
             const float unitsPerMeter = state.built.unitsPerMeter;
             const Walker walker = FindWalker(record);
@@ -74,12 +75,12 @@ namespace BECore {
             options.maxSlope = record.values.maxSlope;
             options.reach = walk.reach * unitsPerMeter;
             const ColliderTag3D* const tag = state.colliders.Get(*record.collider).tag.get();
-            static_cast<void>(FindPhysicsPath3D(state, ToVec3(walker.foot * unitsPerMeter), walk.target, options, tag, walk.path));
+            const Optional<float> nearest = FindPhysicsPath3D(state, ToVec3(walker.foot * unitsPerMeter), walk.target, options, tag, walk.path);
             // The first point is under the walker
             walk.next = walk.path.size() > 1 ? 1 : 0;
             walk.left = FindLeft(walk, walker.foot, unitsPerMeter);
             walk.idleSeconds = 0.0f;
-            return !walk.path.empty();
+            return nearest;
         }
 
         /// As the search takes a target for reached, with the reach of the walk
@@ -90,27 +91,33 @@ namespace BECore {
 
     }  // namespace
 
-    bool StartPhysicsWalk3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record, const Vec3& point, const CharacterWalkOptions& options) {
+    std::expected<void, CharacterWalkRefusal> StartPhysicsWalk3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record, const Vec3& point, const CharacterWalkOptions& options) {
         StopPhysicsWalk3D(record.walk);
         if (record.character == nullptr || record.collider == nullptr) {
-            return false;
+            return std::unexpected(CharacterWalkRefusal{CharacterWalkRefusalReason::NoCharacter, {}});
         }
         const float speed = options.speed / state.built.unitsPerMeter;
         const float reach = options.reach / state.built.unitsPerMeter;
         // Written so that a number that is not one fails
         if (!(speed >= 0.0f && speed <= PhysicsLimits::kMaxSpeed && reach >= 0.0f && reach <= PhysicsLimits::kMaxQueryMetres)) {
-            return false;
+            return std::unexpected(CharacterWalkRefusal{CharacterWalkRefusalReason::BadOptions, {}});
         }
         PhysicsCharacterWalk3D& walk = record.walk;
         walk.target = point;
         walk.speed = speed > 0.0f ? speed : kDefaultSpeedMetres;
         walk.reach = reach > 0.0f ? reach : FindWalker(record).radius + kPathReachMarginMetres;
         walk.replans = 0;
-        if (!Plan(state, record)) {
-            return false;
+        const Optional<float> nearest = Plan(state, record);
+        if (walk.path.empty()) {
+            return std::unexpected(CharacterWalkRefusal{CharacterWalkRefusalReason::NoPath, nearest});
         }
+        walk.serial = ++state.lastWalkSerial;
         walk.state = CharacterWalkState::Walking;
-        return true;
+        return {};
+    }
+
+    CharacterWalkProgress MakePhysicsWalkProgress3D(const PhysicsWorld3DState& state, const PhysicsCharacterWalk3D& walk) {
+        return {walk.state, walk.serial, walk.reach * state.built.unitsPerMeter, walk.target};
     }
 
     void StopPhysicsWalk3D(PhysicsCharacterWalk3D& walk) {
@@ -154,11 +161,15 @@ namespace BECore {
         if (walk.idleSeconds < kStuckSeconds) {
             return;
         }
-        if (walk.replans >= kMaxReplans || !Plan(state, record)) {
-            walk.state = CharacterWalkState::Stuck;
-            return;
+        // A search that finds nothing covers all the ground around the walker: it ends the walk, so a step pays for one at most
+        if (walk.replans < kMaxReplans) {
+            static_cast<void>(Plan(state, record));
+            if (!walk.path.empty()) {
+                ++walk.replans;
+                return;
+            }
         }
-        ++walk.replans;
+        walk.state = CharacterWalkState::Stuck;
     }
 
     void ShiftPhysicsWalk3D(PhysicsCharacterWalk3D& walk, const Vec3& offset) {

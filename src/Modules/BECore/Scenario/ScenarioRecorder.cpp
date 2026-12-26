@@ -34,7 +34,10 @@ namespace BECore {
         constexpr StringView kFrameHook = "scenario recorder";
 
         /// The calls a client's input is written down as: what a scenario may call that acts as a person does
-        constexpr StringView kInputMethods[] = {"click_at", "drag_at", "wheel_at", "key_down", "key_up", "mouse_move", "input_action", "input_play", "ui_click", "ui_type", "ui_back", "scene_click"};
+        constexpr StringView kInputMethods[] = {"click_at",   "drag_at",  "wheel_at", "key_down", "key_up",      "mouse_move", "input_action",
+                                                "input_play", "ui_click", "ui_type",  "ui_back",  "scene_click", "walk_to"};
+        /// The calls that run frames of their own, which their replay runs again: the recording writes no `step` for them
+        constexpr StringView kSteppingMethods[] = {"input_play", "walk_to"};
 
         /// A press that moved less than this far, in output pixels, is a click
         constexpr float kDragSlop = 6.0f;
@@ -340,8 +343,7 @@ namespace BECore {
         if (!error.empty() || !IsInputMethod(call.GetMethod())) {
             return;
         }
-        // Its replay runs the same frames itself
-        if (call.GetMethod() == "input_play") {
+        if (eastl::find(eastl::begin(kSteppingMethods), eastl::end(kSteppingMethods), StringView(call.GetMethod())) != eastl::end(kSteppingMethods)) {
             _pendingSeconds = _secondsAtCall;
         }
         String params;

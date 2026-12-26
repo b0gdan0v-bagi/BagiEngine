@@ -41,4 +41,5 @@ A `CharacterVirtual` is nothing to the physics system, so it carries an **inner 
 - It goes no farther than the next point in a step, and is Arrived where the search would have ended: within reach of the target and about its height.
 - **One that gets no nearer for a while of game time** finds its path anew from where it stands, so a wall put across the way is gone round; after a few times, or with no path, it is Stuck. A teleport is found the same way.
 - A walk ends with the character (disabled, refused, its world dropped) and with a load of a state dump. An origin shift moves its points.
+- The control method `walk_to` (`../../PhysicsWalkControl.h`) waits for a walk over frames. It tells its own walk from one a script began in its place by the walk's serial, and leaves no walk of its own behind when it gives up.
 - Following a path allocates nothing on the engine's side; finding one, in `WalkTo()` or anew in the step, is not a per-frame call.

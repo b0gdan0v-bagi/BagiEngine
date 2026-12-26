@@ -3,6 +3,7 @@ paths:
   - "src/Modules/BECore/Scenario/**/*"
   - "src/Modules/BECore/Control/**/*"
   - "src/Widgets/Scenarios/**/*"
+  - "src/Modules/Physics/src/Physics/PhysicsWalkControl.*"
   - "tests/BECore/Scenario*"
   - "tools/control/**/*"
 ---
@@ -29,6 +30,21 @@ Additive to protocol version 2. The file format and what a run does: `src/Module
 `update` writes the missing and differing reference pictures from this run and changes no expectation.
 
 `scenario_run` answers at once. The job (`control-jobs-api.md`, kind `scenario`) is the run: `job_status {id, wait}` follows it, `job_cancel` ends it after the line under way. One line per ended scenario (a failed one has kind `error`); it ends `succeeded` when every scenario passed, `failed` when one did not, `cancelled` when the run was ended early (the person's Stop included).
+
+## `walk_to`
+
+`walk_to {node, target?, to?, speed?, reach?, timeout?}` walks a character during a Play and runs the frames of the walk itself, so one line of a scenario says "go there". The params, the answer and the walk of a target that moves: `Physics/PhysicsWalkControl.h`; how the character walks: `Physics/Jolt/Character/CLAUDE.md`, "Walk".
+
+- It is a barrier call as `run_until` is. `timeout` is game time and is bounded by what an MCP client waits for: calling again goes on from where the walker stands.
+- `interrupted` is an answer (`ok`, `arrived: false`) and not an error, so that a fight that starts on the way does not fail a line by itself; a line that needs the arrival expects `{"equal": {"arrived": true}}`.
+
+| Code | When |
+|------|------|
+| `invalid_params` | an unknown or mistyped member, both or neither of `target` and `to`, a `timeout`, `speed` or `reach` out of range |
+| `no_active_app`, `no_scene`, `node_not_found` | the scenes are edited; no active scene; `node` or `target` names no node of it |
+| `not_walker` | the node has no character controller, or no character yet (the first step of the physics makes it) |
+| `no_path` | the message says how near the search came |
+| `walk_stuck`, `walk_timeout` | the walk could not get on; it did not arrive in `timeout`. The message says how far from the target the walker stands |
 
 ## Recording
 

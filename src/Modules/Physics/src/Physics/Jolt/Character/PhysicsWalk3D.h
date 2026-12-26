@@ -9,6 +9,7 @@
 #include <BECore/Types/Types.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <cstdint>
+#include <expected>
 
 /**
  * @file PhysicsWalk3D.h
@@ -22,6 +23,7 @@ namespace BECore {
 
     struct PhysicsCharacterWalk3D {
         CharacterWalkState state = CharacterWalkState::Idle;
+        uint32_t serial = 0;       // of the walk, from PhysicsWorld3DState::lastWalkSerial
         Vector<Vec3> path;         // in scene units, from where it was found to within reach of the target
         size_t next = 0;           // the point of the path that is walked to
         Vec3 target;               // in scene units
@@ -32,9 +34,10 @@ namespace BECore {
         uint32_t replans = 0;      // how often the path was found anew
     };
 
-    /// Finds a path for the character of @p record and walks it from the next step on; false, with the walk Idle, when there is no character, no
-    /// path or a number that cannot be used
-    bool StartPhysicsWalk3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record, const Vec3& point, const CharacterWalkOptions& options);
+    /// Finds a path for the character of @p record and walks it from the next step on; on a refusal the walk is Idle
+    [[nodiscard]] std::expected<void, CharacterWalkRefusal> StartPhysicsWalk3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record, const Vec3& point, const CharacterWalkOptions& options);
+
+    [[nodiscard]] CharacterWalkProgress MakePhysicsWalkProgress3D(const PhysicsWorld3DState& state, const PhysicsCharacterWalk3D& walk);
 
     /// Makes the walk Idle; its list keeps its storage
     void StopPhysicsWalk3D(PhysicsCharacterWalk3D& walk);

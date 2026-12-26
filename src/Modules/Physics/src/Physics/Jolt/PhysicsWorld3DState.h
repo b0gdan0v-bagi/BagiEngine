@@ -128,6 +128,7 @@ namespace BECore {
         Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
         Vector<PhysicsQueryRawHit3D> queryHits;        // scratch of the queries
         NavSearch3D navSearch;                         // scratch of the search of a path
+        uint32_t lastWalkSerial = 0;                   // of the walks of the characters
         RopeObstacles3D ropeObstacles;                 // scratch of the step of a rope
         PhysicsRopeSkinScratch3D ropeSkinScratch;      // of the joints a rope drives
         PhysicsRopePreview3D ropePreview;              // of the debug draw without a world

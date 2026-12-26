@@ -6,6 +6,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <Physics/PhysicsVec3.h>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -29,6 +30,23 @@ namespace BECore {
 
         BE_REFLECT_FIELD float speed = 0.0f;  // in scene units a second; 0 is 4 m/s
         BE_REFLECT_FIELD float reach = 0.0f;  // how near the target the walk ends, horizontally; 0 is the radius and half a metre
+    };
+
+    /// Why no walk was begun
+    CORE_ENUM(CharacterWalkRefusalReason, uint8_t, NoCharacter, BadOptions, NoPath)
+
+    struct CharacterWalkRefusal {
+        CharacterWalkRefusalReason reason = CharacterWalkRefusalReason::NoCharacter;
+        /// Of NoPath: how near the target the search came, in scene units; empty when there was no search (no ground under the walker, a point too far)
+        Optional<float> nearest;
+    };
+
+    /// A walk as the engine code that waits for it follows it
+    struct CharacterWalkProgress {
+        CharacterWalkState state = CharacterWalkState::Idle;
+        uint32_t serial = 0;  // every walk that a world begins has another one, so a walk that replaced it shows
+        float reach = 0.0f;   // of the walk, in scene units
+        Vec3 target;          // where it leads, in scene units; an origin shift of the scene moves it
     };
 
     /// The fields of a CharacterControllerComponent as they are written
@@ -96,6 +114,11 @@ namespace BECore {
         /// Ends the walk: `moveVelocity` walks the character again
         BE_FUNCTION void StopWalk();
         BE_FUNCTION [[nodiscard]] CharacterWalkState GetWalkState() const;
+        /// WalkTo() that says why there is no walk
+        BE_CPP_ONLY("engine: the control method walk_to; a script calls WalkTo")
+        [[nodiscard]] std::expected<CharacterWalkProgress, CharacterWalkRefusal> StartWalk(const Vec3& point, const CharacterWalkOptions& options);
+        /// Empty while there is no character
+        BE_CPP_ONLY("engine: the control method walk_to; a script calls GetWalkState") [[nodiscard]] Optional<CharacterWalkProgress> FindWalk() const;
 
         /// How fast the last step moved the character, in scene units per second: zero against a wall whatever the move velocity says
         BE_FUNCTION [[nodiscard]] Vec3 GetVelocity() const;
