@@ -165,6 +165,14 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressSettingsTest, TheDecalsAreAWholeNumberUpToTheirBound) {
+        EXPECT_EQ(Parse({})->load.decals, 0u);
+        EXPECT_EQ(Parse({"--stress-decals=1024"})->load.decals, 1024u);
+        for (const char* wrong : {"--stress-decals=0", "--stress-decals=65537", "--stress-decals=1.5", "--stress-decals=", "--stress-decals"}) {
+            ExpectErrorNaming({wrong}, "--stress-decals");
+        }
+    }
+
     TEST(StressSettingsTest, TheChurnIsAWholeNumberOfSprites) {
         EXPECT_EQ(Parse({"--stress-churn=1"})->load.churn, 1u);
         EXPECT_EQ(Parse({"--stress-churn=4000000"})->load.churn, kMaxCount);

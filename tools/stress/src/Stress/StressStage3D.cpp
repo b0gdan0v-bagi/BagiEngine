@@ -110,6 +110,7 @@ namespace BECore::Stress {
             renderer->WaitIdle();
         }
         _scene.instances.clear();
+        _scene.decals.clear();  // their materials hold textures of the renderer
         _mesh = {};
         _checker = {};
         _lut = {};

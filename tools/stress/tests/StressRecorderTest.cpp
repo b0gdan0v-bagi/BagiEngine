@@ -46,6 +46,7 @@ namespace BECore::Stress::Tests {
                                          "culledInstances",
                                          "culledShadowInstances",
                                          "culling",
+                                         "decals",
                                          "drawCalls",
                                          "drawMs",
                                          "drawMsP50",

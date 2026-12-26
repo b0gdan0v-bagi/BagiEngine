@@ -20,7 +20,8 @@ namespace BECore::Stress {
     /**
      * @brief The scene `StressCubes`: `StressState::GetCount()` lit cubes (`CubeField`) that turn with the game clock above a floor, all
      * instances of the mesh of the StressStage3D, with a shadow map unless `--stress-no-shadow`. `--stress-world` widens field and floor under the
-     * same camera and light, so part of the field is outside what they see; `--stress-no-culling` draws those too.
+     * same camera and light, so part of the field is outside what they see; `--stress-no-culling` draws those too. `--stress-decals` lays decals on
+     * the floor.
      *
      * The scene is built again only when `StressState::Version()` or the running quality level moved. The model matrices are written in the
      * scene update and the 3D passes recorded in OnDraw(), so a measured run tells the two apart (`updateMs`, `drawMs`). A renderer that cannot
