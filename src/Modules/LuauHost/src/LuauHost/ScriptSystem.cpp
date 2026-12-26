@@ -85,6 +85,24 @@ namespace BECore {
         IntrusivePtr<IComponent> _component;
     };
 
+    /// A scene system as a script holds it: looked up at each access, and nothing once the scene is gone
+    class SystemScriptObject final : public IScriptObject {
+    public:
+        /// @p scene is the runtime's, which outlives the host that holds this
+        SystemScriptObject(Scene* const& scene, const TypeInfo& type) : _scene(scene), _type(type) {}
+
+        TypedRef Resolve() override {
+            return _scene != nullptr ? _scene->FindScriptObject(_type.Name()) : TypedRef{};
+        }
+
+        /// A system has no hook that a write by reflection would have to call
+        void OnWritten(StringView /*field*/) override {}
+
+    private:
+        Scene* const& _scene;
+        const TypeInfo& _type;
+    };
+
     /// Marks whose code runs while a hook or a handler is called, for what a script may do from it
     class ScriptCallScope {
     public:
@@ -425,6 +443,10 @@ namespace BECore {
         _elements.Clear();
         _nodes.Clear();
         _spawner.Clear();
+        for (const auto& [type, handle] : _systemHandles) {
+            (void)_host.Detach(handle);
+        }
+        _systemHandles.clear();
         // Taken out first: a component that dies here finds no entry of its own
         const auto followed = std::exchange(_followed, {});
         for (const auto& [component, entry] : followed) {
@@ -461,6 +483,25 @@ namespace BECore {
             return Optional<ScriptHandle>(*own);
         }
         return ComponentOf(*node, type, script);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::FindSceneSystem(uint32_t instance, StringView name) {
+        if (_instances.find(instance) == _instances.end()) {
+            return InstanceGone();
+        }
+        const TypedRef object = _scene != nullptr ? _scene->FindScriptObject(name) : TypedRef{};
+        if (!object) {
+            return Optional<ScriptHandle>{};
+        }
+        if (const auto found = _systemHandles.find(object.type); found != _systemHandles.end()) {
+            return Optional<ScriptHandle>(found->second);
+        }
+        const auto handle = _host.Follow(New<SystemScriptObject>(_scene, *object.type), true);
+        if (!handle) {
+            return std::unexpected(handle.error());
+        }
+        _systemHandles[object.type] = *handle;
+        return Optional<ScriptHandle>(*handle);
     }
 
     std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) {

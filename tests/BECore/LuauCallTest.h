@@ -3,6 +3,7 @@
 #include <BECore/Reflection/NodeId.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore::Tests {
@@ -82,6 +83,31 @@ namespace BECore::Tests {
             for (int32_t i = 0; i < order.count; ++i) {
                 out.push_back(LuauCallOrder::Of(i, nullptr));
             }
+        }
+    };
+
+    /// A scene system open to scripts
+    class LuauCallSystem : public SceneSystem {
+        BE_CLASS(LuauCallSystem)
+
+    public:
+        LuauCallSystem() = default;
+        explicit LuauCallSystem(Scene& /*scene*/) {}
+
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
+        TypedRef GetScriptObject() override {
+            return TypedRef::Of(*this);
+        }
+
+        BE_REFLECT_FIELD int32_t seed = 7;
+
+        BE_FUNCTION LuauCallOrder Next() {
+            return LuauCallOrder::Of(++seed, nullptr);
+        }
+
+        BE_FUNCTION void All(Vector<LuauCallOrder>& out) {
+            out.push_back(LuauCallOrder::Of(seed, nullptr));
         }
     };
 

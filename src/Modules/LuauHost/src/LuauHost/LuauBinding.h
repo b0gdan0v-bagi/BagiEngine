@@ -107,6 +107,8 @@ namespace BECore {
         int Component(lua_State* state);
         /// `self:find(path, type, script)`
         int Find(lua_State* state);
+        /// `self:sceneSystem(name)`
+        int FindSystem(lua_State* state);
         /// `self:on(event, handler)` and `self:on(object, event, handler)`
         int On(lua_State* state);
         /// `self:listen(name, handler)`

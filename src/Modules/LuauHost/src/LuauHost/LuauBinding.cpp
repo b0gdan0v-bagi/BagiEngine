@@ -334,6 +334,7 @@ namespace BECore {
         };
         push("component", &Shell<&LuauBinding::Component>);
         push("find", &Shell<&LuauBinding::Find>);
+        push("sceneSystem", &Shell<&LuauBinding::FindSystem>);
         push("on", &Shell<&LuauBinding::On>);
         push("listen", &Shell<&LuauBinding::Listen>);
         push("emit", &Shell<&LuauBinding::Emit>);
@@ -369,6 +370,15 @@ namespace BECore {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, kScriptFileNotText);
         }
         return PushComponent(state, path, *type, script);
+    }
+
+    int LuauBinding::FindSystem(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:sceneSystem takes the name of the type of a scene system");
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        return PushFoundObject(state, _instances->FindSceneSystem(instance, *name));
     }
 
     int LuauBinding::On(lua_State* state) {

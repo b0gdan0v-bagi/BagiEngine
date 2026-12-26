@@ -68,6 +68,11 @@ namespace BECore {
         /// Calls every listener of @p name with @p arguments before it returns, on the thread that holds them
         [[nodiscard]] virtual std::expected<void, ScriptError> Emit(uint32_t instance, StringView name, LuauArguments arguments) = 0;
 
+        /// The object value of the system of the scene of @p instance whose script object is of the type @p name; empty for none and for a host with no scene
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> FindSceneSystem(uint32_t /*instance*/, StringView /*name*/) {
+            return Optional<ScriptHandle>{};
+        }
+
         /// What answers `self:node` and the node values; null for a host with no scene, whose instances then have no `node`
         [[nodiscard]] virtual ILuauNodeHost* GetNodeHost() {
             return nullptr;

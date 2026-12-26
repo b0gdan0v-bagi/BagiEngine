@@ -316,6 +316,9 @@ namespace BECore {
             return static_cast<T*>(SearchSystem(&kSceneSystemKey<T>));
         }
 
+        /// The first SceneSystem::GetScriptObject() of the systems whose type is named @p typeName; empty for none
+        [[nodiscard]] TypedRef FindScriptObject(StringView typeName) const;
+
         /// SceneSystem::VisitPickShapes() of every system
         void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const;
 

@@ -5,6 +5,7 @@
 #include <Common/AllocCheck.h>
 #include <Generated/LuauCallTest.gen.hpp>
 #include <LuauHost/ScriptComponent.h>
+#include <LuauHost/ScriptSystem.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -106,6 +107,45 @@ end)");
         // The fifth is no refusal: a table is read raw, so its metamethod does not run
         EXPECT_EQ(TakeNotes(), "bad_arguments bad_arguments bad_arguments bad_arguments ok bad_arguments bad_arguments bad_arguments 'order.at': the node is gone");
         EXPECT_EQ(Calls(), 1);
+    }
+
+    TEST_F(LuauCallTest, ASceneSystemIsReachedByTheNameOfItsType) {
+        WriteScriptWithCode("system.luau", R"(
+function S:start()
+    self:note(tostring(self:sceneSystem("LuauCallSystem")) .. " " .. tostring(self:sceneSystem("NoSuchSystem")))
+    self:note(code(function() self:sceneSystem(1) end))
+end
+function S:update()
+    local system = self:sceneSystem("LuauCallSystem")
+    if system and not self.system then
+        self.system = system
+        self:note(tostring(system == self:sceneSystem("LuauCallSystem")) .. " " .. system:Next().count .. " " .. system:All()[1].count .. " " .. system.seed)
+    end
+end)");
+        LoadCaller("system.luau");
+        Frame();
+        Require(_manager).GetSceneByName("Main"_intern)->GetOrMakeSystem<LuauCallSystem>();
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "nil nil bad_arguments true 8 8 8");
+    }
+
+    TEST_F(LuauCallTest, TheHandleOfASceneSystemIsStaleOnceTheSceneIsGone) {
+        WriteScript("held.luau", R"(
+function S:start()
+    held = self:sceneSystem("LuauCallSystem")
+end)");
+        LoadCaller("held.luau");
+        Require(_manager).GetSceneByName("Main"_intern)->GetOrMakeSystem<LuauCallSystem>();
+        Frame();
+        const IntrusivePtr<ScriptRuntime> runtime(&Require(_manager).GetSceneByName("Main"_intern)->GetOrMakeSystem<ScriptSystem>().GetRuntime());
+
+        _manager.Reset();
+
+        const auto read = runtime->GetVm().Run("test", "local ok, message = pcall(function() return held.seed end) assert(not ok and string.find(message, 'stale_handle'), tostring(message))");
+        EXPECT_TRUE(read.has_value()) << read.error().c_str();
     }
 
     TEST_F(LuauCallTest, ASteadyCallWithAStructAndAnOutListAllocatesNothing) {

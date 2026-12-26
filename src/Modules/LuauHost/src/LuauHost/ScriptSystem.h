@@ -241,6 +241,7 @@ namespace BECore {
         }
 
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type, Optional<StringView> script) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> FindSceneSystem(uint32_t instance, StringView name) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
         std::expected<void, ScriptError> Listen(uint32_t instance, StringView name, LuauRef handler) override;
         std::expected<void, ScriptError> Emit(uint32_t instance, StringView name, LuauArguments arguments) override;
@@ -309,6 +310,8 @@ namespace BECore {
         HashMap<uint32_t, ScriptInstance*> _instances;
         HashMap<const IComponent*, Followed> _followed;
         size_t _pruneAt = kMinPruneSize;
+        /// The one handle of each scene system a script asked for, by the type of its script object
+        HashMap<const TypeInfo*, ScriptHandle> _systemHandles;
         ScriptElements _elements{_host};
         ScriptNodes _nodes;
         ScriptSpawner _spawner;
