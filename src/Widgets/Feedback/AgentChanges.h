@@ -104,6 +104,8 @@ namespace BECore {
         SceneProvider activeScene;            ///< the scene the editor shows, or null
         ContentDocuments* documents = nullptr;
         ControlFileTouches* files = nullptr;
+        /// The virtual path of the file the scene is saved into; its touch is settled with the last card of the scene. Empty leaves it as it is
+        MoveOnlyFunction<String()> sceneFile;
     };
 
     /**
@@ -142,6 +144,14 @@ namespace BECore {
         /// Whether the last Update() found a card or a file the person has not decided on
         [[nodiscard]] bool HasPending() const {
             return !_groups.empty() || !_files.empty();
+        }
+
+        /// The nodes the pending cards of the scene name, and the files an agent changed that the person has not decided on, as the last Update() read them
+        [[nodiscard]] size_t CountChangedNodes() const {
+            return _changedNodes;
+        }
+        [[nodiscard]] size_t CountChangedFiles() const {
+            return _changedFiles;
         }
 
         /// Whether a pending card of the scene names any node
@@ -200,6 +210,9 @@ namespace BECore {
         /// Makes _marked of the cards
         void IndexRows();
 
+        /// Settles the touch of the file of a card that was just decided, unless another card of it waits; @p path as the card's, empty for the scene
+        void SettleDecidedFile(const String& path);
+
         /// Moves with the history of every document a client wrote, and with its closing
         [[nodiscard]] uint64_t StampDocuments() const;
 
@@ -210,12 +223,15 @@ namespace BECore {
 
         SceneEditHistory* _history = nullptr;
         SceneProvider _activeScene;
+        MoveOnlyFunction<String()> _sceneFile;
         ContentDocuments* _documents = nullptr;
         ControlFileTouches* _touches = nullptr;
         Vector<AgentChangeGroup> _groups;
         Vector<AgentFileChange> _files;
         Vector<Marked> _marked;  ///< the rows of _groups sorted by place, one per place; good as long as _groups
-        Optional<Key> _key;      ///< of the last reading; empty before the first
+        size_t _changedNodes = 0;
+        size_t _changedFiles = 0;
+        Optional<Key> _key;  ///< of the last reading; empty before the first
         uint64_t _revision = 0;
     };
 

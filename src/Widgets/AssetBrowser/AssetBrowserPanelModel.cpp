@@ -1,8 +1,10 @@
 #include "AssetBrowserPanelModel.h"
 
+#include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlTouches.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -519,8 +521,13 @@ namespace BECore {
         _readCatalog = _catalogRevision;
         _changedRead.clear();
         for (size_t i = touches.Size(); i-- > 0;) {
+            const ControlFileTouch& touch = touches.At(i);
+            // What the person has decided on, and what was the person's own (the Console, a replay), waits for no decision
+            if (touch.settled || !IsAgentAuthor(touch.client->GetAuthorName())) {
+                continue;
+            }
             // A record may name a file this content does not list, such as a script; its text is compared and never interned
-            if (const AssetFile* file = _catalog.Find(touches.At(i).path)) {
+            if (const AssetFile* file = _catalog.Find(touch.path)) {
                 _changedRead.push_back(file->path);
             }
         }

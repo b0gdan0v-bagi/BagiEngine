@@ -2,6 +2,7 @@
 
 #include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
@@ -19,6 +20,7 @@
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
@@ -272,7 +274,8 @@ namespace BECore {
                                                  SceneManager* const scenes = CoreManager::FindSceneManager();
                                                  return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
                                              },
-                                             &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches()});
+                                             &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
+                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; }});
         RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());
         _commandControlRegistered = true;
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });

@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class AgentChanges;
+
     /**
      * @brief The tabs at the left edge of the editor: one per panel of PanelShellModel::GetRail, the open ones marked
      *
@@ -21,6 +23,10 @@ namespace BECore {
 
         /// Draws the child of height @p height at the cursor and acts on the tab that was pressed
         void Draw(PanelDock& dock, float height);
+
+        /// The number the tab of @p panel carries: of the changes that wait for the person in @p changes, the nodes on the Scene Editor's tab and the files
+        /// on the Files panel's; 0 for no number
+        [[nodiscard]] static size_t ChangeCountOf(PoolString panel, const AgentChanges& changes);
 
     private:
         uint64_t _catalogVersion = 0;

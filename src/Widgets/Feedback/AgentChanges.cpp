@@ -380,6 +380,7 @@ namespace BECore {
         Reset();
         _history = sources.history;
         _activeScene = eastl::move(sources.activeScene);
+        _sceneFile = eastl::move(sources.sceneFile);
         _documents = sources.documents;
         _touches = sources.files;
     }
@@ -387,11 +388,14 @@ namespace BECore {
     void AgentChanges::Reset() {
         _history = nullptr;
         _activeScene = {};
+        _sceneFile = {};
         _documents = nullptr;
         _touches = nullptr;
         _groups.clear();
         _files.clear();
         _marked.clear();
+        _changedNodes = 0;
+        _changedFiles = 0;
         _key.reset();
         ++_revision;
     }
@@ -459,6 +463,16 @@ namespace BECore {
             return order != 0 ? order < 0 : a.age < b.age;
         });
         _marked.erase(eastl::unique(_marked.begin(), _marked.end(), [](const Marked& a, const Marked& b) { return ComparePlace(a.path, *a.row, b.path, *b.row) == 0; }), _marked.end());
+
+        // The scene's rows stand first, the rows of one node together
+        _changedNodes = 0;
+        uint64_t counted = 0;
+        for (const Marked& marked : _marked) {
+            if (marked.path.empty() && marked.row->node != counted) {
+                counted = marked.row->node;
+                ++_changedNodes;
+            }
+        }
     }
 
     bool AgentChanges::HasNodeChanges() const {
@@ -542,16 +556,21 @@ namespace BECore {
     }
 
     void AgentChanges::ReadFiles() {
+        _changedFiles = 0;
         if (_touches == nullptr) {
             return;
         }
         for (size_t i = _touches->Size(); i > 0; --i) {
             const ControlFileTouch& touch = _touches->At(i - 1);
-            if (!touch.pastUndo || touch.settled) {
+            if (touch.settled) {
                 continue;
             }
             String author = touch.client->GetAuthorName();
-            if (IsAgentAuthor(author)) {
+            if (!IsAgentAuthor(author)) {
+                continue;
+            }
+            ++_changedFiles;
+            if (touch.pastUndo) {
                 _files.push_back({touch.sequence, touch.path, eastl::move(author)});
             }
         }
@@ -569,13 +588,36 @@ namespace BECore {
             return false;
         }
         DismissMarks(*group);
+        // The card is gone with the next reading
+        const String path = group->path;
+        // In a Play the earlier cards of the scene are set aside, so none left says nothing about them
+        const bool inPlay = group->block == AgentRevertBlock::Play;
         if (group->document.empty()) {
             _history->MarkKept(group->firstStep, group->stepCount);
-            return true;
+        } else {
+            // The card was read just now, so its document is open and has the history
+            _documents->Find(group->document)->PeekSteps()->MarkKept(group->firstStep, group->stepCount);
         }
-        // The card was read just now, so its document is open and has the history
-        _documents->Find(group->document)->PeekSteps()->MarkKept(group->firstStep, group->stepCount);
+        if (!inPlay) {
+            SettleDecidedFile(path);
+        }
         return true;
+    }
+
+    void AgentChanges::SettleDecidedFile(const String& path) {
+        Update();
+        if (_touches == nullptr || eastl::any_of(_groups.begin(), _groups.end(), [&path](const AgentChangeGroup& group) { return group.path == path; })) {
+            return;
+        }
+        const String file = path.empty() && _sceneFile ? _sceneFile() : path;
+        for (size_t i = 0; i < _touches->Size(); ++i) {
+            const ControlFileTouch& touch = _touches->At(i);
+            // A file that was made or deleted has a row of its own to keep
+            if (touch.path == file && !touch.settled && !touch.pastUndo) {
+                _touches->Settle(touch.sequence);
+                return;
+            }
+        }
     }
 
     bool AgentChanges::KeepFile(uint64_t id) {
@@ -594,14 +636,21 @@ namespace BECore {
             return AgentSettleResult::Blocked;
         }
         DismissMarks(*group);
+        const String path = group->path;
+        bool done = false;
         if (group->document.empty()) {
             // A card with no block has a bound scene, no open group and steps to go down
-            const EditResult result = _history->JumpTo(*_activeScene(), group->firstStep);
-            return result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Failed;
+            done = _history->JumpTo(*_activeScene(), group->firstStep) != EditResult::NothingToDo;
+        } else {
+            // A file that changed since drops the steps here, and one that is gone refuses
+            const std::expected<EditResult, ControlError> result = _documents->Find(group->document)->JumpTo(group->firstStep);
+            done = result && *result != EditResult::NothingToDo;
         }
-        // A file that changed since drops the steps here, and one that is gone refuses
-        const std::expected<EditResult, ControlError> result = _documents->Find(group->document)->JumpTo(group->firstStep);
-        return result && *result != EditResult::NothingToDo ? AgentSettleResult::Done : AgentSettleResult::Failed;
+        if (!done) {
+            return AgentSettleResult::Failed;
+        }
+        SettleDecidedFile(path);
+        return AgentSettleResult::Done;
     }
 
 }  // namespace BECore

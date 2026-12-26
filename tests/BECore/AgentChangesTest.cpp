@@ -25,6 +25,8 @@
 #include <Common/TestFiles.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/MemoryDocuments.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/PanelShell/PanelRail.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <gtest/gtest.h>
@@ -505,6 +507,43 @@ namespace BECore::Tests {
         Touch("assets/made.png", ControlFileChange::Edited);
         _changes.Update();
         EXPECT_TRUE(_changes.GetFiles().empty());
+    }
+
+    TEST_F(AgentChangesTest, TheLastCardOfAFileThatIsDecidedSettlesTheFileAndTheTabsCountWhatIsLeft) {
+        _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches(), [] { return String("config/Scenes.xml"); }});
+        AddDocument();
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        Touch("config/Scenes.xml", ControlFileChange::Edited);
+        MoveBoard("tool", 5.0f);
+        MoveBoard("editor", 6.0f);
+        Layer("tool", "Cell", 4);
+        _changes.Update();
+        const auto nodes = [this] { return PanelRail::ChangeCountOf(EditorPanelIds::kSceneEditor, _changes); };
+        const auto files = [this] { return PanelRail::ChangeCountOf(EditorPanelIds::kAssetBrowser, _changes); };
+        const auto idOf = [this](bool ofScene, size_t skip) {
+            for (const AgentChangeGroup& group : Groups()) {
+                if (group.document.empty() == ofScene && skip-- == 0) {
+                    return group.id;
+                }
+            }
+            return AgentChangeId{};
+        };
+        EXPECT_EQ(nodes(), 2u);
+        EXPECT_EQ(files(), 2u);
+
+        ASSERT_TRUE(_changes.Keep(idOf(true, 1)));
+        _changes.Update();
+        EXPECT_EQ(nodes(), 1u);
+        EXPECT_EQ(files(), 2u) << "another card of the scene waits";
+
+        ASSERT_EQ(_changes.Revert(idOf(true, 0)), AgentSettleResult::Done);
+        _changes.Update();
+        EXPECT_EQ(nodes(), 0u);
+        EXPECT_EQ(files(), 1u);
+
+        ASSERT_TRUE(_changes.Keep(idOf(false, 0)));
+        _changes.Update();
+        EXPECT_EQ(files(), 0u);
     }
 
     TEST_F(AgentChangesTest, AnUpdateReadsNoFileOfADocument) {

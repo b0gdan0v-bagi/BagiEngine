@@ -130,7 +130,7 @@ namespace BECore {
      * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
      * nothing and the panel says so. `assetBrowser.closeFile` deselects, as the close button under the list does.
      *
-     * The files a client of the control API changed (`ControlService::FileTouches`) are read again when that record or the catalog moved.
+     * The files an agent changed over the control API and the person has not decided on (`ControlService::FileTouches`) are read again when that record or the catalog moved.
      *
      * The files with unsaved edits are those of the editor's documents (`EditorDocuments`), asked for a few updates after a cause and never on a timer
      * (`AssetBrowser/Tree/CLAUDE.md`, "Unsaved files").
@@ -180,7 +180,7 @@ namespace BECore {
         /// Reads the files clients changed from @p touches instead of CoreManager's control service; it must outlive the model
         void SetFileTouches(const ControlFileTouches& touches);
 
-        /// Whether a client of the control API changed the listed file @p path in this run: its rows carry a mark
+        /// Whether an agent changed the listed file @p path and the person has not decided on it: its rows carry a mark
         [[nodiscard]] bool IsChanged(PoolString path) const;
 
         /// Whether the listed file @p path had unsaved edits at the last reading: its rows carry a mark
@@ -377,7 +377,7 @@ namespace BECore {
         Vector<PoolString> _recent;
         uint32_t _recentRevision = 0;
         const ControlFileTouches* _fileTouches = nullptr;
-        /// The listed files a client changed, newest first, and the buffer they are read into
+        /// The listed files of those, newest first, and the buffer they are read into
         Vector<PoolString> _changed;
         Vector<PoolString> _changedRead;
         /// The record and the catalog `_changed` was read from; 0: never
