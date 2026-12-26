@@ -9,6 +9,7 @@
 #include <Physics/PhysicsContacts.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <bit>
+#include <cmath>
 
 namespace BECore::Tests {
 
@@ -39,6 +40,27 @@ namespace BECore::Tests {
         return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent" {}/>
             <component type="SphereColliderComponent" radius="0.5" {}/></components></node>)",
                       name, x, y, body, collider);
+    }
+
+    /// A static box of @p size about @p centre, with the attributes @p collider of its shape
+    inline String StaticBox3D(StringView name, const Vec3& centre, const Vec3& size, StringView collider = {}) {
+        return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}" z="{}"/><component type="RigidBodyComponent" bodyType="Static"/>
+            <component type="BoxColliderComponent" {}><size x="{}" y="{}" z="{}"/></component></components></node>)",
+                      name, centre.x, centre.y, centre.z, collider, size.x, size.y, size.z);
+    }
+
+    /// A static ramp 4 metres wide along X: its face starts at (@p x, 0) and rises at @p degrees for @p length metres
+    inline String RampBox3D(StringView name, float x, float degrees, float length) {
+        constexpr float kThickness = 0.2f;
+        const float radians = degrees * 3.14159265f / 180.0f;
+        const float cosine = std::cos(radians);
+        const float sine = std::sin(radians);
+        // The middle of the box lies half its length along the face from its lower end, and half its thickness below the face
+        const float centreX = x + 0.5f * length * cosine + 0.5f * kThickness * sine;
+        const float centreY = 0.5f * length * sine - 0.5f * kThickness * cosine;
+        return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"><rotation x="0" y="0" z="{}" w="{}"/></component>
+            <component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent"><size x="{}" y="{}" z="4"/></component></components></node>)",
+                      name, centreX, centreY, std::sin(0.5f * radians), std::cos(0.5f * radians), length, kThickness);
     }
 
     /// The scene fixture of the contacts of a 3D world: the arrays of the last step and who they name
