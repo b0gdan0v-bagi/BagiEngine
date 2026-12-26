@@ -43,3 +43,13 @@ This is the contract the server implements; a change here is a change of the ser
 ## The transport
 
 `IArtGenGpuTransport` sends one request at a time off the main thread, is polled by its owner and wakes the main loop when a reply waits; a reply is told apart by its tag. A request of a file has a longer limit and deadline than one of JSON. A build without sockets answers Offline. Tests give the code `FakeArtGenGpuServer` (`tests/Common/`) as its transport.
+
+## The client
+
+`ArtGenGpuClient` drives one order, that of the current project, moved by `Tick()` with the caller's clock: status, `POST`, a look every few seconds while the order is open, its files. Main thread only.
+
+- **One order per project at a time, never sent twice.** It is kept with its `key` before anything leaves, so a lost answer, a restart or a crash sends the same key again, and with its id after the answer. An order made on another address than the one signed in to waits: its id means nothing there.
+- **A trouble keeps the order.** No connection, a 5xx, a redirect or an answer that does not parse is tried again, less and less often; 401 and 403 stop every request until the next `SetLogin`. It ends only by the server's word: a state, a refusal (the `POST`'s 429 is one), 404 or 410 of the order, 404 of `/status` before it left.
+- **Cancel** of an order that never left, or of a done one whose files are coming, is local. Else the server is asked, and a second cancel while it cannot be reached ends the order here, so a dead server never blocks the next one.
+- **Files** go to `<project>/artgen/out/gpu-<id>/`, each with `<name>.artgen.json`, and only when size and `sha256` are the promised ones; one already there with those bytes is not asked for. A run that made `.glb` models gives only those (the pictures show them). A file of no known kind or with no `seed` in its provenance, gone, or wrong `kArtGenGpuFileAttempts` times is left out; an order with none left has failed.
+- **`artgen-gpu-orders.json`** of the editor's user folder (`ArtGenGpuOrders`) holds, per project root, the open order and the last ended one, with the caller's own `context` and the taken files by name and seed. A save rewrites one project's row only, so editors of two projects do not lose each other's; a file that cannot be used is kept as `.bad`.
