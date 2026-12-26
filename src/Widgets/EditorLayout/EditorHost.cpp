@@ -124,18 +124,6 @@ namespace BECore {
             return present;
         }
 
-        Optional<bool>& UploadToolOfTest() {
-            static Optional<bool> present;
-            return present;
-        }
-
-        bool HasUploadTool() {
-            if (const Optional<bool> present = UploadToolOfTest()) {
-                return *present;
-            }
-            return GetExportUploadTool().has_value();
-        }
-
         bool HasExportPackage() {
             if (const Optional<bool> present = ExportPackageOfTest()) {
                 return *present;
@@ -191,10 +179,6 @@ namespace BECore {
         ExportPackageOfTest() = present;
     }
 
-    void SetEditorExportUploadTool(Optional<bool> present) {
-        UploadToolOfTest() = present;
-    }
-
     bool IsEditorSealedPackage() {
         if (const Optional<bool> sealed = SealedPackageOfTest()) {
             return *sealed;
@@ -228,7 +212,7 @@ namespace BECore {
                 return kNoEditLayerReason;
             }
             if (HasEngineTool(commandId)) {
-                if (IsListed(kNeedsUploadTool, commandId) && !HasUploadTool()) {
+                if (IsListed(kNeedsUploadTool, commandId) && !GetExportUploadTool().has_value()) {
                     return kNoUploadToolReason;
                 }
                 return {};

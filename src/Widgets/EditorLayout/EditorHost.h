@@ -25,9 +25,6 @@ namespace BECore {
     /// Says whether the engine's Python tools are there, for a test; nothing (the default) has the content roots asked for each script
     void SetEditorEngineTools(Optional<bool> shipped);
 
-    /// Says whether this computer has the program that sends packages (`Export/Upload/CLAUDE.md`), for a test; nothing (the default) has it looked for
-    void SetEditorExportUploadTool(Optional<bool> present);
-
     /// Says whether the program runs from a package that exports by itself (`GetExportPackage`), for a test; nothing (the default) has it asked
     void SetEditorExportPackage(Optional<bool> present);
 

@@ -80,6 +80,11 @@ namespace BECore::Tests {
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
             _index.Arm(*ImGui::GetCurrentContext());
 
+            ASSERT_NO_FATAL_FAILURE(OpenPanel());
+        }
+
+        /// The widget over the asset, its window shown
+        void OpenPanel() {
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
             _widget->SetAsset(kPanelConfigName);
@@ -319,6 +324,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(" Run"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_FOLDER_OPEN));
         EXPECT_EQ(_fixture.openedUrl, "file:///mac") << "the button of the first row";
+    }
+
+    TEST_F(ExportAssetTest, WithoutTheUploadToolNoRowOffersASend) {
+        // The asset asks the host for its commands when it is prepared, so the panel is made anew
+        _widget.Reset();
+        const ScopedExportUploadTool noTool{false};
+        ASSERT_NO_FATAL_FAILURE(OpenPanel());
+        ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        Settle();
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        Settle();
+
+        ASSERT_EQ(View().results.size(), 2u);
+        EXPECT_NE(Find(ICON_LC_FOLDER_OPEN), nullptr);
+        EXPECT_EQ(Find(ICON_LC_UPLOAD), nullptr);
     }
 
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {

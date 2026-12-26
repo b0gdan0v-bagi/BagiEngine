@@ -173,7 +173,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportUploadRunTest, ASaveAfterTheRunHoldsTheSendUntilThePersonSaysSo) {
         SaveFile("config/Old.xml", "<Old/>");
-        for (const StringView change : {StringView("config/Old.xml"), StringView("assets/new.png"), StringView("permissions.json"), StringView("removed")}) {
+        for (const StringView change : {StringView("config/Old.xml"), StringView("assets/new.png"), StringView("permissions.json"), StringView("windows/AppIcon.ico"), StringView("removed")}) {
             Export();
             const int starts = _fixture.launcher.uploadStarts;
             if (change == "removed") {
@@ -196,7 +196,7 @@ namespace BECore::Tests {
             EndUpload(0, kOneSent);
         }
         Upload(EditorCommandIds::kExportUploadAnyway);
-        EXPECT_EQ(_fixture.launcher.uploadStarts, 4) << "nothing is held";
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 5) << "nothing is held";
     }
 
     TEST_F(ExportUploadRunTest, WhatAnExportWritesDoesNotMakeItsPackageOld) {

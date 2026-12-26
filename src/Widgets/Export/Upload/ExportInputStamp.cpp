@@ -7,7 +7,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kInputFolders[] = {"config", "assets", "web", "android", "macos"};
+        constexpr StringView kInputFolders[] = {"config", "assets", "web", "android", "macos", "windows"};
         constexpr StringView kInputFiles[] = {"project.xml", "permissions.json"};
         constexpr uint64_t kDigestMultiplier = 0x100000001b3ULL;
 

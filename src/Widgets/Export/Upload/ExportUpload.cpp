@@ -92,9 +92,26 @@ namespace BECore {
 
     }  // namespace
 
+    namespace {
+
+        Optional<String>& UploadToolOfTest() {
+            static Optional<String> tool;
+            return tool;
+        }
+
+    }  // namespace
+
     const Optional<String>& GetExportUploadTool() {
+        if (const Optional<String>& replaced = UploadToolOfTest()) {
+            static const Optional<String> none;
+            return replaced->empty() ? none : replaced;
+        }
         static const Optional<String> tool = FindProgram(kExportUploadProgram);
         return tool;
+    }
+
+    void SetExportUploadTool(Optional<String> tool) {
+        UploadToolOfTest() = eastl::move(tool);
     }
 
     Vector<String> BuildExportUploadLaunch(StringView tool, StringView name, StringView engineVersion, Span<const String> folders) {

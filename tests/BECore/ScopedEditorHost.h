@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Export/Upload/ExportUpload.h>
 
 namespace BECore::Tests {
 
@@ -39,11 +40,11 @@ namespace BECore::Tests {
     class ScopedExportUploadTool {
     public:
         explicit ScopedExportUploadTool(bool present) {
-            SetEditorExportUploadTool(present);
+            SetExportUploadTool(String(present ? "/tools/bagi-ci" : ""));
         }
 
         ~ScopedExportUploadTool() {
-            SetEditorExportUploadTool(false);
+            SetExportUploadTool(String());
         }
 
         ScopedExportUploadTool(const ScopedExportUploadTool&) = delete;

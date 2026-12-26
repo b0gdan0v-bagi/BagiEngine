@@ -1,5 +1,4 @@
 #include <Common/Printers.h>
-#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Export/Upload/ExportSend.h>
 #include <Widgets/Export/Upload/ExportUpload.h>
 #include <gtest/gtest.h>
@@ -12,7 +11,7 @@ namespace BECore::Tests {
         class NoUploadToolEnvironment : public ::testing::Environment {
         public:
             void SetUp() override {
-                SetEditorExportUploadTool(false);
+                SetExportUploadTool(String());
             }
         };
 

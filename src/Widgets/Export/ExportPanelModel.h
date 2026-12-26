@@ -83,7 +83,7 @@ namespace BECore {
     struct ExportResultRow {
         BE_CLASS(ExportResultRow)
 
-        /// The name of the `ExportPlatform`: what `export.run` and `export.openFolder` take as their argument
+        /// The name of the `ExportPlatform`: what `export.run`, `export.openFolder` and `export.upload` take as their argument
         BE_REFLECT_FIELD String platform;
         BE_REFLECT_FIELD String label;
         BE_REFLECT_FIELD String status;
