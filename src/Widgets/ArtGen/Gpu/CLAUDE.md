@@ -4,7 +4,7 @@ The editor's way to order art from the owner's machine with ComfyUI through a se
 
 ## The server's API
 
-This is the contract a server must implement. **No server implements the contract yet**; the first one will be the generation service on the GPU machine. Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
+This is the contract of a server; the one that implements it is the generation service of the machine with the GPU (`tools/artgen/server/CLAUDE.md`). Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
 
 | Request | Answer |
 |---|---|

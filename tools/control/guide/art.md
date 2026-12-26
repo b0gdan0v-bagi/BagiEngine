@@ -10,6 +10,14 @@ A preset and a subject become pictures, sounds or 3D models; the one chosen beco
 3. `artgen_state()` again every few seconds until `run.state` is `Done`, `Failed` (`run.error`) or `Cancelled`; `run.ahead`, `run.percent` and `run.note` say how far it is.
 4. `run.variants` lists the files, each with its `seed`: take one by the recipe "Accept a variant".
 
+## A model from a picture
+<!-- keywords: 3d model from a picture, image to 3d, from a sprite, reference picture -->
+
+A `model` preset also makes its model from a picture of the project instead of from a text: a sprite accepted before, or one brought in by `asset_import`.
+
+1. `artgen_generate(preset="model", subject="<subject>", reference={"mode": "source", "image": "<image>"}, count=1, provider="gpu")`: `image` is the `.png` or `.jpg` by its path in the project (`assets/artgen/<name>.png` of an accepted sprite, else the `path` of `asset_list`). The `subject` names the files.
+2. `artgen_state()` again until `run.state` is `Done`, `Failed` (`run.error`) or `Cancelled`, then take a variant by the recipe "Accept a variant".
+
 ## Accept a variant
 <!-- keywords: accept, variant, use the picture, use the sound, use the model, assets -->
 
