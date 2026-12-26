@@ -95,6 +95,7 @@ namespace BECore {
                 {kViewMovePanelLeft, "Panel: Move To The Left", std::nullopt, false},
                 {kViewMovePanelBottom, "Panel: Move Under The Viewport", std::nullopt, false},
                 {kViewMovePanelWindow, "Panel: Move Into A Window", std::nullopt, false},
+                {kViewMovePanelRight, "Panel: Move To The Right", std::nullopt, false},
                 {kViewPinPanel, "Panel: Pin Its Tab", std::nullopt, false},
                 {kViewUnpinPanel, "Panel: Unpin Its Tab", std::nullopt, false},
                 {kWorkspaceScene, "Workspace: Scene", std::nullopt, true},

@@ -9,7 +9,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr int kSteadyFrames = 4;
-        constexpr StringView kButtonLabels[] = {"##panelLeft", "##panelBottom", "##panelWindow", "##panelPin"};
+        constexpr StringView kButtonLabels[] = {"##panelLeft", "##panelBottom", "##panelRight", "##panelWindow", "##panelPin"};
 
     }  // namespace
 
@@ -91,7 +91,7 @@ namespace BECore::Tests {
     TEST_F(PanelHeaderTest, ThePanelThatIsSeenHasAButtonForEachOtherPlaceAndAPinAtTheEndOfItsTabBar) {
         OpenBoth();
 
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelWindow", "##panelPin"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelRight", "##panelWindow", "##panelPin"}));
         const ImGuiDockNode* const node = Window("Sheet").DockNode;
         ASSERT_NE(node, nullptr);
         const ImGuiItemRecord* const pin = Find("##panelPin");
@@ -108,7 +108,7 @@ namespace BECore::Tests {
         EXPECT_NE(Window("Sheet").DockNode, Window("Notes").DockNode);
         EXPECT_LT(Window("Sheet").Pos.x, Window("Notes").Pos.x);
         // Both are seen now: the one on the left and the one that stayed below
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelBottom", "##panelWindow", "##panelPin", "##panelLeft", "##panelWindow", "##panelPin"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelBottom", "##panelRight", "##panelWindow", "##panelPin", "##panelLeft", "##panelRight", "##panelWindow", "##panelPin"}));
     }
 
     TEST_F(PanelHeaderTest, AWindowOfItsOwnHasItsButtonsOnItsTitleLeftOfTheCloseButton) {
@@ -118,7 +118,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("##panelWindow"));
         const ImGuiWindow& notes = Window("Notes");
         ASSERT_EQ(notes.DockNode, nullptr);
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelBottom", "##panelPin"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelBottom", "##panelRight", "##panelPin"}));
         const ImGuiItemRecord* const pin = Find("##panelPin");
         ASSERT_NE(pin, nullptr);
         EXPECT_LE(pin->maxX, notes.Pos.x + notes.Size.x - ImGui::GetFontSize());
@@ -126,7 +126,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click("##panelBottom"));
         EXPECT_NE(Window("Notes").DockNode, nullptr);
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelWindow", "##panelPin"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelRight", "##panelWindow", "##panelPin"}));
     }
 
     TEST_F(PanelHeaderTest, ACollapsedWindowKeepsItsButtons) {
@@ -145,7 +145,7 @@ namespace BECore::Tests {
         Settle();
 
         ASSERT_NO_FATAL_FAILURE(Click("##panelPin"));
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelWindow"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelRight", "##panelWindow"}));
         const Span<const PanelListRow> rows = _widget->GetPanelPlaces();
         const auto notes = eastl::find_if(rows.begin(), rows.end(), [](const PanelListRow& row) { return row.id == "Notes"_intern; });
         ASSERT_NE(notes, rows.end());
@@ -164,7 +164,7 @@ namespace BECore::Tests {
         HoldMouse(false);
 
         EXPECT_EQ(Window("Sheet").DockNode, nullptr);
-        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelWindow", "##panelPin", "##panelLeft", "##panelBottom", "##panelPin"}));
+        EXPECT_EQ(Labels(), (Vector<String>{"##panelLeft", "##panelRight", "##panelWindow", "##panelPin", "##panelLeft", "##panelBottom", "##panelRight", "##panelPin"}));
     }
 
     TEST_F(PanelHeaderTest, ASteadyFrameWithTheButtonsAllocatesNothing) {

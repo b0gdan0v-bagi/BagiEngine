@@ -23,26 +23,46 @@ The last button under the tabs is **All**. It lists every panel in groups, each 
 
 ![The All list over the editor: the panels in groups, each with a line on what it does and a pin, and a mark at the open ones](img/editor-all.png)
 
-A panel opens at its own place. The column on the left holds one panel at a time. The place under the Viewport holds several as tabs, such as the Console and the Profiler. Some panels, such as Export and History, are floating windows. Drag a panel's tab to pull it out as a window, or to drop it among the tabs of another place, and drag a border to change a size. A panel that you see also has small buttons at the right end of its line of tabs, or in its title bar when it floats: they move it to the left, under the Viewport or into a window of its own, and pin it while it has no pin. A button also reaches a place where nothing stands, which a drag cannot. The engine remembers the places, the open panels and the sizes between runs, in a folder of your own (not in the repository). `View > Reset to Defaults` brings the starting layout back, with its places and pins, and `View > Save Layout As...` keeps your own under a name. The menus also group the panels by what they are for (Scene, Assets, App, Agents, Build, Tools) and put a check mark at the open ones. In the Phone layout (`View > Layout`) there is one panel at a time, with no tabs, no **All** and no buttons on a panel.
+A panel opens at its own place. The column on the left and the one on the right hold one panel at a time. The place under the Viewport holds several as tabs, such as the Console and the Profiler. Some panels, such as Export and History, are floating windows. Drag a panel's tab to pull it out as a window, or to drop it among the tabs of another place, and drag a border to change a size. A panel that you see also has small buttons at the right end of its line of tabs, or in its title bar when it floats: they move it to the left, under the Viewport, to the right or into a window of its own, and pin it while it has no pin. A button also reaches a place where nothing stands, which a drag cannot. The engine remembers the places, the open panels and the sizes between runs, in a folder of your own (not in the repository). `View > Reset to Defaults` brings back the layout the app starts with, its places, pins and sizes, and `View > Save Layout As...` keeps your own under a name. The menus also group the panels by what they are for (Scene, Assets, App, Agents, Build, Tools) and put a check mark at the open ones. In the Phone layout (`View > Layout`) there is one panel at a time, with no tabs, no **All** and no buttons on a panel.
 
-The chats have the column on the right to themselves. **Agent** in the toolbar (also `Agents > Agent Column`) hides and shows it, and a hidden chat goes on running. A chat needs macOS or Linux. **+** starts a [chat](#chats). A browser has no chats, no Todo panel and no Generate panel.
+The chats have the top of the column on the right, and a panel you move there stands under them. **Agent** in the toolbar (also `Agents > Agent Column`) hides and shows it, and a hidden chat goes on running. A chat needs macOS or Linux. **+** starts a [chat](#chats). A browser has no chats, no Todo panel and no Generate panel.
 
 Some tasks need several panels at once. The search (`Ctrl+K`) has a row for each set: `Workspace: Scene`, `UI`, `Animation`, `Profiling`, `Agents` and `Chat`. A set opens its panels at their places and closes the other docked ones; `Profiling`, for example, opens the Scene Editor, the Console and the Profiler.
 
 If you used an older version of the editor, which had workspace buttons at the top: your arrangement of them is not carried over (a note says so once, and the file `workspaces.json` stays in your folder), and a layout saved by that version is refused with a note instead of being loaded.
 
-An app can add sets of its own, in a file `EditorWorkspaces.xml` of its `config` folder. Each name gets a button on the toolbar and a row `Workspace: <name>` in the search. This one puts a panel of the app, here `Experiment`, to the left of the Viewport:
+An app can add sets of its own, in a file `EditorWorkspaces.xml` of its `config` folder. Each name gets a button on the toolbar and a row `Workspace: <name>` in the search. This one is called `Lab`:
 
-<!-- illustration: the engine ships no EditorWorkspaces.xml -->
+<!-- source: docs/guide/examples/editor/config/EditorWorkspaces.xml -->
 ```xml
-<root><workspaces>
-    <item name="Lab">
-        <panels><item panel="Experiment" slot="Left"/><item panel="Viewport" slot="Center"/></panels>
-    </item>
-</workspaces></root>
+<root>
+    <workspaces>
+        <item name="Lab" chat="false" leftWidth="0.2" rightWidth="0.22" centerBottomHeight="0.28" rightBottomHeight="0.5">
+            <panels>
+                <item panel="Viewport" slot="Center"/>
+                <item panel="SceneEditor" slot="Left"/>
+                <item panel="AssetBrowser" slot="Left" open="false"/>
+                <item panel="Console" slot="CenterBottom" front="true"/>
+                <item panel="History" slot="Right"/>
+            </panels>
+            <pins><item panel="SceneEditor"/><item panel="AssetBrowser"/><item panel="Console"/></pins>
+        </item>
+    </workspaces>
+</root>
 ```
 
-A `slot` is `Left`, `LeftBottom`, `Center`, `CenterBottom`, `Right` or `RightBottom`. The first panel with `Left` takes the column on the left, and every other panel but the Viewport opens under the Viewport. A set can place a panel that a command opens (its asset has a `command`) and a panel of an app's document, which needs none. The editor reads the file when it starts. A mistake in it is one line in the log, and the rest works.
+A `panel` is the id of a panel (an agent reads them in `places` of `editor_panels`), an app's own too. Its `slot` says where it goes: `Left` and `Right` are the columns, which show one panel at a time; `CenterBottom` is the place under the Viewport, where panels are tabs; `Window` floats it; `Center` is the Viewport. Of two panels in a column, the one without `open="false"` is shown (`front="true"` picks between two), and you swap them with their tabs. Under the chats the right column shows its panel; with no chat column (`chat="false"`, or when you hide it) the panel has the whole column.
+
+`pins` are the tabs at the left edge, in order, and a panel the set leaves closed is always pinned. `leftWidth`, `rightWidth`, `centerBottomHeight` and `rightBottomHeight` are shares of the window. What a set does not say, a size, the pins or `chat`, stays as you have it.
+
+To have the editor start in a set, and give it again with `View > Reset to Defaults`, name it in `EditorConfig.xml` of the same folder:
+
+<!-- source: docs/guide/examples/editor/config/EditorConfig.xml -->
+```xml
+<root layout="Auto" workspace="Lab"/>
+```
+
+A layout you have changed is kept until you take the set or reset. The editor reads both files when it starts. A mistake in them is one line in the log, and the rest works.
 
 ## 2. A tour of the panels
 
@@ -238,7 +258,7 @@ Everything the editor can do is a **command**: a menu item, a button, a key and 
 
 If you bind `Ctrl+K` to a command of your own, it runs that one and `Ctrl+P` stays the search.
 
-Moving and pinning a panel are commands too, and each takes the id of a panel: `view.movePanelLeft`, `view.movePanelBottom`, `view.movePanelWindow`, `view.pinPanel` and `view.unpinPanel`. So an agent does with them what you do with the buttons, and reads where each panel stands in `places` of `editor_panels`.
+Moving and pinning a panel are commands too, and each takes the id of a panel: `view.movePanelLeft`, `view.movePanelBottom`, `view.movePanelRight`, `view.movePanelWindow`, `view.pinPanel` and `view.unpinPanel`. So an agent does with them what you do with the buttons, and reads where each panel stands in `places` of `editor_panels`.
 
 The chords worth knowing:
 

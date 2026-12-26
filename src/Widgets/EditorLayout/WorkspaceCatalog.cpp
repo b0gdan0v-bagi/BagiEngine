@@ -41,6 +41,53 @@ namespace BECore {
             return clamped;
         }
 
+        /// The share a workspace says, within its bounds; 0 for one it does not say
+        float ReadShare(Optional<float> share, StringView workspace, StringView field) {
+            return share ? ClampShare(*share, workspace, field) : 0.0f;
+        }
+
+        /// The slot that @p panel stands in for the word @p said
+        WorkspaceSlot ResolveSlot(PoolString panel, WorkspaceSlot said, StringView workspace) {
+            if (panel == EditorPanelIds::kViewport) {
+                if (said != WorkspaceSlot::Center) {
+                    LOG_WARNING("EditorWorkspaces: the viewport of '{}' is the middle of the editor; its slot {} is read as Center", workspace, EnumUtils<WorkspaceSlot>::ToString(said));
+                }
+                return WorkspaceSlot::Center;
+            }
+            Optional<WorkspaceSlot> instead;
+            if (said == WorkspaceSlot::LeftBottom || said == WorkspaceSlot::Center) {
+                instead = WorkspaceSlot::CenterBottom;
+            } else if (said == WorkspaceSlot::RightBottom) {
+                instead = WorkspaceSlot::Right;
+            }
+            if (!instead) {
+                return said;
+            }
+            LOG_WARNING("EditorWorkspaces: '{}' of '{}' cannot stand in {}; it is put in {}", panel.ToStringView(), workspace, EnumUtils<WorkspaceSlot>::ToString(said),
+                        EnumUtils<WorkspaceSlot>::ToString(*instead));
+            return *instead;
+        }
+
+        /// One panel stands in the column @p column at a time: the first open one that asks for the front, else the first open one. @p saidOpen: the panels the
+        /// file says are open, which are told when they are closed all the same
+        void KeepOneOpenInColumn(Vector<WorkspaceDock>& docks, WorkspaceSlot column, Span<const PoolString> saidOpen, StringView workspace) {
+            const auto isOpenThere = [column](const WorkspaceDock& dock) { return dock.slot == column && dock.open; };
+            auto keeper = eastl::find_if(docks.begin(), docks.end(), [&isOpenThere](const WorkspaceDock& dock) { return isOpenThere(dock) && dock.front; });
+            if (keeper == docks.end()) {
+                keeper = eastl::find_if(docks.begin(), docks.end(), isOpenThere);
+            }
+            const StringView side = column == WorkspaceSlot::Left ? "left" : "right";
+            for (auto dock = docks.begin(); dock != docks.end(); ++dock) {
+                if (dock == keeper || !isOpenThere(*dock)) {
+                    continue;
+                }
+                dock->open = false;
+                if (eastl::find(saidOpen.begin(), saidOpen.end(), dock->panel) != saidOpen.end()) {
+                    LOG_WARNING("EditorWorkspaces: '{}' of '{}' says it is open, but '{}' is the one open on the {}", dock->panel.ToStringView(), workspace, keeper->panel.ToStringView(), side);
+                }
+            }
+        }
+
     }  // namespace
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
@@ -89,7 +136,7 @@ namespace BECore {
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
             {kConsole, Slot::CenterBottom},
-            {kProfiler, Slot::Right},
+            {kProfiler, Slot::CenterBottom},
         }};
         static const Array<WorkspaceDock, 2> agents = {{
             {kTodo, Slot::Left},
@@ -115,7 +162,7 @@ namespace BECore {
             state.open[panel.id] = false;
         }
         for (const WorkspaceDock& dock : GetReadyWorkspace(workspace).docks) {
-            state.open[dock.panel] = true;
+            state.open[dock.panel] = dock.open;
         }
         return state;
     }
@@ -140,11 +187,15 @@ namespace BECore {
         }
 
         Declared declared;
-        declared.sizes.rightWidth = ClampShare(entry.rightWidth, name, "rightWidth");
-        declared.sizes.leftWidth = ClampShare(entry.leftWidth, name, "leftWidth");
-        declared.sizes.leftBottomHeight = ClampShare(entry.leftBottomHeight, name, "leftBottomHeight");
-        declared.sizes.centerBottomHeight = ClampShare(entry.centerBottomHeight, name, "centerBottomHeight");
-        declared.sizes.rightBottomHeight = ClampShare(entry.rightBottomHeight, name, "rightBottomHeight");
+        declared.ready.chat = entry.chat;
+        declared.ready.rightWidth = ReadShare(entry.rightWidth, name, "rightWidth");
+        declared.ready.leftWidth = ReadShare(entry.leftWidth, name, "leftWidth");
+        declared.ready.centerBottomHeight = ReadShare(entry.centerBottomHeight, name, "centerBottomHeight");
+        declared.ready.rightBottomHeight = ReadShare(entry.rightBottomHeight, name, "rightBottomHeight");
+        if (entry.leftBottomHeight) {
+            LOG_WARNING("EditorWorkspaces: leftBottomHeight of '{}' is not read; the part under the viewport is sized by centerBottomHeight", name);
+        }
+        Vector<PoolString> saidOpen;
         for (const EditorWorkspacePanelEntry& panel : entry.panels) {
             const Optional<WorkspaceSlot> slot = EnumUtils<WorkspaceSlot>::Cast(StringView(panel.slot));
             if (panel.panel.Empty() || !slot) {
@@ -156,9 +207,25 @@ namespace BECore {
                 LOG_WARNING("EditorWorkspaces: panel '{}' is listed twice in '{}'; the first counts", panel.panel.ToStringView(), name);
                 continue;
             }
-            declared.docks.push_back(WorkspaceDock{panel.panel, *slot});
+            declared.docks.push_back(WorkspaceDock{panel.panel, ResolveSlot(panel.panel, *slot, name), panel.open.value_or(true), panel.front.value_or(false)});
+            if (panel.open.value_or(false)) {
+                saidOpen.push_back(panel.panel);
+            }
             if (!IsEnginePanel(panel.panel) && eastl::find(_namedPanels.begin(), _namedPanels.end(), panel.panel) == _namedPanels.end()) {
                 _namedPanels.push_back(panel.panel);
+            }
+        }
+        for (const WorkspaceSlot column : {WorkspaceSlot::Left, WorkspaceSlot::Right}) {
+            KeepOneOpenInColumn(declared.docks, column, {saidOpen.data(), saidOpen.size()}, name);
+        }
+        if (entry.pins) {
+            Vector<PoolString>& pins = declared.pins.emplace();
+            for (const EditorWorkspacePinEntry& pin : *entry.pins) {
+                if (pin.panel.Empty() || eastl::find(pins.begin(), pins.end(), pin.panel) != pins.end()) {
+                    LOG_WARNING("EditorWorkspaces: a pin of '{}' names no panel or '{}' a second time; it is left out", name, pin.panel.ToStringView());
+                    continue;
+                }
+                pins.push_back(pin.panel);
             }
         }
         _declared.push_back(std::move(declared));
@@ -195,8 +262,11 @@ namespace BECore {
             return GetReadyWorkspace(static_cast<EditorWorkspace>(index));
         }
         const Declared& declared = _declared[index - engineCount];
-        ReadyWorkspace ready = declared.sizes;
+        ReadyWorkspace ready = declared.ready;
         ready.docks = {declared.docks.data(), declared.docks.size()};
+        if (declared.pins) {
+            ready.pins = Span<const PoolString>(declared.pins->data(), declared.pins->size());
+        }
         return ready;
     }
 
@@ -216,7 +286,7 @@ namespace BECore {
             }
         }
         for (const WorkspaceDock& dock : GetReady(id).docks) {
-            state.open[dock.panel] = true;
+            state.open[dock.panel] = dock.open;
         }
         return state;
     }

@@ -13,9 +13,9 @@ namespace BECore {
         /// What the preference `Auto` stands for in this product; `Auto` here leaves it to the build (DefaultEditorLayout)
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
-        /// The workspace a first start applies, until the user's panels have been set; what is stored wins after that. `Scene` and `Chat` give the start layout: the Viewport
-        /// beside the chat column. `Agents` and `Chat` are not offered in a browser, which starts in Scene then. It may name a workspace of the app's
-        /// `EditorWorkspaces.xml`
+        /// The workspace a first start applies, until the user's panels have been set, and `view.resetLayout` gives again; what is stored wins between the two.
+        /// `Scene` and `Chat` give the start layout: the Viewport beside the chat column. `Agents` and `Chat` are not offered in a browser, which starts in
+        /// Scene then. It may name a workspace of the app's `EditorWorkspaces.xml`
         BE_REFLECT_FIELD PoolString workspace = EnumUtils<EditorWorkspace>::ToPoolString(EditorWorkspace::Scene);
     };
 

@@ -55,6 +55,7 @@ FOLLOWED = (
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
+    ("panels", "lay-out-the-editor"),
 )
 
 PROJECT_NAME = "Data only"
@@ -530,6 +531,23 @@ def play_touch(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
     touch.run("scene_save")
 
 
+def write_layout(project: Path, recipe: Recipe) -> None:
+    """The two files the recipe shows, written as an agent's own file tool writes them."""
+    workspaces, config = recipe.blocks.get("xml", ["", ""])
+    for name, text in (("EditorWorkspaces.xml", workspaces), ("EditorConfig.xml", config)):
+        check(bool(text), f"{recipe.name} has no text for {name}")
+        (project / "config" / name).write_text(text, encoding="utf-8")
+
+
+def check_layout(server: Server, recipe: Recipe) -> None:
+    recipe.run("editor_command", id="workspace.app.Lab")
+    answer = recipe.run("editor_panels")
+    check(answer["layout"]["workspace"] == "Lab" and answer["layout"]["chatShown"] is False, f"{recipe.name}: the layout is {answer['layout']}")
+    places = {row["id"]: row for row in answer["places"]}
+    check(places["History"]["place"] == "Right" and places["History"]["open"] and not places["AssetBrowser"]["open"],
+          f"{recipe.name}: the panels stand elsewhere: {places['History']}, {places['AssetBrowser']}")
+
+
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
     check(not logged["lines"] and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}, dropped {logged['dropped']}")
@@ -572,6 +590,11 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
     check_saved(project, made, ground)
     for relative in accepted:
         check((project / relative).is_file(), f"the recipes of art: the project has no {relative}")
+    print("laying its editor out: running", flush=True)
+    write_layout(project, recipes["lay-out-the-editor"])
+    with editor(package, work, [f"--project={project}"]) as server:
+        check_layout(server, follow(server)["lay-out-the-editor"])
+        check_logs(server)
 
 
 def main(argv: list[str] | None = None) -> int:

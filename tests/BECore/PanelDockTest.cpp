@@ -1,102 +1,20 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/WorkspaceEntries.h>
+#include <BECore/PanelDockHarness.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Common/Printers.h>
-#include <Common/TempPath.h>
-#include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
-#include <Widgets/EditorLayout/EditorChatWindows.h>
-#include <Widgets/EditorLayout/EditorPanelIds.h>
-#include <Widgets/EditorLayout/EditorPanelRegistry.h>
-#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
-#include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <gtest/gtest.h>
-#include <imgui.h>
-#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
     namespace {
 
         using namespace EditorPanelIds;
-
-        constexpr auto kLab = "Lab"_intern;
-        constexpr auto kExperiment = "Experiment"_intern;
-        constexpr auto kHistory = "History"_intern;
-        constexpr auto kPreferences = "Preferences"_intern;
-
-        constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
-        constexpr ImVec2 kFloatingSize{480.0f, 360.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
-        // A width a person could drag the left column to, and what rounding and the splitter may take from it
-        constexpr float kDraggedWidth = 420.0f;
-        constexpr float kWidthSlack = 6.0f;
-
-        /// A panel as the editor has it: listed in the catalogue, its window submitted while it is open
-        class DockedPanel : public IEditorPanel {
-        public:
-            DockedPanel(PoolString panelId, const String& windowName, PanelPlace place, bool isOpen)
-                : id(panelId), window(windowName), place(place), open(isOpen), handle(EditorPanelRegistry::GetInstance().Register(panelId, *this)),
-                  listed(PanelCatalog::GetInstance().Register({panelId, windowName, windowName, {}, {}, place, 0, this})) {}
-
-            [[nodiscard]] bool IsOpen() const override {
-                return open;
-            }
-            void SetOpen(bool value) override {
-                open = value;
-            }
-
-            void Draw() {
-                if (!open) {
-                    return;
-                }
-                if (place == PanelPlace::Window) {
-                    SetNextPanelWindowPos(window.c_str(), kFloatingSize);
-                    ImGui::SetNextWindowSize(kFloatingSize, ImGuiCond_FirstUseEver);
-                }
-                ImGui::Begin(window.c_str(), &open);
-                ImGui::End();
-            }
-
-            PoolString id;
-            String window;
-            PanelPlace place;
-            bool open = false;
-            EditorPanelHandle handle;
-            PanelCatalogHandle listed;
-        };
-
-        /// The viewport is the middle of the editor and no panel of the catalogue
-        class ViewportPanel : public IEditorPanel {
-        public:
-            ViewportPanel() : handle(EditorPanelRegistry::GetInstance().Register(kViewport, *this)) {}
-
-            [[nodiscard]] bool IsOpen() const override {
-                return open;
-            }
-            void SetOpen(bool value) override {
-                open = value;
-            }
-
-            bool open = true;
-            EditorPanelHandle handle;
-        };
-
-        /// A chat window as the terminal makes it: registered under `###chat<n>`, drawn as `Claude <n>###chat<n>` for as long as it lives
-        struct FakeChat {
-            explicit FakeChat(int number) : name(Format("Claude {}###chat{}", number, number)), handle(EditorChatWindows::GetInstance().Register(Format("###chat{}", number))) {}
-
-            String name;
-            EditorChatWindowHandle handle;
-        };
 
         /// A change pending in AgentChanges for as long as it lives: a file a client made, which no history holds
         struct PendingChange {
@@ -138,168 +56,6 @@ namespace BECore::Tests {
         };
 
     }  // namespace
-
-    /// The dock over a real ImGui docking context with no backend and no ini, driven as EditorLayoutWidget drives it: what a restart restores comes from panels.json
-    class PanelDockTest : public ::testing::Test {
-    protected:
-        void SetUp() override {
-            _directory = TestTempDirectory("PanelDock");
-            MakeEmptyDirectory(_directory);
-            StartRun();
-        }
-
-        void TearDown() override {
-            EndRun();
-            RemoveDirectory(_directory);
-        }
-
-        /// A new editor: a context, new panels as their assets open them, a dock that reads the folder
-        void StartRun() {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _viewport.emplace();
-            AddPanel(kSceneEditor, "Scene Editor", PanelPlace::Left, true);
-            AddPanel(kTodo, "Todo###Todo", PanelPlace::Left, false);
-            AddPanel(kAssetBrowser, "Files###AssetBrowser", PanelPlace::Bottom, true);
-            AddPanel(kConsole, "Console###Console", PanelPlace::Bottom, false);
-            AddPanel(kHistory, "History###History", PanelPlace::Window, false);
-            AddPanel(kPreferences, "Preferences###Preferences", PanelPlace::Window, false);
-            _dock.emplace(_directory, _catalog, _firstStart);
-        }
-
-        /// The editor's end: the panels die first, then the dock stores, then the context
-        void EndRun() {
-            _chats.clear();
-            _panels.clear();
-            _viewport.reset();
-            if (_dock) {
-                _dock->Shutdown();
-                _dock.reset();
-            }
-            ImGui::DestroyContext();
-        }
-
-        void Restart() {
-            EndRun();
-            StartRun();
-            Settle();
-        }
-
-        void AddPanel(PoolString id, const char* window, PanelPlace place, bool open) {
-            _panels.push_back(MakeUnique<DockedPanel>(id, String(window), place, open));
-        }
-
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            _dock->ApplyPending();
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(kDisplaySize);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-            ImGui::Begin("##Host", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
-            _dockspace = ImGui::GetID("PanelDock");
-            _dock->Draw(_dockspace, kDisplaySize);
-            ImGui::End();
-            ImGui::PopStyleVar();
-            if (_viewport->open) {
-                ImGui::Begin("Viewport");
-                ImGui::End();
-            }
-            for (const UniquePtr<DockedPanel>& panel : _panels) {
-                panel->Draw();
-            }
-            for (const UniquePtr<FakeChat>& chat : _chats) {
-                // As the terminal's widget does in a hidden column
-                if (_dock->GetModel().IsChatShown()) {
-                    ImGui::Begin(chat->name.c_str());
-                    ImGui::End();
-                }
-            }
-            ImGui::EndFrame();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        [[nodiscard]] DockedPanel& Panel(PoolString id) {
-            return *static_cast<DockedPanel*>(EditorPanelRegistry::GetInstance().Find(id));
-        }
-
-        void Open(PoolString id) {
-            Panel(id).open = true;
-            Settle();
-        }
-
-        /// The dock node the window @p name is in, null when it floats or was never made
-        [[nodiscard]] ImGuiDockNode* NodeNamed(const char* name) const {
-            const ImGuiWindow* const window = ImGui::FindWindowByName(name);
-            ImGuiDockNode* const node = window != nullptr ? window->DockNode : nullptr;
-            return node != nullptr && ImGui::DockNodeGetRootNode(node)->ID == _dockspace ? node : nullptr;
-        }
-
-        [[nodiscard]] ImGuiDockNode* NodeOf(PoolString id) {
-            return NodeNamed(Panel(id).window.c_str());
-        }
-
-        [[nodiscard]] bool IsOnTheLeft(PoolString id) {
-            return NodeOf(id) != nullptr && NodeOf(id)->ID == _dock->GetNodeId(PanelPlace::Left);
-        }
-
-        [[nodiscard]] bool IsUnderTheViewport(PoolString id) {
-            return NodeOf(id) != nullptr && NodeOf(id)->ID == _dock->GetNodeId(PanelPlace::Bottom);
-        }
-
-        [[nodiscard]] bool IsInTheChatColumn(int number) const {
-            const ImGuiDockNode* const node = NodeNamed(Format("Claude {}###chat{}", number, number).c_str());
-            return node != nullptr && node->ID == _dock->GetChatNodeId();
-        }
-
-        /// The user's drag of the window of @p id into the node @p node, or out of every node for 0
-        void Move(PoolString id, ImGuiID node) {
-            ImGui::DockBuilderDockWindow(Panel(id).window.c_str(), node);
-            Settle();
-        }
-
-        /// The user's drag of the splitter beside the left column
-        void DragLeftWidth(float width) {
-            ImGuiDockNode* const left = ImGui::DockBuilderGetNode(_dock->GetNodeId(PanelPlace::Left));
-            ASSERT_NE(left, nullptr);
-            left->SizeRef.x = width;
-            Settle();
-        }
-
-        /// Whether the placeholder of the chat column was drawn in the last frame, and in that column
-        [[nodiscard]] bool HasPlaceholder() const {
-            const ImGuiWindow* const window = ImGui::FindWindowByName("Agent###AgentColumn");
-            return window != nullptr && window->Active && window->DockId == _dock->GetChatNodeId();
-        }
-
-        [[nodiscard]] float MiddleWidth() const {
-            const ImGuiDockNode* const node = NodeNamed("Viewport");
-            return node != nullptr ? node->Size.x : 0.0f;
-        }
-
-        [[nodiscard]] float LeftWidth(PoolString id) {
-            const ImGuiDockNode* const node = NodeOf(id);
-            return node != nullptr ? node->Size.x : 0.0f;
-        }
-
-        Path _directory;
-        WorkspaceCatalog _catalog;
-        WorkspaceId _firstStart = EditorWorkspace::Scene;
-        Optional<ViewportPanel> _viewport;
-        Vector<UniquePtr<DockedPanel>> _panels;
-        Vector<UniquePtr<FakeChat>> _chats;
-        Optional<PanelDock> _dock;
-        ImGuiID _dockspace = 0;
-    };
 
     TEST_F(PanelDockTest, AFirstStartShowsTheViewportAloneBesideTheChatColumn) {
         _chats.push_back(MakeUnique<FakeChat>(1));
@@ -606,7 +362,12 @@ namespace BECore::Tests {
 
     TEST_F(PanelDockTest, APanelNobodyHasIsOneWarningPerPanel) {
         EndRun();
-        _catalog.Add(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Ghost", "Right"}, {"Phantom", "CenterBottom"}}));
+        EditorWorkspaceEntry lab = MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Ghost", "Right"}, {"Phantom", "CenterBottom"}});
+        lab.pins.emplace();
+        for (const PoolString pin : {PoolString("Phantom"_intern), PoolString(kSceneEditor), PoolString("Wraith"_intern)}) {
+            lab.pins->emplace_back().panel = pin;
+        }
+        _catalog.Add(lab);
         StartRun();
         Settle();
         const LogRecorder log;
@@ -616,7 +377,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Ghost"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Phantom"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 2u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Wraith"}), 1u) << "a panel only pins name";
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 3u);
     }
 
     TEST_F(PanelDockTest, APressReachesAPanelListedSinceTheLastFrame) {
@@ -739,6 +501,67 @@ namespace BECore::Tests {
         EXPECT_FALSE(_dock->Move("Gone"_intern, PanelPlace::Window));
         Settle();
         EXPECT_EQ(NodeNamed("Viewport")->Size.x, ImGui::DockBuilderGetNode(_dockspace)->Size.x);
+    }
+
+    TEST_F(PanelDockTest, AFirstStartInAnAppsWorkspaceShowsItAsItIsSaid) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
+        Open(kPreferences);
+        const ImVec2 history = WindowOf(kHistory)->Pos;
+        const ImVec2 preferences = WindowOf(kPreferences)->Pos;
+        EXPECT_TRUE(history.x != preferences.x || history.y != preferences.y) << "both were placed before either had a window";
+    }
+
+    TEST_F(PanelDockTest, AResetGivesTheAppsStartBackAndARestartBeforeItKeepsWhatThePersonDid) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+        Open(kTodo);
+        ASSERT_NO_FATAL_FAILURE(DragLeftWidth(kDraggedWidth));
+        ASSERT_TRUE(_dock->Move(kExperiment, PanelPlace::Bottom));
+        Panel(kHistory).open = false;
+        _viewport->open = false;
+        _dock->SetChatShown(true);
+        Settle();
+
+        const bool viewport = _viewport->open;
+        EndRun();
+        StartRun();
+        AddExperiment();
+        _viewport->open = viewport;  // as its own stored state does
+        Settle();
+
+        ASSERT_TRUE(IsOnTheLeft(kTodo));
+        EXPECT_NEAR(LeftWidth(kTodo), kDraggedWidth, kWidthSlack);
+        EXPECT_TRUE(IsUnderTheViewport(kExperiment));
+        EXPECT_FALSE(Panel(kSceneEditor).open);
+        EXPECT_FALSE(Panel(kHistory).open);
+        EXPECT_TRUE(_dock->GetModel().IsChatShown());
+
+        _dock->Reset();
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
+        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(kLab));
+    }
+
+    TEST_F(PanelDockTest, APagedLayoutTakesAWorkspaceAndTheDesktopShowsItOnTheWayBack) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+        Open(kTodo);
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Window));
+        Settle();
+
+        SetPaged(true);
+        _dock->Reset();
+        Settle();
+        SetPaged(false);
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
     }
 
     TEST_F(PanelDockTest, ASettledFrameAllocatesNothing) {

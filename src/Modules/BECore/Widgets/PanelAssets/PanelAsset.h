@@ -14,9 +14,9 @@ namespace BECore {
     /// always open, so it must say `open="true"`, and its `command` is not used (nothing shows or hides it); only a `Bar` asset may hold menus
     CORE_ENUM(PanelWindowKind, uint8_t, Docked, Floating, Dialogs, Bar)
 
-    /// Where the editor puts the window of a panel until the person moves it: the column on the left, under the viewport or a window of its own. `Default` follows the
-    /// window kind: a `Floating` asset gets `Window`, a `Docked` one `Bottom`
-    CORE_ENUM(PanelPlace, uint8_t, Default, Left, Bottom, Window)
+    /// Where the editor puts the window of a panel until the person moves it: the column on the left or on the right, under the viewport or a window of its own.
+    /// `Default` follows the window kind: a `Floating` asset gets `Window`, a `Docked` one `Bottom`
+    CORE_ENUM(PanelPlace, uint8_t, Default, Left, Bottom, Window, Right)
 
     /// A named source of a panel: `model` is the text the editor resolves to a model object (here it is only a text)
     struct PanelSource {
