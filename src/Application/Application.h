@@ -157,8 +157,6 @@ namespace BECore {
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge
 #endif
-#ifdef __EMSCRIPTEN__
-        UniquePtr<FrameReport> _frameReport;  // a page that was asked for its frame times
-#endif
+        UniquePtr<FrameReport> _frameReport;  // asked for by the page's address or `--frame-report`, until its line is logged
     };
 }  // namespace BECore

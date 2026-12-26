@@ -20,6 +20,10 @@ namespace BECore {
         /// Makes the queries of @p slots frames in flight. Logs one line and stays off when the device cannot time
         void Initialize(const VulkanDevice& device, uint32_t slots);
         void Destroy(VkDevice device);
+        /// Whether Initialize() found a device that can time
+        [[nodiscard]] bool IsAvailable() const {
+            return _pool != VK_NULL_HANDLE;
+        }
         /// The first commands of the slot's command buffer, outside any render pass
         void BeginFrame(VkCommandBuffer cmd, uint32_t slot);
         /// After the last render pass of the slot's command buffer has ended

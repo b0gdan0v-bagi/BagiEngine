@@ -4,6 +4,7 @@
 #include <BECore/Model/ModelAnimator.h>
 #include <BECore/Model/ModelResource.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/SyntheticTree.h>
 #include <Common/AllocCheck.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
@@ -223,6 +224,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows("Level 0: 128 triangles"));
         EXPECT_FALSE(Shows("Level 1"));
         EXPECT_TRUE(Require(Preview().GetData()).lods.empty());
+    }
+
+    TEST_F(ModelAssetInspectorTest, LevelsMadeElsewhereAreOfferedToBeReplaced) {
+        UseModelFile(MakeForeignLodGlb());
+        Open(kListed);
+        ASSERT_TRUE(FindItem("Replace levels").has_value()) << Shown().c_str();
+
+        Click(kListed, "Replace levels made elsewhere");
+
+        EXPECT_TRUE(Shows("Level 2:")) << Shown().c_str();
+        EXPECT_TRUE(Shows("were not made here"));
+        // They are the engine's own now
+        EXPECT_FALSE(FindItem("Replace levels").has_value());
     }
 
     TEST_F(ModelAssetInspectorTest, ARefusedModelSaysWhyInTheWindow) {

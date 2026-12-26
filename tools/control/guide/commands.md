@@ -3,7 +3,7 @@
 ## The editor's commands
 <!-- keywords: editor_commands, editor_command, command row, menu, palette, hotkey, run a command -->
 
-Menus, search and hotkeys run one row table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
+Menus and hotkeys run one row table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
 
 `editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means sent, not changed: read `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row.
 
@@ -12,7 +12,7 @@ Menus, search and hotkeys run one row table. `editor_commands()` lists its group
 ## Long rows
 <!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->
 
-Over frames: `export.start|check|upload|uploadAnyway`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`, `project.fetch`, `project.send.start`. `editor_command` answers `started: true`, `watch` (progress) and, when the panel took it, `job`; no `job`: refused (a run is going), see `watch`. `export.check`, `project.fetch`, `project.send.start` make none (fetch: see `projects.ready`). `artgen_generate`: topic `art`. `editor_commands(id="export.start")`: `available`, else `unavailable` says why.
+Over frames: `export.start|check|upload|uploadAnyway|listDevices|runOnDevice`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`, `project.fetch`, `project.send.start`. `editor_command` answers `started: true`, `watch` (progress) and, when taken, `job`; no `job`: refused, see `watch`. `export.check|listDevices`, `project.fetch`, `project.send.start` make none (fetch: see `projects.ready`). `artgen_generate`: topic `art`. `editor_commands(id="export.start")`: `available`, else `unavailable` says why.
 
 Follow a job with `job_status(id, wait=30)`, always with `wait`, or `job_cancel(id)`. An export lands in `result.folder` (a project's: `dist/`).
 

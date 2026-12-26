@@ -220,7 +220,7 @@ def test_no_guide_topic_has_an_unresolved_include():
 
 def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     """The C++ server's rule: the arguments are the params, renamed as the tool says, a null left out unless the schema requires the member."""
-    answers = {"viewport_screenshot": {"png_base64": base64.b64encode(b"png").decode()}, "script_guide": {"text": ""}, "screenshot": {"png_base64": base64.b64encode(b"png").decode()}}
+    answers = {"viewport_screenshot": {"png_base64": base64.b64encode(b"png").decode()}, "script_guide": {"text": ""}, "screenshot": {"png_base64": base64.b64encode(b"png").decode()}, "device_screenshot": {"png_base64": base64.b64encode(b"png").decode()}}
     fake = FakeControlServer(lambda method, params: answers.get(method, {}))
     link = bagi_mcp_profiles.EditorLink("127.0.0.1", fake.start(), profile=bagi_mcp_profiles.APP)
     server = bagi_mcp_profiles.build_server(bagi_mcp_profiles.APP, lambda: link)

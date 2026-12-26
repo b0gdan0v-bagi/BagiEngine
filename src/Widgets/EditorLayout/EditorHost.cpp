@@ -8,6 +8,7 @@
 #include <BECore/Utils/EngineTools.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Export/Device/ExportAdb.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
@@ -49,6 +50,8 @@ namespace BECore {
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
         /// What sends a package to the builds, which only `bagi-ci` does
         constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
+        /// What runs `adb` (`Export/Device`)
+        constexpr StringView kNeedsAdb[] = {"export.listDevices", "export.runOnDevice"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
         /// The rest of Generate, the Art Inbox and the Art Sources work over the service or over "My GPU machine", which takes sockets and no script
@@ -222,6 +225,9 @@ namespace BECore {
             if (HasEngineTool(commandId)) {
                 if (IsListed(kNeedsUploadTool, commandId) && !GetBagiCi()) {
                     return kNoUploadToolReason;
+                }
+                if (IsListed(kNeedsAdb, commandId) && !GetExportAdb().has_value()) {
+                    return kExportNoAdbReason;
                 }
                 return {};
             }

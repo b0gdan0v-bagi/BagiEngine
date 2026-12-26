@@ -71,6 +71,12 @@ namespace BECore {
         /// and pick, which the shift has moved
         void OnOriginShift(const OriginShift& shift) override;
 
+        /// The next Draw() that reaches the renderer fills @p costs, each source named by what stands for it here (`FrameCosts`). Held until then,
+        /// and dropped when nobody else holds it
+        void RequestFrameCosts(IntrusivePtr<FrameCosts> costs) {
+            _frameCosts = std::move(costs);
+        }
+
         /// Renderer3D::SetCullingEnabled() of the renderer of these passes
         void SetCullingEnabled(bool enabled) {
             _renderer3D.SetCullingEnabled(enabled);
@@ -278,6 +284,7 @@ namespace BECore {
         TerrainSets _terrainSets;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
+        IntrusivePtr<FrameCosts> _frameCosts;  // asked for and not yet drawn; a Fill() names its sources
         PostView _view = PostView::Picture;
         IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId
         PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed

@@ -50,4 +50,13 @@ namespace BECore {
         return AssetModelLodsMade{std::move(made->levels), std::move(made->warnings)};
     }
 
+    bool HasAssetModelLodsMadeElsewhere(const FileSystem& fileSystem, StringView path) {
+        const auto target = CheckAssetChange(fileSystem, path);
+        if (!target) {
+            return false;
+        }
+        const auto bytes = ReadFileBytes(target->file.View());
+        return bytes && HasModelLodsMadeElsewhere({bytes->data(), bytes->size()});
+    }
+
 }  // namespace BECore

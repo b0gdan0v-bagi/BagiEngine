@@ -24,6 +24,8 @@ namespace BECore {
         Vector<float> ratios;       ///< of level 0's triangles, one per level after it, each below the one before; empty: the defaults
         /// One per level from level 0, none above the one before: ModelLod::screenSizes. Empty: the engine's defaults, the last 0
         Vector<float> screenSizes;
+        /// Levels that are not a valid record of ours are removed first; without it such a file is refused
+        bool replace = false;
     };
 
     /// A model file with its levels
@@ -36,10 +38,14 @@ namespace BECore {
     /// Whether MakeModelLods takes these numbers for any file, so a caller can tell a wrong argument from a refused model; the error is its sentence
     [[nodiscard]] std::expected<void, String> CheckModelLodSettings(const ModelLodSettings& settings);
 
+    /// Whether @p bytes, which ImportGlb reads, has levels of detail, or a record of them, that MakeModelLods takes only with `replace`
+    [[nodiscard]] bool HasModelLodsMadeElsewhere(Span<const uint8_t> bytes);
+
     /**
      * @brief The `.glb` of @p bytes with levels of detail as `MSFT_lod`, or the sentence that says why there is none (`Model/CLAUDE.md`, "Making levels").
      *
-     * Levels made here before are replaced, and one level removes them; levels of anyone else are refused.
+     * Levels made here before are replaced, and one level removes them; levels of anyone else are refused unless `replace` is set, and then a
+     * warning says what was removed.
      * Safe on any bytes, and pure as ImportGlb is: no file, no service. What it answers, ImportGlb reads.
      */
     [[nodiscard]] std::expected<ModelLodFile, String> MakeModelLods(Span<const uint8_t> bytes, const ModelLodSettings& settings);

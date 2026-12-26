@@ -19,7 +19,7 @@ namespace BECore {
     };
 
     /**
-     * @brief `--make-model-lods=<in> --model-lods-out=<out> [--model-lods-levels=N] [--model-lods-ratios=a,b] [--model-lods-screens=a,b,c]` among the program's arguments
+     * @brief `--make-model-lods=<in> --model-lods-out=<out> [--model-lods-levels=N] [--model-lods-ratios=a,b] [--model-lods-screens=a,b,c] [--model-lods-replace]` among the program's arguments
      * (without the program's name)
      *
      * None of them is `nullopt`. The error is the message for the console: a flag without a value or given twice, a value that is no number, an

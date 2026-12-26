@@ -24,10 +24,13 @@ namespace BECore::Tests {
         // `editor_changes` and `editor_change_settle` have theirs: what an agent changed and the person has not decided on has no other read.
         // The four `artgen_*` have theirs: an order to the machine that draws is followed and accepted by the seeds of its variants, which no
         // panel field or command row answers. `artgen_inbox` has its own: art that arrived while nobody looked has no other read.
-        // `artgen_sources` has its own: which place makes the art has no other read or write
-        constexpr size_t kToolsListBudget = 26600;
+        // `frame_costs` has its own: what makes a 3D frame heavy shows in no other read, and no row had prose left to cut for it.
+        // `render_quality_preview` has its own: what a weaker device draws shows in no other call, and no row had prose left to cut for it.
+        // `artgen_sources` has its own: which place makes the art has no other read or write.
+        // `device_screenshot` has its own: a picture reaches a client only as a tool's image, and no row had prose left to cut for it.
+        constexpr size_t kToolsListBudget = 27200;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 27850;
+        constexpr size_t kTotalBudget = 28450;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

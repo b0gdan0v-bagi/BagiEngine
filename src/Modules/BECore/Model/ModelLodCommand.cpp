@@ -13,6 +13,7 @@ namespace BECore {
         constexpr StringView kLevelsFlag = "--model-lods-levels";
         constexpr StringView kRatiosFlag = "--model-lods-ratios";
         constexpr StringView kScreensFlag = "--model-lods-screens";
+        constexpr StringView kReplaceFlag = "--model-lods-replace";
         /// Every flag that is this mode's: one of an unknown name is a typo that would silently leave a default
         constexpr StringView kOptionPrefix = "--model-lods-";
         constexpr char kValueSeparator = '=';
@@ -44,6 +45,7 @@ namespace BECore {
         } flags[] = {{kInputFlag, input}, {kOutputFlag, output}, {kLevelsFlag, levels}, {kRatiosFlag, ratios}, {kScreensFlag, screens}};
 
         bool asked = false;
+        bool replace = false;
         for (const String& argument : arguments) {
             const StringView view(argument.data(), argument.size());
             const size_t separator = view.find(kValueSeparator);
@@ -52,6 +54,13 @@ namespace BECore {
                 continue;
             }
             asked = true;
+            if (name == kReplaceFlag) {
+                if (separator != StringView::npos || replace) {
+                    return std::unexpected(Format("'{}': {} takes no value and is given once", view, kReplaceFlag));
+                }
+                replace = true;
+                continue;
+            }
             Optional<StringView>* target = nullptr;
             for (const auto& flag : flags) {
                 if (flag.flag == name) {
@@ -79,6 +88,7 @@ namespace BECore {
         ModelLodRequest request;
         request.input = String(*input);
         request.output = String(*output);
+        request.settings.replace = replace;
         if (levels) {
             request.settings.levels = StringUtils::ParseNumber<uint32_t>(*levels);
             if (!request.settings.levels) {

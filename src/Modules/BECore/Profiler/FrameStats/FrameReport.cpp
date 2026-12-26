@@ -1,5 +1,6 @@
 #include "FrameReport.h"
 
+#include <BECore/Application/CommandLine.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -7,9 +8,19 @@ namespace BECore {
     namespace {
 
         constexpr StringView kFramesParameter = "frame-report";
+        constexpr StringView kFramesArgument = "--frame-report";
         constexpr uint64_t kPercentDenominator = 100;
         constexpr uint64_t kMedianPercent = 50;
         constexpr uint64_t kTailPercent = 95;
+
+        /// @p name is what the error calls the value by
+        [[nodiscard]] std::expected<Optional<uint32_t>, String> ParseFrames(StringView name, StringView value) {
+            const Optional<uint32_t> frames = StringUtils::ParseNumber<uint32_t>(value);
+            if (!frames || *frames == 0 || *frames > FrameReport::kMaxFrames) {
+                return std::unexpected(Format("{} takes a number of frames from 1 to {}, not '{}'", name, FrameReport::kMaxFrames, value));
+            }
+            return Optional<uint32_t>(*frames);
+        }
 
         /// The nearest-rank percentile of values sorted ascending, in integers so that no rounding moves the rank
         [[nodiscard]] double Percentile(const Vector<double>& sorted, uint64_t percent) {
@@ -39,13 +50,17 @@ namespace BECore {
                 continue;
             }
             const StringView value = equals == StringView::npos ? StringView() : part.substr(equals + 1);
-            const Optional<uint32_t> frames = StringUtils::ParseNumber<uint32_t>(value);
-            if (!frames || *frames == 0 || *frames > kMaxFrames) {
-                return std::unexpected(Format("{} takes a number of frames from 1 to {}, not '{}'", kFramesParameter, kMaxFrames, value));
-            }
-            return Optional<uint32_t>(*frames);
+            return ParseFrames(kFramesParameter, value);
         }
         return Optional<uint32_t>();
+    }
+
+    std::expected<Optional<uint32_t>, String> FrameReport::FramesOfCommandLine(const CommandLine& commandLine) {
+        const Optional<CommandLineArgument> argument = commandLine.Find(kFramesArgument);
+        if (!argument) {
+            return Optional<uint32_t>();
+        }
+        return ParseFrames(kFramesArgument, argument->value);
     }
 
     FrameReport::FrameReport(uint32_t frames) : _frames(frames) {

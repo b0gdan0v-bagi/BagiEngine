@@ -87,6 +87,122 @@ namespace BECore {
             return ids && ids->Size() != 0 ? ids : Optional<JsonView>{};
         }
 
+        /// Without the record, and without `extras` when it held nothing else
+        void WriteAssetWithoutRecord(JsonWriter& writer, JsonView document) {
+            const Optional<JsonView> asset = document.Find("asset");
+            if (!asset) {
+                return;
+            }
+            writer.Key("asset");
+            writer.BeginObject();
+            WriteJsonMembers(writer, *asset, {"extras"});
+            const Optional<JsonView> extras = asset->Find("extras");
+            if (extras && HasOtherMembers(*extras, kGltfLodRecordKey)) {
+                writer.Key("extras");
+                writer.BeginObject();
+                WriteJsonMembers(writer, *extras, {kGltfLodRecordKey});
+                writer.EndObject();
+            }
+            writer.EndObject();
+        }
+
+        /// A node without its list of levels and their screen sizes; with @p isHidden, without what it draws too
+        void WriteNodeWithoutLevels(JsonWriter& writer, JsonView node, bool isHidden) {
+            writer.BeginObject();
+            if (isHidden) {
+                // glTF gives a skin and morph weights to a node with a mesh only
+                WriteJsonMembers(writer, node, {"extensions", "extras", "mesh", "skin", "weights"});
+            } else {
+                WriteJsonMembers(writer, node, {"extensions", "extras"});
+            }
+            const Optional<JsonView> extensions = node.Find("extensions");
+            if (extensions && HasOtherMembers(*extensions, kGltfLodExtension)) {
+                writer.Key("extensions");
+                writer.BeginObject();
+                WriteJsonMembers(writer, *extensions, {kGltfLodExtension});
+                writer.EndObject();
+            }
+            const Optional<JsonView> extras = node.Find("extras");
+            if (extras && !extras->IsObject()) {
+                writer.Key("extras");
+                WriteJson(writer, *extras);
+            } else if (extras && HasOtherMembers(*extras, kGltfCoverageKey)) {
+                writer.Key("extras");
+                writer.BeginObject();
+                WriteJsonMembers(writer, *extras, {kGltfCoverageKey});
+                writer.EndObject();
+            }
+            writer.EndObject();
+        }
+
+        /// The list @p key of extension names without `MSFT_lod`; glTF has no empty list
+        void WriteNamesWithoutLods(JsonWriter& writer, JsonView document, StringView key) {
+            const Optional<JsonView> names = document.Find(key);
+            if (!names) {
+                return;
+            }
+            bool hasOthers = false;
+            for (const JsonView name : names->Items()) {
+                hasOthers = hasOthers || !name.TextEquals(kGltfLodExtension);
+            }
+            if (!hasOthers) {
+                return;
+            }
+            writer.Key(key);
+            writer.BeginArray();
+            for (const JsonView name : names->Items()) {
+                if (!name.TextEquals(kGltfLodExtension)) {
+                    WriteJson(writer, name);
+                }
+            }
+            writer.EndArray();
+        }
+
+        /// Which nodes are levels of detail: the listed ones and all below them, as the import sees them
+        std::expected<Vector<uint8_t>, String> FindLevelNodes(const Vector<JsonView>& nodes) {
+            Vector<uint8_t> isLevel(nodes.size(), 0);
+            Vector<uint32_t> found;
+            const auto add = [&isLevel, &found](uint32_t node) {
+                if (isLevel[node] == 0) {
+                    isLevel[node] = 1;
+                    found.push_back(node);
+                }
+            };
+            for (const JsonView node : nodes) {
+                const Optional<JsonView> levels = LevelsOf(node);
+                if (!levels) {
+                    continue;
+                }
+                for (const JsonView level : levels->Items()) {
+                    const Optional<uint64_t> index = level.AsUint64();
+                    if (!index || *index >= nodes.size()) {
+                        return std::unexpected(String("a level of detail names no node"));
+                    }
+                    add(static_cast<uint32_t>(*index));
+                }
+            }
+            for (size_t next = 0; next < found.size(); ++next) {
+                const auto children = GltfJson::ReadIndexList(nodes[found[next]], "children", nodes.size());
+                if (!children) {
+                    return std::unexpected(children.error());
+                }
+                for (const uint32_t child : *children) {
+                    add(child);
+                }
+            }
+            return isLevel;
+        }
+
+        bool HasMaterialLevels(const Vector<JsonView>& materials) {
+            for (const JsonView material : materials) {
+                const Optional<JsonView> extensions = material.Find("extensions");
+                if (extensions && extensions->Find(kGltfLodExtension)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// The lists of one document with a record, held against it
         class LevelCut {
         public:
@@ -143,13 +259,13 @@ namespace BECore {
                 JsonWriter writer(json);
                 writer.BeginObject();
                 WriteJsonMembers(writer, _document, {"asset", "nodes", "meshes", "accessors", "bufferViews", "buffers", "extensionsUsed"});
-                WriteAsset(writer);
+                WriteAssetWithoutRecord(writer, _document);
 
                 writer.Key("nodes");
                 writer.BeginArray();
                 for (size_t i = 0; i < _record.nodes; ++i) {
                     if (LevelsOf(_nodes[i])) {
-                        WriteNode(writer, _nodes[i]);
+                        WriteNodeWithoutLevels(writer, _nodes[i], false);
                     } else {
                         WriteJson(writer, _nodes[i]);
                     }
@@ -167,7 +283,7 @@ namespace BECore {
                     writer.EndObject();
                     writer.EndArray();
                 }
-                WriteExtensionsUsed(writer);
+                WriteNamesWithoutLods(writer, _document, "extensionsUsed");
                 writer.EndObject();
 
                 GlbChunks chunks;
@@ -334,49 +450,6 @@ namespace BECore {
                 return AreAllSet(isUsed);
             }
 
-            /// Without the record, and without `extras` when it held nothing else
-            void WriteAsset(JsonWriter& writer) const {
-                const Optional<JsonView> asset = _document.Find("asset");
-                if (!asset) {
-                    return;
-                }
-                writer.Key("asset");
-                writer.BeginObject();
-                WriteJsonMembers(writer, *asset, {"extras"});
-                const Optional<JsonView> extras = asset->Find("extras");
-                if (extras && HasOtherMembers(*extras, kGltfLodRecordKey)) {
-                    writer.Key("extras");
-                    writer.BeginObject();
-                    WriteJsonMembers(writer, *extras, {kGltfLodRecordKey});
-                    writer.EndObject();
-                }
-                writer.EndObject();
-            }
-
-            /// A node of level 0 without its list and screen sizes
-            static void WriteNode(JsonWriter& writer, JsonView node) {
-                writer.BeginObject();
-                WriteJsonMembers(writer, node, {"extensions", "extras"});
-                const Optional<JsonView> extensions = node.Find("extensions");
-                if (extensions && HasOtherMembers(*extensions, kGltfLodExtension)) {
-                    writer.Key("extensions");
-                    writer.BeginObject();
-                    WriteJsonMembers(writer, *extensions, {kGltfLodExtension});
-                    writer.EndObject();
-                }
-                const Optional<JsonView> extras = node.Find("extras");
-                if (extras && !extras->IsObject()) {
-                    writer.Key("extras");
-                    WriteJson(writer, *extras);
-                } else if (extras && HasOtherMembers(*extras, kGltfCoverageKey)) {
-                    writer.Key("extras");
-                    writer.BeginObject();
-                    WriteJsonMembers(writer, *extras, {kGltfCoverageKey});
-                    writer.EndObject();
-                }
-                writer.EndObject();
-            }
-
             /// The first @p count items; glTF has no empty list
             static void WriteList(JsonWriter& writer, StringView key, const Vector<JsonView>& items, size_t count) {
                 if (count == 0) {
@@ -386,28 +459,6 @@ namespace BECore {
                 writer.BeginArray();
                 for (size_t i = 0; i < count; ++i) {
                     WriteJson(writer, items[i]);
-                }
-                writer.EndArray();
-            }
-
-            void WriteExtensionsUsed(JsonWriter& writer) const {
-                const Optional<JsonView> used = _document.Find("extensionsUsed");
-                if (!used) {
-                    return;
-                }
-                bool hasOthers = false;
-                for (const JsonView name : used->Items()) {
-                    hasOthers = hasOthers || !name.TextEquals(kGltfLodExtension);
-                }
-                if (!hasOthers) {
-                    return;
-                }
-                writer.Key("extensionsUsed");
-                writer.BeginArray();
-                for (const JsonView name : used->Items()) {
-                    if (!name.TextEquals(kGltfLodExtension)) {
-                        WriteJson(writer, name);
-                    }
                 }
                 writer.EndArray();
             }
@@ -446,6 +497,68 @@ namespace BECore {
         writer.EndObject();
         writer.EndObject();
         writer.EndObject();
+    }
+
+    std::expected<GltfLodStrip, String> StripGltfLods(Span<const uint8_t> bytes) {
+        JsonTape tape;
+        const auto chunks = GltfJson::ParseDocument(bytes, tape);
+        if (!chunks) {
+            return std::unexpected(chunks.error());
+        }
+        const JsonView document(tape, 0);
+        const auto nodes = GltfJson::ReadObjects(document, "nodes");
+        const auto materials = GltfJson::ReadObjects(document, "materials");
+        for (const auto* list : {&nodes, &materials}) {
+            if (!*list) {
+                return std::unexpected(list->error());
+            }
+        }
+        const auto isLevel = FindLevelNodes(*nodes);
+        if (!isLevel) {
+            return std::unexpected(isLevel.error());
+        }
+
+        GltfLodStrip result;
+        String json;
+        JsonWriter writer(json);
+        writer.BeginObject();
+        WriteJsonMembers(writer, document, {"asset", "nodes", "extensionsUsed", "extensionsRequired"});
+        WriteAssetWithoutRecord(writer, document);
+        if (!nodes->empty()) {
+            writer.Key("nodes");
+            writer.BeginArray();
+            for (size_t i = 0; i < nodes->size(); ++i) {
+                const JsonView node = (*nodes)[i];
+                const bool isHidden = (*isLevel)[i] != 0;
+                const bool hasList = LevelsOf(node).has_value();
+                result.lists += hasList ? 1 : 0;
+                result.hidden += isHidden && node.Find("mesh") ? 1 : 0;
+                if (hasList || isHidden) {
+                    WriteNodeWithoutLevels(writer, node, isHidden);
+                } else {
+                    WriteJson(writer, node);
+                }
+            }
+            writer.EndArray();
+        }
+        // A material's own levels are not read and stay, and their extension has to stay declared
+        const bool keepsName = HasMaterialLevels(*materials);
+        for (const StringView key : {StringView("extensionsUsed"), StringView("extensionsRequired")}) {
+            if (!keepsName) {
+                WriteNamesWithoutLods(writer, document, key);
+            } else if (const Optional<JsonView> names = document.Find(key)) {
+                writer.Key(key);
+                WriteJson(writer, *names);
+            }
+        }
+        writer.EndObject();
+
+        GlbChunks written;
+        written.json = json;
+        written.binary = chunks->binary;
+        written.others = chunks->others;
+        result.bytes = JoinGlb(written);
+        return result;
     }
 
     std::expected<Optional<Vector<uint8_t>>, String> CutGltfLods(Span<const uint8_t> bytes) {

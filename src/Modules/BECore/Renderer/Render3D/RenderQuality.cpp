@@ -87,8 +87,10 @@ namespace BECore {
         }
 
         void LimitInstanceSet(const RenderQualityLimits& limits, InstanceSet& set) {
-            const float density = std::isnan(set.density) ? 1.0f : set.density;
-            set.density = std::min(density, limits._instanceDensity);
+            if (set.thinByQuality) {
+                const float density = std::isnan(set.density) ? 1.0f : set.density;
+                set.density = std::min(density, limits._instanceDensity);
+            }
             if (limits._shadowDistance > 0.0f) {
                 set.shadowDistance = std::min(set.shadowDistance, limits._shadowDistance);
             }
@@ -136,6 +138,7 @@ namespace BECore {
     void RenderQuality::Initialize(RenderQualitySettings settings) {
         _settings = std::move(settings);
         _level = GetDefaultLevel();
+        _preview.reset();
     }
 
     void RenderQuality::SetLevel(QualityLevel level) {
@@ -143,6 +146,14 @@ namespace BECore {
             return;
         }
         _level = level;
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    void RenderQuality::SetPreview(Optional<QualityLevel> level) {
+        if (level == _preview) {
+            return;
+        }
+        _preview = level;
         CoreManager::GetFrameDemand().Request();
     }
 

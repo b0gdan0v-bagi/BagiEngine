@@ -27,6 +27,8 @@ namespace BECore {
         /// The largest source that is written again, well under the 32 bits of the lengths of a `.glb`
         constexpr size_t kMaxSourceBytes = size_t{1} << 30;
         constexpr StringView kPositionAttribute = "POSITION";
+        /// What the refusals that `replace` lifts end with
+        constexpr StringView kReplaceHint = " (replace removes its levels and makes them anew)";
 
         // The numbers glTF names these with, those of OpenGL
         constexpr uint32_t kArrayBuffer = 34962;
@@ -713,6 +715,24 @@ namespace BECore {
             Optional<Appended> _added;
         };
 
+        bool HasLowerLevels(const ModelData& model) {
+            for (const ModelNode& node : model.nodes) {
+                if (node.isLowerLevel) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The warning of what `replace` took out
+        String DescribeStrip(const GltfLodStrip& stripped) {
+            if (stripped.lists == 0) {
+                return String("its record of levels of detail did not fit the file and was removed");
+            }
+            return Format("removed levels of detail that were not made here, listed by {} nodes: {} level nodes draw nothing now, their meshes stay in the file unused", stripped.lists,
+                          stripped.hidden);
+        }
+
     }  // namespace
 
     std::expected<void, String> CheckModelLodSettings(const ModelLodSettings& settings) {
@@ -720,6 +740,16 @@ namespace BECore {
             return std::unexpected(resolved.error());
         }
         return {};
+    }
+
+    bool HasModelLodsMadeElsewhere(Span<const uint8_t> bytes) {
+        const auto cut = CutGltfLods(bytes);
+        // A record that holds names every level there is
+        if (!cut || cut->has_value()) {
+            return !cut;
+        }
+        const auto model = ImportGlb(bytes);
+        return model && HasLowerLevels(*model);
     }
 
     std::expected<ModelLodFile, String> MakeModelLods(Span<const uint8_t> bytes, const ModelLodSettings& settings) {
@@ -734,25 +764,37 @@ namespace BECore {
         if (!model) {
             return std::unexpected(std::move(model.error()));
         }
-        // Levels this tool made come off first; whatever levels are left are someone else's
+        // Levels made here come off first; whatever levels are left, or a record that does not hold, are someone else's doing
         auto cut = CutGltfLods(bytes);
-        if (!cut) {
-            return std::unexpected(std::move(cut.error()));
+        if (!cut && !settings.replace) {
+            return std::unexpected(Format("{}{}", cut.error(), kReplaceHint));
         }
-        Vector<uint8_t> source = *cut ? std::move(**cut) : Vector<uint8_t>(bytes.begin(), bytes.end());
-        if (*cut) {
+        const bool isCut = cut && cut->has_value();
+        Vector<uint8_t> source = isCut ? std::move(**cut) : Vector<uint8_t>(bytes.begin(), bytes.end());
+        if (isCut) {
             model = ImportGlb({source.data(), source.size()});
             if (!model) {
                 return std::unexpected(std::move(model.error()));
             }
         }
-        for (const ModelNode& node : model->nodes) {
-            if (node.isLowerLevel) {
-                return std::unexpected(String("it has levels of detail already, and they were not made here"));
-            }
-        }
 
         ModelLodFile result;
+        if (!cut || HasLowerLevels(*model)) {
+            if (!settings.replace) {
+                return std::unexpected(Format("it has levels of detail already, and they were not made here{}", kReplaceHint));
+            }
+            auto stripped = StripGltfLods({source.data(), source.size()});
+            if (!stripped) {
+                return std::unexpected(std::move(stripped.error()));
+            }
+            source = std::move(stripped->bytes);
+            model = ImportGlb({source.data(), source.size()});
+            if (!model) {
+                return std::unexpected(std::move(model.error()));
+            }
+            result.warnings.push_back(DescribeStrip(*stripped));
+        }
+
         if (*resolved->levels == 1) {
             result.levels = CountModelLevels(*model);
             result.bytes = std::move(source);
@@ -785,7 +827,9 @@ namespace BECore {
         }
         result.bytes = std::move(*made);
         result.levels = CountModelLevels(*levelled);
-        result.warnings = std::move(maker.warnings);
+        for (String& warning : maker.warnings) {
+            result.warnings.push_back(std::move(warning));
+        }
         return result;
     }
 

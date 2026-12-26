@@ -33,6 +33,10 @@ namespace BECore {
         void Create(WGPUDevice device);
         /// Drops the ring, maps still pending included. Safe to repeat
         void Destroy();
+        /// Whether Create() found a device with timestamps
+        [[nodiscard]] bool IsAvailable() const {
+            return static_cast<bool>(_slots[0]);
+        }
 
         /// A new frame; it goes unmeasured while every slot still waits for its answer
         void BeginFrame();

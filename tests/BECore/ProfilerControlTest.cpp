@@ -13,8 +13,10 @@
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/ProfilerAnswers.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -102,6 +104,13 @@ namespace BECore::Tests {
             EXPECT_EQ(again, text);
         }
 
+        class TimedRenderer final : public RecordingRenderer {
+        public:
+            [[nodiscard]] bool MeasuresGpuTime() const override {
+                return true;
+            }
+        };
+
     }  // namespace
 
     /// Fills the process's collector with frames of a fake clock; the first frame only moves the clock out of the real one's reach
@@ -109,6 +118,7 @@ namespace BECore::Tests {
     protected:
         void SetUp() override {
             ProfilerControlTest::SetUp();
+            CoreManager::GetRendererManager().SetRenderer(New<TimedRenderer>());
             CoreManager::GetFrameStats().SetClock(FakeNowNs);
             g_fakeNowNs = kNsPerMs;
             AddFrame(0);
@@ -116,6 +126,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             CoreManager::GetFrameStats().SetClock(nullptr);
+            CoreManager::GetRendererManager().SetRenderer({});
             ProfilerControlTest::TearDown();
         }
 
@@ -145,12 +156,13 @@ namespace BECore::Tests {
 
         ExpectCanonical(text);
         const size_t from = text.find("\"frames\":");
-        const size_t to = text.find(",\"pools\":");
+        const size_t to = text.find(",\"gpuTime\":");
         ASSERT_NE(from, String::npos);
         ASSERT_NE(to, String::npos);
         EXPECT_EQ(
             MaskIntegers(String(text.substr(from, to - from))),
             R"json("frames":[{"allocBytes":N,"allocCount":N,"arenaOverflows":N,"arenaPeakBytes":N,"arenaUsedBytes":N,"batchBreaks":{"Blend":N,"Boundary":N,"Clip":N,"Full":N,"Material":N,"Texture":N,"Unbatched":N},"counters":{"Mid":0.25,"alpha":2.0,"zeta":1.5},"cpuMs":2.25,"culledInstances":N,"culledShadowInstances":N,"drawCalls":N,"driverAllocBytes":N,"driverAllocCount":N,"droppedLights":N,"frame":N,"frameMs":2.25,"geometryUploadBytes":N,"gpuMs":0.5,"groupedInstances":N,"lightLimitedInstances":N,"liveBytes":N,"localLights":N,"paused":false,"poolLiveBlocks":N,"poolPageBytes":N,"primitives":N,"stagesMs":{"Present":0.0,"Render":0.0,"SceneDraw":0.25,"SceneUpdate":0.0,"Submit":0.0,"Update":1.0,"Wait":0.0},"tagAllocCount":{"App":N,"Audio":N,"Core":N,"Driver":N,"Network":N,"Resource":N,"Scene":N,"Text":N,"UI":N,"Untagged":N},"tagLiveBytes":{"App":N,"Audio":N,"Core":N,"Driver":N,"Network":N,"Resource":N,"Scene":N,"Text":N,"UI":N,"Untagged":N},"textureSwitches":N,"textureUploadBytes":N,"triangles":N}])json");
+        EXPECT_NE(text.find(R"json("gpuTime":{"measured":true},"pools":)json"), String::npos);
     }
 
     TEST_F(ProfilerControlGoldenTest, FrameStatsOfSeveralFramesKeepsTheirBytes) {
@@ -163,7 +175,7 @@ namespace BECore::Tests {
 
         ExpectCanonical(text);
         const size_t from = text.find("\"frames\":");
-        const size_t to = text.find(",\"pools\":");
+        const size_t to = text.find(",\"gpuTime\":");
         ASSERT_NE(from, String::npos);
         ASSERT_NE(to, String::npos);
         EXPECT_EQ(
@@ -393,6 +405,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(MemberOf(last, "stagesMs").Find("SceneDraw").has_value());
         EXPECT_TRUE(MemberOf(last, "stagesMs").Find("Submit").has_value());
         EXPECT_EQ(BoolOf(result, "allocTracking"), AllocTracker::kEnabled);
+    }
+
+    TEST_F(ProfilerControlTest, FrameStatsSayNotMeasuredForARendererThatCannotTimeTheGpu) {
+        CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
+        FrameStatsCollector& collector = CoreManager::GetFrameStats();
+        collector.BeginFrame();
+        collector.EndFrame(RenderCounters{}, AllocTracker::GetTotals());
+
+        const ControlReply response = Call("frame_stats");
+        CoreManager::GetRendererManager().SetRenderer({});
+
+        const JsonView result = response.Result();
+        const JsonView frames = MemberOf(result, "frames");
+        ASSERT_EQ(frames.Size(), 1u);
+        EXPECT_EQ(RawOf(ItemAt(frames, 0), "gpuMs"), "null");
+        const JsonView gpuTime = MemberOf(result, "gpuTime");
+        EXPECT_EQ(BoolOf(gpuTime, "measured"), false);
+        EXPECT_EQ(StringOf(gpuTime, "note").find("not measured"), 0u);
     }
 
     TEST_F(ProfilerControlTest, FrameStatsListTheArenasWithTheirCounters) {

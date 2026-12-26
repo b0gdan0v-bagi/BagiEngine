@@ -53,6 +53,7 @@ FOLLOWED = (
     ("commands", "long-rows"),
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
+    ("format", "run-an-apk-on-a-phone-or-an-emulator"),
     ("commands", "playing"),
     ("art", "order-a-picture-a-sound-or-a-model"),
     ("art", "a-model-from-a-picture"),
@@ -61,6 +62,7 @@ FOLLOWED = (
     ("art", "what-has-arrived"),
     ("art", "choose-where-art-is-made"),
     ("panels", "lay-out-the-editor"),
+    ("scene3d", "finding-what-makes-a-3d-scene-heavy"),
 )
 
 PROJECT_NAME = "Data only"
@@ -113,6 +115,7 @@ ARRIVED = ("order-elsewhere", "a blue ring", 7, "ring")
 ART_FROM_PICTURE = "idol"  # the name of the model ordered from the first of ART, the picture
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
+FOREIGN_MODEL = player_smoke.ENGINE_DIR / "tools" / "demo" / "assets" / "models" / "vegetation_tree.glb"  # levels of its own, not ours
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
@@ -347,6 +350,15 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
             scene.arguments("doc_open", fill)["path"]: scene.name}
 
 
+def check_device_run(recipes: dict[str, Recipe], exports: bool) -> None:
+    """The run on a device is not offered without `adb` (`check_data_only` takes it away), so nothing is ever installed."""
+    recipe = recipes["run-an-apk-on-a-phone-or-an-emulator"]
+    row = recipe.run("editor_commands", id="export.runOnDevice")
+    check(row["available"] is False and row.get("unavailable"), f"{recipe.name}: a run on a device is offered without adb: {row}")
+    # Without the export itself the row says that instead
+    check(not exports or "adb" in row["unavailable"], f"{recipe.name}: the reason does not name adb: {row}")
+
+
 def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     """The row of the export says whether this editor has it; where it has, the window takes the box of Android alone. No export runs
     (BagiEditorExportSmoke does)."""
@@ -354,6 +366,7 @@ def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     row = rows.run("editor_commands", id="export.start")
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
     check(row["available"] or row.get("unavailable"), f"{rows.name}: the row of the export is not available and does not say why: {row}")
+    check_device_run(recipes, row["available"])
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
@@ -517,6 +530,26 @@ def sign_in(editor_folder: Path, url: str, token: str = TOKEN) -> None:
     login.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
 
 
+def check_frame_costs(server: Server, recipe: Recipe) -> None:
+    """A headless editor draws no 3D, which the recipe's call has to say rather than fail on."""
+    previewed = recipe.run("render_quality_preview", platform="android")
+    check(previewed.get("preview") == previewed["platforms"]["android"], f"{recipe.name}: the preview answers {previewed}")
+    recipe.run("render_quality_preview", level="off")
+    costs = recipe.run("frame_costs", limit=10)
+    check(costs["drawn"] is False and "draws no 3D" in costs.get("note", ""), f"{recipe.name}: the ground's scene answers {costs}")
+    recipe.run("doc_open", path="config/RenderQualityConfig.xml")
+    recipe.run("doc_set", document="config:RenderQualityConfig", path="medium.modelLodSkip", value=1)
+    recipe.run("doc_save", document="config:RenderQualityConfig")
+    server.ask("scene_add_node", {"name": "Field", "components": [{"type": "ModelScatterComponent"}]})
+    recipe.run("scene_set", path="thinByQuality")
+    written = server.ask("scene_get", {"node": "Field", "component": "ModelScatterComponent", "path": "thinByQuality"})["value"]
+    check(written is False, f"{recipe.name}: the field's thinByQuality reads {written}")
+    server.ask("scene_remove_node", {"node": "Field"})  # it names no model, which the project's check refuses
+    imported = server.ask("asset_import", {"source": str(FOREIGN_MODEL), "name": "Tree"})
+    replaced = recipe.run("model_make_lods", {"path": imported["path"]}, replace=True)
+    check(replaced["path"] == imported["path"] and replaced["warnings"], f"{recipe.name}: replacing the tree's levels answers {replaced}")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -632,7 +665,8 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source),
                            (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"'),
-                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent")):
+                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent"),
+                           (Path("config") / "RenderQualityConfig.xml", 'modelLodSkip="1"')):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
     for relative, recipe in ground.items():
@@ -641,6 +675,7 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
     project = work / "project"
+    os.environ["BAGI_ADB"] = str(work / "no-adb")
     print("making a project: running", flush=True)
     with editor(package, work, []) as server:
         make_project(server, project)
@@ -651,6 +686,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
+            check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])
             check_and_save(recipes)
             play(server, recipes, made)
             play_touch(server, recipes, made)
