@@ -4,9 +4,12 @@
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/Base64.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <cmath>
 
@@ -73,7 +76,12 @@ namespace BECore {
 
     ScenarioRunner::ScenarioRunner(ControlService& service, IScenarioHost& host) : _service(service), _host(host), _link(New<Link>()), _client(service.OpenLocalClient(kClientName)) {
         _link->runner = this;
-        service.SetFrameEndHook(kFrameHook, [link = _link] { ++link->frames; });
+        service.SetFrameEndHook(kFrameHook, [link = _link] {
+            ++link->frames;
+            if (link->runner != nullptr) {
+                link->runner->OnFrameEnd();
+            }
+        });
     }
 
     ScenarioRunner::~ScenarioRunner() {
@@ -81,7 +89,7 @@ namespace BECore {
         _link->runner = nullptr;
     }
 
-    std::expected<void, ControlError> ScenarioRunner::Start(Vector<ScenarioRunEntry> entries) {
+    std::expected<void, ControlError> ScenarioRunner::Start(Vector<ScenarioRunEntry> entries, bool updateReferences) {
         if (!_host.IsEditorRunMode()) {
             return std::unexpected(MakeControlError(EditorControlErrors::kNotEditor, "scenarios are played in the Editor run mode"));
         }
@@ -95,6 +103,8 @@ namespace BECore {
         _report = {};
         _index = 0;
         _cancel = false;
+        _updateReferences = updateReferences;
+        _pictureFolder.clear();
         _phase = _entries.empty() ? ScenarioPhase::Idle : ScenarioPhase::Begin;
         WakeMainLoop();  // a loop that waits for events would not come to BeforeDrain()
         return {};
@@ -138,6 +148,7 @@ namespace BECore {
         _step = 0;
         _versions = {};
         _personScene.clear();
+        _worstFrameLine = 0;
 
         if (!Entry().refusal.empty()) {
             Fail({.expectation = "file", .expected = "a scenario the engine can play", .actual = Entry().refusal});
@@ -435,6 +446,8 @@ namespace BECore {
             outcome.versionStep = versions.StepOf(_lineResult);
         }
         outcome.events = _events;
+        const Optional<ScenarioReferenceCheck> picture = CheckPicture();
+        outcome.reference = picture ? &*picture : nullptr;
         if (const Optional<ScenarioFailure> failure = JudgeScenarioExpect(_expect, outcome)) {
             const bool awaitsEvent = _observer != ControlService::kNoPublishObserver && !_eventMatched && _eventFramesLeft > 0;
             if (_cancel && (_withinFramesLeft > 0 || awaitsEvent)) {
@@ -472,6 +485,9 @@ namespace BECore {
         if (!Result().failure) {
             JudgeLog();
         }
+        if (!Result().failure) {
+            JudgeFrameTime();
+        }
         FinishScenario();
     }
 
@@ -503,6 +519,67 @@ namespace BECore {
                 }
             }
         }
+    }
+
+    void ScenarioRunner::OnFrameEnd() {
+        if (_phase != ScenarioPhase::Line && _phase != ScenarioPhase::EventStep && _phase != ScenarioPhase::WithinStep) {
+            return;
+        }
+        if (const Optional<double> ms = _host.GetLastGameFrameMs(); ms && *ms > Result().worstFrameMs) {
+            Result().worstFrameMs = *ms;
+            _worstFrameLine = Entry().scenario.steps[_step].line;
+        }
+    }
+
+    void ScenarioRunner::JudgeFrameTime() {
+        const Optional<double>& limit = Entry().scenario.header.maxFrameMs;
+        if (limit && Result().worstFrameMs > *limit) {
+            FailRun("step", "maxFrameMs", "no frame above {} ms"_format(*limit), "{} ms at line {}"_format(Result().worstFrameMs, _worstFrameLine));
+        }
+    }
+
+    Optional<ScenarioReferenceCheck> ScenarioRunner::CheckPicture() {
+        const ScenarioStep& step = Entry().scenario.steps[_step];
+        if (_lineError || (step.method != "screenshot" && step.method != "viewport_screenshot")) {
+            return std::nullopt;
+        }
+        const JsonView wanted = MemberOf(_expect, "reference");
+        Vector<uint8_t> png;
+        const bool decoded = Base64Decode(TextOf(MemberOf(_lineResult, "png_base64")), png) && !png.empty();
+        if (_pictureFolder.empty()) {
+            if (const String base = _host.GetPictureFolder(); !base.empty()) {
+                _pictureFolder = "{}/{}"_format(base, ShaderCache::UniqueName());
+            }
+        }
+        const String stem = "{}/{}/line{}"_format(_pictureFolder, Entry().name, step.line);
+        ScenarioReferenceFiles files;
+        files.actualPath = "{}.png"_format(stem);
+        files.diffPath = "{}.diff.png"_format(stem);
+        const bool written = decoded && !_pictureFolder.empty() && WriteFileAtomically(files.actualPath, Span<const uint8_t>(png.data(), png.size()), WriteDurability::Flushed);
+        // A line that is tried again takes its picture again, into the same file
+        if (Vector<String>& pictures = Result().pictures; written && eastl::find(pictures.begin(), pictures.end(), files.actualPath) == pictures.end()) {
+            pictures.push_back(files.actualPath);
+        }
+        if (!wanted.IsValid()) {
+            return std::nullopt;
+        }
+        if (!decoded) {
+            return ScenarioReferenceCheck{false, "a picture in the answer", "none"};
+        }
+        const ScenarioReference reference = ReadScenarioReference(wanted);
+        const String& writeFolder = Entry().writeFolder.empty() ? Entry().folder : Entry().writeFolder;
+        files.updatedPath = "{}/{}"_format(writeFolder, reference.png);
+        for (const String& folder : {writeFolder, Entry().folder}) {
+            if (const String path = "{}/{}"_format(folder, reference.png); GetFileInfo(path)) {
+                files.reference = path;
+                break;
+            }
+        }
+        ScenarioReferenceResult result = CheckScenarioReference(_codec, reference, files, {png.data(), png.size()}, _updateReferences);
+        if (result.updated) {
+            Result().updatedReferences.push_back(files.updatedPath);
+        }
+        return std::move(result.check);
     }
 
     void ScenarioRunner::FinishScenario() {

@@ -3,13 +3,16 @@
 #include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scenario/ScenarioHost.h>
+#include <BECore/Utils/Base64.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <CoreSDL/SDLScreenshot.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -32,6 +35,14 @@ namespace BECore::Tests {
                 return false;
             }
 
+            Optional<double> GetLastGameFrameMs() const override {
+                return std::nullopt;
+            }
+            String GetPictureFolder() const override {
+                return pictures;
+            }
+
+            String pictures;
             bool playing = false;
         };
 
@@ -199,6 +210,41 @@ namespace BECore::Tests {
             rows.push_back("{} {} {}"_format(StringOf(row, "name"), StringOf(row, "expected"), StringOf(row, "actual")));
         }
         EXPECT_EQ(rows, (Vector<String>{"a_fails count = 7 count = 1", "b_passes  "}));
+    }
+
+    TEST_F(ScenarioControlTest, AnUpdatingRunMakesTheReferencePictureThatLaterRunsCompareWith) {
+        scenarios->SetPictureCodec(MakeScenarioPictureCodec());
+        host.pictures = project.PathOf("pictures");
+        uint8_t shade = 10;
+        service.RegisterHandler("screenshot", [&shade](ControlCall& call) {
+            const auto png = MakeScenarioPictureCodec().encodePng({2, 2, Vector<uint8_t>(16, shade)});
+            const String text = Base64Encode(Span<const uint8_t>(png->data(), png->size()));
+            call.Reply([&text](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("png_base64", text);
+                writer.EndObject();
+            });
+        });
+        Write("look", R"({"scenario":1,"app":"Fake"}
+{"method":"screenshot","expect":{"reference":{"png":"look/first.png"}}})");
+        const auto run = [this](StringView params) {
+            const ControlReply started = Call("scenario_run", params);
+            const ControlReply status = Call("job_status", "{{\"id\":\"{}\",\"wait\":30}}"_format(StringOf(MemberOf(started.View(), "result"), "job")));
+            return ControlReply(status.Text());
+        };
+        const auto stateOf = [](const ControlReply& status) { return StringOf(MemberOf(status.View(), "result"), "state"); };
+
+        EXPECT_EQ(stateOf(run("{}")), "failed");
+        EXPECT_EQ(stateOf(run(R"({"update":true})")), "succeeded");
+        EXPECT_TRUE(GetFileInfo(project.PathOf("scenarios/look/first.png")).has_value());
+        EXPECT_EQ(stateOf(run("{}")), "succeeded");
+
+        shade = 20;
+        const ControlReply changed = run("{}");
+        EXPECT_EQ(stateOf(changed), "failed");
+        for (const JsonView row : MemberOf(MemberOf(MemberOf(changed.View(), "result"), "result"), "scenarios").Items()) {
+            EXPECT_EQ(MemberOf(row, "pictures").Size(), 1u) << changed.Text().data();
+        }
     }
 
     TEST_F(ScenarioControlTest, ACancelledJobStopsThePlay) {

@@ -19,6 +19,13 @@ namespace BECore {
             answer.name = result.name;
             answer.passed = result.passed;
             answer.seconds = result.seconds;
+            answer.worstFrameMs = result.worstFrameMs;
+            if (!result.pictures.empty()) {
+                answer.pictures = result.pictures;
+            }
+            if (!result.updatedReferences.empty()) {
+                answer.updated = result.updatedReferences;
+            }
             if (result.failure) {
                 const ScenarioLineReport& failure = *result.failure;
                 answer.actual = TextOrNone(failure.actual);

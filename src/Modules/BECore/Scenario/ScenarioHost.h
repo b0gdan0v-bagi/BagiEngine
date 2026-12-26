@@ -9,6 +9,12 @@ namespace BECore {
     public:
         virtual ~IScenarioHost() = default;
 
+        /// The time of the frame that just ended, when it was a frame of the game and not a held one
+        [[nodiscard]] virtual Optional<double> GetLastGameFrameMs() const = 0;
+
+        /// Where runs put their pictures, outside any project; empty when there is no such folder
+        [[nodiscard]] virtual String GetPictureFolder() const = 0;
+
         /// Whether the editor runs: scenarios are played from its edited scenes
         [[nodiscard]] virtual bool IsEditorRunMode() const = 0;
 

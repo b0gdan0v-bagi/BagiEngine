@@ -30,6 +30,12 @@ For the members both have, a line must pass or fail alike in both players: a cas
 
 `reference` belongs to a `screenshot` or a `viewport_screenshot` line: in the editor the game's picture is the viewport's.
 
+## Pictures and frame time
+
+Every picture a line takes is written under the temp folder of the OS, a new folder per run, and the report lists the files; a failed comparison puts its difference map beside the picture. BECore links no decoder, so the module that registers `screenshot` hands the runner a `ScenarioPictureCodec`. The comparison is that of `tools/shots`, and another size fails rather than being scaled. A run with `update` writes a missing or differing reference (under the write folder of the scenarios, so an overlay is respected) and fails no picture.
+
+`maxFrameMs` is judged after the lines, over the game frames that ended while a line ran (not the frame that starts the app, nor held frames). The time is the frame's own work (`cpuMs`), not the gap since the previous one, which on the manual clock is the wait for the next request. It is the whole program's frame, the editor included, and a stepped frame of a headless run may skip painting.
+
 ## A run
 
 The runner is a local client that posts one request at a time, so it holds nobody else back. It moves only in `BeforeDrain()` and `AfterDrain()`, which its owner calls around every `ControlService::Drain()`: a reply function only keeps the text. Per scenario:

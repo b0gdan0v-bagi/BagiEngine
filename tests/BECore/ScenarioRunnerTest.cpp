@@ -35,6 +35,14 @@ namespace BECore::Tests {
                 return true;
             }
 
+            Optional<double> GetLastGameFrameMs() const override {
+                return frameMs;
+            }
+            String GetPictureFolder() const override {
+                return {};
+            }
+
+            Optional<double> frameMs;
             bool editor = true;
             bool playing = false;
             int cleared = 0;
@@ -369,6 +377,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(report.cancelled);
         ASSERT_EQ(report.scenarios.size(), 1u);
         EXPECT_EQ(report.scenarios[0].failure->actual, "it was stopped");
+    }
+
+    TEST_P(ScenarioRunnerTest, ALongFrameOfTheLinesFailsAScenarioWithALimit) {
+        host.frameMs = 40.0;
+        const StringView line = R"({"method":"step"})";
+        const ScenarioReport& report = Run({Entry("slow", line, R"({"scenario":1,"app":"Fake","maxFrameMs":20})"), Entry("allowed", line, R"({"scenario":1,"app":"Fake","maxFrameMs":50})")});
+
+        ASSERT_EQ(report.scenarios.size(), 2u);
+        ASSERT_TRUE(report.scenarios[0].failure);
+        EXPECT_EQ(report.scenarios[0].failure->expectation, "maxFrameMs");
+        EXPECT_EQ(report.scenarios[0].failure->actual, "40 ms at line 2");
+        EXPECT_TRUE(report.scenarios[1].passed);
+        EXPECT_EQ(report.scenarios[1].worstFrameMs, 40.0);
     }
 
     TEST_P(ScenarioRunnerTest, ARunIsRefusedOutsideTheEditorDuringAPlayAndDuringARun) {

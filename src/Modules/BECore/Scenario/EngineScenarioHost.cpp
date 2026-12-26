@@ -1,11 +1,28 @@
 #include "EngineScenarioHost.h"
 
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/File/Path.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/Shader/ShaderWorkFolder.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneManager.h>
 
 namespace BECore {
+
+    Optional<double> EngineScenarioHost::GetLastGameFrameMs() const {
+        const FrameStats* const frame = CoreManager::GetFrameStats().GetLast();
+        if (frame == nullptr || frame->paused) {
+            return std::nullopt;
+        }
+        // Not frameMs: on the manual clock that holds the wait for the next request
+        return frame->cpuMs;
+    }
+
+    String EngineScenarioHost::GetPictureFolder() const {
+        const Path temp = SystemTempFolder();
+        return temp.Empty() ? String() : String((temp / "bagi-scenario-pictures").View());
+    }
 
     bool EngineScenarioHost::IsEditorRunMode() const {
         return _runMode() == RunMode::Editor;

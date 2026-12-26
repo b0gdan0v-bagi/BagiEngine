@@ -46,7 +46,12 @@ namespace BECore {
         [[nodiscard]] Vector<ScenarioListing> List() const;
 
         /// Starts a run of the scenario @p name, of every one when there is none; `unknown_scenario` and what ScenarioRunner::Start refuses
-        [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name);
+        [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name, bool updateReferences = false);
+
+        /// ScenarioRunner::SetPictureCodec()
+        void SetPictureCodec(const ScenarioPictureCodec& codec) {
+            _runner.SetPictureCodec(codec);
+        }
 
         void Cancel() {
             _runner.Cancel();

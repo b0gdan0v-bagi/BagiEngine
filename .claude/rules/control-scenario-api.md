@@ -22,15 +22,17 @@ Additive to protocol version 2. The file format and what a run does: `src/Module
 | `scenario_list` (quiet) | none | `{scenarios: [{name, title?, error?}]}`, sorted by name; `error` is why the file cannot be run |
 | `scenario_list` (quiet) | `{name}` | `{name, text, title?, error?}` |
 | `scenario_write` | `{name, text}` | `{name, path, steps}` |
-| `scenario_run` | `{name?}` | `{job, scenarios}`; without `name` every scenario |
+| `scenario_run` | `{name?, update?}` | `{job, scenarios}`; without `name` every scenario |
 
 `scenario_write` replaces the whole file, atomically, after the reader and the allowlist of calls passed it: a refused text changes nothing.
+
+`update` writes the missing and differing reference pictures from this run and changes no expectation.
 
 `scenario_run` answers at once. The job (`control-jobs-api.md`, kind `scenario`) is the run: `job_status {id, wait}` follows it, `job_cancel` ends it after the line under way. One line per ended scenario (a failed one has kind `error`); it ends `succeeded` when every scenario passed, `failed` when one did not, `cancelled` when the run was ended early (the person's Stop included).
 
 ## The report, the job's `result`
 
-`{cancelled, passed, failed, scenarios: [{name, passed, frames, seconds, ...}]}`, the scenarios that ran, in order. A failed one has `line` (of the file; 1 for the header and the start of the run, 0 for the file as a whole), `expectation`, `expected`, `actual`, and where there is something to say `method`, `params`, `error` (`code: message` of the line's call) and `log` (the first Error lines of its run). Long texts are cut.
+`{cancelled, passed, failed, scenarios: [{name, passed, frames, seconds, worstFrameMs, pictures?, updated?, ...}]}`, the scenarios that ran, in order. `pictures` are the files of the pictures the lines took (in the temp folder), `updated` the references an `update` wrote, `worstFrameMs` the longest work time of a game frame of the lines. A failed one has `line` (of the file; 1 for the header and the start of the run, 0 for the file as a whole), `expectation`, `expected`, `actual`, and where there is something to say `method`, `params`, `error` (`code: message` of the line's call) and `log` (the first Error lines of its run). Long texts are cut.
 
 ## Errors
 

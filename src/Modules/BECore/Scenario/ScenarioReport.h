@@ -21,7 +21,10 @@ namespace BECore {
         uint64_t frames = 0;   // that ended while it ran
         double seconds = 0.0;  // of the wall clock
         Optional<ScenarioLineReport> failure;
-        Vector<String> logErrors;  // of a failed one: the first Error lines of its run
+        Vector<String> logErrors;          // of a failed one: the first Error lines of its run
+        double worstFrameMs = 0.0;         // the longest game frame of its lines; 0 when none ran
+        Vector<String> pictures;           // the files of the pictures its lines took, outside the project
+        Vector<String> updatedReferences;  // the reference pictures an updating run wrote
     };
 
     struct ScenarioReport {

@@ -56,7 +56,8 @@ namespace BECore {
                                                   {{"name", "string", true, "Letters, digits, '_' and '-'; the file is scenarios/<name>.jsonl"},
                                                    {"text", "string", true, "The JSON lines: a header and one line per call"}}});
         service.DescribeMethod("scenario_run", {"Plays scenarios in the editor, one or all, and answers a job; job_status {id, wait} gives the report as `result`",
-                                                {{"name", "string", false, "One scenario; without it every scenario of the project"}}});
+                                                {{"name", "string", false, "One scenario; without it every scenario of the project"},
+                                                 {"update", "boolean", false, "Write the missing and changed reference pictures from this run; no expectation changes"}}});
     }
 
     ScenarioControl::~ScenarioControl() {
@@ -117,6 +118,7 @@ namespace BECore {
         entry.name.assign(name.begin(), name.end());
         const StringView folder = PathParent(path);
         entry.folder.assign(folder.begin(), folder.end());
+        entry.writeFolder = GetWriteFolder();
         const std::expected<String, String> text = ReadTextFile(path, ScenarioLimits::kMaxFileBytes);
         if (!text) {
             entry.refusal = text.error();
@@ -145,7 +147,7 @@ namespace BECore {
         return listings;
     }
 
-    std::expected<void, ControlError> ScenarioControl::Run(Optional<StringView> name) {
+    std::expected<void, ControlError> ScenarioControl::Run(Optional<StringView> name, bool updateReferences) {
         Vector<ScenarioRunEntry> entries;
         if (name) {
             const String path = IsScenarioName(*name) ? FindFile(*name) : String();
@@ -161,7 +163,7 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ScenarioControlErrors::kUnknownScenario, "the project has no scenario"));
             }
         }
-        std::expected<void, ControlError> started = _runner.Start(std::move(entries));
+        std::expected<void, ControlError> started = _runner.Start(std::move(entries), updateReferences);
         if (started) {
             _job.NoteStarted();
         }
@@ -252,12 +254,17 @@ namespace BECore {
             }
             name = *read;
         }
+        const Optional<bool> update = GetParamBool(call.Params(), "update");
+        if (!update && FindParam(call.Params(), "update")) {
+            call.Fail(ControlErrors::kInvalidParams, "'update' has to be a boolean");
+            return;
+        }
         const Optional<uint64_t> before = _service.Jobs().GetOperation(kScenarioJobKind);
         Optional<StringView> wanted;
         if (name) {
             wanted = StringView(*name);
         }
-        if (const std::expected<void, ControlError> started = Run(wanted); !started) {
+        if (const std::expected<void, ControlError> started = Run(wanted, update.value_or(false)); !started) {
             call.Fail(started.error());
             return;
         }

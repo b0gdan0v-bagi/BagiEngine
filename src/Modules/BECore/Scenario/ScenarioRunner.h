@@ -7,6 +7,7 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Scenario/ScenarioExpect.h>
 #include <BECore/Scenario/ScenarioFile.h>
+#include <BECore/Scenario/ScenarioPicture.h>
 #include <BECore/Scenario/ScenarioReport.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <chrono>
@@ -25,7 +26,8 @@ namespace BECore {
     /// One scenario of a run
     struct ScenarioRunEntry {
         String name;
-        String folder;  // the real folder of its file: the paths of `state` and `state_load` are relative to it
+        String folder;       // the real folder of its file: the paths of `state` and `state_load` are relative to it
+        String writeFolder;  // where an updating run writes reference pictures, and looks for them first; empty for `folder`
         Scenario scenario;
         String refusal;  // why the file cannot be played; empty when it can
     };
@@ -58,8 +60,14 @@ namespace BECore {
         ScenarioRunner(const ScenarioRunner&) = delete;
         ScenarioRunner& operator=(const ScenarioRunner&) = delete;
 
-        /// Starts a run over @p entries; `not_editor`, `playing` while a Play runs, `busy` while a run is under way
-        [[nodiscard]] std::expected<void, ControlError> Start(Vector<ScenarioRunEntry> entries);
+        /// Without it a `reference` expectation fails
+        void SetPictureCodec(const ScenarioPictureCodec& codec) {
+            _codec = codec;
+        }
+
+        /// Starts a run over @p entries; `not_editor`, `playing` while a Play runs, `busy` while a run is under way. With @p updateReferences
+        /// the missing and changed reference pictures are written and no picture fails a line
+        [[nodiscard]] std::expected<void, ControlError> Start(Vector<ScenarioRunEntry> entries, bool updateReferences = false);
 
         /// Ends the run after the line under way, which waits no more
         void Cancel();
@@ -103,6 +111,10 @@ namespace BECore {
         void JudgeLog();
         void FinishScenario();
         void EndRun();
+        void OnFrameEnd();
+        void JudgeFrameTime();
+        /// Writes the picture of a `screenshot` line and compares it with the line's `reference`; nothing for a line without one
+        [[nodiscard]] Optional<ScenarioReferenceCheck> CheckPicture();
 
         /// False after it failed the line: an answer carried errors of the scripts that the line did not ask for
         [[nodiscard]] bool CheckScriptErrors(JsonView result);
@@ -130,6 +142,9 @@ namespace BECore {
         size_t _index = 0;
         ScenarioPhase _phase = ScenarioPhase::Idle;
         bool _cancel = false;
+        bool _updateReferences = false;
+        ScenarioPictureCodec _codec;
+        String _pictureFolder;  // of the run under way, made with its first picture
 
         uint64_t _requestId = 0;  // of the reply the runner waits for
         String _request;
@@ -144,6 +159,7 @@ namespace BECore {
         std::chrono::steady_clock::time_point _startTime;
         String _personScene;  // what was open before the header's scene; empty when the header names none
         ScenarioVersionTracker _versions;
+        uint32_t _worstFrameLine = 0;
 
         // The line under way
         JsonTape _expectTape;

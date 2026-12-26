@@ -67,7 +67,10 @@ namespace BECore {
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD Optional<String> params;
         BE_REFLECT_FIELD bool passed = false;
+        BE_REFLECT_FIELD Optional<Vector<String>> pictures;
         BE_REFLECT_FIELD double seconds = 0.0;
+        BE_REFLECT_FIELD Optional<Vector<String>> updated;
+        BE_REFLECT_FIELD double worstFrameMs = 0.0;
     };
 
     /// The `result` of an ended job
