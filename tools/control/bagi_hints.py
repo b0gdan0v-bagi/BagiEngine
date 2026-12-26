@@ -32,7 +32,7 @@ HINTS: dict[str, str] = {
     # The command table of the editor
     "unknown_command": f"No row has that id: search with editor_commands and a query ({NATIVE_ONLY}), then take the id from the list.",
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
-    "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available ({NATIVE_ONLY}).",
+    "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available and why not ({NATIVE_ONLY}).",
     "panel_closed": "The panel of this button or field is closed: run the row the message names to open the panel, then repeat the call.",
     # The panels of the editor
     "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",

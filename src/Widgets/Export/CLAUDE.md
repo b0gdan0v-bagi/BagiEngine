@@ -32,7 +32,7 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp`; its web page, by `ExportWeb`, or its APK, by `ExportAndroid`, when the package carries that player |
 | such a package | no | nothing: the export fails and asks to open a project |
 
-- **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export stays hidden (`EditorHost.cpp`).
+- **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export is unavailable (`EditorHost.cpp`), with the reason in the Build menu and in `editor_commands`.
 - The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH` cannot export without a project.
 
 ## The export without the script

@@ -427,7 +427,7 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
 
 - No argument: the groups and their counts. `group` or `query`: the rows `{id, label}`, at most 50.
-- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone (their accounts and tokens, the terminal, updating the editor) is not listed.
+- `id`: one row, with `available` (when false, `unavailable`: why, and what to do), its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone (their accounts and tokens, the terminal, updating the editor) is not listed.
 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->

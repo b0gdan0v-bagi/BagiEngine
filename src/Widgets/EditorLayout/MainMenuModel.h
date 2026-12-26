@@ -38,6 +38,9 @@ namespace BECore {
         /// An app of this build has a document (Widgets/AppDocuments); the document items are shown only then
         BE_REFLECT_FIELD bool hasDocumentKinds = false;
         BE_REFLECT_FIELD bool documentOpen = false;
+        /// The host does not offer `view.export`: the Build menu shows `noExportReason` where the row would be
+        BE_REFLECT_FIELD bool cannotExport = false;
+        BE_REFLECT_FIELD String noExportReason;
     };
 
     /**
@@ -66,6 +69,8 @@ namespace BECore {
         void Rescan(IEditorLayoutHost& host);
         /// Reads the layout choice from the host's preferences
         void ReadLayoutChoice();
+        /// Asks the host once why it offers no export: the check reads the content roots and allocates
+        void ReadExportOffer();
         /// Asks for a newer release at the first call of the program and shows the answer
         void FollowReleaseCheck();
         /// Hands a newer release to the updater and shows where the update stands
@@ -73,6 +78,7 @@ namespace BECore {
 
         MainMenuView _view;
         bool _scanned = false;
+        bool _exportAsked = false;
     };
 
 }  // namespace BECore
