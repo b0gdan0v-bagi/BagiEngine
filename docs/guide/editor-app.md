@@ -7,7 +7,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 | Package | It runs on |
 |---------|------------|
 | Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
-| Windows | a 64-bit (x64) PC with Windows 10 version 1803 or newer |
+| Windows | a 64-bit (x64) PC with Windows 10 version 1809 or newer |
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
 
