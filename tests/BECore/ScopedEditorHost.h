@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/Export/Device/ExportAdb.h>
 #include <Widgets/Export/Upload/ExportUpload.h>
 
 namespace BECore::Tests {
@@ -49,6 +50,21 @@ namespace BECore::Tests {
 
         ScopedExportUploadTool(const ScopedExportUploadTool&) = delete;
         ScopedExportUploadTool& operator=(const ScopedExportUploadTool&) = delete;
+    };
+
+    /// Gives the computer the `adb` at @p path (empty: none) for the life of the object; after it the program has none, as `BagiEngineTests` sets
+    class ScopedExportAdb {
+    public:
+        explicit ScopedExportAdb(StringView path) {
+            SetExportAdb(String(path));
+        }
+
+        ~ScopedExportAdb() {
+            SetExportAdb(String());
+        }
+
+        ScopedExportAdb(const ScopedExportAdb&) = delete;
+        ScopedExportAdb& operator=(const ScopedExportAdb&) = delete;
     };
 
     /// Says for the life of the object whether the program runs from a package that exports by itself, then lets the package say again

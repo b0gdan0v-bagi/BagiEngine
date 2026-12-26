@@ -21,6 +21,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/EngineTools.h>
+#include <Widgets/Export/Device/ExportDeviceRun.h>
 #include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
@@ -33,6 +34,11 @@ namespace BECore {
         constexpr StringView kLogName = "export.log";
         constexpr StringView kServeLogName = "export-serve.log";
         constexpr StringView kUploadLogName = "export-upload.log";
+        constexpr StringView kDeviceLogName = "export-device.log";
+        constexpr StringView kDeviceListLogName = "export-device-list.log";
+        constexpr StringView kDeviceScreenshotName = "export-device.png";
+        constexpr StringView kRunningDeviceText = "Running on the device";
+        constexpr StringView kCancellingDeviceText = "Cancelling the run on the device";
         constexpr StringView kUploadChoiceName = "export.json";
         constexpr StringView kExportingProgressText = "Exporting";
         constexpr StringView kUploadingProgressText = "Uploading to builds";
@@ -169,6 +175,16 @@ namespace BECore {
             RefreshFromEditor();
         }
         PollExport();
+        if (_listWanted) {
+            _listWanted = false;
+            // Only where the section shows, and silently without adb: the note says it
+            if (_view.offersAndroid && GetExportAdb()) {
+                ListDevices();
+            }
+        }
+        if (_device.PollList()) {
+            _viewStale = true;
+        }
         if (_server) {
             if (const Optional<int> code = _server->Poll()) {
                 _serveLog.Finish();
@@ -201,6 +217,9 @@ namespace BECore {
         if (!_process) {
             return {};
         }
+        if (_deviceRun) {
+            return EditorProgress{_cancelRequested ? kCancellingDeviceText : kRunningDeviceText, {}};
+        }
         if (_send.IsRunning()) {
             return EditorProgress{_cancelRequested ? kCancellingUploadText : kUploadingProgressText, _send.GetFraction()};
         }
@@ -211,6 +230,7 @@ namespace BECore {
     void ExportPanelModel::OnOpenChanged(bool open) {
         if (open) {
             _editorStale = true;
+            _listWanted = true;
         } else {
             _pointerOver = false;
         }
@@ -236,6 +256,12 @@ namespace BECore {
             Upload(argument);
         } else if (is(EditorCommandIds::kExportUploadAnyway)) {
             UploadHeld();
+        } else if (is(EditorCommandIds::kExportListDevices)) {
+            ListDevices();
+        } else if (is(EditorCommandIds::kExportRunOnDevice)) {
+            RunOnDevice(argument);
+        } else if (is(EditorCommandIds::kExportOpenScreenshot)) {
+            OpenScreenshot();
         } else {
             return false;
         }
@@ -255,6 +281,7 @@ namespace BECore {
         _view.pageUrl.clear();
         _uploadError.clear();
         _sendAlone = false;
+        _deviceRun = false;
         Release();
         _log.Follow({});
         RefreshFromEditor();
@@ -290,6 +317,13 @@ namespace BECore {
             ExportTargetRun& target = _targets[_current];
             if (several) {
                 _log.Add(Format("== {} ({} of {})", LabelOf(target.platform), _current + 1, _targets.size()));
+            }
+            if (target.platform == ExportPlatform::Android) {
+                if (auto app = ReadExportDeviceApp(Files().GetProjectFolder())) {
+                    target.app = std::move(*app);
+                } else {
+                    target.appProblem = std::move(app.error());
+                }
             }
             auto launched = Launch(target.platform);
             _viewStale = true;
@@ -387,6 +421,7 @@ namespace BECore {
         _cancelRequested = false;
         _runNoted = false;
         _sendAlone = true;
+        _deviceRun = false;
         _sentNew = false;
         _uploadError.clear();
         _view.pageUrl.clear();
@@ -559,6 +594,10 @@ namespace BECore {
     }
 
     void ExportPanelModel::Finish(int exitCode) {
+        if (_deviceRun) {
+            FinishDeviceRun(exitCode);
+            return;
+        }
         if (_send.IsRunning()) {
             FinishSend(exitCode);
             return;
@@ -568,6 +607,7 @@ namespace BECore {
         if (exitCode == 0) {
             target.state = ExportTargetState::Succeeded;
             target.folder.assign(_log.GetResultFolder().data(), _log.GetResultFolder().size());
+            _listWanted = _listWanted || target.platform == ExportPlatform::Android;
         } else if (exitCode == kExportExitCancelled || _cancelRequested) {
             // A script that had to be killed has no exit code of its own
             target.state = ExportTargetState::Cancelled;
@@ -613,6 +653,115 @@ namespace BECore {
         // A cancel that came too late for every target still keeps the packages from being sent
         cancelled = cancelled || (_cancelRequested && _sendWanted && unsent);
         SetState(cancelled ? ExportState::Cancelled : failed ? ExportState::Failed : ExportState::Succeeded);
+    }
+
+    void ExportPanelModel::ListDevices() {
+        const Optional<String>& adb = GetExportAdb();
+        if (!adb) {
+            ShowProblem(String(kExportNoAdbReason));
+            return;
+        }
+        const auto log = BesideLog(kDeviceListLogName);
+        const auto emptied = log ? MakeEmptyLog(*log) : std::expected<void, String>(std::unexpected(log.error()));
+        if (!emptied) {
+            ShowProblem(Format("Could not list the devices: {}", emptied.error()));
+            return;
+        }
+        _device.StartList(Launcher(), *adb, *log);
+        _viewStale = true;
+    }
+
+    std::expected<const ExportTargetRun*, String> ExportPanelModel::FindApk() const {
+        for (const ExportTargetRun& target : _targets) {
+            if (target.platform != ExportPlatform::Android || target.state != ExportTargetState::Succeeded || target.folder.empty()) {
+                continue;
+            }
+            if (!target.app) {
+                return std::unexpected(Format("The APK cannot be run: {}", target.appProblem));
+            }
+            return &target;
+        }
+        return std::unexpected(String("No APK yet: tick Android and export first"));
+    }
+
+    std::expected<String, String> ExportPanelModel::BesideLog(StringView name) const {
+        const auto exportLog = ExportLogPath();
+        if (!exportLog) {
+            return std::unexpected(exportLog.error());
+        }
+        return String((Path(*exportLog).Parent() / name).View());
+    }
+
+    void ExportPanelModel::RunOnDevice(StringView serial) {
+        if (_process) {
+            return;
+        }
+        const Optional<String>& adb = GetExportAdb();
+        if (!adb) {
+            ShowProblem(String(kExportNoAdbReason));
+            return;
+        }
+        const auto apk = FindApk();
+        if (!apk) {
+            ShowProblem(apk.error());
+            return;
+        }
+        const ExportTargetRun& target = **apk;
+        const auto logPath = BesideLog(kDeviceLogName);
+        const auto screenshot = BesideLog(kDeviceScreenshotName);
+        if (!logPath || !screenshot) {
+            ShowProblem(Format("Not run: {}", logPath ? screenshot.error() : logPath.error()));
+            return;
+        }
+        ExportDeviceRunRequest request;
+        request.adb = *adb;
+        request.serial.assign(serial.data(), serial.size());
+        request.apk = String((Path(target.folder) / target.app->apk).View());
+        request.package = target.app->package;
+        request.screenshot = *screenshot;
+
+        _cancelRequested = false;
+        _runNoted = false;
+        _sendAlone = false;
+        _deviceRun = true;
+        _device.BeginRun(request.screenshot);
+        // The job of a run on a device has its lines only; the export's stay in its file
+        _log.Follow({});
+        SetState(ExportState::Running);
+        const auto followed = FollowNewLog(*logPath);
+        const auto launched = followed ? Adopt(Launcher().StartDeviceRun(request, *followed)) : std::expected<void, String>(std::unexpected(followed.error()));
+        if (!launched) {
+            _reason = Format("Run on device failed: {}", launched.error());
+            LOG_WARNING("Export: {}", _reason);
+            SetState(ExportState::Failed);
+        }
+    }
+
+    void ExportPanelModel::FinishDeviceRun(int exitCode) {
+        _device.EndRun(_process->GetReport());
+        _process.reset();
+        _reason.clear();
+        if (exitCode == 0) {
+            SetState(ExportState::Succeeded);
+        } else if (exitCode == kExportExitCancelled) {
+            SetState(ExportState::Cancelled);
+        } else {
+            const String why = !_device.GetError().empty() ? _device.GetError() : !_log.GetFailure().empty() ? String(_log.GetFailure()) : Format("it ended with exit code {}", exitCode);
+            _reason = Format("Run on device failed: {}", why);
+            SetState(ExportState::Failed);
+        }
+    }
+
+    void ExportPanelModel::OpenScreenshot() {
+        if (_device.GetScreenshot().empty()) {
+            ShowProblem("There is no picture of a run on a device");
+            return;
+        }
+        if (const auto opened = _folderOpener(FileUrlOf(_device.GetScreenshot())); !opened) {
+            ShowProblem(Format("Could not open the picture: {}", opened.error()));
+        } else {
+            _viewStale = true;
+        }
     }
 
     const ExportTargetRun* ExportPanelModel::FindResult(StringView platform, bool runnable) const {
@@ -805,6 +954,7 @@ namespace BECore {
         SyncSceneRows();
         SyncStatus();
         SyncResultRows();
+        SyncDeviceView();
         SyncServerView();
     }
 
@@ -814,6 +964,8 @@ namespace BECore {
             case ExportState::Running:
                 if (_cancelRequested) {
                     _view.status = "Cancelling...";
+                } else if (_deviceRun) {
+                    _view.status = "Running on the device...";
                 } else if (_send.IsRunning()) {
                     _view.status = "Uploading to builds...";
                 } else if (several && _current < _targets.size()) {
@@ -824,19 +976,21 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Normal;
                 break;
             case ExportState::Succeeded:
-                if (_sendAlone) {
+                if (_deviceRun) {
+                    _view.status = Format("Ran on {}", _device.GetModel().empty() ? String("the device") : _device.GetModel());
+                } else if (_sendAlone) {
                     _view.status = _sentNew ? "Uploaded to builds" : "Already in builds";
                 } else if (several) {
                     _view.status = Format("All {} exports succeeded{}", _targets.size(), SentText(_targets));
                 } else if (_targets.front().platform == ExportPlatform::Android && !_targets.front().upload) {
-                    _view.status = "Export succeeded. To install it, copy the .apk to the phone and open it there";
+                    _view.status = "Export succeeded. Run it on a device below, or copy the .apk to the phone and open it there";
                 } else {
                     _view.status = Format("Export succeeded{}", SentText(_targets));
                 }
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
-                if (_sendAlone) {
+                if (_deviceRun || _sendAlone) {
                     _view.status = _reason;
                 } else if (several) {
                     const auto succeeded = eastl::count_if(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.state == ExportTargetState::Succeeded; });
@@ -849,7 +1003,11 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Error;
                 break;
             case ExportState::Cancelled:
-                _view.status = eastl::any_of(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.upload.has_value(); }) ? "Upload cancelled" : "Export cancelled";
+                if (_deviceRun) {
+                    _view.status = "Run on device cancelled";
+                } else {
+                    _view.status = eastl::any_of(_targets.begin(), _targets.end(), [](const ExportTargetRun& target) { return target.upload.has_value(); }) ? "Upload cancelled" : "Export cancelled";
+                }
                 _view.statusStyle = PanelTextStyle::Warning;
                 break;
             default:
@@ -906,6 +1064,51 @@ namespace BECore {
         }
     }
 
+    void ExportPanelModel::SyncDeviceView() {
+        if (!_view.offersAndroid) {
+            return;
+        }
+        const bool hasAdb = GetExportAdb().has_value();
+        const auto apk = FindApk();
+        const bool idle = _state != ExportState::Running;
+        const Vector<ExportAdbDevice>& devices = _device.GetDevices();
+        _view.devices.resize(devices.size());
+        bool ready = false;
+        for (size_t i = 0; i < devices.size(); ++i) {
+            const ExportAdbDevice& device = devices[i];
+            ExportDeviceRow& row = _view.devices[i];
+            row.serial = device.serial;
+            row.model = device.model;
+            const bool usable = device.state == ExportAdbState::Device;
+            ready = ready || usable;
+            const StringView advice = ExportAdbStateAdvice(device.state);
+            row.state = advice.empty() ? String(ExportAdbStateWord(device.state)) : Format("{}: {}", ExportAdbStateWord(device.state), advice);
+            row.canRun = usable && idle && apk.has_value() && hasAdb;
+        }
+        _view.hasDevices = !devices.empty();
+        _view.canRefreshDevices = hasAdb && !_device.IsListing();
+        String note;
+        if (!hasAdb) {
+            note = kExportNoAdbReason;
+        } else if (_device.IsListing()) {
+            note = "Looking for devices...";
+        } else if (!_device.GetListProblem().empty()) {
+            note = _device.GetListProblem();
+        } else if (!apk) {
+            note = apk.error();
+        } else if (!_device.IsListed()) {
+            note = "Press Refresh to look for devices";
+        } else if (!ready) {
+            note = "No device is ready: the State column says what to do";
+        }
+        _view.deviceNote = std::move(note);
+        _view.hasDeviceNote = !_view.deviceNote.empty();
+        _view.deviceSummary = _device.GetSummary();
+        _view.hasDeviceSummary = !_view.deviceSummary.empty();
+        // A run that is going has removed the picture of the one before
+        _view.hasDeviceScreenshot = idle && !_device.GetScreenshot().empty();
+    }
+
     void ExportPanelModel::SyncServerView() {
         _view.serving = _server != nullptr;
         _view.canStop = _view.serving && !_stopRequested;
@@ -950,6 +1153,7 @@ namespace BECore {
         RefreshOffers();
         RefreshUnsaved();
         RefreshScenes();
+        _viewStale = true;
     }
 
     void ExportPanelModel::RefreshOffers() {

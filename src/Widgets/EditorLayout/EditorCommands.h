@@ -376,6 +376,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportUpload, "export.upload", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportUploadAnyway, "export.uploadAnyway", CATEGORY = Build);
+        /// The Export window's Device section; runOnDevice takes a serial, else the only ready device
+        BE_EDITOR_COMMAND(kExportListDevices, "export.listDevices", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportRunOnDevice, "export.runOnDevice", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportOpenScreenshot, "export.openScreenshot", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open

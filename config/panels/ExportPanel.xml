@@ -44,6 +44,22 @@
         </element>
       </elements>
     </element>
+    <element type="PanelSection" id="deviceSection" title="Device" icon="smartphone" defaultOpen="true" visible="export.offersAndroid">
+      <elements>
+        <element type="PanelText" id="deviceNote" bind="export.deviceNote" style="Warning" wrap="true" visible="export.hasDeviceNote"/>
+        <element type="PanelButton" id="refreshDevices" icon="refresh-cw" text="Refresh" command="export.listDevices" enableWhen="export.canRefreshDevices" tooltip="Ask adb for the phones and emulators that are connected"/>
+        <element type="PanelTable" id="devices" source="export.devices" borders="true" scrollRows="4" visible="export.hasDevices">
+          <columns>
+            <item type="Text" id="deviceModel" title="Device" field="model"/>
+            <item type="Text" id="deviceSerial" title="Serial" field="serial"/>
+            <item type="Text" id="deviceState" title="State" field="state"/>
+            <item type="Button" id="runOnDevice" icon="play" command="export.runOnDevice" argument="serial" enableField="canRun" tooltip="Install the APK of the last export on this device, start it and measure its frames"/>
+          </columns>
+        </element>
+        <element type="PanelText" id="deviceSummary" bind="export.deviceSummary" wrap="true" visible="export.hasDeviceSummary"/>
+        <element type="PanelButton" id="openScreenshot" icon="image" text="Open screenshot" command="export.openScreenshot" visible="export.hasDeviceScreenshot" tooltip="Show the picture of the screen the last run took"/>
+      </elements>
+    </element>
     <element type="PanelRow" id="actions">
       <elements>
         <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the ticked packages one after another and put each into the output folder. An editor run from a build compiles it first, which takes long the first time"/>

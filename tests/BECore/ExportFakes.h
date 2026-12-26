@@ -7,6 +7,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/Export/Device/ExportDeviceRun.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportPanelModel.h>
 #include <gtest/gtest.h>
@@ -85,20 +86,39 @@ namespace BECore::Tests {
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
         }
 
-        std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView, StringView) override {
-            return StartDevice();
-        }
-
-        std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest&, StringView) override {
-            return StartDevice();
-        }
-
-        std::expected<UniquePtr<IExportProcess>, String> StartDevice() {
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceList(StringView adb, StringView log) override {
             if (!refusal.empty()) {
                 return std::unexpected(refusal);
             }
-            device = {};
-            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(device));
+            ++listStarts;
+            listAdb.assign(adb.data(), adb.size());
+            listLogPath.assign(log.data(), log.size());
+            deviceList = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(deviceList));
+        }
+
+        std::expected<UniquePtr<IExportProcess>, String> StartDeviceRun(const ExportDeviceRunRequest& request, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++deviceStarts;
+            deviceRequest = request;
+            deviceLogPath.assign(log.data(), log.size());
+            deviceRun = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(deviceRun));
+        }
+
+        /// The list ended, its report being @p report
+        void EndList(int exitCode, StringView report) {
+            deviceList.report.assign(report.data(), report.size());
+            deviceList.exitCode = exitCode;
+        }
+
+        /// The run wrote @p text and ended with @p exitCode, its report being @p report
+        void EndDeviceRun(int exitCode, StringView report, StringView text = {}) {
+            Append(deviceLogPath, text);
+            deviceRun.report.assign(report.data(), report.size());
+            deviceRun.exitCode = exitCode;
         }
 
         /// Writes the address at once, as the real server does
@@ -169,8 +189,14 @@ namespace BECore::Tests {
         String uploadLogPath;
         FakeExportRun upload;
         int uploadStarts = 0;
-        /// The list of devices or the run on one, whichever was started last
-        FakeExportRun device;
+        FakeExportRun deviceList;
+        FakeExportRun deviceRun;
+        ExportDeviceRunRequest deviceRequest;
+        String listAdb;
+        String listLogPath;
+        String deviceLogPath;
+        int listStarts = 0;
+        int deviceStarts = 0;
         /// The folder of the last `StartPageServer`
         String servedFolder;
         FakeExportRun run;

@@ -25,3 +25,12 @@ A run of an exported APK on a connected Android device or emulator, by the edito
 ## The result
 
 One line of JSON in `GetReport()`, on a failure and a cancel too: `{serial?, model?, emulator?, package, note?, frames?, fps?, cpuMs?, gpuMs?, gpuNote?, frameMs?, drawCalls?, triangles?, errors, warnings, errorCount, warningCount, screenshot?, error?}`. The times, draw calls and triangles are `{p50, p95}`; `gpuMs` is null with `gpuNote` where the renderer of the device gives no GPU time, and `note` marks an emulator, whose numbers say nothing of a phone. `errors` and `warnings` are the first lines of each, the counts are of all. A list's line is `{devices: [{serial, model, state, emulator}], error?}` (`ParseExportDeviceList`).
+
+## The window
+
+`ExportDevice` (`ExportDevice.{h,cpp}`) is what `ExportPanelModel` holds of this folder.
+
+- **The APK** is that of the last export, as for `export.upload`. Its package and file name come from the project's settings read when the Android target started, not out of the APK: only the settings are read, so a project whose app the package refuses still runs what the script exported.
+- **A run** is the window's one operation (job kind `export`, `result.device`, its lines in `export-device.log`); **the list** is a process beside it, so it never holds up an export. The list is read when the window opens, after an APK export and on `export.listDevices`, never on a timer.
+- Without `adb`, `export.listDevices` and `export.runOnDevice` are not offered (`EditorHost.cpp`).
+- The picture (`export-device.png`) is beside the log; only a report that names it makes `export.openScreenshot` show it.

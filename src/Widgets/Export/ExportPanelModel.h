@@ -8,6 +8,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/Export/Device/ExportDevice.h>
 #include <Widgets/Export/ExportJobKind.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
@@ -43,6 +44,10 @@ namespace BECore {
         Optional<ExportUploadStatus> upload;
         /// Why it was not sent
         String uploadError;
+        /// What a run on a device needs of an APK, read when the target started
+        Optional<ExportDeviceApp> app;
+        /// Why `app` could not be read
+        String appProblem;
     };
 
     /// The lines of a server's output the model keeps: it needs the address and the reason of an end
@@ -177,6 +182,17 @@ namespace BECore {
         /// Missing assets first, then unused files
         BE_REFLECT_FIELD Vector<ExportCheckRow> findings;
         BE_REFLECT_FIELD bool hasFindings = false;
+        /// Why nothing can run on a device now, or what is waited for; empty while a run can start
+        BE_REFLECT_FIELD String deviceNote;
+        BE_REFLECT_FIELD bool hasDeviceNote = false;
+        BE_REFLECT_FIELD bool canRefreshDevices = false;
+        BE_REFLECT_FIELD Vector<ExportDeviceRow> devices;
+        BE_REFLECT_FIELD bool hasDevices = false;
+        /// The last run on a device in words
+        BE_REFLECT_FIELD String deviceSummary;
+        BE_REFLECT_FIELD bool hasDeviceSummary = false;
+        /// The last run took a picture of the screen
+        BE_REFLECT_FIELD bool hasDeviceScreenshot = false;
     };
 
     /**
@@ -199,8 +215,12 @@ namespace BECore {
      * Running a web result starts a server with a log of its own: `export.stop`, a new export and the model's end stop it, closing the panel does
      * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
      *
+     * An APK of the last run can be run on a device by `adb` (`Device/CLAUDE.md`): an operation of its own, one at a time with the export and the send.
+     * The list of devices is a process beside it, read when the panel opens, after an APK export and on `export.listDevices`.
+     *
      * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
-     * `export.stop`, `export.check`, `export.openPage`, `export.upload` and `export.uploadAnyway`. `export.openFolder`, `export.run` and `export.upload`
+     * `export.stop`, `export.check`, `export.openPage`, `export.upload`, `export.uploadAnyway`, `export.listDevices`,
+     * `export.runOnDevice` (a serial or nothing) and `export.openScreenshot`. `export.openFolder`, `export.run` and `export.upload`
      * take the name of a target's platform, or nothing.
      */
     class ExportPanelModel : public IPanelModel {
@@ -376,6 +396,16 @@ namespace BECore {
         /// A scene can be changed only while no export runs
         void SyncSceneRows();
         void CheckAssets();
+        void ListDevices();
+        /// Runs the APK of the last export on the device @p serial, empty for the only ready one
+        void RunOnDevice(StringView serial);
+        void FinishDeviceRun(int exitCode);
+        void OpenScreenshot();
+        /// The APK of the last run, else nothing; the error says why there is none
+        [[nodiscard]] std::expected<const ExportTargetRun*, String> FindApk() const;
+        /// A file of the run beside the export's log
+        [[nodiscard]] std::expected<String, String> BesideLog(StringView name) const;
+        void SyncDeviceView();
         [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] IExportLauncher& Launcher();
         /// The folder of the editor's package when it exports by itself
@@ -417,6 +447,7 @@ namespace BECore {
         UniquePtr<IExportLauncher> _ownLauncher;
         UniquePtr<IExportProcess> _process;  // after the launchers: it dies first
         UniquePtr<IExportProcess> _server;   // after the launchers too
+        ExportDevice _device;                // its list is a process, so after the launchers
         const CommandLine* _commandLine = nullptr;
         const FileSystem* _fileSystem = nullptr;
         const EditorDocuments* _documents = nullptr;
@@ -431,6 +462,10 @@ namespace BECore {
         /// The last send brought a package the builds did not have
         bool _sentNew = false;
         bool _uploadChoiceRead = false;
+        /// The operation is a run on a device
+        bool _deviceRun = false;
+        /// The list of devices is due
+        bool _listWanted = false;
         uint32_t _shownRevision = 0;
         bool _viewStale = true;
         bool _cancelRequested = false;

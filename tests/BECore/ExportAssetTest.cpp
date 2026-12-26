@@ -311,6 +311,34 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(" Run"), nullptr);
     }
 
+    TEST_F(ExportAssetTest, TheDeviceSectionListsTheDevicesAndRunsTheApkOfARow) {
+        const ScopedExportAdb adb("/sdk/adb");
+        // The asset asks the host for its commands when it is prepared, so the panel is made anew
+        _widget.Reset();
+        ASSERT_NO_FATAL_FAILURE(OpenPanel());
+        const Path project = _fixture.OpenProject();
+        WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
+        ExportTestModel::instance->NotePointerOver(false);
+        ExportTestModel::instance->NotePointerOver(true);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Android"));
+        ASSERT_NO_FATAL_FAILURE(Click(View().desktopLabel));
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        Settle();
+        ASSERT_EQ(_fixture.launcher.listStarts, 1);
+        _fixture.launcher.EndList(0, R"({"devices": [{"serial": "R5CX", "model": "SM_A556B", "state": "device", "emulator": false}]})");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click(" Refresh"));
+        EXPECT_EQ(_fixture.launcher.listStarts, 2);
+        _fixture.launcher.EndList(0, R"({"devices": [{"serial": "R5CX", "model": "SM_A556B", "state": "device", "emulator": false}]})");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_PLAY));
+        ASSERT_EQ(_fixture.launcher.deviceStarts, 1);
+        EXPECT_EQ(_fixture.launcher.deviceRequest.serial, "R5CX");
+    }
+
     TEST_F(ExportAssetTest, ARunOfSeveralTargetsShowsTheirRowsInPlaceOfTheButtonsOfOne) {
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));

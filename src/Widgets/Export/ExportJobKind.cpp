@@ -50,9 +50,13 @@ namespace BECore {
         }
 
         /// The result of an ended run; the folder is that of the first target that succeeded
-        void WriteResult(String& out, uint32_t errors, uint32_t warnings, const String& folder, StringView page, const Vector<ExportTargetRun>& targets) {
+        void WriteResult(String& out, uint32_t errors, uint32_t warnings, const String& folder, StringView page, const Vector<ExportTargetRun>& targets, StringView device) {
             JsonWriter writer(out);
             writer.BeginObject();
+            if (!device.empty()) {
+                writer.Key("device");
+                writer.Raw(device);
+            }
             writer.Member("errors", errors);
             if (!folder.empty()) {
                 writer.Member("folder", folder);
@@ -115,7 +119,8 @@ namespace BECore {
                 }
                 return;
         }
-        WriteResult(reading.result, _model._log.GetErrorCount(), _model._log.GetWarningCount(), _model._view.resultFolder, _model._view.pageUrl, _model._targets);
+        WriteResult(reading.result, _model._log.GetErrorCount(), _model._log.GetWarningCount(), _model._view.resultFolder, _model._view.pageUrl, _model._targets,
+                    _model._deviceRun ? StringView(_model._device.GetReport()) : StringView());
     }
 
     ControlJobLineWindow ExportJobKind::ReadLines(uint64_t from, size_t max, Vector<ControlJobLine>& out) {
