@@ -23,7 +23,9 @@ name and on the start scene of the manifest, switches scenes, keeps a script's v
 Metal, while the source folder and the bundle stay byte for byte. `--editor-export` checks the same of the app that the editor's own app
 makes of that project with `export.start`, on the friend's machine too, and that the editor's package stays byte for byte. It then
 exports the same project as its web page, from a made-up web player that the editor's app was given, and fetches the page from
-the server of `export.run`; no browser plays it (tools/web/tests/project_page_smoke.py).
+the server of `export.run`; no browser plays it (tools/web/tests/project_page_smoke.py). Last it exports the APK, from a made-up
+ready Android player: its signature, bundle and manifest are read back and the key the editor made, in a temp folder, is read as the
+script reads it; no phone runs it.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -31,6 +33,7 @@ build without the editor).
 import argparse
 import base64
 import contextlib
+import functools
 import json
 import os
 import plistlib
@@ -48,14 +51,20 @@ from pathlib import Path
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "export" / "tests"))  # apk_verifier.py
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "web"))
 
+import android_manifest  # noqa: E402
+import android_player  # noqa: E402  (also puts tools/mobile on the path)
+import android_signing  # noqa: E402
+import apk_verifier  # noqa: E402
 import data_project  # noqa: E402
 import package as web_packager  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_windows  # noqa: E402
 import player_smoke  # noqa: E402  (also puts tools/control on the path)
+import rsa_key  # noqa: E402
 import scenes  # noqa: E402
 import web_project  # noqa: E402
 from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
@@ -84,6 +93,15 @@ FETCH_TIMEOUT_SECONDS = 30.0
 # A made-up build of the web player: the editor only copies and fills its page, so the smoke needs no Emscripten
 PLAYER_BUILD = {".html": b"<!doctype html><html><head><title>BagiEngine</title></head><body></body></html>",
                 ".js": b"// the loader of the page\n", ".wasm": b"\0asm the program"}
+# A made-up ready Android player around the manifest the tests of the rewrite use: the editor only reads and packs its files
+PLAYER_MANIFEST = ENGINE_DIR / "tools" / "export" / "tests" / "android_manifest.bin"
+PLAYER_ABI = "arm64-v8a"
+PLAYER_LIBRARY = f"lib/{PLAYER_ABI}/lib{data_project.PLAYER_TARGET}.so"
+ANDROID_PARTS = {"apk/resources.arsc": b"table", "apk/classes.dex": b"dex", f"apk/{PLAYER_LIBRARY}": b"library",
+                 "apk/assets/THIRD_PARTY_NOTICES.txt": b"notices", "apk/res/mipmap-mdpi-v4/ic_launcher.png": b"icon",
+                 "engine/config/Game.xml": b"engine", "engine/mobile/config/ApplicationConfig.xml": b"phone",
+                 "shaders/Lit.shaderbin": b"shader"}
+BUNDLE = "assets/bagi/"
 JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
@@ -140,7 +158,21 @@ def make_player_page(work: Path) -> Path:
     return page
 
 
-def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: bool = False, web_player: Path | None = None) -> Package:
+def make_android_player(work: Path) -> Path:
+    """The file `export.py android-player` makes, of made-up parts."""
+    path = work / "android-player.zip"
+    info = {"format": android_player.FORMAT, "version": package_app.engine_version(ENGINE_DIR),
+            "commit": android_player.engine_commit(ENGINE_DIR), "target": data_project.PLAYER_TARGET, "abi": PLAYER_ABI, "minSdk": 26}
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(android_player.INFO_ENTRY, json.dumps(info))
+        archive.writestr("apk/AndroidManifest.xml", PLAYER_MANIFEST.read_bytes())
+        for name, content in ANDROID_PARTS.items():
+            archive.writestr(name, content)
+    return path
+
+
+def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: bool = False, web_player: Path | None = None,
+                 ready_player: Path | None = None) -> Package:
     """The package of the build that made `exe`, from the manifest of that build."""
     manifest = exe.parent.parent / "export" / f"{exe.name.removesuffix('.exe')}.json"
     out = work / "package"
@@ -149,7 +181,9 @@ def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: 
         package_windows.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, imports=lambda _binary: [],
                                 release_url=release_address)
         return flat_of(out / package_windows.APP_FOLDER)
-    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat, web_player=web_player)
+    carried = functools.partial(android_player.unpack, android_player.read(ready_player, ENGINE_DIR)) if ready_player else None
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat, web_player=web_player,
+                        android_player=carried)
     return bundle_of(out / package_app.BUNDLE_NAME)
 
 
@@ -217,6 +251,7 @@ def friend_environment(work: Path) -> None:
     os.environ["BAGI_PYTHON"] = str(work / "no-python")
     os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
     os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+    os.environ[android_signing.KEY_DIR_VARIABLE] = str(work / "keys")  # an export of an APK must never meet the person's key
     # What a Mac without MoltenVK or the Vulkan SDK sees: the loader is there, no driver is. A json that lists none leaves SDL without
     # "VK_KHR_surface". A window asked with SDL_WINDOW_VULKAN is then made again without it after a Warning (SDLMainWindow), which the
     # check of the log refuses: so the app has to ask for none
@@ -396,8 +431,55 @@ def check_served_page(client, folder: Path) -> None:
     check(False, f"{address} still answers after export.stop")
 
 
+def project_files(project: Path) -> dict[str, bytes]:
+    """The files of a project folder by their paths in it, without what its exports put into it."""
+    files = {path.relative_to(project).as_posix(): data for path, data in files_under(project).items()}
+    return {name: data for name, data in files.items() if not name.startswith("dist/")}
+
+
+def check_apk(folder: Path, project: Path, keys: Path) -> None:
+    """The folder of the APK export: signed with the key in `keys`, holding the made-up player and the project's files as they are."""
+    read = data_project.read_project(project)
+    check(folder == project / "dist" / f"{read.name}-android-release", f"the export wrote into {folder}")
+    apk = folder / f"{read.name}.apk"
+    marker = (folder / package_desktop.MARKER_NAME).read_text(encoding="utf-8")
+    check(marker == f"{apk.name}\n", f"the marker of {folder} holds {marker!r}")
+
+    certificate = keys / android_signing.CERTIFICATE_NAME
+    key = rsa_key.read_private_key(keys / android_signing.KEY_NAME)
+    check(key.n == rsa_key.read_certificate(certificate).n, f"{certificate} is not the certificate of the key beside it")
+    try:
+        apk_verifier.verify(apk, certificate)
+    except AssertionError as error:
+        raise SmokeFailure(f"the signature of {apk} does not verify") from error
+
+    with zipfile.ZipFile(apk) as archive:
+        check(archive.testzip() is None, f"{apk} has a damaged entry")
+        entries = {name: archive.read(name) for name in archive.namelist()}
+    for name, content in ANDROID_PARTS.items():
+        if name.startswith("apk/"):
+            check(entries.get(name.removeprefix("apk/")) == content, f"the APK does not hold the player's {name}")
+    bundle = {name.removeprefix(BUNDLE): data for name, data in entries.items() if name.startswith(BUNDLE)}
+    index = bundle.pop("bagi-files.txt", b"").decode("utf-8").splitlines()[1:]
+    check(sorted(index) == sorted(bundle), f"bagi-files.txt names {sorted(index)}, the APK holds {sorted(bundle)}")
+    content = {name: data for name, data in project_files(project).items()
+               if name == package_app.PROJECT_MANIFEST or name.split("/")[0] in ("config", "assets")}
+    packed = {name.removeprefix("content/app/"): data for name, data in bundle.items() if name.startswith("content/app/")}
+    check(packed == content, f"content/app of the APK differs from the project in {sorted(packed.items() ^ content.items())[:5]}")
+    for name, part in (("content/engine/config/Game.xml", "engine/config/Game.xml"),
+                       ("content/platform/config/ApplicationConfig.xml", "engine/mobile/config/ApplicationConfig.xml"),
+                       ("content/engine/config/shaders/Lit.shaderbin", "shaders/Lit.shaderbin")):
+        check(bundle.get(name) == ANDROID_PARTS[part], f"{name} of the APK is not the player's {part}")
+
+    root = android_manifest.read(entries["AndroidManifest.xml"]).root
+    label = root.named("application")[0].attribute("label").value
+    version = root.attribute("versionCode").value
+    check((label, version) == (PROJECT_APP_NAME, 1), f"the manifest has the label {label!r} and the version code {version}")
+    check(root.attribute("package", None).value != android_player.PLACEHOLDER_PACKAGE, "the manifest keeps the player's package name")
+
+
 def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
-    """Exports `project` in the editor's package, as its app and then as its web page, and answers the folder of the app."""
+    """Exports `project` in the editor's package, as its app, its web page and its APK, and answers the folder of the app."""
     before = package_files(editor)
     with running(editor, work, ["--headless", "--manual-clock", f"--project={project}"]) as (client, _process):
         client.call("step", {"frames": 2})
@@ -407,6 +489,12 @@ def export_in_editor(editor: Package, work: Path, project: Path) -> Path:
         page = export_job(client)
         check_web_page(page, project)
         check_served_page(client, page)
+        kept = project_files(project)
+        keys = work / "keys"
+        check(not keys.exists(), f"an export of the app or the page made {keys}")
+        client.call("editor_panel_set", {"id": "ExportPanel", "bind": "export.platform", "value": "Android"})
+        check_apk(export_job(client), project, keys)
+        check(project_files(project) == kept, f"the export of the APK changed the project {project}")
     check_untouched(editor, before, "the exports")
     return app
 
@@ -478,7 +566,8 @@ def main(argv: list[str] | None = None) -> int:
                 package = make_project_app(given, source, work)
             elif args.editor_export:
                 source = make_source_project(work)
-                package = make_package(given, work, answer.as_uri(), flat=False, web_player=make_player_page(work))
+                package = make_package(given, work, answer.as_uri(), flat=False, web_player=make_player_page(work),
+                                       ready_player=make_android_player(work))
             else:
                 package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             friend_environment(work)

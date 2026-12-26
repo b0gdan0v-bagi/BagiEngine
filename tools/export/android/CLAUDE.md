@@ -60,7 +60,7 @@ The same output with no Android SDK, NDK or JDK. The player file (its engine ver
 - Neither file may lie in the output folder or its partial and previous siblings, which the export removes: it is refused there.
 - `release` only, since the libraries of the player are release ones; there is no Android build, so no `--preset`.
 
-A package of the editor makes the same APK with no script (`ExportAndroid` of `src/Widgets/Export/`, "The APK"); `tests/android_bundle_cases.json` holds both to the same bundle index and stamp.
+A package of the editor makes the same APK with no script (`ExportAndroid` of `src/Widgets/Export/`, "The APK"); `tests/android_bundle_cases.json` holds both to the same bundle index and stamp. ctest `BagiEditorExportSmoke` runs it in the editor's package over a made-up player and reads the APK back with `tests/apk_verifier.py`; that a phone takes it is checked by hand.
 
 ## The warning about touch
 

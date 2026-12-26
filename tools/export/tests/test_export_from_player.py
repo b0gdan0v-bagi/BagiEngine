@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 
 from export_support import tree, write
-from test_apk_file import verify
 from test_data_project import make_project
 from test_export_android import PLAYER, Phone, lines_of, notices_section, phone, png, shader_project  # noqa: F401  (a fixture)
 
 import android_apk
 import android_manifest
 import android_project
+from apk_verifier import verify
 
 MANIFEST = Path(__file__).with_name("android_manifest.bin")
 ICONS = ("res/mipmap-mdpi-v4/ic_launcher.png", "res/mipmap-xxhdpi-v4/ic_launcher.png")
