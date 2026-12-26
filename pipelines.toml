@@ -190,8 +190,8 @@ steps = [
 artifacts = { package = "dist/BagiDemo-windows" }
 
 # The plain editor for Windows (tools/export/windows/CLAUDE.md, "The Windows package"): what pipeline editor makes for macOS, without the web and
-# Android players, which only the macOS app carries. Build only: app_target.py publishes macOS apps, and the site has no page for this one, so
-# the package asks for no newer release either (no --release-url).
+# Android players, which only the macOS app carries. It goes to the builds of the CI, which only the owner sees: app_target.py publishes macOS
+# apps, and the site has no page for this one, so the package asks for no newer release either (no --release-url).
 [pipelines.editor-windows]
 title = "The plain editor for Windows"
 
@@ -207,6 +207,14 @@ steps = [
 ]
 # The folder and not the zip beside it, whose name holds the engine's version
 artifacts = { package = "dist/BagiPlayer-windows/BagiEngine" }
+
+# A job of its own: a sending that fails is run again without the build. Needs a bagi-ci that has `put`
+[pipelines.editor-windows.jobs.send]
+title = "To the builds"
+needs = ["windows"]
+runs-on = ["windows"]
+timeout-minutes = 30
+steps = ['bagi-ci put ${artifacts.windows.package} --name BagiEngine --note "${branch} ${sha}"']
 
 # Every test on Windows, which nothing runs by itself today.
 [pipelines.windows-tests]
