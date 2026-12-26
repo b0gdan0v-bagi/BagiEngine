@@ -179,6 +179,18 @@ public:
 #endif
 
 /**
+ * @brief Says that a public method of a component is for C++ only, and why; stands where `BE_FUNCTION` would
+ *
+ * Every public method of an engine component has one of the two, so that a method a script cannot reach is a decision and not an
+ * omission. One marker per declaration and overload; the reason is a non-empty string literal. `CI/scripts/check_component_api.py`
+ * holds this and says which methods need no marker. Expands to nothing: the generator does not read it.
+ *
+ * @example
+ *   BE_CPP_ONLY("engine: the renderer calls it") void Submit(RenderQueue& queue);
+ */
+#define BE_CPP_ONLY(Reason)
+
+/**
  * @brief Attributes of a reflected field, written right after `BE_REFLECT_FIELD`
  *
  * Expands to nothing on every compiler: only the meta generator reads it, from the source text, and writes the values into
