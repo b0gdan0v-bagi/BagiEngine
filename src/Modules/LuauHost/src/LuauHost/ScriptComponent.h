@@ -77,18 +77,18 @@ namespace BECore {
         }
 
         /// The instance that runs, or that an error stopped; null before the first start and after a start that made none
-        [[nodiscard]] ScriptInstance* GetInstance() const {
+        BE_CPP_ONLY("engine: the script state") [[nodiscard]] ScriptInstance* GetInstance() const {
             return _instance.Get();
         }
 
         /// The file of its script was read again: the code or the read error changed
-        void OnScriptRead();
+        BE_CPP_ONLY("engine: ScriptRuntime") void OnScriptRead();
 
         /// An event reached a handler of @p instance: it runs while the component is enabled and its scene active
-        void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
+        BE_CPP_ONLY("engine: ScriptRuntime") void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
         /// The same for a script event and a listener of @p instance; its error names the sender
-        void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
+        BE_CPP_ONLY("engine: ScriptRuntime") void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
 
         /**
          * @brief `node:call` as this script answers it: started first when nothing runs, a disabled one too
@@ -97,7 +97,7 @@ namespace BECore {
          * An error of the method is the caller's and does not stop the script. Empty when the script has no such function, with no message made: a node
          * asks its next script then, in a steady frame too.
          */
-        [[nodiscard]] std::expected<Optional<int>, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
+        BE_CPP_ONLY("engine: ScriptRuntime; a script uses node:call") [[nodiscard]] std::expected<Optional<int>, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
 
     private:
         struct AppliedField {

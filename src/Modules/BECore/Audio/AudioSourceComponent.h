@@ -45,18 +45,18 @@ namespace BECore {
         void CollectAssets(Vector<PoolString>& assets) const override;
         void OnPropertyWritten(StringView field) override;
 
-        void Play();
-        void Stop();
+        BE_FUNCTION void Play();
+        BE_FUNCTION void Stop();
 
-        [[nodiscard]] bool IsPlaying() const;
+        BE_FUNCTION [[nodiscard]] bool IsPlaying() const;
 
         /// Loads `_clip` again: after its file changed under the same path, once the old clip was evicted from the resource cache
-        void ReloadClip() {
+        BE_CPP_ONLY("engine: OnPropertyWritten() and the Generate panel") void ReloadClip() {
             LoadClip();
         }
 
         /// The clip that plays: null before the component is attached; a failed clip when `_clip` names nothing playable
-        [[nodiscard]] const AudioClip* GetLoadedClip() const {
+        BE_CPP_ONLY("a call carries no AudioClip") [[nodiscard]] const AudioClip* GetLoadedClip() const {
             return _loaded.Get();
         }
 

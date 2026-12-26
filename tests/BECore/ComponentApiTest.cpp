@@ -1,13 +1,17 @@
 // The methods of the engine's components that are open to a script: a call carries each, and they do from a script what they say
 
+#include <BECore/Audio/AudioSourceComponent.h>
+#include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Physics/PhysicsRopeTestSupport.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/Spatial/AnimatorComponent.h>
 #include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <BECore/Scripting/ScriptMethodShape.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/Printers.h>
 
 namespace BECore::Tests {
@@ -26,8 +30,12 @@ namespace BECore::Tests {
             {"AnimatorComponent", "SetLayerWeight"},
             {"AnimatorComponent", "SetTime"},
             {"AnimatorComponent", "Stop"},
+            {"AudioSourceComponent", "IsPlaying"},
+            {"AudioSourceComponent", "Play"},
+            {"AudioSourceComponent", "Stop"},
             {"IComponent", "IsEnabled"},
             {"IComponent", "SetEnabled"},
+            {"ItemBoardComponent", "FindItemNode"},
             {"ParticleEmitter3DComponent", "Burst"},
             {"ParticleEmitterBaseComponent", "Clear"},
             {"ParticleEmitterBaseComponent", "IsEmitting"},
@@ -41,9 +49,14 @@ namespace BECore::Tests {
             {"SkeletonComponent", "SetLayerWeight"},
             {"SkeletonComponent", "SetTime"},
             {"SkeletonComponent", "Stop"},
+            {"UICanvasComponent", "ClearRegions"},
+            {"UICanvasComponent", "RemoveRegion"},
+            {"UICanvasComponent", "SetRegion"},
         };
 
         constexpr float kPlaceTolerance = 1.0e-3f;
+        constexpr float kOutputWidth = 800.0f;
+        constexpr float kOutputHeight = 600.0f;
 
         class ComponentApiScriptTest : public ScriptSceneTest {
         protected:
@@ -193,6 +206,77 @@ end)");
         const AnimatorComponent& animator = Require(Node("Actor").GetComponent<AnimatorComponent>());
         EXPECT_EQ(animator._layers.front().weight, 1.0f);
         EXPECT_TRUE(animator._clip.Empty());
+    }
+
+    TEST_F(ComponentApiScriptTest, RegionsAScriptPublishesPlaceTheElementsThatNameThem) {
+        WriteScriptWithCode("regions.luau", R"(
+function S:update()
+    self.frames = (self.frames or 0) + 1
+    local canvas = self:find("Hud", "UICanvasComponent")
+    if self.frames == 1 then
+        canvas:SetRegion("plate", { x = 200, y = 100, w = 300, h = 100 })
+        self:note(code(function() canvas:SetRegion("plate", { x = 0 / 0, y = 0, w = 1, h = 1 }) end))
+    elseif self.frames == 2 then
+        self:note(tostring(canvas:RemoveRegion("plate")))
+        self:note(tostring(canvas:RemoveRegion("plate")))
+    elseif self.frames == 3 then
+        canvas:SetRegion("plate", { x = 200, y = 100, w = 300, h = 100 })
+        canvas:ClearRegions()
+    end
+end)");
+        Load(Format(
+            "{}{}", ScriptNode("Actor", "regions.luau"),
+            R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Plate" region="plate" width="50" height="50"/></elements></component></components></node>)"));
+        UICanvasComponent& hud = Require(Node("Hud").GetComponent<UICanvasComponent>());
+        const auto plateLeft = [&hud] {
+            hud.UpdateLayout(kOutputWidth, kOutputHeight);
+            return At(hud.GetRoot().children, 0)->rect.x;
+        };
+
+        Frame();
+        EXPECT_EQ(plateLeft(), 200.0f);
+        Frame();
+        EXPECT_EQ(plateLeft(), 0.0f);
+        Frame();
+        EXPECT_TRUE(hud.GetRegions().IsEmpty());
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "bad_arguments true false");
+    }
+
+    TEST_F(ComponentApiScriptTest, FindItemNodeAnswersTheNodeOfAShownItemOnly) {
+        WriteFile(_dir / "Tile.xml", R"(<node name="Tile"><components><component type="TransformComponent"/></components></node>)");
+        WriteScript("items.luau", R"(
+function S:update()
+    self.frames = (self.frames or 0) + 1
+    if self.frames ~= 1 then return end
+    local board = self:find("Board", "ItemBoardComponent")
+    board:Show({ items = { { key = 7, zone = "Hand", index = 0 } } })
+    self:note(board:FindItemNode(7).name)
+    self:note(tostring(board:FindItemNode(8)))
+end)");
+        Load(Format("{}{}", ScriptNode("Actor", "items.luau"), R"(<node name="Board"><components><component type="ItemBoardComponent" prefab="Tile"/></components><children>
+  <node name="Hand"><components><component type="TransformComponent"/><component type="RowZoneComponent"/></components></node>
+</children></node>)"));
+        Require(Node("Board").GetComponent<ItemBoardComponent>()).UseNodeLoader(MakeDirectoryNodeLoader(_dir));
+
+        Frame();
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "Tile nil");
+    }
+
+    TEST_F(ComponentApiScriptTest, ASourceWithNoClipIsAskedToPlayAndPlaysNothing) {
+        WriteScript("sound.luau", R"(
+function S:update()
+    local source = self:component("AudioSourceComponent")
+    source:Play()
+    self:note(tostring(source:IsPlaying()))
+    source:Stop()
+end)");
+        Load(ScriptNode("Actor", "sound.luau", R"(<component type="AudioSourceComponent"/>)"));
+
+        Frame();
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "false");
     }
 
 }  // namespace BECore::Tests

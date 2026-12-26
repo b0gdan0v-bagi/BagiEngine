@@ -60,7 +60,7 @@ Separate interfaces for writing and reading, sharing the structural base `IArchi
 
 ## The script API of a component
 
-Every public method of an engine component (`src/Modules/`) is `BE_FUNCTION` or `BE_CPP_ONLY("reason")`, one marker per declaration and overload, so that what a script cannot reach is a decision: `python3 CI/scripts/check_component_api.py --root .` lists the rest. There is no block form, so a new method cannot pass under an older marker.
+Every public method of an engine component (`src/Modules/`) is `BE_FUNCTION` or `BE_CPP_ONLY("reason")`, one marker per declaration and overload, so that what a script cannot reach is a decision: `python3 CI/scripts/check_component_api.py --root .` (ctest `BagiComponentApi`) lists the methods with neither. There is no block form, so a new method cannot pass under an older marker.
 
 - **Left out by rule**, since a script could not call them or their base answers for them: constructors, destructors, operators, `static`, `override` / `final`, `= delete`, a method with a `PassKey<...>` parameter, friends, anything not public, members of nested types.
 - **What is opened is public API** with its compatibility promise (`docs/guide/compatibility.md`). When in doubt a method stays closed: opening it later is cheap, closing it is a break. An opened method takes any value a script can pass without an assert or undefined behaviour.

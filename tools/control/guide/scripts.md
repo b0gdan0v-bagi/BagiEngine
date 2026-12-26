@@ -382,6 +382,8 @@ bagi.set(total, "style.visible", false)
 
 The element is the first of that name on the canvas of the node, `nil` when there is none; the items of a list are not found. It can be kept in `self` in `start`; one that left the screen is `stale_handle`.
 
+`canvas:SetRegion("table", { x = 0, y = 0, w = 200, h = 100 })` publishes a rect, in canvas units, for the elements whose `region` is that name; `canvas:RemoveRegion("table")` and `canvas:ClearRegions()` take regions back. No field holds them and no save keeps them.
+
 ## A game of several scripts: the mine
 <!-- keywords: example game, one script on several nodes, mine, fields -->
 
@@ -683,6 +685,7 @@ bagi.quality.set("low")                -- the 3D picture: "low", "medium" or "hi
 - A level outside 0 to 1 is clamped. An unknown level, theme or quality is `not_found`.
 - No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A sound level or a theme set while the editor plays stays after Stop, the quality is put back.
 - `BackEvent` is the Back of a phone that nothing before the scripts took: not a focused text field, not a window that closed. Subscribe with `self:on("BackEvent", ...)` and call `bagi.takeBack()` when the screen has something to leave: a Back that nobody takes quits the app. The first call of one Back answers true, a call outside a Back false. The Escape key of a desktop does not send it, so give the screen a button too; `ui_back` presses it.
+- An `AudioSourceComponent` of a node plays the clip of its field `clip`: `source:Play()`, `source:Stop()`, `source:IsPlaying()`.
 
 ## A dark theme with tokens
 <!-- keywords: dark theme, light theme, UIThemes, color token, palette, night mode -->
@@ -866,6 +869,7 @@ The block shows the form only. `script_guide` with `type` gives a stub of each m
 - A struct or a list given back is a new table, so read it directly: `hits[1].node`. Where the C++ method fills a list of its caller (the hits of a ray), that list is its result.
 - A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
 - `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
+- `board:FindItemNode(7)` is the node an `ItemBoardComponent` shows for the item of that key, `nil` for a key it does not show.
 
 ## Switch off, play a clip, burst particles
 <!-- keywords: disable component, SetEnabled, play animation, clip finished, particles, burst -->

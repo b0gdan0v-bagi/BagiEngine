@@ -34,7 +34,7 @@ namespace BECore {
         ~ItemZoneComponent() override = default;
 
         /// Safe for any @p query, a negative index and sizes that are no numbers included (Sanitized())
-        [[nodiscard]] virtual ItemPlacement PlaceSlot(const ItemSlotQuery& query) const = 0;
+        BE_CPP_ONLY("a call carries no ItemSlotQuery") [[nodiscard]] virtual ItemPlacement PlaceSlot(const ItemSlotQuery& query) const = 0;
 
         /**
          * @brief How many slots of the zone, counted from 0, a pointer may hit: those of its items and those an item could be put into. By default one
@@ -43,38 +43,38 @@ namespace BECore {
          * The `count` of @p query is the highest index among the items of the zone plus one, zero with none; its `index` says nothing. Takes any
          * input, as PlaceSlot() does; whoever walks the slots holds the answer within a limit of its own.
          */
-        [[nodiscard]] virtual int32_t CountSlots(const ItemSlotQuery& query) const;
+        BE_CPP_ONLY("a call carries no ItemSlotQuery") [[nodiscard]] virtual int32_t CountSlots(const ItemSlotQuery& query) const;
 
         /// The size every slot has; a side that is zero leaves the item its own
-        [[nodiscard]] Vec2 GetSlotSize() const;
+        BE_CPP_ONLY("engine: the drop slots of a board") [[nodiscard]] Vec2 GetSlotSize() const;
 
         /// Moves whenever the answers of PlaceSlot() may differ for the same query
-        [[nodiscard]] uint32_t GetLayoutVersion() const {
+        BE_CPP_ONLY("engine: the board tells a changed layout by it") [[nodiscard]] uint32_t GetLayoutVersion() const {
             return _layoutVersion;
         }
 
         /// For a layout whose answers follow its own run-time state: call it when that state changed. The setters and a write of a field from outside call it
-        void Invalidate() {
+        BE_CPP_ONLY("engine: a zone layout whose own state changed") void Invalidate() {
             ++_layoutVersion;
         }
 
         /// How many items the editor shows in the zone while scenes are edited (SyncBoardPreviews()), from 0 to kMaxPreviewCount; a game sees none of them
-        [[nodiscard]] int32_t GetPreviewCount() const;
+        BE_CPP_ONLY("engine: the preview of a board while scenes are edited") [[nodiscard]] int32_t GetPreviewCount() const;
 
         /// The face of the items of the preview (BoardViewItem::face)
-        [[nodiscard]] PoolString GetPreviewFace() const {
+        BE_CPP_ONLY("a script reads the field previewFace") [[nodiscard]] PoolString GetPreviewFace() const {
             return _previewFace;
         }
 
         /// The node file of the items of the preview; empty: the board's
-        [[nodiscard]] PoolString GetPreviewPrefab() const {
+        BE_CPP_ONLY("a script reads the field previewPrefab") [[nodiscard]] PoolString GetPreviewPrefab() const {
             return _previewPrefab;
         }
 
         /// The size of a slot, which the item is scaled to; a side that is zero leaves the item its own
-        void SetSlotSize(Vec2 size);
+        BE_CPP_ONLY("a script writes the fields slotWidth, slotHeight") void SetSlotSize(Vec2 size);
         /// The room between two neighbouring slots, where the layout has neighbours side by side; negative: they overlap
-        void SetGap(Vec2 gap);
+        BE_CPP_ONLY("a script writes the fields gapX, gapY") void SetGap(Vec2 gap);
 
         void OnPropertyWritten(StringView /*field*/) override {
             Invalidate();

@@ -52,7 +52,7 @@ namespace BECore {
          *
          * They are not saved, and they stay until `_heightMap` is written. A refusal changes nothing.
          */
-        [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
+        BE_CPP_ONLY("a call carries no std::expected") [[nodiscard]] std::expected<void, String> SetHeights(Vector<float> samples, uint32_t side);
 
         /// The height in the world of the ground of this tile under (@p x, @p z) of the world; nothing off the tile
         BE_FUNCTION [[nodiscard]] Optional<float> GetHeightAt(float x, float z) const;
@@ -60,18 +60,18 @@ namespace BECore {
         BE_FUNCTION [[nodiscard]] Optional<Vec3> GetNormalAt(float x, float z) const;
 
         /// Where the node puts the middle of the tile, at height 0 of the samples
-        [[nodiscard]] Vec3 GetPlacement() const;
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Vec3 GetPlacement() const;
 
         /// The samples as they are drawn and collided, around the placement; empty without any
-        [[nodiscard]] const HeightField& GetHeightField() const {
+        BE_CPP_ONLY("a call carries no HeightField") [[nodiscard]] const HeightField& GetHeightField() const {
             return _field;
         }
 
         /// What the renderer draws the tile with. It prepares a material file at its first use
-        [[nodiscard]] Material MakeMaterial() const;
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Material MakeMaterial() const;
 
         /// Moves when the height field or the size of the chunks changes, not when the node moves: what was built for another number is stale
-        [[nodiscard]] uint32_t GetRevision() const {
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
         }
 

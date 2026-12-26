@@ -57,20 +57,20 @@ namespace BECore {
 
         /// Runs @p bindings from now on, in the place of what runs; the machines of a document of the same name go on where they were. For a test, whose environment
         /// mounts no config of a game. Between the calls of the runner
-        void Use(IntrusivePtr<const LinkedBindings> bindings);
+        BE_CPP_ONLY("a call carries no LinkedBindings") void Use(IntrusivePtr<const LinkedBindings> bindings);
 
         /// Reads `document` from @p configs from now on, in the place of the program's; @p configs outlives the component. For a test with a folder of its own
-        void UseConfigs(const ConfigManager& configs) {
+        BE_CPP_ONLY("a call carries no ConfigManager") void UseConfigs(const ConfigManager& configs) {
             _configs = &configs;
         }
 
         /// The field `machines`
-        [[nodiscard]] const Vector<BindingCurrentState>& MachineStates() const {
+        BE_CPP_ONLY("tools and tests: the states of the machines") [[nodiscard]] const Vector<BindingCurrentState>& MachineStates() const {
             return _machines;
         }
 
         /// What runs; null while no document was accepted
-        [[nodiscard]] const BindingRunner* GetRunner() const {
+        BE_CPP_ONLY("a call carries no BindingRunner") [[nodiscard]] const BindingRunner* GetRunner() const {
             return _runner.Get();
         }
 

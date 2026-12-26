@@ -118,22 +118,22 @@ namespace BECore {
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
-        [[nodiscard]] UICanvasLayout& GetLayout() {
+        BE_CPP_ONLY("overloaded: BE_FUNCTION cannot name it") [[nodiscard]] UICanvasLayout& GetLayout() {
             return _layout;
         }
-        [[nodiscard]] const UICanvasLayout& GetLayout() const {
+        BE_CPP_ONLY("overloaded: BE_FUNCTION cannot name it") [[nodiscard]] const UICanvasLayout& GetLayout() const {
             return _layout;
         }
-        [[nodiscard]] UIElement& GetRoot() {
+        BE_CPP_ONLY("a call carries no UIElement") [[nodiscard]] UIElement& GetRoot() {
             return *_layout.root;
         }
-        void Invalidate() {
+        BE_CPP_ONLY("engine: code that edits the element tree") void Invalidate() {
             ++_editCount;
             _layout.Invalidate();
         }
 
         /// How many times `Invalidate()` told of an edit: what a gesture over the tree as it was ends with (a tree view's rename)
-        [[nodiscard]] uint32_t GetEditCount() const {
+        BE_CPP_ONLY("engine: a tree view ends its rename by it") [[nodiscard]] uint32_t GetEditCount() const {
             return _editCount;
         }
 
@@ -144,27 +144,27 @@ namespace BECore {
          * the same rect again changes nothing. The next draw (or UpdateLayout) lays the canvas out again after a change, with no Invalidate(): the layout
          * compares the set. Regions are not reflected fields and are not saved with the scene, so the game publishes them again at every change of its own layout.
          */
-        void SetRegion(PoolString name, const Rect& rect) {
+        BE_FUNCTION void SetRegion(PoolString name, const Rect& rect) {
             _layout.regions.Set(name, rect);
         }
 
         /// Withdraws a region; the elements that name it fall back to their parent. @return whether it was published
-        bool RemoveRegion(PoolString name) {
+        BE_FUNCTION bool RemoveRegion(PoolString name) {
             return _layout.regions.Remove(name);
         }
 
         /// Withdraws every region
-        void ClearRegions() {
+        BE_FUNCTION void ClearRegions() {
             _layout.regions.Clear();
         }
 
         /// The regions published so far (the validator and `ui_tree` list them)
-        [[nodiscard]] const UIRegionSet& GetRegions() const {
+        BE_CPP_ONLY("a call carries no UIRegionSet") [[nodiscard]] const UIRegionSet& GetRegions() const {
             return _layout.regions;
         }
 
         /// Lays the canvas out for an output of this size now, as the next draw would. Draw() does it itself; this is for a caller that needs the rects before one
-        void UpdateLayout(float outputWidth, float outputHeight);
+        BE_CPP_ONLY("tools and tests: the rects before a draw") void UpdateLayout(float outputWidth, float outputHeight);
 
         /**
          * @brief Lays the canvas out for @p context, calls @p visit while it stands so, and gives the live layout back (`UICanvasLayout::Probe`): for a check that must not depend on the window.
@@ -172,53 +172,53 @@ namespace BECore {
          * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout(), ValidateLayoutStates())
          * and edits nothing.
          */
-        void ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit);
+        BE_CPP_ONLY("a call carries no UILayoutContext") void ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit);
 
         /// The findings of UILayoutValidator for the layout the canvas has, with the options of the program (`UISettings::minTouchSize`, the density of
         /// the layout's context); none before the first layout
-        [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
+        BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
 
         /// The settings and the density the live layout is checked with
-        [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
+        BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
 
         /// ValidateLayout() with what the named states add (`UICanvasLayout::ValidateStates`): it lays the canvas out again, which may bind the items of a list anew
-        [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
+        BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
 
         /// How many times the draw list was made: a steady canvas makes it once, a tree edit with `Invalidate()` once more (tests read it)
-        [[nodiscard]] uint32_t GetDrawListBuilds() const {
+        BE_CPP_ONLY("tools and tests: the count of draw list builds") [[nodiscard]] uint32_t GetDrawListBuilds() const {
             return _drawListBuilds;
         }
 
         /// The window metrics of the last layout and the counter that moves exactly when its `UILayoutContext` changes (the first layout counts): the `window` level of a game's
         /// `Context` (`UIAmbient::Fill`). A steady frame touches neither
-        [[nodiscard]] const UIWindowView& GetWindowView() const {
+        BE_CPP_ONLY("a call carries no UIWindowView") [[nodiscard]] const UIWindowView& GetWindowView() const {
             return _windowView;
         }
-        [[nodiscard]] const uint64_t& GetWindowVersion() const {
+        BE_CPP_ONLY("engine: UIAmbient::Fill takes it") [[nodiscard]] const uint64_t& GetWindowVersion() const {
             return _windowVersion;
         }
 
         /// The place in the input order that this canvas has registered with (Scene::GetInputOrder(), see UIInput::Register)
-        [[nodiscard]] int GetInputOrder() const {
+        BE_CPP_ONLY("engine: the input order of the canvases") [[nodiscard]] int GetInputOrder() const {
             return _input.GetOrder();
         }
 
         /// True while the canvas is enabled and shown, has input on, its node is visible (SceneNode::IsVisibleInTree()) and its scene is the active one: the only time it consumes an event. A canvas
         /// that is hiding takes none, unless `_transitionInput`
-        [[nodiscard]] bool TakesInput() const;
+        BE_CPP_ONLY("engine: the UI control methods") [[nodiscard]] bool TakesInput() const;
 
         /// The text field of this canvas that is typed into, null for none
-        [[nodiscard]] UIElement* GetTextFocus() const {
+        BE_CPP_ONLY("a call carries no UIElement") [[nodiscard]] UIElement* GetTextFocus() const {
             return _textFocus.GetFocused();
         }
 
         /// True between a mouse press that this canvas took and its release: the canvas keeps consuming the motion in between
-        [[nodiscard]] bool HoldsPress() const {
+        BE_CPP_ONLY("tools and tests: whether a press is held") [[nodiscard]] bool HoldsPress() const {
             return _input.HoldsAnyButton();
         }
 
         /// The screen of `_source` the canvas was built from, null before Initialize() and after a load that failed
-        [[nodiscard]] const UIDocument* GetDocument() const {
+        BE_CPP_ONLY("a call carries no UIDocument") [[nodiscard]] const UIDocument* GetDocument() const {
             return _document.Get();
         }
 
@@ -233,13 +233,13 @@ namespace BECore {
         static bool SetVisibleByName(Scene& scene, PoolString nodeName, bool visible);
 
         /// Shows or hides the first element of this canvas with this name (its authored `style.visible`; a variant that sets `visible` still wins); false when there is none
-        bool SetElementVisible(PoolString elementName, bool visible);
+        BE_CPP_ONLY("engine: bindings and the tutorial; a script uses self:element") bool SetElementVisible(PoolString elementName, bool visible);
 
         /// The same in every canvas of @p scene; true when at least one element was found
         static bool SetElementVisibleByName(Scene& scene, PoolString elementName, bool visible);
 
         /// Turns the named state @p state of the first element of this canvas with this name on or off (`UIElement::SetState`); false when there is none
-        bool SetElementState(PoolString elementName, PoolString state, bool on);
+        BE_CPP_ONLY("engine: C++ that names an element; a script uses self:element") bool SetElementState(PoolString elementName, PoolString state, bool on);
 
         /// The same in every canvas of @p scene; true when at least one element was found
         static bool SetElementStateByName(Scene& scene, PoolString elementName, PoolString state, bool on);
