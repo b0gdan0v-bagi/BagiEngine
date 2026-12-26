@@ -19,6 +19,8 @@ import package as web_packager
 from package_desktop import PackageError
 
 PNG = web_packager.flat_color_png(64, "#ff0000")
+# Project trees and what a page takes from them, which the editor's C++ writer is held to as well
+CASES = json.loads((Path(__file__).parent / "web_page_cases.json").read_text(encoding="utf-8"))
 APPLICATION = '<root type="Fabric" renderer="Desktop" mode="Editor"><clearColor r="1"/></root>'
 ENGINE_SOURCE = "Lit.slang"
 
@@ -235,3 +237,61 @@ def test_an_output_folder_of_the_engines_web_overlay_is_refused(tmp_path):
 
     with pytest.raises(PackageError, match="inside the content folder"):
         export.make()
+
+
+def write_case(folder: Path, case: dict) -> None:
+    """The project of a shared case, byte for byte."""
+    folder.mkdir()
+    for name, text in case.get("files", {}).items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(text.encode("utf-8"))
+    for name, size in case.get("pngs", {}).items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(web_packager.flat_color_png(size, "#ff0000"))
+
+
+@pytest.mark.parametrize("case", CASES["streamed"], ids=lambda case: case["name"])
+def test_the_streamed_split_gives_the_shared_cases(tmp_path, case):
+    folder = tmp_path.resolve() / "project"
+    write_case(folder, case)
+    project = data_project.Project(folder, "Game", "Menu", "Game")
+    data_project.stage(project, tmp_path / "staged", lambda: None)
+
+    if "refused" in case:
+        with pytest.raises(PackageError) as refused:
+            web_project._publish_streamed(project, tmp_path / "staged", tmp_path / "work")
+        assert str(refused.value).replace("\\", "/") == case["refused"].replace("{project}", folder.as_posix())
+        return
+
+    published, index = web_project._publish_streamed(project, tmp_path / "staged", tmp_path / "work")
+
+    assert sorted(file.relative_to(published.parent).as_posix() for file in published.rglob("*") if file.is_file()) == case["published"]
+    # Text mode ends the lines of the index with \r\n on Windows
+    assert (index or b"").decode("utf-8").replace("\r\n", "\n") == case["index"]
+
+
+@pytest.mark.parametrize("case", CASES["webApp"], ids=lambda case: case["name"])
+def test_the_web_app_file_gives_the_shared_cases(tmp_path, case):
+    folder = tmp_path / "project"
+    write_case(folder, case)
+    if "app" in case:
+        (folder / "web").mkdir(exist_ok=True)
+        (folder / "web" / "app.json").write_bytes(case["app"].encode("utf-8"))
+    app_file = folder / web_project.APP_FILE
+    app_file = app_file if app_file.is_file() else None
+
+    if "refused" in case:
+        with pytest.raises(web_packager.PackageError) as refused:
+            web_packager.read_app_file(app_file, "Game")
+        assert case["refused"] in str(refused.value)
+        return
+
+    settings = web_packager.read_app_file(app_file, case.get("defaultName", "Game"))
+    page = tmp_path / "page"
+    page.mkdir()
+    written = web_packager.write_web_app(page, settings)
+
+    assert json.loads((page / web_packager.WEB_MANIFEST_NAME).read_text(encoding="utf-8")) == case["manifest"]
+    sizes = {file.name: web_packager.png_size(file.read_bytes()) for file in (page / web_packager.ICONS_FOLDER).iterdir()}
+    assert sizes == {name: (side, side) for name, side in case["icons"].items()}
+    assert sorted(written) == sorted([web_packager.WEB_MANIFEST_NAME, *(f"{web_packager.ICONS_FOLDER}/{name}" for name in sizes)])

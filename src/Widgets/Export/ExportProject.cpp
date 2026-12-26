@@ -134,11 +134,6 @@ namespace BECore {
             return false;
         }
 
-        /// White space as the script's `str.strip` sees it; those that are control characters are refused anyway
-        bool IsBlankCharacter(char32_t code) {
-            return IsAsciiSpace(code) || code == 0xA0 || code == 0x1680 || (code >= 0x2000 && code <= 0x200A) || code == 0x2028 || code == 0x2029 || code == 0x202F || code == 0x205F || code == 0x3000;
-        }
-
         /// A text with something to read that Info.plist can carry
         bool IsUsageText(StringView text) {
             bool blank = true;
@@ -148,7 +143,7 @@ namespace BECore {
                 if (IsControl(code) || code == 0xFFFE || code == 0xFFFF) {
                     return false;
                 }
-                blank = blank && IsBlankCharacter(code);
+                blank = blank && IsExportBlank(code);
             }
             return !blank;
         }
@@ -291,6 +286,11 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsExportBlank(char32_t code) {
+        return IsAsciiSpace(code) || (code >= 0x1C && code <= 0x1F) || code == 0x85 || code == 0xA0 || code == 0x1680 || (code >= 0x2000 && code <= 0x200A) || code == 0x2028 || code == 0x2029 ||
+               code == 0x202F || code == 0x205F || code == 0x3000;
+    }
 
     std::expected<String, String> ExportProgramName(StringView manifestName) {
         const String spaced = SingleSpaced(manifestName);

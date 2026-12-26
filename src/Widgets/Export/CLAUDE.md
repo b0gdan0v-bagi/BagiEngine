@@ -9,6 +9,8 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
 | `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
 | `ExportApp.{h,cpp}` | the export a macOS package of the editor makes by itself ("The export without the script"); no ImGui |
+| `ExportStreamed.{h,cpp}` | what a project's web page publishes beside itself: the files of its `streamed/` folders, their index and the refusal of a scene that names one; no ImGui |
+| `ExportWebApp.{h,cpp}` | the project's `web/app.json`, and the web app manifest and icons of its page; no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
@@ -35,6 +37,13 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 - Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.
 - **Thread.** `StartPackageExport` plans on the main thread, so a refusal is a failed start, and runs the export on a thread of its own. Destroying the process cancels and joins it: a detached thread could outlive the services it uses. A cancel kills the running tool (`ToolRunLimits::cancel`), so neither waits for one. The tools have a far longer limit than `RunTool`'s own, since `ditto` and `codesign` take as long as the project is large.
 - `export.run` of its result starts the app with `open -n`; the app's name is read from the marker of the result folder.
+
+## The rules of a web page written twice
+
+`ExportStreamed` follows `tools/web/streamed_split.py` as `web_project.py` runs it on a project, `ExportWebApp` follows `read_app_file` / `write_web_app` of `tools/web/package.py`. **`tools/export/tests/web_page_cases.json` holds both sides to the same output**: a change of either rule adds or changes a case there.
+
+- The index is the script's byte for byte (order, Python's escaping and URL quoting); the refusal sentences are the script's. The web manifest is the same JSON, not the same text, and a generated icon the same picture, not the same file.
+- The names a scene and its node files bring are read from the parsed XML, where the script matches patterns in the text, and from the project itself, where the script reads a staged copy. A node file that does not parse stops an export only when the scene loads it.
 
 ## Process
 
@@ -78,4 +87,4 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.

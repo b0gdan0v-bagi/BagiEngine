@@ -28,6 +28,9 @@ namespace BECore {
         Vector<ExportUsageText> usage;
     };
 
+    /// Whether the script's `str.strip` takes @p code away: a text of nothing else is blank
+    [[nodiscard]] bool IsExportBlank(char32_t code);
+
     /// The manifest's `name` as a file name; an error sentence when nothing usable is left or the name is taken by one of the engine's programs
     [[nodiscard]] std::expected<String, String> ExportProgramName(StringView manifestName);
 
