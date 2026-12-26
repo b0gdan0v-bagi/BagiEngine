@@ -13,9 +13,10 @@ namespace BECore {
      * @brief What goes with the next message of one agent chat: the selected node's path or the file chosen last, and whether there is a message to go with
      *
      * The program's input box cannot be read, so the message is what the keys and pastes of the person made of it since it was last sent (Enter) or
-     * dropped (Esc, Ctrl+C). Whatever is in doubt sends nothing: fewer than `kAttachmentMinTyped` characters; a line that starts as a command of the
-     * program (`/`, `!`, `#`: the path would be its argument, and after `!` a shell's); an Enter after `\` (a new line) or in a word that starts
-     * with `@` (it takes a completion), after which counting goes on.
+     * dropped (Esc, Ctrl+C). A chord that takes out more than one character (Ctrl+U, Ctrl+W, Ctrl+K, Backspace with Ctrl or Alt) leaves an unknown
+     * rest, so the count starts again while a command stays one. Whatever is in doubt sends nothing: fewer than `kAttachmentMinTyped` characters; a
+     * line that starts as a command of the program (`/`, `!`, `#`: the path would be its argument, and after `!` a shell's); an Enter after `\` (a new
+     * line) or in a word that starts with `@` (it takes a completion), after which counting goes on.
      *
      * A path comes from data: what is held, shown and pasted has a space for every control character and line separator.
      */
@@ -53,6 +54,8 @@ namespace BECore {
 
     private:
         [[nodiscard]] StringView TakeMention();
+        /// An unknown part of the input is gone
+        void NoteLineEdit();
 
         String _nodePath;
         String _filePath;
@@ -65,6 +68,7 @@ namespace BECore {
         bool _lineStart = true;
         bool _wordStart = true;
         bool _completing = false;  // the last word starts with `@`
+        bool _partial = false;     // a chord took out an unknown part: the input may hold more than was counted
     };
 
 }  // namespace BECore

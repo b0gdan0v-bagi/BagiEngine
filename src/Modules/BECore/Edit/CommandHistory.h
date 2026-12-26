@@ -56,6 +56,10 @@ namespace BECore {
         StringView component;
         /// The place of that component among all components of its node, at the time of the edit
         size_t componentPlace = 0;
+        /// Of a Move of a component: the place it had
+        size_t componentFrom = 0;
+        /// Of a Remove of a node: the runtime ids of the nodes that left with it
+        Vector<uint64_t> below;
         /// The name of the node an Add or a Remove of a node is about, which may be in no tree any more; static storage
         StringView name;
         /// The views look at the command and are good until it changes or describes itself again. An Add or a Remove of a list element names the element

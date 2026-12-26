@@ -597,7 +597,7 @@ namespace BECore {
             }
             // Asked after the save: with a content overlay the file has moved to the copy
             const EditorDocumentState state = target->document->GetInfo();
-            context.service.ReportFileTouch(state.path);
+            context.service.ReportFileTouch(state.path, ControlFileChange::Saved);
             DocumentSaveAnswer answer;
             answer.document = TextView(target->id);
             answer.file = TextView(state.file);

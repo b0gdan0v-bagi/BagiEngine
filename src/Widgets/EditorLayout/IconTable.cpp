@@ -90,6 +90,7 @@ namespace BECore {
             {"package-open", ICON_LC_PACKAGE_OPEN},
             {"package-plus", ICON_LC_PACKAGE_PLUS},
             {"palette", ICON_LC_PALETTE},
+            {"paperclip", ICON_LC_PAPERCLIP},
             {"pause", ICON_LC_PAUSE},
             {"pencil", ICON_LC_PENCIL},
             {"pentagon", ICON_LC_PENTAGON},

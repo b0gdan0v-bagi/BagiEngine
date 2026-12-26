@@ -14,6 +14,8 @@ namespace BECore {
         constexpr char kCarriageReturn = '\r';
         constexpr char kEscape = '\x1b';
         constexpr char kInterrupt = 'c';  // with Ctrl
+        // With Ctrl: kill to the start of the line, the word behind, to the end of the line
+        constexpr StringView kKillChords = "uwk";
 
         bool IsControl(char32_t c) {
             return c < kFirstPrintable || (c >= kFirstControlAfterAscii && c <= kLastC1Control) || c == kLineSeparator || c == kParagraphSeparator;
@@ -78,19 +80,24 @@ namespace BECore {
     StringView AgentAttachment::NoteStroke(const TerminalKeyStroke& stroke) {
         if (stroke.isText) {
             // The chords a terminal turns into the bytes of Enter, Esc and the interrupt
-            const bool interrupt = stroke.text == kInterrupt && (stroke.modifiers & kTerminalModCtrl) != 0;
-            if (interrupt || stroke.text == kCarriageReturn || stroke.text == kEscape) {
+            const bool ctrl = (stroke.modifiers & kTerminalModCtrl) != 0;
+            if ((ctrl && stroke.text == kInterrupt) || stroke.text == kCarriageReturn || stroke.text == kEscape) {
                 Forget();
+            } else if (ctrl && kKillChords.find(stroke.text) != StringView::npos) {
+                NoteLineEdit();
             }
             return {};
         }
         if (stroke.key == TerminalKey::Escape) {
             Forget();
         } else if (stroke.key == TerminalKey::Backspace) {
-            if (_typed <= 1) {
+            if ((stroke.modifiers & (kTerminalModCtrl | kTerminalModAlt)) != 0) {
+                NoteLineEdit();  // a whole word
+            } else if (_typed <= 1 && !_partial) {
                 Forget();
             } else {
-                --_typed;
+                _typed -= _typed > 0 ? 1 : 0;
+                _lineStart = _lineStart || _typed == 0;
                 _last = 0;
             }
         } else if (stroke.key == TerminalKey::Enter && stroke.modifiers == 0) {
@@ -120,6 +127,15 @@ namespace BECore {
         return _mention;
     }
 
+    void AgentAttachment::NoteLineEdit() {
+        _typed = 0;
+        _last = 0;
+        _lineStart = true;
+        _wordStart = true;
+        _completing = false;
+        _partial = true;
+    }
+
     void AgentAttachment::Forget() {
         _typed = 0;
         _last = 0;
@@ -127,6 +143,7 @@ namespace BECore {
         _lineStart = true;
         _wordStart = true;
         _completing = false;
+        _partial = false;
     }
 
 }  // namespace BECore

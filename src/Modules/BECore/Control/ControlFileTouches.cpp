@@ -6,8 +6,11 @@ namespace BECore {
 
     void ControlFileTouches::Record(PassKey<ControlService>, ControlClient& client, StringView path, ControlFileChange change) {
         auto* found = eastl::find_if(_touches.begin(), _touches.end(), [path](const ControlFileTouch& touch) { return StringView(touch.path) == path; });
-        // A save of a file the person has not decided on leaves it one that was made
-        const bool wasPastUndo = found != _touches.end() && found->pastUndo && !found->settled;
+        const bool waits = found != _touches.end() && !found->settled;
+        // A later report of a file the person has not decided on leaves it one that was made
+        const bool wasPastUndo = waits && found->pastUndo;
+        // And a save over a change that waits leaves the wait that change's
+        const bool savedOnly = change == ControlFileChange::Saved && (!waits || found->savedOnly);
         if (found == _touches.end() && _touches.size() == kCapacity) {
             found = _touches.begin();
         }
@@ -22,6 +25,7 @@ namespace BECore {
         touch.client = &client;
         touch.pastUndo = wasPastUndo || change == ControlFileChange::PastUndo;
         touch.settled = false;
+        touch.savedOnly = savedOnly;
         ++_version;
     }
 

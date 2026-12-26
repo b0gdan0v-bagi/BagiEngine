@@ -44,6 +44,9 @@ namespace BECore {
         into.action = _presentAfter ? EditAction::Add : EditAction::Remove;
         into.node = _node;
         into.name = _name.ToStringView();
+        if (!_presentAfter) {
+            _snapshot.AppendIdsBelow(into.below);
+        }
     }
 
     void SceneComponentPresenceCommand::Describe(EditDescription& into) const {
@@ -58,6 +61,7 @@ namespace BECore {
         into.node = _after.node;
         into.component = _after.type;
         into.componentPlace = _after.index;
+        into.componentFrom = _before;
     }
 
     void SceneNodeMoveCommand::Describe(EditDescription& into) const {

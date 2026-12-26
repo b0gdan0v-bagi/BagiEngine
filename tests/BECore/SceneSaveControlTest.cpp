@@ -207,6 +207,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_service.FileTouches().Size(), 1u);
         EXPECT_EQ(_service.FileTouches().At(0).path, "config/SceneConfig.xml");
+        EXPECT_TRUE(_service.FileTouches().At(0).savedOnly) << "a save alone asks for no decision";
     }
 
     TEST_F(SceneSaveControlTest, ANodeElementUnderAnotherNameIsSavedAsOneNodeHoweverOftenItIsSaved) {

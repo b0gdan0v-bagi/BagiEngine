@@ -104,7 +104,8 @@ namespace BECore {
         SceneProvider activeScene;            ///< the scene the editor shows, or null
         ContentDocuments* documents = nullptr;
         ControlFileTouches* files = nullptr;
-        /// The virtual path of the file the scene is saved into; its touch is settled with the last card of the scene. Empty leaves it as it is
+        /// The virtual path of the file the scene is saved into; its touch is settled with the last card of the scene. With none set the list knows no
+        /// file of the scene
         MoveOnlyFunction<String()> sceneFile;
     };
 
@@ -212,6 +213,9 @@ namespace BECore {
 
         /// Settles the touch of the file of a card that was just decided, unless another card of it waits; @p path as the card's, empty for the scene
         void SettleDecidedFile(const String& path);
+
+        /// Settles the touches that only saves made and whose file no card names. Not in a Play, which has set the earlier cards of the scene aside
+        void SettleSaves(const Key& key);
 
         /// Moves with the history of every document a client wrote, and with its closing
         [[nodiscard]] uint64_t StampDocuments() const;

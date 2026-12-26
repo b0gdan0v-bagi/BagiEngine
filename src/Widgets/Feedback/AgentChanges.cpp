@@ -86,12 +86,70 @@ namespace BECore {
             value.assign(kept.data(), kept.size());
         }
 
+        /// Moves the places of the known rows of a node along with a component of it that came, went or moved, so that a later write joins the rows of
+        /// its own component. The rows of a removed one stay: it has no place left
+        void ShiftPlaces(Vector<AgentChangeRow>& rows, const EditDescription& description) {
+            if (description.component.empty() || !description.changes.empty() || description.action == EditAction::Write) {
+                return;  // a node, a field or a list element moves no component
+            }
+            const size_t to = description.componentPlace;
+            const size_t from = description.componentFrom;
+            for (AgentChangeRow& row : rows) {
+                if (row.node != description.node || row.component.empty() || (row.action == EditAction::Remove && row.field.empty())) {
+                    continue;
+                }
+                const size_t at = row.componentIndex;
+                if (description.action == EditAction::Add && at >= to) {
+                    ++row.componentIndex;
+                } else if (description.action == EditAction::Remove && at > to) {
+                    --row.componentIndex;
+                } else if (description.action == EditAction::Move) {
+                    if (at == from) {
+                        row.componentIndex = static_cast<uint32_t>(to);
+                    } else if (from < at && at <= to) {
+                        --row.componentIndex;
+                    } else if (to <= at && at < from) {
+                        ++row.componentIndex;
+                    }
+                }
+            }
+        }
+
+        /// Drops what a removed node took with it: every row of a node below it that came in the run, and of the others what only a node still there
+        /// could show. @p cameWithIt says the removed node itself came in the run, so all below it did that was not moved there
+        void DropBelow(Vector<AgentChangeRow>& rows, const Vector<uint64_t>& below, bool cameWithIt) {
+            const auto isNodeRow = [](const AgentChangeRow& row, EditAction action) { return row.action == action && row.component.empty() && row.field.empty(); };
+            const auto holds = [](const Vector<uint64_t>& ids, uint64_t id) { return eastl::find(ids.begin(), ids.end(), id) != ids.end(); };
+            Vector<uint64_t> added;
+            Vector<uint64_t> moved;
+            for (const AgentChangeRow& row : rows) {
+                if (isNodeRow(row, EditAction::Add)) {
+                    added.push_back(row.node);
+                } else if (isNodeRow(row, EditAction::Move)) {
+                    moved.push_back(row.node);
+                }
+            }
+            rows.erase(eastl::remove_if(rows.begin(), rows.end(),
+                                        [&](const AgentChangeRow& row) {
+                                            if (!holds(below, row.node)) {
+                                                return false;
+                                            }
+                                            const bool cameInTheRun = holds(added, row.node) || (cameWithIt && !holds(moved, row.node));
+                                            return cameInTheRun || (row.action != EditAction::Remove && !isNodeRow(row, EditAction::Move));
+                                        }),
+                       rows.end());
+        }
+
         /// Takes a node, a component or a list element that came, went or moved into @p rows
         void AddStructure(Vector<AgentChangeRow>& rows, const EditDescription& description, const String& label) {
             const String field = description.changes.empty() ? String{} : description.changes.front().path;
             // A list element is named by its place, which says nothing about which element an earlier row meant: its rows are all kept
             if (field.empty()) {
                 const bool isNode = description.component.empty();
+                // An added one takes a place others move from, a moved one is looked for where it is now; a removed one's rows go first
+                if (description.action != EditAction::Remove) {
+                    ShiftPlaces(rows, description);
+                }
                 const auto ofThing = [&](const AgentChangeRow& row) { return isNode ? row.node == description.node : IsOfThing(row, description); };
                 const auto had = [&](EditAction action) {
                     return eastl::any_of(rows.begin(), rows.end(),
@@ -105,6 +163,10 @@ namespace BECore {
                     // What is gone has no fields left to show, and what came and went in one run is no change. An earlier removal is of another
                     // component, whose place this one has taken
                     rows.erase(eastl::remove_if(rows.begin(), rows.end(), [&](const AgentChangeRow& row) { return row.action != EditAction::Remove && ofThing(row); }), rows.end());
+                    ShiftPlaces(rows, description);
+                    if (isNode) {
+                        DropBelow(rows, description.below, cameInTheRun);
+                    }
                     if (cameInTheRun) {
                         return;
                     }
@@ -445,8 +507,27 @@ namespace BECore {
         ReadDocuments(key);
         // Serials count over every history, so they say which card changed last
         eastl::sort(_groups.begin(), _groups.end(), [](const AgentChangeGroup& a, const AgentChangeGroup& b) { return a.id.last > b.id.last; });
+        SettleSaves(key);
         ReadFiles();
         IndexRows();
+    }
+
+    void AgentChanges::SettleSaves(const Key& key) {
+        if (_touches == nullptr || key.trial) {
+            return;
+        }
+        const String sceneFile = _sceneFile ? _sceneFile() : String{};
+        for (size_t i = 0; i < _touches->Size(); ++i) {
+            const ControlFileTouch& touch = _touches->At(i);
+            if (touch.settled || !touch.savedOnly) {
+                continue;
+            }
+            const bool carded = eastl::any_of(_groups.begin(), _groups.end(), [&](const AgentChangeGroup& group) { return touch.path == (group.document.empty() ? sceneFile : group.path); });
+            if (!carded) {
+                _touches->Settle(touch.sequence);
+                _key->files = _touches->GetVersion();  // read below, so it is no reason to read again
+            }
+        }
     }
 
     void AgentChanges::IndexRows() {

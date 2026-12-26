@@ -12,6 +12,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -25,6 +26,7 @@
 #include <Common/TestFiles.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/MemoryDocuments.h>
+#include <LuauHost/ScriptComponent.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/PanelShell/PanelRail.h>
 #include <Widgets/Feedback/AgentChanges.h>
@@ -230,6 +232,73 @@ namespace BECore::Tests {
         ASSERT_EQ(group.rows.size(), 1u);
         EXPECT_EQ(group.rows.front().action, EditAction::Remove);
         EXPECT_EQ(group.rows.front().nodePath, "Cell");
+    }
+
+    TEST_F(AgentChangesTest, WhatWasBelowARemovedNodeAndCameInTheRunIsNoRow) {
+        _author = "editor";
+        ASSERT_TRUE(_history.AddNode(*_scene, "Old"_intern, &Node("Board")));
+        _author = "tool";
+        _history.BeginGroup(*_scene, "Tree");
+        const IntrusivePtr<SceneNode> parent = _history.AddNode(*_scene, "Temporary"_intern);
+        ASSERT_TRUE(parent);
+        const IntrusivePtr<SceneNode> child = _history.AddNode(*_scene, "Child"_intern, parent.Get());
+        ASSERT_TRUE(child);
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, *child, 2));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, *parent));
+        // Of a copy, what is below it came with it and has no row of its own
+        const IntrusivePtr<SceneNode> copy = _history.DuplicateNode(*_scene, Node("Board"));
+        ASSERT_TRUE(copy);
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Require(FindNodeBelow(*copy, "Old")), 3));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, *copy));
+        // Of a node that was there before, what was below it is gone with it
+        ASSERT_TRUE(_history.SetNodeLayer(*_scene, Require(FindNodeBelow(Node("Board"), "Old")), 4));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Board")));
+        ASSERT_TRUE(_history.EndGroup());
+
+        const AgentChangeGroup& group = Group(0);
+        ASSERT_EQ(group.rows.size(), 1u);
+        EXPECT_EQ(group.rows.front().action, EditAction::Remove);
+        EXPECT_EQ(group.rows.front().nodePath, "Board");
+    }
+
+    TEST_F(AgentChangesTest, ARowFollowsItsScriptWhenAnotherIsRemovedOrMoved) {
+        const auto addScript = [this](const char* name) {
+            pugi::xml_document document;
+            const String text = Format(R"(<component type="ScriptComponent" script="{}"/>)", name);
+            ASSERT_TRUE(document.load_string(text.c_str()));
+            ASSERT_TRUE(_history.AddComponent(*_scene, Node("Cell"), DeserializeComponent(document.document_element(), "test")));
+        };
+        const auto script = [this](size_t place) -> ScriptComponent& { return static_cast<ScriptComponent&>(Require(At(Node("Cell").GetComponents(), place))); };
+        const auto write = [this, &script](size_t place, const char* value) {
+            IComponent* const components[] = {&script(place)};
+            SceneEditCapture capture;
+            _history.BeginEdit(*_scene, capture, components);
+            script(place)._script = value;
+            ASSERT_TRUE(_history.CommitEdit(*_scene, capture, "Write"));
+        };
+        _author = "editor";
+        addScript("first");
+        addScript("second");
+        addScript("third");
+
+        _author = "tool";
+        _history.BeginGroup(*_scene, "Scripts");
+        write(2, "third, once");
+        write(1, "second, once");
+        ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("Cell"), script(0)));
+        write(1, "third, twice");
+        ASSERT_TRUE(_history.MoveComponent(*_scene, Node("Cell"), script(1), 0));
+        write(0, "third, at last");
+        write(1, "second, at last");
+        ASSERT_TRUE(_history.EndGroup());
+
+        Vector<String> writes;
+        for (const AgentChangeRow& row : Group(0).rows) {
+            if (row.action == EditAction::Write) {
+                writes.push_back("{}: {} -> {}"_format(row.componentIndex, row.before.c_str(), row.after.c_str()));
+            }
+        }
+        EXPECT_EQ(writes, (Vector<String>{"0: third -> third, at last", "1: second -> second, at last"}));
     }
 
     TEST_F(AgentChangesTest, OnlyTheTopRunIsRevertedAndTheOneBelowFollows) {
@@ -544,6 +613,51 @@ namespace BECore::Tests {
         ASSERT_TRUE(_changes.Keep(idOf(false, 0)));
         _changes.Update();
         EXPECT_EQ(files(), 0u);
+    }
+
+    TEST_F(AgentChangesTest, ASaveAsksForNoDecisionOfItsOwn) {
+        _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches(), [] { return String("config/Scenes.xml"); }});
+        AddDocument();
+        const auto files = [this] {
+            _changes.Update();
+            return _changes.CountChangedFiles();
+        };
+        const auto saveScene = [this] { Touch("config/Scenes.xml", ControlFileChange::Saved); };
+        const auto saveConfig = [this] { Client("doc_save", R"({"document":"config:App"})"); };
+
+        saveScene();
+        saveConfig();
+        EXPECT_EQ(files(), 0u) << "what was saved is the person's";
+
+        Layer("tool", "Cell", 4);
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        saveScene();
+        saveConfig();
+        EXPECT_EQ(files(), 2u) << "a card of each file waits";
+        ASSERT_TRUE(_changes.Keep(Group(1).id));
+        ASSERT_TRUE(_changes.Keep(Group(0).id));
+        EXPECT_EQ(files(), 0u);
+
+        saveScene();
+        saveConfig();
+        EXPECT_EQ(files(), 0u) << "a save after Keep takes no decision back";
+
+        Layer("tool", "Cell", 5);
+        saveScene();
+        EXPECT_EQ(files(), 1u) << "a change made since the decision waits";
+    }
+
+    TEST_F(AgentChangesTest, ASavedFileStillWaitsAfterAPlayThatSetItsCardAside) {
+        _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches(), [] { return String("config/Scenes.xml"); }});
+        Layer("tool", "Cell", 4);
+        Touch("config/Scenes.xml", ControlFileChange::Saved);
+        _changes.Update();
+
+        _history.OpenTrial();
+        _changes.Update();
+        _history.DropTrial();
+        _changes.Update();
+        EXPECT_EQ(_changes.CountChangedFiles(), 1u);
     }
 
     TEST_F(AgentChangesTest, AnUpdateReadsNoFileOfADocument) {

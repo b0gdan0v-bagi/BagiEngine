@@ -79,6 +79,34 @@ namespace BECore::Tests {
         EXPECT_EQ(Enter(attachment), "") << "one character is left";
     }
 
+    TEST(AgentAttachmentTest, AChordThatErasesMoreThanACharacterStartsTheCountAgain) {
+        AgentAttachment attachment;
+        attachment.ChooseNode("Canvas/Button");
+        const TerminalKeyStroke chords[] = {Chord('u', kTerminalModCtrl), Chord('w', kTerminalModCtrl), Chord('k', kTerminalModCtrl), Key(TerminalKey::Backspace, kTerminalModCtrl),
+                                            Key(TerminalKey::Backspace, kTerminalModAlt)};
+
+        for (const TerminalKeyStroke& chord : chords) {
+            attachment.NoteTyped("hello");
+            EXPECT_EQ(attachment.NoteStroke(chord), "");
+            EXPECT_EQ(Enter(attachment), "");
+
+            attachment.NoteTyped("hello");
+            EXPECT_EQ(attachment.NoteStroke(chord), "");
+            EXPECT_EQ(Typed(attachment, "a new one"), " Canvas/Button");
+
+            // The command may still stand in front of what was erased
+            attachment.NoteTyped("/model x");
+            EXPECT_EQ(attachment.NoteStroke(chord), "");
+            attachment.NoteTyped("o");
+            EXPECT_EQ(attachment.NoteStroke(Key(TerminalKey::Backspace)), "");
+            EXPECT_EQ(Typed(attachment, "opus"), "");
+
+            attachment.NoteTyped("hello");
+            EXPECT_EQ(attachment.NoteStroke(chord), "");
+            EXPECT_EQ(Typed(attachment, "/clear"), "") << "a command typed over what was erased";
+        }
+    }
+
     TEST(AgentAttachmentTest, ACommandOfTheProgramGetsNoPath) {
         AgentAttachment attachment;
         attachment.ChooseNode("Canvas/x; rm -rf");
