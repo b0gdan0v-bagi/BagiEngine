@@ -1,0 +1,28 @@
+# My GPU machine
+
+The editor's way to order art from the owner's machine with ComfyUI through a server on the net, with no Python and no service on this computer. The editor orders an order text (`tools/artgen/ci/order/CLAUDE.md`), the server runs it, the editor takes the files back. Editor only.
+
+## The server's API
+
+This is the contract the server implements; a change here is a change of the server. Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
+
+| Request | Answer |
+|---|---|
+| `GET /status` | `{"machine": {"state": "online" or "busy" or "offline", "note"}, "presets": [names]}` |
+| `POST /orders` `{"app", "count", "key", "order": "artgen-order: 1\n{...}\n", "preset"}` | `{"id"}`; the same `key` again answers the same id, so a lost answer is safe. 401/403 token, 422 order refused, 409/429 refused |
+| `GET /orders` | `{"orders": [{"id", "key", "app", "state"}]}`, this token's kept ones |
+| `GET /orders/{id}` | `{"id", "state": "queued" or "running" or "done" or "failed" or "canceled", "ahead"?, "percent"?, "note"?, "files": [{"n", "artifact", "name", "size", "sha256", "provenance"}]}`; `files` when done |
+| `GET /orders/{id}/files/{n}` | 200 with the bytes, never a redirect; 410 when they are gone |
+| `POST /orders/{id}/cancel` `{}` | `{}` |
+
+- An `id` is 1 to 64 of `A-Z a-z 0-9 _ -`. `artifact` is `art` or `models`; `name` is a plain file name; `sha256` is hex of the file's bytes; `provenance` is the file's `.artgen.json` record as an object.
+- What the server does behind it: it runs the pipeline `artgen` of the engine's repository with the job `generate` only (no gate `pick`, no `pack`), hands `order` to the step as the subject's file and `app` and `count` as the params, lists the files of the artifacts `art` and `models`, serves their bytes itself and issues and revokes a token that can do only this.
+
+## Reading an answer
+
+`ArtGenGpuWire` writes each request body and reads each answer. Every text of an answer is a stranger's.
+
+- An unknown key is ignored; a missing or mistyped optional one is its default. A body that is no JSON object is an error sentence that quotes nothing of it, so an HTML page of a proxy is never shown. A refusal's `detail` is shown as one line.
+- **An order state this build does not know is still waiting**; an unknown machine state forbids nothing.
+- **Caps** (`kMaxArtGenGpu*`): presets, rows of the list, files and their size; a text is cut at a character boundary. An id is never cut. A `provenance` over its cap is left out and its file kept.
+- **A file row is refused** (counted, one warning) for a `name` that is absolute, holds `..`, a separator or a drive, starts or ends with a dot or a space, is a Windows device or has a character beyond ASCII letters, digits and `_ - . ( ) +` and space; a bad `sha256`, `size` or `n`; a second row of one `n` or one name in any case.

@@ -4,7 +4,7 @@
 
 The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**; the editor knows no model, and a provider only as the service describes it. Editor only.
 
-The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
+The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
 
 ## The contract
 
