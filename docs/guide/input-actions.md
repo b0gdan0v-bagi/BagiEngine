@@ -108,6 +108,43 @@ Such an axis reads how far the mouse moved in the last frame, in the units of th
 
 A game that looks around also wants the cursor out of the way. A script asks with `input:captureCursor()` and gives it back with `input:releaseCursor()`; C++ calls `Request` of `CoreManager::GetCursorCapture()`. The cursor is then hidden and locked while the game plays and its window has the focus. A pause or a switch to another program only suspends it. In the editor the cursor stays yours until you click the Viewport in Play, and Escape takes it back. In a browser it takes a click too. While it is captured a click hits no button of a screen, so release the cursor before you show a menu. A Python script moves the mouse with `mouse_move` (`dx`, `dy`), the way to test a look with no hands.
 
+## Touch controls
+
+A phone has no keys. Two parts of a UI screen stand in for them: a stick feeds two axes, and a button holds an action. They use the names of `InputActions.xml`, so a script does not change: `input:axis("MoveX")` and `input:down("Jump")` answer as they do for a key, and the button sends `Jump` once as it goes down. Several fingers work at once, so one holds the stick while another presses the button.
+
+The folder `docs/guide/examples/touch-controls/` has both on a screen of their own, on the engine's `MoveX`, `MoveY` and `Jump`. Its sparks are the ones from the start of this page, now waiting for `Jump`:
+
+<!-- source: docs/guide/examples/touch-controls/config/SceneConfig.xml -->
+```xml
+<component type="UICanvasComponent" showOn="Touch" useSafeArea="true">
+  <elements>
+    <element type="UIElement" name="Stick" anchor="BottomLeft" x="40" y="-40" width="220" height="220">
+      <components>
+        <component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" />
+      </components>
+    </element>
+    <element type="UIElement" name="Jump" anchor="BottomRight" x="-60" y="-60" width="140" height="140" color="255,255,255,64" cornerRadius="70">
+      <components>
+        <component type="UITouchButtonComponent" action="Jump" />
+      </components>
+    </element>
+  </elements>
+</component>
+```
+
+`showOn="Touch"` keeps the screen off a desktop. It shows on a phone or a tablet, in a phone's browser, and on any machine once a finger has touched its window. The editor shows it while you edit, and in Play when you pick a phone in the size picker of the viewport. `useSafeArea` keeps the controls clear of a notch.
+
+The stick's `deadzone` is the part around its centre that counts as no push. A finger that slides off a control still holds it, until it lifts. A finger gives no mouse movement, so a stick does not feed an axis of the mouse, such as `LookX` above.
+
+To try the controls with a mouse, copy the example, write `showOn="Always"` in your copy, and start the demo on it. A click on the button bursts the sparks, and a drag on the stick moves its knob:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-touch
+cp -r docs/guide/examples/touch-controls/config $HOME/bagi-touch/
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-touch
+```
+
 ## The same in C++
 
 A component listens in `OnAttached`, with one line, and the handler gets the event. This is the demo's `DemoControlsComponent`, the part of the demo that answers the slider above:

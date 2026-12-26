@@ -64,6 +64,25 @@ A button is an entry of a canvas's `elements`. Add it with `scene_list_insert(no
  ]}
 ```
 
+## Touch controls
+<!-- keywords: touch controls, on-screen stick, joystick, virtual button, mobile, phone, tablet -->
+
+A `UITouchStickComponent` is an on-screen stick, a `UITouchButtonComponent` a button that holds an action. Both feed `config/InputActions.xml` names (the engine's has `MoveX`, `MoveY`, `Jump`), so a script reads `input:axis` and `input:down` as from a key, several fingers at once.
+
+Give them a canvas of their own, shown on a touch device only: `scene_add_node(name="TouchControls", layer=100, components=[{"type": "UICanvasComponent", "showOn": "Touch", "useSafeArea": true}])`. Add each of these with `scene_list_insert(node="TouchControls", component="UICanvasComponent", path="elements", value=...)`:
+
+```json
+{"type": "UIElement", "name": "Stick", "anchor": "BottomLeft", "x": "40", "y": "-40", "width": "220", "height": "220",
+ "components": [{"type": "UITouchStickComponent", "axisX": "MoveX", "axisY": "MoveY"}]}
+```
+
+```json
+{"type": "UIElement", "name": "Jump", "anchor": "BottomRight", "x": "-60", "y": "-60", "width": "140", "height": "140",
+ "color": "255,255,255,64", "cornerRadius": "70", "components": [{"type": "UITouchButtonComponent", "action": "Jump"}]}
+```
+
+A desktop hides it, also in a play. To try it there, `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Always")`, run `play` with `paused`, `step`, `ui_click` with `name` `Jump`, `step` and `stop`, then `scene_set(node="TouchControls", component="UICanvasComponent", path="showOn", value="Touch")` and `scene_save()`. `ui_click` presses and releases at once: `ActionEvent` of `Jump` reaches the game, `input:down` never sees it held. `input_action` drives the stick's axes.
+
 ## Hide or disable an element
 <!-- keywords: hide, hidden, show element, disable, disabled, grey out, visible -->
 
