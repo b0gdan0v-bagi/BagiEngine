@@ -11,8 +11,9 @@
 
 namespace BECore {
 
-    /// The type of the field a track writes, which says which value fields of its keys are read
-    CORE_ENUM(ClipTrackKind, uint8_t, Float, Bool, Color, Vec2)
+    /// What a track writes, which says which value fields of its keys are read: a field of the type of that name, and for `Rotation` a `Quat`
+    /// field from three angles in degrees. New values go at the end: a cooked clip holds the number
+    CORE_ENUM(ClipTrackKind, uint8_t, Float, Bool, Color, Vec2, Rotation)
 
     namespace ClipLimits {
         inline constexpr size_t kMaxTracks = 256;         ///< a clip file is content: more tracks than this is refused by the loader
@@ -47,8 +48,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD float time = 0.0f;                 ///< seconds from the start of the clip
         BE_REFLECT_FIELD EaseType ease = EaseType::Linear;  ///< the curve from this key to the next one; the last key's is unused
-        BE_REFLECT_FIELD float value = 0.0f;                ///< a `Float` track's value, the x of a `Vec2` track
-        BE_REFLECT_FIELD float valueY = 0.0f;               ///< the y of a `Vec2` track
+        BE_REFLECT_FIELD float value = 0.0f;                ///< a `Float` track's value, the x of a `Vec2` track, the degrees about X of a `Rotation` track
+        BE_REFLECT_FIELD float valueY = 0.0f;               ///< the y of a `Vec2` track, the degrees about Y of a `Rotation` track
+        BE_REFLECT_FIELD float valueZ = 0.0f;               ///< the degrees about Z of a `Rotation` track
         BE_REFLECT_FIELD bool on = false;                   ///< a `Bool` track's value
         BE_REFLECT_FIELD Color color{255, 255, 255, 255};   ///< a `Color` track's value
     };

@@ -107,6 +107,7 @@ namespace BECore::Fuzz {
                     FUZZ_CHECK(IsKnown(key.ease));
                     FUZZ_CHECK(IsWithin(key.value, -kMaxValue, kMaxValue));
                     FUZZ_CHECK(IsWithin(key.valueY, -kMaxValue, kMaxValue));
+                    FUZZ_CHECK(IsWithin(key.valueZ, -kMaxValue, kMaxValue));
                 }
             }
             FUZZ_CHECK(clip.events.size() <= kMaxEvents);

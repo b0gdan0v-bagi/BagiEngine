@@ -12,13 +12,13 @@ An `AnimationPlayerComponent` (list_types(base="IComponent", creatable=True) lis
 - `clip.subTracks` start another clip, a particle emitter or a sound at a `start` time (describe_type("ClipSubTrack")); `clip.events` are named moments for code.
 
 ## Tracks and keys
-<!-- keywords: track, keys, ease, path, kind, Float, Color, Vec2 -->
+<!-- keywords: track, keys, ease, path, kind, Float, Color, Rotation -->
 
 A track is an element of `clip.tracks` (scene_list_insert(path="clip.tracks"), or an entry of the scene_put list). It writes one field.
 
 - `path` is `component/<Type>/<field>` on the node of the player and `child/<name>/component/<Type>/<field>` on a child (`child/` can nest). The field is held by value: not an element of a list, a map or an optional.
-- `kind` is the type of that field: `Float`, `Bool`, `Color` or `Vec2` (a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`).
-- `keys`: `time` in seconds from the start, `ease` (describe_type("ClipKey") lists the curves, default `Linear`) is the curve of the stretch that starts at this key, so the last key's is unused. A key reads only the value of its track's kind: `value` (a `Vec2`'s x, and `valueY` its y) for `Float`, `on` for `Bool`, `color` for `Color`.
+- `kind` is the type of that field: `Float`, `Bool`, `Color` or `Vec2` (a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`), or `Rotation` for a quaternion field such as `component/TransformComponent/rotation`.
+- `keys`: `time` in seconds from the start, `ease` (describe_type("ClipKey") lists the curves, default `Linear`) is the curve of the stretch that starts at this key, so the last key's is unused. A key reads only the value of its track's kind: `value` (a `Vec2`'s x, and `valueY` its y) for `Float`, `on` for `Bool`, `color` for `Color`. A `Rotation` key holds degrees about X, Y and Z in `value`, `valueY`, `valueZ`; each angle moves on its own (350 to 370 is 20 degrees, 0 to 360 a whole circle).
 - A `Color` is `{"r": 255, "g": 0, "b": 0, "a": 255}` in a scene_put entry; scene_set takes it whole as "#FF0000" or one channel: `clip.tracks[1].keys[1].color`.
 - Two keys at one time are a step. A value outside the field's range is dropped in silence.
 

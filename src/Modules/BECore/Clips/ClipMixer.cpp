@@ -4,6 +4,7 @@
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Clips/ClipBinder.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
 #include <cmath>
 
 namespace BECore {
@@ -21,9 +22,11 @@ namespace BECore {
                 return ClipTrackKind::Bool;
             } else if constexpr (std::is_same_v<T, Color>) {
                 return ClipTrackKind::Color;
-            } else {
-                static_assert(std::is_same_v<T, Vec2>);
+            } else if constexpr (std::is_same_v<T, Vec2>) {
                 return ClipTrackKind::Vec2;
+            } else {
+                static_assert(std::is_same_v<T, Vec3>);
+                return ClipTrackKind::Rotation;
             }
         }
 
@@ -121,7 +124,7 @@ namespace BECore {
         };
 
         template <typename T>
-        constexpr size_t kLanes = std::is_same_v<T, float> ? 1 : (std::is_same_v<T, Vec2> ? 2 : 4);
+        constexpr size_t kLanes = std::is_same_v<T, float> ? 1 : (std::is_same_v<T, Vec2> ? 2 : (std::is_same_v<T, Vec3> ? 3 : 4));
 
         /// The components of @p value as doubles, so the weighted sums lose nothing a float would
         inline void ToLanes(float value, double* lanes) {
@@ -130,6 +133,11 @@ namespace BECore {
         inline void ToLanes(const Vec2& value, double* lanes) {
             lanes[0] = value.x;
             lanes[1] = value.y;
+        }
+        inline void ToLanes(const Vec3& value, double* lanes) {
+            lanes[0] = value.x;
+            lanes[1] = value.y;
+            lanes[2] = value.z;
         }
         inline void ToLanes(const Color& value, double* lanes) {
             lanes[0] = value.r;
@@ -144,6 +152,8 @@ namespace BECore {
                 return static_cast<float>(lanes[0]);
             } else if constexpr (std::is_same_v<T, Vec2>) {
                 return Vec2{static_cast<float>(lanes[0]), static_cast<float>(lanes[1])};
+            } else if constexpr (std::is_same_v<T, Vec3>) {
+                return Vec3{static_cast<float>(lanes[0]), static_cast<float>(lanes[1]), static_cast<float>(lanes[2])};
             } else {
                 // Rounded to nearest, halves away from zero, as `Lerp(Color)`
                 const auto channel = [](double value) { return static_cast<unsigned char>(std::clamp(std::round(value), 0.0, 255.0)); };

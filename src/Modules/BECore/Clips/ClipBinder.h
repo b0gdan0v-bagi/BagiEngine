@@ -15,7 +15,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/Logger.h>
 #include <BECore/Math/Color.h>
+#include <BECore/Math/QuatDegrees.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -48,17 +50,31 @@ namespace BECore::ClipBinding {
     /// both ask it, so that what the check says is what the play does. Nothing is logged
     [[nodiscard]] std::expected<AnimationClip, String> AdmitNestedClip(BindScope& scope, const ClipSubTrack& subTrack, size_t depth);
 
-    /// One field a track writes: the component is held so the field outlives the node's membership of the scene
+    /// What a sample becomes in its field. A `Rotation` track samples three angles, so that each is interpolated and blended on its own
+    /// (350 to 370 is 20 degrees); the turn is made of them at the write
+    template <typename T>
+    const T& ToField(const T& sample) {
+        return sample;
+    }
+    inline Quat ToField(const Vec3& degrees) {
+        return QuatFromEulerDegrees(degrees);
+    }
+
+    /// The type of the field a sample of @p T is written to
+    template <typename T>
+    using FieldOf = std::remove_cvref_t<decltype(ToField(std::declval<const T&>()))>;
+
+    /// One field a track writes samples of @p T to: the component is held so the field outlives the node's membership of the scene
     template <typename T>
     struct TrackTarget {
         IntrusivePtr<IComponent> component;
         void* object = nullptr;
-        CompiledProperty<T> property;
+        CompiledProperty<FieldOf<T>> property;
         String field;  ///< the top-level field of the path, kept as text so a write formats nothing
 
         /// The checked write (`readonly`, `hidden` and `range` refuse in silence), then the component hears of it
         void Write(const T& value) const {
-            if (property.Set(object, value)) {
+            if (property.Set(object, ToField(value))) {
                 component->OnPropertyWritten(StringView(field.data(), field.size()));
             }
         }
@@ -144,7 +160,7 @@ namespace BECore::ClipBinding {
         return property.substr(0, property.find_first_of(".["));
     }
 
-    /// Resolves @p path to a field of type @p T below @p root: the one place that says what a track can write, shared by `PlayClip`, `CheckClip`
+    /// Resolves @p path to the field that takes samples of @p T below @p root: the one place that says what a track can write, shared by `PlayClip`, `CheckClip`
     /// and the mixer so that they cannot drift. Reads the tree only; the target holds its component
     template <typename T>
     std::expected<TrackTarget<T>, String> ResolveTarget(const SceneNode& root, StringView path) {
@@ -164,7 +180,7 @@ namespace BECore::ClipBinding {
         if (!object) {
             return std::unexpected(Format("the type '{}' is not registered", parts->component));
         }
-        auto property = CompileProperty<T>(*object.type, parts->property);
+        auto property = CompileProperty<FieldOf<T>>(*object.type, parts->property);
         if (!property.has_value()) {
             return std::unexpected(property.error().message);
         }
@@ -215,7 +231,7 @@ namespace BECore::ClipBinding {
 
     /// Binds @p track into @p timeline; the reason it cannot be, else nothing.
     ///
-    /// @p sink has `MakeSetter<T>(TrackTarget<T>&&)` for each of `float`, `bool`, `Color` and `Vec2`: a copyable callable taking `const T&` whose
+    /// @p sink has `MakeSetter<T>(TrackTarget<T>&&)` for each of `float`, `bool`, `Color`, `Vec2` and `Vec3`: a copyable callable taking `const T&` whose
     /// capture is one counted pointer (a tween setter holds `from`, `to` and the setter in `kTweenApplyBytes`), and `MakeGate()` (`BindEvents`)
     template <typename TSink>
     Optional<String> BindTrack(Timeline& timeline, TSink& sink, const SceneNode& root, const ClipTrack& track, float timeScale) {
@@ -228,6 +244,9 @@ namespace BECore::ClipBinding {
                 return BindKind<Color>(sink, root, track, [&](auto setter) { AddValueTrack<Color>(timeline, setter, track, [](const ClipKey& key) { return key.color; }, timeScale); });
             case ClipTrackKind::Vec2:
                 return BindKind<Vec2>(sink, root, track, [&](auto setter) { AddValueTrack<Vec2>(timeline, setter, track, [](const ClipKey& key) { return Vec2{key.value, key.valueY}; }, timeScale); });
+            case ClipTrackKind::Rotation:
+                return BindKind<Vec3>(sink, root, track,
+                                      [&](auto setter) { AddValueTrack<Vec3>(timeline, setter, track, [](const ClipKey& key) { return Vec3{key.value, key.valueY, key.valueZ}; }, timeScale); });
         }
         return {};
     }
