@@ -496,3 +496,28 @@ EDITOR_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "order_cpp"
 def test_the_order_the_editor_is_held_to_is_what_this_writer_writes():
     text = artgen_order_write.write_order(EDITOR_FIXTURE / "app", "hero", subjects_file=EDITOR_FIXTURE / "subjects.txt", app="order_cpp")
     assert text.encode("utf-8") == (EDITOR_FIXTURE / "golden.order").read_bytes()
+
+
+def test_the_editors_order_parses_and_its_presets_load_where_it_is_materialised(tmp_path):
+    order = artgen_order.parse_order((EDITOR_FIXTURE / "golden.order").read_text(encoding="utf-8"))
+    artgen_order.materialise(order, tmp_path / "app")
+    presets = {name: ci_generate.preset_of(tmp_path / "app", name) for name in (order.preset, *(item.preset for item in order.items if item.preset))}
+    assert set(presets) == {"hero", "sprite"} and order.seed is None
+    assert (tmp_path / "app" / "artgen" / "sketches" / "gem_red.png").is_file()
+
+
+@pytest.mark.parametrize("seed", [-1, 2**63, 1.5, True, "7", None])
+def test_a_bad_seed_refuses_the_order(seed):
+    data = {**good_order(), "seed": seed}
+    with pytest.raises(artgen_order.OrderError, match="seed"):
+        artgen_order.parse_order(text_of(data))
+
+
+@pytest.mark.parametrize("extra, first", [([], 41), (["--seed", "7"], 7)])
+def test_the_orders_seed_starts_a_run_that_is_given_none(checkout, extra, first):
+    subject = checkout.parent / "entry.txt"
+    subject.write_text(text_of({**good_order(), "seed": 41}), encoding="utf-8")
+    assert ci_generate.main(["--app-root", str(checkout), "--any-app", "--preset", "sprite", "--count", "1", "--generator", "fake",
+                             "--subject-file", str(subject), *extra]) == ci_generate.EXIT_OK
+    made = records(checkout)
+    assert (made["gem"]["seed"], made["rock"]["seed"]) == (first, first + 1)

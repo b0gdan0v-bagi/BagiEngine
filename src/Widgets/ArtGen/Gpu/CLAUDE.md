@@ -34,6 +34,7 @@ This is the contract the server implements; a change here is a change of the ser
 - **What an order carries leaves this computer.** Every file of the project (preset, workflow, picture) is followed through its links, and one that leads out of the project is not read.
 - The run's own reference (the panel's) replaces that of every preset of the order, so an engine starter is carried with it; a picture named by an absolute path inside the project is renamed from its folder.
 - It refuses what would send a wrong file or what the form can put right; node types, sizes and params are the server's to judge.
+- A text over `kMaxArtGenOrderBytes` has its pictures halved as the Python writer halves them (`ArtGenOrderPictures`). The PNG writer is its own (`ArtGenOrderPng`): the linked one writes RGBA only, and a grey or an opaque picture must lose the channels it does not use. The shrunk bytes are not the Python writer's.
 
 ## The sign-in
 

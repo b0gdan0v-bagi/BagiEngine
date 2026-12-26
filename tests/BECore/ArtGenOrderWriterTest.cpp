@@ -4,7 +4,10 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPng.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
+#include <random>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -28,6 +31,17 @@ namespace BECore::Tests {
         String Picture() {
             const Array<uint8_t, 4> rows{0, 80, 160, 255};
             return BuildPng(2, 2, 8, kPngGray, rows);
+        }
+
+        /// A picture that no compression makes small
+        String Noise(uint32_t side, uint32_t channels) {
+            std::mt19937 random(3);
+            Vector<uint8_t> pixels(static_cast<size_t>(side) * side * channels);
+            for (uint8_t& value : pixels) {
+                value = static_cast<uint8_t>(random() & 0xFF);
+            }
+            const Vector<uint8_t> png = EncodeArtGenOrderPng(side, side, channels, pixels);
+            return String(reinterpret_cast<const char*>(png.data()), png.size());
         }
 
         /// The body of an order: what follows the marker line
@@ -131,6 +145,34 @@ namespace BECore::Tests {
         const auto preset = Require(Require(body.Root().Find("presets")).Find("sprite"));
         EXPECT_EQ(Require(Require(preset.Find("workflow")).Text()), "sdxl_cutout");
         EXPECT_TRUE(preset.Find("reference").has_value());
+    }
+
+    TEST_F(ArtGenOrderWriterTest, ASeedTravelsOnlyWhenTheRunHasOne) {
+        ArtGenOrderRequest request = Request("sprite");
+        EXPECT_FALSE(Holds(Require(WriteArtGenOrder(request)), "\"seed\""));
+        request.seed = 0;
+        EXPECT_TRUE(Holds(Require(WriteArtGenOrder(request)), "\"seed\":0"));
+        request.seed = -1;
+        EXPECT_TRUE(Holds(Refusal(request), "seed"));
+    }
+
+    TEST_F(ArtGenOrderWriterTest, ABigPictureIsMadeSmallerUntilTheOrderFits) {
+        Put("art/big.png", Noise(600, 1));
+        ArtGenOrderRequest request = Request("sprite");
+        request.reference = ArtGenReference{String("init"), String("art/big.png"), std::nullopt, {}};
+
+        const String order = Require(WriteArtGenOrder(request));
+        EXPECT_LE(order.size(), kMaxArtGenOrderBytes);
+        EXPECT_TRUE(Holds(order, "\"art/big.png\":\"iVBOR"));
+    }
+
+    TEST_F(ArtGenOrderWriterTest, AnOrderThatCannotBeMadeSmallEnoughIsRefused) {
+        Put("art/noise.png", Noise(kMinArtGenOrderShrunkSide, 3));
+        ArtGenOrderRequest request = Request("sprite");
+        request.reference = ArtGenReference{String("init"), String("art/noise.png"), std::nullopt, {}};
+        const String refusal = Refusal(request);
+        EXPECT_TRUE(Holds(refusal, "left to make smaller"));
+        EXPECT_TRUE(Holds(refusal, "art/noise.png 256x256"));
     }
 
     // A workflow of the project replaces the engine's of the same name, so it travels also when only the map of an engine one reaches it

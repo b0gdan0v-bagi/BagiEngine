@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 
 /// The order text of a project (`tools/artgen/ci/order/CLAUDE.md`), what `artgen_order_write.py` writes, written by the editor
@@ -32,6 +33,8 @@ namespace BECore {
         /// The preset object of an unsaved preset, ordered under `preset` made a valid name; empty: the preset is read by its name
         String draft;
         Vector<ArtGenOrderItem> items;
+        /// The first seed of the run; none: the machine draws one
+        Optional<int64_t> seed;
         /// The run's own reference, which replaces that of every preset of the order
         Optional<ArtGenReference> reference;
     };
@@ -40,7 +43,7 @@ namespace BECore {
      * @brief The order of @p request: the presets, workflows and pictures the run reads from the project and the machine does not have
      *
      * Every file of the project is followed through its links and one that leads out of the project is not read: what an order carries
-     * leaves this computer. The error is a sentence for the person.
+     * leaves this computer. A text over kMaxArtGenOrderBytes has its pictures halved until it fits. The error is a sentence for the person.
      */
     [[nodiscard]] std::expected<String, String> WriteArtGenOrder(const ArtGenOrderRequest& request);
 

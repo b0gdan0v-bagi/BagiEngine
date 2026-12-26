@@ -11,6 +11,7 @@
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
+#include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 
 namespace BECore {
@@ -54,19 +55,15 @@ namespace BECore {
             Vector<String> mapped;  // of its `reference` map
         };
 
-        struct Picture {
-            String path;  // from the project's folder, with `/`
-            Vector<uint8_t> bytes;
-        };
-
         struct Order {
             String app;
             bool listed = false;  // `subjects`, not the one `subject`
             Vector<ArtGenOrderItem> items;
+            Optional<int64_t> seed;
             Vector<Preset> presets;
             Optional<ArtGenReference> reference;  // the run's
             Vector<Workflow> workflows;           // the carried ones, by name
-            Vector<Picture> pictures;
+            Vector<ArtGenOrderPicture> pictures;
         };
 
         bool IsFile(StringView path) {
@@ -399,8 +396,8 @@ namespace BECore {
             return !AsciiText::StartsWithIgnoreCase(path, "artgen/presets/") && !AsciiText::StartsWithIgnoreCase(path, "artgen/workflows/");
         }
 
-        std::expected<void, String> AddPicture(const Folders& folders, Vector<Picture>& pictures, StringView path) {
-            for (const Picture& picture : pictures) {
+        std::expected<void, String> AddPicture(const Folders& folders, Vector<ArtGenOrderPicture>& pictures, StringView path) {
+            for (const ArtGenOrderPicture& picture : pictures) {
                 if (picture.path == path) {
                     return {};
                 }
@@ -422,10 +419,11 @@ namespace BECore {
             if (!bytes) {
                 return std::unexpected(Format("the picture '{}' cannot be read: {}", path, bytes.error()));
             }
-            if (const auto decoded = DecodePngOrJpegImage(*bytes, kMaxPictureSide); !decoded) {
+            const auto decoded = DecodePngOrJpegImage(*bytes, kMaxPictureSide);
+            if (!decoded) {
                 return std::unexpected(Format("the picture '{}' is no PNG or JPEG an order takes: {}", path, decoded.error()));
             }
-            pictures.push_back({String(path), std::move(*bytes)});
+            pictures.push_back({String(path), std::move(*bytes), decoded->width, decoded->height});
             return {};
         }
 
@@ -563,6 +561,9 @@ namespace BECore {
                 }
                 writer.EndArray();
             }
+            if (order.seed) {
+                writer.Member("seed", *order.seed);
+            }
             if (std::any_of(order.presets.begin(), order.presets.end(), [](const Preset& preset) { return preset.carried; })) {
                 writer.Key("presets");
                 writer.BeginObject();
@@ -591,7 +592,7 @@ namespace BECore {
             if (!order.pictures.empty()) {
                 writer.Key("files");
                 writer.BeginObject();
-                for (const Picture& picture : order.pictures) {
+                for (const ArtGenOrderPicture& picture : order.pictures) {
                     const String encoded = Base64Encode(picture.bytes);
                     writer.Member(picture.path, StringView(encoded));
                 }
@@ -634,6 +635,10 @@ namespace BECore {
             } else {
                 return std::unexpected(Format("'{}' is no name of a project: 1 to {} of A-Z a-z 0-9 _ -, the first a letter or a digit", request.app, kMaxAppNameBytes));
             }
+            if (request.seed && *request.seed < 0) {
+                return std::unexpected(Format("the seed must be 0 or more, not {}", *request.seed));
+            }
+            order.seed = request.seed;
             if (const auto taken = TakeItems(request.items, order); !taken) {
                 return std::unexpected(taken.error());
             }
@@ -682,13 +687,21 @@ namespace BECore {
         if (!appRoot || !IsDirectory(*appRoot)) {
             return std::unexpected(Format("there is no project folder at '{}'", request.appRoot.View()));
         }
-        const auto order = ReadOrder({Path(*appRoot), request.engineRoot}, request);
+        auto order = ReadOrder({Path(*appRoot), request.engineRoot}, request);
         if (!order) {
             return std::unexpected(order.error());
         }
         String text = OrderText(*order);
-        if (text.size() > kMaxArtGenOrderBytes) {
-            return std::unexpected(Format("the order is {} bytes, at most {}: order fewer objects or shorten the texts", text.size(), kMaxArtGenOrderBytes));
+        while (text.size() > kMaxArtGenOrderBytes) {
+            const auto halved = HalveLargestArtGenOrderPicture(order->pictures);
+            if (!halved) {
+                return std::unexpected(halved.error());
+            }
+            if (!*halved) {
+                return std::unexpected(Format("the order is {} bytes, at most {}, and no picture above {} px is left to make smaller (pictures: {}): order fewer objects or shorten the texts",
+                                              text.size(), kMaxArtGenOrderBytes, kMinArtGenOrderShrunkSide, DescribeArtGenOrderPictures(order->pictures)));
+            }
+            text = OrderText(*order);
         }
         return text;
     }

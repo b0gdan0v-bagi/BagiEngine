@@ -493,6 +493,8 @@ def step(args, environ, held):
             if artgen_order.is_order(text):
                 order = order_of(args, text, held)
                 items = list(order.items)
+                if args.seed is None:
+                    args.seed = order.seed
             else:
                 items = batch_of(text)
                 if items is None:
