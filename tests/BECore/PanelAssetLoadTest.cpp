@@ -71,6 +71,19 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(PanelAssetLoadTest, TheAttributesOfATabLoadAndABadPlaceIsAnIssue) {
+        const PanelLoadResult result = LoadPanelAsset(R"(<PanelAsset id="Test" tab="Short" icon="box" place="Left" pin="3"><elements/></PanelAsset>)");
+
+        EXPECT_TRUE(result.issues.empty()) << Joined(result.issues);
+        ASSERT_NE(result.asset, nullptr);
+        EXPECT_EQ(result.asset->tab, "Short");
+        EXPECT_EQ(result.asset->icon, "box");
+        EXPECT_EQ(result.asset->place, PanelPlace::Left);
+        EXPECT_EQ(result.asset->pin, 3u);
+
+        EXPECT_FALSE(LoadPanelAsset(R"(<PanelAsset id="Test" place="Middle"><elements/></PanelAsset>)").issues.empty());
+    }
+
     TEST(PanelAssetLoadTest, ValidSampleHasNoIssue) {
         const PanelLoadResult result = LoadPanelAsset(kValidXml);
 
@@ -384,6 +397,22 @@ namespace BECore::Tests {
         const PanelLoadResult siblings = LoadPanelAsset(
             StringView(Wrap(R"(<element type="PanelPopup" id="p" open="a.b"/><element type="PanelChild" id="c"><elements><element type="PanelPopup" id="q" open="a.c"/></elements></element>)")));
         EXPECT_TRUE(siblings.issues.empty()) << Joined(siblings.issues);
+    }
+
+    TEST(PanelAssetLoadTest, OverflowIsForTheLastElementOfARowWithNoSpacerAndNoPopup) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(
+            R"(<element type="PanelRow" id="r"><elements><element type="PanelButton" id="b" command="a.b"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" icon="box" overflow="true"/>)", "d", "overflow is for the last element of a row");
+        ExpectSingleIssue(R"(<element type="PanelRow" id="r"><elements><element type="PanelDropdown" id="d" icon="box" overflow="true"/><element type="PanelButton" id="b" command="a.b"/>
+                                </elements></element>)",
+                          "d", "overflow is for the last element of a row");
+        ExpectSingleIssue(R"(<element type="PanelRow" id="r"><elements><element type="PanelSpacer" id="s"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)",
+                          "d", "holds no spacer and no popup");
+        ExpectSingleIssue(
+            R"(<element type="PanelRow" id="r"><elements><element type="PanelPopup" id="p" open="a.b"/><element type="PanelDropdown" id="d" icon="box" overflow="true"/></elements></element>)", "d",
+            "holds no spacer and no popup");
     }
 
     TEST(PanelAssetLoadTest, PopupsAreCounted) {
@@ -747,6 +776,22 @@ namespace BECore::Tests {
         const PanelLoadResult siblings =
             LoadPanelAsset(StringView(Wrap(R"(<element type="PanelDropdown" id="a" text="A"/><element type="PanelPopup" id="p" open="a.b"/><element type="PanelDropdown" id="b" icon="layers"/>)")));
         EXPECT_TRUE(siblings.issues.empty()) << Joined(siblings.issues);
+    }
+
+    TEST(PanelAssetLoadTest, TheLabelAndOpenRequestBindingsAreRead) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelButton" id="b" command="c.d" textBind="s.label"/>
+            <element type="PanelDropdown" id="d" text="D" textBind="s.name" openRequestBind="s.open"/>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ExpectSingleIssue(R"(<element type="PanelButton" id="b" command="c.d" textBind="label"/>)", "b", "textBind: expected 'source.path'");
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" text="D" textBind="name"/>)", "d", "textBind: expected 'source.path'");
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" text="D" openRequestBind="!s.open"/>)", "d", "'!' is allowed in a condition only");
+    }
+
+    TEST(PanelAssetLoadTest, ASpacerBelongsDirectlyInARow) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelRow" id="r"><elements><element type="PanelSpacer" id="s"/></elements></element>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ExpectSingleIssue(R"(<element type="PanelSpacer" id="s"/>)", "s", "a spacer belongs directly in a row");
+        ExpectSingleIssue(R"(<element type="PanelSection" id="c" title="C"><elements><element type="PanelSpacer" id="s"/></elements></element>)", "s", "a spacer belongs directly in a row");
     }
 
     TEST(PanelAssetLoadTest, DropdownsAreCounted) {

@@ -62,7 +62,7 @@ namespace BECore {
 
     bool BeginPickerList() {
         const float em = ImGui::GetFontSize();
-        return ImGui::BeginChild("##picker_list", ImVec2(em * kListWidthEm, em * kListHeightEm), ImGuiChildFlags_Borders);
+        return ImGui::BeginChild("##picker_list", ImVec2(em * kListWidthEm, em * kListHeightEm), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
     }
 
     Optional<PoolString> DrawPickedNameField(const FieldDrawerContext& context, const void* value, StringView current, bool withPicker, FunctionRef<Optional<PoolString>(const char* id)> pick) {

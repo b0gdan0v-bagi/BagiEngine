@@ -7,7 +7,7 @@
 Starts `BagiStress` as a headless editor (`--headless --editor --manual-clock`, a 1920x1080 window: the size the editor's default layout and
 the dock constants of `tools/qa/bagi_qa_editor.py` are made for), starts the app with `play` (an editor starts with its scenes edited)
 on the scene `sprites` at `--count` sprites, opens the panels a person
-edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, the App panel),
+edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, File changes),
 parks the pointer outside the window, steps `--warmup` frames and then `--frames` frames in chunks of at most `--chunk`, reading `frame_stats`
 after each chunk, and prints **one JSON line**: the nearest-rank p50 and p99 of `workMs` and `cpuMs`, the means of the draw calls and the
 allocations, `allocTracking`, and what was measured. `workMs` is `cpuMs` minus the `Present` and `Wait` stages, as `StressRecorder` computes it
@@ -59,7 +59,7 @@ SCENE = "sprites"
 WINDOW = "1920x1080"  # the layout window of bagi_qa_editor
 SELECTED_NODE = "Run"
 OPENED_COMPONENT = "TransformComponent"
-PANELS = (editor.SCENE_EDITOR, "Viewport", "App Panel")
+PANELS = (editor.SCENE_EDITOR, "Viewport", "File Changes")  # one panel stands on the left, so the third is one that opens under the viewport
 PARKED_POINTER = (-10.0, -10.0)  # outside the window: no hover colour, no tooltip
 SETTLE_FRAMES = 3
 UNMEASURED_STAGES = ("Present", "Wait")
@@ -111,10 +111,10 @@ def open_editor_state(session: Any, args: argparse.Namespace) -> None:
     session.call("play")  # the measured frame is the editor's over a running game, and `reset` needs one
     session.call("reset", reset_params(args))
     session.step(SETTLE_FRAMES, STEP_DT)  # the scene's nodes exist before the hierarchy is read
-    editor.widen_left_dock(session)
-    # The node is selected before the other panels open: with the Viewport and the App panel already docked the hierarchy's search field
-    # does not take the focus, and the search is the way to a node under the collapsed root
+    # The node is selected before the other panels open: with them already docked the hierarchy's search field does not take the focus, and the
+    # search is the way to a node under the collapsed root
     editor.open_panel(session, editor.SCENE_EDITOR)
+    editor.widen_left_dock(session)
     if args.select:
         editor.select_node(session, args.select)
         if args.component:

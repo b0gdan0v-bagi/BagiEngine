@@ -2,6 +2,7 @@
 #include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -19,6 +20,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestFiles.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
@@ -238,6 +240,21 @@ namespace BECore::Tests {
         EXPECT_EQ(FindIcon("savee"), nullptr);
     }
 
+    // A panel asset's icon that the table lacks is drawn as nothing, with no warning
+    TEST(IconTableTest, EveryIconOfTheChatWindowResolves) {
+        const Path asset = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "TerminalChatPanel.xml";
+        const String text = ReadFile(asset);
+        constexpr StringView kAttribute = " icon=\"";
+        size_t found = 0;
+        for (size_t at = text.find(kAttribute.data()); at != String::npos; at = text.find(kAttribute.data(), at)) {
+            at += kAttribute.size();
+            const StringView name = StringView(text).substr(at, text.find('"', at) - at);
+            EXPECT_NE(FindIcon(name), nullptr) << String(name).c_str();
+            ++found;
+        }
+        EXPECT_GT(found, 0u);
+    }
+
     TEST(IconTableTest, TheGenericNodeIconIsABox) {
         EXPECT_STREQ(GetNodeIcon(), ICON_LC_BOX);
         EXPECT_STREQ(FindIcon("box"), GetNodeIcon());
@@ -276,6 +293,11 @@ namespace BECore::Tests {
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();
             EXPECT_NE(FindIcon(meta.icon), nullptr) << meta.typeName.data() << " names '" << meta.icon.data() << "'";
+        }
+        for (const ClassMeta& meta : AbstractFactory<IComponent>::GetInstance().GetRegisteredTypes()) {
+            if (!meta.icon.empty()) {
+                EXPECT_NE(FindIcon(meta.icon), nullptr) << meta.typeName.data() << " names '" << meta.icon.data() << "'";
+            }
         }
     }
 

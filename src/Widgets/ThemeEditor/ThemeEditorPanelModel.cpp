@@ -56,7 +56,7 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &ThemeEditorPanelModel::OnConfigChanged>(this);
         // The running table was loaded by the game, which may have set colours of its own since: nothing is put there
         Load(Show::Nothing);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { Save(); });
         _slot.Register();
     }
 
@@ -182,9 +182,8 @@ namespace BECore {
         // The write would make that editor drop its edits of the file
         if (held) {
             _saving = false;
-            EditorToastEvent::Emit(
-                ToastLevel::Error,
-                "Not saved: {} has unsaved edits in the Config Editor or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kThemeFile));
+            EditorToastEvent::Emit(ToastLevel::Error,
+                                   "Not saved: {} has unsaved edits in Files or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kThemeFile));
             return;
         }
         const bool saved = _configs->SaveConfigText(Names::config, text);

@@ -11,6 +11,7 @@
 #include <EASTL/unordered_map.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
@@ -70,10 +71,23 @@ namespace BECore {
 
         /// The marks of the fields no control of the inspector marks where it stands, a line each, flashing with its field; @p needsLine says which those are
         void DrawMarkLines(const ComponentTouches& touches, FunctionRef<bool(StringView field)> needsLine) {
+            if (touches.changes != nullptr) {
+                touches.changes->ForEachFieldChange(touches.nodeId, touches.component, touches.index, [needsLine](const AgentChangeRow& row) {
+                    if (needsLine(AgentTopField(row.field))) {
+                        DrawPendingMark(row, row.field);
+                    }
+                });
+            }
             touches.highlights.ForEachMark(
                 touches.nodeId, touches.component,
                 [&touches, needsLine](StringView field, const ControlClient& client) {
-                    if (!needsLine(field)) {
+                    bool pending = false;
+                    if (touches.changes != nullptr) {
+                        touches.changes->ForEachFieldChange(touches.nodeId, touches.component, touches.index,
+                                                            [&pending, field](const AgentChangeRow& row) { pending = pending || AgentTopField(row.field) == field; });
+                    }
+                    // A field with a pending change has its line above
+                    if (pending || !needsLine(field)) {
                         return;
                     }
                     DrawTouchMark(client, field, field);
@@ -153,18 +167,25 @@ namespace BECore {
             return clicked;
         }
 
-        bool DrawSourceRectNumber(StringView name, const char* id, float& value) {
+        /// The help of a field of the inspected component; null with none
+        const char* FieldHelpText(StringView field) {
+            return activeHelp != nullptr ? activeHelp->Of(field) : nullptr;
+        }
+
+        bool DrawSourceRectNumber(StringView name, const char* id, float& value, float width) {
             FieldPresentation::Presentation presentation = FieldPresentation::Describe(FieldAttributes{}, FieldPresentation::NumberKind::Float);
             presentation.speed = kSourceRectDragSpeed;
             if (activeHelp != nullptr) {
                 presentation.tooltip = activeHelp->Of("srcRect");
             }
-            return DrawNumber(name, id, presentation, value, ImGuiDataType_Float);
+            ImGui::SetNextItemWidth(width);
+            return DrawNumber(name, id, presentation, value, ImGuiDataType_Float, {.part = true});
         }
 
         bool InspectSpriteRenderer(SpriteRendererComponent& s) {
             bool changed = false;
 
+            const char* const spriteLabel = BeginNamedLabel("##Sprite##sprite_id", FieldHelpText("spriteId"));
             const float spriteWidth = ImGui::CalcItemWidth();
             if (const Optional<PoolString> picked = DrawSpritePicker("sprite_id_pick", s._spriteId.ToStringView())) {
                 s._spriteId = *picked;
@@ -173,7 +194,7 @@ namespace BECore {
             }
             ShowFieldHelp("spriteId");
             ContinueFieldAfterPicker(spriteWidth);
-            DrawPickedValue("Sprite##sprite_id", s._spriteId.ToStringView());
+            DrawPickedValue(spriteLabel, s._spriteId.ToStringView());
             ShowFieldHelp("spriteId");
 
             ImGui::Separator();
@@ -184,6 +205,7 @@ namespace BECore {
                 ImGui::BeginDisabled();
             }
 
+            const char* const textureLabel = BeginNamedLabel("##Texture##sprite_texture", FieldHelpText("texturePath"));
             const float textureWidth = ImGui::CalcItemWidth();
             if (const Optional<PoolString> picked = DrawAssetPicker("sprite_texture_pick", AssetKind::Texture, s._texturePath.ToStringView())) {
                 s._texturePath = *picked;
@@ -192,7 +214,7 @@ namespace BECore {
             }
             ShowFieldHelp("texturePath");
             ContinueFieldAfterPicker(textureWidth);
-            DrawPickedValue("Texture##sprite_texture", s._texturePath.ToStringView());
+            DrawPickedValue(textureLabel, s._texturePath.ToStringView());
             if (const Optional<AssetDragPayload> dropped = AcceptAssetDrop(AssetKind::Texture)) {
                 s._texturePath = PoolString::Intern(StringView(dropped->path));
                 s.ReloadTexture();
@@ -200,17 +222,31 @@ namespace BECore {
             }
             ShowFieldHelp("texturePath");
 
-            ImGui::TextUnformatted("Source Rect:");
-            ShowFieldHelp("srcRect");
+            // Two rows of two parts: in the value column with names on the left, under the title elsewhere
+            const bool namesOnLeft = AreNamesOnLeft();
+            const float spacing = namesOnLeft ? ImGui::GetStyle().ItemInnerSpacing.x : ImGui::GetStyle().ItemSpacing.x;
+            if (namesOnLeft) {
+                BeginNamedValue("Source Rect", 0.0f, FieldHelpText("srcRect"));
+            } else {
+                ImGui::TextUnformatted("Source Rect:");
+                ShowFieldHelp("srcRect");
+            }
+            float partWidth = kSourceRectFieldWidth;
+            if (namesOnLeft) {
+                // Of the row with the wider letters, so neither passes the end of the line
+                const float letters = eastl::max(ImGui::CalcTextSize("x").x + ImGui::CalcTextSize("y").x, ImGui::CalcTextSize("w").x + ImGui::CalcTextSize("h").x);
+                partWidth = eastl::max((ImGui::CalcItemWidth() - letters - 3.0f * spacing) * 0.5f, ImGui::GetFrameHeight());
+            }
 
-            ImGui::PushItemWidth(kSourceRectFieldWidth);
-            changed |= DrawSourceRectNumber("x", "srcRect_x", s._srcRect.x);
-            ImGui::SameLine();
-            changed |= DrawSourceRectNumber("y", "srcRect_y", s._srcRect.y);
-            changed |= DrawSourceRectNumber("w", "srcRect_w", s._srcRect.w);
-            ImGui::SameLine();
-            changed |= DrawSourceRectNumber("h", "srcRect_h", s._srcRect.h);
-            ImGui::PopItemWidth();
+            changed |= DrawSourceRectNumber("x", "srcRect_x", s._srcRect.x, partWidth);
+            ImGui::SameLine(0.0f, spacing);
+            changed |= DrawSourceRectNumber("y", "srcRect_y", s._srcRect.y, partWidth);
+            if (namesOnLeft) {
+                BeginNamedValue({});
+            }
+            changed |= DrawSourceRectNumber("w", "srcRect_w", s._srcRect.w, partWidth);
+            ImGui::SameLine(0.0f, spacing);
+            changed |= DrawSourceRectNumber("h", "srcRect_h", s._srcRect.h, partWidth);
 
             if (lockedBySprite) {
                 ImGui::EndDisabled();
@@ -219,9 +255,9 @@ namespace BECore {
             return changed;
         }
 
-        // Action combo; noneLabel is shown when current is empty ("(none)" / "(any)"), a draft adds a text field for it and
-        // a button to register a new action
-        bool ActionCombo(const char* label, StringView field, PoolString& current, const char* noneLabel, NewActionDraft* draft) {
+        // Action combo under `hidden` (BeginNamedLabel); noneLabel is shown when current is empty ("(none)" / "(any)"), a draft adds
+        // a text field for it and a button to register a new action
+        bool ActionCombo(const char* hidden, StringView field, PoolString& current, const char* noneLabel, NewActionDraft* draft) {
             const auto& entries = CoreManager::GetActionsLibrary().GetAll();
             bool changed = false;
 
@@ -234,7 +270,7 @@ namespace BECore {
             }
 
             const char* preview = currentIndex >= 0 ? entries[currentIndex].CStr() : noneLabel;
-            if (ImGui::BeginCombo(label, preview)) {
+            if (ImGui::BeginCombo(BeginNamedLabel(hidden, FieldHelpText(field)), preview)) {
                 if (ImGui::Selectable(noneLabel, currentIndex < 0)) {
                     current = PoolString{};
                     changed = true;
@@ -254,6 +290,12 @@ namespace BECore {
             ShowFieldHelp(field);
 
             if (draft != nullptr) {
+                if (AreNamesOnLeft()) {
+                    // Under the combo, short of the button that follows
+                    const ImGuiStyle& style = ImGui::GetStyle();
+                    const float button = ImGui::CalcTextSize(ICON_LC_PLUS " Add").x + 2.0f * style.FramePadding.x + style.ItemSpacing.x;
+                    BeginNamedValue({}, button);
+                }
                 ImGui::InputText("##new_action", draft->data(), draft->size());
                 ImGui::SameLine();
                 if (IconTextButton(ICON_LC_PLUS, "Add", "Add the name to the actions library")) {
@@ -268,11 +310,11 @@ namespace BECore {
         }
 
         bool InspectClickable(ClickableComponent& c, NewActionDraft& draft) {
-            return ActionCombo("Action##clickable_action", "actionName", c._actionName, "(none)", &draft);
+            return ActionCombo("##Action##clickable_action", "actionName", c._actionName, "(none)", &draft);
         }
 
         bool InspectChangeToRandomColor(ChangeToRandomColorDebugComponent& c) {
-            return ActionCombo("Filter##random_color_filter", "actionFilter", c._actionFilter, "(any)", nullptr);
+            return ActionCombo("##Filter##random_color_filter", "actionFilter", c._actionFilter, "(any)", nullptr);
         }
 
         const bool kInspectorsRegistered = [] {

@@ -2401,7 +2401,7 @@ namespace BECore::Tests {
         EXPECT_NE(message.find("the atlas file is locked"), String::npos) << message.c_str();
         EXPECT_NE(message.find("'pieces' is not packed"), String::npos) << message.c_str();
         EXPECT_NE(message.find("call artgen_accept_set again"), String::npos) << message.c_str();
-        EXPECT_NE(message.find("Pack in the Sprite Library"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("Pack under TextureLibrary.xml in Files"), String::npos) << message.c_str();
         ASSERT_EQ(gPacks.size(), 1u);
         EXPECT_EQ(gAccepted.size(), 2u) << "the rows are in the game";
         for (const ArtGenSetJob& job : OnDisk("grouped").jobs) {

@@ -487,6 +487,65 @@ namespace BECore::Tests {
         ExpectNoAllocations([this] { _model->PublishCamera(150.2f, true); });
     }
 
+    TEST_F(ViewportToolbarModelTest, TheSnapButtonNamesTheStepsThatAreOn) {
+        EXPECT_EQ(_model->GetView().snapText, "Snap");
+
+        Controls().snapAngle = true;
+        EXPECT_EQ(Updated().snapText, "Snap: 15\xc2\xb0");
+        Controls().snapPosition = true;
+        Controls().snapScale = true;
+        Controls().positionStep = 2.5f;
+        EXPECT_EQ(Updated().snapText, "Snap: 2.5, 15\xc2\xb0, 0.1x");
+
+        Controls().snapPosition = false;
+        Controls().snapAngle = false;
+        Controls().snapScale = false;
+        EXPECT_EQ(Updated().snapText, "Snap");
+    }
+
+    TEST_F(ViewportToolbarModelTest, TheBadgeNamesAShapeAndAForcedViewThatAreNotTheDefault) {
+        EXPECT_EQ(_model->GetView().sizeBadge, "");
+        EXPECT_EQ(Updated().sizeBadge, "");
+
+        Controls().sizeRow = static_cast<int32_t>(ViewportAspect::Wide16x9);
+        EXPECT_EQ(Updated().sizeBadge, "16:9");
+        Controls().rotated = true;
+        EXPECT_EQ(Updated().sizeBadge, "16:9, rotated");
+
+        Controls().rotated = false;
+        Controls().sizeRow = kFirstDeviceRow;
+        const StringView device = UIPreview::GetDevices()[0].name;
+        EXPECT_EQ(Updated().sizeBadge, String(device.data(), device.size()));
+
+        Controls().sizeRow = CustomRow();
+        _model->Update();
+        Controls().customWidth = 800;
+        Controls().customHeight = 600;
+        EXPECT_EQ(Updated().sizeBadge, "800 x 600");
+
+        Controls().sizeRow = static_cast<int32_t>(ViewportAspect::Free);
+        Controls().viewRow = kFirstVariantRow;
+        EXPECT_EQ(Updated().sizeBadge, "Portrait");
+        Controls().viewRow = kFirstVariantRow + 1;
+        EXPECT_EQ(Updated().sizeBadge, "#1");
+        Controls().viewRow = kDefaultRow;
+        EXPECT_EQ(Updated().sizeBadge, "Default");
+        Controls().sizeRow = static_cast<int32_t>(ViewportAspect::Wide16x9);
+        EXPECT_EQ(Updated().sizeBadge, "16:9, Default");
+
+        _scenes->SetActiveScene("Plain"_intern);
+        EXPECT_EQ(Updated().sizeBadge, "16:9");
+    }
+
+    TEST_F(ViewportToolbarModelTest, TheTextsOfTheClosedButtonsCostNothingWhileNothingMoved) {
+        Controls().snapPosition = true;
+        Controls().sizeRow = kFirstDeviceRow;
+        Controls().viewRow = kFirstVariantRow;
+        _model->Update();
+        _model->Update();
+        ExpectNoAllocations([this] { _model->Update(); });
+    }
+
     TEST_F(ViewportToolbarModelTest, TheCanvasRowsFollowThePublishedCanvasesAndASwitchDisablesItsNode) {
         PublishCanvasesOf(Plain());
         const ViewportToolbarView& view = _model->GetView();

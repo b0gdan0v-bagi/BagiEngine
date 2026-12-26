@@ -17,7 +17,7 @@ import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Callable
+from typing import Annotated, Any, Callable, Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -275,6 +275,30 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("editor_panel_set", {"id": id, "bind": bind, "value": value})
 
     return {"editor_commands": editor_commands, "editor_command": editor_command, "editor_panels": editor_panels, "editor_panel_set": editor_panel_set}
+
+
+def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the list of what agents changed, control methods of the same names."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def editor_changes() -> dict[str, Any]:
+        """What agents changed that nobody has kept or reverted: {groups: [{id, author, document?, rows, total, revert: {possible, why?}, warnings}], files: [{id, path, author}], total, truncated?}, newest first.
+
+        A group is a run of one author's steps of the scene, or of the document it names; a file row is a file made or deleted.
+        """
+        return call("editor_changes", {})
+
+    @reports_refusals
+    def editor_change_settle(id: str, action: Literal["keep", "revert"]) -> dict[str, Any]:
+        """Keeps or reverts one group or file row of editor_changes: {id, action}.
+
+        revert takes the newest group of its history alone, and none of the scene during a Play or an open edit group; a file row is only kept. Revert never takes back a kept group.
+        """
+        return call("editor_change_settle", {"id": id, "action": action})
+
+    return {"editor_changes": editor_changes, "editor_change_settle": editor_change_settle}
 
 
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -629,6 +653,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_script_tools(current_link),
         **make_context_tools(current_link),
         **make_command_tools(current_link),
+        **make_change_tools(current_link),
         **make_job_tools(current_link),
         **make_asset_tools(current_link),
         **make_list_tools(current_link),

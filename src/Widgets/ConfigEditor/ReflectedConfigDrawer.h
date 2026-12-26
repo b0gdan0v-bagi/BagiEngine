@@ -10,7 +10,7 @@ namespace BECore {
      * @brief Draws the objects of a `ReflectedConfigDocument` with ImGui and edits them in place
      *
      * The root's own fields come first, then the factory lists, element by element: a header, the `type` combo, the `enabled` box
-     * (not for a type that reflects `enabled`) and the fields. The part of the Config Editor that stays C++ next to
+     * (not for a type that reflects `enabled`) and the fields. The part of a config's view that stays C++ next to
      * `ConfigTreeDrawer`: the fields are drawn by `ImGuiPropertyVisitor` from the reflected types. A new type or a toggled box is
      * applied after the walk, because it replaces what the walk reads. The labels are made by `Prepare`, so a frame without an
      * edit allocates nothing of its own.

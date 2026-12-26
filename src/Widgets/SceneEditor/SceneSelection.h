@@ -5,6 +5,9 @@
 
 namespace BECore {
 
+    /// The ImGui window of the Scene Editor, which other panels name: a pick in the viewport leaves the keyboard focus there
+    inline constexpr const char* kSceneEditorWindowName = "Scene Editor";
+
     /// The keys held with a click, as bits of the @c modifiers field of the viewport events
     inline constexpr uint32_t kSelectionModifierCtrl = 1;   ///< Ctrl, or Cmd on macOS: toggles
     inline constexpr uint32_t kSelectionModifierShift = 2;  ///< Shift: adds
@@ -50,5 +53,9 @@ namespace BECore {
      * A click on nothing with a modifier changes nothing. Ctrl wins when both are held.
      */
     bool ApplyClick(SceneSelection& selection, SceneNode* node, uint32_t modifiers);
+
+    /// The node a repeated click goes on to in @p stack, the nodes under a point with the topmost first: the one below @p current, and the top after the last or when
+    /// @p current is not in it. Null for an empty stack
+    [[nodiscard]] SceneNode* NextInStack(Span<SceneNode* const> stack, const SceneNode* current);
 
 }  // namespace BECore

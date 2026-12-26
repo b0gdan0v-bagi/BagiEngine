@@ -28,8 +28,8 @@ namespace BECore {
             return AcceptedSpriteEntry(library, sprite, texturePath, width, height);
         }
         if (existing != nullptr && IsPackedSprite(*existing)) {
-            return std::unexpected(
-                Format("'{}' is packed in atlas '{}'; Unpack it in the Sprite Library first, then accept it into '{}'", sprite.ToStringView(), existing->atlas->name.ToStringView(), group));
+            return std::unexpected(Format("'{}' is packed in atlas '{}'; Unpack it under TextureLibrary.xml in Files first, then accept it into '{}'", sprite.ToStringView(),
+                                          existing->atlas->name.ToStringView(), group));
         }
         SpriteEntry entry;
         entry.name = sprite;
@@ -52,10 +52,11 @@ namespace BECore {
         auto repacked = RepackGroupAndSave(library, group, io, save);
         if (!repacked) {
             if (!repacked.error().atlasWritten) {
-                return std::unexpected(
-                    Format("{}, the library points to it, but atlas '{}' could not be packed: {}; press Pack in the Sprite Library", WrittenText(pngForMessage), group, repacked.error().reason));
+                return std::unexpected(Format("{}, the library points to it, but atlas '{}' could not be packed: {}; press Pack under TextureLibrary.xml in Files", WrittenText(pngForMessage), group,
+                                              repacked.error().reason));
             }
-            return std::unexpected(Format("{} and atlas '{}' was rewritten, but TextureLibrary.xml could not be saved; press Pack in the Sprite Library", WrittenText(pngForMessage), group));
+            return std::unexpected(
+                Format("{} and atlas '{}' was rewritten, but TextureLibrary.xml could not be saved; press Pack under TextureLibrary.xml in Files", WrittenText(pngForMessage), group));
         }
         return std::move(*repacked);
     }

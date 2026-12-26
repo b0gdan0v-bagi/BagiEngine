@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/JsonView.h>
@@ -146,6 +147,16 @@ namespace BECore {
             return *_touches;
         }
 
+        /// Which content files clients changed (ReportFileTouch), for the editor. Main thread only
+        [[nodiscard]] const ControlFileTouches& FileTouches() const {
+            return *_fileTouches;
+        }
+
+        /// For the editor to settle the touches the person decided on (ControlFileTouches::Settle). Main thread only
+        [[nodiscard]] ControlFileTouches& FileTouches() {
+            return *_fileTouches;
+        }
+
         /// The long operations an agent follows (ControlJobs.h); a frame end hook of the service reads the running ones. Main thread only
         [[nodiscard]] ControlJobs& Jobs() {
             return *_jobs;
@@ -176,6 +187,11 @@ namespace BECore {
         /// ReportTouch() for a change made after its call, as by a game that applies a request in a later frame: it keeps GetCurrentClient() in an
         /// IntrusivePtr and names it here. Goes into Touches() only, into no journal entry; nothing for a null @p client. Main thread
         void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
+
+        /// Records that the call running now changed the content file at the virtual path @p path, into FileTouches() under the call's client; report only
+        /// a change that was done, as `PastUndo` for a file made or deleted. Nothing is recorded outside a call, for a call with no client and for an
+        /// empty path. Main thread
+        void ReportFileTouch(StringView path, ControlFileChange change = ControlFileChange::Edited);
 
         /// Says what @p method does and which parameters it reads (for list_methods and the completion of a console). Kept apart from the handler: registering the
         /// method again keeps it, and a description of a name that has no handler is kept but not listed. Main thread
@@ -441,6 +457,7 @@ namespace BECore {
         UniquePtr<ControlLog> _log;                        // behind a pointer so this header does not pull in the logger
         UniquePtr<ControlActivity> _activity;              // behind a pointer for the same reason
         UniquePtr<ControlTouches> _touches;                // behind a pointer for the same reason
+        UniquePtr<ControlFileTouches> _fileTouches;        // behind a pointer for the same reason
         UniquePtr<ControlJobs> _jobs;                      // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;               // whose handler or done runs now
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description

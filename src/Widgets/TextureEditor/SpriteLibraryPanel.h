@@ -20,7 +20,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The left list of the Sprite Library: an "Atlas" filter over a list of sprites, each with a thumbnail, the texture it is
+     * @brief The list of the sprite library: an "Atlas" filter over a list of sprites, each with a thumbnail, the texture it is
      * on and a badge for its atlas state. The rules are `SpriteLibraryView`'s; this draws what they say.
      *
      * The list is made again only when `LibraryListKey` or the filter moved, and it is drawn through a clipper, so only the visible rows
@@ -33,8 +33,13 @@ namespace BECore {
      */
     class SpriteLibraryPanel {
     public:
-        /// @return The library index of the row clicked this frame, or -1
-        int Render(const TextureLibrary& library, int selectedIndex, SpriteTextureCache& textures);
+        /**
+         * @brief The list; with a @p picture it holds the sprites of that picture and the selected one (so a change of its texture does not take it
+         * away), and has no atlas filter
+         *
+         * @return The library index of the row clicked this frame, or -1
+         */
+        int Render(const TextureLibrary& library, PoolString picture, int selectedIndex, SpriteTextureCache& textures);
 
         /// @return The drop released on the list since the last call, once. A sound is never a drop: the list says why it takes none
         [[nodiscard]] Optional<SpriteLibraryDrop> TakeDrop();
@@ -43,7 +48,7 @@ namespace BECore {
         void ResetFilter();
 
     private:
-        void EnsureBuilt(const TextureLibrary& library);
+        void EnsureBuilt(const TextureLibrary& library, PoolString picture, int selectedIndex);
         void DrawFilterCombo();
         /// @return Whether the row was clicked
         bool DrawRow(const SpriteEntry& entry, bool selected, SpriteTextureCache& textures, int index);
@@ -58,6 +63,8 @@ namespace BECore {
         AtlasFilter _builtFilter;
         bool _built = false;
         uint64_t _builtKey = 0;
+        PoolString _builtPicture;
+        int _builtKept = -1;  // the selected sprite the list holds though it is not of the picture, or -1
         Vector<AtlasGroupInfo> _groups;
         Vector<uint32_t> _rows;
         uint32_t _noAtlasCount = 0;

@@ -82,7 +82,7 @@ ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes
 
 ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows) does so for the flat folder of the Windows package, made from the host's build: on a Mac it runs the C++ rules a Windows PC will, with the package folder as the working folder, and says nothing about Windows itself (its libraries, its imports, a window).
 
-ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor workspace: Chat` and `Editor layout: Desktop` and no `MCP: listening` line. The other smokes make the app without `--chat`, because their menu clicks need the Scene workspace.
+ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor workspace: Chat` and `Editor layout: Desktop` and no `MCP: listening` line. The other smokes make the app without `--chat`.
 
 The three are registered only in a build with the editor, so not in `macos-profile`: an app smoke has nothing to check without one, and a skipped smoke test reddens a full run (`tools/alltests`).
 

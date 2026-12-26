@@ -5,6 +5,8 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Terminal/AgentAttachment.h>
 #include <Widgets/Terminal/TerminalChats.h>
 #include <Widgets/Todo/TodoContextSource.h>
 #include <cstdint>
@@ -58,6 +60,12 @@ namespace BECore {
         BE_REFLECT_FIELD bool canInsertNode = false;
         BE_REFLECT_FIELD bool canInsertAsset = false;
         BE_REFLECT_FIELD bool canInsertContext = false;
+        /// An agent's program runs (not the Shell): the line about what goes with the next message shows, with or without something to go, so a selection
+        /// does not resize the program's screen
+        BE_REFLECT_FIELD bool showAttachment = false;
+        /// Something goes: its path is in `attachmentText` and the detach button is on
+        BE_REFLECT_FIELD bool hasAttachment = false;
+        BE_REFLECT_FIELD String attachmentText;
     };
 
     /**
@@ -79,6 +87,9 @@ namespace BECore {
      * selected node's path, the last picked asset's path or the editor's context into the program (`TerminalSession::Paste`: bracketed only when the program
      * asked, never an Enter) and give the screen the keyboard, `fileTodo` asks the Todo panel for a new entry about the chat
      * (`TodoNewEntryRequestEvent`: its title and program, nothing else; the panel is never created or opened from here).
+     *
+     * **The attachment** (`AgentAttachment`) of an agent's chat is the node selected in the Scene Editor or the asset selected in Files, whichever was chosen
+     * last; `detach` takes it off. The node's path is read again only when the selection or the history moved.
      */
     class TerminalChatModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TerminalChatModel)
@@ -100,6 +111,10 @@ namespace BECore {
 
         /// The asset the last selection named: a window opened after the selection has no event to learn it from
         void SetSelectedAsset(StringView path);
+        /// That asset was chosen after the node selected now, so a new window attaches it and not the node
+        void PreferSelectedAsset() {
+            _nodeChosen = false;
+        }
 
         /// Pastes @p text into the program once its screen has been quiet for `kPastePendingQuietFrames` after it wrote something, or after
         /// `kPastePendingWaitFrames` of a running program (the Todo card's Start agent hands the entry's id over this way); no Enter. Replaces a text still
@@ -108,6 +123,9 @@ namespace BECore {
 
         /// The chat is gone from the list
         [[nodiscard]] bool IsClosed() const;
+
+        /// What the screen slot tells of the typing: null for the Shell and while no program runs
+        [[nodiscard]] AgentAttachment* GetAttachment();
 
         /// The session the screen slot draws, null while the chat has no program or is gone; valid until the chat closes
         [[nodiscard]] TerminalSession* GetSession();
@@ -132,6 +150,8 @@ namespace BECore {
         void SyncNotice(const TerminalChatView& chat);
         void SyncClient(const TerminalChatView& chat);
         void SyncCanInsert(const TerminalChatView& chat);
+        void SyncAttachment(const TerminalChatView& chat);
+        void SyncAttachedNode();
         void PastePendingWhenQuiet(const TerminalChatView& chat);
         void DropPendingPaste();
         void ShowCalls();
@@ -145,6 +165,7 @@ namespace BECore {
         [[nodiscard]] TerminalSession* FindRunningSession();
         void FileTodo();
         void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnNodeSelected(const SceneNodeSelectedEvent& event);
 
         TerminalChatPanelView _view;
         TerminalChats* _chats = nullptr;
@@ -152,6 +173,12 @@ namespace BECore {
         /// The asset of the last `AssetSelectedEvent` and the rest of the editor context, which the insert buttons read
         TodoContextSource _context;
         uint32_t _beginWaitFrames = 0;
+        AgentAttachment _attachment;
+        String _shownAttachment;
+        /// The history version the selected node's path was read at
+        uint64_t _readHistoryVersion = 0;
+        /// The next read of the selected node is a choice of the person
+        bool _nodeChosen = true;
         /// The text `PasteWhenQuiet` waits to paste; empty when none, so a steady frame costs one test
         String _pendingPaste;
         uint64_t _lastScreenRevision = 0;

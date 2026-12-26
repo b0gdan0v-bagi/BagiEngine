@@ -392,7 +392,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(stored.has_value());
         EXPECT_NE(stored.error().find("could not be repacked"), String::npos);
         EXPECT_NE(stored.error().find("atlas 'ui'"), String::npos);
-        EXPECT_NE(stored.error().find("press Pack in the Sprite Library"), String::npos);
+        EXPECT_NE(stored.error().find("press Pack under TextureLibrary.xml in Files"), String::npos);
         EXPECT_NE(stored.error().find("rook"), String::npos);
         EXPECT_EQ(saves, 1);
         ASSERT_TRUE(IsPackedSprite(Queen(library)));
@@ -418,7 +418,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(stored.has_value());
         EXPECT_NE(stored.error().find("was rewritten"), String::npos);
-        EXPECT_NE(stored.error().find("press Pack in the Sprite Library"), String::npos);
+        EXPECT_NE(stored.error().find("press Pack under TextureLibrary.xml in Files"), String::npos);
         EXPECT_EQ(Queen(library).srcRect.x, queenPlace.x);
         EXPECT_EQ(Queen(library).srcRect.w, queenPlace.w);
         EXPECT_EQ(Rook(library).srcRect.x, rookPlace.x);
@@ -647,7 +647,7 @@ namespace BECore::Tests {
         repacked.NoteRepacked();
         const auto repackedFailure = repacked.Commit([] { return false; });
         ASSERT_FALSE(repackedFailure.has_value());
-        EXPECT_NE(repackedFailure.error().find("press Pack in the Sprite Library"), String::npos) << repackedFailure.error().c_str();
+        EXPECT_NE(repackedFailure.error().find("press Pack under TextureLibrary.xml in Files"), String::npos) << repackedFailure.error().c_str();
     }
 
     TEST(ArtGenLibraryBatchTest, APackedRowIsSavedOnceAndItsMembersComeBackWhenTheSaveFails) {

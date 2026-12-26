@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
-<PanelAsset id="Physics" title="Physics" command="view.physics" category="App" open="false" window="Floating" width="320" height="220">
+<PanelAsset id="Physics" title="Physics" command="view.physics" description="Bodies of the physics world, its pause and single steps" category="App" icon="atom" open="false" window="Floating" width="320" height="220">
   <sources>
     <item name="physics" model="PhysicsPanelModel"/>
   </sources>
   <elements>
     <element type="PanelRow" id="controls">
       <elements>
-        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="physics.pause" fill="Accent" fillWhen="physics.paused" enableWhen="physics.local" tooltip="Hold the physics while the app goes on; click again to resume"/>
+        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="physics.pause" fill="Muted" fillWhen="physics.paused" enableWhen="physics.local" tooltip="Hold the physics while the app goes on; click again to resume"/>
         <element type="PanelButton" id="step" icon="step-forward" text="Step" command="physics.step" enableWhen="physics.canStep" tooltip="One fixed step of the paused physics while the app plays"/>
       </elements>
     </element>

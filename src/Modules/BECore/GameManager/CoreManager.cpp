@@ -114,6 +114,19 @@ namespace BECore {
         /// Longest wait of an idle cycle: how late the window events and the requests of a client are looked at
         constexpr std::chrono::milliseconds kIdleWait{8};
 
+        /// The saver of a source of `editor_state` whose rows are the open documents of @p source
+        [[nodiscard]] EditorDocuments::Saver SaverOf(ContentDocumentSource& source) {
+            return [&source](StringView id) {
+                ContentDocument* const document = source.Find(id);
+                if (document == nullptr) {
+                    return;
+                }
+                if (const auto saved = document->Save(); !saved) {
+                    LOG_WARNING("Editor: {} not saved: {}", id, saved.error().message);
+                }
+            };
+        }
+
 #if !PLATFORM_WEB
         /// @p wait, or the @p seconds in which a service wants the loop back, if that is sooner
         [[nodiscard]] std::chrono::steady_clock::duration AtMost(std::chrono::steady_clock::duration wait, double seconds) {
@@ -314,18 +327,22 @@ namespace BECore {
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
         _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);
         _materialDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_materialDocuments));
-        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_materialDocuments)));
         _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
         _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
         // No panel holds these documents, so their unsaved edits reach editor_state from here
-        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_nodeFileDocuments)));
         _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
         _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
-        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _uiFileRowsHandle =
+            MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_uiFileDocuments)));
         // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
         _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
         _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
-        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_xmlShapeDocuments)));
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
     }
 

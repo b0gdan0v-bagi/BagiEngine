@@ -7,7 +7,8 @@
 namespace BECore {
 
     /**
-     * @brief The chord text of the editor's menus: what `PanelChordText` shows beside a menu item, read from the hotkey map of the registered editor host
+     * @brief What the editor's menus show beside an item (`PanelChordText`): the chord, read from the hotkey map of the registered editor host, and the check
+     * mark of an open panel, read from its list of panels
      *
      * It installs itself in `PanelChordTextRegistry` when it is made and uninstalls when it ends, so the layout widget owns one as a member and the panel assets find it
      * without knowing the hotkeys. A text is made once per command and kept until `HotkeyMap::Revision` moves (a rebind, a reset, a loaded file), so an open menu allocates
@@ -22,6 +23,8 @@ namespace BECore {
         EditorChordText& operator=(const EditorChordText&) = delete;
 
         [[nodiscard]] StringView ChordOf(StringView command) override;
+        /// The open flag of the host's panel of @p command; for `view.agent`, whether the chat column is there and shown. False with no host
+        [[nodiscard]] bool IsPanelOpen(StringView command) override;
 
     private:
         struct Entry {

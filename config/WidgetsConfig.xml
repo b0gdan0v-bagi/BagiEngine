@@ -19,6 +19,9 @@
       asset="PhoneBarPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ScenesPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="NewChatPanel" />
     <widget
       type="EditorLayoutWidget" />
@@ -47,7 +50,7 @@
         b="50"
         a="255" />
     </widget>
-    <!-- Before the Config Editor, so that their unsaved rows of a config win in editor_state -->
+    <!-- Before the config editor's model, so that their unsaved rows of a config win in editor_state -->
     <widget
       type="AssetPanelWidget"
       asset="FieldHelpPanel" />
@@ -71,6 +74,7 @@
     <widget
       type="AssetPanelWidget"
       asset="SceneDialogsPanel" />
+    <!-- Before the Files panel, whose detail draws it: its model is updated first -->
     <widget
       type="AssetPanelWidget"
       asset="SpriteLibraryPanel" />
@@ -106,7 +110,7 @@
     <widget
       type="AssetPanelWidget"
       asset="AssetBrowserPanel" />
-    <!-- After ImGuiWidget, the Config Editor and the Asset Browser: its inspectors use the first two, so it dies before them -->
+    <!-- After ImGuiWidget, the config editor's model and the Asset Browser: its inspectors use the first two, so it dies before them -->
     <widget
       type="AssetInspectorWidget" />
     <widget
@@ -118,9 +122,6 @@
     <widget
       type="AssetPanelWidget"
       asset="HistoryPanel" />
-    <widget
-      type="AssetPanelWidget"
-      asset="ScenesPanel" />
     <widget
       type="AssetPanelWidget"
       asset="PhysicsPanel" />

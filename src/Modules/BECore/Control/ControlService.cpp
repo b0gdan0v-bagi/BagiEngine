@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlEnvelope.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
@@ -82,7 +83,8 @@ namespace BECore {
     };
 
     ControlService::ControlService()
-        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()), _jobs(MakeUnique<ControlJobs>()) {
+        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()),
+          _fileTouches(MakeUnique<ControlFileTouches>()), _jobs(MakeUnique<ControlJobs>()) {
         _freeBuffers.reserve(kMaxFreeBuffers);
         SetFrameEndHook("jobs", [this] { _jobs->Poll(); });
     }
@@ -315,6 +317,13 @@ namespace BECore {
     void ControlService::ReportTouch(ControlClient* client, uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         if (client != nullptr && nodeId != 0) {
             _touches->Record(PassKey<ControlService>{}, *client, nodeId, component, field, index);
+        }
+    }
+
+    void ControlService::ReportFileTouch(StringView path, ControlFileChange change) {
+        ControlClient* const client = GetCurrentClient();
+        if (client != nullptr && !path.empty()) {
+            _fileTouches->Record(PassKey<ControlService>{}, *client, path, change);
         }
     }
 

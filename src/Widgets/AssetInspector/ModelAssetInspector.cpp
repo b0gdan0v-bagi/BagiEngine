@@ -50,7 +50,7 @@ namespace BECore {
         for (const ModelSkin& skin : data.skins) {
             joints += skin.joints.size();
         }
-        ImGui::Text("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
+        ImGui::TextWrapped("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
     }
 
     void ModelAssetInspector::DrawWarnings(const ModelData& data) {
@@ -66,7 +66,7 @@ namespace BECore {
     }
 
     void ModelAssetInspector::DrawClips(const ModelData& data) {
-        ImGui::SeparatorText("Animation");
+        SectionTitle("Animation");
         if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Rest pose", !selected)) {

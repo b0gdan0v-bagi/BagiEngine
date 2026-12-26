@@ -1,6 +1,6 @@
 # Field drawers: an editor for a field, by its type or by name
 
-A field drawer draws one reflected value in place of the generic editor. One registry serves everything that draws through `ImGuiPropertyVisitor`: the component inspector of the Scene Editor, the typed Config Editor and the `PanelField` / `PanelFields` of a panel asset. The remote editor walks a schema and the Config Editor's text mode guesses no type, so neither uses it. The controls a custom component inspector (`RegisterComponentInspector`) draws itself get none; the fields it does not name are the visitor's and get theirs.
+A field drawer draws one reflected value in place of the generic editor. One registry serves everything that draws through `ImGuiPropertyVisitor`: the component inspector of the Scene Editor, the typed config view and the `PanelField` / `PanelFields` of a panel asset. The remote editor walks a schema and the config view's text mode guesses no type, so neither uses it. The controls a custom component inspector (`RegisterComponentInspector`) draws itself get none; the fields it does not name are the visitor's and get theirs.
 
 ## The registry
 
@@ -57,5 +57,5 @@ const bool _registeredStars = [] {
 
 The field asks for it with `BE_FIELD_ATTRS(drawer(stars))`; a module below `RuntimeModule` can only do that, and gets the drawer the program registered. The translation unit must be linked in: a file of a static library that holds nothing but the initializer needs `WHOLE_ARCHIVE` (an app's module has it).
 
-- `WriteFieldLabel` makes the label the QA helpers find a field by; `WritePickerButtonId` the id of a picker button before it.
+- `WriteFieldLabel` makes the label the QA helpers find a field by; `WritePickerButtonId` the id of a picker button before it. In the Scene Editor's cards the label shows nothing and the inspector has drawn the name on the left before the drawer runs (`AreNamesOnLeft`), so a drawer writes no name of its own there.
 - The frame must not allocate once settled: labels on the stack, anything composed kept until its key moves.

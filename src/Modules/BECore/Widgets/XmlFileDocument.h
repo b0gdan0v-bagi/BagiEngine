@@ -53,6 +53,10 @@ namespace BECore {
         /// The history of the writes, after a Refresh(): a change of the file has dropped its steps
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() final;
 
+        [[nodiscard]] CommandHistory* PeekSteps() final {
+            return &_history;
+        }
+
         /// The history as it is, with no Refresh() and so no read of the file: for a window that asks every frame. Empty for a document never read
         [[nodiscard]] const CommandHistory& PeekHistory() const {
             return _history;

@@ -43,6 +43,7 @@ namespace BECore {
         constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
+        constexpr StringView kRecentFilesKey = "recentFiles";
         constexpr StringView kAutostartMcpKey = "autostartMcp";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
@@ -368,6 +369,11 @@ namespace BECore {
         if (history.size() > kMaxConsoleHistory) {
             history.erase(history.begin(), history.end() - static_cast<ptrdiff_t>(kMaxConsoleHistory));
         }
+        Vector<String>& recent = preferences.recentFiles;
+        recent.erase(eastl::remove_if(recent.begin(), recent.end(), [](const String& path) { return path.empty() || path.size() > kMaxRecentPathLength; }), recent.end());
+        if (recent.size() > kStoredRecentFiles) {
+            recent.resize(kStoredRecentFiles);
+        }
         return preferences;
     }
 
@@ -439,7 +445,7 @@ namespace BECore {
         }
         const JsonView content(tape, 0);
         _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey,
-                                           kConsoleHistoryKey, kAutostartMcpKey});
+                                           kConsoleHistoryKey, kRecentFilesKey, kAutostartMcpKey});
 
         EditorPreferences preferences;
         if (FindParam(content, kFontScaleKey)) {
@@ -468,6 +474,7 @@ namespace BECore {
         ReadLayoutChoice(content, kLayoutKey, preferences.layout, _legacyChatLayout);
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
+        ReadStringArray(content, kRecentFilesKey, preferences.recentFiles);
         ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
         _preferences = ClampPreferences(preferences);
     }
@@ -592,6 +599,7 @@ namespace BECore {
         SetValue(content, kLayoutKey, LayoutChoiceName(_preferences.layout));
         SetValue(content, kExternalEditorKey, StringView(_preferences.externalEditor.data(), _preferences.externalEditor.size()));
         SetStrings(content, kConsoleHistoryKey, _preferences.consoleHistory);
+        SetStrings(content, kRecentFilesKey, _preferences.recentFiles);
         SetValue(content, kAutostartMcpKey, _preferences.autostartMcp);
         return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
     }

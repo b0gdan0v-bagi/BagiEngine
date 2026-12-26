@@ -7,6 +7,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetHolder.h>
 #include <Events/ConfigEvents.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalChatWindow.h>
 #include <Widgets/Terminal/TerminalChats.h>
@@ -20,7 +21,8 @@ namespace BECore {
     /**
      * @brief The editor's chats: the list `TerminalChats`, a dock window per chat, and what brings a chat about (the "New chat" dialog, the Todo card's Start agent)
      *
-     * `<widget type="TerminalChatsWidget"/>`; it registers no panel in `EditorPanelRegistry` (a chat window is not a workspace panel). At `Initialize` it reads
+     * `<widget type="TerminalChatsWidget"/>`; it registers no panel in `EditorPanelRegistry` (a chat window is not a workspace panel) but a source of chats in
+     * `EditorChatWindows`, which gives the editor its chat column. A hidden column draws no window while the chats go on, and a chat that is made shows it. At `Initialize` it reads
      * `terminal.json` of the user folder and puts the chats of the last run back as windows that have not begun. It answers `TerminalChatRequestEvent` (a new
      * chat of that kind, remembered as the last choice; the window begins it at once when the MCP server listens) and `TodoStartAgentRequestEvent` (a chat of
      * the remembered kind; the entry's id is pasted into its program when the screen is quiet, no Enter). The windows are built in `Update`, as every panel's: `Draw` is empty.
@@ -63,6 +65,7 @@ namespace BECore {
         void OnChatRequest(const TerminalChatRequestEvent& event);
         void OnStartAgentRequest(const TodoStartAgentRequestEvent& event);
         void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnNodeSelected(const SceneNodeSelectedEvent& event);
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event);
 
@@ -82,7 +85,10 @@ namespace BECore {
         String _pendingFailure;
         bool _failurePending = false;
         String _lastAsset;
+        /// `_lastAsset` was chosen after the node selected now: what a new window attaches
+        bool _assetChosenLast = false;
         TerminalSettings _settings;
+        EditorChatWindowHandle _sourceHandle;  // while active
         uint32_t _savedVersion = 0;
         PanelAssetHolder _asset;
         // The windows hold the list and the asset: they are destroyed first, then the list ends every program and revokes every token

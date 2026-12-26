@@ -87,7 +87,7 @@ Read it as the layers: your file over the demo's, the demo's over the engine's. 
 
 ## Who writes a file
 
-You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Config Editor's Save writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). What the overlay does not cover is named there too, the presets of the Generate panel among it. The editor's window layout is no content file: the editor keeps it, as `imgui.ini`, in a folder of the person who uses it, outside the repository.
+You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Save of a config in Files writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). What the overlay does not cover is named there too, the presets of the Generate panel among it. The editor's window layout is no content file: the editor keeps it, as `imgui.ini`, in a folder of the person who uses it, outside the repository.
 
 When a file changes while the app runs, the engine can read it again: [Config and reflection](config-and-reflection.md#change-a-config-while-the-app-runs) shows it, and that a scene that is already running keeps what it built.
 

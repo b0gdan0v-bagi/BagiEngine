@@ -142,7 +142,32 @@ namespace BECore {
         return count;
     }
 
+    uint32_t AppLifecycle::SetLeaveGuard(LeaveGuard guard) {
+        _leaveGuard = std::move(guard);
+        _leaveGuardId = _nextId++;
+        return _leaveGuardId;
+    }
+
+    void AppLifecycle::RemoveLeaveGuard(uint32_t id) {
+        if (id == _leaveGuardId) {
+            _leaveGuard = {};
+            _leaveGuardId = 0;
+        }
+    }
+
+    bool AppLifecycle::OfferLeave(LeaveKind kind) {
+        return _leaveGuard && _leaveGuard(kind);
+    }
+
+    void AppLifecycle::RequestQuit() {
+        if (!OfferLeave(LeaveKind::Quit)) {
+            ApplicationEvents::QuitEvent::Emit();
+        }
+    }
+
     void AppLifecycle::Reset() {
+        _leaveGuard = {};
+        _leaveGuardId = 0;
         _backHandlers.clear();
         _inBackground = false;
         _handlingBack = false;

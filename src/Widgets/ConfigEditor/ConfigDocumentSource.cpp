@@ -54,7 +54,7 @@ namespace BECore {
     /// A held session of the store as a document; it keeps the name only, and asks the store in each call
     class ConfigContentDocument final : public ContentDocument {
     public:
-        ConfigContentDocument(ConfigDocumentStore& store, PoolString name, MoveOnlyFunction<void()>& written) : _store(store), _written(written), _name(name) {}
+        ConfigContentDocument(ConfigDocumentStore& store, PoolString name) : _store(store), _name(name) {}
 
         [[nodiscard]] EditorDocumentState GetInfo() const override {
             return MakeState(_store.GetConfigManager(), _name, _store.Find(_name));
@@ -81,44 +81,28 @@ namespace BECore {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return taken;
             }
-            std::expected<void, ControlError> written = WriteConfigValue(Session(), address.path, value);
-            if (written) {
-                _written();
-            }
-            return written;
+            return WriteConfigValue(Session(), address.path, value);
         }
 
         [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return std::unexpected(taken.error());
             }
-            std::expected<bool, ControlError> changed = PutConfigValue(Session(), address.path, value);
-            if (changed && *changed) {
-                _written();
-            }
-            return changed;
+            return PutConfigValue(Session(), address.path, value);
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return std::unexpected(taken.error());
             }
-            std::expected<ListEditResult, ControlError> inserted = InsertConfigListElement(Session(), address.path, at, type, element);
-            if (inserted) {
-                _written();
-            }
-            return inserted;
+            return InsertConfigListElement(Session(), address.path, at, type, element);
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return std::unexpected(taken.error());
             }
-            std::expected<ListEditResult, ControlError> removed = RemoveConfigListElement(Session(), address.path, at);
-            if (removed) {
-                _written();
-            }
-            return removed;
+            return RemoveConfigListElement(Session(), address.path, at);
         }
 
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
@@ -138,9 +122,7 @@ namespace BECore {
             if (!session.HasUnsavedEdits()) {
                 return Vector<String>();
             }
-            const bool saved = session.Save();
-            _written();
-            if (!saved) {
+            if (!session.Save()) {
                 // The reasons are the check's, and the edits stay: a client undoes or fixes the value and saves again
                 if (!session.GetSaveRefusal().empty()) {
                     return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the config '{}' is not written: {}", _name.ToStringView(), session.DescribeSaveRefusal())));
@@ -150,18 +132,18 @@ namespace BECore {
             return Vector<String>();
         }
 
-        /// The history of the session: the one the Config Editor's Ctrl+Z and History panel use
+        /// The history of the session: the one Ctrl+Z and the History panel step in every editor of the config
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() override {
             return &Session().GetHistory();
         }
 
+        [[nodiscard]] CommandHistory* PeekSteps() override {
+            return &Session().GetHistory();
+        }
+
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
-            // The session's view follows the version of the history; `written` makes the panel's own view again as after its undo
-            const EditResult result = Session().JumpTo(position, [](StringView) {});
-            if (result != EditResult::NothingToDo) {
-                _written();
-            }
-            return result;
+            // The session's views follow the version of the history
+            return Session().JumpTo(position, [](StringView) {});
         }
 
     private:
@@ -173,11 +155,10 @@ namespace BECore {
         }
 
         ConfigDocumentStore& _store;
-        MoveOnlyFunction<void()>& _written;
         PoolString _name;
     };
 
-    ConfigDocumentSource::ConfigDocumentSource(ConfigDocumentStore& store, MoveOnlyFunction<void()> written) : _store(store), _written(std::move(written)) {}
+    ConfigDocumentSource::ConfigDocumentSource(ConfigDocumentStore& store) : _store(store) {}
 
     ConfigDocumentSource::~ConfigDocumentSource() = default;
 
@@ -248,7 +229,7 @@ namespace BECore {
     ContentDocument& ConfigDocumentSource::DocumentOf(PoolString name) {
         UniquePtr<ConfigContentDocument>& document = _documents[name];
         if (!document) {
-            document = MakeUnique<ConfigContentDocument>(_store, name, _written);
+            document = MakeUnique<ConfigContentDocument>(_store, name);
         }
         return *document;
     }

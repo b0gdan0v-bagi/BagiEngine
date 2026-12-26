@@ -5,6 +5,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <Widgets/Terminal/AgentAttachment.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <Widgets/Terminal/TerminalSlots.h>
 #include <gtest/gtest.h>
@@ -332,6 +333,22 @@ namespace BECore::Tests {
             return RunsText(other.GetView()).find("other:x") != String::npos;
         }));
         EXPECT_EQ(RunsText(_session.GetView()).find("got:"), String::npos);
+    }
+
+    TEST_F(TerminalSlotsTest, TheAttachmentIsPastedRightBeforeTheEnterOfATypedMessage) {
+        AgentAttachment attachment;
+        attachment.ChooseNode("Canvas/Button");
+        _slots.SetAttachment(&attachment);
+        Start("read first; echo \"one=[$first]\"; read second; echo \"two=[$second]\"");
+        ClickTheSlot();
+
+        PressKey(ImGuiKey_Enter);
+        EXPECT_TRUE(FramesUntilText("one=[]")) << "a lone Enter sends nothing extra";
+
+        ImGui::GetIO().AddInputCharactersUTF8("ok");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+        EXPECT_TRUE(FramesUntilText("two=[ok Canvas/Button]"));
     }
 
     TEST_F(TerminalSlotsTest, TheGridFollowsTheRegionOfTheSlot) {

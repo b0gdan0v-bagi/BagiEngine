@@ -14,8 +14,10 @@
 #include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
 #include <Events/SDLEvents.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
 #include <Widgets/Viewport/ViewportWidget.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -64,6 +66,49 @@ namespace BECore::Tests {
             bool failing = false;
             int requests = 0;
         };
+
+        class EditModeToolbar final : public DefaultViewportToolbar {
+        public:
+            [[nodiscard]] ViewportInputMode GetInputMode() const override {
+                return ViewportInputMode::Edit;
+            }
+        };
+
+        /// Whether the window of the viewport drew the warning colour at the left edge of its image, halfway down, where only a frame of the image reaches
+        bool HasPlayFrame() {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+            if (window == nullptr) {
+                ADD_FAILURE() << "no viewport window";
+                return false;
+            }
+            constexpr float kEdgeReach = 4.0f;
+            const ImU32 warning = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().warning);
+            const ImRect& content = window->ContentRegionRect;
+            for (const ImDrawVert& vertex : window->DrawList->VtxBuffer) {
+                if (vertex.col == warning && std::abs(vertex.pos.x - content.Min.x) <= kEdgeReach && vertex.pos.y > content.Min.y) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether the window of the viewport drew text in the top right of its image, where only the mark of the click target writes
+        bool HasClicksMark() {
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+            if (window == nullptr) {
+                ADD_FAILURE() << "no viewport window";
+                return false;
+            }
+            constexpr float kRows = 3.0f;  // the depth of the corner that is looked at, in text lines
+            const ImU32 text = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().text);
+            const ImRect& content = window->ContentRegionRect;
+            for (const ImDrawVert& vertex : window->DrawList->VtxBuffer) {
+                if (vertex.col == text && vertex.pos.x > content.GetCenter().x && vertex.pos.y > content.Min.y && vertex.pos.y < content.Min.y + kRows * ImGui::GetFontSize()) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// A toolbar that chooses the size of the target, which is what a resize is
         class CustomSizeToolbar final : public DefaultViewportToolbar {
@@ -258,6 +303,44 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
         EXPECT_EQ(game.ups, 1);
+    }
+
+    TEST_F(ViewportWidgetTest, TheClicksMarkIsDrawnOnlyWhileTheAppPlays) {
+        PlaySession& play = CoreManager::GetPlaySession();
+        play.BeginEditing();
+        Frame();
+        Frame();
+        EXPECT_FALSE(HasClicksMark());
+
+        play.Play(true);
+        Frame();
+        EXPECT_TRUE(HasClicksMark());
+
+        play.Stop();
+        Frame();
+        EXPECT_FALSE(HasClicksMark());
+    }
+
+    TEST_F(ViewportWidgetTest, TheImageHasAWarningFrameForTheWholePlayInEitherInputModeAndNoneWhileEditing) {
+        PlaySession& play = CoreManager::GetPlaySession();
+        play.BeginEditing();
+        Frame();
+        Frame();
+        EXPECT_FALSE(HasPlayFrame());
+
+        play.Play(true);
+        Frame();
+        EXPECT_TRUE(HasPlayFrame());
+
+        CoreManager::GetPause().SetPaused(true);
+        EditModeToolbar toolbar;
+        const ViewportToolbarHandle handle = ViewportToolbarRegistry::GetInstance().Register(toolbar);
+        Frame();
+        EXPECT_TRUE(HasPlayFrame());
+
+        play.Stop();
+        Frame();
+        EXPECT_FALSE(HasPlayFrame());
     }
 
     TEST_F(ViewportWidgetTest, ThePassOfTheViewportLeavesTheCameraOutWhileTheScenesAreEdited) {

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Profiler" title="Profiler" command="view.profiler" category="Tools" open="false" width="560" height="520">
+<PanelAsset id="Profiler" title="Profiler" command="view.profiler" description="Where the time and the memory of a frame go" category="Tools" icon="gauge" place="Bottom" pin="6" open="false" width="560" height="520">
   <sources>
     <item name="profiler" model="ProfilerPanelModel"/>
   </sources>

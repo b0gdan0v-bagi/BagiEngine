@@ -6,7 +6,7 @@
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -64,10 +64,10 @@ namespace BECore::Tests {
 
     TEST(PhoneLayoutModelTest, APanelTheTableHidesIsNeverOfferedAndCannotBeOpened) {
         PhoneLayoutModel model;
-        model.SetOpenPanels(Ids({kViewport, kSpriteLibrary, kGenerate, kExport}));
+        model.SetOpenPanels(Ids({kViewport, kStringTable, kGenerate, kExport}));
 
         EXPECT_EQ(PagesOf(model), (Vector<PoolString>{kViewport}));
-        EXPECT_FALSE(model.Open(kSpriteLibrary));
+        EXPECT_FALSE(model.Open(kStringTable));
         EXPECT_EQ(model.GetCurrent(), kViewport);
     }
 
@@ -84,14 +84,14 @@ namespace BECore::Tests {
 
     TEST(PhoneLayoutModelTest, APanelThatWasOpenedBecomesThePageButTheFirstCallOnlyLearnsTheSet) {
         PhoneLayoutModel model;
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser}));
         EXPECT_EQ(model.GetCurrent(), kViewport) << "panels open at the start are no opening";
 
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor, kConsole}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser, kConsole}));
         EXPECT_EQ(model.GetCurrent(), kConsole);
 
         EXPECT_TRUE(model.Open(kSceneEditor));
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor, kConsole}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser, kConsole}));
         EXPECT_EQ(model.GetCurrent(), kSceneEditor) << "nothing was opened";
     }
 
@@ -129,7 +129,7 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetCurrent(), kGamePage);
         EXPECT_EQ(PagesOf(model), (Vector<PoolString>{kViewport, kGamePage}));
 
-        model.NotifyOpened(kSpriteLibrary);
+        model.NotifyOpened(kStringTable);
         EXPECT_EQ(model.GetCurrent(), kGamePage) << "a hidden panel is no page";
     }
 
@@ -157,7 +157,7 @@ namespace BECore::Tests {
         EXPECT_EQ(GetPhonePolicy(kViewport), PhonePolicy::Shown);
         EXPECT_EQ(GetPhonePolicy(kProfiler), PhonePolicy::Simplified);
         EXPECT_EQ(GetPhonePolicy(kFieldHelp), PhonePolicy::Simplified);
-        EXPECT_EQ(GetPhonePolicy(kSpriteLibrary), PhonePolicy::Hidden);
+        EXPECT_EQ(GetPhonePolicy(kStringTable), PhonePolicy::Hidden);
         EXPECT_EQ(GetPhonePolicy(kExport), PhonePolicy::Hidden);
         EXPECT_EQ(GetPhonePolicy(kGamePage), PhonePolicy::Shown) << "a panel the table lacks is offered";
     }

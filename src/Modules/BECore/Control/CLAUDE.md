@@ -8,7 +8,7 @@ One service: `CoreManager::GetControlService()`. Not to be guessed from the name
 
 - **`ControlRoots`** are the named objects the by-name methods reach (`app` is the active app). Names are never interned (`allowInterning`, default off).
 - **`ControlJobs`** (`service.Jobs()`): long operations an agent follows. A panel model registers an `IControlJobKind`; `Adopt` makes a job only for an operation the call itself started.
-- Clients (`ControlClient`) and the journal of calls that act (`service.Activity()`): `.claude/rules/control-activity.md`.
+- Clients (`ControlClient`), the journal of calls that act (`service.Activity()`) and what they touched (`Touches()` nodes, `FileTouches()` files): `.claude/rules/control-activity.md`.
 
 ## An agent does what a person does
 
@@ -129,5 +129,6 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal (a call whose params make it only a read says so itself, `ControlCall::MarkQuiet`); one after which the app may have run sets `movesApp`.
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
+7. A method that changes a content file calls `service.ReportFileTouch(path)` once that is done.
 
 An object a client may read or write by name is offered as a root: `service.Roots().Register("name", {provider})` where the owning module starts up. The provider is called on every request and its `TypedRef` is not kept past the handler.
