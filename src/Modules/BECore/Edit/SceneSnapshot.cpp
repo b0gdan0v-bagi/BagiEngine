@@ -45,6 +45,15 @@ namespace BECore {
         return ordinal;
     }
 
+    IComponent* FindComponentByOrdinal(const SceneNode& node, StringView type, uint32_t ordinal) {
+        for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+            if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
+                return component.Get();
+            }
+        }
+        return nullptr;
+    }
+
     NodeSnapshot NodeSnapshot::Of(const SceneNode& node) {
         NodeSnapshot snapshot;
         snapshot._place = PlaceOf(node);
@@ -94,6 +103,13 @@ namespace BECore {
         }
         SceneNode* const restored = node.Get();
         return scene.InsertNode(eastl::move(node), parent, _place.index) ? restored : nullptr;
+    }
+
+    void NodeSnapshot::AppendIdsBelow(Vector<uint64_t>& into) const {
+        // The first one is the node itself
+        for (size_t i = 1; i < _nodes.size(); ++i) {
+            into.push_back(_nodes[i].id);
+        }
     }
 
     NodeSnapshot NodeSnapshot::Reparented(uint64_t parent) const {

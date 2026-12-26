@@ -1,6 +1,8 @@
 // What a product says about the start of its editor, read through the config layers.
 
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/Printers.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -38,7 +40,7 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Phone);
-        EXPECT_EQ(config.workspace, EditorWorkspace::Agents);
+        EXPECT_EQ(config.workspace.ToStringView(), "Agents");
     }
 
     TEST_F(EditorConfigTest, AFileThatStillSaysTheChatLayoutOrAgentAutoConnectLoadsWithTheDefaults) {
@@ -48,7 +50,7 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
+        EXPECT_EQ(config.workspace.ToStringView(), "Scene");
     }
 
     TEST_F(EditorConfigTest, AProductWithoutAFileGetsTheDefaults) {
@@ -57,7 +59,29 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
+        EXPECT_EQ(config.workspace.ToStringView(), "Scene");
+    }
+
+    TEST_F(EditorConfigTest, TheWorkspaceOfAFirstStartMayBeOneTheAppDeclares) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Lab" />)");
+        WriteFile(_directory / "EditorWorkspaces.xml", R"(<?xml version="1.0"?><root><workspaces><item name="Lab"/></workspaces></root>)");
+        const ScopedShippedConfig product(_directory);
+
+        const WorkspaceId workspace = FindConfiguredWorkspace(ReadEditorConfig(), ReadWorkspaceCatalog());
+
+        EXPECT_EQ(workspace.name.ToStringView(), "Lab");
+    }
+
+    TEST_F(EditorConfigTest, AWorkspaceNobodyHasIsOneWarningAndScene) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Lab" />)");
+        const ScopedShippedConfig product(_directory);
+        const LogRecorder log;
+
+        const WorkspaceId workspace = FindConfiguredWorkspace(ReadEditorConfig(), ReadWorkspaceCatalog());
+        LogEvent::Flush();
+
+        EXPECT_EQ(workspace, EditorWorkspace::Scene);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorConfig", "Lab"}), 1u);
     }
 
     TEST_F(EditorConfigTest, TheEnginesOwnFileLeavesTheLayoutToTheBuild) {
@@ -66,7 +90,7 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
+        EXPECT_EQ(config.workspace.ToStringView(), "Scene");
     }
 
 }  // namespace BECore::Tests

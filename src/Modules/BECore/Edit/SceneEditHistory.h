@@ -18,6 +18,7 @@
 namespace BECore {
 
     class IDeserializer;
+    class UICanvasComponent;
     class UIElement;
 
     /**
@@ -43,6 +44,7 @@ namespace BECore {
             Vector<UniquePtr<IEditCommand>> commands;
             Vector<size_t> nestedMarks;   ///< the command count at each inner BeginGroup
             bool savedWhileOpen = false;  ///< MarkSaved() ran while the group held a command
+            bool mixed = false;           ///< EditStep::mixed of the step it becomes
 
             /// The edits, not the journal commands that go with them
             [[nodiscard]] size_t GetEditCount() const {
@@ -61,7 +63,8 @@ namespace BECore {
         /**
          * @brief Sets who an edit is made by: @p source is asked once for every step that is recorded, and its answer is the step's author
          *
-         * A group's step has the author asked when the group opened. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
+         * A group's step has the author asked when the group opened; inside an agent's group it is asked for every edit too, to tell a person's one
+         * (EditStep::mixed). The source stays through Clear(), OpenTrial() and DropTrial(); an empty
          * function (the default) leaves every author empty. The callable must outlive the history's use.
          */
         void SetAuthorSource(MoveOnlyFunction<String()> source) {
@@ -76,11 +79,16 @@ namespace BECore {
         /// Scene::MoveNode, with its arguments
         bool MoveNode(Scene& scene, SceneNode& node, SceneNode* newParent, size_t index = Scene::kAppend);
 
-        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo
+        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo, unless the type allows several
         bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
-        /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a held type is refused
+        /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a second of a type that
+        /// allows one is refused
         bool InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index);
+        /// Of the first component of the type
         bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);
+        bool RemoveComponent(Scene& scene, SceneNode& node, IComponent& component);
+        /// SceneNode::MoveComponent, with its arguments
+        bool MoveComponent(Scene& scene, SceneNode& node, IComponent& component, size_t index);
 
         /**
          * @brief BECore::InsertListElement on a component attached in @p scene, as a step: the element goes in, and the component hears OnPropertyWritten()
@@ -227,6 +235,16 @@ namespace BECore {
             return _journal;
         }
 
+        /// A trial is open: the steps held now are thrown away at its end
+        [[nodiscard]] bool IsTrialOpen() const {
+            return _setAside.has_value();
+        }
+
+        /// CommandHistory::MarkKept of GetSteps()
+        void MarkKept(size_t first, size_t count) {
+            _steps.MarkKept(first, count);
+        }
+
         /// The steps, the position and the saved point, to show them
         [[nodiscard]] const CommandHistory& GetSteps() const {
             return _steps;
@@ -263,6 +281,8 @@ namespace BECore {
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {}, Vector<EditKey> keys = {});
         /// Puts @p keys into the edit journal, and those that were new into @p step as a command, so that undo and redo follow
         void JournalInto(EditStep& step, Vector<EditKey> keys);
+        /// EditJournal::Renumber() of the components of @p type on @p node as part of @p step. A paused journal too: its keys have to name what is there
+        void RenumberInto(EditStep& step, uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber);
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
@@ -288,5 +308,14 @@ namespace BECore {
         bool _changedOutside = false;
         bool _journalPaused = false;  // a JournalPause is alive
     };
+
+    /**
+     * @brief What SceneEditHistory::InsertLoadedListElement() refuses an insert into the tree list @p path of @p canvas for, told ahead of the load of the
+     * element: a caller whose load interns names asks it first
+     *
+     * @param path A path IsCanvasTreeList() holds for
+     * @param part The class of a UI component that goes into `components`, empty for an element
+     */
+    [[nodiscard]] std::expected<void, PropertyError> CheckCanvasTreeInsert(const UICanvasComponent& canvas, const PropertyPath& path, Optional<size_t> at, StringView part);
 
 }  // namespace BECore

@@ -27,7 +27,7 @@ namespace BECore {
             TScalar* value;
         };
 
-        /// The parts on one row as wide as another field, then the name of the vector
+        /// The parts on one row as wide as another field, then the name of the vector, unless it stands on the left
         template <typename TScalar>
         bool EditParts(const FieldDrawerContext& context, Span<const VectorPart<TScalar>> parts) {
             FieldPresentation::Presentation presentation = FieldPresentation::Describe(context.attributes, FieldPresentation::NumberKind::Float);
@@ -48,10 +48,12 @@ namespace BECore {
                 char id[kIdSize];
                 snprintf(id, sizeof(id), "%d_%s", context.id, parts[i].name);
                 ImGui::SetNextItemWidth(width);
-                changed |= DrawNumber(parts[i].name, id, presentation, *parts[i].value, kDataTypeOf<TScalar>);
+                changed |= DrawNumber(parts[i].name, id, presentation, *parts[i].value, kDataTypeOf<TScalar>, {.part = true});
             }
-            ImGui::SameLine(0.0f, spacing);
-            ImGui::TextUnformatted(context.name.data(), context.name.data() + context.name.size());
+            if (!AreNamesOnLeft()) {
+                ImGui::SameLine(0.0f, spacing);
+                ImGui::TextUnformatted(context.name.data(), context.name.data() + context.name.size());
+            }
             return changed;
         }
 

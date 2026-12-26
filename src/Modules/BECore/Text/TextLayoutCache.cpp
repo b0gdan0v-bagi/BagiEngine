@@ -11,11 +11,11 @@ namespace BECore {
 
     }  // namespace
 
-    const TextLayoutResult& TextLayoutCache::Get(const Font& font, StringView utf8, const TextLayoutOptions& options) {
-        const bool same = _font == &font && SameOptions(_options, options) && StringView(_text) == utf8;
+    const TextLayoutResult& TextLayoutCache::Get(const FontChain& chain, StringView utf8, const TextLayoutOptions& options) {
+        const bool same = _chain == chain && SameOptions(_options, options) && StringView(_text) == utf8;
         if (!same) {
-            TextLayout::Layout(font, utf8, options, _layout);
-            _font = &font;
+            TextLayout::Layout(chain, utf8, options, _layout);
+            _chain = chain;
             _text.assign(utf8.data(), utf8.size());
             _options = options;
             ++_layoutCount;
@@ -24,7 +24,7 @@ namespace BECore {
     }
 
     void TextLayoutCache::Reset() {
-        _font = nullptr;
+        _chain = {};
         _text.clear();
         _layout.Clear();  // the capacity stays: the next text is about as long
     }

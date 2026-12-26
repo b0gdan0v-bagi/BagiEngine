@@ -40,6 +40,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(result->noCulling);
         EXPECT_FALSE(result->lod);
         EXPECT_EQ(result->post, StressPost{});
+        EXPECT_FALSE(result->ambientOcclusion.has_value());
         EXPECT_EQ(result->atlases, 4u);
         EXPECT_EQ(result->language, StressLanguage::En);
         EXPECT_EQ(result->load.spriteSize, 0u);
@@ -57,8 +58,9 @@ namespace BECore::Stress::Tests {
     }
 
     TEST(StressSettingsTest, EveryFlagIsRead) {
-        const auto result = Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5",
-                                   "--stress-interleave", "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-lod", "--stress-atlases=8", "--stress-language=ru"});
+        const auto result =
+            Parse({"--stress-scene=ui", "--stress-count=300", "--stress-frames=600", "--stress-warmup=0", "--stress-ramp", "--stress-measure=cpu", "--stress-budget-ms=8.5", "--stress-interleave",
+                   "--stress-no-batching", "--stress-no-shadow", "--stress-no-culling", "--stress-lod", "--stress-ao=high", "--stress-atlases=8", "--stress-language=ru"});
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->scene, StressScene::Ui);
         EXPECT_EQ(result->count, 300u);
@@ -72,6 +74,7 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(result->noShadow);
         EXPECT_TRUE(result->noCulling);
         EXPECT_TRUE(result->lod);
+        EXPECT_EQ(result->ambientOcclusion, Optional(AmbientOcclusionQuality::High));
         EXPECT_EQ(result->atlases, 8u);
         EXPECT_EQ(result->language, StressLanguage::Ru);
     }
@@ -162,6 +165,14 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressSettingsTest, TheDecalsAreAWholeNumberUpToTheirBound) {
+        EXPECT_EQ(Parse({})->load.decals, 0u);
+        EXPECT_EQ(Parse({"--stress-decals=1024"})->load.decals, 1024u);
+        for (const char* wrong : {"--stress-decals=0", "--stress-decals=65537", "--stress-decals=1.5", "--stress-decals=", "--stress-decals"}) {
+            ExpectErrorNaming({wrong}, "--stress-decals");
+        }
+    }
+
     TEST(StressSettingsTest, TheChurnIsAWholeNumberOfSprites) {
         EXPECT_EQ(Parse({"--stress-churn=1"})->load.churn, 1u);
         EXPECT_EQ(Parse({"--stress-churn=4000000"})->load.churn, kMaxCount);
@@ -214,7 +225,7 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-measure=wall"}, "--stress-measure");
         ExpectErrorNaming({"--stress-language=de"}, "--stress-language");
         const auto result = Parse({"--stress-scene=3d"});
-        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, physics, cubes, crowd") != String::npos) << result.error().c_str();
+        EXPECT_TRUE(result.error().find("sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, terrain") != String::npos) << result.error().c_str();
     }
 
     TEST(StressSettingsTest, AnEmptyValueIsAnError) {
@@ -244,21 +255,39 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(Parse({"--stress-post=fxaa"})->post, (StressPost{.tonemap = true, .fxaa = true}));
         EXPECT_EQ(Parse({"--stress-post=lut"})->post, (StressPost{.tonemap = true, .lut = true}));
         EXPECT_EQ(Parse({"--stress-post=vignette"})->post, (StressPost{.tonemap = true, .vignette = true}));
-        EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true}));
+        EXPECT_EQ(Parse({"--stress-post=dof"})->post, (StressPost{.tonemap = true, .dof = true}));
+        EXPECT_EQ(Parse({"--stress-post=taa"})->post, (StressPost{.tonemap = true, .taa = true}));
+        EXPECT_EQ(Parse({"--stress-post=motionblur"})->post, (StressPost{.tonemap = true, .motionBlur = true}));
+        EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true, true, true, true}));
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=motionblur,taa,dof"})->post), "tonemap,dof,taa,motionblur");
+    }
+
+    TEST(StressSettingsTest, AViewIsReadBesideTheStepsAndImpliesTheTonemap) {
+        EXPECT_EQ(Parse({"--stress-post=depth"})->post, (StressPost{.tonemap = true, .view = PostView::Depth}));
+        EXPECT_EQ(Parse({"--stress-post=Normals,normals"})->post, (StressPost{.tonemap = true, .view = PostView::Normals}));
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=motion"})->post), "tonemap,motion");
+        EXPECT_EQ(Parse({"--stress-post=all"})->post.view, PostView::Picture) << "a view replaces the picture, so `all` asks for none";
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=normals,fxaa"})->post), "tonemap,fxaa,normals");
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=depth"})->post), "tonemap,depth");
+    }
+
+    TEST(StressSettingsTest, TwoViewsAtOnceAreAnError) {
+        ExpectErrorNaming({"--stress-post=depth,normals"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=normals,tonemap,depth"}, "--stress-post");
     }
 
     TEST(StressSettingsTest, ThePostListTakesAnyOrderAnyCaseAndDuplicates) {
         const StressPost expected{.tonemap = true, .bloom = true, .lut = true};
         EXPECT_EQ(Parse({"--stress-post=lut,bloom"})->post, expected);
         EXPECT_EQ(Parse({"--stress-post=BLOOM,Tonemap,lut,bloom"})->post, expected);
-        EXPECT_EQ(Parse({"--stress-post=vignette,all"})->post, (StressPost{true, true, true, true, true}));
+        EXPECT_EQ(Parse({"--stress-post=vignette,all"})->post, (StressPost{true, true, true, true, true, true, true, true}));
     }
 
     TEST(StressSettingsTest, ThePostListComesBackInTheCanonicalOrder) {
         EXPECT_EQ(ToFlagValue(StressPost{}), "none");
         EXPECT_EQ(ToFlagValue(Parse({"--stress-post=vignette,bloom"})->post), "tonemap,bloom,vignette");
-        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=all"})->post), "tonemap,bloom,fxaa,lut,vignette");
-        EXPECT_EQ(Parse({"--stress-post=tonemap,bloom,fxaa,lut,vignette"})->post, Parse({"--stress-post=all"})->post);
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=all"})->post), "tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur");
+        EXPECT_EQ(Parse({"--stress-post=tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur"})->post, Parse({"--stress-post=all"})->post);
     }
 
     TEST(StressSettingsTest, ABadPostListNamesItsFlag) {
@@ -272,6 +301,22 @@ namespace BECore::Stress::Tests {
         ASSERT_FALSE(result.has_value());
         EXPECT_NE(result.error().find("glow"), String::npos) << "the name that is wrong";
         EXPECT_NE(result.error().find("vignette"), String::npos) << "and the names that are right";
+    }
+
+    TEST(StressSettingsTest, EveryOcclusionQualityIsReadInAnyCaseAndComesBack) {
+        for (const AmbientOcclusionQuality quality : EnumUtils<AmbientOcclusionQuality>::Values()) {
+            const String flag = Format("--stress-ao={}", ToFlagValue(Optional(quality)));
+            EXPECT_EQ(Parse({flag})->ambientOcclusion, Optional(quality)) << flag.c_str();
+        }
+        EXPECT_EQ(Parse({"--stress-ao=Medium"})->ambientOcclusion, Optional(AmbientOcclusionQuality::Medium));
+        EXPECT_EQ(ToFlagValue(Optional<AmbientOcclusionQuality>()), "none");
+    }
+
+    TEST(StressSettingsTest, ABadOcclusionQualityNamesItsFlag) {
+        ExpectErrorNaming({"--stress-ao"}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao="}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao=none"}, "--stress-ao");
+        ExpectErrorNaming({"--stress-ao=ultra"}, "--stress-ao");
     }
 
     TEST(StressSettingsTest, TheFirstOfARepeatedFlagWins) {

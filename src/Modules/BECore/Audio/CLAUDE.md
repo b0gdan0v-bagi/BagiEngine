@@ -15,6 +15,7 @@ The sound of an app: `CoreManager::GetAudio()` (`AudioManager`) plays `AudioClip
 | `AudioEvents.h` | `PlaySoundEvent{clip, bus, volume}`, `StopAllSoundsEvent`, `PlayMusicEvent{clip, volume, loop, fadeSeconds}`, `StopMusicEvent{fadeSeconds}`: asked for by code that does not hold the manager |
 | `AudioSourceComponent.h/.cpp` | The sound of a scene node: `clip`, `bus`, `volume`, `playOnStart`, `playAction` |
 | `AudioPreferences.h/.cpp` | The player's levels in a save slot: `SaveAudioPreferences`, `LoadAudioPreferences` |
+| `AudioLevels.h/.cpp` | A level by the name the control API, scripts and bindings give it (`master`, `sfx`, `music`, `ui`): find, read, set |
 | `AudioControl.h/.cpp` | The control API: `audio_state`, `audio_set` |
 
 ## Rules
@@ -40,11 +41,11 @@ The sound of an app: `CoreManager::GetAudio()` (`AudioManager`) plays `AudioClip
 
 ## The source component
 
-`AudioSourceComponent` holds one clip and plays it: `Play()`, an `InputEvents::ActionEvent` of `playAction` while its scene is active, and `playOnStart` at the first `SceneUpdateEvent` of its scene as the active one (not at attach: every loaded scene attaches). A change of `clip` (the inspector) loads at the next `Play()`; `ReloadClip()` loads it again after its file changed under the same path (the cache evicted first: the Generate panel's Accept of a sound); `Stop()` and `IsPlaying()` are about the latest sound it started. Disabling the component stops that sound and enabling does not restart it; a `playOnStart` not yet served plays at the first update once enabled.
+`AudioSourceComponent` holds one clip and plays it: `Play()`, an `InputEvents::ActionEvent` of `playAction` while its scene is active (once a frame of `FrameArena::GetFrameNumber()`, since one hit of several bodies sends it several times; on the manual clock the requests between two steps are one frame; `Play()` is not limited), and `playOnStart` at the first `SceneUpdateEvent` of its scene as the active one (not at attach: every loaded scene attaches). A change of `clip` (the inspector) loads at the next `Play()`; `ReloadClip()` loads it again after its file changed under the same path (the cache evicted first: the Generate panel's Accept of a sound); `Stop()` and `IsPlaying()` are about the latest sound it started. Disabling the component stops that sound and enabling does not restart it; a `playOnStart` not yet served plays at the first update once enabled.
 
 ## The player's levels
 
-The config holds the defaults; the player's choice is the slot `audio` (`kAudioPreferencesSlot`, schema `{"BagiAudio", 1, 1}`: the engine's in every app) of the app's own `SaveGameService` folder. The app decides when and whether, under its own gate (as an app keeps control and test runs away from a person's saves): `LoadAudioPreferences` at the start (into a temporary, applied after a success, so `NotFound` or a refused file changes nothing), `SaveAudioPreferences` when `GetLevelsRevision()` moved. Only the four levels are saved: the backend and the voice count stay the config's.
+The config holds the defaults; the player's choice is the slot `audio` (`kAudioPreferencesSlot`, schema `{"BagiAudio", 1, 1}`: the engine's in every app) of the app's own `SaveGameService` folder. The app decides when and whether, under its own gate (as an app keeps control and test runs away from a person's saves): `LoadAudioPreferences` at the start (into a temporary, applied after a success, so `NotFound` or a refused file changes nothing), `SaveAudioPreferences` when `GetLevelsRevision()` moved. Only the four levels are saved: the backend and the voice count stay the config's. The `Stop` of a Play on the test values puts the levels back (`Edit/CLAUDE.md`, "Play session"), after any save the app made while it ran: an app that saves as the revision moves skips that while `ScriptStore::GetSide()` says `Test`.
 
 ## Control API
 

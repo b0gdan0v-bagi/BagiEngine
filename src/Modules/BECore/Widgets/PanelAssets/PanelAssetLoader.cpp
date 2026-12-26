@@ -93,11 +93,15 @@ namespace BECore {
             }
 
         private:
+            void BadId(StringView where) {
+                _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+            }
+
             void CheckAsset(const PanelAsset& asset) {
                 const StringView where = asset.id.empty() ? StringView(kFileWhere) : StringView(asset.id);
                 CheckTexts(asset, where);
                 if (!IsValidId(asset.id)) {
-                    _issues.Add(kFileWhere, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                    BadId(kFileWhere);
                 }
                 if (asset.width < 0.0f || asset.height < 0.0f) {
                     _issues.Add(where, "width and height must not be negative");
@@ -165,7 +169,7 @@ namespace BECore {
             void CheckElement(const PanelElement& element, StringView where, const PanelElement* parent) {
                 CheckTexts(element, where);
                 if (!IsValidId(element.id)) {
-                    _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                    BadId(where);
                 } else if (!_ids.insert(element.id).second) {
                     _issues.Add(where, Format("id '{}' is used twice", element.id));
                 }
@@ -231,6 +235,7 @@ namespace BECore {
                         _issues.Add(where, "fillWhen needs a fill");
                     }
                     Literal(where, "argument", button->argument);
+                    Binding(where, "textBind", button->textBind, false);
                     if (button->width != kPanelFillLineWidth && !IsExtent(button->width)) {
                         _issues.Add(where, Format("width must be {} (the rest of the line) or from 0 to {}", kPanelFillLineWidth, PanelAssetLimits::kMaxChildExtent));
                     }
@@ -262,10 +267,15 @@ namespace BECore {
                     CheckPopup(*popup, where);
                 } else if (const auto* dropdown = element.Cast<PanelDropdown>()) {
                     CheckDropdown(*dropdown, where);
+                    if (dropdown->overflow) {
+                        CheckOverflow(*dropdown, where, parent);
+                    }
                 } else if (const auto* tabs = element.Cast<PanelTabs>()) {
                     CheckTabs(*tabs, where);
                 } else if (const auto* tab = element.Cast<PanelTab>()) {
                     CheckTab(*tab, where, parent);
+                } else if (element.Is<PanelSpacer>() && (parent == nullptr || !parent->Is<PanelRow>())) {
+                    _issues.Add(where, "a spacer belongs directly in a row");
                 }
             }
 
@@ -449,6 +459,8 @@ namespace BECore {
                 }
                 Condition(where, "enableWhen", dropdown.enableWhen);
                 OptionalCommand(where, "openCommand", dropdown.openCommand);
+                Binding(where, "textBind", dropdown.textBind, false);
+                Binding(where, "openRequestBind", dropdown.openRequestBind, false);
                 if (_dropdownDepth > 0) {
                     _issues.Add(where, "a dropdown is not nested in a dropdown");
                 }
@@ -457,6 +469,20 @@ namespace BECore {
                 }
                 if (++_dropdownCount == PanelAssetLimits::kMaxDropdowns + 1) {
                     _issues.Add(where, Format("more than {} dropdowns", PanelAssetLimits::kMaxDropdowns));
+                }
+            }
+
+            /// The row measures its elements one after another and moves the tail into the dropdown, so the dropdown ends it and nothing in it may share the free width or be a modal
+            void CheckOverflow(const PanelDropdown& dropdown, StringView where, const PanelElement* parent) {
+                if (parent == nullptr || !parent->Is<PanelRow>() || parent->elements.back().Get() != &dropdown) {
+                    _issues.Add(where, "overflow is for the last element of a row");
+                    return;
+                }
+                for (const IntrusivePtr<PanelElement>& sibling : parent->elements) {
+                    if (sibling != nullptr && (sibling->Is<PanelSpacer>() || sibling->Is<PanelPopup>())) {
+                        _issues.Add(where, "a row with an overflow dropdown holds no spacer and no popup");
+                        return;
+                    }
                 }
             }
 
@@ -475,7 +501,7 @@ namespace BECore {
                     const String where = Format("{}.{}", tableWhere, columnName);
                     CheckTexts(column, where);
                     if (!IsValidId(column.id)) {
-                        _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                        BadId(where);
                     } else if (!ids.insert(column.id).second) {
                         _issues.Add(where, Format("column id '{}' is used twice in the table", column.id));
                     }

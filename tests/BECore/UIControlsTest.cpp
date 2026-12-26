@@ -5,11 +5,13 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UISegmented.h>
@@ -18,10 +20,13 @@
 #include <BECore/UI/UIStateLook.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITable.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <BECore/UIComponentTest.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -408,6 +413,27 @@ namespace BECore::Tests {
                 panel->sprite = "PanelSprite"_intern;
                 panel->sliceBorder = {1.0f, 2.0f, 3.0f, 4.0f};
                 panel->spriteTint = Paint(tokens, Color{5, 6, 7, 8});
+            } else if (auto* layer = element.Cast<UIWindowLayer>()) {
+                layer->dimColor = Paint(tokens, Color{67, 68, 69, 70});
+                layer->dimFade = 0.375f;
+                layer->preview = "busyWindow"_intern;
+            } else if (auto* table = element.Cast<UITable>()) {
+                table->bind = "busyRows"_intern;
+                table->sortBind = "busySort"_intern;
+                table->sortAction = "BusySortAction"_intern;
+                table->selectionBind = "busyRow"_intern;
+                table->scrollBar = UIScrollBarMode::Always;
+                table->thumbColor = Paint(tokens, Color{71, 72, 73, 74});
+            } else if (auto* tree = element.Cast<UITreeView>()) {
+                tree->bind = "busyTree"_intern;
+                tree->indent = 33.5f;
+                tree->arrowColor = Paint(tokens, Color{75, 76, 77, 78});
+                tree->selectionBind = "busyTreeSel"_intern;
+                tree->selectAction = "BusyTreePick"_intern;
+                tree->multiSelect = true;
+                tree->renameAction = "BusyTreeRename"_intern;
+            } else if (auto* pages = element.Cast<UIPages>()) {
+                pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {
                 group->bind = "busyChoice"_intern;
                 group->disabled = true;
@@ -434,7 +460,7 @@ namespace BECore::Tests {
         }
 
         void ExpectEveryPropertySurvivesARoundTrip(bool tokens) {
-            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIDropdown", "UIProgressBar"}) {
+            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer", "UITable", "UITreeView"}) {
                 auto original = AbstractFactory<UIElement>::GetInstance().Create(type);
                 ASSERT_TRUE(original) << type;
                 SetEveryStyleProperty(original->style);
@@ -455,6 +481,15 @@ namespace BECore::Tests {
                 EXPECT_EQ(loaded->_elements[0]->opacity, 0.625f) << type;
                 EXPECT_EQ(loaded->_elements[0]->stateDuration, 0.25f) << type;
                 EXPECT_STREQ(ElementToXml(*original).c_str(), ElementToXml(*loaded->_elements[0]).c_str()) << type;
+
+                // What a scene save writes of it, with the defaults left out, loads as the same element
+                pugi::xml_document saved;
+                AppendComponentElement(saved, *canvas, {.skipDefaults = true});
+                const IntrusivePtr<IComponent> trimmed = DeserializeComponent(saved.first_child(), type);
+                ASSERT_TRUE(trimmed) << type;
+                const UICanvasComponent& again = Require(trimmed->Cast<UICanvasComponent>());
+                ASSERT_EQ(again._elements.size(), 1u) << type;
+                EXPECT_STREQ(ElementToXml(*original).c_str(), ElementToXml(*again._elements[0]).c_str()) << type;
             }
         }
 

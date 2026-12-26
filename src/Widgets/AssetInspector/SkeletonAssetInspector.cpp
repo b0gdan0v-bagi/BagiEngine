@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <cfloat>
 #include <cstdio>
@@ -24,14 +25,6 @@ namespace BECore {
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
         constexpr float kHalf = 0.5f;
-        /// A name of a file may be of any length; this much of it is in a label
-        constexpr size_t kNameInLabel = 96;
-        constexpr size_t kLabelCapacity = kNameInLabel + 32;
-
-        /// @p name cut to what a label holds
-        int NameLength(StringView name) {
-            return static_cast<int>(eastl::min(name.size(), kNameInLabel));
-        }
 
     }  // namespace
 
@@ -65,7 +58,7 @@ namespace BECore {
     }
 
     void SkeletonAssetInspector::DrawSummary(const SkeletonData& data, Optional<uint32_t> clip) {
-        ImGui::Text("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
+        ImGui::TextWrapped("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
         if (clip) {
             ImGui::Text("Events of the clip: %zu", data.clips[*clip].events.size());
         }
@@ -78,7 +71,10 @@ namespace BECore {
         if (BeginAssetList("##warnings", kWarningsHeightLines)) {
             for (uint32_t i = 0; i < _preview.GetSpriteCount(); ++i) {
                 if (!_preview.IsSpriteResolved(i)) {
-                    DrawAssetWarning(Format("The Sprite Library has no picture for the sprite '{}'; what shows it is not drawn", _preview.GetSpriteName(i).ToStringView()));
+                    // Formatted by ImGui: the line is drawn every frame
+                    ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+                    ImGui::TextWrapped("The Sprite Library has no picture for the sprite '%s'; what shows it is not drawn", _preview.GetSpriteName(i).CStr());
+                    ImGui::PopStyleColor();
                 }
             }
         }
@@ -86,7 +82,7 @@ namespace BECore {
     }
 
     void SkeletonAssetInspector::DrawClips(const SkeletonData& data) {
-        ImGui::SeparatorText("Animation");
+        SectionTitle("Animation");
         if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Setup pose", !selected)) {
@@ -95,8 +91,8 @@ namespace BECore {
             for (uint32_t i = 0; i < data.clips.size(); ++i) {
                 const SkeletonClip& clip = data.clips[i];
                 const StringView name = clip.name.ToStringView();
-                char label[kLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", NameLength(name), name.data(), clip.duration);
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
                 // Two clips may share a name
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::Selectable(label, selected == i)) {
@@ -129,12 +125,12 @@ namespace BECore {
         if (data.skins.size() < 2) {
             return;
         }
-        ImGui::SeparatorText("Skins");
+        SectionTitle("Skins");
         if (BeginAssetList("##skins", kSkinsHeightLines)) {
             for (uint32_t i = 0; i < data.skins.size(); ++i) {
                 const StringView name = data.skins[i].name.ToStringView();
-                char label[kLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s###skin", NameLength(name), name.data());
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s###skin", AssetNameLength(name), name.data());
                 bool on = _preview.IsSkinOn(i);
                 // The default skin is the fallback of every other
                 ImGui::BeginDisabled(i == 0);
@@ -153,13 +149,13 @@ namespace BECore {
         if (_preview.GetPassedCount() == 0) {
             return;
         }
-        ImGui::SeparatorText("Events passed");
+        SectionTitle("Events passed");
         if (BeginAssetList("##events", kEventsHeightLines)) {
             for (size_t i = 0; i < _preview.GetPassedCount(); ++i) {
                 const SkeletonPreview::PassedEvent& event = _preview.GetPassed(i);
                 const StringView name = event.name.ToStringView();
                 const StringView clip = event.clip.ToStringView();
-                ImGui::Text("%.*s  (%.*s)", NameLength(name), name.data(), NameLength(clip), clip.data());
+                ImGui::Text("%.*s  (%.*s)", AssetNameLength(name), name.data(), AssetNameLength(clip), clip.data());
             }
         }
         ImGui::EndChild();

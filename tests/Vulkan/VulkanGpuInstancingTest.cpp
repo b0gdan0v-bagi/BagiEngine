@@ -17,6 +17,11 @@ namespace BECore::Tests {
                                 [](VulkanRendererBackend& backend) { GpuPass::ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(backend, VulkanRendererBackend::kMaxFramesInFlight); });
     }
 
+    TEST(VulkanGpuInstancingTest, AnInstanceBufferDrawsFromAnyFirstInstanceInAnyFrame) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight,
+                                [](VulkanRendererBackend& backend) { GpuPass::ExpectAnInstanceBufferToDrawFromAnyFirstInstanceInAnyFrame(backend, VulkanRendererBackend::kMaxFramesInFlight); });
+    }
+
     TEST(VulkanGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
         ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight,
                                 [](VulkanRendererBackend& backend) { GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, VulkanRendererBackend::kMaxFramesInFlight); });

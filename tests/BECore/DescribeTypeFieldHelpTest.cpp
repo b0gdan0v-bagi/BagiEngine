@@ -210,6 +210,25 @@ namespace BECore::Tests {
         EXPECT_EQ(HelpOf(MemberOf(reply.Result(), "allFields"), "actionName"), String(expected.text));
     }
 
+    TEST_F(DescribeTypeFieldHelpTest, TheEnginesHelpFileExplainsEveryFieldOfAColliderAndOfABody) {
+        FieldHelp help;
+        help.Reload();
+        RegisterFieldHelpControl(service, help);
+
+        for (const StringView type : {"BoxColliderComponent", "CapsuleColliderComponent", "Chain2DColliderComponent", "ConvexHullColliderComponent", "MeshColliderComponent",
+                                      "Polygon2DColliderComponent", "SphereColliderComponent", "RigidBodyComponent"}) {
+            const ControlReply reply = Describe(type);
+
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            const JsonView fields = MemberOf(reply.Result(), "allFields");
+            for (const JsonView field : fields.Items()) {
+                if (!MemberOf(MemberOf(field, "attributes"), "hidden").IsValid()) {
+                    EXPECT_NE(HelpOf(fields, StringOf(field, "name")), "") << String(type).c_str() << "." << StringOf(field, "name").c_str();
+                }
+            }
+        }
+    }
+
     TEST_F(FieldHelpControlTest, TheGamesEntryWinsOverTheEnginesAndAParentsEntryAnswersItsChild) {
         RegisterOver(Format("<item component=\"{}\" field=\"count\" text=\"engine count\"/><item component=\"{}\" field=\"speed\" text=\"engine speed\"/>", kProbe, kBase),
                      Format("<item component=\"{}\" field=\"count\" text=\"game count\"/>", kProbe));

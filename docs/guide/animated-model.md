@@ -4,7 +4,7 @@ You will take a model with animations from a `.glb` file and make it a character
 
 You need the build from [Run the demo](run-the-demo.md).
 
-**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks SDL GPU. The browser build draws with WebGL. A headless app shows no 3D at all. The scene still runs there, and a click still finds the model.
+**3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks SDL GPU. The browser build draws with WebGPU, else with WebGL. A headless app shows no 3D at all. The scene still runs there, and a click still finds the model.
 
 ## What a `.glb` gives you
 
@@ -43,7 +43,7 @@ Start the editor on the same folder:
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model --editor
 ```
 
-Open the **Asset Browser** from the `Assets` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
+Open **Files** from the `Assets` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
 
 - how many meshes, joints, images and clips the file has;
 - the warnings of the import, when there are any;
@@ -208,6 +208,38 @@ On Windows run the same with the path of `blender.exe`. In an app the script is 
 A save does not make the model smaller. More triangles or a larger image than the art settings allow (`tools/artgen/model3d/export_settings.json`) is a warning in the panel. A file the engine refuses does not reach the app: the old model stays, and Blender says why. Your `.blend` is saved in every case.
 
 The `.blend` remembers the app by the name of its folder, not by a path. On another computer, link it once more. A copy of the `.blend` keeps the link, so press **Unlink** in a copy you only experiment with.
+
+**Keep track of the source.** A `.glb` does not say which `.blend` made it. So keep your `.blend` files in one folder, for example one that a cloud drive copies to your other computers, and say once on each computer where it is. From the engine's folder:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-blend
+python3 tools/artgen/artgen.py source --root $HOME/bagi-blend
+```
+
+Save the `.blend` in that folder or below it. Every export now writes a small file beside the model, `figure.blendsource.json` for `figure.glb`. Commit it with the model. It names the `.blend` by its path inside your folder, so it means the same on every computer. A `.blend` from elsewhere still reaches the app, but Blender warns that nothing was recorded.
+
+Before you change a model, ask where it came from. Give one `.glb` or a folder of them:
+
+<!-- command -->
+```bash
+python3 tools/artgen/artgen.py source $HOME/bagi-model/assets/models
+```
+
+<!-- illustration: the command's answer, with the paths of one machine -->
+```text
+/Users/you/bagi-model/assets/models/figure.glb: figure.blend: the .blend is here and unchanged: /Users/you/bagi-blend/figure.blend
+```
+
+What the other answers mean:
+
+- **has changed since that export:** the file was saved again, or your drive holds another version of it. Look at it before you export.
+- **is not in the folder:** let your drive finish, or check which folder you gave.
+- **this machine has no folder:** run the command with `--root`.
+- **no record of a source:** no export has written one yet. Export from the `.blend` once.
+- **cannot be understood:** the record file is broken. Export again.
+- **the model was replaced after that export:** the `.glb` is not the one your `.blend` made. An export would write over it.
+- **exported with unsaved changes:** the saved `.blend` may differ from what the app got. Save and export again.
 
 ## What you did
 

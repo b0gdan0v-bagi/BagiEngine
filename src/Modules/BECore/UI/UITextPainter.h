@@ -1,9 +1,8 @@
 #pragma once
 
 #include <BECore/Math/Vec2.h>
-#include <BECore/Resource/ResourceHandle.h>
-#include <BECore/Text/Font.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextFonts.h>
 #include <BECore/Text/TextLayoutCache.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextEffects.h>
@@ -28,16 +27,16 @@ namespace BECore {
         float lineSpacing = 1.0f;
         float minFontSize = 8.0f;  ///< UI units
         UITextEffects effects;
-        bool literal = false;  ///< `text` is shown as it is, braces included: what a person typed
+        bool literal = false;  ///< `text` is shown as it is, braces included: what a person typed. Its owner measures it itself (a caret), so it is drawn at the view's own scale
     };
 
     /**
-     * @brief The text machinery of a label and of a text component: the placeholder expansion, the font, the layout cache, the drawing, the measure and the fit check.
+     * @brief The text machinery of a label and of a text component: the placeholder expansion, the fonts, the layout cache, the drawing, the measure and the fit check.
      *
      * Not reflected and kept by its owner, one per text, because it caches: the expanded text (a `Derived`, made again only when the source, a variable or, for a text with a `{#key}`, the string
-     * table changed), the font handle (loaded again when the path changes; a family nobody knows and a font that does not load are logged once) and the layouts of a draw, a measure and a check (each
-     * made again only when the text or what shapes it changed, so a steady screen and a shown tooltip cost no layout). It knows nothing of the element it serves: every call takes the fields as a
-     * `UITextParams`.
+     * table changed), the fonts of the chain (loaded again when a file of the chain changes; a family nobody knows and a font that does not load are logged once) and the layouts of a draw, a measure
+     * and a check (each made again only when the text or what shapes it changed, so a steady screen and a shown tooltip cost no layout). It knows nothing of the element it serves: every call takes
+     * the fields as a `UITextParams`.
      */
     class UITextPainter {
     public:
@@ -50,18 +49,26 @@ namespace BECore {
         /// (UIVars; `{{` and `}}` are literal braces). A key nobody translated shows as the key and is logged once. The view is valid until the next call
         [[nodiscard]] StringView GetDisplayText(StringView source);
 
-        /// The font file the text is measured and drawn with (the path of `font`, else the face of family and weight), empty when it did not load
+        /// The font file the text is measured and drawn with (the path of `font`, else the face of family and weight), empty when it did not load. Its fallbacks are not named
         [[nodiscard]] PoolString GetResolvedFontPath(const UITextParams& params);
 
-        /// The font itself, null when it did not load; valid until a call with another font, family or weight
-        [[nodiscard]] Font* ResolveFont(const UITextParams& params);
+        /// The font itself, the primary of ResolveFonts(), null when it did not load; valid until a call with another font, family or weight
+        [[nodiscard]] Font* ResolveFont(const UITextParams& params) {
+            return ResolveFonts(params).GetPrimary();
+        }
+
+        /// The fonts the text is measured and drawn with: that font and its fallbacks (`TextSettings::ResolveFontChain`), an empty chain when it did not load.
+        /// TextFonts::GetLoadCount() tells what was made from them that they changed
+        [[nodiscard]] const TextFonts& ResolveFonts(const UITextParams& params);
 
         /// Draws the text laid out in @p area (canvas units) in @p color. @p fullColor is the colour of the text when it is not faded: a @p color that is fainter fades the outline and the
-        /// shadow by the same share. Nothing for an empty text or area, a transparent @p color or a font that did not load. `verticalAlign` is applied inside @p area
+        /// shadow by the same share. Nothing for an empty text or area, a transparent @p color or a font that did not load. `verticalAlign` is applied inside @p area.
+        /// The text is rasterized at ViewTransform::RasterScale(), except a `literal` one and any text of a painter that Measure() was asked: those at the view's scale
         void Draw(IRenderer& renderer, const UITextParams& params, const Rect& area, const Color& color, const Color& fullColor);
 
         /// The size the text takes when wrapped at @p maxWidth canvas units, in canvas units at @p scale (output pixels per unit): its widest line and the height of all lines. `{0, 0}`
-        /// for an empty text or a font that did not load
+        /// for an empty text or a font that did not load. The owner sizes a box from the answer, so from here on Draw() lays out at the view's scale: at another size the
+        /// text could wrap differently and lose its last line
         [[nodiscard]] Vec2 Measure(const UITextParams& params, float maxWidth, float scale);
 
         /// The text against a box of @p width x @p height units, for the layout validator
@@ -87,15 +94,16 @@ namespace BECore {
         [[nodiscard]] StringView ShownText(const UITextParams& params);
         void ResetLayouts();
 
-        ResourceHandle<Font> _fontHandle;
-        PoolString _fontPath;      // the path _fontHandle was loaded from, to notice a changed font, family or weight
+        bool _measured = false;  // see Measure()
+        TextFonts _fonts;
         FontRequest _fontRequest;  // the request of the last resolve: an unknown family is logged when it changes, not on every frame
         // One cache per kind of call: a draw, a measure and a check ask with different limits, so one cache would lay out again on each switch between them. The key holds the
         // displayed text and every option, so a changed variable or string measures again
         TextLayoutCache _layoutCache;
         TextLayoutCache _measureCache;
         TextLayoutCache _checkCache;
-        String _expandedSource;  // the source that _expanded was declared for: a new source declares the reads again
+        String _expandedSource;               // the source that _expanded was declared for: a new source declares the reads again
+        bool _expandedHasReferences = false;  // _expandedSource holds a `{#key}`
         // The reads are the UIVars counter, and the UIStrings counter only for a source that holds a `{#key}`, so a language switch leaves a text with no string alone
         Derived<String> _expanded{DerivedReads{}};
     };

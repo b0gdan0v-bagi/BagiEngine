@@ -11,9 +11,22 @@ namespace BECore::Tests {
 
         // Bytes of the answer to `tools/list` and of `instructions`. Every agent reads both every turn, so a new tool pays for itself by a cut elsewhere in
         // `tools/list` before a constant is raised, and a raise states its reason.
-        constexpr size_t kToolsListBudget = 20200;
+        // `paused` of `play` has its bytes: an agent holds the app by it, where the only other way is a toggle whose state it cannot name. `frame_stats`,
+        // `script_profile` and `audio_set` have theirs: what a person reads in a panel or sets with a slider had no call of an agent. `old` of
+        // `script_write` has its own: a fix of one line sends one line. `asset_make` has its own: a shape or a blip a person makes in the Asset
+        // Browser has no other call. `input_play` has its own: a person plays by holding keys while the app runs, which a call per press and per `step`
+        // does not do in a number of turns an agent has. `script_state` has its own: what a script holds in `self` shows in no scene read, so a mechanic
+        // could only be checked by playing up to it. `components` of `scene_add_node` and `count`, `step` and `columns` of `scene_duplicate_node` have theirs:
+        // a node or a grid that took a call per component and per copy takes one. `state_dump` and `state_load` have theirs: the other rows have no prose left that the guide could take.
+        // `scene_move_component` and `index` / `script` of `script_state` have theirs: the scripts of one node run in their order, which no other call changes,
+        // and one of several is read only when named. `terrain_edit` and `terrain_paint` have theirs: a height map is a binary file and a weight map a
+        // picture, so no other call shapes or paints the ground; their grammar is in the guide topic `tools`.
+        // `editor_changes` and `editor_change_settle` have theirs: what an agent changed and the person has not decided on has no other read.
+        // The four `artgen_*` have theirs: an order to the machine that draws is followed and accepted by the seeds of its variants, which no
+        // panel field or command row answers
+        constexpr size_t kToolsListBudget = 26100;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 21450;
+        constexpr size_t kTotalBudget = 27350;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

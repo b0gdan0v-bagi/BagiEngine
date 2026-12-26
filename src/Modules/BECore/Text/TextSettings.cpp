@@ -2,6 +2,7 @@
 
 #include <BECore/Text/FontAtlas.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -44,6 +45,45 @@ namespace BECore {
             return best;
         }
 
+        const FontFamily* FindFamily(const Vector<FontFamily>& families, PoolString name) {
+            const auto found = eastl::find_if(families.begin(), families.end(), [name](const FontFamily& family) { return family.name == name; });
+            return found != families.end() ? &*found : nullptr;
+        }
+
+        /// Appends a file the chain does not have yet, while it has room
+        void Append(FontChainPaths& chain, PoolString path, float baselineShift) {
+            if (chain.size == chain.fonts.size()) {
+                return;
+            }
+            const auto end = chain.fonts.begin() + chain.size;
+            if (eastl::any_of(chain.fonts.begin(), end, [path](const FontChainEntry& entry) { return entry.path == path; })) {
+                return;
+            }
+            chain.fonts[chain.size] = {path, baselineShift};
+            ++chain.size;
+        }
+
+        Vector<PoolString> ParseFamilyList(const XmlNode& node) {
+            Vector<PoolString> names;
+            if (const auto list = node.ParseAttribute<StringView>("fallback")) {
+                for (const StringView name : SplitFamilyList(*list)) {
+                    names.push_back(PoolString::Intern(name));
+                }
+            }
+            return names;
+        }
+
+        /// Once all families are read, so that a list may name a family that comes later
+        void DropUnknownFamilies(Vector<PoolString>& names, const Vector<FontFamily>& families) {
+            eastl::erase_if(names, [&families](PoolString name) {
+                if (FindFamily(families, name)) {
+                    return false;
+                }
+                LOG_WARNING("TextConfig: a fallback names '{}', which is no family of the table, ignoring it", name.ToStringView());
+                return true;
+            });
+        }
+
         FontFamily ParseFamily(const XmlNode& node) {
             FontFamily family;
             const auto name = node.ParseAttribute<StringView>("name");
@@ -52,6 +92,8 @@ namespace BECore {
                 return family;
             }
             family.name = PoolString::Intern(*name);
+            family.fallback = ParseFamilyList(node);
+            family.baselineShift = node.ParseAttribute<float>("baselineShift").value_or(0.0f);
             for (XmlNode face : node.Children()) {
                 const auto weight = face.ParseAttribute<int>("weight");
                 const auto path = face.ParseAttribute<StringView>("path");
@@ -70,6 +112,16 @@ namespace BECore {
 
     }  // namespace
 
+    StringUtils::SmallStrVector SplitFamilyList(StringView list) {
+        StringUtils::SmallStrVector names;
+        for (const StringView part : StringUtils::Split(list, ',')) {
+            if (const StringView name = AsciiText::TrimWhitespace(part); !name.empty()) {
+                names.push_back(name);
+            }
+        }
+        return names;
+    }
+
     TextSettings TextSettings::Default() {
         TextSettings settings;
         settings.preload = {
@@ -87,18 +139,42 @@ namespace BECore {
             *known = true;
         }
         const bool asked = !family.Empty();
-        const PoolString name = asked ? family : defaultFamily;
-        for (const FontFamily& candidate : families) {
-            if (candidate.name == name) {
-                if (const FontFace* face = PickFace(candidate, std::clamp(weight, kMinWeight, kMaxWeight))) {
-                    return face->path;
-                }
+        if (const FontFamily* found = FindFamily(families, asked ? family : defaultFamily)) {
+            if (const FontFace* face = PickFace(*found, std::clamp(weight, kMinWeight, kMaxWeight))) {
+                return face->path;
             }
         }
         if (asked && known) {
             *known = false;
         }
         return defaultFont;
+    }
+
+    FontChainPaths TextSettings::ResolveFontChain(PoolString fontPath, PoolString family, int weight, bool* known) const {
+        if (known) {
+            *known = true;
+        }
+        FontChainPaths chain;
+        const auto appendFamilies = [this, &chain, weight](const Vector<PoolString>& names) {
+            for (const PoolString name : names) {
+                const FontFamily* found = FindFamily(families, name);
+                if (const FontFace* face = found ? PickFace(*found, std::clamp(weight, kMinWeight, kMaxWeight)) : nullptr) {
+                    Append(chain, face->path, found->baselineShift);
+                }
+            }
+        };
+
+        // The primary keeps its baseline, so it takes no shift
+        if (!fontPath.Empty()) {
+            Append(chain, fontPath, 0.0f);
+        } else {
+            Append(chain, ResolveFontPath(family, weight, known), 0.0f);
+            if (const FontFamily* own = FindFamily(families, family.Empty() ? defaultFamily : family)) {
+                appendFamilies(own->fallback);
+            }
+        }
+        appendFamilies(fallback);
+        return chain;
     }
 
     TextSettings TextSettings::FromConfig(const XmlNode& node) {
@@ -122,6 +198,11 @@ namespace BECore {
                     settings.families.push_back(eastl::move(family));
                 }
             }
+        }
+        settings.fallback = ParseFamilyList(node);
+        DropUnknownFamilies(settings.fallback, settings.families);
+        for (FontFamily& family : settings.families) {
+            DropUnknownFamilies(family.fallback, settings.families);
         }
         if (XmlNode preload = node.GetChild("preload")) {
             settings.preload.clear();

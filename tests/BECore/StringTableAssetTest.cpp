@@ -2,9 +2,11 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/StringTablePanelTestModel.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -12,6 +14,7 @@
 #include <Common/TestFiles.h>
 #include <Generated/StringTablePanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -48,6 +51,7 @@ namespace BECore::Tests {
         constexpr StringView kSaveButton = " Save";
         constexpr StringView kDeleteButton = " Delete";
         constexpr StringView kDeleteAnyway = " Delete Anyway";
+        constexpr StringView kMakePluralButton = " Make Plural";
         constexpr size_t kRu = 1;
 
         Path ShippedAssetFile() {
@@ -237,6 +241,23 @@ namespace BECore::Tests {
         EXPECT_NE(ReadFile(TableFile()).find("text=\"Выход\""), String::npos);
     }
 
+    // The leave question counts the editor's documents, so what is typed in a cell that was not left yet has to be one of them
+    TEST_F(StringTableAssetTest, TheTextOfACellStillEditedIsAnUnsavedDocumentAndSaveAllWritesIt) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+
+        ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
+        EXPECT_FALSE(HasUnsavedEdits(documents, false)) << "a visit is no edit";
+        TypeText("Выход");
+        ASSERT_FALSE(Model().GetDocument().IsDirty());
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+
+        documents.SaveAll();
+
+        EXPECT_NE(ReadFile(TableFile()).find("text=\"Выход\""), String::npos);
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+    }
+
     TEST_F(StringTableAssetTest, ADeletionOfANamedKeyIsAskedInAPopup) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
@@ -247,6 +268,33 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kDeleteAnyway));
 
         EXPECT_FALSE(Model().GetDocument().FindRow("menu.start"));
+    }
+
+    TEST_F(StringTableAssetTest, AKeyIsMadePluralAndOnlyTheFormsOfALanguageTakeText) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_NO_FATAL_FAILURE(Click(kStartKey));
+        ASSERT_NO_FATAL_FAILURE(Click(kMakePluralButton));
+        ASSERT_NO_FATAL_FAILURE(Click("##menu.start:ru:few"));
+        TypeText("Начала");
+        PressKey(ImGuiKey_Enter);
+        ASSERT_NO_FATAL_FAILURE(Click("##menu.start:en:few"));
+        TypeText("x");
+        PressKey(ImGuiKey_Enter);
+
+        const Optional<size_t> row = Model().GetDocument().FindRow("menu.start");
+        ASSERT_TRUE(row);
+        EXPECT_EQ(Model().GetDocument().GetText(*row, kRu, UIPluralCategory::Few), StringView{"Начала"});
+        EXPECT_EQ(Model().GetDocument().GetText(*row, kRu, UIPluralCategory::Other), StringView{"Начать"});
+        EXPECT_FALSE(Model().GetDocument().GetText(*row, 0, UIPluralCategory::Few)) << "en takes no few";
+
+        _index.Disarm();
+        Settle();
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(StringTableAssetTest, ASettledFrameAllocatesNothing) {

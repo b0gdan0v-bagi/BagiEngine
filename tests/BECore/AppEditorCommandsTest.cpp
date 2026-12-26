@@ -18,6 +18,7 @@
 #include <Widgets/AppPanel/AppCommandRunner.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -268,6 +269,34 @@ namespace BECore::Tests {
         EXPECT_EQ(matches.front(), &row);
     }
 
+    TEST_F(AppEditorCommandsTest, AWorkspaceOfTheAppIsARowBeforeTheGamesUntilItIsGone) {
+        int runs = 0;
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        _commands.Sync(&Tools());
+        const uint64_t before = _commands.GetVersion();
+
+        const WorkspaceId lab("Lab"_intern);
+        _commands.SetWorkspaces({&lab, 1});
+        _commands.Sync(&Tools());
+
+        EXPECT_GT(_commands.GetVersion(), before);
+        const EditorCommand& row = Require(FindRow("workspace.app.Lab"));
+        EXPECT_EQ(row.title, "Workspace: Lab");
+        EXPECT_EQ(row.category, EditorCommandCategory::View);
+        EXPECT_FALSE(row.defaultChord.has_value());
+        EXPECT_FALSE(row.rebindable);
+        EXPECT_FALSE(row.inMenu);
+        EXPECT_EQ(Require(FindRow(kDeal)).category, EditorCommandCategory::App);
+        const Vector<const EditorCommand*> matches = FilterCommands("workspace: lab", _commands.GetCommands());
+        ASSERT_FALSE(matches.empty());
+        EXPECT_EQ(matches.front(), &row);
+
+        _commands.SetWorkspaces({});
+        _commands.Sync(&Tools());
+        EXPECT_EQ(FindRow("workspace.app.Lab"), nullptr);
+        EXPECT_NE(FindRow(kDeal), nullptr);
+    }
+
     TEST_F(AppEditorCommandsTest, ASwitchOfTheGameTakesItsRowsAwayAndMovesTheVersion) {
         int runs = 0;
         ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
@@ -415,6 +444,43 @@ namespace BECore::Tests {
         EXPECT_TRUE(_toasts.toasts.empty());
     }
 
+    TEST_F(AppCommandRunnerFormTest, AnOpenPaletteListsNoRowOfTheGameThatWasSwitchedAway) {
+        int runs = 0;
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        CommandPalette palette;
+        const auto gather = [this] {
+            FindSources sources;
+            sources.commands = _commands.GetCommands();
+            return sources;
+        };
+        const auto frames = [&] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                _commands.Sync(&Tools());
+                static_cast<void>(palette.Draw(gather, _commands.GetVersion(), std::nullopt));
+                ImGui::Render();
+            }
+        };
+        const auto isListed = [this](StringView title) {
+            return eastl::any_of(_index.Items().begin(), _index.Items().end(), [title](const ImGuiItemRecord& item) { return item.visible && StringView(item.label).find(title) != StringView::npos; });
+        };
+        palette.Open();
+        frames();
+        // The old game's row answers this and the new game's does not
+        ImGui::GetIO().AddInputCharactersUTF8("deal");
+        frames();
+        ASSERT_TRUE(isListed("FakeControllable: deal"));
+        const Span<const EditorCommand> before = _commands.GetCommands();
+
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("wave", "waved", runs)); });
+        frames();
+
+        ASSERT_EQ(_commands.GetCommands().data(), before.data()) << "only the version tells the two lists apart";
+        ASSERT_EQ(_commands.GetCommands().size(), before.size());
+        EXPECT_FALSE(isListed("FakeControllable: "));
+    }
+
     TEST_F(AppEditorCommandsTest, ADocumentsCommandsAreRowsWhileNoAppRuns) {
         _commands.Sync(&Tools());
         const uint64_t before = _commands.GetVersion();
@@ -473,10 +539,13 @@ namespace BECore::Tests {
         const DocumentCommandForwarder forwarder(*model);
         ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));
         ControlService service;
-        RegisterEditorCommandControl(service, [this] {
-            _commands.Sync(&Tools());
-            return _commands.GetCommands();
-        });
+        RegisterEditorCommandControl(
+            service,
+            [this] {
+                _commands.Sync(&Tools());
+                return _commands.GetCommands();
+            },
+            [] { return Vector<String>(); });
         const auto run = [&service](StringView params) {
             ControlReply reply;
             service.Post(MakeRequestText(1, "editor_command", params), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });

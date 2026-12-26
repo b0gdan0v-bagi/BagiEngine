@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/JsonView.h>
@@ -106,6 +107,18 @@ namespace BECore {
             return *_roots;
         }
 
+        /// Names the log category whose errors the answers of the methods that move the app carry (ControlScriptErrors.h): the module that runs scripts
+        /// gives its own, since BECore names no module. None by default, and then no answer carries any. Main thread only
+        void SetScriptErrorCategory(StringView category) {
+            _scriptErrorCategory.assign(category.data(), category.size());
+        }
+
+        /// The log line a call that waits for frames starts to look for script errors at (HasScriptErrorsSince): the next one. Main thread
+        [[nodiscard]] uint64_t GetScriptErrorMark();
+
+        /// Whether a script has failed since @p mark, so a call that would go on acting stops; false with no category. Main thread
+        [[nodiscard]] bool HasScriptErrorsSince(uint64_t mark);
+
         /// The warnings and errors of the log, counted and kept for the log methods; starts listening when RegisterControlBuiltins runs. Main thread only
         [[nodiscard]] ControlLog& Log() {
             return *_log;
@@ -134,6 +147,16 @@ namespace BECore {
             return *_touches;
         }
 
+        /// Which content files clients changed (ReportFileTouch), for the editor. Main thread only
+        [[nodiscard]] const ControlFileTouches& FileTouches() const {
+            return *_fileTouches;
+        }
+
+        /// For the editor to settle the touches the person decided on (ControlFileTouches::Settle). Main thread only
+        [[nodiscard]] ControlFileTouches& FileTouches() {
+            return *_fileTouches;
+        }
+
         /// The long operations an agent follows (ControlJobs.h); a frame end hook of the service reads the running ones. Main thread only
         [[nodiscard]] ControlJobs& Jobs() {
             return *_jobs;
@@ -147,18 +170,28 @@ namespace BECore {
         /// engine's own one. Main thread
         [[nodiscard]] ControlClient* GetCurrentClient() const;
 
+        /// Whether the handler or `done` of a call runs now, whoever made it. Main thread
+        [[nodiscard]] bool IsInCall() const {
+            return _currentCall != nullptr;
+        }
+
         /**
          * @brief Records that the call running now touched the node @p nodeId (SceneNode::GetRuntimeId), or a component and a field of it.
          *
          * The record goes into Touches() under the call's client, and the first node a call reports is also written into its journal entry, so
          * report before the answer. Nothing is recorded outside a call, for a call with no client and for the id 0. The texts may be client
-         * data: they are kept shortened, never interned. Main thread
+         * data: they are kept shortened, never interned. @p index tells apart components of a type that a node holds several of. Main thread
          */
-        void ReportTouch(uint64_t nodeId, StringView component = {}, StringView field = {});
+        void ReportTouch(uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
         /// ReportTouch() for a change made after its call, as by a game that applies a request in a later frame: it keeps GetCurrentClient() in an
         /// IntrusivePtr and names it here. Goes into Touches() only, into no journal entry; nothing for a null @p client. Main thread
-        void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {});
+        void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
+
+        /// Records that the call running now changed the content file at the virtual path @p path, into FileTouches() under the call's client; report only
+        /// a change that was done, as `PastUndo` for a file made or deleted. Nothing is recorded outside a call, for a call with no client and for an
+        /// empty path. Main thread
+        void ReportFileTouch(StringView path, ControlFileChange change = ControlFileChange::Edited);
 
         /// Says what @p method does and which parameters it reads (for list_methods and the completion of a console). Kept apart from the handler: registering the
         /// method again keeps it, and a description of a name that has no handler is kept but not listed. Main thread
@@ -382,6 +415,9 @@ namespace BECore {
         void SendOk(ControlCall& call, WriteResultFn writeResult);
         void SendError(ControlReplyFn& reply, StringView id, const ControlError& error);
 
+        /// Whether @p method was described as one that moves the app. Main thread
+        [[nodiscard]] bool MovesApp(const String& method) const;
+
         /// Puts the answer of @p call into the journal, unless its method is quiet; @p error is empty for a success. Main thread
         void RecordCall(const ControlCall& call, StringView error);
 
@@ -421,6 +457,7 @@ namespace BECore {
         UniquePtr<ControlLog> _log;                        // behind a pointer so this header does not pull in the logger
         UniquePtr<ControlActivity> _activity;              // behind a pointer for the same reason
         UniquePtr<ControlTouches> _touches;                // behind a pointer for the same reason
+        UniquePtr<ControlFileTouches> _fileTouches;        // behind a pointer for the same reason
         UniquePtr<ControlJobs> _jobs;                      // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;               // whose handler or done runs now
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
@@ -440,7 +477,8 @@ namespace BECore {
         ControlServerStatus _mcpStatus;
         EventSink _eventSink;               // empty while the sink runs (Publish moves it out)
         uint64_t _eventSinkGeneration = 0;  // the registration of the current sink; a running sink goes back only if no other was set
-        String _replyScratch;               // the text of the response being sent on the main thread; a reply from the posting thread (Post) uses a local String
+        String _scriptErrorCategory;
+        String _replyScratch;  // the text of the response being sent on the main thread; a reply from the posting thread (Post) uses a local String
         bool _replyScratchBusy = false;
         JsonTape _observedTape;  // the data of the event the observers are called with; one is enough, a Publish from inside an observer reaches no observer
         String _publishScratch;  // the text of the event being published, apart from the replies: a sink may answer a request

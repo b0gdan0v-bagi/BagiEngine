@@ -211,6 +211,9 @@ namespace BECore::Tests {
         if (desc.capacity != 0) {
             writer.Member("capacity", desc.capacity);
         }
+        if (desc.constPointee) {
+            writer.Member("constPointee", true);
+        }
         if (desc.element != nullptr) {
             writer.Key("element");
             WriteReferenceTypeDesc(writer, *desc.element);
@@ -221,11 +224,21 @@ namespace BECore::Tests {
         }
         const bool isAny = desc.kind == TypeKind::Opaque && desc.opaqueHash == DescribeType<JsonPayload>().opaqueHash;
         writer.Member("kind", isAny ? StringView("any") : TypeKindName(desc.kind));
+        if (const Optional<MathType> math = MathTypeOf(desc)) {
+            writer.Key("members");
+            writer.BeginArray();
+            for (const StringView name : MathMemberNames(*math)) {
+                writer.Value(name);
+            }
+            writer.EndArray();
+        }
         const bool isReference = desc.referenceTarget != ReferenceTarget::None;
-        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || isReference) && !desc.ObjectName().empty()) {
+        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || desc.kind == TypeKind::Component || isReference) && !desc.ObjectName().empty()) {
             writer.Member("object", desc.ObjectName());
         } else if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
             writer.Member("object", *math);
+        } else if (desc.nodeId) {
+            writer.Member("object", StringView("NodeId"));
         }
         if (isReference) {
             const StringView target = desc.referenceTarget == ReferenceTarget::Node ? "node" : desc.referenceTarget == ReferenceTarget::Component ? "component" : "asset";

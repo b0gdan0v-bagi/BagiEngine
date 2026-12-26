@@ -141,7 +141,7 @@ namespace BECore {
             result.componentType = *componentType;
             result.elementType = *elementType;
             result.normalized = *normalized;
-            const uint32_t elementSize = result.ComponentCount() * ComponentSize(result.componentType);
+            const uint32_t elementSize = result.ElementSize();
 
             // View() has checked the index
             const auto byteStride = GltfJson::FindUint(views[**viewIndex], "byteStride");
@@ -179,6 +179,10 @@ namespace BECore {
                 return 16;
         }
         return 1;
+    }
+
+    uint32_t GltfAccessor::ElementSize() const {
+        return ComponentCount() * ComponentSize(componentType);
     }
 
     std::expected<void, String> GltfAccessor::ReadFloats(Vector<float>& out) const {

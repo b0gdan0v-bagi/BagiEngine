@@ -64,18 +64,24 @@ For a caller with no event type at compile time (the control API, a script). `BE
 - `EmitByName("SceneUpdateEvent")` goes through `Emit`, so it reaches plain subscribers only, not the scene's `SceneUpdateList` that `Scene::Update()` runs.
 - `SceneEvents.h` and `InputEvents.h` are reflected through their `.cpp` (the engine's `reflection_targets.json` lists this folder); a header here with `BE_EVENT` needs its `.gen.hpp` included by a `.cpp` of the module.
 
+## The node of an event
+
+A field of the type `NodeId` (`BECore/Reflection/NodeId.h`, `SceneNode::GetNodeId()`) names a node where an event may outlive it: a number on the control API (the node id of `scene_tree`, 0 none), a node value or `nil` to a script, which looks it up in its own scene; one that is gone answers as a removed node.
+
+`ActionEvent::node` is the node that sent the action: of a clickable, of a collider for its contact actions, of a board for its gestures, of an RmlUi document, and for any control of a canvas the canvas's node. It is none where no node did it (a key, a binding, a client). A new emitter of a node passes it, read before the emit (a handler may destroy the sender); a control passes `UIElement::canvasNode`.
+
 ## Event Categories
 
 | File | Purpose |
 |------|---------|
 | `ApplicationEvents.h` | App lifecycle (`QuitEvent`, `ApplicationCleanUpEvent`) |
 | `RenderEvents.h` | Rendering (`NewFrameEvent`, `RenderPresentEvent`, `ImGui*Event`, `DeviceResetEvent`, `DeviceRestoredEvent`: `SDL/CLAUDE.md`) |
-| `InputEvents.h` | Input (`ActionEvent`, with `BE_EVENT`: subscribed to and read by name, never made by name, since it has no default constructor) |
+| `InputEvents.h` | Input (`ActionEvent`, "The node of an event"; with `BE_EVENT`: subscribed to and read by name, never made by name, since it has no default constructor), `BackEvent` (a Back nothing else took, `mobile/CLAUDE.md`) |
 | `SceneEvents.h` | Scene (`SceneUpdateEvent` and `SceneFixedUpdateEvent` carry `deltaTime`), declared with `BE_EVENT`. Global, not per scene: components subscribe with `IComponent::SubscribeInScene`. For the two update events that registers in the scene's `SceneUpdateList`, run by `Scene::Update()` (a hand `Emit()` reaches plain `Subscribe`rs only); for the others only the active scene's react (`BECore/Scene/CLAUDE.md`). Drawing is not an event: `Scene::Draw()` runs the draw system in sorted order: it draws the quad and the sprite itself and calls `IComponent::OnDraw()` of the other components |
 | `AnimationEvents.h` | `AnimationClipEvent` (`event`, `clip`, `layer`, and the node as a plain member): an `AnimatorComponent` played past an authored moment of a clip (`BECore/Scene/Spatial/CLAUDE.md`, "The animator"). Subscribed to by name, never made by name |
 | `SkeletonEvents.h` | `SkeletonClipEventFired` (`event`, `clip`, `track`, the three payload values of the file's clip event, and the node as a plain member): a `SkeletonComponent` played past an event of a clip (`BECore/Skeleton2D/CLAUDE.md`, "Playing"). Subscribed to by name, never made by name. Not called `SkeletonClipEvent`: the type registry finds a type by its simple name and that is the file format's struct |
 | `ModelEvents.h` | `ModelReloadedEvent{path}`: a changed `.glb` replaced the cached model; `BECore/Model/CLAUDE.md`, "Reload of a changed file" |
-| `ConfigEvents.h` | `ConfigChangedEvent{name, cause}`: a cached config document changed (file edited on disk, `SaveConfig`, `ReloadConfig`, `NotifyConfigChanged`); `ConfigReloadFailedEvent{name, reason}`: the changed file could not be read, the old document is kept; `BECore/Config/CLAUDE.md`, "Hot reload" |
+| `ConfigEvents.h` | `ConfigChangedEvent{name, cause}`: a cached config document changed or appeared (file edited or made on disk, `SaveConfig`, `ReloadConfig`, `NotifyConfigChanged`); `ConfigReloadFailedEvent{name, reason}`: a changed file could not be used and the old document is kept, or a new file could not be loaded and the config stays absent; `BECore/Config/CLAUDE.md`, "Hot reload" |
 | `SDLEvents.h` | Raw SDL input and window events (`BECore::SDLEvents`), emitted by the SDL module (`SDL/CLAUDE.md`, "Input and window metrics"). Here so that `BECore` reads them without including that module |
 
 Other modules define their own events next to their code (for example `LogEvent` in `BECore/Logger`, `AssertEvent` in `BECore/Assert`).

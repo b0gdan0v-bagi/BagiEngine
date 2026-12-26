@@ -155,7 +155,7 @@ namespace BECore {
 
         /// A value that can be loaded aside and moved in: what a patch replaces and takes back
         template <typename T>
-        concept IsReplaceableType = !std::is_same_v<T, TextView> && std::is_default_constructible_v<T> && std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
+        concept IsReplaceableType = !IsWriteOnlyValue<T> && std::is_default_constructible_v<T> && std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
 
         template <typename T>
         concept IsMovableItem = std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
@@ -237,7 +237,7 @@ namespace BECore {
         template <typename T>
         struct VariantThunks {
             static void* Held(void* value) {
-                return std::visit([](auto& active) -> void* { return std::addressof(active); }, *static_cast<T*>(value));  //-NoStd: the visit of a Variant, which has no alias
+                return std::visit([](auto& active) -> void* { return std::addressof(active); }, *static_cast<T*>(value));
             }
 
             static size_t ActivePart(const void* value) {

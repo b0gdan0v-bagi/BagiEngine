@@ -3,6 +3,7 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/MipChain.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
@@ -13,9 +14,6 @@
 namespace BECore {
 
     namespace {
-
-        // A side of 32 bits halves at most this many times, level 0 included
-        constexpr size_t kMaxMipLevels = 32;
 
         void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, uint32_t levels, VkImageLayout oldLayout, VkImageLayout newLayout) {
             VkImageMemoryBarrier barrier{};
@@ -57,10 +55,10 @@ namespace BECore {
         uint32_t width = 0;  // of level 0, in texels
         uint32_t height = 0;
         uint32_t count = 0;
-        Span<const std::byte> first;                   // the start of the buffer
-        Span<const std::byte> rest;                    // what follows it
-        Array<VkDeviceSize, kMaxMipLevels> offsets{};  // where each level starts
-        VkDeviceSize bytes = 0;                        // of all levels
+        Span<const std::byte> first;                          // the start of the buffer
+        Span<const std::byte> rest;                           // what follows it
+        Array<VkDeviceSize, MipChain::kMaxLevels> offsets{};  // where each level starts
+        VkDeviceSize bytes = 0;                               // of all levels
     };
 
     IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
@@ -101,8 +99,7 @@ namespace BECore {
         IntrusivePtr<VulkanTexture> texture = UploadLevels(backend, path, data);
         if (texture->GetState() == ResourceState::Loaded) {
             for (uint32_t level = 0; level < data.count; ++level) {
-                backend.CountTextureUpload(BlockImage::BlocksAlong(MipChain::LevelSide(data.width, level)) * BlockImage::kRgbaTexelsPerBlock,
-                                           BlockImage::BlocksAlong(MipChain::LevelSide(data.height, level)));
+                BlockImage::CountLevelUpload(backend, MipChain::LevelSide(data.width, level), MipChain::LevelSide(data.height, level));
             }
         }
         return texture;
@@ -153,6 +150,13 @@ namespace BECore {
             return texture;
         }
 
+        const ScopeGuard stagingGuard([&] {
+            vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
+            vkFreeMemory(vkDevice, staging.memory, nullptr);
+        });
+        // What is made of the image goes on every way out but the last, where the texture takes it over
+        bool taken = false;
+
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
@@ -162,27 +166,27 @@ namespace BECore {
         imageInfo.arrayLayers = 1;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-        imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | deviceObj.GetSampledImageExtraUsage(format);
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkImage image = VK_NULL_HANDLE;
         if (vkCreateImage(vkDevice, &imageInfo, nullptr, &image) != VK_SUCCESS) {
-            vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-            vkFreeMemory(vkDevice, staging.memory, nullptr);
             LOG_ERROR("VulkanTextureUpload: failed to create VkImage for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
         }
+        const ScopeGuard imageGuard([&] {
+            if (!taken) {
+                vkDestroyImage(vkDevice, image, nullptr);
+            }
+        });
 
         VkMemoryRequirements memReqs{};
         vkGetImageMemoryRequirements(vkDevice, image, &memReqs);
 
         const uint32_t memType = deviceObj.FindMemoryType(memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (memType == UINT32_MAX) {
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-            vkFreeMemory(vkDevice, staging.memory, nullptr);
             LOG_ERROR("VulkanTextureUpload: no suitable memory type for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
@@ -195,18 +199,16 @@ namespace BECore {
 
         VkDeviceMemory imageMemory = VK_NULL_HANDLE;
         if (vkAllocateMemory(vkDevice, &allocInfo, nullptr, &imageMemory) != VK_SUCCESS) {
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-            vkFreeMemory(vkDevice, staging.memory, nullptr);
             LOG_ERROR("VulkanTextureUpload: failed to allocate image memory for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
         }
+        const ScopeGuard memoryGuard([&] {
+            if (!taken) {
+                vkFreeMemory(vkDevice, imageMemory, nullptr);
+            }
+        });
         if (!VulkanSucceeded(vkBindImageMemory(vkDevice, image, imageMemory, 0), "vkBindImageMemory")) {
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkFreeMemory(vkDevice, imageMemory, nullptr);
-            vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-            vkFreeMemory(vkDevice, staging.memory, nullptr);
             LOG_ERROR("VulkanTextureUpload: failed to bind image memory for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
@@ -216,10 +218,6 @@ namespace BECore {
         {
             VkCommandBuffer cmd = deviceObj.BeginSingleTimeCommands(commandPool);
             if (cmd == VK_NULL_HANDLE) {
-                vkDestroyImage(vkDevice, image, nullptr);
-                vkFreeMemory(vkDevice, imageMemory, nullptr);
-                vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-                vkFreeMemory(vkDevice, staging.memory, nullptr);
                 texture->SetFailed(path);
                 return texture;
             }
@@ -227,7 +225,7 @@ namespace BECore {
             TransitionImageLayout(cmd, image, levels, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
             // A row length of 0 packs by the extent, in blocks for a block format, whose level may be smaller than a block
-            Array<VkBufferImageCopy, kMaxMipLevels> copyRegions{};
+            Array<VkBufferImageCopy, MipChain::kMaxLevels> copyRegions{};
             for (uint32_t level = 0; level < levels; ++level) {
                 VkBufferImageCopy& region = copyRegions[level];
                 region.bufferOffset = data.offsets[level];
@@ -244,11 +242,7 @@ namespace BECore {
             copied = deviceObj.EndSingleTimeCommands(commandPool, cmd);
         }
 
-        vkDestroyBuffer(vkDevice, staging.buffer, nullptr);
-        vkFreeMemory(vkDevice, staging.memory, nullptr);
         if (!copied) {
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkFreeMemory(vkDevice, imageMemory, nullptr);
             LOG_ERROR("VulkanTextureUpload: failed to copy the pixels of '{}' to the GPU", path.ToStringView());
             texture->SetFailed(path);
             return texture;
@@ -267,23 +261,25 @@ namespace BECore {
 
         VkImageView imageView = VK_NULL_HANDLE;
         if (vkCreateImageView(vkDevice, &viewInfo, nullptr, &imageView) != VK_SUCCESS) {
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkFreeMemory(vkDevice, imageMemory, nullptr);
             LOG_ERROR("VulkanTextureUpload: failed to create image view for '{}'", path.ToStringView());
             texture->SetFailed(path);
             return texture;
         }
 
+        const ScopeGuard viewGuard([&] {
+            if (!taken) {
+                vkDestroyImageView(vkDevice, imageView, nullptr);
+            }
+        });
+
         const VulkanTexturePipeline::DescriptorAllocation allocation = pipeline.AllocateDescriptorSet(vkDevice, imageView);
         if (allocation.set == VK_NULL_HANDLE) {
-            vkDestroyImageView(vkDevice, imageView, nullptr);
-            vkDestroyImage(vkDevice, image, nullptr);
-            vkFreeMemory(vkDevice, imageMemory, nullptr);
             texture->SetFailed(path);
             return texture;
         }
 
         texture->SetLoaded(path, backend.GetTexturePipeline(), vkDevice, allocation.pool, image, imageMemory, imageView, allocation.set, texWidth, texHeight, levels, data.bytes);
+        taken = true;
 
         LOG_DEBUG("VulkanTextureUpload: uploaded texture '{}' ({}x{}, {} mip levels)", path.ToStringView(), texWidth, texHeight, levels);
         return texture;

@@ -71,6 +71,32 @@ namespace BECore {
         return std::nullopt;
     }
 
+    /// The names a property path reaches the parts of a math value by (`rotation.w`), in the order the value writes them
+    [[nodiscard]] inline Span<const StringView> MathMemberNames(MathType type) {
+        static constexpr Array<StringView, 4> kAxes = {"x", "y", "z", "w"};
+        static constexpr Array<StringView, 4> kRect = {"x", "y", "w", "h"};
+        static constexpr Array<StringView, 4> kChannels = {"r", "g", "b", "a"};
+        switch (type) {
+            case MathType::Vec2:
+            case MathType::IVec2:
+            case MathType::Vec2d:
+                return {kAxes.data(), 2};
+            case MathType::Vec3:
+            case MathType::Vec3d:
+                return {kAxes.data(), 3};
+            case MathType::Vec4:
+            case MathType::Quat:
+            case MathType::Vec4d:
+            case MathType::Quatd:
+                return {kAxes.data(), kAxes.size()};
+            case MathType::Rect:
+                return {kRect.data(), kRect.size()};
+            case MathType::Color:
+                return {kChannels.data(), kChannels.size()};
+        }
+        return {};
+    }
+
     /**
      * @brief The name the schema gives a math value in `object`: that of `MathTypeOf`, else `Mat4d`
      *

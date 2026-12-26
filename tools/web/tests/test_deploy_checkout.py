@@ -5,6 +5,7 @@ git config of the machine is replaced by an empty one. Run: python -m unittest d
 import contextlib
 import io
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -210,7 +211,8 @@ class HomeAndLockTest(CheckoutTestCase):
 
     def test_the_lock_refuses_a_second_holder_and_is_released(self):
         with deploy_checkout.lock(self.checkout_dir):
-            with self.assertRaisesRegex(deploy_checkout.CheckoutError, "another alltests run"):
+            held = re.escape(f"another deploy run (pid {os.getpid()}) holds {deploy_checkout.lock_path(self.checkout_dir)}")
+            with self.assertRaisesRegex(deploy_checkout.CheckoutError, held):
                 with deploy_checkout.lock(self.checkout_dir):
                     pass
         self.assertFalse(deploy_checkout.lock_path(self.checkout_dir).exists())

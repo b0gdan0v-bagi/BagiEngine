@@ -254,7 +254,8 @@ def _speed_measured(project: arena_project.Project) -> float | None:
 
 
 def _estimate(task: arena_tasks.Task | None, speed: float | None) -> float | None:
-    if task is None or speed is None:
+    # The measured speed is in seed plays a second, which says nothing of what a case takes.
+    if task is None or task.cases or speed is None:
         return None
     try:
         return _at_least(round(task.kind.work(task.data, list(task.ranges)) / speed, 1), 0)

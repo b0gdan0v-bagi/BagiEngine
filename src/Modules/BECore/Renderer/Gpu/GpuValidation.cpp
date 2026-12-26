@@ -96,9 +96,8 @@ namespace BECore {
     }
 
     GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared) {
-        if (desc.colorAttachment != declared.fragmentStage) {
-            return std::unexpected(
-                String(declared.fragmentStage ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
+        if (desc.colorAttachment && !declared.fragmentStage) {
+            return std::unexpected(String("the shader has no fragment stage, the description has a colour attachment"));
         }
         if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
             return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
@@ -225,6 +224,16 @@ namespace BECore {
             return std::unexpected(Format("the first instance {} is past the {} instances of the block", firstInstance, instanceCount));
         }
         return {};
+    }
+
+    GpuValidation ValidateInstanceBuffer(const BufferDesc& desc, uint32_t stride, uint32_t firstInstance) {
+        if (desc.usage != BufferUsage::Vertex) {
+            return std::unexpected(String("SetInstanceBuffer got a buffer that is not a vertex buffer"));
+        }
+        if (stride == 0 || stride % kFloatBytes != 0) {
+            return std::unexpected(Format("an instance stride of {} bytes is not a multiple of {} above 0", stride, kFloatBytes));
+        }
+        return ValidateFirstInstance(firstInstance, desc.size / stride);
     }
 
     GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount) {

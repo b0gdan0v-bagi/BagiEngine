@@ -28,7 +28,7 @@
       <elements>
         <element type="PanelNumber" id="padding" bind="art.accept.padding" min="0" max="50" slider="true" unit="%" decimals="0"/>
         <element type="PanelNumber" id="weight" bind="art.presetRef.weight" min="0" max="2" slider="true" decimals="2"/>
-        <element type="PanelNumber" id="trimDb" bind="art.sound.trimDb" min="-90" max="0" slider="true" unit=" dB" decimals="6"/>
+        <element type="PanelNumber" id="trimDb" bind="art.sound.trimDb" min="-90" max="0" slider="true" unit="dB" decimals="6"/>
       </elements>
     </element>
     <element type="PanelTabs" id="tabs">

@@ -462,6 +462,12 @@ def test_checks_the_floor_threshold_can_be_replaced():
         artgen_checks.merge_thresholds({"minFloor": 1.5})
 
 
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_checks_a_threshold_that_is_not_finite_is_refused(value):
+    with pytest.raises(ValueError, match="'maxHalo' must be a number from 0 to 1"):
+        artgen_checks.merge_thresholds({"maxHalo": value})
+
+
 @pytest.mark.parametrize("path", silhouettes("reject"), ids=lambda path: path.stem)
 def test_checks_the_rejected_silhouettes_fail_bodies(path):
     verdict = check_png(path.read_bytes())
@@ -476,10 +482,9 @@ def test_checks_the_silhouettes_are_told_apart_with_a_margin_on_both_sides():
     assert min(floors["accept"]) >= minimum * 1.15
 
 
-def test_checks_the_names_of_the_thresholds_and_of_the_checks():
+def test_checks_the_names_of_the_thresholds():
     assert set(DEFAULTS) == {"cut", "maxEdgeRun", "maxPieces", "minPieceArea", "maxValley", "minBodyWidth", "minFloor", "maxHalo",
                              "maxFill", "minCover", "maxOffset"}
-    assert set(artgen_checks.CHECK_NAMES) == {"empty", "edge", "pieces", "bodies", "halo", "background", "small", "offCentre"}
 
 
 def png_of(alpha):

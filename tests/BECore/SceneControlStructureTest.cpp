@@ -4,6 +4,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneControl.h>
@@ -62,7 +63,7 @@ namespace BECore::Tests {
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
                 _active = _scene;
-                RegisterSceneControl(_service, [this] { return _active; });
+                RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
                 RegisterSceneStructureControl(_service, [this] { return _active; }, [this] { return _authoring; }, _history);
                 _client = _service.OpenLocalClient("tool");
             }
@@ -95,6 +96,12 @@ namespace BECore::Tests {
             /// A node made at run time under the node at @p parent
             SceneNode& Spawn(StringView parent, PoolString name) {
                 return Require(_scene->CreateNode(name, &Node(parent)));
+            }
+
+            /// `x,y` of the transform of the node at @p path
+            String PlaceAt(StringView path) {
+                const Vec3 place = Require(Node(path).GetComponent<TransformComponent>()).GetPosition();
+                return Format("{},{}", place.x, place.y);
             }
 
             /// The names of the top-level nodes, in order, joined by `|`
@@ -479,6 +486,93 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Call("scene_duplicate_node", R"({"node":"C","name":"Gem"})").IsOk());
         EXPECT_EQ(RootNames(), "A|B|C|Gem");
+    }
+
+    TEST_F(SceneControlStructureTest, ANodeIsAddedWithItsLayerAndComponentsAsOneStep) {
+        const String fresh = FreshText("structureWhole");
+
+        const ControlReply reply =
+            Call("scene_add_node", Format(R"({{"name":"{}","parent":"C","layer":4,"components":[{{"type":"TransformComponent","x":7,"y":8}},{{"type":"QuadRendererComponent"}}]}})", fresh));
+
+        const String path = Format("C/{}", fresh);
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        ExpectNode(reply, Id(path), path);
+        EXPECT_EQ(Node(path).GetLayer(), 4);
+        EXPECT_EQ(PlaceAt(path), "7,8");
+        EXPECT_EQ(Node(path).GetComponents().size(), 2u);
+        EXPECT_FALSE(Node(path).IsGenerated());
+        const String added = Listing();
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_scene->GetRootNode().GetChildren().back()->GetChildren().size(), 0u);
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Listing(), added);
+        EXPECT_EQ(PlaceAt(path), "7,8");
+    }
+
+    TEST_F(SceneControlStructureTest, ANodeWithABadLayerOrComponentIsNotAddedAndInternsNothing) {
+        const String fresh = FreshText("structureWholeRefused");
+        const auto add = [&fresh](StringView members) { return Format(R"({{"name":"{}",{}}})", fresh, members); };
+
+        ExpectRefused({
+            {"scene_add_node", add(R"("layer":1.5)"), "invalid_params"},
+            {"scene_add_node", add(R"("layer":3000000000)"), "invalid_params"},
+            {"scene_add_node", add(R"("components":{})"), "bad_snapshot"},
+            {"scene_add_node", add(R"("components":[{"x":1}])"), "bad_snapshot"},
+            {"scene_add_node", add(R"("components":[{"type":"NoSuchComponent"}])"), "unknown_type"},
+            {"scene_add_node", add(R"("components":[{"type":"TransformComponent"},{"type":"TransformComponent"}])"), "component_exists"},
+            {"scene_add_node", add(R"("components":[{"type":"TransformComponent","x":"left"}])"), "bad_snapshot"},
+        });
+        EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
+
+        const ControlReply both = Call("scene_add_node", add(R"("components":[{"type":"TransformComponent","x":"left"},{"type":"RectComponent","width":"wide"}])"));
+        EXPECT_NE(both.ErrorMessage().find("components[0]"), String::npos) << both.ErrorMessage().c_str();
+        EXPECT_NE(both.ErrorMessage().find("components[1]"), String::npos) << both.ErrorMessage().c_str();
+    }
+
+    TEST_F(SceneControlStructureTest, CopiesInARowStandStepByStepAfterTheOriginalAsOneStep) {
+        const ControlReply reply = Call("scene_duplicate_node", R"({"node":"A","count":3,"step":{"x":10,"y":2}})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RootNames(), "A|A (copy)|A (copy 2)|A (copy 3)|B|C");
+        EXPECT_EQ(PlaceAt("A"), "1,0");
+        EXPECT_EQ(PlaceAt("A (copy)"), "11,2");
+        EXPECT_EQ(PlaceAt("A (copy 3)"), "31,6");
+        const JsonView result = reply.Result();
+        EXPECT_EQ(MemberOf(result, "id").AsUint64(), Id("A (copy)"));
+        EXPECT_EQ(RawOf(result, "copies"),
+                  Format(R"j([{{"id":{},"node":"A (copy)"}},{{"id":{},"node":"A (copy 2)"}},{{"id":{},"node":"A (copy 3)"}}])j", Id("A (copy)"), Id("A (copy 2)"), Id("A (copy 3)")));
+        EXPECT_EQ(_service.Touches().Size(), 3u);
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(RootNames(), "A|B|C");
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(PlaceAt("A (copy 2)"), "21,4");
+    }
+
+    TEST_F(SceneControlStructureTest, CopiesFillAGridRowByRowWithTheOriginalInItsFirstCell) {
+        const String fresh = FreshText("structureGrid");
+
+        const ControlReply reply = Call("scene_duplicate_node", Format(R"({{"node":"A","name":"{}","count":3,"step":{{"x":10,"y":0}},"columns":2,"rowStep":{{"x":0,"y":5}}}})", fresh));
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RootNames(), Format("A|{0}|{0}|{0}|B|C", fresh));
+        EXPECT_EQ(PlaceAt(fresh), "11,0");
+        EXPECT_EQ(PlaceAt(Format("{}[1]", fresh)), "1,5");
+        EXPECT_EQ(PlaceAt(Format("{}[2]", fresh)), "11,5");
+    }
+
+    TEST_F(SceneControlStructureTest, CopiesThatCannotBePlacedAsAskedAreNotMade) {
+        ExpectRefused({
+            {"scene_duplicate_node", R"({"node":"C","count":2,"step":{"x":1,"y":1}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","count":0})", "invalid_params"},
+            {"scene_duplicate_node", Format(R"({{"node":"A","count":{}}})", SceneControlLimits::kMaxCopies + 1), "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":1}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":1,"y":1,"w":1}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":1,"y":1},"columns":2})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","step":{"x":1,"y":1},"rowStep":{"x":1,"y":1}})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"A","columns":2,"rowStep":{"x":1,"y":1}})", "invalid_params"},
+        });
     }
 
 }  // namespace BECore::Tests

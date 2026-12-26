@@ -41,6 +41,8 @@ ROWS = [
     ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
+    ("scene_move_component", {"node": "Cell", "component": "ScriptComponent", "to": 0}, "scene_move_component", {"node": "Cell", "component": "ScriptComponent", "to": 0}),
+    ("scene_move_component", {"node": "Cell", "component": "ScriptComponent", "index": 1, "to": 0}, "scene_move_component", {"node": "Cell", "component": "ScriptComponent", "index": 1, "to": 0}),
     ("scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}, "scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}),
     (
         "scene_list_insert",
@@ -60,6 +62,15 @@ ROWS = [
     ("scene_put", {"node": "Board", "snapshot": {"components": [], "name": "Board"}}, "scene_put", {"node": "Board", "snapshot": {"components": [], "name": "Board"}}),
     # null is the scene root, as for scene_move_node's parent
     ("scene_put", {"node": None, "snapshot": {"children": []}}, "scene_put", {"node": None, "snapshot": {"children": []}}),
+    ("scene_import_layout", {"file": "assets/layouts/Hall.glb"}, "scene_import_layout", {"file": "assets/layouts/Hall.glb"}),
+    # null and an absent parent are both the scene root, so a null is not sent
+    ("scene_import_layout", {"file": "assets/layouts/Hall.glb", "parent": None}, "scene_import_layout", {"file": "assets/layouts/Hall.glb"}),
+    (
+        "scene_import_layout",
+        {"file": "assets/layouts/Hall.glb", "parent": 4, "name": "Level"},
+        "scene_import_layout",
+        {"file": "assets/layouts/Hall.glb", "parent": 4, "name": "Level"},
+    ),
     ("undo", {}, "undo", {}),
     ("undo", {"steps": 3, "document": "config:Foo"}, "undo", {"steps": 3, "document": "config:Foo"}),
     ("redo", {}, "redo", {}),
@@ -73,6 +84,8 @@ ROWS = [
     ("edit_rollback", {"force": True}, "edit_rollback", {"force": True}),
     ("scene_pick", {"x": 0.25, "y": 0.5}, "scene_pick", {"x": 0.25, "y": 0.5}),
     ("scene_save", {}, "scene_save", {}),
+    ("play", {}, "play", {}),
+    ("play", {"paused": False}, "play", {"paused": False}),
     ("content_validate", {}, "content_validate", {}),
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out
@@ -82,6 +95,13 @@ ROWS = [
     ("doc_list", {}, "doc_list", {"scope": "app"}),
     ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
+    (
+        "doc_open",
+        {"path": "assets/materials/water.material.xml", "create": "material", "of": "Terrain"},
+        "doc_open",
+        {"path": "assets/materials/water.material.xml", "create": "material", "of": "Terrain"},
+    ),
+    ("doc_list", {"creatable": True}, "doc_list", {"scope": "app", "creatable": True}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
     (
         "doc_get",
@@ -144,6 +164,8 @@ ROWS = [
     ("script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}, "script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}),
     # an empty text is a file too: it is sent, not left out
     ("script_write", {"path": "assets/a.luau", "text": ""}, "script_write", {"path": "assets/a.luau", "text": ""}),
+    # an empty `old` is sent too, for the engine to refuse
+    ("script_write", {"path": "assets/a.luau", "text": "b", "old": ""}, "script_write", {"path": "assets/a.luau", "text": "b", "old": ""}),
     ("script_reload", {}, "script_reload", {}),
     ("script_reload", {"path": "assets/scripts/door.luau"}, "script_reload", {"path": "assets/scripts/door.luau"}),
     ("script_log", {}, "script_log", {}),
@@ -152,6 +174,14 @@ ROWS = [
     ("script_profile", {}, "script_profile", {}),
     # false switches it off: it is sent
     ("script_profile", {"enable": False, "reset": True, "limit": 5}, "script_profile", {"enable": False, "reset": True, "limit": 5}),
+    ("script_state", {"node": "Board"}, "script_state", {"node": "Board"}),
+    # false and 0 are values: they are sent
+    ("script_state", {"node": 7, "member": "turns[1]", "value": 0}, "script_state", {"node": 7, "member": "turns[1]", "value": 0}),
+    ("script_state", {"node": "Board", "member": "a", "value": False}, "script_state", {"node": "Board", "member": "a", "value": False}),
+    ("script_state", {"node": "Board", "member": "a", "remove": True}, "script_state", {"node": "Board", "member": "a", "remove": True}),
+    # one of several scripts of a node, by its place or its file; place 0 is sent
+    ("script_state", {"node": "Board", "index": 0}, "script_state", {"node": "Board", "index": 0}),
+    ("script_state", {"node": "Board", "script": "assets/scripts/door.luau"}, "script_state", {"node": "Board", "script": "assets/scripts/door.luau"}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error

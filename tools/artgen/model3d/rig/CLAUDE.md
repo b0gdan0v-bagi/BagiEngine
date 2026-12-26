@@ -6,7 +6,7 @@ A generated or stock model has no skeleton. This folder gives a humanoid one, we
 
 A `.glb` of a static humanoid standing in a **T or A pose**: two legs, two arms clear of the body, a head above the shoulders, the front toward **+Z**. Several meshes are fine; the size and the place do not matter. Anything else is refused with one sentence and no file: another shape (four legs, no arms, no head), arms hanging against the torso, a model lying down, facing sideways or backwards, sides that differ much, a file that already has a skeleton. Non-humanoid models are out of scope. The thresholds are the named constants of `rig_fit.py`; the fit is geometry only, so clothes that hide the legs or the neck can get a model refused or a joint misplaced.
 
-The meshes come out in world space under the one armature; the file's other nodes and its animations are dropped (the report's `dropped`). Geometry and materials stay; images over `maxTextureSide` are scaled. Nothing is decimated: a heavy model goes through `artgen.py clean` **first**.
+The meshes come out in world space under the one armature; the file's other nodes and its animations are dropped (the report's `dropped`). Geometry and materials stay; images over `maxTextureSide` are scaled. Nothing is decimated: a heavy model goes through `artgen.py clean` **first**. Only level 0 of a model with levels of detail is rigged and the result has none (`model_make_lods` makes them again).
 
 ## The skeleton
 
@@ -35,4 +35,4 @@ python3 tools/artgen/artgen.py rig <in.glb> --out <out.glb> [--blender P] [--eng
 
 It prints the joints, the clips and the engine's verdict (`artgen_blender.rig_model`; exit codes: `artgen.py`'s docstring). The export settings are the cleanup's (`../export_settings.json`). The script alone takes `--input`, `--output` and `--settings` after `--` and prints one line `ARTGEN_RIG {json}`. A **Blender MCP** session loads `blender_rig.py` by its path (`importlib.util.spec_from_file_location`) and calls `rig(input, output, settings=None)`, which removes what it made and leaves the session's scene, actions and frame rate as they were.
 
-**Into an app:** `clean` if the model is heavy, then `rig`, then `artgen.py stock` without `--clean`. **To look at it:** copy the result into a content folder's `assets/models`, open the editor's Asset Browser, double click it and play `idle` and `walk`; how a walk looks on a real model is judged by eye only.
+**Into an app:** `clean` if the model is heavy, then `rig`, then `artgen.py stock` without `--clean`. **To look at it:** copy the result into a content folder's `assets/models`, open the editor's Files panel, double click it and play `idle` and `walk`; how a walk looks on a real model is judged by eye only.

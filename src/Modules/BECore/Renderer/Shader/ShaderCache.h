@@ -10,8 +10,9 @@
 
 namespace BECore {
 
-    /// Bumped with `kShaderBinaryVersion` and whenever a flag of `ShaderForms.h` changes: the tools' arguments are not part of the key
-    inline constexpr uint32_t kShaderCacheFormat = 2;
+    /// Bumped with `kShaderBinaryVersion`, whenever a flag of `ShaderForms.h` changes and when a tool's output is rewritten another way: neither
+    /// the tools' arguments nor that rewrite are part of the key
+    inline constexpr uint32_t kShaderCacheFormat = 6;
 
     /// Names the folder of the cache, over the default one (a test or a build machine keeps its own)
     inline constexpr StringView kShaderCacheEnvironmentVariable = "BAGI_SHADER_CACHE";
@@ -25,7 +26,8 @@ namespace BECore {
     /**
      * @brief The versions of the tools @p forms will run (`slangc -version`, and `spirv-cross --revision` for the GLSL ES form), as one text for a key
      *
-     * Asked once per process and tool. Nullopt when a tool needed does not say, which makes the shader uncacheable rather than failing it.
+     * What a tool said is asked once per process; one that does not run or says nothing is run again at every call. Nullopt when a tool needed does not say, which makes the shader uncacheable rather
+     * than failing it.
      */
     [[nodiscard]] Optional<String> QueryShaderToolVersions(const ShaderToolPaths& tools, Span<const ShaderForm> forms);
 

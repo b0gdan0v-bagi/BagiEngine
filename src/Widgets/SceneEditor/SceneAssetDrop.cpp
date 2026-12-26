@@ -2,31 +2,21 @@
 
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/File/Path.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Text/TextComponent.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kNodeFileExtension = ".xml";
         // The box of the text a dropped font makes, in scene units: room for a file name at the default font size
         constexpr float kTextBoxWidth = 240.0f;
         constexpr float kTextBoxHeight = 40.0f;
-
-        /// The reference of the node file @p path (`config/nodes/X.xml` gives `nodes/X`), empty for a path that is no `.xml` under `config`
-        StringView NodeRefOf(StringView path) {
-            const StringView mount = MountPoints::config.ToPoolString().ToStringView();
-            if (!PathIsUnder(path, mount) || PathExtension(path) != kNodeFileExtension) {
-                return {};
-            }
-            return path.substr(mount.size() + 1, path.size() - mount.size() - 1 - kNodeFileExtension.size());
-        }
 
         /// The top left corner of a box of @p size whose middle is at @p middle
         Vec2 CornerAround(Vec2 middle, Vec2 size) {
@@ -47,25 +37,17 @@ namespace BECore {
         }
 
         std::expected<SceneNode*, String> AddInstance(Scene& scene, const SceneAssetDrop& drop, NodeFileLoaderRef loader) {
-            const StringView ref = NodeRefOf(drop.path.ToStringView());
+            const StringView ref = NodeRefOfPath(drop.path.ToStringView());
             if (ref.empty()) {
                 return std::unexpected(Format("'{}' is not a node file under config", drop.path.CStr()));
             }
-            pugi::xml_document reference;
-            reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
-            // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
-            pugi::xml_document expanded;
-            String error;
-            if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {
-                return std::unexpected(Format("'{}': {}", drop.path.CStr(), error));
+            const std::expected<SceneNode*, String> added = AddNodeFileInstance(scene, ref, nullptr, loader);
+            if (!added) {
+                return added;
             }
-            const IntrusivePtr<SceneNode> node = scene.InstantiateNode(reference.document_element(), loader);
-            if (!node) {
-                return std::unexpected(Format("'{}' cannot be instantiated", drop.path.CStr()));
-            }
-            node->SetGenerated(false);
+            SceneNode* const node = *added;
             if (drop.keepFilePosition) {
-                return node.Get();
+                return node;
             }
             if (const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>()) {
                 // Where the middle of the box is seen from a position of (0, 0): the file's scale and turn move it about the pivot. The node is at the top of
@@ -74,10 +56,27 @@ namespace BECore {
                 const Vec2 middle = transform->GetWorld2D().TransformPoint(GetNodeSize(*node).value_or(Vec2{}) * 0.5f);
                 transform->SetPosition2D(drop.position - middle);
             }
-            return node.Get();
+            return node;
         }
 
     }  // namespace
+
+    std::expected<SceneNode*, String> AddNodeFileInstance(Scene& scene, StringView ref, SceneNode* parent, NodeFileLoaderRef loader) {
+        pugi::xml_document reference;
+        reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
+        // Expanded here first: the reason reaches the caller, and InstantiateNode has nothing left to refuse
+        pugi::xml_document expanded;
+        String error;
+        if (!ExpandNodeReference(reference.document_element(), loader, true, expanded, error)) {
+            return std::unexpected(Format("'{}': {}", ref, error));
+        }
+        const IntrusivePtr<SceneNode> node = scene.InstantiateNode(reference.document_element(), loader, parent);
+        if (!node) {
+            return std::unexpected(Format("'{}' cannot be instantiated", ref));
+        }
+        node->SetGenerated(false);
+        return node.Get();
+    }
 
     bool MakesSceneNode(AssetKind kind) {
         switch (kind) {
@@ -93,6 +92,7 @@ namespace BECore {
             case AssetKind::Model:
             case AssetKind::Material:
             case AssetKind::Other:
+            case AssetKind::HeightMap:
                 break;
         }
         return false;

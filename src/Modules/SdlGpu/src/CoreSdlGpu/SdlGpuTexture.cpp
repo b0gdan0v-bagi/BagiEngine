@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/MipChain.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
+#include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <CoreSdlGpu/SdlGpuUpload.h>
 
 namespace BECore {
@@ -100,12 +101,20 @@ namespace BECore {
                 });
         }
 
+        // A colour target too where the driver is Vulkan and the format allows it: without that Intel's driver shows some mip levels wrong
+        // (VulkanDevice::GetSampledImageExtraUsage()). SDL 3.2 does not say whose device it is, so every Vulkan device gets it
+        SDL_GPUTextureUsageFlags SampledTextureUsage(SDL_GPUDevice& device, SDL_GPUTextureFormat format) {
+            constexpr SDL_GPUTextureUsageFlags kWithTarget = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+            const bool isVulkan = StringView{SDL_GetGPUDeviceDriver(&device)} == SdlGpuRendererBackend::DriverName(SdlGpuDriver::Vulkan);
+            return isVulkan && SDL_GPUTextureSupportsFormat(&device, format, SDL_GPU_TEXTURETYPE_2D, kWithTarget) ? kWithTarget : SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        }
+
         // A sampled texture whose levels @p upload puts in; without a texture (logged) when SDL fails
         SdlGpuHandles MakeSampledTexture(SDL_GPUDevice& device, SDL_GPUTextureFormat format, uint32_t width, uint32_t height, uint32_t mipLevels, FunctionRef<bool(SDL_GPUTexture&)> upload) {
             SDL_GPUTextureCreateInfo info{};
             info.type = SDL_GPU_TEXTURETYPE_2D;
             info.format = format;
-            info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.usage = SampledTextureUsage(device, format);
             info.width = width;
             info.height = height;
             info.layer_count_or_depth = 1;
@@ -177,8 +186,7 @@ namespace BECore {
             return {};
         }
         for (uint32_t level = 0; level < blocks.levelCount; ++level) {
-            renderer.CountTextureUpload(BlockImage::BlocksAlong(MipChain::LevelSide(blocks.width, level)) * BlockImage::kRgbaTexelsPerBlock,
-                                        BlockImage::BlocksAlong(MipChain::LevelSide(blocks.height, level)));
+            BlockImage::CountLevelUpload(renderer, MipChain::LevelSide(blocks.width, level), MipChain::LevelSide(blocks.height, level));
         }
         return New<SdlGpuTexture>(path, blocks.width, blocks.height, blocks.levelCount, blocks.blocks.size(), objects, handles);
     }
@@ -207,6 +215,29 @@ namespace BECore {
             renderer.CountTextureUpload(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), kHdrImageTexelBytes);
         }
         return New<SdlGpuTexture>(path, image.width, image.height, image.levelCount, image.texels.size_bytes(), objects, handles);
+    }
+
+    bool SdlGpuTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<SdlGpuTexture*>(&fresh);
+        if (!other || !other->_handles || !other->_handles->GetOwner()) {
+            return false;
+        }
+        // A failed texture owns no handles: it gets empty ones of the same owner to trade, and @p fresh ends up failed
+        const bool failed = !_handles;
+        if (failed) {
+            _handles.emplace(*other->_handles->GetOwner(), SdlGpuHandles{});
+        }
+        if (!_handles->SwapHandles(*other->_handles)) {
+            return false;
+        }
+        if (failed) {
+            other->_handles.reset();
+        }
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_mipLevels, other->_mipLevels);
+        std::swap(_memoryUsage, other->_memoryUsage);
+        return true;
     }
 
     PoolString SdlGpuTexture::GetTypeName() const {

@@ -94,7 +94,7 @@ namespace BECore::Tests {
         ConfigDocumentStore _store;
     };
 
-    TEST_F(ConfigDocumentStoreTest, AHeldSessionKeepsItsEditsAndStepsWhileThePanelIsElsewhere) {
+    TEST_F(ConfigDocumentStoreTest, AHeldSessionKeepsItsEditsAndStepsWhileAnotherConfigIsSelected) {
         const IntrusivePtr<ConfigEditorPanelModel> model = New<ConfigEditorPanelModel>();
         model->Initialize();
         model->UseConfigManager(&_manager);
@@ -103,13 +103,13 @@ namespace BECore::Tests {
         SetSinkPriority(held, 4);
 
         model->SelectConfig(kTextConfig);
-        EXPECT_FALSE(model->HasUnsavedEdits()) << "the panel shows another config";
+        EXPECT_FALSE(model->HasUnsavedEdits()) << "another config is selected";
         model->SelectConfig(kTypedConfig);
 
         EXPECT_EQ(model->GetStore().GetSelected(), &held);
         EXPECT_TRUE(model->HasUnsavedEdits());
         EXPECT_EQ(SinkOf(held).GetPriority(), 4);
-        EXPECT_EQ(model->Undo(), EditResult::Applied);
+        EXPECT_EQ(held.Undo([](StringView) {}), EditResult::Applied);
         EXPECT_EQ(SinkOf(held).GetPriority(), 1);
     }
 
@@ -129,6 +129,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_store.GetSelected(), nullptr);
         ASSERT_NE(_store.Find(kOtherConfig), nullptr);
         EXPECT_TRUE(_store.Find(kOtherConfig)->HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigDocumentStoreTest, AStoreThatEndsWithUnsavedEditsWarnsOnceAndNamesTheConfig) {
+        const LogRecorder log;
+        {
+            ConfigDocumentStore store;
+            store.Initialize();
+            store.UseConfigManager(&_manager);
+            store.Hold(kTextConfig).StageText(kValue, "two");
+            store.Hold(kOtherConfig);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"ConfigDocumentStore"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"ConfigDocumentStore", "StoreTextConfig"}), 1u);
     }
 
     TEST_F(ConfigDocumentStoreTest, AChangeOnDiskDropsTheEditsOfHeldAndSelectedSessions) {
@@ -184,7 +199,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_store.FindHeld(kTextConfig), nullptr);
         size_t held = 0;
         Vector<EditorDocumentState> files;
-        ConfigDocumentSource source(_store, [] {});
+        ConfigDocumentSource source(_store);
         source.AppendFiles(files);
         for (const EditorDocumentState& file : files) {
             held += source.Find(file.id) != nullptr ? 1 : 0;

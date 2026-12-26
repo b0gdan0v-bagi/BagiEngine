@@ -67,7 +67,7 @@ The page retries after every close but 1008: after 1 s, doubling to 10 s, and fr
 **What a linked page does not do as a desktop app does:**
 
 - A hidden tab runs no frame: requests wait until it is shown again.
-- `record_start`, `replay` and `profiler_dump` answer `unsupported`: their files would be in the page's memory, where no client can reach them.
+- `record_start`, `replay`, `profiler_dump`, `state_dump` and `state_load` answer `unsupported`: their files would be in the page's memory, where no client can reach them.
 
 ## A browser app as an executable
 

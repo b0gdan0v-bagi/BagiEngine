@@ -65,17 +65,7 @@ namespace BECore {
             const bool read = prepared.label.state == PreparedBindingState::Ok && _reader.ReadText(*_sources, prepared.label.binding, _scratch, bound) == PanelReadStatus::Ok;
             text = read ? bound : (checkbox.text.empty() ? StringView(kUnreadable) : StringView(checkbox.text));
         }
-        // The visible text may change from frame to frame, the id after `###` does not
-        _label.clear();
-        if (prepared.glyph != nullptr) {
-            _label.append(prepared.glyph);
-            if (!text.empty()) {
-                _label.append(kGlyphGap);
-            }
-        }
-        _label.append(text.data(), text.size());
-        _label.append(kStableIdSuffix);
-        _label.append(checkbox.id);
+        BuildStableLabel(prepared.glyph, text, checkbox.id);
 
         ImGui::BeginDisabled(!ReadCondition(prepared.enableWhen));
         bool changed = false;
@@ -102,16 +92,7 @@ namespace BECore {
         }
         // A value that cannot be read, or that the enum has no name for, selects no radio of the group
         const bool selected = prepared.match.state == PreparedBindingState::Ok && ReadCondition(prepared.match, false);
-        _label.clear();
-        if (prepared.glyph != nullptr) {
-            _label.append(prepared.glyph);
-            if (!radio.text.empty()) {
-                _label.append(kGlyphGap);
-            }
-        }
-        _label.append(radio.text);
-        _label.append(kStableIdSuffix);
-        _label.append(radio.id);
+        BuildStableLabel(prepared.glyph, radio.text, radio.id);
 
         ImGui::BeginDisabled(!ReadCondition(prepared.enableWhen));
         const bool clicked = ImGui::RadioButton(_label.c_str(), selected);
@@ -156,7 +137,7 @@ namespace BECore {
         SetWidth(combo.width);
         ImGui::BeginDisabled(!ReadCondition(prepared.enableWhen));
         if (prepared.items.state == PreparedBindingState::Empty) {
-            DrawEnumCombo(combo, prepared);
+            DrawEnumCombo(prepared);
         } else {
             DrawListCombo(combo, prepared);
         }
@@ -174,7 +155,7 @@ namespace BECore {
         return _boundPreview.c_str();
     }
 
-    void PanelInterpreter::DrawEnumCombo(const PanelCombo& /*combo*/, const PreparedElement& prepared) {
+    void PanelInterpreter::DrawEnumCombo(const PreparedElement& prepared) {
         Span<const StringView> names;
         if (_reader.EnumNames(*_sources, prepared.bind.binding, names) != PanelReadStatus::Ok) {
             DrawUnreadable();
@@ -247,11 +228,26 @@ namespace BECore {
             RowTooltip(StringView{}, prepared.items.binding, row, combo.tooltipField);
             ImGui::EndDisabled();
             if (picked) {
-                static_cast<void>(byIndex ? _writer.WriteNumber(*_sources, prepared.bind.binding, static_cast<double>(row)) : _writer.WriteText(*_sources, prepared.bind.binding, item));
+                if (byIndex) {
+                    static_cast<void>(_writer.WriteNumber(*_sources, prepared.bind.binding, static_cast<double>(row)));
+                } else if (_writer.WriteText(*_sources, prepared.bind.binding, item) == PanelReadStatus::WrongType) {
+                    WriteEnumName(prepared.bind.binding, item);
+                }
             }
             ImGui::PopID();
         }
         ImGui::EndCombo();
+    }
+
+    void PanelInterpreter::WriteEnumName(const PanelBinding& binding, StringView name) {
+        Span<const StringView> names;
+        if (_reader.EnumNames(*_sources, binding, names) != PanelReadStatus::Ok) {
+            return;
+        }
+        const auto found = eastl::find(names.begin(), names.end(), name);
+        if (found != names.end()) {
+            static_cast<void>(_writer.WriteEnumIndex(*_sources, binding, static_cast<size_t>(found - names.begin())));
+        }
     }
 
     void PanelInterpreter::DrawNumber(const PreparedElement& prepared) {

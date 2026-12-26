@@ -1,5 +1,7 @@
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
@@ -140,6 +142,42 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(device->pipelinesCreated, pipelines);
         EXPECT_EQ(device->depthTexturesCreated, depthTextures);
         EXPECT_EQ(_renderer->texturesCreated, textures);
+    }
+
+    TEST_F(StressCubesTest, TheQualityLevelLimitsTheShadowMapAndTheRenderSizeInBothDirections) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel before = quality.GetLevel();
+        const ScopeGuard restore([&] { quality.SetLevel(before); });
+        quality.SetLevel(QualityLevel::High);
+        StartCubes();
+        const auto device = GiveADevice();
+        const auto output = static_cast<uint32_t>(_renderer->GetOutputWidth());
+        // The shadow map and the picture's width of one more frame
+        const auto sizesOfAFrame = [&] {
+            const size_t first = device->CommandsOf(GpuCommandKind::BeginPass).size();
+            Update();
+            Draw();
+            const auto passes = device->CommandsOf(GpuCommandKind::BeginPass);
+            const IRenderTarget* const picture = passes[first + 1]->pass.target;
+            return MakePair(passes[first]->pass.depth->texture->GetWidth(), picture != nullptr ? picture->GetWidth() : output);
+        };
+        const auto own = sizesOfAFrame();
+        ASSERT_EQ(own.second, output);
+
+        quality.SetLevel(QualityLevel::Low);
+        const RenderQualityLimits& low = quality.GetLimits();
+        const auto limited = sizesOfAFrame();
+
+        EXPECT_LT(low._shadowResolution, own.first);
+        EXPECT_EQ(limited.first, low._shadowResolution);
+        EXPECT_EQ(limited.second, static_cast<uint32_t>(std::lround(static_cast<float>(output) * low._renderScale)));
+        EXPECT_EQ(device->draws.back().pipeline->GetDesc().shader, ShaderIds::upscale);
+
+        quality.SetLevel(QualityLevel::High);
+
+        EXPECT_EQ(sizesOfAFrame(), own);
+        EXPECT_NE(device->draws.back().pipeline->GetDesc().shader, ShaderIds::upscale);
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
     }
 
     TEST_F(StressCubesTest, TheCubesTurnWithTheGameClockAndTheFloorStays) {
@@ -290,12 +328,97 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
         ASSERT_GE(shaders.size(), 8u);
         const size_t firstPost = shaders.size() - 6;
+        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::motionBlurGather) << "the bloom reads the blurred picture";
+        EXPECT_EQ(shaders[firstPost - 5], ShaderIds::depthOfFieldComposite) << "the motion blur is of the focused picture";
+        const auto resolve = eastl::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::temporalResolve));
+        const auto blur = eastl::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::depthOfFieldPrefilter));
+        EXPECT_LT(resolve - shaders.begin(), blur - shaders.begin()) << "the anti-aliasing is ahead of the other steps";
         EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
         EXPECT_EQ(shaders[firstPost + 1], ShaderIds::bloomDownsample);
         EXPECT_EQ(shaders[firstPost + 2], ShaderIds::bloomUpsample);
         EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);
         EXPECT_EQ(shaders[firstPost + 4], ShaderIds::colorGradeLutVignette) << "the table and the vignette in one pass";
         EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa) << "last: it reads display values";
+    }
+
+    TEST_F(StressCubesTest, TheTurningCubesWriteTheirOwnMotionAndTheFloorDoesNot) {
+        StartCubes({"--stress-post=motion"});
+        const auto device = GiveADevice();
+        ShadersOfAFrame(*device);
+        const auto movedInstances = [&device](size_t first) {
+            size_t instances = 0;
+            for (size_t draw = first; draw < device->draws.size(); ++draw) {
+                if (device->draws[draw].pipeline->GetDesc().shader == PoolString(ShaderIds::objectMotion)) {
+                    instances += device->draws[draw].instanceCount;
+                }
+            }
+            return instances;
+        };
+        size_t before = device->draws.size();
+
+        ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        EXPECT_EQ(movedInstances(before), kCount);
+
+        before = device->draws.size();
+        Draw();
+
+        EXPECT_EQ(movedInstances(before), kCount) << "drawn again in the same game frame, it is the same moment";
+    }
+
+    TEST_F(StressCubesTest, TheDepthOfFieldIsFourPassesBetweenTheLitOneAndTheTonemap) {
+        StartCubes({"--stress-post=dof"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        ASSERT_EQ(shaders.size(), 7u);
+        EXPECT_EQ(shaders[2], ShaderIds::depthOfFieldPrefilter);
+        EXPECT_EQ(shaders[3], ShaderIds::depthOfFieldGather);
+        EXPECT_EQ(shaders[4], ShaderIds::depthOfFieldFill);
+        EXPECT_EQ(shaders[5], ShaderIds::depthOfFieldComposite);
+        EXPECT_EQ(shaders[6], ShaderIds::tonemapAces);
+    }
+
+    TEST_F(StressCubesTest, AViewIsOnePassInThePlaceOfThePictureAndItsSteps) {
+        StartCubes({"--stress-post=all,depth"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty());
+        ASSERT_EQ(shaders.size(), 3u);
+        EXPECT_EQ(shaders.back(), ShaderIds::sceneDepthView);
+    }
+
+    TEST_F(StressCubesTest, TheOcclusionFlagPutsItsPassesBeforeTheLitDrawsWithNoTonemap) {
+        StartCubes({"--stress-ao=medium"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        // The first run of the shadow shader is the shadow map and the depth pass from the camera in one
+        const Vector<PoolString> expected{ShaderIds::shadowDepth3DInstanced, ShaderIds::ambientOcclusion, ShaderIds::ambientOcclusionBlur, ShaderIds::lit3DShadowedInstanced};
+        EXPECT_EQ(shaders, expected);
+        EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 5u) << "shadow, depth, occlusion, blur, lit";
+    }
+
+    TEST_F(StressCubesTest, TheOcclusionIsOfTheQualityAskedForOverANewCount) {
+        StartCubes({"--stress-ao=high"});
+        const auto device = GiveADevice();
+        ShadersOfAFrame(*device);
+        SetCount(9);
+        const size_t before = device->draws.size();
+
+        ShadersOfAFrame(*device);
+
+        const auto occlusion = std::find_if(device->draws.begin() + static_cast<std::ptrdiff_t>(before), device->draws.end(),
+                                            [](const auto& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::ambientOcclusion); });
+        ASSERT_NE(occlusion, device->draws.end());
+        EXPECT_EQ(occlusion->template ConstantsAs<AmbientOcclusionConstants>(ConstantsSlot::Frame).depthStep, 1.0f) << "High works at the picture's size";
     }
 
     TEST_F(StressCubesTest, TheColourTableIsMadeOnceNotPerFrame) {

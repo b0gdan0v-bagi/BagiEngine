@@ -14,12 +14,6 @@ namespace BECore::Demo::Tests {
 
     class DemoControlsTest : public DemoSceneFixture {
     protected:
-        void Run(int frames) {
-            for (int i = 0; i < frames; ++i) {
-                Update();
-            }
-        }
-
         StringView Variable(PoolString name) const {
             return CoreManager::GetUIVars().Get(name);
         }

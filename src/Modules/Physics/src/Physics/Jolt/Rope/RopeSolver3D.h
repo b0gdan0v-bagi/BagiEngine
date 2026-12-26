@@ -44,6 +44,9 @@ namespace BECore {
         void Pin(uint32_t particle, const JPH::Vec3& target);
         void Unpin(uint32_t particle);
 
+        /// Moves the chain by @p by, what it was and what it is pulled to with it, so no speed comes of it
+        void Translate(const JPH::Vec3& by);
+
         /**
          * @brief Pins the particle @p end, the first or the last one; a clamped end also pins its neighbour one segment away along @p axis, so
          * that the chain leaves it that way

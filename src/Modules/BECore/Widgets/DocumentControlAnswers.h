@@ -19,7 +19,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView id;
         BE_REFLECT_FIELD PoolString kind;
         BE_REFLECT_FIELD TextView name;
-        /// Whether `doc_get` and the other methods that take a document reach it now
+        /// Whether the writes and `doc_save` reach it now; a read opens it itself
         BE_REFLECT_FIELD bool open = false;
         BE_REFLECT_FIELD TextView path;
         /// `game` for the product's content, `editor` for the editor's own files (`IsEditorOwnedDocument`)
@@ -31,6 +31,24 @@ namespace BECore {
         BE_CLASS(DocumentListAnswer)
 
         BE_REFLECT_FIELD ArenaVector<DocumentRowAnswer> documents;
+    };
+
+    /// A row of `doc_list {creatable: true}`: `create` or `reason`
+    struct NewContentKindAnswer {
+        BE_CLASS(NewContentKindAnswer)
+
+        BE_REFLECT_FIELD Optional<TextView> create;
+        BE_REFLECT_FIELD Optional<ArenaVector<PoolString>> of;
+        /// The one file, or a pattern
+        BE_REFLECT_FIELD TextView path;
+        BE_REFLECT_FIELD Optional<TextView> reason;
+    };
+
+    /// `doc_list {creatable: true}`
+    struct NewContentListAnswer {
+        BE_CLASS(NewContentListAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<NewContentKindAnswer> kinds;
     };
 
     /// `doc_save`

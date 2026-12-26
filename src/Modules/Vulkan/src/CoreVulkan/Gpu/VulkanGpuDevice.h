@@ -7,9 +7,9 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
+#include <CoreVulkan/Gpu/VulkanGpuFrameSets.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
-#include <CoreVulkan/Gpu/VulkanGpuStorageSets.h>
 #include <CoreVulkan/Gpu/VulkanGpuUniformRing.h>
 #include <CoreVulkan/VulkanGeometryBuffer.h>
 #include <CoreVulkan/VulkanTexture.h>
@@ -103,8 +103,13 @@ namespace BECore {
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
+        void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
-        void SetTexture(uint32_t slot, ITexture& texture) override;
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override;
+        uint32_t GetMaxAnisotropy() const override {
+            return _maxAnisotropy;
+        }
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -136,7 +141,8 @@ namespace BECore {
             Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<IRenderTarget>, kMaxTextureSlots> targetTextures;
-            uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
+            Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the slots that hold one of textures, its level within the device's
+            uint32_t staleTextures = 0;                            ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
             GpuFrameInstances instances;  ///< empty without one
@@ -154,7 +160,7 @@ namespace BECore {
         [[nodiscard]] bool HasAllInputs();
         /// The set of the texture bound to @p slot, which one of the three kinds it is
         [[nodiscard]] VkDescriptorSet GetSlotSet(uint32_t slot) const;
-        /// Binds set 0 as the bound pipeline reads it: the Frame block, with the storage block beside it. False when no set can be had
+        /// Binds set 0 as the bound pipeline reads it: the Frame block, the storage block, the screen texture. False when no set can be had
         [[nodiscard]] bool BindFrameSet();
         void SetWholeTarget();
         void ApplyViewport(const Rect& rect);
@@ -163,13 +169,14 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
-        VulkanGpuStorageSets _storageSets;
+        Array<VulkanGpuFrameSets, kVulkanSetZeroKinds> _frameSets;  // by what the set holds; those of no or the Frame block alone stay empty
         // Holds the instance and storage blocks too
         VulkanGeometryBuffer _frameGeometry;
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
         Vector<StorageBlock> _storageBlocks;    // the same
         VkDeviceSize _storageAlignment = 1;     // of the offset of a storage buffer descriptor
-        uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
+        uint32_t _maxAnisotropy = 1;
+        uint64_t _frame = 0;  // counts BeginFrame(), which dates a block
         VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault

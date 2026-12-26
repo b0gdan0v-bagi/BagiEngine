@@ -8,6 +8,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UITextFieldComponent.gen.hpp>
@@ -92,6 +93,17 @@ namespace BECore {
         _seenVersion = variables.GetVersion();
     }
 
+    void UITextFieldComponent::SetValue(StringView value) {
+        _seenBind = bind;  // Sync() would take the value written here for a change of the app
+        _edit.SetText(value);
+        WriteValue();
+    }
+
+    void UITextFieldComponent::SelectAll() {
+        Sync();
+        _edit.SelectAll();
+    }
+
     void UITextFieldComponent::BeginEdit(const UIElement& owner, float canvasX) {
         _edited = true;
         SetCaretAt(owner, canvasX, false);
@@ -101,11 +113,11 @@ namespace BECore {
 
     void UITextFieldComponent::SetCaretAt(const UIElement& owner, float canvasX, bool extend) {
         PrepareEdit();
-        Font* resolved = _painter.ResolveFont(MakeParams(owner.active.fontSize, {}));
-        if (!resolved) {
+        const TextFonts& fonts = _painter.ResolveFonts(MakeParams(owner.active.fontSize, {}));
+        if (fonts.GetChain().Empty()) {
             return;
         }
-        MeasureLine(*resolved, PixelSize(owner.active.fontSize, _scale));
+        MeasureLine(fonts, PixelSize(owner.active.fontSize, _scale));
         size_t offset = NearestOffset((canvasX - TextArea(owner.rect).x) * _scale + _scroll);
         if (IsComposing()) {
             // The shown line holds the composition where the value holds the selection
@@ -191,11 +203,18 @@ namespace BECore {
         _scroll = 0.0f;
     }
 
-    void UITextFieldComponent::MeasureLine(Font& measured, int pixelSize) {
-        if (_stopsFont.Get() == &measured && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
+    void UITextFieldComponent::OnRecycled(UIElement& /*owner*/) {
+        EndEdit();
+        _edit.SetText({});  // the line of a field with no variable is of the item it was typed in
+        _seenBind = {};     // and that of a bound one is read again
+        _textBlend.Reset();
+    }
+
+    void UITextFieldComponent::MeasureLine(const TextFonts& fonts, int pixelSize) {
+        if (_stopsFontLoad == fonts.GetLoadCount() && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
             return;
         }
-        _stopsFont = IntrusivePtr<Font>(&measured);
+        _stopsFontLoad = fonts.GetLoadCount();
         _stopsPixelSize = pixelSize;
         _stopsVersion = _edit.GetVersion();
 
@@ -216,19 +235,23 @@ namespace BECore {
             }
         }
 
-        // The pen positions TextLayout gives the glyphs of one line: advances, and the kerning of each pair
+        // The pen positions TextLayout gives the glyphs of one line: each from the font of the chain that has it (a space from the primary), its advance,
+        // and the kerning of each pair of one font
+        const FontChain& chain = fonts.GetChain();
         const float size = static_cast<float>(pixelSize);
         _stops.clear();
         float x = 0.0f;
-        uint32_t previous = 0;
+        FontChain::Glyph previous;
         for (size_t pos = 0; pos < _line.size();) {
             const size_t start = pos;
-            const uint32_t glyph = measured.ResolveGlyph(Utf8::DecodeNext(StringView(_line), pos));
-            if (start > 0) {
-                x += measured.GetKerning(previous, glyph, size);
+            const char32_t codePoint = Utf8::DecodeNext(StringView(_line), pos);
+            const FontChain::Glyph glyph = codePoint == U' ' ? FontChain::Glyph{0, chain.Primary().ResolveGlyph(U' ')} : chain.Resolve(codePoint);
+            const Font& own = chain.GetFont(glyph.font);
+            if (start > 0 && previous.font == glyph.font) {
+                x += own.GetKerning(previous.glyph, glyph.glyph, size);
             }
             _stops.push_back({start, x});
-            x += measured.GetAdvance(glyph, size);
+            x += own.GetAdvance(glyph.glyph, size);
             previous = glyph;
         }
         _stops.push_back({_line.size(), x});
@@ -271,7 +294,7 @@ namespace BECore {
         _scroll = std::clamp(_scroll, 0.0f, std::max(0.0f, _stops.back().x + caretWidth - visible));
     }
 
-    void UITextFieldComponent::DrawCaret(IRenderer& renderer, float x, float y, float height) {
+    void UITextFieldComponent::DrawCaret(IRenderer& renderer, float x, float y, float height, const Color& text) {
         const double now = CoreManager::GetTime().GetTotalTime();
         if (_blinkVersion != _edit.GetVersion()) {
             _blinkVersion = _edit.GetVersion();
@@ -279,7 +302,7 @@ namespace BECore {
         }
         const double phase = std::floor((now - _blinkStart) / kCaretBlink);
         if (std::fmod(phase, 2.0) == 0.0) {
-            renderer.DrawFilledRect(x, y, kCaretWidth, height, caretColor.a > 0 ? Color(caretColor) : Color(textColor));
+            renderer.DrawFilledRect(x, y, kCaretWidth, height, caretColor.a > 0 ? Color(caretColor) : text);
         }
         CoreManager::GetFrameDemand().WakeAtGameTime(_blinkStart + (phase + 1.0) * kCaretBlink);
     }
@@ -291,22 +314,24 @@ namespace BECore {
         }
         Sync();
         _scale = scale;
+        const Color base = owner.activePaint.textColor.value_or(textColor);
+        const Color text = owner.IsRepaintable() ? owner.FollowState(_textBlend, base) : base;
         if (_edited) {
-            const Color caret = caretColor.a > 0 ? Color(caretColor) : Color(textColor);
+            const Color caret = caretColor.a > 0 ? Color(caretColor) : text;
             owner.DrawFrame(renderer, focusColor.a > 0 ? Color(focusColor) : WithAlpha(caret, kFocusFrameAlpha), kFocusFrameWidth);
         }
         const Rect area = TextArea(owner.rect);
         const float fontSize = owner.active.fontSize;
-        Font* resolved = area.IsEmpty() ? nullptr : _painter.ResolveFont(MakeParams(fontSize, {}));
-        if (!resolved) {
+        const TextFonts* fonts = area.IsEmpty() ? nullptr : &_painter.ResolveFonts(MakeParams(fontSize, {}));
+        if (!fonts || fonts->GetChain().Empty()) {
             return;
         }
         const int pixelSize = PixelSize(fontSize, scale);
-        MeasureLine(*resolved, pixelSize);
+        MeasureLine(*fonts, pixelSize);
         FollowCaret(area.w * scale);
 
         // The line the painter centres in the height of the rect: the selection, the underline and the caret are as high
-        const float lineHeight = LineHeight(*resolved, pixelSize, scale);
+        const float lineHeight = LineHeight(fonts->GetChain().Primary(), pixelSize, scale);
         const float lineTop = area.y + std::max(0.0f, area.h - lineHeight) * 0.5f;
         const float textX = area.x - _scroll / scale;
         const auto xOf = [&](size_t offset) { return textX + StopX(offset) / scale; };
@@ -318,19 +343,19 @@ namespace BECore {
         }
         const bool disabled = owner.IsDisabled();
         if (_line.empty()) {
-            const Color color = placeholderColor.a > 0 ? Color(placeholderColor) : WithAlpha(textColor, kPlaceholderAlpha);
+            const Color color = placeholderColor.a > 0 ? Color(placeholderColor) : WithAlpha(text, kPlaceholderAlpha);
             _painter.Draw(renderer, MakeParams(fontSize, StringView(placeholder)), area, Fade(color, disabled), color);
         } else {
             UITextParams params = MakeParams(fontSize, StringView(_line));
             params.literal = true;
-            _painter.Draw(renderer, params, Rect(textX, area.y, _stops.back().x / scale + kLineSlack, area.h), Fade(textColor, disabled), textColor);
+            _painter.Draw(renderer, params, Rect(textX, area.y, _stops.back().x / scale + kLineSlack, area.h), Fade(text, disabled), text);
         }
         if (IsComposing()) {
             const float begin = xOf(_edit.GetSelectionBegin());
-            renderer.DrawFilledRect(begin, lineTop + lineHeight - kUnderlineHeight, xOf(ShownCaret()) - begin, kUnderlineHeight, textColor);
+            renderer.DrawFilledRect(begin, lineTop + lineHeight - kUnderlineHeight, xOf(ShownCaret()) - begin, kUnderlineHeight, text);
         }
         if (_edited) {
-            DrawCaret(renderer, xOf(ShownCaret()), lineTop, lineHeight);
+            DrawCaret(renderer, xOf(ShownCaret()), lineTop, lineHeight, text);
         }
         renderer.PopClipRect();
     }
@@ -356,12 +381,24 @@ namespace BECore {
         return true;
     }
 
+    bool UITextFieldComponent::ClaimsDrag(const UIElement& /*owner*/, bool horizontal) const {
+        return horizontal && _edited;
+    }
+
     void UITextFieldComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(textColor);
         themes.Resolve(placeholderColor);
         themes.Resolve(selectionColor);
         themes.Resolve(caretColor);
         themes.Resolve(focusColor);
+    }
+
+    void UITextFieldComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UITextFieldComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+            scope.BindText(part->placeholder, placeholder);
+        }
     }
 
 }  // namespace BECore

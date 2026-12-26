@@ -2,9 +2,11 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Profiler.h>
+#include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/BoneAttachmentSystem.h>
 #include <BECore/Time/Time.h>
+#include <Generated/PhysicsWorld3D.gen.hpp>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
@@ -19,6 +21,7 @@
 #include <Physics/Jolt/PhysicsContacts3D.h>
 #include <Physics/Jolt/PhysicsDebugRender3D.h>
 #include <Physics/Jolt/PhysicsJointSync3D.h>
+#include <Physics/Jolt/PhysicsOriginShift3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
 #include <Physics/Jolt/Rope/PhysicsRopes3D.h>
@@ -41,6 +44,18 @@ namespace BECore {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         if (options.enabled) {
             DrawPhysicsDebug3D(*_state, _scene, options, renderer);
+        }
+    }
+
+    void PhysicsWorld3D::BeforeOriginShift(const OriginShift& /*shift*/) {
+        if (IsBuilt()) {
+            NotePhysicsOriginShift3D(*_state);
+        }
+    }
+
+    void PhysicsWorld3D::OnOriginShift(const OriginShift& shift) {
+        if (IsBuilt()) {
+            ShiftPhysicsOrigin3D(*_state, shift.offset);
         }
     }
 
@@ -136,9 +151,10 @@ namespace BECore {
         SyncPhysicsColliders3D(state);
         SyncPhysicsBodyShapes3D(state);
         SyncPhysicsJoints3D(state);
-        if (state.broadPhaseFresh) {
-            // Jolt's advice for the bodies a world starts with
-            state.broadPhaseFresh = false;
+        PushPhysicsBodies3D(state, deltaTime);
+        if (state.broadPhaseStale) {
+            // Jolt's advice for bodies that come or move in bulk
+            state.broadPhaseStale = false;
             state.world.GetSystem().OptimizeBroadPhase();
         }
         StepPhysicsCharacters3D(state, deltaTime);
@@ -182,7 +198,7 @@ namespace BECore {
         state.listener.SetTouching(state.touching);
         state.world.GetSystem().SetContactListener(&state.listener);
         state.updateErrorReported = false;
-        state.broadPhaseFresh = true;
+        state.broadPhaseStale = true;
         LogPhysicsProblems(settings, problems);
         ReleasePhysicsPreview3D(state);
         // The order of creation is part of the result: the same content builds the same world, however its components came to register
@@ -264,6 +280,12 @@ namespace BECore {
         PhysicsBodyRecord3D& record = _state->bodies.Get(component);
         if (IsBuilt()) {
             ApplyPhysicsBodyField3D(*_state, record, "angularVelocity");
+        }
+    }
+
+    void PhysicsWorld3D::ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        if (IsBuilt()) {
+            ApplyHeldPhysicsBodyVelocities3D(*_state, _state->bodies.Get(component));
         }
     }
 
@@ -359,6 +381,21 @@ namespace BECore {
         if (record.character != nullptr && speed > 0.0f) {
             record.jumpSpeed = speed;
         }
+    }
+
+    void PhysicsWorld3D::ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character != nullptr) {
+            GiveHeldCharacterMotion3D(*_state, record);
+        }
+    }
+
+    Optional<CharacterMotion> PhysicsWorld3D::FindMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        const PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character == nullptr) {
+            return {};
+        }
+        return CharacterMotion{ToVec3(record.character->GetLinearVelocity()) * _state->built.unitsPerMeter, record.jumpSpeed};
     }
 
     Vec3 PhysicsWorld3D::FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {

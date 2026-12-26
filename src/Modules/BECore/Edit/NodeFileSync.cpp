@@ -89,12 +89,16 @@ namespace BECore {
         /**
          * @brief @p instance of @p scene made anew: its difference to the files of @p before, read with those of @p after
          *
-         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning explains
+         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning and a line of @p kept explain
          */
-        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after) {
+        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after, Vector<String>* kept) {
             const String what = Format("Node files: scene '{}': instance '{}' of '{}'", scene.GetName().CStr(), instance.GetName().CStr(), instance.GetSourceRef().CStr());
-            const auto keeps = [&what](StringView reason) {
-                LOG_WARNING("{} keeps its values: {}", what, reason);
+            const auto keeps = [&what, kept](StringView reason) {
+                String line = Format("{} keeps its values: {}", what, reason);
+                LOG_WARNING("{}", line);
+                if (kept != nullptr) {
+                    kept->push_back(eastl::move(line));
+                }
                 return IntrusivePtr<SceneNode>();
             };
 
@@ -150,7 +154,7 @@ namespace BECore {
             size_t index = 0;              // where `old` stood, the place of `fresh` when there is no such node
         };
 
-        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out) {
+        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out, Vector<String>* kept) {
             Vector<IntrusivePtr<SceneNode>> instances;
             CollectOuterInstances(scene.GetRootNode(), instances);
             eastl::erase_if(instances, [&](const IntrusivePtr<SceneNode>& instance) { return !IsConcerned(*instance, before, after, changes); });
@@ -160,7 +164,7 @@ namespace BECore {
             // The difference of an instance is what was authored, so what a draw wrote into it goes with the old objects
             const AuthoredView authored(scene);
             for (const IntrusivePtr<SceneNode>& instance : instances) {
-                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after)) {
+                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after, kept)) {
                     out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(fresh)});
                 }
             }
@@ -219,6 +223,8 @@ namespace BECore {
 
     NodeFileSync::NodeFileSync(NodeFileImages& images) : _images(images) {
         Subscribe<ConfigEvents::ConfigChangedEvent, &NodeFileSync::OnConfigChanged>(this);
+        Subscribe<ScenesCapturedEvent, &NodeFileSync::OnScenesCaptured>(this);
+        Subscribe<ScenesWillRestoreEvent, &NodeFileSync::OnScenesWillRestore>(this);
         Subscribe<ScenesRestoredEvent, &NodeFileSync::OnScenesRestored>(this);
     }
 
@@ -235,27 +241,50 @@ namespace BECore {
         Request();
     }
 
+    void NodeFileSync::OnScenesCaptured() {
+        _imagesAtPlay.clear();
+    }
+
+    void NodeFileSync::OnScenesWillRestore() {
+        const PlaySession& session = CoreManager::GetPlaySession();
+        if (session.IsStopping() || session.IsRestarting()) {
+            // The scenes come back as made from these; the request after the restore takes the files into them
+            _images.Take(eastl::move(_imagesAtPlay));
+        }
+    }
+
     void NodeFileSync::OnScenesRestored() {
         Request();
     }
 
+    void NodeFileSync::KeepImagesAtPlay(const Vector<NodeFileImages::Change>& changes) {
+        for (const NodeFileImages::Change& change : changes) {
+            if (FindChange(_imagesAtPlay, change.ref) != nullptr) {
+                continue;
+            }
+            if (Optional<NodeFileImages::Change> image = _images.CopyImage(change.ref)) {
+                _imagesAtPlay.push_back(eastl::move(*image));
+            }
+        }
+    }
+
     void NodeFileSync::Update() {
-        if (_requested && CoreManager::GetPlaySession().IsEditing()) {
+        if (_requested) {
             _requested = false;
             Apply();
         }
     }
 
-    size_t NodeFileSync::Apply() {
-        if (!CoreManager::GetPlaySession().IsEditing()) {
-            return 0;
-        }
+    size_t NodeFileSync::Apply(Vector<String>* kept) {
         Changes changes;
         _images.CollectChanges(changes);
         if (changes.empty()) {
             return 0;
         }
         BE_PROFILE_SCOPE("NodeFileSync::Apply");
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            KeepImagesAtPlay(changes);
+        }
         const auto before = [this](StringView ref, pugi::xml_document& out, String& error) { return _images.Load(ref, out, error); };
         const auto after = [this, &changes](StringView ref, pugi::xml_document& out, String& error) {
             if (const NodeFileImages::Change* const change = FindChange(changes, ref)) {
@@ -270,7 +299,7 @@ namespace BECore {
         if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
             for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
                 if (scene) {
-                    PlanScene(*scene, before, after, changes, replacements);
+                    PlanScene(*scene, before, after, changes, replacements, kept);
                 }
             }
         }
@@ -286,7 +315,7 @@ namespace BECore {
         CoreManager::GetSceneEditHistory().DropSteps();
         ScenesRestoredEvent::Emit();
         _requested = false;  // by the event above: what changed is taken in
-        LOG_INFO("Node files: {} instance(s) in the edited scenes made anew from changed files", replacements.size());
+        LOG_INFO("Node files: {} instance(s) made anew from changed files", replacements.size());
         return replacements.size();
     }
 

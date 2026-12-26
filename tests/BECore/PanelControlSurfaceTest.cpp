@@ -45,6 +45,7 @@ namespace BECore::Tests {
     </element>
     <element type="PanelCombo" id="byIndex" bind="p.count" items="p.names"/>
     <element type="PanelCombo" id="byText" bind="p.title" items="p.names"/>
+    <element type="PanelCombo" id="byName" bind="p.mode" items="p.names"/>
     <element type="PanelCombo" id="rowText" bind="p.title" items="p.rows" itemField="path" separatorField="done"/>
     <element type="PanelCombo" id="rowEnabled" bind="p.title" items="p.rows" itemField="path" enableField="done"/>
     <element type="PanelText" id="status" bind="p.title"/>
@@ -340,6 +341,14 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadText("byText"), "z");
     }
 
+    TEST_F(PanelControlSurfaceTest, AListComboOverAnEnumWritesTheEnumeratorTheRowNames) {
+        probe.names = {"Failed", "nowhere"};
+        EXPECT_EQ(Set("byName", PanelValue::OfText("Failed")), PanelWriteStatus::Ok);
+        EXPECT_EQ(probe.mode, PanelProbeMode::Failed);
+        EXPECT_EQ(Set("byName", PanelValue::OfText("nowhere")), PanelWriteStatus::BadValue) << "a row that names no enumerator";
+        EXPECT_EQ(probe.mode, PanelProbeMode::Failed);
+    }
+
     TEST_F(PanelControlSurfaceTest, AListComboNeverTakesASeparatorOrADisabledRow) {
         EXPECT_EQ(Set("rowText", PanelValue::OfText("a.txt")), PanelWriteStatus::BadValue) << "its flag makes it a separator";
         EXPECT_EQ(Set("rowText", PanelValue::OfText("b.txt")), PanelWriteStatus::Ok);
@@ -462,6 +471,125 @@ namespace BECore::Tests {
             }
         }
         EXPECT_EQ(seen, kAllKinds) << "no shipped asset has a control or read-out of some kind";
+    }
+
+    namespace {
+
+        /// Every place a command can be named in, each under a condition of its own; `p.flag` and `p.mode` drive them
+        constexpr const char* kPressAsset = R"(<PanelAsset id="Press" title="Press" open="true">
+  <sources><source name="p" model="Probe"/></sources>
+  <elements>
+    <element type="PanelButton" id="plain" text="Plain" command="x.plain"/>
+    <element type="PanelSection" id="hiding" visible="p.flag">
+      <elements>
+        <element type="PanelButton" id="hidden" text="Hidden" command="x.hidden"/>
+      </elements>
+    </element>
+    <element type="PanelButton" id="disabled" text="Disabled" command="x.disabled" enableWhen="p.flag"/>
+    <element type="PanelButton" id="twiceOff" text="Twice" command="x.twice" visible="p.flag"/>
+    <element type="PanelButton" id="twiceOn" text="Twice" command="x.twice"/>
+    <element type="PanelPopup" id="pop" title="Pop" open="p.flag" closeCommand="x.close">
+      <elements>
+        <element type="PanelButton" id="inPopup" text="Ok" command="x.inPopup"/>
+        <element type="PanelInput" id="field" bind="p.title" submitCommand="x.submit" commitCommand="x.commit"/>
+      </elements>
+    </element>
+    <element type="PanelDropdown" id="menu" text="Menu" openCommand="x.opened">
+      <elements>
+        <element type="PanelButton" id="inDropdown" text="Item" command="x.inDropdown"/>
+      </elements>
+    </element>
+    <element type="PanelDropdown" id="off" text="Off" enableWhen="p.flag">
+      <elements>
+        <element type="PanelButton" id="inOff" text="Item" command="x.inOff"/>
+      </elements>
+    </element>
+    <element type="PanelTable" id="rows" source="p.rows">
+      <columns>
+        <column type="Button" id="go" icon="check" command="x.row" argument="path"/>
+        <column type="Selectable" id="pick" field="path" command="x.pick" argument="path"/>
+      </columns>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        class PanelPressTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                handle = sources.Register("p", [this] { return TypedRef::Of(probe); });
+                const PanelLoadResult loaded = LoadPanelAsset(kPressAsset);
+                ASSERT_TRUE(loaded.issues.empty());
+                asset = loaded.asset;
+            }
+
+            bool CanPress(StringView commandId) {
+                return surface.CanPress(*asset, sources, commandId);
+            }
+
+            PanelDataSources sources;
+            PanelProbe probe;
+            PanelSourceHandle handle;
+            IntrusivePtr<PanelAsset> asset;
+            PanelControlSurface surface;
+        };
+
+    }  // namespace
+
+    TEST_F(PanelPressTest, AButtonTakesAPressOnlyWhileItAndWhatIsAboveItAreShownAndEnabled) {
+        probe.flag = false;
+        EXPECT_TRUE(CanPress("x.plain"));
+        EXPECT_FALSE(CanPress("x.hidden"));
+        EXPECT_FALSE(CanPress("x.disabled"));
+        EXPECT_TRUE(CanPress("x.twice")) << "a second button of the command is shown";
+        EXPECT_FALSE(CanPress("x.nobody"));
+
+        probe.flag = true;
+        EXPECT_TRUE(CanPress("x.hidden"));
+        EXPECT_TRUE(CanPress("x.disabled"));
+    }
+
+    TEST_F(PanelPressTest, APopupMustBeOpenWhileADropdownCountsAsReachableUnlessItIsOff) {
+        probe.flag = false;
+        EXPECT_FALSE(CanPress("x.inPopup"));
+        EXPECT_TRUE(CanPress("x.inDropdown"));
+        EXPECT_FALSE(CanPress("x.inOff"));
+
+        probe.flag = true;
+        EXPECT_TRUE(CanPress("x.inPopup"));
+        EXPECT_TRUE(CanPress("x.inOff"));
+    }
+
+    TEST_F(PanelPressTest, ATableCellTakesAPressAndTheCommandsOfAKeyOrAnOpeningDoNot) {
+        probe.flag = true;
+        EXPECT_TRUE(CanPress("x.row"));
+        EXPECT_TRUE(CanPress("x.pick"));
+        for (const StringView command : {"x.opened", "x.close", "x.submit", "x.commit"}) {
+            EXPECT_FALSE(CanPress(command)) << String(command).c_str();
+        }
+    }
+
+    TEST_F(PanelPressTest, AMenuThatIsOffTakesItsItemsWithIt) {
+        constexpr StringView kBar = R"(<PanelAsset id="Menus" title="Menus" open="true" window="Bar">
+  <sources><source name="p" model="Probe"/></sources>
+  <elements>
+    <element type="PanelMenu" id="file" title="File" enableWhen="p.flag">
+      <elements>
+        <element type="PanelMenuItem" id="item" text="Item" command="x.item"/>
+        <element type="PanelMenuItems" id="names" source="p.names" command="x.named"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+        const PanelLoadResult loaded = LoadPanelAsset(kBar);
+        ASSERT_TRUE(loaded.issues.empty());
+        asset = loaded.asset;
+
+        probe.flag = false;
+        EXPECT_FALSE(CanPress("x.item"));
+        EXPECT_FALSE(CanPress("x.named"));
+        probe.flag = true;
+        EXPECT_TRUE(CanPress("x.item"));
+        EXPECT_TRUE(CanPress("x.named"));
     }
 
 }  // namespace BECore::Tests

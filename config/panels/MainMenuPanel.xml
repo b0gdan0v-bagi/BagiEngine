@@ -15,6 +15,7 @@
         <element type="PanelMenuItem" id="openDocument" text="Open Document..." command="document.browse" visible="menu.hasDocumentKinds"/>
         <element type="PanelMenuItem" id="saveDocument" text="Save Document" command="document.save" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
         <element type="PanelMenuItem" id="closeDocument" text="Close Document" command="document.close" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
+        <element type="PanelMenuItem" id="saveAll" text="Save All" command="file.saveAll"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>
@@ -33,14 +34,19 @@
         <element type="PanelMenuItem" id="playStop" text="Play / Stop" command="play.play"/>
         <element type="PanelMenuItem" id="pause" text="Pause / Resume" command="play.pause" enableWhen="play.canPause"/>
         <element type="PanelMenuItem" id="step" text="Step One Frame" command="play.step" enableWhen="play.canStep"/>
+        <element type="PanelMenuItem" id="clearSaves" text="Clear Saved Data" command="play.clearSaves"/>
       </elements>
     </element>
     <element type="PanelMenu" id="agents" title="Agents" category="Agents"/>
-    <element type="PanelMenu" id="build" title="Build" category="Build"/>
+    <element type="PanelMenu" id="build" title="Build" category="Build">
+      <elements>
+        <element type="PanelText" id="noExport" bind="menu.noExportReason" style="Disabled" visible="menu.cannotExport"/>
+      </elements>
+    </element>
     <element type="PanelMenu" id="tools" title="Tools" category="Tools"/>
     <element type="PanelMenu" id="view" title="View" category="View">
       <elements>
-        <element type="PanelMenuItem" id="commandPalette" text="Command Palette..." command="view.commandPalette"/>
+        <element type="PanelMenuItem" id="commandPalette" text="Find..." command="view.commandPalette"/>
         <element type="PanelMenuItem" id="preferences" text="Preferences..." command="view.preferences"/>
         <element type="PanelSeparator" id="layoutsLine"/>
         <element type="PanelMenu" id="layouts" title="Layouts" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">

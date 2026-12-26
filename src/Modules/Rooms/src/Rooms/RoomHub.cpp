@@ -692,8 +692,7 @@ namespace BECore {
     }
 
     JsonView RoomHub::TapeDocument(StringView text) {
-        constexpr StringView kEmptyObject = "{}";
-        if (!_tape.Parse(text.empty() ? kEmptyObject : text)) {
+        if (!_tape.Parse(text.empty() ? kEmptyRoomDocument : text)) {
             return {};
         }
         return JsonView(_tape, 0);
@@ -780,7 +779,6 @@ namespace BECore {
         // Two passes, so the connections behind on the lobby get one text in one sink call. Per connection the order is still lobby,
         // then view: pass 1 finishes before pass 2 starts, and a connection gets its `view` only in pass 2. Written once, and only
         // when a connection is behind: a room in which nothing changed costs no snapshot on every tick.
-        _lobbyText.clear();
         _broadcastIds.clear();
         // Copy: a sink is not allowed to call back, but the loop must not depend on that
         _flushIds = entry.connections;
@@ -793,8 +791,9 @@ namespace BECore {
             _broadcastIds.push_back(id);
         }
         if (!_broadcastIds.empty()) {
-            AppendLobbyMessage(_lobbyText, room.GetLobbySnapshot());
-            SendTextToMany(_broadcastIds, _lobbyText);
+            _sendScratch.clear();
+            AppendLobbyMessage(_sendScratch, room.GetLobbySnapshot());
+            SendTextToMany(_broadcastIds, _sendScratch);
         }
         if (!started) {
             return;

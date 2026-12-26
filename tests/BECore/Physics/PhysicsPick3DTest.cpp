@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
@@ -238,6 +239,22 @@ namespace BECore::Tests {
         // Upside down, the floor faces away from the camera
         Require(Node("Ground").FindTransform()).SetRotation({1.0f, 0.0f, 0.0f, 0.0f});
         EXPECT_EQ(EditorPickedAt(beside), "");
+    }
+
+    TEST_F(PhysicsPick3DTest, ATerrainIsPickedAtItsColliderWithAndWithoutAWorld) {
+        constexpr StringView kLand = R"(<component type="TerrainComponent"><size x="16" y="16"/></component><component type="TerrainColliderComponent"/>)";
+        ASSERT_NO_FATAL_FAILURE(LoadDrawn(BareNode("Land", {}, kLand)));
+        const auto raise = [this](float height) { ASSERT_TRUE(Component<TerrainComponent>("Land").SetHeights(Vector<float>(9, height), 3).has_value()); };
+        ASSERT_NO_FATAL_FAILURE(raise(0.0f));
+        const Vec2 beside = PixelOf({5.0f, 0.0f, 0.0f});
+
+        EXPECT_EQ(EditorPickedAt(beside), "Land");
+        // Above the eye: the preview shape follows the terrain
+        ASSERT_NO_FATAL_FAILURE(raise(20.0f));
+        EXPECT_EQ(EditorPickedAt(beside), "");
+        ASSERT_NO_FATAL_FAILURE(raise(0.0f));
+        Step();
+        EXPECT_EQ(EditorPickedAt(beside), "Land");
     }
 
     TEST_F(PhysicsPick3DTest, ScenePickNamesTheThreeDNodeWhereNothingTwoDIs) {

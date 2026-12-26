@@ -1,0 +1,68 @@
+// How a shader reads a depth texture that a perspective camera wrote: the linear view depth, the view position and a view normal. SceneDepth.h
+// says what the texture holds and mirrors each function here. The texture is an argument, so it may be that of any pass; it holds the depth in r
+// and is sampled unfiltered (IGpuDevice::SetDepthTexture()), at the centres of its texels.
+
+// SceneDepthConstants of Renderer3DConstants.h, for a Frame block to hold
+struct SceneDepthConstants {
+    float4 projection;  // x: the near plane, y: the far plane, z: tan of half the vertical field of view, w: width over height
+    float4 texel;       // xy: one texel of the depth texture in UV
+};
+
+// Exactly 1 where no geometry is. Level 0 by name: a tap may sit behind a branch, where there are no derivatives to rely on
+float StoredDepth(Sampler2D map, float2 uv) {
+    return map.SampleLevel(uv, 0.0).r;
+}
+
+// The distance along the view direction, in world units
+float LinearViewDepth(float depth, SceneDepthConstants camera) {
+    const float nearPlane = camera.projection.x;
+    const float farPlane = camera.projection.y;
+    return farPlane * nearPlane / (farPlane - depth * (farPlane - nearPlane));
+}
+
+// The point of view space (right-handed, Y up, the camera looking down -Z); row 0 of the texture is the top of the picture
+float3 ViewPosition(float2 uv, float depth, SceneDepthConstants camera) {
+    const float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return float3(ndc.x * camera.projection.z * camera.projection.w, ndc.y * camera.projection.z, -1.0) * LinearViewDepth(depth, camera);
+}
+
+// Details::ViewTangent() of SceneDepth.h
+float3 ViewTangent(Sampler2D map, float2 uv, float2 offset, float3 center, SceneDepthConstants camera) {
+    const float2 beforeUv = uv - offset;
+    const float2 afterUv = uv + offset;
+    const float before = StoredDepth(map, beforeUv);
+    const float after = StoredDepth(map, afterUv);
+    const bool hasBefore = before < 1.0 && all(beforeUv >= 0.0) && all(beforeUv <= 1.0);
+    const bool hasAfter = after < 1.0 && all(afterUv >= 0.0) && all(afterUv <= 1.0);
+    const float distance = -center.z;
+    const bool takesAfter = hasAfter && (!hasBefore || abs(LinearViewDepth(after, camera) - distance) < abs(LinearViewDepth(before, camera) - distance));
+    float3 tangent = float3(0.0, 0.0, 0.0);
+    if (takesAfter) {
+        tangent = ViewPosition(afterUv, after, camera) - center;
+    } else if (hasBefore) {
+        tangent = center - ViewPosition(beforeUv, before, camera);
+    }
+    return tangent;
+}
+
+// The unit normal that the two steps of ViewTangent() span, `across` to the right of the screen and `upward` up it; +Z, towards the camera,
+// where they span no plane
+float3 NormalOfTangents(float3 across, float3 upward) {
+    const float3 normal = cross(across, upward);
+    const float lengthSquared = dot(normal, normal);
+    float3 result = float3(0.0, 0.0, 1.0);
+    if (lengthSquared > 0.0) {
+        result = normal / sqrt(lengthSquared);
+    }
+    return result;
+}
+
+// The unit normal of the surface at uv, in view space and towards the camera: the geometric one. `depth` is the stored depth at uv, below 1.
+// +Z where an axis has no neighbour to take or the two steps span no plane
+float3 ViewNormal(Sampler2D map, float2 uv, float depth, SceneDepthConstants camera) {
+    const float3 center = ViewPosition(uv, depth, camera);
+    const float3 across = ViewTangent(map, uv, float2(camera.texel.x, 0.0), center, camera);
+    // Up the screen is towards row 0
+    const float3 upward = ViewTangent(map, uv, float2(0.0, -camera.texel.y), center, camera);
+    return NormalOfTangents(across, upward);
+}

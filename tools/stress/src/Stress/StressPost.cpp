@@ -10,6 +10,14 @@ namespace BECore::Stress {
         constexpr uint32_t kBloomLevels = 5;
         constexpr float kVignetteStrength = 0.4f;
         constexpr float kVignetteRadius = 0.5f;
+        constexpr float kOcclusionStrength = 1.0f;
+        constexpr float kOcclusionRadius = 0.5f;
+        // A lens focused across the middle of the field of the cubes and the crowd, wide: all but a thin band of the field is blurred on either side of it
+        constexpr float kDofAperture = 1.0f;
+        constexpr float kDofFocusDistance = 14.0f;
+        constexpr float kDofMaxBlur = 0.02f;
+        // Far longer than a camera's shutter: the turning cubes move under a pixel between two frames, and the blur has to have work to do
+        constexpr float kMotionBlurStrength = 16.0f;
         constexpr float kGradeCurve = 0.4f;  // how much of the smoothstep replaces the identity
         constexpr float kMaxByte = 255.0f;
         constexpr uint32_t kBytesPerPixel = 4;
@@ -38,7 +46,22 @@ namespace BECore::Stress {
         if (post.vignette) {
             settings.ldr.vignette = VignetteSettings{kVignetteStrength, kVignetteRadius};
         }
+        if (post.dof) {
+            settings.depthOfField = DepthOfFieldSettings{kDofAperture, kDofFocusDistance, kDofMaxBlur};
+        }
+        settings.taa.enabled = post.taa;
+        if (post.motionBlur) {
+            settings.motionBlur.strength = kMotionBlurStrength;
+        }
+        settings.view = post.view;
         return settings;
+    }
+
+    AmbientOcclusionSettings MakeAmbientOcclusionSettings(Optional<AmbientOcclusionQuality> quality) {
+        if (!quality) {
+            return {};
+        }
+        return {.strength = kOcclusionStrength, .radius = kOcclusionRadius, .quality = *quality};
     }
 
     Vector<uint8_t> MakeLutPixels() {

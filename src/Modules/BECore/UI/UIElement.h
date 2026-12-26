@@ -1,17 +1,27 @@
 #pragma once
 
 #include <BECore/Memory/Pooled.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/UI/UIBoxStyle.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIElementStyle.h>
+#include <BECore/UI/UIPaintOverride.h>
 #include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UIStateLook.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
     class IRenderer;
+    class UIListItemScope;
+    class UIListView;
+    class UIPages;
+    class UIScrollView;
+    class UITable;
     class UIThemes;
+    class UITreeView;
+    class UIWindowLayer;
 
     /// How an element lays out its children: each one against the element's rect through its own anchor, or one after another
     CORE_ENUM(UILayoutKind, uint8_t, Anchor, Stack)
@@ -24,13 +34,15 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar) derive from it; a text, a
-     * picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
+     * list, table, tree view) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
      * in the units of the canvas, in canvas coordinates (not relative to the parent). Public fields, like the scene components: after changing
      * one, call UICanvasComponent::Invalidate().
+     *
+     * `activePaint` is what the matching variants override of the colours, the box and the opacity: whoever draws takes it over the authored field, which a variant never writes.
      *
      * **In a file.** An element is `<element type="UIPanel" name="Hud" ...>` and its authored state is reflected: `name`, `layout`, the style as flat
      * attributes (UIElementStyle), `color`, the box as flat attributes too (UIBoxStyle: rounded corners, border, gradient, shadow, glow, highlight), `blocksInput`, `interactive`, `ignoreSafeArea` and
@@ -39,15 +51,18 @@ namespace BECore {
      * **Components.** What an element shows and does can also be a list of UIComponent (`<components><component type="..."/></components>`), one of each type: the element is
      * the set of its components, not a class of its own. `DrawSelf` draws the box, `DrawComponents` the components in list order (the canvas calls it right after `DrawSelf`), then the
      * children follow. `OnClick`, `OnPress`, `OnDrag` and `CheckContent` of this class forward to the components (a subclass that overrides them keeps its own and does not),
-     * and a component that takes clicks makes the element `IsInteractive()`: use that, not the field `interactive`, to ask whether it takes the pointer.
+     * the pointer hooks `OnPointerOver` / `OnPointerOut` reach the components of every element, and a component that takes clicks makes the element `IsInteractive()`: use that, not the field
+     * `interactive`, to ask whether it takes clicks.
+     *
+     * **Named states** are words of the app (`hinted`), no part of the visual state below: a variant with `state:<name>` holds while one is on for the element or an ancestor (`SetState`, UIVariants).
      *
      * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
      * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
-     * component says `GivesStateLook()`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws the state look itself.
-     * With a `stateDuration` above 0 (or `UISettings::stateTransition`) a change of state eases: the box, and the tint and the text colour of the children, go from the look shown to the new one over
-     * that time (`UIBlend`, advanced by the draw only; `GetStateLook()` stays the pure look of the state now).
-     * An element that does not `OwnsState()` (no `UIInputClicker`) is drawn in the state of its nearest ancestor that does (`GetVisualState`), so the `UIImageComponent` and the
-     * `UITextComponent` of the children of a composed button follow its hover, press and disabled state; the child itself is not hovered (its flags, the hit test and `ui_tree` are its own).
+     * component says `GivesStateLook()` or the element is a `stateOwner`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws
+     * the state look itself. With a `stateDuration` above 0 (or `UISettings::stateTransition`) a change of state eases: the box, and the tint and the text colour of the children, go from the look
+     * shown to the new one over that time (`UIBlend`, advanced by the draw only; `GetStateLook()` stays the pure look of the state now). An element that does not `OwnsState()` (no `UIInputClicker`,
+     * no `stateOwner`) is drawn in the state of its nearest ancestor that does (`GetVisualState`), so the `UIImageComponent` and the `UITextComponent` of the children of a composed button follow its
+     * hover, press and disabled state; the child itself is not hovered (its flags, the hit test and `ui_tree` are its own).
      *
      * **Theme tokens.** A colour field may be a token (`color="@primary"`, UIThemes). The canvas calls `ResolveTheme()` before it draws the element, when `IsThemeStale()` of the version it read once
      * for the draw: the token's colour is written into the channels of every colour field (the element's own, the box's, its controls' and components'), so every reader of a colour keeps reading
@@ -66,6 +81,7 @@ namespace BECore {
         BE_REFLECT_FIELD UILayoutKind layout = UILayoutKind::Anchor;
         BE_REFLECT_FIELD UIElementStyle style;
         UIElementStyle active;
+        UIPaintOverride activePaint;                ///< what the matching variants override of the look; empty: the authored one, as on every element that is not repaintable
         BE_REFLECT_FIELD UIColor color;             ///< the fill the canvas draws for this element; a transparent color draws nothing
         BE_REFLECT_FIELD UIBoxStyle box;            ///< the shape of the fill and its paint around it; the default is the plain rect of `color`
         BE_REFLECT_FIELD bool blocksInput = false;  ///< a hit test finds it: a click on it does not reach what is below
@@ -86,16 +102,81 @@ namespace BECore {
         /// Pointer state, set by the canvas that owns the tree: the pointer is over the element; a press that began on the element is still held
         bool hovered = false;
         bool pressed = false;
+        bool held = false;           ///< runtime: a pointer holds the element (`UIComponent::HoldsPointer`), so it is drawn as pressed wherever that pointer is
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
-        bool inputLocked = false;    ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
-                                     ///< lands on it and delivers nothing (`UITransitionComponent`)
+        bool stateOwner = false;     ///< runtime, set by a view whose rows are chosen (`UITreeView`): it gives and owns the state look with no `UIInputClicker`
+        NodeId canvasNode;           ///< runtime, set by the canvas as it makes its draw list: its node, which an action of a control names
+        /// Runtime: moves when an element of a list's item takes another index (`Recycle`) or is shown no more. Whoever holds an element across frames to finish a gesture on it (the canvas's press,
+        /// a scroll gesture) keeps the number with it and lets the element go when it moved
+        uint32_t recycleStamp = 0;
+        bool inputLocked = false;  ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
+                                   ///< lands on it and delivers nothing (`UITransitionComponent`)
+
+        /// This element when it is a scroll view (UIScrollView), else null: what the tree layout asks to place its content
+        [[nodiscard]] virtual UIScrollView* AsScrollView() {
+            return nullptr;
+        }
+        [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
+            return nullptr;
+        }
+
+        /// This element when it is a virtual list (UIListView), else null
+        [[nodiscard]] virtual UIListView* AsListView() {
+            return nullptr;
+        }
+
+        /// This element when it is a table (UITable), else null
+        [[nodiscard]] virtual UITable* AsTable() {
+            return nullptr;
+        }
+
+        /// This element when it is a tree view (UITreeView, a list of its visible rows), else null
+        [[nodiscard]] virtual UITreeView* AsTreeView() {
+            return nullptr;
+        }
+
+        /**
+         * @brief The children on the screen: `children`, but for a list (UIListView, a tree view too) its items and for a table (UITable) its header row and a body it makes. Items and body are no
+         * part of the authored tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads
+         * `children`.**
+         */
+        [[nodiscard]] virtual Span<const IntrusivePtr<UIElement>> GetShownChildren() const {
+            return {children.data(), children.size()};
+        }
+
+        /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
+        [[nodiscard]] virtual UIPages* AsPages() {
+            return nullptr;
+        }
+
+        /// This element when it is a window layer (UIWindowLayer), else null: what the layout asks to arrange its windows and to tell what its dim covers
+        [[nodiscard]] virtual UIWindowLayer* AsWindowLayer() {
+            return nullptr;
+        }
+        [[nodiscard]] virtual const UIWindowLayer* AsWindowLayer() const {
+            return nullptr;
+        }
+
+        /// Nothing of the children shows outside `rect`: the draw is cut to it, and a hit test does not look into them from outside. The children of a popup are not cut by the popup's ancestors
+        [[nodiscard]] virtual bool ClipsChildren() const {
+            return false;
+        }
 
         /// Draws this element, not its children, with the view transform of the canvas in effect (units of the canvas). The base draws the box (`DrawBox`) of `color` and `box`
         virtual void DrawSelf(IRenderer& renderer);
 
+        /// Draws what goes over the content of an element that `ClipsChildren()`, once its subtree is drawn and its clip is gone: called for no other element
+        virtual void DrawOverlay(IRenderer& /*renderer*/) {}
+
         /// Draws the components in list order, with the view transform of the canvas in effect. The canvas calls it after `DrawSelf` and before the children
         void DrawComponents(IRenderer& renderer);
+
+        /// Some component draws over the subtree (`UIComponent::DrawsOverSubtree`)
+        [[nodiscard]] bool DrawsOverSubtree() const;
+
+        /// Calls `DrawOverSubtree` of the components that have one, in list order. The canvas calls it once the subtree is drawn
+        void DrawComponentsOverSubtree(IRenderer& renderer);
 
         /// Resolves the theme tokens of this element (not its children: the draw list visits each) when the version of @p themes moved since the last call; at once otherwise. The
         /// canvas calls it before `DrawSelf`, so a theme switch or a `ResetTheme()` recolours the open screen at the next frame with no tree edit and no `Invalidate()`; a hidden element resolves when
@@ -113,6 +194,37 @@ namespace BECore {
             _themeVersion = 0;
         }
 
+        /// A variant of the canvas repaints this element, whether or not it holds now: `UIVariants::Apply` says so and it is not taken back. Its box, its opacity and what else reads
+        /// `activePaint` then ease like a state look, from the first draw on, so a change eases in both directions
+        void MarkRepaintable() {
+            _repaintable = true;
+        }
+
+        [[nodiscard]] bool IsRepaintable() const {
+            return _repaintable;
+        }
+
+        /// The opacity to draw the subtree with, `activePaint` over `opacity`, eased when the element is repaintable. Call it once per draw
+        [[nodiscard]] float ShownOpacity();
+
+        /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
+        /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
+        void Recycle();
+
+        /// Turns the named state @p state of this element on or off. Runtime: not saved, `Recycle` turns it off. A canvas notices at its next layout, with no `Invalidate()`; a change asks for a
+        /// frame. An empty name is ignored. It does not turn off a state that a variable holds on (`UIStatesComponent`)
+        BE_FUNCTION void SetState(PoolString state, bool on);
+
+        /// Whether @p state is on for this element itself, turned on by `SetState` or by a variable its `UIStatesComponent` binds; what its ancestors have is not looked at
+        [[nodiscard]] bool IsStateOn(PoolString state) const;
+
+        /// Calls @p visit with each state that is on for this element itself (IsStateOn); one that code and a variable both hold comes twice
+        void ForEachStateOn(FunctionRef<void(PoolString)> visit) const;
+
+        /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
+        /// element alone, not its children. A control with such a field overrides it and calls the base
+        virtual void BindItemTokens(const UIElement& from, const UIListItemScope& scope);
+
         /// A press and its release both landed on this element: the canvas calls it. A button emits its action here; the base forwards to the components
         virtual void OnClick();
 
@@ -123,6 +235,19 @@ namespace BECore {
         /// The pointer moved while the left button is held and the press began on this element: called on every motion, wherever the pointer is (also outside the element), until the
         /// release. Not called for a hover, after the release, or for a press the canvas did not take. @p x and @p y as for `OnPress`
         virtual void OnDrag(float x, float y);
+
+        /// The pointer is over this element (the canvas holds it as hovered), @p x and @p y in canvas units: forwarded to the components at every motion
+        void OnPointerOver(float x, float y);
+
+        /// The hover of this element ended: forwarded to the components
+        void OnPointerOut();
+
+        /// The press and each motion of a pointer that holds the element, and the end of that hold: forwarded to the components in list order (`UIComponent::OnHold`, `OnHoldEnd`)
+        void OnHold(uint32_t which, float x, float y);
+        void OnHoldEnd(uint32_t which);
+
+        /// The wheel turned over this element: the components are asked in list order until one uses the turn (`UIComponent::OnWheel`)
+        [[nodiscard]] bool OnWheel(float x, float y, float dx, float dy);
 
         /// **Popup protocol.** An element whose children are a popup (a dropdown's list) says so with `HasPopupChildren()`: the canvas takes those children out of the flow. Closed, their
         /// rects are empty (not drawn, not hit, not validated, not in `ui_tree` as visible). Open, `LayoutPopup` places them against the content bounds of the canvas, they are drawn
@@ -155,8 +280,17 @@ namespace BECore {
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
 
-        /// Whether @p searched is this element or lies below it
+        /// The element whose `children` hold @p searched: this one or one below it; null when @p searched is not below this element. The authored tree, not `GetShownChildren`
+        [[nodiscard]] const UIElement* FindParentOf(const UIElement& searched) const;
+
+        /// Whether @p searched is this element or lies below it, on the screen (`GetShownChildren`)
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
+
+        /// Appends the elements from this one down to @p searched to @p path, through the children of the screen (`GetShownChildren`); nothing and false when it is not this element or below it
+        bool FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path);
+
+        /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)
+        [[nodiscard]] bool ClaimsDrag(bool horizontal) const;
 
         /// The first component of type T, null when there is none
         template <typename T>
@@ -183,12 +317,12 @@ namespace BECore {
         }
 
         /// The pointer and the owner's flags as the state look reads them: `pressed` only while the pointer is still over the element, `disabled` is `IsDisabled()`, `checked` is what a component says
-        /// (`UIComponent::IsChecked`). An element that has no `UIInputClicker` of its own but was drawn inside one that has (`SetInheritedState`) answers with that ancestor's state: the image and the
+        /// (`UIComponent::IsChecked`). An element that does not `OwnsState()` but was drawn inside one that does (`SetInheritedState`) answers with that ancestor's state: the image and the
         /// text of a button's children follow it
         [[nodiscard]] UIStateLook::State GetVisualState() const;
 
-        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, or is a control that reacts to the
-        /// pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
+        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, `HoldsPointer()`, is a `stateOwner`, or is a
+        /// control that reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
         [[nodiscard]] virtual bool OwnsState() const;
 
         /// Runtime, called by the canvas before it draws the element: the state of the nearest ancestor that `OwnsState()`, null for none. Ignored by an element that `OwnsState()`. Not
@@ -217,11 +351,10 @@ namespace BECore {
             return rect;
         }
 
-        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none (the default). A dropdown answers the caption of the chosen option, so the authored `text`
-        /// (its placeholder) stays what a file holds. It must not allocate: the component asks on every draw and every check
-        [[nodiscard]] virtual const String* GetTextOverride() const {
-            return nullptr;
-        }
+        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none. The base answers what a component says (`UIComponent::GetTextOverride`); a dropdown
+        /// answers the caption of the chosen option, so the authored `text` (its placeholder) stays what a file holds. It must not allocate in a steady frame: the component asks on every
+        /// draw and every check
+        [[nodiscard]] virtual const String* GetTextOverride() const;
 
         /// The text of the tooltip the canvas shows after a hover or a long touch press, empty for none: the `UITooltipComponent` text (a control with a tooltip of its own overrides it); it may hold
         /// `{#key}` and `{var}`
@@ -238,6 +371,9 @@ namespace BECore {
         /// A ring of @p width units inside the rect, following the corners of the box: the frame of the field that is typed into
         void DrawFrame(IRenderer& renderer, const Color& color, float width);
 
+        /// The box, the fill and the gradient end with what `activePaint` overrides, outside any visual state
+        [[nodiscard]] UIStateLook::Look GetBaseLook() const;
+
         /// The box, the fill and the gradient end for the state the element is in now (pure: reads the state and changes nothing)
         [[nodiscard]] UIStateLook::Look GetStateLook() const;
 
@@ -249,14 +385,20 @@ namespace BECore {
         /// list reaches that child (never, when the child is hidden), so the draw list calls this first
         void ResolveAccentTheme(UIThemes& themes);
 
-        /// Some component shows the pointer state in the box, so `DrawSelf` draws the state look
+        /// Some component shows the pointer state in the box, or the element is a `stateOwner` with no clicker to say otherwise, so `DrawSelf` draws the state look
         [[nodiscard]] bool GivesStateLook() const;
 
         /// It takes clicks: the field `interactive` (a control) or a component that takes them. The hit test, the validator's touch rule, the preview's touch marks and the canvas press read this
         [[nodiscard]] bool IsInteractive() const;
 
+        /// Some component reads the pointer over it (`UIComponent::TakesPointer`)
+        [[nodiscard]] bool TakesPointer() const;
+
+        /// Some component keeps the pointer that goes down on it (`UIComponent::HoldsPointer`)
+        [[nodiscard]] bool HoldsPointer() const;
+
         [[nodiscard]] bool IsHitTestable() const {
-            return blocksInput || IsInteractive();
+            return blocksInput || IsInteractive() || TakesPointer();
         }
 
         /// Called by the validator once the element has its rect. @p scale is output pixels per UI unit, for content that is measured in pixels (a text). The base is the combination of
@@ -299,7 +441,10 @@ namespace BECore {
         UIStateLook::State _inheritedState;
         float _inheritedDuration = 0.0f;        ///< runtime: the owner's `GetStateDuration()`, passed down with it
         UIBlend<UIStateLook::Look> _lookBlend;  ///< runtime: the box as it is shown while a state change eases; not saved, not copied with the element
+        UIBlend<double> _opacityBlend;          ///< runtime: the same for the opacity of a repaintable element
+        bool _repaintable = false;              ///< runtime: `MarkRepaintable`
         uint64_t _themeVersion = 0;             ///< UIThemes::GetVersion() at the last resolve; 0: never (the table starts at 1)
+        Vector<PoolString> _states;             ///< runtime: the named states code turned on
     };
 
 }  // namespace BECore

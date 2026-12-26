@@ -4,8 +4,9 @@
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
-`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`. Exit 3 when a text names a tool the
-server lacks (`check_names`); nothing is written then.
+`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`. Exit 3, with nothing written, when a
+served text is refused: a recipe of the guide that breaks its bounds (`bagi_guide.recipe_faults`, checked first and also without `mcp`), a text that
+names a tool the server lacks (`check_names`) or a prompt that reads a recipe the guide lacks.
 """
 
 import argparse
@@ -33,9 +34,9 @@ RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}}
-# The text arguments the C++ server adds when the client gave none; bagi_mcp.py sends the same ones from its own code
-DEFAULTS = {"doc_list": {"scope": "app"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap"}, "terrain_edit": {"tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "terrain_paint": {"height_map": "heightMap", "tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "artgen_accept": {"use_on_selected": "useOnSelected"}}
+# The text arguments the C++ server adds when the client gave none; the Python tool sends the same ones from its own code
+DEFAULTS = {"doc_list": {"scope": "app"}, "scene_pick": {"view": "viewport"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1
@@ -48,8 +49,9 @@ class ExportError(Exception):
 
 
 def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, and for an optional
-    property the `null` alternative and `default: null` (an argument left out is the same call). A required property keeps its `null`
+    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, for an optional
+    property the `null` alternative and `default: null` (an argument left out is the same call), and what JSON Schema already means without
+    it (`additionalProperties: true`, an `integer` alternative beside `number`). A required property keeps its `null`
     (`scene_move_node.parent`: null is the scene root)."""
     required = set(schema.get("required", []))
     slim = {key: value for key, value in schema.items() if key not in ("title", "properties")}
@@ -59,7 +61,9 @@ def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def _slim_property(prop: dict[str, Any], required: bool) -> dict[str, Any]:
-    slim = {key: value for key, value in prop.items() if key != "title"}
+    slim = {key: value for key, value in prop.items() if key != "title" and not (key == "additionalProperties" and value is True)}
+    if {"type": "number"} in slim.get("anyOf", ()):
+        slim["anyOf"] = [option for option in slim["anyOf"] if option != {"type": "integer"}]
     if required:
         return slim
     alternatives = slim.get("anyOf")
@@ -83,7 +87,7 @@ def build() -> dict[str, Any]:
     import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
-    from bagi_mcp_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import ART_WRITE_TOOLS, DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_mcp_profiles.APP
@@ -106,7 +110,7 @@ def build() -> dict[str, Any]:
                 "inputSchema": slim_schema(tool.model_dump(mode="json", by_alias=True)["inputSchema"]),
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
-                "writes": tool.name in SCENE_WRITE_TOOLS,
+                "writes": tool.name in SCENE_WRITE_TOOLS + ART_WRITE_TOOLS,
                 "endsGroup": tool.name in GROUP_ENDING_TOOLS + NATIVE_GROUP_ENDING_TOOLS,
             }
         )
@@ -120,7 +124,7 @@ def build() -> dict[str, Any]:
             for item in bagi_guide.recipes(profile.guide)
         ],
         "prompts": prompt_rows(bagi_native_prompts, {(item.topic, item.recipe) for item in bagi_guide.recipes(profile.guide)}),
-        "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
+        "scriptGuide": bagi_scripts.INDEX_HEAD,
         "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }
@@ -185,10 +189,10 @@ def _schema_descriptions(schema: Any) -> Iterator[tuple[str, str]]:
 def tools_of_other_servers() -> set[str]:
     """The tools that the local server and the gateway serve and the editor's own server does not."""
     import bagi_mcp
-    from bagi_mcp_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
+    from bagi_mcp_tools import APP_TOOLS
 
     local = {tool.name for tool in asyncio.run(bagi_mcp.server.list_tools())}
-    return (local | set(SIDECAR_ONLY_TOOLS)) - set(APP_TOOLS)
+    return local - set(APP_TOOLS)
 
 
 def check_names(content: dict[str, Any]) -> None:
@@ -214,6 +218,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Writes assets/mcp/editor.json from the Python tool definitions")
     parser.add_argument("--check", action="store_true", help="write nothing, exit 1 when the file is stale")
     arguments = parser.parse_args(argv)
+    # Before build(), which needs `mcp`: its skip must not let a broken recipe through
+    import bagi_guide
+
+    faults = bagi_guide.recipe_faults()
+    if faults:
+        for fault in faults:
+            print(f"refused: {fault}", file=sys.stderr)
+        return EXIT_BAD_TEXT
     try:
         text = render(build())
     except ModuleNotFoundError as error:

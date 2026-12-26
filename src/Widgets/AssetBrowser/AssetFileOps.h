@@ -16,12 +16,17 @@ namespace BECore {
 
     class FileSystem;
 
+    /// The extension of a script of the content
+    inline constexpr StringView kScriptExtension = ".luau";
+
     /// A file that may be deleted or renamed
     struct AssetFileTarget {
         Path file;  ///< real
         AssetKind kind = AssetKind::None;
-        /// A lower layer holds a file under the same name (a node: or its cooked form), which shows through once this one is gone
+        /// The old path still leads somewhere once this file is gone: a lower layer's file under the same name, or a cooked form of a node
         bool lowerLayerShows = false;
+        /// A node whose cooked form lies in the content root's own layer: that layer is read first, so no lower file shows through, and no delete or rename takes the cooked one
+        bool cookedFormStays = false;
     };
 
     /// A rename that may happen
@@ -34,8 +39,10 @@ namespace BECore {
     /// What a delete or a rename did
     struct AssetFileChange {
         String newPath;  ///< virtual; empty after a delete
-        /// The old path still leads to a file, that of a lower layer
+        /// `AssetFileTarget::lowerLayerShows` of the file that is gone
         bool lowerLayerShows = false;
+        /// `AssetFileTarget::cookedFormStays` of the file that is gone
+        bool cookedFormStays = false;
     };
 
     /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml`, `.ui.html` or `.material.xml` for such a file; a view into @p virtualPath
@@ -44,12 +51,18 @@ namespace BECore {
     /// Whether @p stem is a file name a rename or an import may give: letters, digits, `_` and `-`; with @p allowDots also single dots between them
     [[nodiscard]] bool IsAssetStem(StringView stem, bool allowDots);
 
+    /// Whether @p path is a file under `assets/` in the very letters its listing has, so that a change takes no other spelling of it
+    [[nodiscard]] bool IsListedAsset(const FileSystem& fileSystem, StringView path);
+
     /// Fails with the sentence when a layer of the mount @p mount holds, in its folder @p folder (below the mount, `/`-separated, empty for the mount itself),
     /// a name that is @p name on a file system that ignores case; a folder that does not exist in a layer holds none
     [[nodiscard]] std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name);
 
     /// Whether a file of this kind may be deleted or renamed
     [[nodiscard]] bool IsChangeableAssetKind(AssetKind kind);
+
+    /// The kind a delete or a rename goes by: a `Config` outside the mount `config` is a document of a content root, changed as any `Other` file is
+    [[nodiscard]] AssetKind AssetChangeKind(StringView virtualPath, AssetKind kind);
 
     /**
      * @brief The real file of the asset when it is a file of the content root itself, the only files that are the root's to change

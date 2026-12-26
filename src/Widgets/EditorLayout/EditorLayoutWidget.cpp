@@ -2,35 +2,52 @@
 
 #include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
+#include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
+#include <Widgets/EditorLayout/Find/FindJump.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
+#include <Widgets/EditorLayout/PanelShell/PanelHeader.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/EditorLayout/SaveAllModel.h>
+#include <Widgets/Feedback/AgentChanges.h>
+#include <Widgets/Feedback/AgentChangesControl.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -38,30 +55,59 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kMainMenuAsset = "MainMenuPanel";
-
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
-        constexpr const char* kQuitId = "Quit with unsaved changes?###quitUnsaved";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
+        // A field that is let go of commits in the next frame that draws it, which the panels after this widget do later than it: decide in the one after
+        constexpr int kFramesForCommit = 2;
         // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
         constexpr float kBrowserIniSavingSeconds = 1.0f;
+        // A name of its own: the dock tree an older build left in imgui.ini under another name is never applied to the skeleton
+        constexpr const char* kDockSpaceName = "PanelDock";
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
+        constexpr StringView kNoPanelPlaces = "The Phone layout has no places or pins for panels; switch to Desktop first";
+        constexpr StringView kNoChatColumn = "There is no agent column here: chats need the Desktop layout and a terminal";
+        /// What an older build kept the arrangement of its workspaces in; this one reads nothing of it and leaves it where it is
+        constexpr StringView kOldWorkspacesFileName = "workspaces.json";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
         constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
                                                          "preferences, hotkeys and layouts stay.";
+
+        /// True while a text or number field holds what was typed into it and has not committed it, so that no document knows of it yet
+        bool IsTypingIntoField() {
+            const ImGuiContext& context = *ImGui::GetCurrentContext();
+            return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && context.ActiveIdHasBeenEditedBefore;
+        }
 
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
             return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
         }
 
-        /// The workspace a `workspace.*` command shows; nothing for another command
-        Optional<EditorWorkspace> WorkspaceOfCommand(PoolString id) {
+        /// Where a `view.movePanel*` command sends its panel; nothing for another command
+        Optional<PanelPlace> PlaceOfMoveCommand(PoolString id) {
             using namespace EditorCommandIds;
+            if (id == kViewMovePanelLeft) {
+                return PanelPlace::Left;
+            }
+            if (id == kViewMovePanelBottom) {
+                return PanelPlace::Bottom;
+            }
+            if (id == kViewMovePanelWindow) {
+                return PanelPlace::Window;
+            }
+            return std::nullopt;
+        }
+
+        /// The workspace a `workspace.*` command shows; nothing for another command
+        Optional<WorkspaceId> WorkspaceOfCommand(PoolString id, const WorkspaceCatalog& catalog) {
+            using namespace EditorCommandIds;
+            if (const StringView text = id.ToStringView(); text.starts_with(kAppWorkspaceCommandPrefix)) {
+                return catalog.Find(text.substr(kAppWorkspaceCommandPrefix.size()));
+            }
             if (id == kWorkspaceScene) {
                 return EditorWorkspace::Scene;
             }
@@ -84,7 +130,7 @@ namespace BECore {
         }
 
         /// The workspace of a first start: what the product asks for, unless this host does not offer it (Agents and Chat in a browser)
-        EditorWorkspace FirstStartWorkspace(EditorWorkspace wanted) {
+        WorkspaceId FirstStartWorkspace(WorkspaceId wanted) {
             const auto offered = [](const auto command) { return IsEditorCommandAvailable(PoolString(command).ToStringView()); };
             if (wanted == EditorWorkspace::Agents && !offered(EditorCommandIds::kWorkspaceAgents)) {
                 return EditorWorkspace::Scene;
@@ -118,18 +164,23 @@ namespace BECore {
     }  // namespace
 
     EditorLayoutWidget::~EditorLayoutWidget() {
+        if (_leaveGuard != 0) {
+            CoreManager::GetLifecycle().RemoveLeaveGuard(_leaveGuard);
+        }
         if (_backHandler != 0) {
             CoreManager::GetLifecycle().RemoveBackHandler(_backHandler);
+            CoreManager::GetLifecycle().RemoveBackHandler(_backGuard);
         }
         if (_commandControlRegistered) {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
+            UnregisterAgentChangesControl(CoreManager::GetControlService());
         }
-        // ImGuiWidget is created first, so it dies after this widget and the context is alive
-        if (_workspaces && ImGui::GetCurrentContext() != nullptr) {
-            _workspaces->Shutdown();
+        if (_dock) {
+            _dock->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
+        AgentChanges::GetInstance().Reset();
         SetActiveEditorLayout(DefaultEditorLayout());
         SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
         ClearPhonePageArea();
@@ -148,19 +199,31 @@ namespace BECore {
             _layouts.emplace(userDirectory);
         }
         const EditorConfig config = ReadEditorConfig();
-        _workspaces.emplace(userDirectory, FirstStartWorkspace(config.workspace));
+        WorkspaceCatalog catalog = ReadWorkspaceCatalog();
+        // Only a declared workspace places a document's panel, so without one no kind is made here
+        if (catalog.HasDeclared()) {
+            const Vector<PoolString> documentPanels = FindDocumentPanelIds(CoreManager::GetConfigManager());
+            catalog.SetDocumentPanels({documentPanels.data(), documentPanels.size()});
+        }
+        const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
+        _dock.emplace(userDirectory, std::move(catalog), firstStart);
+        _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+        _sceneSwitcherSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
+        _findFieldSlot = PanelSlots::GetInstance().Register(MainToolbar::kFindFieldSlot, [this] { _findField.Draw(_settings->GetHotkeys()); });
+        _gameCommands.SetWorkspaces(_dock->GetCatalog().GetDeclared());
+        // Before the first Update: an agent may list the commands between the two
+        _gameCommands.Sync(ActiveAppTools());
         _settings.emplace(userDirectory);
         _settings->Load();
-        // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
-        if (_settings->TakeLegacyChatLayout() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceChat).ToStringView())) {
-            _workspaces->SwitchTo(EditorWorkspace::Chat);
+        // A `chat` layout of an older build reads as `auto`; saved at once, so that the old word is gone from the file
+        if (_settings->TakeLegacyChatLayout()) {
             _settings->SavePreferences();
         }
         _autoLayout = config.layout;
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
         LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
-        LOG_INFO("Editor workspace: {}", EnumUtils<EditorWorkspace>::ToString(_workspaces->GetActive()));
+        LOG_INFO("Editor workspace: {}", _dock->GetShownWorkspace().name.ToStringView());
         _statusBar.SetBranch(ReadGitBranch(EngineRepositoryStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -191,19 +254,45 @@ namespace BECore {
 
         _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*this);
         _toasts.Connect(CoreManager::GetControlService().Activity());
+        SayWorkspacesAreTabs(userDirectory);
         TouchHighlights::GetInstance().Connect(CoreManager::GetControlService().Touches());
 
         Subscribe<EditorCommandEvent, &EditorLayoutWidget::OnCommand>(this);
         Subscribe<ViewportPreviewChangedEvent, &EditorLayoutWidget::OnViewportPreviewChanged>(this);
         Subscribe<ViewportInputModeChangedEvent, &EditorLayoutWidget::OnViewportInputModeChanged>(this);
         Subscribe<ConsoleCommandSubmittedEvent, &EditorLayoutWidget::OnConsoleCommandSubmitted>(this);
+        Subscribe<RecentFilesChangedEvent, &EditorLayoutWidget::OnRecentFilesChanged>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &EditorLayoutWidget::OnImGuiNewFrame>(this);
         _gameRunner.Connect();
-        RegisterEditorCommandControl(CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); });
+        RegisterEditorCommandControl(
+            CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); },
+            [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); },
+            [this] { return _preferencesAnnounced; });  // set by the first Update, which also sets the panels
         RegisterPanelRootControl(CoreManager::GetControlService());
+        AgentChanges::GetInstance().Connect({&CoreManager::GetSceneEditHistory(),
+                                             []() -> Scene* {
+                                                 SceneManager* const scenes = CoreManager::FindSceneManager();
+                                                 return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+                                             },
+                                             &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
+                                             []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; }});
+        RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());
         _commandControlRegistered = true;
-        _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(); });
+        _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
+        // A guard, so that a script played with unsaved edits hears Back before the question
+        _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
+        _leaveGuard = CoreManager::GetLifecycle().SetLeaveGuard([this](LeaveKind kind) { return OnLeaveRequest(kind); });
         return true;
+    }
+
+    void EditorLayoutWidget::SayWorkspacesAreTabs(const Path& userDirectory) {
+        if (userDirectory.Empty() || !GetFileInfo((userDirectory / kOldWorkspacesFileName).View()) || GetFileInfo((userDirectory / kPanelsFileName).View())) {
+            return;
+        }
+        constexpr StringView kWord = "Workspaces are now tabs on the left; the old arrangement was not carried over, the file is kept";
+        LOG_INFO("Editor: {}", kWord);
+        EditorToastEvent::Emit(ToastLevel::Info, kWord);
+        _dock->StoreModel();
     }
 
     void EditorLayoutWidget::ApplyPreferences(const EditorPreferences& preferences) {
@@ -216,7 +305,7 @@ namespace BECore {
         SetActiveEditorLayout(_wantedLayout);
         _layoutSource.Set(_wantedLayout);
         ApplySizeProfile();
-        _workspaces->SetPaged(IsPagedLayout(_wantedLayout));
+        _dock->SetPaged(IsPagedLayout(_wantedLayout));
     }
 
     void EditorLayoutWidget::ApplySizeProfile() {
@@ -225,10 +314,10 @@ namespace BECore {
         SetActiveImGuiSizeProfile(layout == EditorLayoutKind::Phone ? ImGuiSizeProfile::Touch : ImGuiSizeProfile::Pointer);
     }
 
-    bool EditorLayoutWidget::OnBack() {
+    bool EditorLayoutWidget::OnBack(EditorBackAction stage) {
         const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
         const EditorBackAction action = DecideEditorBack(popupOpen, ShouldAskBeforeLeaving());
-        if (action == EditorBackAction::Pass) {
+        if (action != stage) {
             return false;
         }
         _backAction = action;
@@ -241,34 +330,118 @@ namespace BECore {
             return;
         }
         if (*action == EditorBackAction::AskToQuit) {
-            _quitOpenPending = true;
+            _leaveQuestion.Ask(EditorLeaveAction::Quit);
             return;
         }
-        const ImGuiContext& context = *ImGui::GetCurrentContext();
-        if (context.OpenPopupStack.Size == 0) {
-            return;
+        DismissTopPopup();
+    }
+
+    bool EditorLayoutWidget::OnLeaveRequest(LeaveKind kind) {
+        if (kind == LeaveKind::Quit) {
+            // Nobody can answer a question of a window no person sees or of an app in the background: a signal that ends such a run must not hang
+            const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+            if ((window && window->IsUnattended()) || CoreManager::GetLifecycle().IsInBackground()) {
+                return false;
+            }
         }
-        const ImGuiPopupData& top = context.OpenPopupStack.back();
-        // A modal whose owner drew it is closed by the owner, which has a state to clear; anything else is ImGui's alone
-        if (top.Window != nullptr && top.Window->WasActive && (top.Window->Flags & ImGuiWindowFlags_Modal) != 0) {
-            RequestBackDismiss(top.PopupId);
+        // A second request leaves the question as it is: a repeated click must not lose edits
+        if (_leaveQuestion.IsAsking()) {
+            return true;
+        }
+        const EditorLeaveAction action = kind == LeaveKind::Quit ? EditorLeaveAction::Quit : EditorLeaveAction::SwitchMode;
+        if (HoldForTypedText(action)) {
+            return true;
+        }
+        if (!ShouldAskBeforeLeaving()) {
+            return false;
+        }
+        _leaveQuestion.Ask(action);
+        return true;
+    }
+
+    void EditorLayoutWidget::Leave(EditorLeaveAction action) {
+        // `editor_command` has already refused over unsaved edits or was told to discard them, and a question would leave its client waiting
+        if (CoreManager::GetControlService().IsInCall()) {
+            RunLeave(action);
+        } else if (!HoldForTypedText(action)) {
+            if (ShouldAskBeforeLeaving()) {
+                _leaveQuestion.Ask(action);
+            } else {
+                RunLeave(action);
+            }
+        }
+    }
+
+    bool EditorLayoutWidget::HoldForTypedText(EditorLeaveAction action) {
+        if (_heldLeave) {
+            return true;
+        }
+        if (!IsTypingIntoField()) {
+            return false;
+        }
+        ImGui::ClearActiveID();
+        _heldLeave = action;
+        _heldLeaveFrames = kFramesForCommit;
+        CoreManager::GetFrameDemand().Request();
+        return true;
+    }
+
+    void EditorLayoutWidget::RunLeave(EditorLeaveAction action) {
+        if (action == EditorLeaveAction::SwitchMode) {
+            PlayOnTestValuesBeforeClientModeSwitch();
+            CoreManager::GetWidgetManager().RequestToggle();
         } else {
-            ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+            ApplicationEvents::EndEditorRequestEvent::Emit(action == EditorLeaveAction::Restart);
         }
+    }
+
+    void EditorLayoutWidget::DrawLeaveQuestion() {
+        if (_heldLeave) {
+            if (--_heldLeaveFrames > 0) {
+                CoreManager::GetFrameDemand().Request();
+            } else {
+                Leave(*std::exchange(_heldLeave, std::nullopt));
+            }
+        }
+        const Optional<EditorLeaveAnswer> answer = _leaveQuestion.Draw();
+        if (!answer) {
+            return;
+        }
+        // The quit leaves a page that stops and is reloaded by hand, which must not ask about the same edits again. Not after a restart, which can fail
+        if (answer->discarded && answer->action == EditorLeaveAction::Quit && GetEditorHost() == EditorHostKind::Browser) {
+            SetPageLeaveAllowed(true);
+        }
+        RunLeave(answer->action);
     }
 
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
         using namespace EditorCommandIds;
         if (event.commandId == kFileQuit) {
-            ApplicationEvents::QuitEvent::Emit();
+            Leave(EditorLeaveAction::Quit);
+        } else if (event.commandId == kFileSaveAll) {
+            SaveAllDocuments(CoreManager::GetEditorDocuments());
+        } else if (event.commandId == kFileRestart) {
+            if (IsEditorCommandAvailable(PoolString(kFileRestart).ToStringView())) {
+                Leave(EditorLeaveAction::Restart);
+            }
         } else if (event.commandId == kModeToggle) {
-            CoreManager::GetWidgetManager().RequestToggle();
+            Leave(EditorLeaveAction::SwitchMode);
         } else if (event.commandId == kViewResetLayout) {
-            _workspaces->Reset();
+            _dock->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
             ChooseLayout(*choice);
-        } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
-            _workspaces->SwitchTo(*workspace);
+        } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _dock->GetCatalog())) {
+            _dock->ApplyPreset(*workspace);
+        } else if (const Optional<PanelPlace> place = PlaceOfMoveCommand(event.commandId)) {
+            RunPanelCommand(event.argument, [this, place](PoolString panel) { return _dock->Move(panel, *place); });
+        } else if (event.commandId == kViewPinPanel || event.commandId == kViewUnpinPanel) {
+            RunPanelCommand(event.argument, [this, &event](PoolString panel) { return _dock->SetPinned(panel, event.commandId == kViewPinPanel); });
+        } else if (event.commandId == kViewAllPanels) {
+            OpenAllPanels();
+        } else if (event.commandId == kViewAgent) {
+            ToggleChatColumn();
+        } else if (event.commandId == kTerminalNewChat) {
+            ShowChatColumn();
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
         } else if (event.commandId == kEditLayerExport) {
@@ -284,6 +457,62 @@ namespace BECore {
         } else {
             RunEditorPlayCommand(event.commandId, event.argument);
         }
+    }
+
+    FindSources EditorLayoutWidget::GatherFindSources() {
+        FindSources sources;
+        sources.panels = GetPanelPlaces();
+        sources.paged = IsPagedLayout(GetActiveEditorLayout());
+        sources.commands = _gameCommands.GetCommands();
+        sources.hotkeys = &_settings->GetHotkeys();
+        sources.scenes = CoreManager::FindSceneManager();
+        sources.playing = CoreManager::GetPlaySession().IsSaveBlocked();
+        sources.remote = RemoteSessionRegistry::GetInstance().GetRemote() != nullptr;
+        const Vector<String>& recent = _settings->GetPreferences().recentFiles;
+        sources.recentFiles = {recent.data(), recent.size()};
+        return sources;
+    }
+
+    void EditorLayoutWidget::ShowFoundPanel(PoolString panel) {
+        for (const PanelListRow& row : GetPanelPlaces()) {
+            if (row.id == panel) {
+                ShowListedPanel(*_dock, row);
+                return;
+            }
+        }
+    }
+
+    void EditorLayoutWidget::ToggleChatColumn() {
+        if (!HasChatColumn()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoChatColumn);
+            return;
+        }
+        _dock->SetChatShown(!_dock->GetModel().IsChatShown());
+    }
+
+    void EditorLayoutWidget::RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change) {
+        const auto refuse = [](StringView word) {
+            LOG_WARNING("Editor: {}", word);
+            EditorToastEvent::Emit(ToastLevel::Warning, word);
+        };
+        if (IsPagedLayout(GetActiveEditorLayout())) {
+            refuse(kNoPanelPlaces);
+            return;
+        }
+        // Found, never interned: the text may come from a client, and the pool frees nothing
+        const Optional<PoolString> id = PoolString::Find(panel);
+        if (!id || !change(*id)) {
+            refuse(Format("'{}' is no panel that can be moved or pinned", ShownClientText(panel)));
+        }
+    }
+
+    void EditorLayoutWidget::OpenAllPanels() {
+        if (IsPagedLayout(GetActiveEditorLayout())) {
+            LOG_WARNING("Editor: {}", kNoPanelPlaces);
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoPanelPlaces);
+            return;
+        }
+        _allPanels.Open();
     }
 
     void EditorLayoutWidget::ChooseLayout(EditorLayoutChoice choice) {
@@ -318,12 +547,20 @@ namespace BECore {
         _settings->SavePreferences();
     }
 
+    void EditorLayoutWidget::OnRecentFilesChanged(const RecentFilesChangedEvent& event) {
+        // The Asset Browser holds the list itself, so the panels are not told again (no EditorPreferencesChangedEvent)
+        EditorPreferences preferences = _settings->GetPreferences();
+        preferences.recentFiles = event.paths;
+        _settings->SetPreferences(preferences);
+        _settings->SavePreferences();
+    }
+
     void EditorLayoutWidget::OnImGuiNewFrame() {
-        // Between frames, so the workspaces store the screen of the layout that ends and show the one that begins before any window is drawn in it
+        // Between frames, so the dock keeps the screen of the layout that ends and shows the one that begins before any window is drawn in it
         if (_wantedLayout != GetActiveEditorLayout()) {
             ApplyLayout();
         }
-        _workspaces->ApplyPending();
+        _dock->ApplyPending();
     }
 
     void EditorLayoutWidget::SyncPhonePages() {
@@ -344,6 +581,7 @@ namespace BECore {
         _playModel = ReadEditorPlayModel();
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
+        AgentChanges::GetInstance().Update();
         // Before the panels, which read the current page when they draw their windows
         SyncPhonePages();
         const bool paged = IsPagedLayout(GetActiveEditorLayout());
@@ -354,12 +592,8 @@ namespace BECore {
         ImGui::SetNextWindowSize(mainViewport->WorkSize);
         ImGui::SetNextWindowViewport(mainViewport->ID);
 
-        // A paged layout has no menu bar and no dock space: its windows lie over the host
-        ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                     ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
-        if (!paged) {
-            hostFlags |= ImGuiWindowFlags_MenuBar;
-        }
+        constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                               ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -369,35 +603,37 @@ namespace BECore {
 
         if (paged) {
             DrawPagedBar();
-            CloseItemGap();
         } else {
-            DrawMenuBar();
             MainToolbar::Draw();
-            CloseItemGap();
         }
+        CloseItemGap();
         DispatchEditorHotkeys(_settings->GetHotkeys());
         AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
         ApplyBack();
-        if (const PoolString chosen = _palette.Draw(_settings->GetHotkeys(), _gameCommands.GetCommands(), _gameCommands.GetVersion()); !chosen.Empty()) {
-            EditorCommandEvent::Emit(chosen);
+        if (const Optional<FindKey> chosen = _palette.Draw([this] { return GatherFindSources(); }, _gameCommands.GetVersion(), _findField.GetRect())) {
+            JumpToFound(*chosen, [this](PoolString panel) { ShowFoundPanel(panel); });
         }
         _gameRunner.Draw();
         DrawReloadNotice();
         DrawDiscardEditsModal();
-        DrawQuitModal();
+        DrawLeaveQuestion();
 
         if (!paged) {
             // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
             const float dockHeight = eastl::max(0.0f, ImGui::GetContentRegionAvail().y - StatusBar::GetHeight());
-            const ImGuiID dockspaceId = ImGui::GetID("MainDockSpace");
-
-            _workspaces->Update(dockspaceId, ImVec2(mainViewport->WorkSize.x, dockHeight));
-
-            ImGui::DockSpace(dockspaceId, ImVec2(0.0f, dockHeight), ImGuiDockNodeFlags_None);
+            const float railWidth = _rail.GetWidth();
+            const float gap = ImGui::GetStyle().DockingSeparatorSize;
+            const ImVec2 railPos = ImGui::GetCursorScreenPos();
+            _rail.Draw(*_dock, dockHeight);
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(railPos.x + railWidth, railPos.y), ImVec2(railPos.x + railWidth + gap, railPos.y + dockHeight),
+                                                      ImGui::GetColorU32(GetImGuiPalette().windowBg));
+            ImGui::SameLine(0.0f, gap);
+            _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(eastl::max(0.0f, mainViewport->WorkSize.x - railWidth - gap), dockHeight));
             CloseItemGap();
             _statusBar.Draw();
+            _allPanels.Draw(*_dock, gameTools, ImVec2(railPos.x + railWidth + gap, railPos.y), dockHeight);
         }
 
         ImGui::End();
@@ -405,8 +641,11 @@ namespace BECore {
         _appPanels.Draw(gameTools);
         _toasts.Draw(paged ? 0.0f : StatusBar::GetHeight());
 
-        // The panels' Initialize ran before the first Update, so they hear the stored preferences now
+        // The panels' Initialize ran before the first Update, so they are all registered and hear the stored preferences now
         bool preferencesChanged = !_preferencesAnnounced;
+        if (!_preferencesAnnounced) {
+            _dock->WarnOfUnknownPanels();
+        }
         _preferencesAnnounced = true;
         if (_preferencesNotified) {
             _preferencesNotified = false;
@@ -432,8 +671,49 @@ namespace BECore {
         return &_playModel;
     }
 
-    Optional<EditorWorkspace> EditorLayoutWidget::GetActiveWorkspace() const {
-        return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
+    Optional<WorkspaceId> EditorLayoutWidget::GetActiveWorkspace() const {
+        return _dock ? Optional<WorkspaceId>(WorkspaceId(_dock->GetModel().GetPreset())) : std::nullopt;
+    }
+
+    Span<const WorkspaceId> EditorLayoutWidget::GetAppWorkspaces() const {
+        return _dock ? _dock->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
+    }
+
+    Optional<bool> EditorLayoutWidget::FindPlacedPanelOpen(PoolString panel) const {
+        return _dock ? _dock->FindPlacedPanelOpen(panel) : std::nullopt;
+    }
+
+    bool EditorLayoutWidget::BringCoveredPanelToFront(PoolString panel) {
+        return _dock && _dock->BringCoveredToFront(panel);
+    }
+
+    void EditorLayoutWidget::DrawPanelHeader(PoolString panel) {
+        if (_dock && !IsPagedLayout(GetActiveEditorLayout())) {
+            PanelHeader::Draw(_dock->GetModel(), panel);
+        }
+    }
+
+    Span<const PanelListRow> EditorLayoutWidget::GetPanelPlaces() {
+        if (!_dock) {
+            return {};
+        }
+        _places.Update(_dock->SyncModel(), ActiveAppTools());
+        return _places.GetRows();
+    }
+
+    bool EditorLayoutWidget::HasChatColumn() const {
+        // Without a maker of chats the column is there for the cards of what agents changed
+        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasPending()) && !IsPagedLayout(GetActiveEditorLayout());
+    }
+
+    bool EditorLayoutWidget::IsChatColumnShown() const {
+        return !_dock || _dock->GetModel().IsChatShown();
+    }
+
+    void EditorLayoutWidget::ShowChatColumn() {
+        if (_dock) {
+            _dock->SetChatShown(true);
+        }
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
@@ -576,28 +856,6 @@ namespace BECore {
         ImGui::EndPopup();
     }
 
-    void EditorLayoutWidget::DrawQuitModal() {
-        if (_quitOpenPending) {
-            _quitOpenPending = false;
-            ImGui::OpenPopup(kQuitId);
-        }
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        ConstrainNextPopup();
-        if (!ImGui::BeginPopupModal(kQuitId, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            return;
-        }
-        ImGui::TextUnformatted("What is not saved will be lost.");
-        if (ImGui::Button("Quit")) {
-            ImGui::CloseCurrentPopup();
-            ApplicationEvents::QuitEvent::Emit();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel") || TakeBackDismiss()) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-
     void EditorLayoutWidget::DrawPagedBar() {
         // The height the windows start under (SyncPhonePages). A bar wider than the screen is moved sideways by a finger's drag (ImGuiTouchInput) and draws no scrollbar
         constexpr ImGuiWindowFlags barFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoSavedSettings;
@@ -610,18 +868,10 @@ namespace BECore {
         ImGui::EndChild();
     }
 
-    void EditorLayoutWidget::DrawMenuBar() {
-        if (!ImGui::BeginMenuBar()) {
-            return;
-        }
-        PanelBarsRegistry::Draw(kMainMenuAsset);
-        ImGui::EndMenuBar();
-    }
-
     void EditorLayoutWidget::AnnouncePreferences() const {
         const EditorPreferences& preferences = _settings->GetPreferences();
         EditorPreferencesChangedEvent::Emit(preferences.viewportGrid, preferences.viewportGridStep, preferences.viewportPreview, preferences.viewportInputMode, preferences.externalEditor,
-                                            preferences.consoleHistory);
+                                            preferences.consoleHistory, preferences.recentFiles);
     }
 
     void EditorLayoutWidget::LoadLayout(StringView name) {
@@ -638,15 +888,21 @@ namespace BECore {
             LOG_WARNING("Editor: layout '{}' has no dock tree; the current layout stays", name);
             return;
         }
+        if (!PanelShellModel::HasLayoutState(*text)) {
+            constexpr StringView kRefused = "was saved before panels moved to tabs; nothing was applied";
+            LOG_WARNING("Editor: layout '{}' {}", name, kRefused);
+            EditorToastEvent::Emit(ToastLevel::Warning, Format("The layout '{}' {}", name, kRefused));
+            return;
+        }
         // a layout saved before a window was renamed would float the window
-        _workspaces->LoadLayout(MigrateLegacyWindowNames(*text));
+        _dock->LoadLayout(MigrateLegacyWindowNames(*text));
     }
 
     std::expected<void, String> EditorLayoutWidget::SaveCurrentLayoutAs(StringView name) {
         StringView layout;
         if (IsPagedLayout(GetActiveEditorLayout())) {
             // The tree on screen is the merge of the windows of a paged layout, which is nobody's layout
-            layout = _workspaces->GetStoredLayout();
+            layout = _dock->GetDesktopLayout();
             if (layout.empty()) {
                 return std::unexpected(String(kNoPhoneLayoutToSave));
             }
@@ -657,7 +913,7 @@ namespace BECore {
             ImGui::MarkIniSettingsDirty();
             layout = StringView(text, size);
         }
-        const auto result = _layouts->Save(name, layout);
+        const auto result = _layouts->Save(name, _dock->GetModel().AppendLayoutState(layout));
         if (!result) {
             LOG_ERROR("Editor: cannot save layout '{}': {}", name, result.error().detail);
             return std::unexpected(result.error().detail);

@@ -10,7 +10,8 @@ namespace BECore::Fuzz::ScriptCallInput {
     // FuzzScriptCall: a stream of operations on a script host, each `[op][arguments]`. The arguments are a name (a byte that picks it from the table below, or, from
     // kLiteralFrom on, `[length][bytes]`), a handle (a byte that picks one of those obtained so far, or, from kForgedFrom on, `[slot][generation]`), a value
     // (`[kind: the index in ScriptValue][payload]`, numbers and math values as their raw bytes, so NaN and huge integers appear) or a plain byte. A stream that ends early
-    // reads zeros. The target reads and the seed maker writes with the two classes below, so they cannot drift apart.
+    // reads zeros. A `ScriptTable` value names a table that a `Table` operation made (its number modulo how many there are), so a table may hold itself. The target reads
+    // and the seed maker writes with the two classes below, so they cannot drift apart.
     // =============================================================================
 
     /// What an operation does and what follows it. The value is the place in the list, which the seeds on disk depend on
@@ -28,7 +29,8 @@ namespace BECore::Fuzz::ScriptCallInput {
               Call,             // handle, name, count, values
               Detach,           // handle
               Gone,             // followed: the object of a followed handle dies or comes back
-              DetachOnWrite)    // followed: the next write tells the object, which ends its handle
+              DetachOnWrite,    // followed: the next write tells the object, which ends its handle
+              Table)            // count, (name, value) per entry: the next table of the values of a call
 
     /// The objects of the target, in the order an `object` byte picks them
     CORE_ENUM(Object, uint8_t, Probe, Calls, Script)
@@ -36,6 +38,8 @@ namespace BECore::Fuzz::ScriptCallInput {
     inline constexpr size_t kMaxOperations = 64;
     /// The arguments of a call: what `ProbeCalls::Scalars` takes and one too many
     inline constexpr size_t kMaxArguments = 9;
+    inline constexpr size_t kMaxTables = 32;
+    inline constexpr size_t kMaxTableEntries = 8;
     inline constexpr uint8_t kLiteralFrom = 0xC0;
     inline constexpr uint8_t kForgedFrom = 0xF0;
 
@@ -125,6 +129,10 @@ namespace BECore::Fuzz::ScriptCallInput {
         "precise",
         "precise.z",
         "SumPrecise",
+        "Follow",
+        "Collect",
+        "weight",
+        "children",
     };
     inline constexpr size_t kNameCount = std::size(kNames);
     static_assert(kNameCount <= kLiteralFrom);
@@ -203,6 +211,14 @@ namespace BECore::Fuzz::ScriptCallInput {
                     return ScriptValue(Raw<Vec4d>());
                 case 17:
                     return ScriptValue(Raw<Quatd>());
+                case 18: {
+                    const Color color = Raw<Color>();
+                    return ScriptValue(ScriptColor{color, Name()});
+                }
+                case 19:
+                    return ScriptValue(NodeId{Raw<uint64_t>()});
+                case 20:
+                    return ScriptValue(ScriptTable{Raw<uint32_t>()});
                 default:
                     return ScriptValue();
             }

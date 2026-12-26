@@ -4,6 +4,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIChoice.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <Events/InputEvents.h>
@@ -133,10 +134,11 @@ namespace BECore {
         state.disabled = disabled;
         state.hovered = hovered;
         state.pressed = pressed && hovered;
-        UIStateLook::Look look = UIStateLook::ResolveBox(box, color, {}, state, {});
+        const UIStateLook::Look base = GetBaseLook();
+        UIStateLook::Look look = UIStateLook::ResolveBox(base.box, base.fill, {}, state, {});
         if (!disabled) {
-            // Only the fill of a header answers the pointer: the border, highlight, shadow and glow stay as authored
-            look.box = box;
+            // Only the fill of a header answers the pointer: the border, highlight, shadow and glow stay as they are outside it
+            look.box = base.box;
             if (look.box.gradientDirection != UIGradientDirection::None) {
                 look.box.gradientColor = look.gradientEnd;  // the look says the far end twice, as a button's does
             }
@@ -146,7 +148,7 @@ namespace BECore {
 
     Color UIDropdown::GetCurrentArrow() const {
         const UITextComponent* header = GetComponent<UITextComponent>();
-        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : kWhite);
+        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(activePaint.textColor.value_or(header->textColor)) : kWhite);
         return disabled ? WithAlpha(base, kDisabledAlpha) : base;
     }
 
@@ -168,7 +170,12 @@ namespace BECore {
         const HeaderParts parts = GetHeaderParts(rect);
 
         if (!parts.arrow.IsEmpty()) {
-            const Color arrow = GetCurrentArrow();
+            if (_arrowStamp != recycleStamp) {
+                _arrowStamp = recycleStamp;
+                _arrowBlend.Reset();
+            }
+            const Color target = GetCurrentArrow();
+            const Color arrow = IsRepaintable() ? FollowState(_arrowBlend, target) : target;
             for (const Rect& strip : GetArrowStrips(parts.arrow, IsPopupOpen())) {
                 renderer.DrawFilledRect(strip.x, strip.y, strip.w, strip.h, arrow);
             }
@@ -205,7 +212,8 @@ namespace BECore {
         }
 
         ArenaVector<Rect> rects(shown.size());
-        PlacePopup(rect, Span<const OptionSize>(sizes.data(), sizes.size()), contentBounds, Span<Rect>(rects.data(), rects.size()));
+        // Only the rects of the options are kept here: the list and its side are what GetPopupGeometry() answers
+        static_cast<void>(PlacePopup(rect, Span<const OptionSize>(sizes.data(), sizes.size()), contentBounds, Span<Rect>(rects.data(), rects.size())));
         for (size_t i = 0; i < shown.size(); ++i) {
             shown[i]->rect = rects[i];
         }
@@ -226,7 +234,7 @@ namespace BECore {
         const PoolString value = UIChoice::GetValue(child);
         Close();
         if (emit) {
-            InputEvents::ActionEvent::Emit(action, value);
+            InputEvents::ActionEvent::Emit(action, value, canvasNode);
         }
     }
 
@@ -241,6 +249,14 @@ namespace BECore {
             return none;
         }
         return UIElement::CheckContent(parts.text.w, parts.text.h, scale);
+    }
+
+    void UIDropdown::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        UIElement::BindItemTokens(from, scope);
+        if (const auto* part = from.Cast<UIDropdown>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+        }
     }
 
 }  // namespace BECore

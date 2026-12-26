@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ExportPanelModel.gen.hpp>
@@ -17,7 +18,10 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/EngineTools.h>
+#include <Widgets/Export/ExportAndroid.h>
+#include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
+#include <Widgets/Export/ExportWeb.h>
 
 namespace BECore {
 
@@ -195,36 +199,83 @@ namespace BECore {
     }
 
     std::expected<void, String> ExportPanelModel::Launch() {
+        const Path project = Files().GetProjectFolder();
+        const Optional<Path>& package = Package();
+        _startedInPackage = package.has_value();
+        // The choice may be left from when its target was offered: it goes back, so the panel shows what is exported
+        if ((_view.platform == ExportPlatform::Web && !_view.offersWeb) || (_view.platform == ExportPlatform::Android && !_view.offersAndroid)) {
+            _view.platform = ExportPlatform::Desktop;
+        }
+        _startedPlatform = _view.platform;
+        if (!package) {
+            return LaunchScript(project);
+        }
+        if (project.Empty()) {
+            return std::unexpected(String("Open a project first (File > Open project...)"));
+        }
+        return LaunchPackage(*package, project);
+    }
+
+    std::expected<void, String> ExportPanelModel::LaunchScript(const Path& project) {
         const Optional<Path> script = FindEngineScript(Files().GetMountLayers(MountPoints::config), kExportScript);
         if (!script) {
             return std::unexpected(Format("no {} under the content roots (a packaged build cannot export)", kExportScript));
         }
         _script = String(script->View());
-        const CommandLine& commandLine = _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine();
-        const auto executable = ResolveExportExecutable(commandLine.GetProgramPath());
-        if (!executable) {
-            return std::unexpected(executable.error());
+        String executable;
+        if (project.Empty()) {
+            const CommandLine& commandLine = _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine();
+            auto resolved = ResolveExportExecutable(commandLine.GetProgramPath());
+            if (!resolved) {
+                return std::unexpected(std::move(resolved.error()));
+            }
+            executable = std::move(*resolved);
         }
-        const auto logPath = ExportLogPath();
+        const auto logPath = StartLog();
         if (!logPath) {
             return std::unexpected(logPath.error());
         }
-        if (auto emptied = MakeEmptyLog(*logPath); !emptied) {
-            return emptied;
-        }
-        _log.Follow(*logPath);
 
         Vector<String> excluded;
-        for (const ExportSceneRow& scene : _view.scenes) {
-            if (!scene.included) {
-                excluded.push_back(scene.name);
+        if (project.Empty()) {
+            for (const ExportSceneRow& scene : _view.scenes) {
+                if (!scene.included) {
+                    excluded.push_back(scene.name);
+                }
             }
         }
-        _startedPlatform = _view.platform;
-        const ExportRequest request{
-            .executable = *executable, .config = _view.config, .platform = _startedPlatform, .outputDirectory = Trimmed(_view.outputDirectory), .excludedScenes = {excluded.data(), excluded.size()}};
+        const ExportRequest request{.executable = executable,
+                                    .project = project.View(),
+                                    .config = _view.config,
+                                    .platform = _startedPlatform,
+                                    .outputDirectory = Trimmed(_view.outputDirectory),
+                                    .excludedScenes = {excluded.data(), excluded.size()}};
         const Vector<String> arguments = BuildExportLaunch(EnginePython(), _script, request);
-        auto process = Launcher().Start({arguments.data(), arguments.size()}, *logPath);
+        return Adopt(Launcher().Start({arguments.data(), arguments.size()}, *logPath));
+    }
+
+    std::expected<void, String> ExportPanelModel::LaunchPackage(const Path& package, const Path& project) {
+        const auto logPath = StartLog();
+        if (!logPath) {
+            return std::unexpected(logPath.error());
+        }
+        const ExportAppRequest request{.package = package, .project = project, .output = Path(Trimmed(_view.outputDirectory)), .platform = _startedPlatform};
+        return Adopt(Launcher().StartPackageExport(request, *logPath));
+    }
+
+    std::expected<String, String> ExportPanelModel::StartLog() {
+        auto logPath = ExportLogPath();
+        if (!logPath) {
+            return logPath;
+        }
+        if (const auto emptied = MakeEmptyLog(*logPath); !emptied) {
+            return std::unexpected(emptied.error());
+        }
+        _log.Follow(*logPath);
+        return logPath;
+    }
+
+    std::expected<void, String> ExportPanelModel::Adopt(std::expected<UniquePtr<IExportProcess>, String> process) {
         if (!process) {
             return std::unexpected(std::move(process.error()));
         }
@@ -251,7 +302,7 @@ namespace BECore {
             // A script that had to be killed has no exit code of its own
             SetState(ExportState::Cancelled);
         } else {
-            _reason = _log.GetFailure().empty() ? Format("the script ended with exit code {}", exitCode) : String(_log.GetFailure());
+            _reason = _log.GetFailure().empty() ? Format("the export ended with exit code {}", exitCode) : String(_log.GetFailure());
             SetState(ExportState::Failed);
         }
     }
@@ -268,14 +319,24 @@ namespace BECore {
     }
 
     void ExportPanelModel::RunPackage() {
-        if (!_view.hasResult) {
+        if (!_view.offersRun) {
             return;
         }
         if (_startedPlatform == ExportPlatform::Web) {
             Serve();
             return;
         }
-        const Vector<String> arguments = BuildPackageRunLaunch(EnginePython(), _script, _view.resultFolder);
+        Vector<String> arguments;
+        if (_startedInPackage) {
+            auto launch = BuildExportedAppRunLaunch(_view.resultFolder);
+            if (!launch) {
+                ShowProblem(Format("Could not run the app: {}", launch.error()));
+                return;
+            }
+            arguments = std::move(*launch);
+        } else {
+            arguments = BuildPackageRunLaunch(EnginePython(), _script, _view.resultFolder);
+        }
         if (const auto started = Launcher().StartDetached({arguments.data(), arguments.size()}); !started) {
             ShowProblem(Format("Could not run the app: {}", started.error()));
         } else {
@@ -298,8 +359,7 @@ namespace BECore {
             return;
         }
         _serveLog.Follow(logPath);
-        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, _view.resultFolder);
-        auto server = Launcher().Start({arguments.data(), arguments.size()}, logPath);
+        auto server = StartServer(logPath);
         if (!server) {
             ShowProblem(Format("Could not serve the page: {}", server.error()));
             return;
@@ -307,6 +367,31 @@ namespace BECore {
         _server = std::move(*server);
         _stopRequested = false;
         _viewStale = true;
+        if (_startedInPackage) {
+            OpenServedPage();
+        }
+    }
+
+    std::expected<UniquePtr<IExportProcess>, String> ExportPanelModel::StartServer(const String& log) {
+        if (_startedInPackage) {
+            return Launcher().StartPageServer(_view.resultFolder, log);
+        }
+        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, _view.resultFolder);
+        return Launcher().Start({arguments.data(), arguments.size()}, log);
+    }
+
+    void ExportPanelModel::OpenServedPage() {
+        // The line is in the log once the start returned
+        _serveLog.Read();
+        const StringView url = _serveLog.GetServeUrl();
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        // Nobody would see the browser of an unattended run, which reads the address from `serveUrl`
+        if (url.empty() || (window && window->IsUnattended())) {
+            return;
+        }
+        if (const auto opened = _folderOpener(url); !opened) {
+            ShowProblem(Format("Could not open the page: {}", opened.error()));
+        }
     }
 
     void ExportPanelModel::StopServer() {
@@ -366,7 +451,7 @@ namespace BECore {
                 _view.statusStyle = PanelTextStyle::Normal;
                 break;
             case ExportState::Succeeded:
-                _view.status = "Export succeeded";
+                _view.status = _startedPlatform == ExportPlatform::Android ? "Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
             case ExportState::Failed:
@@ -388,7 +473,8 @@ namespace BECore {
     void ExportPanelModel::SyncServerView() {
         _view.serving = _server != nullptr;
         _view.canStop = _view.serving && !_stopRequested;
-        _view.canRun = _view.hasResult && (_startedPlatform == ExportPlatform::Desktop || !_view.serving);
+        _view.offersRun = _view.hasResult && _startedPlatform != ExportPlatform::Android;
+        _view.canRun = _view.offersRun && (_startedPlatform == ExportPlatform::Desktop || !_view.serving);
         const StringView url = _view.serving ? _serveLog.GetServeUrl() : StringView{};
         if (StringView(_view.serveUrl) != url) {
             _view.serveUrl.assign(url.data(), url.size());
@@ -408,8 +494,21 @@ namespace BECore {
 
     void ExportPanelModel::RefreshFromEditor() {
         _editorStale = false;
+        RefreshOffers();
         RefreshUnsaved();
         RefreshScenes();
+    }
+
+    void ExportPanelModel::RefreshOffers() {
+        const Optional<Path>& package = Package();
+        const bool packaged = package.has_value();
+        const bool project = !Files().GetProjectFolder().Empty();
+        // The package's page is tried on its own server, so a build without the sockets offers none
+        _view.offersWeb = !packaged || (BE_WITH_REMOTE_CONTROL && FindExportWebPlayer(*package).has_value());
+        _view.offersAndroid = project && (!packaged || FindExportAndroidPlayer(*package).has_value());
+        _view.offersPlatform = _view.offersWeb || _view.offersAndroid;
+        _view.offersScenes = !packaged && !project;
+        _view.offersConfig = !packaged;
     }
 
     void ExportPanelModel::RefreshUnsaved() {
@@ -494,6 +593,10 @@ namespace BECore {
 
     const FileSystem& ExportPanelModel::Files() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
+    }
+
+    const Optional<Path>& ExportPanelModel::Package() const {
+        return _package ? _package : GetExportPackage();
     }
 
     IExportLauncher& ExportPanelModel::Launcher() {

@@ -42,6 +42,24 @@ namespace BECore {
         static constexpr double kMinTimeScale = 0.05;
         static constexpr double kMaxTimeScale = 8.0;
 
+        /// What the clock holds of the game's time, for a dump to give back: neither the wall-clock mark nor the frame in progress
+        struct State {
+            double totalTime = 0.0;
+            uint64_t frameCount = 0;
+            double accumulator = 0.0;  ///< the fixed-step time no step has taken yet
+            double fixedDeltaTime = kDefaultFixedDeltaTime;
+            double timeScale = kNormalTimeScale;
+        };
+
+        [[nodiscard]] State GetState() const;
+
+        /**
+         * @brief Puts the clock at @p state, which holds values the clock itself could have
+         *
+         * The frame in progress then reads no delta and no fixed step, as a held one, so what is left of it does not move the moment that was set.
+         */
+        void SetState(const State& state);
+
         /**
          * @brief Advance by the real time since the previous Tick().
          *

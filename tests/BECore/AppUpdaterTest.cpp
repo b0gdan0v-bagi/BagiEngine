@@ -255,6 +255,30 @@ namespace BECore::Tests {
         EXPECT_EQ(command.back(), String(_world.app.View()));
     }
 
+    TEST_F(AppUpdaterTest, AnOldAppThatCannotBePutBackIsOpenedInTheStagingFolderWhichStays) {
+        const Path staging = _root / "apps" / ".Editor.update-1";
+        const PendingAppInstall install{.app = _world.app, .candidate = staging / "unpacked" / "BagiEngine.app", .staging = staging, .projectFolder = {}};
+        Vector<String> command;
+        const auto launch = [&](Span<const String> argv) -> std::expected<void, String> {
+            command.assign(argv.begin(), argv.end());
+            return {};
+        };
+        // The app leaves its place, and then nothing moves: neither the new one in nor the old one back
+        int renames = 0;
+        const auto onlyTheFirst = [&renames](StringView from, StringView to) -> std::expected<void, String> {
+            return renames++ == 0 ? RenameFile(from, to) : std::unexpected(String("the disk is gone"));
+        };
+        MakeDirectory(staging);
+
+        InstallAppUpdate(install, launch, onlyTheFirst);
+
+        const Path retired = MakeRetiredAppPath(staging);
+        EXPECT_EQ(ReadFile(retired / "build.txt"), String("old"));
+        ASSERT_EQ(command.size(), 7u);
+        EXPECT_EQ(command[5], "") << "nothing for the script to remove";
+        EXPECT_EQ(command.back(), String(retired.View()));
+    }
+
     TEST(AppRelaunchTest, ThePathsAreArgumentsOfTheirOwnAndAProjectIsOpenedAgain) {
         const Vector<String> alone = MakeRelaunchCommand(7, Path("/Apps/My Editor.app"), Path("/Apps/.st'aging"), "");
         const Vector<String> project = MakeRelaunchCommand(7, Path("/Apps/My Editor.app"), Path(), "/games/My Game");
@@ -291,21 +315,16 @@ namespace BECore::Tests {
         if (!kHasMacTools) {
             GTEST_SKIP() << "runs macOS tools";
         }
-        const TestTempFolder folder{"app_process"};
-        const String copy = folder.PathOf("sleeper");
-        const StringView copying[] = {"/bin/cp", "/bin/sleep", copy};
-        const StringView signing[] = {"/usr/bin/codesign", "--force", "--sign", "-", copy};
-        ASSERT_TRUE(RunSystemTool(copying).has_value());
-        ASSERT_TRUE(RunSystemTool(signing).has_value());
-        const auto resolved = CanonicalPath(copy);
-        ASSERT_TRUE(resolved.has_value());
-        EXPECT_FALSE(IsRunByAnotherProcess(*resolved));
+        // A program of the system, never a copy made here: macOS checks each new executable when it starts, and one removed
+        // during that check can hang the checks of the whole machine
+        constexpr StringView kProgram = "/bin/sleep";
+        EXPECT_FALSE(IsRunByAnotherProcess("/bin/no-such-program"));
 
         ChildProcessOptions options;
-        options.arguments = {copy, "30"};
+        options.arguments = {String(kProgram), "30"};
         const auto child = ChildProcess::Start(std::move(options));
         ASSERT_TRUE(child.has_value()) << child.error().c_str();
-        EXPECT_TRUE(IsRunByAnotherProcess(*resolved));
+        EXPECT_TRUE(IsRunByAnotherProcess(kProgram));
     }
 
 }  // namespace BECore::Tests

@@ -5,6 +5,7 @@
 #include <BECore/Model/ModelResource.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
 #include <CoreSDL/ImageFile.h>
@@ -76,6 +77,18 @@ namespace BECore::Tests {
             Frame();
             io.AddMouseButtonEvent(0, false);
             Settle();
+        }
+
+        /// Puts @p file on disk under the listed path, where the cache then reads it from on every reload of the host
+        void UseModelFile(const Vector<uint8_t>& file) {
+            WriteFile(_dir / kListed, StringView(reinterpret_cast<const char*>(file.data()), file.size()));
+            CacheFile();
+            _widget->GetHost().SetModelReload([this](PoolString) { CacheFile(); });
+        }
+
+        void CacheFile() {
+            const Vector<uint8_t> bytes = ReadFileBytes(_dir / kListed);
+            Cache(kListed, MakeModel(Require(ImportGlb({bytes.data(), bytes.size()}))));
         }
 
         TargetTally _targets;
@@ -190,6 +203,56 @@ namespace BECore::Tests {
         Close(kListed);
         EXPECT_EQ(_targets.alive, 0);
         EXPECT_EQ(_targets.releasedInTheFrameThatShowedIt, 0);
+    }
+
+    TEST_F(ModelAssetInspectorTest, TheButtonsWriteLevelsIntoTheFileAndTakeThemOut) {
+        UseModelFile(MakeGridGlb());
+        Open(kListed);
+        EXPECT_TRUE(Shows("Level 0: 128 triangles"));
+        EXPECT_FALSE(Shows("Level 1"));
+
+        Click(kListed, "Make levels of detail");
+
+        EXPECT_TRUE(Shows("Level 1:")) << Shown().c_str();
+        EXPECT_TRUE(Shows("Level 2:"));
+        EXPECT_FALSE(Shows("Level 3"));
+        EXPECT_EQ(Require(Preview().GetData()).lods.size(), 1u);
+
+        Click(kListed, "Remove levels");
+
+        EXPECT_TRUE(Shows("Level 0: 128 triangles"));
+        EXPECT_FALSE(Shows("Level 1"));
+        EXPECT_TRUE(Require(Preview().GetData()).lods.empty());
+    }
+
+    TEST_F(ModelAssetInspectorTest, ARefusedModelSaysWhyInTheWindow) {
+        GlbBuilder glb;
+        const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        const Vector<uint8_t> file = glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}}])", triangle));
+        UseModelFile(file);
+        Open(kListed);
+
+        Click(kListed, "Make levels of detail");
+
+        EXPECT_TRUE(Shows("'assets/inspected.glb': ")) << Shown().c_str();
+        EXPECT_EQ(ReadFileBytes(_dir / kListed), file);
+    }
+
+    TEST_F(ModelAssetInspectorTest, AFileThatIsNotTheAppsOwnGetsNoLevels) {
+        // A root above the case's own, so the model is a lower layer's, as the engine's is in a game
+        MakeDirectory(_dir / "game");
+        _fileSystem.AddContentRoot(_dir / "game");
+        _fileSystem.Initialize();
+        const Vector<uint8_t> file = MakeGridGlb();
+        UseModelFile(file);
+        Open(kListed);
+
+        Click(kListed, "Make levels of detail");
+
+        EXPECT_FALSE(Shows("Level 1"));
+        // A disabled button is not pressed, so no refusal of a press appears
+        EXPECT_FALSE(Shows("content root")) << Shown().c_str();
+        EXPECT_EQ(ReadFileBytes(_dir / kListed), file);
     }
 
 }  // namespace BECore::Tests

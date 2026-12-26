@@ -17,8 +17,12 @@ sys.path.insert(0, str(ARTGEN_DIR))
 sys.path.insert(0, str(ARTGEN_DIR.parent / "control"))
 
 import artgen  # noqa: E402
+import artgen_comfyui  # noqa: E402
+import artgen_cutout  # noqa: E402
+import artgen_order_write  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_service  # noqa: E402
+import ci_generate  # noqa: E402
 import fake_bagi_ci  # noqa: E402
 import headless_check  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
@@ -32,9 +36,33 @@ def tree_status():
     return result.stdout
 
 
+def make_order_source(folder, monkeypatch):
+    """Makes into `folder` a picture of the engine's pipeline, run from the order of an app whose preset, graph and reference
+    picture no other app has."""
+    app = folder.parent / "ordering_game"
+    workflows = app / "artgen" / "workflows"
+    workflows.mkdir(parents=True)
+    for suffix in (".json", ".inputs.json"):
+        (workflows / f"zz_graph{suffix}").write_bytes((artgen_comfyui.ENGINE_WORKFLOWS / f"sdxl_basic{suffix}").read_bytes())
+    (app / "shape.png").write_bytes(artgen_cutout.encode_png(2, 2, bytes(12)))
+    presets = app / "artgen" / "presets"
+    presets.mkdir()
+    (presets / "zz_gem.json").write_text(json.dumps({"preset": 1, "workflow": "zz_graph", "prompt": "{subject}",
+                                                     "reference": {"mode": "structure", "image": "shape.png"}}), encoding="utf-8")
+    text = folder.parent / "order.txt"
+    text.write_text(artgen_order_write.write_order(app, "zz_gem", SUBJECT), encoding="utf-8")
+    monkeypatch.setenv(ci_generate.APP_ENV, "ordering_game")
+    assert ci_generate.main(["--app-root", str(folder.parent / "engine"), "--any-app", "--preset", "sprite", "--count", "1", "--seed",
+                             "10", "--subject-file", str(text), "--out", str(folder), "--generator", "fake"]) == ci_generate.EXIT_OK
+    return folder
+
+
 @pytest.fixture
 def source(request, tmp_path, monkeypatch):
-    """What the person marked: two sprites, or with the parameter "model" the picture of one model."""
+    """What the person marked: two sprites, or with the parameter "model" the picture of one model, or with "order" the sprite of
+    an order."""
+    if getattr(request, "param", None) == "order":
+        return make_order_source(tmp_path / "source", monkeypatch)
     if getattr(request, "param", None) == "model":
         return fake_bagi_ci.make_model_source(tmp_path / "source", monkeypatch, [("chair", "a wooden chair")])
     return fake_bagi_ci.make_source(tmp_path / "source", [("sprite", SUBJECT, 2, 10)])
@@ -96,3 +124,10 @@ def test_a_marked_picture_of_a_model_puts_the_model_into_the_game(accept):
     model = STRESS / headless_check.SPRITES_FOLDER / "zz_ci_chair.glb"
     record = json.loads(model.with_suffix(".artgen.json").read_text(encoding="utf-8"))
     assert model.read_bytes()[:4] == b"glTF" and record["subject"] == "a wooden chair" and record["kind"] == "model"
+
+
+@pytest.mark.parametrize("source", ["order"], indirect=True)
+def test_a_pick_of_an_order_is_accepted_by_an_app_that_lacks_its_preset(accept):
+    code, output = accept("--name", "zz_ci_order")
+    assert code == artgen.EXIT_OK, output
+    check_sprites(["zz_ci_order"])

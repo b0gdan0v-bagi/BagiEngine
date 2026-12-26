@@ -14,8 +14,9 @@ namespace BECore {
     /// The `bad_snapshot` of the part of a snapshot at @p path (empty for the snapshot itself)
     [[nodiscard]] ControlError MakeSnapshotError(StringView path, StringView reason);
 
-    /// The refusal of a load of the entry at @p path: `interning` when a name was refused, else `bad_snapshot`. @p shown is the finding to tell, null when none was recorded
-    [[nodiscard]] ControlError MakeLoadError(StringView path, const DeserializeError* shown, bool refusedName);
+    /// The refusal of a load of the entry at @p path: `interning` when a name was refused, else `bad_snapshot`. The message names the place of each of
+    /// @p faults, the findings to tell, up to a few, then how many more there are
+    [[nodiscard]] ControlError MakeLoadError(StringView path, Span<const DeserializeError> faults, bool refusedName);
 
     /**
      * @brief The refusal of a change of @p field from what @p from holds to what @p to holds, when the field is a `readonly` or `hidden` one or a value below it that is changes

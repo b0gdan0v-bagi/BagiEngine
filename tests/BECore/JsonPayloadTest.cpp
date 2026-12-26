@@ -60,7 +60,13 @@ namespace BECore::Tests {
 
         const String kSmallObjectText = R"({"n":1,"on":true})";
 
+        static_assert(DescribeType<JsonPayload>().kind == TypeKind::Opaque);
+        static_assert(DescribeType<Optional<JsonPayload>>().kind == TypeKind::Optional);
+        static_assert(DescribeType<Optional<JsonPayload>>().element->kind == TypeKind::Opaque);
+
     }  // namespace
+
+    TEST(JsonPayloadTest, CompileTimeChecks) {}
 
     TEST(JsonPayloadTest, AStreamedDocumentIsWrittenAtTheSortedPlaceOfItsKey) {
         const JsonDoc document(kDocumentText);
@@ -112,6 +118,9 @@ namespace BECore::Tests {
         answer.WriteJson(writer);
         EXPECT_EQ(out, R"({"alpha":"","middle":null,"zulu":""})");
         EXPECT_TRUE(JsonPayload().IsEmpty());
+#if ENGINE_ENABLE_EXPECTS
+        EXPECT_EQ(expects, 1u);
+#endif
     }
 
     TEST(JsonPayloadTest, ARowOfAListAndAnOptionalRowHoldTheirPayloads) {
@@ -305,10 +314,6 @@ namespace BECore::Tests {
     }
 
     TEST(JsonPayloadTest, TheLeafIsOpaqueToReflectionAndHasNoFormOutsideTheJsonWire) {
-        static_assert(DescribeType<JsonPayload>().kind == TypeKind::Opaque);
-        static_assert(DescribeType<Optional<JsonPayload>>().kind == TypeKind::Optional);
-        static_assert(DescribeType<Optional<JsonPayload>>().element->kind == TypeKind::Opaque);
-
         // The generated pair compiles for a struct with a payload; it saves nothing of the document
         PayloadBetween answer;
         answer.middle = JsonPayload::Text(kSortedDocumentText);
@@ -316,6 +321,8 @@ namespace BECore::Tests {
         JsonWriter writer(out);
         JsonStreamSerializer serializer(writer);
         answer.Serialize(serializer);
+        serializer.Finish();
+        EXPECT_EQ(out, R"({"zulu":"","middle":{},"alpha":""})");
     }
 
     TEST(JsonPayloadTest, TheTextAndTheWritingFormAllocateNothingIntoAKeptString) {

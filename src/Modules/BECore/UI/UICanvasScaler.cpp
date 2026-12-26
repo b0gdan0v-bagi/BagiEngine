@@ -40,6 +40,14 @@ namespace BECore {
             context.sceneViewWidth = UIBounds::Bound(given.sceneViewWidth);
             context.sceneViewHeight = UIBounds::Bound(given.sceneViewHeight);
             context.worldBox = UIBounds::Bound(given.worldBox);
+            // A camera of no real scale is none, as the fit of a view is below
+            ViewTransform& camera = context.cameraTransform;
+            if (camera.scale >= UIBounds::kMinScale && camera.scale <= UIBounds::kMaxScale) {
+                camera.offsetX = UIBounds::Bound(camera.offsetX);
+                camera.offsetY = UIBounds::Bound(camera.offsetY);
+            } else {
+                camera = {};
+            }
             return context;
         }
 
@@ -54,7 +62,8 @@ namespace BECore {
             resolved.scale = fit.scale;
             if (params.space == CanvasSpace::World) {
                 const Rect& box = context.worldBox;
-                resolved.transform = {fit.scale, fit.offsetX + box.x * fit.scale, fit.offsetY + box.y * fit.scale};
+                resolved.transform = fit.Compose(context.cameraTransform).Compose({1.0f, box.x, box.y});
+                resolved.scale = resolved.transform.scale;
                 resolved.bounds = UIBounds::Bound(Rect{0.0f, 0.0f, std::max(box.w, 0.0f), std::max(box.h, 0.0f)});
                 resolved.safeBounds = resolved.bounds;
                 resolved.viewBounds = resolved.bounds;

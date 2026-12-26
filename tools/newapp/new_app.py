@@ -59,7 +59,7 @@ RESERVED_NAMES = (
     "Engine", "App", "Demo", "Stress", "Player", "Runtime", "Test", "Migrate", "RoomStoreCheck", "RoomClientProbe",
     "NativePrograms", "NativeProgramsTool", "NativeProgramSet", "Box2dDeterminismScene", "EngineTestSupport", "TestPch",
     "FuzzTargets", "Fuzzers",
-    "EngineTests", "VulkanTests", "SdlGpuTests", "WebGlTests", "BagiEngine", "BagiVulkan", "BagiSdlGpu", "BagiWebGl",
+    "EngineTests", "VulkanTests", "SdlGpuTests", "WebGlTests", "WebGpuTests", "BagiEngine", "BagiVulkan", "BagiSdlGpu", "BagiWebGl", "BagiWebGpu",
     # Bagi<Name> would be the cook target of an engine executable
     "DemoCook", "StressCook", "PlayerCook",
 )
@@ -469,8 +469,9 @@ def create_linked(args: argparse.Namespace) -> list[tuple[str, str]]:
     engine = args.engine_link.resolve()
     files = app_files(engine, args)
     args.folder.mkdir(parents=True, exist_ok=True)
-    write_files(args.folder, files)
+    # The link first: a run that fails on it leaves no app whose engine/ does not lead to the engine
     link_folder(engine, args.folder / ENGINE_DIR)
+    write_files(args.folder, files)
     return make_links(args.folder, shared_links(bool(args.todo_area)))
 
 

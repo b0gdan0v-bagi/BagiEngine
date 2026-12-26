@@ -6,6 +6,7 @@
 #include <BECore/Text/Font.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
+#include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UITextPainter.h>
 #include <SDL3/SDL_keycode.h>
@@ -59,6 +60,11 @@ namespace BECore {
         /// `placeholder` as it is shown, its `{#key}` and `{var}` replaced. Valid until the next call or draw
         [[nodiscard]] StringView GetShownPlaceholder() const;
 
+        /// How many times the value or the placeholder was laid out for a draw (`UITextPainter::GetLayoutCount`)
+        [[nodiscard]] uint32_t GetLayoutCount() const {
+            return _painter.GetLayoutCount();
+        }
+
         [[nodiscard]] bool IsEdited() const {
             return _edited;
         }
@@ -67,6 +73,12 @@ namespace BECore {
         [[nodiscard]] bool IsComposing() const {
             return !_edit.GetComposition().empty();
         }
+
+        /// Writes @p value as an edit does, into the bound variable else into what the component keeps, past `filter` and `maxLength`
+        void SetValue(StringView value);
+
+        /// The whole value is selected, so that typing replaces it
+        void SelectAll();
 
         /// The edit begins with the caret at @p canvasX, a point of the field as it was drawn last
         void BeginEdit(const UIElement& owner, float canvasX);
@@ -90,7 +102,12 @@ namespace BECore {
         /// A line higher than the rect is a defect; a value never is (it scrolls) and a placeholder that is too wide is cut
         [[nodiscard]] UIContentFit CheckContent(const UIElement& owner, float width, float height, float scale) const override;
         [[nodiscard]] bool MakesInteractive() const override;
+        /// A field that is typed into takes a sideways drag: it selects
+        [[nodiscard]] bool ClaimsDrag(const UIElement& owner, bool horizontal) const override;
         void ApplyTheme(UIThemes& themes) override;
+        /// Ends the edit and empties the line
+        void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
     private:
         /// Where the caret can stand: before the byte `offset` of the shown line, `x` output pixels from its start
@@ -109,24 +126,27 @@ namespace BECore {
         void WriteValue();
         bool CopySelection() const;
 
-        /// Makes the shown line (the value, with the composition in place of the selection) and its caret stops, unless they are of this edit, font and size already
-        void MeasureLine(Font& font, int pixelSize);
+        /// Makes the shown line (the value, with the composition in place of the selection) and its caret stops, unless they are of this edit, these fonts and this size already.
+        /// The chain of @p fonts is not empty
+        void MeasureLine(const TextFonts& fonts, int pixelSize);
         [[nodiscard]] float StopX(size_t offset) const;
         /// The offset in the shown line of the caret stop nearest to @p x
         [[nodiscard]] size_t NearestOffset(float x) const;
         [[nodiscard]] size_t ShownCaret() const;
         /// Moves the scroll so that the caret of an edited field is inside @p visible pixels; a field that is not edited shows its start
         void FollowCaret(float visible);
-        void DrawCaret(IRenderer& renderer, float x, float y, float height);
+        /// @p text is the text colour as shown: the caret's when `caretColor` is transparent
+        void DrawCaret(IRenderer& renderer, float x, float y, float height, const Color& text);
 
         mutable UITextEdit _edit;  ///< behind a bound variable until the next Sync()
         mutable uint64_t _seenVersion = 0;
         mutable PoolString _seenBind;
         mutable UITextPainter _painter;
+        UIBlend<Color> _textBlend;  ///< runtime: the text colour of a repaintable owner as it is shown while a change eases
 
         String _line;
         Vector<CaretStop> _stops;
-        IntrusivePtr<Font> _stopsFont;  ///< held, so another font cannot take its address while the stops are of it
+        uint32_t _stopsFontLoad = 0;  ///< TextFonts::GetLoadCount() of the fonts the stops are of; 0: no stops yet
         uint64_t _stopsVersion = 0;
         int _stopsPixelSize = 0;
 

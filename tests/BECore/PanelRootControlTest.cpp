@@ -156,7 +156,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(PanelRootControlTest, TheListHoldsThePanelsAnAgentMayUseAndNoOther) {
-        DeniedPanel chat("McpConnectPanel", "view.mcpConnect", kPlainAsset);
+        DeniedPanel chat("TerminalChatPanel", "", kPlainAsset);
         DeniedPanel terminal("NewChatPanel", "terminal.newChat", kPlainAsset);
         DeniedPanel bar("BarPanel", "", kEmptyAsset);
         const ControlReply reply = Read();
@@ -167,6 +167,8 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(first, "id"), kPanelId);
         EXPECT_EQ(BoolOf(first, "open"), true);
         EXPECT_EQ(StringOf(first, "title"), "RootPanel title");
+        EXPECT_TRUE(MemberOf(reply.Result(), "places").IsArray());
+        EXPECT_EQ(MemberOf(reply.Result(), "places").Size(), 0u) << "no editor widget, no places";
     }
 
     TEST_F(PanelRootControlTest, APanelAnswersItsControlsWithValueStateHelpAndChoices) {
@@ -252,6 +254,7 @@ namespace BECore::Tests {
         const ControlReply set = Set("p.title", R"("renamed")");
         ASSERT_TRUE(set.IsOk()) << set.Text().data();
         EXPECT_EQ(probe.title, "renamed");
+        EXPECT_EQ(panel.writtenBind, "p.title") << "the panel's field has to take the value over its own text";
         EXPECT_EQ(StringOf(set.Result(), "value"), "renamed");
         EXPECT_EQ(StringOf(set.Result(), "bind"), "p.title");
         EXPECT_NE(StringOf(set.Result(), "version"), before);
@@ -335,26 +338,22 @@ namespace BECore::Tests {
         EXPECT_EQ(probe.title, "Files");
     }
 
-    TEST_F(PanelRootControlTest, TheMcpConnectPanelIsNeitherListedNorReadNorWritten) {
-        DeniedPanel chat("McpConnectPanel", "view.mcpConnect", kPlainAsset);
-        EXPECT_EQ(Read(R"({"id":"McpConnectPanel"})").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Read(R"({"id":"McpConnectPanel","bind":"p.title"})").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "McpConnectPanel").ErrorCode(), "panel_denied");
+    TEST_F(PanelRootControlTest, ARefusedPanelIsNeitherListedNorReadNorWritten) {
+        DeniedPanel chat("NewChatPanel", "terminal.newChat", kPlainAsset);
+        EXPECT_EQ(Read(R"({"id":"NewChatPanel"})").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Read(R"({"id":"NewChatPanel","bind":"p.title"})").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Set("p.title", R"("x")", "NewChatPanel").ErrorCode(), "panel_denied");
         EXPECT_TRUE(chat.probe.title.empty());
         EXPECT_EQ(NumberOf(Read().Result(), "total"), 1.0);
     }
 
-    TEST_F(PanelRootControlTest, TheTerminalAndAttachAndNewAppPanelsAreRefusedByTheirNames) {
-        DeniedPanel terminal("NewChatPanel", "terminal.newChat", kPlainAsset);
-        DeniedPanel attach("AttachPanel", "view.attach", kPlainAsset);
-        DeniedPanel newApp("NewAppPanel", "", kPlainAsset);
+    TEST_F(PanelRootControlTest, TheChatPanelsAreRefusedByTheirNames) {
+        DeniedPanel chat("TerminalChatPanel", "", kPlainAsset);
+        DeniedPanel newChat("NewChatPanel", "", kPlainAsset);
+        EXPECT_EQ(Set("p.title", R"("x")", "TerminalChatPanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Set("p.title", R"("x")", "NewChatPanel").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "AttachPanel").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "NewAppPanel").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Read(R"({"id":"AttachPanel"})").ErrorCode(), "panel_denied");
-        EXPECT_TRUE(attach.probe.title.empty());
-        EXPECT_TRUE(terminal.probe.title.empty());
-        EXPECT_TRUE(newApp.probe.title.empty());
+        EXPECT_TRUE(chat.probe.title.empty());
+        EXPECT_TRUE(newChat.probe.title.empty());
     }
 
     TEST_F(PanelRootControlTest, WriteBindValuesLeavesOutWhatTheAccessListRefusesAndTheAssetLacks) {
@@ -379,8 +378,6 @@ namespace BECore::Tests {
         const ControlReply editor = Set("prefs.externalEditor", R"("rm")", "PreferencesPanel");
         EXPECT_EQ(editor.ErrorCode(), "panel_denied");
         EXPECT_TRUE(prefs.externalEditor.empty());
-        EXPECT_EQ(Set("prefs.autostartMcp", "true", "PreferencesPanel").ErrorCode(), "panel_denied");
-        EXPECT_FALSE(prefs.autostartMcp);
         EXPECT_EQ(Read(R"({"id":"PreferencesPanel","bind":"prefs.externalEditor"})").ErrorCode(), "panel_denied");
 
         ASSERT_TRUE(Set("prefs.fontScale", "1.5", "PreferencesPanel").IsOk());
@@ -390,10 +387,10 @@ namespace BECore::Tests {
         const JsonView listed = MemberOf(reply.Result(), "controls");
         size_t count = 0;
         for (const JsonView control : listed.Items()) {
-            EXPECT_EQ(StringOf(control, "bind"), "prefs.fontScale") << "a refused binding is not listed";
+            EXPECT_NE(StringOf(control, "bind"), "prefs.externalEditor") << "a refused binding is not listed";
             ++count;
         }
-        EXPECT_EQ(count, 1U);
+        EXPECT_EQ(count, 2U);
     }
 
     TEST_F(PanelRootControlTest, ThePanelsAreNoRootsOfTheByNameMethods) {

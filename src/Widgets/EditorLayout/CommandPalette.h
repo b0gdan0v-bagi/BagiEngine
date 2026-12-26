@@ -1,50 +1,57 @@
 #pragma once
 
-#include <BECore/PoolString/PoolString.h>
-#include <Widgets/EditorLayout/CommandFilter.h>
-#include <Widgets/EditorLayout/HotkeyMap.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <Widgets/EditorLayout/Find/FindField.h>
+#include <Widgets/EditorLayout/Find/FindModel.h>
 #include <Widgets/Feedback/UIMotion.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
-    /// Longest query the palette field takes
+    /// Longest query the list's field takes
     inline constexpr size_t kMaxPaletteQueryLength = 64;
 
     /**
-     * @brief The command palette: a centered popup with a text field and the commands that match it.
+     * @brief The list of the editor's search: a popup with a text field and the rows of `FindModel` that match it.
      *
      * Owned by EditorLayoutWidget, which calls Open() on view.commandPalette and Draw() once per frame inside its window.
-     * It fades in as it opens. Up and Down move the selection, Enter or a click chooses, Esc or a click outside closes. Draw returns the chosen
-     * command after the popup is closed; the caller emits EditorCommandEvent, so a command that opens a popup of its own
-     * does not do it from inside this one.
+     * It fades in as it opens. Up and Down move the selection, Enter or a click chooses, Esc or a click outside closes. Nothing is selected while the first row
+     * ends the session, so a plain Enter never does that. Draw returns the chosen row after the popup is closed; the caller goes there (`JumpToFound`), so a
+     * command that opens a popup of its own does not do it from inside this one.
      */
     class CommandPalette {
     public:
         void Open() {
             _openRequested = true;
-            _matches.Invalidate();
         }
 
-        /// Draws the popup over the editor's table; returns the id of the chosen command, or an empty PoolString
-        PoolString Draw(const HotkeyMap& hotkeys) {
-            return Draw(hotkeys, GetEditorCommands(), 0);
-        }
+        /**
+         * Draws the popup over @p field, or in the upper middle of the screen without one. @p gather is asked for what to search when the list opens, and
+         * again when @p version, which has to move whenever the commands are another list, moved while it is open. Returns what was chosen.
+         */
+        [[nodiscard]] Optional<FindKey> Draw(FunctionRef<FindSources()> gather, uint64_t version, const Optional<FindFieldRect>& field);
 
-        /// Draws the popup over @p commands. @p version has to move whenever they are another list, also in the same memory: the palette holds
-        /// pointers into it and drops them then
-        PoolString Draw(const HotkeyMap& hotkeys, Span<const EditorCommand> commands, uint64_t version);
+        /// For a test, which gives it the files and the watcher it reads
+        [[nodiscard]] FindModel& GetModel() {
+            return _model;
+        }
 
     private:
+        /// Makes the rows of the query and keeps the selection on them
+        void UpdateRows();
+        /// Draws the rows and, after the last one of a capped kind, how many are left out; returns the row that was clicked, or -1
+        [[nodiscard]] int DrawRows(bool scrollToSelected) const;
+
+        FindModel _model;
         char _query[kMaxPaletteQueryLength + 1] = {};
-        int _selected = 0;
+        int _selected = -1;  // -1: none
+        /// The row the person moved to, kept over rows that are made again; none while the selection is the default one
+        Optional<FindKey> _picked;
         bool _openRequested = false;
         bool _focusQuery = false;
         Fade _fade;
-        // The filtered rows and, parallel to them, the chord text of each; both change only with the query and the list
-        CommandMatchList _matches;
-        Vector<String> _chordTexts;
         uint64_t _commandsVersion = 0;
     };
 

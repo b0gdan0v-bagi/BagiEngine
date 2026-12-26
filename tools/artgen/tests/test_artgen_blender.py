@@ -190,6 +190,20 @@ def test_every_vertex_has_at_most_four_influences_that_sum_to_one(skinned):
 
 
 @needs_blender
+def test_a_decimated_skin_keeps_its_influences_weights_and_joints(models, tmp_path):
+    target = tmp_path / "skinned.glb"
+    report, code = clean(models / "skinned.glb", target, "--triangles", "1000")
+    assert code == 0, report
+    cleaned = Glb(target)
+    assert cleaned.triangles() <= 1000 < Glb(models / "skinned.glb").triangles()
+    for influences, error, sets in cleaned.vertex_influences():
+        assert influences <= report["settings"]["influencesPerVertex"]
+        assert error < WEIGHT_ERROR
+        assert sets == ["JOINTS_0"]
+    assert cleaned.joints() == [engine_metrics(target)["joints"]] == [report["joints"]["after"]]
+
+
+@needs_blender
 def test_the_clip_animates_only_nodes_that_exist_and_the_kept_joints(skinned):
     _, original, cleaned, _ = skinned
     assert len(cleaned.json["animations"]) == len(original.json["animations"]) == 1

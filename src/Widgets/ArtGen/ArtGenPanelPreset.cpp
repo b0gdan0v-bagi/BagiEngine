@@ -1,3 +1,4 @@
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -15,20 +16,7 @@ namespace BECore {
         constexpr StringView kNotSavedYet = "not saved yet";
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
         constexpr StringView kNoSize = "(the provider's own)";
-
-        /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
-        StringView CutAtBoundary(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            constexpr unsigned char kContinuationMask = 0xC0;
-            constexpr unsigned char kContinuation = 0x80;
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-                --end;
-            }
-            return text.substr(0, end);
-        }
+        constexpr StringView kComfyTitle = "ComfyUI";
 
         /// Copies a text the view holds into a buffer of the form, cut at a character boundary to fit with its terminator; true when the buffer changed
         template <size_t TSize>
@@ -36,7 +24,7 @@ namespace BECore {
             if (text == StringView(buffer)) {
                 return false;
             }
-            const StringView cut = CutAtBoundary(text, TSize - 1);
+            const StringView cut = Utf8::CutToBytes(text, TSize - 1);
             std::copy(cut.begin(), cut.end(), buffer);
             buffer[cut.size()] = '\0';
             return true;
@@ -56,19 +44,8 @@ namespace BECore {
             return maxSize == 0 ? String("original size") : Format("{} px", maxSize);
         }
 
-        const ArtGenWorkflowInput* FindInput(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
-            if (inputs != nullptr) {
-                for (const ArtGenWorkflowInput& input : *inputs) {
-                    if (StringView(input.name) == name) {
-                        return &input;
-                    }
-                }
-            }
-            return nullptr;
-        }
-
         int32_t DefaultSideOf(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
-            const ArtGenWorkflowInput* input = FindInput(inputs, name);
+            const ArtGenWorkflowInput* input = inputs != nullptr ? FindArtGenWorkflowInput(*inputs, name) : nullptr;
             return input != nullptr && input->defaultValue.kind == ArtGenInputKind::Integer ? static_cast<int32_t>(input->defaultValue.integer) : 0;
         }
 
@@ -190,12 +167,12 @@ namespace BECore {
         touched = CopyIntoBuffer(StringView(view.title), _form.title) || touched;
         touched = CopyIntoBuffer(StringView(view.prompt), _form.prompt) || touched;
         touched = CopyIntoBuffer(StringView(view.negative), _form.negative) || touched;
-        if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < status.providers.size()) {
+        if (view.providerIndex != _shownProviderIndex && view.providerIndex >= 0 && static_cast<size_t>(view.providerIndex) < view.providers.size()) {
             if (touched) {
                 _form.Touch();
             }
             // The switch drops what the new provider cannot take, so no other edit of this frame is applied
-            _form.SetProvider(status.providers[view.providerIndex], status.workflows);
+            PickProvider(view.providerIndex);
             return;
         }
         const ArtGenProvider* provider = FormProvider();
@@ -355,7 +332,8 @@ namespace BECore {
 
     void ArtGenPanelModel::RefreshProviderRows() {
         ArtGenPresetView& view = _view.preset;
-        const auto& providers = GetSession().GetServiceStatus().providers;
+        const ArtGenSession& session = GetSession();
+        const auto& providers = session.GetServiceStatus().providers;
         view.providers.clear();
         view.providerIndex = -1;
         view.providerPreview = _form.GetProvider();
@@ -369,7 +347,32 @@ namespace BECore {
                 view.providerPreview = provider.title;
             }
         }
-        view.choosesProvider = providers.size() > 1;
+        _comfyRow = -1;
+        _gpuRow = -1;
+        if (session.IsGpuEnabled()) {
+            const bool comfy = !_form.IsEmpty() && StringView(_form.GetProvider()) == kArtGenDefaultProvider;
+            const bool comfyListed = std::any_of(providers.begin(), providers.end(), [](const ArtGenProvider& provider) { return StringView(provider.name) == kArtGenDefaultProvider; });
+            // The row that goes back from "My GPU machine", where a service of this computer can be had
+            if (!comfyListed && (session.IsLocalServiceAvailable() || session.IsServiceConnected())) {
+                _comfyRow = static_cast<int32_t>(view.providers.size());
+                view.providers.emplace_back().label = String(kComfyTitle);
+                if (comfy) {
+                    view.providerIndex = _comfyRow;
+                    view.providerPreview = String(kComfyTitle);
+                }
+            }
+            if (const ArtGenProvider* gpu = session.FindProvider(kArtGenGpuProvider)) {
+                _gpuRow = static_cast<int32_t>(view.providers.size());
+                ArtGenComboRow& row = view.providers.emplace_back();
+                row.label = gpu->title;
+                row.tooltip = gpu->reason;
+                if (comfy && RunsOnGpu()) {
+                    view.providerIndex = _gpuRow;
+                    view.providerPreview = gpu->title;
+                }
+            }
+        }
+        view.choosesProvider = view.providers.size() > 1 || _gpuRow >= 0;
         _shownProviderIndex = view.providerIndex;
     }
 
@@ -380,7 +383,8 @@ namespace BECore {
         if (view.usesWorkflows) {
             view.hasSize = workflow != nullptr && workflow->HasSize();
         } else {
-            view.hasSize = !_form.IsEmpty() && provider != nullptr && (listed || (FindInput(inputs, "width") != nullptr && FindInput(inputs, "height") != nullptr));
+            view.hasSize = !_form.IsEmpty() && provider != nullptr &&
+                           (listed || (inputs != nullptr && FindArtGenWorkflowInput(*inputs, "width") != nullptr && FindArtGenWorkflowInput(*inputs, "height") != nullptr));
         }
         view.width = _form.width > 0 ? _form.width : DefaultSideOf(inputs, "width");
         view.height = _form.height > 0 ? _form.height : DefaultSideOf(inputs, "height");

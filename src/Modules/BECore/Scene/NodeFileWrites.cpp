@@ -10,7 +10,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kEnabledPath = "enabled";
         constexpr StringView kLayerPath = "layer";
 
         /// What a leaf write cannot say: the places a patch can name but a leaf write cannot reach
@@ -128,8 +127,8 @@ namespace BECore {
 
         std::expected<Vector<ContentWrite>, String> CollectWrites(const IComponent& reference, const IComponent& edited, Span<const StringView> onlyFields) {
             auto writes = CollectObjectWrites(TypedRef::Of(reference), TypedRef::Of(edited), {}, onlyFields);
-            if (writes && reference.IsEnabled() != edited.IsEnabled() && IsWanted(onlyFields, kEnabledPath)) {
-                writes->push_back({String(kEnabledPath), PropertyValue(std::in_place_type<bool>, edited.IsEnabled())});
+            if (writes && reference.IsEnabled() != edited.IsEnabled() && IsWanted(onlyFields, IComponent::kEnabledFieldName)) {
+                writes->push_back({String(IComponent::kEnabledFieldName), PropertyValue(std::in_place_type<bool>, edited.IsEnabled())});
             }
             return writes;
         }

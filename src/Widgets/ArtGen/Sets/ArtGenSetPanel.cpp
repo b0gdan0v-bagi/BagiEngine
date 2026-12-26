@@ -7,6 +7,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
@@ -105,8 +106,35 @@ namespace BECore {
             }
         }
 
+        /// The bar of an order on "My GPU machine": where it is, and what holds it up
+        void DrawGpuProgress(const ArtGenSession& session) {
+            const ArtGenRun& run = session.GetRun();
+            char stage[kLabelSize];
+            FormatArtGenGpuStage(session, stage, sizeof(stage));
+            if (run.state == ArtGenRunState::Queued) {
+                ImGui::TextDisabled("%s: %s", run.jobName.c_str(), stage);
+            } else {
+                char overlay[kLabelSize];
+                std::snprintf(overlay, sizeof(overlay), "%s: %s", run.jobName.c_str(), stage);
+                ImGui::ProgressBar(run.GetFraction(), ImVec2(-1.0f, 0.0f), overlay);
+            }
+            if (!run.note.empty()) {
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextDisabled("%s", run.note.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            if (run.cancelRequested) {
+                ImGui::TextDisabled("Cancelling...");
+            }
+        }
+
         /// The bar of the run in work: image n of N, step a of b
-        void DrawRunProgress(const ArtGenRun& run) {
+        void DrawRunProgress(const ArtGenSession& session) {
+            const ArtGenRun& run = session.GetRun();
+            if (run.target == ArtGenTarget::Gpu) {
+                DrawGpuProgress(session);
+                return;
+            }
             if (run.state == ArtGenRunState::Queued) {
                 ImGui::TextDisabled("Waiting for the service to take the job...");
                 return;
@@ -260,16 +288,21 @@ namespace BECore {
         char more[kMoreSize];
         FormatArtGenReferenceMore(reference, more, sizeof(more));
         char weight[kWeightSize] = {};
-        if (takesWeight) {
+        if (takesWeight && StringView(reference.mode) != kArtGenReferenceSourceMode) {
             const double value = reference.weight ? *reference.weight : ArtGenReferenceDefaultWeight(StringView(reference.mode.data(), reference.mode.size()));
             std::snprintf(weight, sizeof(weight), ", weight %.2f", value);
         }
         std::snprintf(out, size, "%.*s%s (%s%s)", static_cast<int>(file.size()), file.data(), more, reference.mode.c_str(), static_cast<const char*>(weight));
     }
 
-    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight, char* out, size_t size) {
-        if (!makesImages) {
-            std::snprintf(out, size, "No reference: a sound and a model take none.");
+    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, StringView kind, bool takesWeight, char* out, size_t size) {
+        if (kind == kKindAudio) {
+            std::snprintf(out, size, "No reference: a sound takes none.");
+        } else if (kind == kKindModel && !slot) {
+            std::snprintf(out, size, "No picture: every job's model is made from its subject's text. The Generate tab's Reference fills the slot.");
+        } else if (kind == kKindModel) {
+            const StringView file = ArtGenReferenceFileName(StringView(slot->image));
+            std::snprintf(out, size, "Every job makes its model from the picture %.*s; its subject only names it.", static_cast<int>(file.size()), file.data());
         } else if (!slot) {
             std::snprintf(out, size, "No reference: the preset's own reference applies, if it has one. Use as reference fills the slot.");
         } else {
@@ -286,6 +319,14 @@ namespace BECore {
         const bool inWork = session.IsRunInWork() && StringView(session.GetRun().setName) == StringView(set.name);
         if (inWork || CountJobs(set, ArtGenSetJobState::Pending) == 0) {
             return false;
+        }
+        if (set.target == ArtGenTarget::Gpu) {
+            if (session.CanStartJobOf(set)) {
+                return false;
+            }
+            const ArtGenProvider* row = session.FindProvider(kArtGenGpuProvider);
+            std::snprintf(out, size, "Its jobs wait for My GPU machine: %s", row != nullptr && !row->reason.empty() ? row->reason.c_str() : "it is not available here");
+            return true;
         }
         if (!session.IsServiceConnected()) {
             std::snprintf(out, size, "Its jobs wait for the generation service");
@@ -358,7 +399,7 @@ namespace BECore {
         const auto& palette = GetImGuiPalette();
         DrawSubjectRows();
         char referenceLine[kLabelSize];
-        FormatArtGenQueueReference(session.GetReferenceSlot(), form.makesImages, form.takesWeight, referenceLine, sizeof(referenceLine));
+        FormatArtGenQueueReference(session.GetReferenceSlot(), form.kind, form.takesWeight, referenceLine, sizeof(referenceLine));
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", referenceLine);
         ImGui::PopTextWrapPos();
@@ -387,7 +428,7 @@ namespace BECore {
         }
 
         const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
-        const ArtGenReference* sent = form.makesImages && slot ? &*slot : nullptr;
+        const ArtGenReference* sent = form.kind == kKindImage && slot ? &*slot : nullptr;
         DrawQueuePrice(session.QuoteOfForm(form.preset, ArtGenSubjectCount(_subjectRows), _count, sent), session.SpendOf(StringView(form.preset.GetProvider())));
 
         // A queued set clears the rows, so the button is off until the next subject is typed: it says so
@@ -403,7 +444,7 @@ namespace BECore {
                 request.count = _count;
                 request.seed = _randomSeed ? Optional<int64_t>() : Optional<int64_t>(_seed);
                 request.name = String(_setName);
-                request.reference = ArtGenSlotToSend(session.GetReferenceSlot(), form.makesImages, form.takesWeight);
+                request.reference = ArtGenSlotToSend(session.GetReferenceSlot(), form.kind, form.takesWeight);
                 // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
                 if (form.preset.IsDirty()) {
                     request.preset = String(form.preset.name);
@@ -460,7 +501,7 @@ namespace BECore {
         const ImGuiStyle& style = ImGui::GetStyle();
         const auto& sets = session.GetSets();
         const float lines = static_cast<float>(std::min(sets.size(), kSetListLines));
-        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders);
+        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         for (size_t i = sets.size(); i-- > 0;) {
             const ArtGenSet& set = sets[i];
             ImGui::PushID(set.name.c_str());
@@ -498,7 +539,7 @@ namespace BECore {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", set.preset.c_str());
         if (set.reference) {
-            // The file name is the label, the mode and weight the tooltip: a set is judged by what it was made from
+            // The file name, mode and weight are the label, the path the tooltip: a set is judged by what it was made from
             char summary[kLabelSize];
             FormatArtGenReferenceSummary(*set.reference, ArtGenTakesReferenceWeight(session.FindProvider(session.ProviderOfSet(set))), summary, sizeof(summary));
             ImGui::SameLine();
@@ -508,7 +549,7 @@ namespace BECore {
 
         const ArtGenRun& run = session.GetRun();
         if (StringView(run.setName) == StringView(set.name) && (run.state == ArtGenRunState::Queued || run.state == ArtGenRunState::Running)) {
-            DrawRunProgress(run);
+            DrawRunProgress(session);
         }
 
         char wait[kWaitSize];
@@ -627,14 +668,18 @@ namespace BECore {
             }
         }
         auto& resources = CoreManager::GetResourceManager();
-        const Path root{StringView(session.GetAppRoot())};
+        // Made only for a thumbnail to load: a Path allocates, and every shown row is synced in every frame
+        Optional<Path> root;
         for (const ArtGenSetVariant& variant : job.variants) {
             if (FindThumb(row, variant.seed) != nullptr) {
                 continue;
             }
+            if (!root) {
+                root.emplace(StringView(session.GetAppRoot()));
+            }
             Thumb thumb;
             thumb.seed = variant.seed;
-            const Path file = AbsoluteInSet(root, StringView(set.name), StringView(variant.file));
+            const Path file = AbsoluteInSet(*root, StringView(set.name), StringView(variant.file));
             const auto info = file.Empty() ? Optional<FileInfo>() : GetFileInfo(file);
             if (!info || info->kind != FileKind::File) {
                 thumb.missing = true;
@@ -648,7 +693,7 @@ namespace BECore {
                     }
                     // A name AbsoluteInSet refuses (`..`) gives an empty path, which reads as no verdict
                     if (!variant.provenance.empty()) {
-                        thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(root, StringView(set.name), StringView(variant.provenance)));
+                        thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(*root, StringView(set.name), StringView(variant.provenance)));
                     }
                 }
             }
@@ -732,7 +777,8 @@ namespace BECore {
         while (clipper.Step()) {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 ImGui::PushID(i);
-                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 DrawJobRow(session, set, static_cast<size_t>(i), columns, sound);
                 ImGui::EndChild();
                 ImGui::PopID();

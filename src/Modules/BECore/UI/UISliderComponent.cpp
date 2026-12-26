@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
@@ -132,6 +133,10 @@ namespace BECore {
         return true;
     }
 
+    bool UISliderComponent::ClaimsDrag(const UIElement& owner, bool horizontal) const {
+        return horizontal && !owner.IsDisabled();
+    }
+
     void UISliderComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
         if (owner.rect.IsEmpty()) {
             return;
@@ -157,7 +162,12 @@ namespace BECore {
         _hasLastValue = true;
         _lastValue = value;
         _lastEmitted = PoolString::Intern(FormatValue(value));
-        InputEvents::ActionEvent::Emit(action, _lastEmitted);
+        InputEvents::ActionEvent::Emit(action, _lastEmitted, owner.canvasNode);
+    }
+
+    void UISliderComponent::OnRecycled(UIElement& /*owner*/) {
+        _hasLastValue = false;
+        _lastEmitted = {};
     }
 
     void UISliderComponent::OnPress(UIElement& owner, float x, float /*y*/) {
@@ -168,6 +178,13 @@ namespace BECore {
 
     void UISliderComponent::OnDrag(UIElement& owner, float x, float /*y*/) {
         Follow(owner, x);
+    }
+
+    void UISliderComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UISliderComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+        }
     }
 
 }  // namespace BECore

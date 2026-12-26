@@ -10,6 +10,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Text/TextSettings.h>
+#include <BECore/UI/UIListItemScope.h>
 
 namespace BECore {
 
@@ -167,7 +168,7 @@ namespace BECore {
             }
 
             void CheckSprite(StringView name, PoolString sprite) {
-                if (_sources.library == nullptr) {
+                if (_sources.library == nullptr || UIListItemScope::IsDataToken(sprite)) {
                     return;
                 }
                 const SpriteEntry* const entry = _sources.library->GetSprite(sprite);

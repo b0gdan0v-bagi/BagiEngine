@@ -104,6 +104,28 @@ namespace BECore::Fuzz {
             return writer.bytes;
         }
 
+        /// Structs, lists and links as arguments: a struct, a list of them, a tree that holds itself, and what a call refuses
+        Vector<uint8_t> MakeComposite() {
+            Writer writer;
+            writer.Begin(Op::Root).Name("calls");
+            writer.Begin(Op::Table).Byte(3).Name("id").Value(int64_t{1}).Name("weight").Value(2.0).Name("label").Text("a text");  // table 0
+            writer.Begin(Op::Table).Byte(2).Name("").Value(ScriptTable{0}).Name("").Value(ScriptTable{0});                        // table 1
+            writer.Begin(Op::Table).Byte(3).Name("").Value(int64_t{1}).Name("").Value(int64_t{2}).Name("").Value(int64_t{3});     // table 2
+            writer.Begin(Op::Table).Byte(2).Name("id").Value(int64_t{4}).Name("children").Value(ScriptTable{4});                  // table 3
+            writer.Begin(Op::Table).Byte(1).Name("").Value(ScriptTable{3});                                                       // table 4
+            writer.Begin(Op::Table).Byte(2).Name("").Value(NodeId{1}).Name("").Value(NodeId{2});                                  // table 5
+            writer.Begin(Op::Call).Handle(0).Name("Total").Byte(1).Value(ScriptTable{2});
+            writer.Begin(Op::Call).Handle(0).Name("Total").Byte(1).Value(ScriptTable{0});
+            writer.Begin(Op::Call).Handle(0).Name("Leaf").Byte(2).Value(ScriptTable{0}).Value(ScriptTable{0});
+            writer.Begin(Op::Call).Handle(0).Name("Leaf").Byte(2).Value(ScriptTable{0}).Value(ScriptTable{3});
+            writer.Begin(Op::Call).Handle(0).Name("Leaves").Byte(1).Value(ScriptTable{1});
+            writer.Begin(Op::Call).Handle(0).Name("Leaves").Byte(2).Value(ScriptTable{1}).Value(ScriptTable{3});
+            writer.Begin(Op::Call).Handle(0).Name("Collect").Byte(1).Value(ScriptTable{1});
+            writer.Begin(Op::Call).Handle(0).Name("Follow").Byte(2).Value(NodeId{1}).Value(ScriptTable{5});
+            writer.Begin(Op::Call).Handle(0).Name("Follow").Byte(3).Value(NodeId{3}).Value(ScriptTable{5}).HandleValue(0);
+            return writer.bytes;
+        }
+
         /// Handles that end: a detach, a followed object that dies and one that ends its handle when told of a write
         Vector<uint8_t> MakeLifetimes() {
             Writer writer;
@@ -137,6 +159,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kScriptCallFolder, "math.bin", MakeMath()});
         seeds.push_back({kScriptCallFolder, "calls.bin", MakeCalls()});
         seeds.push_back({kScriptCallFolder, "lifetimes.bin", MakeLifetimes()});
+        seeds.push_back({kScriptCallFolder, "composite.bin", MakeComposite()});
     }
 
 }  // namespace BECore::Fuzz

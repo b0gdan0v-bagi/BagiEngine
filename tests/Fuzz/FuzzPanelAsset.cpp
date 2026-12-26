@@ -58,6 +58,8 @@ namespace BECore::Fuzz {
                 Text(asset.title);
                 Text(asset.command);
                 Text(asset.category);
+                Text(asset.tab);
+                Text(asset.icon);
                 Text(asset.titleBind);
                 Binding(asset.titleBind, false);
                 if (!IsWellFormedId(asset.id) || asset.width < 0.0f || asset.height < 0.0f || asset.sources.size() > PanelAssetLimits::kMaxSources) {
@@ -328,6 +330,9 @@ namespace BECore::Fuzz {
                     Text(button->argument);
                     Text(button->enableWhen);
                     Text(button->fillWhen);
+                    Text(button->textBind);
+                    Text(button->disabledTooltip);
+                    Binding(button->textBind, false);
                     if (button->command.empty()) {
                         Fail();
                     }
@@ -402,6 +407,14 @@ namespace BECore::Fuzz {
                     Text(dropdown->icon);
                     Text(dropdown->enableWhen);
                     Text(dropdown->openCommand);
+                    Text(dropdown->textBind);
+                    Text(dropdown->openRequestBind);
+                    Text(dropdown->disabledTooltip);
+                    if (dropdown->overflow) {
+                        Overflow(*dropdown, parent);
+                    }
+                    Binding(dropdown->textBind, false);
+                    Binding(dropdown->openRequestBind, false);
                     if ((dropdown->text.empty() && dropdown->icon.empty()) || _dropdownDepth > 0 || _popupDepth > 0 || ++_dropdownCount > PanelAssetLimits::kMaxDropdowns) {
                         Fail();
                     }
@@ -418,8 +431,24 @@ namespace BECore::Fuzz {
                     if (parent == nullptr || !parent->Is<PanelTabs>() || tab->title.empty() || ++_tabCount > PanelAssetLimits::kMaxTabs) {
                         Fail();
                     }
+                } else if (element.Is<PanelSpacer>()) {
+                    if (parent == nullptr || !parent->Is<PanelRow>()) {
+                        Fail();
+                    }
                 } else if (!element.Is<PanelRow>()) {
                     Fail();  // the base class: no `type`, or one that is no kind
+                }
+            }
+
+            void Overflow(const PanelDropdown& dropdown, const PanelElement* parent) {
+                if (parent == nullptr || !parent->Is<PanelRow>() || parent->elements.back().Get() != &dropdown) {
+                    Fail();
+                    return;
+                }
+                for (const IntrusivePtr<PanelElement>& sibling : parent->elements) {
+                    if (sibling != nullptr && (sibling->Is<PanelSpacer>() || sibling->Is<PanelPopup>())) {
+                        Fail();
+                    }
                 }
             }
 

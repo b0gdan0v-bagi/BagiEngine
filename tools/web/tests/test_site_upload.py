@@ -19,6 +19,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
@@ -48,6 +49,7 @@ class SiteHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         record = {"method": self.command, "path": self.path, "headers": {key.lower(): value for key, value in self.headers.items()}}
         server.requests.append(record)
+        server.recorded.set()
         mode, status = server.script.pop(0) if server.script else (server.mode, server.status)
         if mode == "read":
             record["body"] = self.rfile.read(length)
@@ -85,6 +87,8 @@ class RecordingServer(http.server.ThreadingHTTPServer):
         self.answer = b"{}"
         self.extra_headers: dict[str, str] = {}
         self.release = threading.Event()
+        # a client that gives up at its own timeout can be ahead of the server's thread: wait for this before counting requests
+        self.recorded = threading.Event()
 
     @property
     def port(self) -> int:
@@ -563,6 +567,7 @@ class UploadPutTest(SiteUploadTestCase):
         server = self.start_server()
         server.mode = "hang"
         self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
 
@@ -718,6 +723,49 @@ class DriveUploadTest(SiteUploadTestCase):
         error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=self.which, runner=self.bagi_ci)
         self.assertIn("PermissionError", str(error))
 
+    def test_output_that_is_not_utf_8_is_a_line_that_is_no_json(self) -> None:
+        tar_path, sha = self.package()
+        script = "import sys; sys.stdout.buffer.write(bytes([0xff, 0xfe, 0x0a]))"
+
+        def runner(command, **kwargs):
+            return subprocess.run([sys.executable, "-c", script], **{"encoding": "utf-8", **kwargs})
+
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=self.which, runner=runner)
+        self.assertIn("not a JSON object", str(error))
+
+    def test_a_refused_certificate_and_an_unknown_host_end_at_once(self) -> None:
+        tar_path, sha = self.package()
+        failures = {
+            "certificate": ssl.SSLCertVerificationError(1, "certificate verify failed"),
+            "unknown host": socket.gaierror(socket.EAI_NONAME, "name not known"),
+        }
+        for name, failure in failures.items():
+            with self.subTest(name):
+                self.slept.clear()
+                tries: list[str] = []
+                error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=self.failing(failure, tries),
+                                     sleep=self.slept.append, which=self.which, runner=FakeBagiCi())
+                self.assertIn(type(failure).__name__, str(error))
+                self.assertEqual((len(tries), self.slept), (1, []))
+
+    def test_a_name_that_could_not_be_looked_up_just_now_is_tried_again(self) -> None:
+        tar_path, sha = self.package()
+        tries: list[str] = []
+        failure = socket.gaierror(socket.EAI_AGAIN, "temporary failure in name resolution")
+        self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=self.failing(failure, tries),
+                     sleep=self.slept.append, which=self.which, runner=self.bagi_ci)
+        self.assertEqual(len(tries), len(site_upload.RETRY_WAIT_SECONDS) + 1)
+
+    def failing(self, failure: OSError, tries: list[str]):
+        """A `connect` whose connections fail with `failure` when they are made; `tries` gets the host of each."""
+
+        class Failing(http.client.HTTPConnection):
+            def connect(self) -> None:
+                tries.append(self.host)
+                raise failure
+
+        return lambda host, timeout: Failing(host, timeout=timeout)
+
     def test_a_missing_bagi_ci_is_refused_before_it_is_run(self) -> None:
         tar_path, sha = self.package()
         error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=lambda name: None, runner=self.bagi_ci)
@@ -788,6 +836,7 @@ class DriveUploadTest(SiteUploadTestCase):
         server = self.start_server()
         server.mode = "hang"
         self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
 
@@ -912,6 +961,12 @@ class MainCheckoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             main = Path(temp) / "main"
             main.mkdir()
+            empty = Path(temp) / "empty.gitconfig"
+            empty.write_text("", encoding="utf-8")
+            # the user's git config, with its signing and hooks, stays out of the temporary repository
+            config = unittest.mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_SYSTEM": str(empty)})
+            config.start()
+            self.addCleanup(config.stop)
             run = lambda *args: subprocess.run(["git", "-C", str(main), *args], capture_output=True, check=True)  # noqa: E731
             run("init", "-q")
             run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first")

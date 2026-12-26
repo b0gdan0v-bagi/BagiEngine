@@ -7,15 +7,16 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 `DrawComponentCard` (`ComponentCard.h`) draws one component of the inspected node.
 
 - The enabled checkbox writes the saved flag through `SetEnabled`, not through the inspector, which skips the hidden field: "Reset" leaves it, "Copy" holds it. A click calls `OnPropertyWritten("enabled")`.
-- The card changes no node: "Remove" and "Apply to prefab" are answers the widget acts on after the loop over the components.
+- The card changes no node: "Remove", "Move up" / "Move down" and "Apply to prefab" are answers the widget acts on after the loop over the components.
+- **A node with several scripts** has a card per script, named by `IComponent::GetInstanceLabel()` (no name of a script class is in `Widgets`). Everything a card does is of its own component: the menu, the body, the undo step, the marks. The move items stand only while the node holds several of the class and move among those (`SceneEditHistory::MoveComponent`). Whether a card is open is keyed by the component's type and its place among that type (`ImGui::SetNextItemStorageID`), not by node or card place: the next node with such a component shows it open, and after a move it stays with the place among the type.
 - "Reset" (`ComponentDefaults::ResetAll`) drops every mark of the component and never touches a canvas's elements. "Copy" puts the scene file's `<component>` element on the clipboard; there is no paste.
-- `tools/qa/bagi_qa_editor.py` finds a card and its controls by the labels `<glyph> <type name>##card`, `...##card_enabled` and `...##card_menu`.
+- `tools/qa/bagi_qa_editor.py` finds a card and its controls by the labels `<glyph> <type name>##card` (`<glyph> <type name> (<instance label>)###card` for a class that allows several), `...##card_enabled` and `...##card_menu`.
 
 ## Undo and redo
 
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
-- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
+- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
 - **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
 - **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).
@@ -26,10 +27,15 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 **A save by a control client** (`SceneSavedEvent`) writes the scene file only. It clears the unsaved mark unless a pending rect has to go into a node file (`UINodeFileSession::PendingFiles`: a node file with one top-level instance), which only the editor's Save writes.
 
-## Scenes panel
+## Pieces of a streamed world
 
-`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
+The card of a `WorldStreamingComponent` has the section "Pieces in the scene" (`WorldPiecesSection`, over `WorldPieceEdit`, no ImGui) while the scenes are edited; what an opened piece is: `src/Modules/BECore/Scene/Streaming/CLAUDE.md`, "Opened pieces".
 
+## Scene switcher
+
+`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) names the open scene and lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
+
+- **It is a `Bar`, not a panel.** Both top bars draw it through the slot `sceneSwitcher`, so its models run and its questions stand with the list closed. The two modals are beside the dropdown in the asset: one inside it would not be reached while the list is closed. The phone's bar has no room for a name, so in a paged layout the model gives an empty label and the button is its icon.
 - **A switch is `SceneManager::SetActiveScene` and nothing more**; the widget follows in its next `Update`, also with its window closed. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
 - **Discard is a real discard** (`ReloadSceneFromConfig`); when the file cannot give the scene back nothing changes.
 - **New saves at once** (`ISceneEditorHost::SaveActiveScene()`); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.
@@ -50,10 +56,10 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 
 ## Play and Stop
 
-A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes.
+A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes. A replacement of nodes with no Stop (`Edit/CLAUDE.md`, "A changed node file"; also during a Play) comes with the same two events.
 
 - **Whoever keeps a pointer to a node, a component or a canvas element drops it at `ScenesWillRestoreEvent`**, also while its window is closed, and also a pointer it only compares (a new node may take its address). The widget announces an empty selection and element there, so the panels that follow let go too; the Add dialogs close.
-- The selection at Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id (a widget made during the Play takes the one at the Stop), without the canvas element. The rects waiting for a node file are noted again, as after an undo.
+- The selection at Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id (a widget made during the Play takes the one at the Stop), without the canvas element. A replacement with no Stop (`PlaySession::IsStopping()` is false) selects what was selected just before it and leaves the Play's selection to the Stop. The rects waiting for a node file are noted again, as after an undo.
 - **Save** is refused while the session blocks it (`IsSaveBlocked`): neither the scene nor a node file is written. The inspector stays editable, and the Stop discards what it changes.
 
 ## Defaults and marks
@@ -61,6 +67,8 @@ A Stop of the play session makes every node of the loaded scenes anew while the 
 `ComponentDefaults` compares top-level fields only, so a change inside a struct or a list marks and resets the whole field. A reset runs `OnPropertyWritten` and nothing else, so a component that derives one field from another does it there.
 
 With a `ComponentBaseline` (the defaults, or the node file), `RenderComponentInspector` draws a bar and a reset arrow in the indent left of a differing field; they take no room, so no field id moves. A `readonly` field and a locked node have no arrow. A click removes that field's touch mark only.
+
+The marks of what a control client did to a field, the flash, "changed: <client>" and the pending "was <value>", come in through `ComponentTouches` (`src/Widgets/Feedback/CLAUDE.md`, "Touched nodes").
 
 ## Prefab overrides
 
@@ -82,8 +90,8 @@ A top-level field of a component shows one tooltip composed by `FieldTooltips` i
 The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of a component class's fields.
 
 - The model has a `FieldHelp` of its own, so what is typed reaches no tooltip before Save.
-- Save emits `FieldHelpSavedEvent`: an app file it has just made is no config of `ConfigManager`, so no `ConfigChangedEvent` would tell.
-- The panel's `config` row in `editor_state` has the Config Editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
+- Save emits `FieldHelpSavedEvent`: for an app file it has just made, `ConfigChangedEvent` comes only while the files are watched (`fileWatch`), and later than the save.
+- The panel's `config` row in `editor_state` has the config editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
 
 ## The transform and the rect
 
@@ -101,6 +109,7 @@ The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of 
 ## Inspector details
 
 - **References** (`ImGuiPropertyVisitor.h`). A node or component reference can be picked only where the card gives a `ReferenceHost`: the pick asks `SceneEditorEdits::MakeReference`, so the ids and the field are one step. A component of a node file window stands in no scene and shows the text.
+- **Names on the left.** The component cards, local and of an attached program, are drawn inside `ScopedNamesOnLeft` (`FieldDrawers.h`), so a value keeps the column's width and its name is read at the start width of the panel; no other host of the visitor or of the drawers pushes it. The name comes first (`BeginNamedValue`) and the widget is labelled `##<name>##<id>`: a lookup by `<name>##` still finds it, one by the part before `##` does not. A custom inspector takes its label from `BeginNamedLabel`. A tooltip drawn between the name and its value takes the value's width, so the field's text goes in with the name.
 - **Numbers.** A custom inspector draws a number with `DrawNumber` (`NumberField.h`), whose name also drags it. The field keeps the label `##<id>`, which the QA helpers match; the name is a separate item, `<name>##label_<id>`.
 - **Custom inspectors** name the fields they draw at `RegisterComponentInspector`, so the generic visitor draws the rest; with no names one stands for the whole component, and a new field is not shown.
 - **Sprite pickers.** The sprite renderer's sprite and texture show read-only text (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"): `ReloadTexture` loads at every change, so a typed name would load at every key.

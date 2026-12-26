@@ -7,9 +7,10 @@
 
 namespace BECore {
 
+    class InputMap;
     class UIInput;
 
-    /// What a press in the editor viewport is for: Play hands it to the game as the window would, Edit keeps it for the editor
+    /// What a press in the editor viewport is for, "Clicks: App / Editor" to a person: Play hands it to the game as the window would, Edit keeps it for the editor
     CORE_ENUM(ViewportInputMode, uint8_t, Play, Edit)
 
     /// Where one press goes
@@ -33,6 +34,30 @@ namespace BECore {
     /// True when the pointer moved from (@p startX, @p startY) to (@p nowX, @p nowY) far enough, in x or in y, for a box selection
     [[nodiscard]] bool IsBoxSelectDrag(float startX, float startY, float nowX, float nowY, float threshold = kBoxSelectMinDrag);
 
+    /// Holds a drag back until the pointer has left the press by kBoxSelectMinDrag, so that a press that did not move changes nothing; from then on the drag follows the pointer,
+    /// back over the press too. Screen units
+    class ViewportDragLatch {
+    public:
+        void Press(Vec2 at) {
+            _start = at;
+            _open = false;
+        }
+
+        /// The pointer is at @p now; true once it has moved far enough since the press
+        bool Follow(Vec2 now) {
+            _open = _open || IsBoxSelectDrag(_start.x, _start.y, now.x, now.y);
+            return _open;
+        }
+
+        [[nodiscard]] bool IsOpen() const {
+            return _open;
+        }
+
+    private:
+        Vec2 _start;
+        bool _open = false;
+    };
+
     /// The bits of the `modifiers` field of the viewport events (kSelectionModifierCtrl, kSelectionModifierShift of SceneSelection.h) for the keys held
     [[nodiscard]] uint32_t SelectionModifiersOf(bool ctrl, bool shift);
 
@@ -46,6 +71,8 @@ namespace BECore {
         float y = 0.0f;
         float deltaX = 0.0f;
         float deltaY = 0.0f;
+        float moveX = 0.0f;  // the same delta in window units, which the zoom does not change: what a mouse axis reads
+        float moveY = 0.0f;
         bool hovered = false;  // the pointer is over the image's hit area
         bool down[kViewportButtonCount] = {};
         bool clicked[kViewportButtonCount] = {};    // pressed in this frame
@@ -71,6 +98,8 @@ namespace BECore {
      * The target of a press is decided at the press and kept to its release, so a press and its release always go the same way,
      * even when the mode flips or the modifier is let go in between. In the Editor target the game gets no press, no motion and no
      * wheel, and the press goes to the sink as an edit click.
+     *
+     * A motion `UIInput` did not consume, from a mouse or a pen, also feeds the mouse axes of `InputMap` while no cursor capture is requested.
      */
     class ViewportPointer {
     public:
@@ -79,14 +108,26 @@ namespace BECore {
         /// A frame: motion while the pointer is over the image or a game press is held, the presses and the releases of the buttons, the wheel
         void Forward(const ViewportPointerFrame& frame, ViewportInputMode mode, bool oneOffModifier, UIInput& uiInput, const EditClickSink& editClickSink);
 
-        /// Forgets every held press (the game was paused, the widget dies): no release follows
+        /// Lets go of every held press (the game no longer gets the mouse): a game press is released at a point off the output, so the holder of
+        /// its capture, the app and `InputMap` hear of it and nothing is clicked
+        void Release(UIInput& uiInput);
+
+        /// For a captured cursor, which points at nothing: Release(), and the element under the forwarded mouse or pen is left
+        void PointAtNothing(UIInput& uiInput);
+
+        /// Forgets every held press for a Stop, which releases `InputMap` itself and replaces what holds a capture: no event follows
         void Reset();
+
+        /// Forgets every held press for a widget that dies, which runs no handler of the scene: `InputMap` alone is told its buttons are up
+        void Abandon(InputMap& inputMap);
 
         /// A press that began in the game and is not released yet
         [[nodiscard]] bool IsGameHeld() const;
 
     private:
         ViewportPressTarget _held[kViewportButtonCount] = {};
+        uint32_t _which[kViewportButtonCount] = {};  // of a game press: the `which` its capture and its held button are kept under
+        uint32_t _hovering = 0;                      // the `which` of the last motion of a mouse or a pen the game got
     };
 
 }  // namespace BECore

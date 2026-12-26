@@ -1,6 +1,8 @@
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
@@ -25,6 +27,10 @@ namespace BECore::Demo::Tests {
         /// The guide page reads the example from the source tree, as the pictures of the page do
         Path ExampleScene() {
             return Path(BagiContentRoots::kEngine) / "docs" / "guide" / "examples" / "input-actions" / "config" / "SceneConfig.xml";
+        }
+
+        Path TouchScene() {
+            return Path(BagiContentRoots::kEngine) / "docs" / "guide" / "examples" / "touch-controls" / "config" / "SceneConfig.xml";
         }
 
     }  // namespace
@@ -70,6 +76,70 @@ namespace BECore::Demo::Tests {
         ClickAt(kSkyX, kSkyY);
 
         EXPECT_EQ(Emitter().GetLiveCount(), 0u);
+    }
+
+    /// The example of the page's touch controls, on a touch device
+    class DemoGuideTouchTest : public DemoSceneFixture {
+    protected:
+        void SetUp() override {
+            CoreManager::GetUIEnvironment().SetTouchDeviceOverride(true);
+            CoreManager::GetInputMap().Reload();
+            ASSERT_NO_FATAL_FAILURE(LoadScene(TouchScene()));
+            Draw();
+        }
+
+        void TearDown() override {
+            CoreManager::GetUIEnvironment().SetTouchDeviceOverride(std::nullopt);
+            DemoSceneFixture::TearDown();
+        }
+
+        UICanvasComponent& Controls() const {
+            return Component<UICanvasComponent>("TouchControls");
+        }
+    };
+
+    TEST_F(DemoGuideTouchTest, APressOnTheButtonHoldsJumpAndBurstsTheEmitter) {
+        const Rect button = ElementOf(Controls(), "Jump").rect;
+
+        BECore::Tests::PressLeftAt(button.x + button.w * 0.5f, button.y + button.h * 0.5f);
+        EXPECT_TRUE(CoreManager::GetInputMap().IsDown("Jump"_intern));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(button.x, button.y, false));
+        Update();
+
+        EXPECT_FALSE(CoreManager::GetInputMap().IsDown("Jump"_intern));
+        EXPECT_GT(Component<ParticleEmitterComponent>(kBurst).GetLiveCount(), 0u);
+    }
+
+    TEST_F(DemoGuideTouchTest, AFingerAtTheRightOfTheStickPushesMoveX) {
+        const Rect stick = ElementOf(Controls(), "Stick").rect;
+        const float x = stick.x + stick.w - 1.0f;
+        const float y = stick.y + stick.h * 0.5f;
+
+        BECore::Tests::PressLeftAt(x, y);
+        EXPECT_GT(CoreManager::GetInputMap().GetAxis("MoveX"_intern), 0.0f);
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
+
+        EXPECT_EQ(CoreManager::GetInputMap().GetAxis("MoveX"_intern), 0.0f);
+    }
+
+    TEST_F(DemoGuideTouchTest, ADragOnTheLookAreaMovesTheMouseAxisAndTheButtonAboveItKeepsItsPress) {
+        const Rect area = ElementOf(Controls(), "Look").rect;
+        const Rect button = ElementOf(Controls(), "Jump").rect;
+        const float x = area.x + area.w * 0.25f;
+        const float y = area.y + area.h * 0.25f;
+        InputMap& input = CoreManager::GetInputMap();
+        input.LatchMouseMovement();
+
+        BECore::Tests::PressLeftAt(x, y);
+        CoreManager::GetUIInput().DispatchMouseMotion(BECore::Tests::Motion(x + area.w * 0.25f, y, SDL_BUTTON_LMASK));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
+        input.LatchMouseMovement();
+        EXPECT_GT(input.GetAxis("LookX"_intern), 0.0f);
+        EXPECT_FALSE(input.IsDown("Jump"_intern));
+
+        BECore::Tests::PressLeftAt(button.x + button.w * 0.5f, button.y + button.h * 0.5f);
+        EXPECT_TRUE(input.IsDown("Jump"_intern));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(button.x, button.y, false));
     }
 
 }  // namespace BECore::Demo::Tests

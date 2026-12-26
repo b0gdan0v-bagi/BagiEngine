@@ -1,12 +1,18 @@
 #pragma once
 
 #include <BECore/Application/RunMode.h>
+#include <BECore/Audio/AudioSettings.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
 namespace BECore {
+
+    class SceneManager;
 
     /// Edit: the scenes are edited and the game does not run. Play: it runs
     CORE_ENUM(PlayState, uint8_t, Edit, Play)
@@ -58,15 +64,46 @@ namespace BECore {
          * @brief From Edit: captures the loaded scenes, opens a trial of the scene history, says Play and starts the host. Nothing while playing
          *
          * @param fromEditor An editor asked for it, so the scene cannot be saved until Stop()
+         * @param saves The values of `bagi.store` the game reads and writes until Stop(). On the test values the audio levels are put back by Stop() too
          */
-        void Play(bool fromEditor);
+        void Play(bool fromEditor, ScriptStoreSide saves = ScriptStoreSide::Person);
 
-        /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. Nothing for any other state
+        /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. The store is asked back to the person's values, and the
+        /// audio levels of a Play on the test values are the ones it started with. Nothing for any other state
         void Stop();
 
+        /**
+         * @brief Starts a running game over while the session stays in Play: what a Stop() ends is ended and the scenes come back as @p runStart
+         *
+         * The edits of the run in the scene history go with it, and what the session captured at Play() stays for its Stop(). Nothing unless playing.
+         * Called between the parts of a frame, as Stop().
+         *
+         * @param runStart The host's capture of the scenes when its game started
+         */
+        void RestartRun(const SceneStateSnapshot& runStart);
+
+        /**
+         * @brief RestartRun() with the scenes brought back by @p restore, called between the two events with everything a game left already ended
+         *
+         * @param restore Answers false when not all of it came back, which leaves the history marked changed outside
+         * @return false when nothing is playing, and then @p restore is not called
+         */
+        bool RestartRunWith(FunctionRef<bool(SceneManager& scenes)> restore);
+
+        /// Inside Stop(). A ScenesWillRestoreEvent sent at another time replaces objects with no Stop: the session and its snapshot go on
+        [[nodiscard]] bool IsStopping() const {
+            return _stopping;
+        }
+
+        /// Inside RestartRun(): the replaced objects and what was done to them are thrown away, as by a Stop, and the Play goes on
+        [[nodiscard]] bool IsRestarting() const {
+            return _restarting;
+        }
+
         /// Play() at the next ApplyRequests(); the latest request wins
-        void RequestPlay() {
+        void RequestPlay(ScriptStoreSide saves = ScriptStoreSide::Person) {
             _requested = PlayState::Play;
+            _requestedSaves = saves;
         }
 
         /// Stop() at the next ApplyRequests(); the latest request wins
@@ -96,9 +133,13 @@ namespace BECore {
         IPlayHost* _host = nullptr;
         Optional<SceneStateSnapshot> _snapshot;  // holds a value from a Play() until its Stop() is done
         Optional<PlayState> _requested;
+        Optional<AudioSettings> _levelsAtTestPlay;                  // of a Play on the test values, until its Stop()
+        Optional<QualityLevel> _qualityAtPlay;                      // of a Play, until its Stop()
+        ScriptStoreSide _requestedSaves = ScriptStoreSide::Person;  // of a requested Play
         PlayState _state = PlayState::Play;
         bool _shownByEditor = false;
         bool _stopping = false;  // inside Stop(), whose events and host must not start or end another Play
+        bool _restarting = false;
     };
 
 }  // namespace BECore

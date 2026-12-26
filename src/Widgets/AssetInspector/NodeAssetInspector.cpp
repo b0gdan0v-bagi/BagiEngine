@@ -15,6 +15,9 @@ namespace BECore {
 
         /// A body is at least this tall, in the font size, so a window whose common part is long still shows a tree
         constexpr float kBodyMinHeightEm = 20.0f;
+        // Narrower than the tree's column and this beside it, the node stands under the tree
+        constexpr float kNodeBesideMinWidthEm = 16.0f;
+        constexpr float kStackedTreeHeightEm = 14.0f;
 
         /// The components of a node, as headers whose body is the Scene Editor's inspector of the component: over a node that no scene holds, so no touches,
         /// no baseline and nothing to remove. @p changed is set by the first edit
@@ -94,11 +97,15 @@ namespace BECore {
         }
         const float em = ImGui::GetFontSize();
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, em * kBodyMinHeightEm);
-        ImGui::BeginChild("##tree", ImVec2(em * HierarchyPanel::kColumnWidthInEm, height), true);
+        const bool stacked = ImGui::GetContentRegionAvail().x < em * (HierarchyPanel::kColumnWidthInEm + kNodeBesideMinWidthEm);
+        const ImVec2 tree = stacked ? ImVec2(0.0f, em * kStackedTreeHeightEm) : ImVec2(em * HierarchyPanel::kColumnWidthInEm, height);
+        ImGui::BeginChild("##tree", tree, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         HierarchyPanel::Draw(_tree, _hierarchy);
         ImGui::EndChild();
-        ImGui::SameLine();
-        ImGui::BeginChild("##node", ImVec2(0.0f, height), true);
+        if (!stacked) {
+            ImGui::SameLine();
+        }
+        ImGui::BeginChild("##node", ImVec2(0.0f, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         DrawNode();
         ImGui::EndChild();
     }
@@ -140,10 +147,12 @@ namespace BECore {
         }
         bool changed = false;
         int32_t layer = node->GetLayer();
+        ImGui::BeginDisabled(!TakesSteps());
         if (ImGui::InputInt("Layer", &layer)) {
             node->SetLayer(layer);
             changed = true;
         }
+        ImGui::EndDisabled();
         ImGui::Separator();
         NodeComponentList list(*node, _labels, !TakesSteps(), changed);
         // Nothing is removable, so no removal is asked for

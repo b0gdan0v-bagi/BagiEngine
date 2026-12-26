@@ -136,14 +136,14 @@ def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
-def restart_under_venv(venv: Path, argv: list[str]) -> int:
-    """Runs this script again under `venv`; 77 when there is none or this already is its interpreter."""
+def restart_under_venv(venv: Path, argv: list[str], script: str | Path = __file__) -> int:
+    """Runs `script` again under `venv`; 77 when there is none or this already is its interpreter."""
     python = venv_python(venv)
     if not python.is_file() or Path(sys.prefix).resolve() == venv.resolve():
         print(f"SKIPPED: Playwright is not installed, neither here nor in {venv} (python {ENGINE_ROOT / 'CI' / 'scripts' / 'setup_web_venv.py'} installs it)",
               flush=True)
         return EXIT_SKIPPED
-    command = [str(python), str(Path(__file__).resolve()), *argv]
+    command = [str(python), str(Path(script).resolve()), *argv]
     if sys.platform == "win32":
         return subprocess.run(command).returncode  # exec there starts a new process and loses the exit code
     os.execv(command[0], command)

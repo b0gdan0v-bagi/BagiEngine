@@ -208,7 +208,12 @@ namespace BECore {
             return true;
         }
         if (is(kPreferencesRebind)) {
-            _skipCapture = _hotkeys.StartRebind(argument);
+            // `<command id> <chord>` assigns at once; the row's button sends the id alone and reads the keyboard
+            if (const size_t space = argument.find(' '); space != StringView::npos) {
+                _hotkeys.RebindTo(*settings, argument.substr(0, space), argument.substr(space + 1));
+            } else {
+                _skipCapture = _hotkeys.StartRebind(argument);
+            }
         } else if (is(kPreferencesClear)) {
             _hotkeys.Clear(*settings, argument);
         } else if (is(kPreferencesReset)) {

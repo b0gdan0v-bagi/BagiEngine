@@ -9,6 +9,10 @@
 
 namespace BECore {
 
+    class IComponent;
+    struct Quat;
+    class SceneNode;
+
     /**
      * @brief Error information for deserialization failures
      */
@@ -97,6 +101,20 @@ namespace BECore {
          * @p outView stays as it was.
          */
         virtual bool ReadAttributeView(StringView name, StringView& outView);
+
+        // =================================================================
+        // Links to live objects of a scene (`LinkTraits.h`). A reader that cannot find one reads nothing and answers false, so content that
+        // names one has an unknown key
+        // =================================================================
+
+        virtual bool ReadNodeLink(StringView /*name*/, SceneNode*& /*outNode*/) {
+            return false;
+        }
+
+        /// @p typeName is the class the pointer wants, empty for any component: a reader may let its input leave the class out
+        virtual bool ReadComponentLink(StringView /*name*/, StringView /*typeName*/, IComponent*& /*outComponent*/) {
+            return false;
+        }
 
         // =================================================================
         // Strict values
@@ -192,6 +210,19 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether a load with diagnostics on checks the `required` and `range` of a field; on by default
+         *
+         * Off for a reader of values as a live object held them, which is to hear only of what a load leaves out.
+         */
+        void SetAttributeChecks(bool check) {
+            _attributeChecks = check;
+        }
+
+        bool ChecksAttributes() const {
+            return _attributeChecks;
+        }
+
+        /**
          * @brief The findings recorded under Warn, apart from the errors
          *
          * Same entry as an error and the same limits (ReaderLimits::kMaxRecordedErrors, cut texts).
@@ -238,6 +269,20 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether the current scope has the `Quat` @p name as a turn in degrees rather than by its members
+         *
+         * False but in a reader of a client's message that was told to take such turns: a content file holds the quaternion.
+         */
+        virtual bool IsTurnMember(StringView /*name*/) const {
+            return false;
+        }
+
+        /// Reads a member that `IsTurnMember` said yes to; a refused one is an error of the reader and leaves @p outValue
+        virtual bool ReadTurn(StringView /*name*/, Quat& /*outValue*/) {
+            return false;
+        }
+
+        /**
          * @brief Tell the reader that the current scope has a key that the caller reads by hand
          *
          * A reader that finds keys nobody read (the unknown-key finding) counts it as read. The default does nothing.
@@ -259,6 +304,13 @@ namespace BECore {
          * not unknown keys. The default does nothing.
          */
         virtual void SkipScope() {}
+
+        /**
+         * @brief Say how the value of the next read is written, for a reader whose refusal names it (`a vector {x, y, z}`)
+         *
+         * @p form is borrowed until the refusal of that read: a literal. The default drops it.
+         */
+        virtual void ExpectForm(StringView /*form*/) {}
 
         /**
          * @brief Report content that loaded but looks wrong, at the current path + key; the field keeps what was read
@@ -471,6 +523,7 @@ namespace BECore {
         String _attributeViewText;
         Vector<DeserializeError> _warnings;
         DiagnosticsMode _diagnostics = DiagnosticsMode::Off;
+        bool _attributeChecks = true;
         PoolNameMode _poolNameMode = PoolNameMode::Intern;
         bool _hasRefusedName = false;
         Optional<AssetPurpose> _purposeFilter;

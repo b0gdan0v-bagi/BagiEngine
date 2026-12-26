@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
@@ -30,7 +31,7 @@ MOUNT_FOLDERS = ("config", "assets")
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 # What the editor and the art pipeline keep beside the content and no game reads
 SKIPPED_NAMES = ("imgui.ini",)
-SKIPPED_SUFFIXES = (".artgen.json",)
+SKIPPED_SUFFIXES = (".artgen.json", ".blendsource.json")
 # The folders beside the output: the package while it is made, and the old one while the new one takes its place
 PARTIAL_SUFFIX = ".partial"
 PREVIOUS_SUFFIX = ".previous"
@@ -93,7 +94,9 @@ def _same_file(first: Path, second: Path) -> bool:
 def is_within(path: Path, folder: Path) -> bool:
     """Whether `path` is `folder` or lies below it, also under another spelling of it (a link, another letter case)."""
     folder = folder.resolve()
-    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents))
+    # As written finds a link that lies in the folder, resolved one that leads into it from outside
+    resolved = path.resolve()
+    return any(candidate == folder or _same_file(candidate, folder) for candidate in (path, *path.parents, resolved, *resolved.parents))
 
 
 def _check_replaceable(folder: Path) -> None:
@@ -112,6 +115,20 @@ def _sibling(folder: Path, suffix: str) -> Path:
     return folder.with_name(folder.name + suffix)
 
 
+def app_slug(target: str) -> str:
+    """The last part of the default id of an app: the Android package and the macOS bundle take it, each behind its own prefix."""
+    slug = re.sub(r"[^a-z0-9]", "", target.lower())
+    slug = slug.removeprefix("bagi") or slug
+    if not slug or not slug[0].isalpha():
+        slug = "game" + slug
+    return slug
+
+
+def replaced_folders(out: Path) -> tuple[Path, Path, Path]:
+    """The folders an export into `out` may delete with everything below them: `out` and the two partial_package works in."""
+    return out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)
+
+
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:
     """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the app would read.
 
@@ -124,7 +141,7 @@ def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, bu
             raise PackageError(f"{out} is inside the content folder {content}")
     if is_within(out, build_dir):
         raise PackageError(f"{out} is inside the build folder {build_dir}")
-    for folder in (out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)):
+    for folder in replaced_folders(out):
         _check_replaceable(folder)
 
 

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Generate" title="Generate" command="view.generate" category="Assets" open="false" width="520" height="700">
+<PanelAsset id="Generate" title="Generate" command="view.generate" description="Makes a sprite, a sound or a 3D model from a description" category="Assets" icon="wand-sparkles" place="Left" pin="4" open="false" width="520" height="700">
   <sources>
     <item name="art" model="ArtGenPanelModel"/>
   </sources>
@@ -20,6 +20,21 @@
     <element type="PanelText" id="reason" bind="art.service.reason" wrap="true" visible="art.service.line == NotReady and art.service.hasReason"/>
     <element type="PanelButton" id="stopComfy" icon="square" text="Stop ComfyUI" command="artgen.setup" argument="stop" enableWhen="!art.service.setupBusy and !art.service.runBusy" visible="art.service.line == Ready and art.service.startedHere and art.service.localSetup" tooltip="Stop the generator started from here; frees the GPU"/>
     <element type="PanelText" id="startedByHand" text="ComfyUI was started by hand: close its window to stop it" style="Disabled" visible="art.service.line == Ready and !art.service.startedHere and art.service.localSetup"/>
+
+    <element type="PanelText" id="gpuOnline" icon="server" bind="art.gpu.statusText" style="Success" visible="art.gpu.chosen and art.gpu.statusStyle == Success"/>
+    <element type="PanelText" id="gpuTrouble" icon="circle-alert" bind="art.gpu.statusText" style="Warning" wrap="true" visible="art.gpu.chosen and art.gpu.statusStyle == Warning"/>
+    <element type="PanelText" id="gpuChecking" icon="server" bind="art.gpu.statusText" style="Disabled" visible="art.gpu.chosen and art.gpu.statusStyle == Disabled"/>
+    <element type="PanelText" id="gpuNote" bind="art.gpu.note" style="Disabled" wrap="true" visible="art.gpu.chosen and art.gpu.hasNote"/>
+    <element type="PanelText" id="gpuNotice" bind="art.gpu.notice" wrap="true" visible="art.gpu.chosen and art.gpu.hasNotice"/>
+    <element type="PanelInput" id="gpuAddress" bind="art.gpu.address" hint="https://host[:port]" text="Server" visible="art.gpu.chosen and art.gpu.needsSignIn" tooltip="The address of the server of your GPU machine: https://host, a port allowed; http:// only to this computer"/>
+    <element type="PanelButton" id="gpuPasteToken" icon="clipboard-paste" text="Paste token" command="artgen.pasteToken" visible="art.gpu.chosen and art.gpu.needsSignIn" tooltip="Sign in with the address above and the token in the clipboard. The token is never shown; it stays in a file of the editor's folder that only you can read"/>
+    <element type="PanelRow" id="gpuSignedInRow" visible="art.gpu.chosen and art.gpu.signedIn">
+      <elements>
+        <element type="PanelText" id="gpuSignedIn" bind="art.gpu.signedInText" style="Disabled"/>
+        <element type="PanelButton" id="gpuSignOut" icon="log-out" text="Sign out" command="artgen.signOut" tooltip="Forget the token. An order on its way stays with the project and goes on after the next sign-in"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="gpuError" icon="circle-alert" bind="art.gpu.error" style="Error" wrap="true" visible="art.gpu.chosen and art.gpu.hasError"/>
 
     <element type="PanelText" id="setupDoing" icon="loader" bind="art.setup.doing" style="Disabled" visible="art.setup.busy"/>
     <element type="PanelText" id="setupCurrent" bind="art.setup.current" wrap="true" visible="art.setup.busy and art.setup.hasCurrent"/>
@@ -45,9 +60,9 @@
         <element type="PanelButton" id="notNow" icon="x" text="Not now" command="artgen.setup" argument="dismiss" tooltip="Download nothing"/>
       </elements>
     </element>
-    <element type="PanelText" id="planRemote" icon="cloud" text="Or a generator on another machine: not available yet (comfyui-remote-via-todo)" style="Disabled" visible="art.setup.planShown"/>
+    <element type="PanelText" id="planRemote" icon="cloud" text="Or a generator on another machine: pick My GPU machine as the preset's provider" style="Disabled" visible="art.setup.planShown"/>
     <element type="PanelButton" id="setUp" icon="download" text="Set up..." command="artgen.setup" argument="plan" enableWhen="art.setup.canAct" visible="art.setup.notInstalled" tooltip="See what installing a local generator (ComfyUI and its models) would download, then decide"/>
-    <element type="PanelText" id="remote" icon="cloud" text="A generator on another machine: not available yet (comfyui-remote-via-todo)" style="Disabled" visible="art.setup.notInstalled"/>
+    <element type="PanelText" id="remote" icon="cloud" text="A generator on another machine: pick My GPU machine as the preset's provider" style="Disabled" visible="art.setup.notInstalled"/>
     <element type="PanelButton" id="startGenerator" icon="play" text="Start" command="artgen.setup" argument="start" enableWhen="art.setup.canAct" visible="art.setup.notRunning" tooltip="Start the local generator in the background (the GPU is busy while it runs)"/>
     <element type="PanelText" id="setupBlocked" text="Off while a run or a set is in work or waits (the Set tab can cancel a set)" style="Disabled" wrap="true" visible="art.setup.blocked"/>
 
@@ -73,7 +88,7 @@
     <element type="PanelText" id="presetSaved" bind="art.preset.message" style="Success" wrap="true" visible="art.preset.hasMessage and art.preset.messageStyle == Success"/>
     <element type="PanelText" id="presetFailed" bind="art.preset.message" style="Error" wrap="true" visible="art.preset.hasMessage and art.preset.messageStyle == Error"/>
     <element type="PanelText" id="presetBroken" icon="circle-alert" bind="art.preset.baseError" style="Error" wrap="true" visible="art.preset.hasBaseError"/>
-    <element type="PanelText" id="noList" text="The service has not said which presets and workflows there are yet" style="Disabled" visible="art.preset.noList"/>
+    <element type="PanelText" id="noList" text="The service has not said which presets and workflows there are yet" style="Disabled" visible="art.preset.noList and !art.gpu.chosen"/>
     <element type="PanelInput" id="presetName" bind="art.preset.name" text="Name" visible="art.preset.hasForm" tooltip="The file name: artgen/presets/&lt;name&gt;.json of the app; 1 to 64 of A-Z a-z 0-9 _ -"/>
     <element type="PanelInput" id="presetTitle" bind="art.preset.title" text="Title" visible="art.preset.hasForm"/>
     <element type="PanelCombo" id="provider" bind="art.preset.providerIndex" items="art.preset.providers" itemField="label" tooltipField="tooltip" previewBind="art.preset.providerPreview" text="Provider" visible="art.preset.hasForm and art.preset.choosesProvider" tooltip="What makes the preset's files. Another one drops what it cannot take (Revert brings the saved preset back)"/>
@@ -134,16 +149,17 @@
       <elements>
         <element type="PanelTab" id="generateTab" title="Generate" icon="image">
           <elements>
-            <element type="PanelSeparator" id="referenceLine" title="Reference (optional)" visible="art.run.images"/>
-            <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.images" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
-            <element type="PanelRow" id="useFileRow" visible="art.run.images">
+            <element type="PanelSeparator" id="referenceLine" title="Reference (optional)" visible="art.run.takesReference"/>
+            <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.takesReference" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
+            <element type="PanelRow" id="useFileRow" visible="art.run.takesReference">
               <elements>
                 <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. It must exist"/>
                 <element type="PanelText" id="fileMissing" text="No such file." style="Warning" visible="art.ref.fileMissing"/>
               </elements>
             </element>
             <element type="PanelText" id="referenceEmpty" text="No reference. Type the path of a picture or a sketch above (a sketch's lines are the shape), or use Use as reference or Use as shape on a variant or an accepted sprite; a preset's own reference applies while it is empty." style="Disabled" wrap="true" visible="art.run.images and !art.ref.has"/>
-            <element type="PanelRow" id="referenceRow" visible="art.run.images and art.ref.has">
+            <element type="PanelText" id="referenceModelEmpty" text="No picture: the model is made from the subject's text. To make it from a picture, type the path of one above, such as an accepted sprite's assets/artgen/&lt;name&gt;.png, and press Use file." style="Disabled" wrap="true" visible="art.preset.isModel and !art.ref.has"/>
+            <element type="PanelRow" id="referenceRow" visible="art.run.takesReference and art.ref.has">
               <elements>
                 <element type="PanelSlot" id="referencePicture" name="artgenReferencePicture"/>
                 <element type="PanelText" id="referenceName" bind="art.ref.name"/>
@@ -152,8 +168,9 @@
             <element type="PanelCombo" id="referenceMode" bind="art.ref.modeIndex" items="art.ref.modes" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.ref.mode" text="Mode" tooltipBind="art.ref.modeTip" visible="art.run.images and art.ref.has"/>
             <element type="PanelNumber" id="referenceInitWeight" bind="art.ref.weight" slider="true" min="0.05" max="0.95" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode != style and art.ref.mode != structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
             <element type="PanelNumber" id="referenceWeight" bind="art.ref.weight" slider="true" min="0.1" max="1.5" decimals="2" text="Weight" visible="art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == style or art.run.images and art.ref.has and art.ref.hasWeight and art.ref.mode == structure" tooltip="How strongly the picture counts: higher keeps more of it (init), applies its style harder (style) or follows its shape more strictly (structure)"/>
-            <element type="PanelButton" id="clearReference" icon="x" text="Clear" command="artgen.reference" argument="clear" visible="art.run.images and art.ref.has" tooltip="Send no reference with the next Generate"/>
+            <element type="PanelButton" id="clearReference" icon="x" text="Clear" command="artgen.reference" argument="clear" visible="art.run.takesReference and art.ref.has" tooltip="Send no reference with the next Generate"/>
             <element type="PanelText" id="referenceFilled" text="Sent with the next single Generate; it replaces the preset's own reference." style="Disabled" wrap="true" visible="art.run.images and art.ref.has"/>
+            <element type="PanelText" id="referenceModelFilled" text="The model is made from this picture. The subject only names the files and may stay empty; Clear to make the model from the text." style="Disabled" wrap="true" visible="art.preset.isModel and art.ref.has"/>
 
             <element type="PanelInput" id="subject" bind="art.run.subject" hint="white knight, a red gem, ..." text="Subject"/>
             <element type="PanelNumber" id="count" bind="art.run.count" stepper="true" min="1" max="16" step="1" stepFast="100" text="Count"/>
@@ -170,11 +187,11 @@
             <element type="PanelText" id="priceOver" icon="circle-alert" bind="art.price.overText" style="Warning" wrap="true" visible="art.price.overLimit"/>
             <element type="PanelRow" id="generateRow">
               <elements>
-                <element type="PanelButton" id="generate" icon="sparkles" text="Generate" command="artgen.run" argument="generate" enableWhen="art.run.canGenerate" tooltip="Ask the service for the images with the form as it is, saved or not (with no service yet the request waits for one)"/>
+                <element type="PanelButton" id="generate" icon="sparkles" text="Generate" command="artgen.run" argument="generate" enableWhen="art.run.canGenerate" tooltipBind="art.run.generateTip"/>
                 <element type="PanelButton" id="cancelRun" icon="x" text="Cancel" command="artgen.run" argument="cancel" enableWhen="!art.run.cancelRequested" visible="art.run.singleRunInWork" tooltip="Stop the run; the images already made stay"/>
               </elements>
             </element>
-            <element type="PanelText" id="generateOff" text="Generate is off: the preset's provider is not ready (the line at the top says why)" style="Warning" wrap="true" visible="art.run.gated"/>
+            <element type="PanelText" id="generateOff" bind="art.run.gatedText" style="Warning" wrap="true" visible="art.run.gated"/>
             <element type="PanelText" id="setRunning" text="A set is running (see the Set tab); Generate is off until it ends" style="Disabled" visible="art.run.setRunning and !art.run.setWaiting"/>
             <element type="PanelText" id="setWaiting" text="A set waits to run (see the Set tab); Generate is off until it ends or is cancelled" style="Disabled" wrap="true" visible="art.run.setWaiting"/>
             <element type="PanelText" id="requestError" bind="art.run.requestError" style="Error" wrap="true" visible="art.run.hasRequestError"/>
@@ -182,9 +199,10 @@
 
             <element type="PanelText" id="setJob" bind="art.run.setJobText" style="Disabled" visible="art.run.isSetJob"/>
             <element type="PanelEmptyState" id="idle" icon="image" text="Pick a preset, write a subject and press Generate" visible="!art.run.isSetJob and art.run.state == Idle"/>
-            <element type="PanelText" id="queued" text="Waiting for the service to take the request..." style="Disabled" visible="!art.run.isSetJob and art.run.state == Queued"/>
+            <element type="PanelText" id="queued" bind="art.run.queuedText" style="Disabled" visible="!art.run.isSetJob and art.run.state == Queued"/>
             <element type="PanelProgress" id="runProgress" bind="art.run.progress" textBind="art.run.progressText" visible="!art.run.isSetJob and art.run.state == Running"/>
-            <element type="PanelText" id="cancelling" text="Cancelling..." style="Disabled" visible="!art.run.isSetJob and art.run.state == Running and art.run.cancelRequested"/>
+            <element type="PanelText" id="cancelling" text="Cancelling..." style="Disabled" visible="art.run.singleRunInWork and art.run.cancelRequested"/>
+            <element type="PanelText" id="runNote" bind="art.run.noteText" style="Disabled" wrap="true" visible="!art.run.isSetJob and art.run.hasNote"/>
             <element type="PanelText" id="runDone" bind="art.run.doneText" style="Success" visible="!art.run.isSetJob and art.run.state == Done"/>
             <element type="PanelText" id="runFailed" icon="circle-alert" bind="art.run.failedText" style="Error" wrap="true" visible="!art.run.isSetJob and art.run.state == Failed"/>
             <element type="PanelText" id="runCancelled" bind="art.run.cancelledText" style="Disabled" visible="!art.run.isSetJob and art.run.state == Cancelled"/>

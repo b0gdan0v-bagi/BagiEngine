@@ -59,8 +59,7 @@ namespace BECore {
         ScratchScope scratch;  // as in TryAppendOkResponse
         JsonWriter writer(out);
         ControlErrorEnvelope envelope;
-        envelope.error.code = TextView(error.code);
-        envelope.error.message = TextView(error.message);
+        envelope.error = MakeControlErrorAnswer(error);
         envelope.id = JsonPayload::Text(id);
         envelope.WriteJson(writer);
     }

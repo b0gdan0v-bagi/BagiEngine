@@ -41,7 +41,8 @@ namespace BECore {
      *
      * Ctrl+Shift+P shows and hides it (Profiler/ProfilerToggle.h), read from the raw SDL event. Listed last in PlayWidgetsConfig.xml,
      * so it draws over the scene in DrawScreen(). Its draws are left out of the frame statistics (ScopedRenderCountersPause). In a
-     * plain Release build (no editor, no profiler) the chord is ignored and nothing is drawn.
+     * plain Release build (no editor, no profiler) the chord is ignored and nothing is drawn. Its chords and its gesture are also
+     * ignored where the developer chords are off (WidgetManager::AllowsDeveloperChords).
      *
      * In a build with the profiler the frame ring runs only while the overlay is visible (and is switched off when it is hidden or
      * destroyed). Every kZoneRefreshFrames frames the overlay takes one snapshot of the ring and keeps the zone statistics of the last

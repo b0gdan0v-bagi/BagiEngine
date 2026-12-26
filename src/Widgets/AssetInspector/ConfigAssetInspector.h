@@ -16,23 +16,39 @@ namespace BECore {
     class ConfigDocumentStore;
     class ConfigManager;
 
+    /// `Main` is the inspector of a config asset; `Section` is the view under another inspector of the same file, which holds a session only from `Draw` to `Release`
+    CORE_ENUM(ConfigAssetRole, uint8_t, Main, Section)
+
     /**
-     * @brief The window of a config asset: the objects or the XML tree of the session the Config Editor's store keeps, with Save, Reload and undo
+     * @brief The window of a config asset: the objects or the XML tree of the session the config editor's store keeps, with Save, Reload and undo
      *
-     * It owns no edit: the session is the store's, found through `ConfigDocumentStoreRegistry` in each call, so the window, the panel and `doc_*` share
+     * It owns no edit: the session is the store's, found through `ConfigDocumentStoreRegistry` in each call, so the window, the detail of Files and `doc_*` share
      * one document, and a window that closes drops nothing. The rules: `Widgets/AssetInspector/CLAUDE.md`, "The config window".
      */
     class ConfigAssetInspector final : public IAssetInspector, public IUndoTarget {
     public:
         static constexpr auto kId = "configInspector"_intern;
 
-        explicit ConfigAssetInspector(const AssetInspectorContext& context);
+        explicit ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role = ConfigAssetRole::Main);
         ~ConfigAssetInspector() override;
         ConfigAssetInspector(const ConfigAssetInspector&) = delete;
         ConfigAssetInspector& operator=(const ConfigAssetInspector&) = delete;
 
         void Draw() override;
-        /// Nothing is read here: a config follows its file by the config manager's hot reload, as in the Config Editor, and a notice must drop no edit
+
+        /// Whether the file is a config this one edits now; a `Section` takes the sprite library's file, a `Main` refuses it
+        [[nodiscard]] bool TakesConfig() const {
+            return FindStore() != nullptr;
+        }
+
+        /// Whether the file is the sprite library's, which a `Main` refuses: in a detail it draws the sprites (`SpriteDetail.h`) and a section under
+        /// them is how its fields are edited
+        [[nodiscard]] bool RefusesLibrary() const;
+
+        /// Gives back the undo target, the `config.save` claim and the session; a later `Draw` takes a session again
+        void Release();
+
+        /// Nothing is read here: a config follows its file by the config manager's hot reload, and a notice must drop no edit
         void OnFileChanged() override {}
         [[nodiscard]] bool HasUnsavedEdits() const override;
         void OnFocusGained() override;
@@ -70,11 +86,14 @@ namespace BECore {
         void GiveBackUndoTarget();
 
         PoolString _path;
+        ConfigAssetRole _role;
+        bool _detail;
         String _reloadPopup;  // the title of the popup, its id the path's
         ConfigSessionView _view;
         CommandHistory _noHistory;  // what `GetHistory` answers with no session
         mutable PoolString _config;
         mutable StringView _refusal;
+        mutable bool _library = false;  // a `Main` of the sprite library's file, which the sprite detail edits in place of the config
         mutable size_t _configCount = 0;
         mutable uint32_t _epoch = 0;  // of the store `_config` was found in; 0: to be found
         bool _written = false;

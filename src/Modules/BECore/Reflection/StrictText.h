@@ -51,6 +51,25 @@ namespace BECore::StrictText {
         return Status::Ok;
     }
 
+    /// The whole text is the three numbers "x,y,z", each by ParseNumber; on false the outputs may be partly written
+    template <typename T>
+    [[nodiscard]] bool ParseTriple(StringView text, T& x, T& y, T& z) {
+        T* const values[] = {&x, &y, &z};
+        constexpr size_t kCount = 3;
+        for (size_t i = 0; i < kCount; ++i) {
+            const size_t comma = text.find(',');
+            // The last number has no comma after it, the others have
+            if ((comma == StringView::npos) != (i + 1 == kCount)) {
+                return false;
+            }
+            if (ParseNumber(text.substr(0, comma), *values[i]) != Status::Ok) {
+                return false;
+            }
+            text.remove_prefix(comma == StringView::npos ? text.size() : comma + 1);
+        }
+        return true;
+    }
+
     /// A bool through ParseBool, any other arithmetic type through ParseNumber
     template <typename T>
     Status Parse(StringView text, T& outValue) {

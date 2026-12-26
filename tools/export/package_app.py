@@ -8,7 +8,6 @@ editor has (its content, the cooked shaders, the platform layer) is here too, fo
 from __future__ import annotations
 
 import html
-import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 
+import app_permissions  # noqa: E402
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
@@ -40,8 +40,21 @@ PLATFORM_FOLDER = "platform"
 SIGNING_IDENTITY = "BagiEngine Mac"
 SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"
 AD_HOC = "-"
+# The web player an editor's app carries for its Export button: the page, and the application config whose renderers a project's own
+# takes on a page (tools/export/web/CLAUDE.md, "The player the editor carries")
+WEB_PLAYER_FOLDER = "web-player"
+WEB_PLAYER_PAGE_FOLDER = "page"
+WEB_PLAYER_PAGE_FILES = ("manifest.json", "index.html")
+# The ready Android player the app carries, unpacked, so that the editor reads plain files (src/Widgets/Export/CLAUDE.md)
+ANDROID_PLAYER_FOLDER = "android-player"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
+# The presets and workflows the editor lists and orders art with by itself (src/Widgets/ArtGen/Gpu/CLAUDE.md); the scripts beside them,
+# the generation service among them, need Python and stay out
+ARTGEN_FOLDERS = ("tools/artgen/presets", "tools/artgen/workflows")
+# An app made from a project keeps the manifest in its content root, where the program reads its name and start scene
+# (BECore/FileSystem/ProjectFolder.h)
+PROJECT_MANIFEST = "project.xml"
 # A game's root holds its own icon in this folder; the engine's default and the overlay lie in the one beside this file
 MACOS_FOLDER = "macos"
 ICON_NAME = "AppIcon"
@@ -56,8 +69,8 @@ PLAY_MODE = "Play"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
-# The product's switch of the editor's layout and of the agent (src/Widgets/EditorLayout/CLAUDE.md, "The choice"); the platform layer
-# replaces the engine's file of this name
+# The product's switch of the editor's layout and first workspace (src/Widgets/EditorLayout/CLAUDE.md); the platform layer replaces
+# the engine's file of this name
 EDITOR_CONFIG_NAME = "EditorConfig.xml"
 EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
 # What every Mac has; every other library of the program travels in the bundle
@@ -65,6 +78,8 @@ SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 # Paths the loader resolves from the file that asks
 RELATIVE_PREFIXES = ("@executable_path", "@loader_path")
 
+# Writes a ready Android player into a folder (android_player.unpack); the second argument raises to give up
+AndroidPlayer = Callable[[Path, Callable[[], None]], None]
 # The output of `otool <arguments>`
 Otool = Callable[[list[str]], str]
 
@@ -129,12 +144,7 @@ def play_zip_name(name: str) -> str:
 
 
 def play_bundle_id(name: str) -> str:
-    """The rule of the default name of an Android package (tools/mobile/android_apk.py)."""
-    slug = re.sub(r"[^a-z0-9]", "", name.lower())
-    slug = slug.removeprefix("bagi") or slug
-    if not slug or not slug[0].isalpha():
-        slug = "game" + slug
-    return APP_ID_PREFIX + slug
+    return APP_ID_PREFIX + package_desktop.app_slug(name)
 
 
 def editor_bundle_id(target: str) -> str:
@@ -148,6 +158,11 @@ def play_application_config(manifest: Manifest, overlay_folder: Path = PLATFORM_
     source = next((path for path in sources if path.is_file()), None)
     if source is None:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
+    return play_config_of(source, overlay_folder)
+
+
+def play_config_of(source: Path, overlay_folder: Path) -> bytes:
+    """The application config `source` with the renderers of `overlay_folder`'s and `mode="Play"`, the rest kept."""
     overlay = scenes.root_attributes((overlay_folder / APPLICATION_CONFIG_NAME).read_bytes())
     values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
     text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": PLAY_MODE})
@@ -182,7 +197,8 @@ def commit_count(root: Path) -> int:
     return int(count) if completed.returncode == 0 and count.isdigit() and int(count) > 0 else 1
 
 
-def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None) -> str:
+def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None,
+               usage: dict[str, str]) -> str:
     # Written by hand: plistlib needs pyexpat, which a Homebrew Python can lack (scenes.py)
     values = {
         "CFBundleDevelopmentRegion": "en",
@@ -199,6 +215,8 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
     }
     if documents_usage:
         values["NSDocumentsFolderUsageDescription"] = documents_usage
+    # After the line above: the app's own text wins over the engine's for the same key
+    values.update(usage)
     entries = "".join(f"  <key>{key}</key>\n  <string>{html.escape(value, quote=False)}</string>\n" for key, value in values.items())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
@@ -207,14 +225,37 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
             "</dict>\n</plist>\n")
 
 
-def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, checkpoint: Callable[[], None]) -> list[Path]:
+def _web_player_config(engine_root: Path) -> Path:
+    return engine_root / "web" / "config" / APPLICATION_CONFIG_NAME
+
+
+def check_web_player(page: Path, engine_root: Path) -> None:
+    """Refuses a web player that lacks what an app has to carry of it."""
+    for file in (*(page / name for name in WEB_PLAYER_PAGE_FILES), _web_player_config(engine_root)):
+        if not file.is_file():
+            raise PackageError(f"there is no {file}: the app cannot carry the web player")
+
+
+def _copy_web_player(page: Path, engine_root: Path, carried: Path, checkpoint: Callable[[], None]) -> None:
+    def copy_file(source: str, target: str) -> None:
+        checkpoint()
+        shutil.copyfile(source, target)
+
+    shutil.copytree(page, carried / WEB_PLAYER_PAGE_FOLDER, copy_function=copy_file)
+    shutil.copyfile(_web_player_config(engine_root), carried / APPLICATION_CONFIG_NAME)
+
+
+def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, usage: dict[str, str],
+              bundle_id: str | None, web_player: Path | None, android_player: AndroidPlayer | None,
+              checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
     binaries_folder = app / "Contents" / "MacOS"
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
-    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name),
-                       documents_usage=None if play else DOCUMENTS_USAGE)
+    identifier = bundle_id or (play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name))
+    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=identifier,
+                       documents_usage=None if play else DOCUMENTS_USAGE, usage=usage)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
     for library in manifest.libraries:
@@ -227,16 +268,34 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: boo
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
     shutil.copyfile(app_icon(manifest.app_root), resources / ICON_FILE)
     if play:
-        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
-            package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
+        copy_app_content(manifest, resources / CONTENT_FOLDER, checkpoint)
     else:
         copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
+        if web_player:
+            _copy_web_player(web_player, manifest.engine_root, resources / WEB_PLAYER_FOLDER, checkpoint)
+        if android_player:
+            android_player(resources / ANDROID_PLAYER_FOLDER, checkpoint)
     return binaries
 
 
+def copy_app_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
+    """Copies into `content` what an app's own app takes of the two roots, the manifest of a project among it."""
+    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
+        package_desktop.copy_content(root, content / name, checkpoint)
+    project_manifest = manifest.app_root / PROJECT_MANIFEST
+    if project_manifest.is_file():
+        shutil.copyfile(project_manifest, content / APP_FOLDER / PROJECT_MANIFEST)
+
+
 def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
-    """Copies the content of the two roots into `content`, the app's templates of new projects among it."""
+    """Copies the content of the two roots into `content`, the app's templates of new projects and the engine's art starters among it."""
     package_desktop.copy_content(manifest.engine_root, content / ENGINE_FOLDER, checkpoint)
+    for folder in ARTGEN_FOLDERS:
+        for file in sorted((manifest.engine_root / folder).glob("*.json")):
+            checkpoint()
+            target = content / ENGINE_FOLDER / folder / file.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
     package_desktop.copy_content(manifest.app_root, content / APP_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
 
 
@@ -320,7 +379,8 @@ def write_platform(content: Path, overlay: Path, release_url: str | None, build:
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
             play: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
             checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count,
-            identity: str | None = None) -> Path:
+            identity: str | None = None, manifest: Manifest | None = None, bundle_id: str | None = None,
+            sources: tuple[Path, ...] = (), web_player: Path | None = None, android_player: AndroidPlayer | None = None) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `play` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `play` it
@@ -328,32 +388,44 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
     app's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
-    is never asked here. Whatever fails or raises, a package that was in `out_dir` stays as it was."""
+    is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
+    of the id the name gives, and `sources` are folders the output must keep clear of as of a content root. `web_player` (the
+    editor's app only) is a packaged page of the player built with no project, which the app carries, and `android_player` (the
+    editor's app only) writes the ready Android player it carries. Whatever fails or raises, a package that was in `out_dir` stays
+    as it was."""
     if release_url is not None:
         check_release_url(release_url)
     if archive_name is not None:
         check_zip_name(archive_name)
     if chat and play:
         raise PackageError("--chat is the editor's: an app's macOS app only starts the app")
-    manifest = package_desktop.read_manifest(manifest_file)
+    if web_player and play:
+        raise PackageError("the web player is the editor's: an app's macOS app exports nothing")
+    if android_player and play:
+        raise PackageError("the Android player is the editor's: an app's macOS app exports nothing")
+    manifest = manifest or package_desktop.read_manifest(manifest_file)
+    if web_player:
+        check_web_player(web_player, manifest.engine_root)
     # The editor's app is the engine's product; an app's own macOS app carries the app's version
     version = app_version(manifest) if play else engine_version(manifest.engine_root)
     build = build_number(manifest.app_root if play else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""
+    # The editor's app of an app too: it runs the app's code, and macOS ends a program that uses a protected device without the text
+    usage = app_permissions.read(manifest.app_root).usage
     name = manifest.executable.name if play else APP_NAME
     bundle = f"{name}.app"
     archive = archive_name or (play_zip_name(name) if play else zip_name(version))
     out = out_dir.resolve()
     signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/
-    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
+    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root, *sources), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
-        binaries = _assemble(manifest, app, version, build, play, checkpoint)
+        binaries = _assemble(manifest, app, version, build, play, usage, bundle_id, web_player, android_player, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:

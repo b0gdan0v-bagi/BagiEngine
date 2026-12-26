@@ -16,10 +16,17 @@ namespace BECore {
     class ConfigManager;
     class IUndoTarget;
 
+    /// Where the types of the configs are registered: the program's registries, or a test's own
+    struct ConfigTypeRegistries {
+        const ContentCookRegistry& cookers = ContentCookRegistry::GetInstance();
+        const ContentRootRegistry& roots = ContentRootRegistry::GetInstance();
+        const EditableConfigRegistry& editable = EditableConfigRegistry::GetInstance();
+    };
+
     /**
      * @brief The sessions of the configs being edited, at most one per config, so every editor of a config shares its edits and steps
      *
-     * A session lives while it is the selected one (the panel shows it), while it is held, while a window shows it, or while it has unsaved edits; the
+     * A session lives while it is the selected one, while it is held, while a window shows it, or while it has unsaved edits; the
      * selection leaving a clean one that nobody else wants drops it. The edits hold node handles into a config's DOM, so the store listens to
      * `ConfigChangedEvent` and drops the edits of the changed config's session, selected or not; a session's own Save and Reload keep theirs. A pointer
      * to a session is good until the next `Select`, `Unshow`, change of a config or `UseConfigManager`; a held or shown session lives as long as the
@@ -27,7 +34,8 @@ namespace BECore {
      */
     class ConfigDocumentStore : public SubscriptionHolder {
     public:
-        ConfigDocumentStore();
+        /// Sessions open their documents as the types of @p types, which outlive the store
+        explicit ConfigDocumentStore(ConfigTypeRegistries types = {});
         /// Edits that were not saved are lost with the store (the editor is left): one warning per config that had some
         ~ConfigDocumentStore() override;
 
@@ -38,6 +46,10 @@ namespace BECore {
         void UseConfigManager(ConfigManager* manager);
 
         [[nodiscard]] ConfigManager& GetConfigManager() const;
+
+        [[nodiscard]] const ConfigTypeRegistries& GetTypes() const {
+            return _types;
+        }
 
         /// Moves when the sessions are another set altogether (another store, another manager): what was found out about the configs before is stale then.
         /// Never zero
@@ -64,12 +76,12 @@ namespace BECore {
         /// `Hold` for a config that opens as objects; one edited as text is not held, and the error is the note of its session
         [[nodiscard]] std::expected<ConfigDocumentSession*, String> HoldTyped(PoolString name);
 
-        /// Marks the config @p name as shown in a window and opens its session when there is none. May be asked every frame: a mark that is set costs a lookup.
-        /// A shown session is not held: no client sees it as open
-        ConfigDocumentSession& Show(PoolString name);
+        /// Marks the config @p name as shown by @p viewer and opens its session when there is none. May be asked every frame: a mark that is set costs a
+        /// lookup. A shown session is not held: no client sees it as open
+        ConfigDocumentSession& Show(PoolString name, const void* viewer = nullptr);
 
-        /// Takes the mark of `Show` back; the session goes when it is clean and neither selected nor held
-        void Unshow(PoolString name);
+        /// Takes the mark of @p viewer back; with the last one gone the session goes when it is clean and neither selected nor held
+        void Unshow(PoolString name, const void* viewer = nullptr);
 
         [[nodiscard]] bool IsShown(PoolString name) const;
 
@@ -92,7 +104,7 @@ namespace BECore {
         bool DropForChange(PoolString name);
 
         /**
-         * @brief From now on `config.save` is @p claimant's while it is the undo target: it saves its own config, and the panel leaves the command alone
+         * @brief From now on `config.save` is @p claimant's while it is the undo target: it saves its own config, and the config editor's model leaves the command alone
          *
          * One claimant at a time, the last one. It takes the claim back before it dies.
          */
@@ -110,7 +122,12 @@ namespace BECore {
         struct Entry {
             UniquePtr<ConfigDocumentSession> session;
             bool held = false;
-            bool shown = false;
+            /// Who shows it: a window and a panel may show one config, and one of them going leaves the other's mark
+            Vector<const void*> viewers;
+
+            [[nodiscard]] bool IsShown() const {
+                return !viewers.empty();
+            }
         };
 
         Entry& FindOrOpen(PoolString name);
@@ -118,6 +135,7 @@ namespace BECore {
         void DropUnwanted(PoolString name);
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
+        ConfigTypeRegistries _types;
         UnorderedPoolMap<Entry> _sessions;
         PoolString _selected;
         ConfigManager* _configManager = nullptr;  // null: CoreManager's

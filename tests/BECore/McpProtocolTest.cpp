@@ -401,7 +401,7 @@ namespace BECore::Tests {
         const String before = ContentOf(CallTool("history"), "text");
         const ControlReply refused = CallTool("scene_add_node", R"({"name":"Fresh","bogus":1})");
         EXPECT_TRUE(IsToolError(refused));
-        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: index, name, parent");
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: components, index, layer, name, parent");
         EXPECT_EQ(ContentOf(CallTool("history"), "text"), before);
         EXPECT_EQ(ErrorCodeOf(refused), 0);
 
@@ -558,6 +558,30 @@ namespace BECore::Tests {
         EXPECT_EQ(ContentOf(reply, "type"), "image");
         EXPECT_EQ(ContentOf(reply, "mimeType"), "image/png");
         EXPECT_EQ(ContentOf(reply, "data"), "QUJD");
+        EXPECT_EQ(ContentOf(reply, "text"), "") << "an answer with no note is the picture alone";
+    }
+
+    TEST_F(McpProtocolTest, APictureWithANoteIsTheImageAndThenTheNote) {
+        _service.RegisterHandler("viewport_screenshot", [](ControlCall& call) {
+            call.Reply([](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("note", "no 3D here");
+                writer.Member("png_base64", "QUJD");
+                writer.EndObject();
+            });
+        });
+
+        Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"viewport_screenshot"}})");
+
+        const ControlReply reply(Require(_response));
+        Vector<String> types;
+        Vector<String> texts;
+        for (const JsonView item : MemberOf(reply.Result(), "content").Items()) {
+            types.push_back(StringOf(item, "type"));
+            texts.push_back(StringOf(item, "text"));
+        }
+        EXPECT_EQ(types, (Vector<String>{"image", "text"}));
+        EXPECT_EQ(Back(texts), "no 3D here");
     }
 
     namespace {
@@ -580,7 +604,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(McpProtocolTest, AnEditorCommandOverTheRealControlAnswersAfterItsFrameAndADeniedRowIsARefusedResult) {
-        RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); });
+        RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         CommandListener listener;
 
         Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"editor_command","arguments":{"id":"edit.undo"}}})");
@@ -593,7 +617,7 @@ namespace BECore::Tests {
         ASSERT_EQ(listener.ids.size(), 1u);
         EXPECT_EQ(listener.ids.front(), "edit.undo");
 
-        const ControlReply denied = CallTool("editor_command", R"({"id":"file.quit"})");
+        const ControlReply denied = CallTool("editor_command", R"({"id":"terminal.newChat"})");
         EXPECT_TRUE(IsToolError(denied));
         EXPECT_TRUE(StringView(ContentOf(denied, "text")).starts_with("command_denied: ")) << ContentOf(denied, "text").c_str();
         EXPECT_EQ(listener.ids.size(), 1u) << "a denied row reaches no subscriber";
@@ -953,10 +977,21 @@ namespace BECore::Tests {
             StringView recipe;
         };
         const Golden cases[] = {
-            {"move a node under another", "tools", "scene_move_node"},      {"undo", "tools", "undo"},
-            {"set a field of a component", "tools", "scene_set"},           {"press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"},
-            {"play the game and take a screenshot", "commands", "playing"}, {"write a luau script", "tools", "script_write"},
-            {"error code not_found", "errors", "codes-of-addresses"},       {"bind a button to a scene", "bindings", "what-can-be-called"},
+            {"move a node under another", "tools", "scene_move_node"},
+            {"undo", "tools", "undo"},
+            {"set a field of a component", "tools", "scene_set"},
+            {"press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"},
+            {"play the game and take a screenshot", "commands", "playing"},
+            {"write a luau script", "tools", "script_write"},
+            {"error code not_found", "errors", "codes-of-addresses"},
+            {"bind a button to a scene", "bindings", "what-can-be-called"},
+            {"3d camera axes", "scene3d", "3d-axes-units-and-the-camera"},
+            {"light and shadow 3d", "scene3d", "3d-light-and-shadow"},
+            {"turn the camera from a script", "scene3d", "turn-a-3d-camera-from-a-script"},
+            {"collision sound", "content", "physics-hits-and-moving-a-body"},
+            {"roll a ball", "scripts", "roll-a-ball"},
+            {"copy an enemy", "scripts", "many-objects-of-one-kind"},
+            {"missing link", "scripts", "a-component-that-knows-no-names"},
         };
         ASSERT_FALSE(_table->GetRecipes().empty());
         for (const Golden& golden : cases) {
@@ -995,8 +1030,10 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
-        ASSERT_FALSE(_table->GetScriptGuide().empty());
+    TEST_F(McpProtocolTest, TheScriptGuideIsAPointerToTheTopicAndTheIndexOfTheApiOrOneTypeAlone) {
+        const StringView pointer = _table->GetScriptGuide();
+        EXPECT_NE(pointer.find(R"(guide("scripts"))"), StringView::npos);
+        EXPECT_EQ(pointer.find('\n'), StringView::npos);
         const String head = "{}\n\n## This app's API\n"_format(_table->GetScriptGuide());
         for (const StringView arguments : {StringView("{}"), StringView(R"({"type":""})"), StringView(R"({"type":null})")}) {
             const String index = ContentOf(CallTool("script_guide", arguments), "text");

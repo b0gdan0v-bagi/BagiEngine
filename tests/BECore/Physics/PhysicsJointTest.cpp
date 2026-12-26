@@ -1,6 +1,7 @@
 // The joints of a physics world: what a joint component makes of the bodies it names, and when there is none.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -62,6 +63,11 @@ namespace BECore::Tests {
 
         class PhysicsJointTest : public PhysicsSceneTest {
         protected:
+            void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
+                PhysicsSceneTest::TearDown();
+            }
+
             /// The joint of @p node, or a failure of the case and a null id, which only b2Joint_IsValid() may be asked about
             b2JointId JointOf(StringView node) const {
                 const SceneNode& holder = Node(node);

@@ -131,7 +131,9 @@ title = "The plain editor app for macOS"
 [pipelines.editor.jobs.app]
 title = "The signed editor app"
 runs-on = ["macos"]
-timeout-minutes = 90
+# Four builds on a clean worktree: the editor, the desktop player that cooks the shaders, and the web player and the Android player
+# the app carries. The Android player needs the SDK, the NDK and a JDK on the runner, as demo's apk job does
+timeout-minutes = 210
 keep = ["build/", ".venv/"]
 # Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
@@ -139,7 +141,10 @@ keep = ["build/", ".venv/"]
 # (tools/export/macos/CLAUDE.md, "Signing")
 steps = [
     "bash CI/setup_venv.sh --no-login",
-    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
+    # Does nothing on a Mac that has the SDK, which --web-player builds with
+    "${python} CI/scripts/setup_emsdk.py",
+    "${python} tools/export/export.py android-player --out build/BagiAndroidPlayer.zip",
+    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player --android-player build/BagiAndroidPlayer.zip --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
 ]
 artifacts = { package = "dist/BagiPlayer-macos/BagiEngine-macos-arm64.zip" }
 
@@ -155,7 +160,7 @@ steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} -
 title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New app... Make a project from a template with Open after creating ticked, press Play and see the app run; File > Open project... opens it again. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New app... Make a project from a template with Open after creating ticked, press Play and see the app run; File > Open project... opens it again. With it open, View > Export with the target Android makes an APK. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
 
 [pipelines.editor.jobs.publish]
 title = "To the page editor-macos"
@@ -199,3 +204,50 @@ steps = [
     "cmake --build --preset windows-clang-debug",
     "ctest --preset windows-clang-debug-all",
 ]
+
+# Art, sounds and 3D models for any project, made on the machine with ComfyUI (tools/artgen/ci/CLAUDE.md, "The engine's pipeline").
+# The tables are what `tools/artgen/artgen.py pipeline --engine` prints, and `--engine --check` holds them.
+[pipelines.artgen]
+title = "Generate art, sounds or 3D models for any project on the GPU, pick the good ones"
+priority = "low"
+pictures-days = 30
+
+[pipelines.artgen.params.app]
+title = "Project the order is for (its name: A-Z a-z 0-9 _ -)"
+default = ""
+
+[pipelines.artgen.params.preset]
+title = "Preset (the engine's starters)"
+default = "sprite"
+options = ["icon", "model", "sfx", "sprite"]
+
+[pipelines.artgen.params.subject]
+title = "Subject (free text, or an open entry of the area artgen with the tag engine)"
+default = ""
+todo = { area = "artgen", tag = "engine" }
+
+[pipelines.artgen.params.count]
+title = "How many of each (1 to 64)"
+default = "4"
+options = ["1", "2", "4", "8", "16", "32", "64"]
+
+[pipelines.artgen.jobs.generate]
+title = "Generate on ComfyUI"
+runs-on = ["comfyui"]
+timeout-minutes = 240
+env = { ARTGEN_APP = "${params.app}" }
+steps = ["${python} tools/artgen/ci_generate.py --app-root . --any-app --preset ${params.preset} --count ${params.count} --subject-file ${params.subject.file}"]
+artifacts = { art = { path = "artgen/out/ci", kind = "images" }, scene = "artgen/out/ci-scene", models = "artgen/out/ci-models" }
+
+[pipelines.artgen.jobs.pick]
+title = "Pick the good ones"
+needs = ["generate"]
+gate = "Mark the good ones. Approve ends the picking."
+
+[pipelines.artgen.jobs.pack]
+title = "Pack the picks into one zip"
+runs-on = ["comfyui"]
+timeout-minutes = 30
+needs = ["pick"]
+steps = ["${python} tools/artgen/ci_pack.py --run ${run}"]
+artifacts = { picked = "artgen/out/picked.zip" }

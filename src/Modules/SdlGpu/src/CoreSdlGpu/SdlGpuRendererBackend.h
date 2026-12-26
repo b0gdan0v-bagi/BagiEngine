@@ -58,8 +58,10 @@ namespace BECore {
             _uncapped = uncapped;
         }
         /// Starts the backend with a back buffer of @p width x @p height pixels on @p driver, and the SDL video system when nothing has. A
-        /// failed start leaves nothing behind; after Destroy() the backend can start again.
-        [[nodiscard]] std::expected<void, SdlGpuError> InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver);
+        /// failed start leaves nothing behind; after Destroy() the backend can start again. With @p debugMode SDL checks the calls of the
+        /// device (and Metal's own layer is on): a broken one stops the process instead of drawing something else. Metal then keeps its layer
+        /// for the life of the process
+        [[nodiscard]] std::expected<void, SdlGpuError> InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver, bool debugMode = true);
         /// Releases every SDL object the backend made. A frame still open is dropped
         void Destroy() override;
         void WaitIdle() override;
@@ -74,6 +76,7 @@ namespace BECore {
         void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
+        [[nodiscard]] ImageDecodeFunction GetPoolImageDecoder() const override;
         using IRenderer::CreateTexture;
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;

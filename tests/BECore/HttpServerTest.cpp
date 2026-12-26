@@ -1,5 +1,6 @@
 #include <BECore/HttpTestClient.h>
 #include <BECore/Threading/Mutex.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/Wait.h>
@@ -73,6 +74,21 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kUnauthorized)) << response.c_str();
         EXPECT_EQ(calls.load(), 0);
+    }
+
+    TEST(HttpServerTest, TheGetOfAClientThatLooksForAnEventStreamIsNoWarning) {
+        std::atomic<int> calls{0};
+        const LogRecorder log;
+        HttpServer server({}, Policy(), Echo(calls));
+        const uint16_t port = StartOnAFreePort(server);
+
+        const String response = Exchange(port, Format("GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\n\r\n", kToken));
+        server.Stop();
+        LogEvent::Flush();
+
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kMethodNotAllowed)) << response.c_str();
+        EXPECT_NE(log.Find(LogLevel::Info, {"405"}), nullptr);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"405"}), 0u);
     }
 
     TEST(HttpServerTest, ASilentClientIsDroppedAtTheDeadline) {
@@ -179,6 +195,40 @@ namespace BECore::Tests {
         EXPECT_TRUE(reached);
         EXPECT_TRUE(woken.load());
         EXPECT_FALSE(server.IsRunning());
+    }
+
+    TEST(HttpServerTest, StopLetsAnAnswerUnderWayReachItsClient) {
+        Mutex mutex{BE_LOCK_SITE("HttpServerTest answer")};
+        ConditionVariable wakeUp;
+        bool stopping = false;  // guarded by mutex
+        std::atomic<bool> waiting{false};
+
+        HttpServerHandler handler;
+        handler.answer = [&](const HttpRequest&) {
+            UniqueLock lock(mutex);
+            waiting = true;
+            wakeUp.wait_for(lock, kWaitLimit, [&] { return stopping; });
+            HttpResponse response;
+            response.body = "made while stopping";
+            return response;
+        };
+        handler.wake = [&] {
+            {
+                LockGuard lock(mutex);
+                stopping = true;
+            }
+            wakeUp.notify_all();
+        };
+        HttpServer server({}, Policy(), std::move(handler));
+        const uint16_t port = StartOnAFreePort(server);
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(Request("{}"))));
+        const bool reached = WaitUntil([&] { return waiting.load(); });
+
+        server.Stop();
+
+        EXPECT_TRUE(reached);
+        EXPECT_TRUE(StringView(ReadToEnd(client)).ends_with("made while stopping"));
     }
 
     TEST(HttpServerTest, StopEndsAConnectionThatIsStillSendingItsRequest) {

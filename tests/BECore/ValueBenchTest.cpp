@@ -492,7 +492,7 @@ namespace BECore::Tests {
             cached.reserve(kObjects);
             for (size_t index = 0; index < kObjects; ++index) {
                 cached.emplace_back(fused);
-                (void)cached.back().Evaluate(world.versionedContexts[index]);
+                static_cast<void>(cached.back().Evaluate(world.versionedContexts[index]));
             }
             EXPECT_EQ(TimeCase(type, names.cached, iterations, printing, [&](size_t index) { return cached[index].Evaluate(world.versionedContexts[index]); }), plain) << names.cached;
             for (const CachedValue<T>& value : cached) {

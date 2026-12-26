@@ -5,6 +5,7 @@ for a run long after its job. Standard library only, and it imports none of the 
 this.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -14,22 +15,53 @@ from pathlib import Path, PurePosixPath
 # The runner's own two variables: where its home is, and the number of the run a job belongs to
 HOME_ENV = "BAGI_CI_HOME"
 RUN_ENV = "CI_RUN_ID"
+# The read size of a file that is hashed: a model is large
+HASH_BLOCK = 1 << 20
 # A folder of the root that is no app's: what a person puts there is read by a run, never written
 INBOX = "inbox"
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 # The name of a folder of the inbox comes from a web page, so it is one plain folder name: no separator, drive or `..` fits, and no
 # dot or space at the end, which Windows drops from a path
 INBOX_NAME = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9 ._()+-]{0,98}[A-Za-z0-9_()+-])?")
+# The name a project goes by where it has no checkout of its own: a folder of the store and a word of a log line
+APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
+# What Windows takes for a device whatever the folder and the extension: no file or folder of that name can be made there
+DEVICE_NAMES = frozenset(("con", "prn", "aux", "nul", "conin$", "conout$",
+                          *(f"{port}{number}" for port in ("com", "lpt") for number in range(10))))
 
 
 class InboxError(Exception):
     """Why a folder of the inbox is not taken, a sentence for the person."""
 
 
+def file_sha256(path):
+    """The hex sha256 of a file's bytes: what the `modelFile` of a picture records and an Accept checks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        while block := file.read(HASH_BLOCK):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def root(environ=None):
     """The store of this machine."""
     environ = os.environ if environ is None else environ
     return Path(environ.get(HOME_ENV) or Path.home() / ".bagi-ci") / "artgen"
+
+
+def is_device_name(name):
+    return name.split(".")[0].rstrip(" ").casefold() in DEVICE_NAMES
+
+
+def is_app_name(name):
+    """True for an APP_NAME that can be a folder of the store on every machine."""
+    return bool(APP_NAME.fullmatch(name)) and name.casefold() != INBOX and not is_device_name(name)
+
+
+def fitted_app_name(name):
+    """`name` made into one that `is_app_name` takes, for a project that gives no name of its own."""
+    fitted = re.sub(r"[^A-Za-z0-9_-]", "_", name).lstrip("_-")[:40] or "app"
+    return fitted if is_app_name(fitted) else f"app-{fitted}"[:40]
 
 
 def _safe(text):
@@ -58,12 +90,13 @@ def app_name(app_root):
     return f"{name}_" if name.lower() == INBOX else name
 
 
-def new_run_folder(app_root, environ=None):
+def new_run_folder(app_root, environ=None, name=None):
     """Makes and returns the folder of this run, which holds nothing. Two runs can carry one number (the server and a local run
-    count apart), so a folder that holds anything is left as it is and the next free `<run>-2`, `-3` is taken."""
+    count apart), so a folder that holds anything is left as it is and the next free `<run>-2`, `-3` is taken. `name` is the app's
+    when the checkout is not the app's: the caller holds it to one plain folder name that is not INBOX."""
     environ = os.environ if environ is None else environ
     run = _safe(environ.get(RUN_ENV) or "") or f"local-{time.strftime('%Y%m%d-%H%M%S')}"
-    parent = root(environ) / app_name(app_root)
+    parent = root(environ) / (name or app_name(app_root))
     parent.mkdir(parents=True, exist_ok=True)
     number = 1
     while True:

@@ -1,6 +1,6 @@
 # BagiDemo: the engine's demo scene
 
-`BagiDemo` is an executable of the engine repository with an `IApp` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
+`BagiDemo` is an executable of the engine repository with an `IApp` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`, `--meadow` on `DemoMeadow`, `--terrain` on `DemoTerrain`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
 
 ## Running it
 
@@ -9,7 +9,7 @@ cmake --build --preset macos-debug --target BagiDemo DemoTests
 build/macos-debug/bin/BagiDemo            # Play mode, on the showcase (a GPU window)
 build/macos-debug/bin/BagiDemo --catalog  # the components; --editor edits it (Ctrl+Shift+E switches)
 build/macos-debug/bin/BagiDemo --tutorial # the tour of the catalog starts at once
-build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d (a GPU window)
+build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d, --meadow, --terrain (a GPU window)
 ```
 
 The macOS app of the editor: `export.py build --project . --target BagiDemo --config release --app --chat` (`tools/export/CLAUDE.md`). The editor in a browser: preset `web-editor` (`tools/web/CLAUDE.md`).
@@ -36,10 +36,25 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 `DemoPhysics3D` (`Physics/Jolt/CLAUDE.md`): a static **mesh** terrain collided as the model it draws, walls, two coloured lamps, the sun as the only shadow caster, and the node `PhysicsField3D`, the pointer target, which `DemoPhysics3DFieldComponent` pours objects into (`nodes/Demo*3D.xml`).
 
-- **The ball and the capsule are models** (`assets/make_physics_models.py`): the engine has no sphere or capsule shape; their colliders are exact and do not read the renderer.
-- **The camera opts in to the post chain** (`Scene/Spatial/CLAUDE.md`), with the colour table of `assets/make_grade_lut.py`. The stress scenes keep plain cameras.
+- **The ball and the capsule are models** (`assets/make_physics_models.py`): the ball's panels are a texture of its model, and the engine has no capsule shape; their colliders are exact and do not read the renderer.
+- **The camera opts in to the post chain** (`Scene/Spatial/CLAUDE.md`), with the colour table of `assets/make_grade_lut.py`, and to ambient occlusion. The stress scenes keep plain cameras.
 - **The sky and the fog** are the node `Environment`: `assets/textures/demo_sky.hdr` (`assets/make_sky.py`) is the background and the ambient light, the sky's sun opposite to the light of the node `Sun`. `demo_sky.hdr.env` is generated and **committed**, so a build needs no cook step: after the script or `kEnvironmentCookVersion` changes, run `BagiTextureCook tools/demo` and commit it (not the `.ktx2` it also writes).
 - **`Puppet`**, a figure roped to a gallows, is inline: joint paths start at the scene root.
+
+## The meadow scene
+
+`DemoMeadow`: a field of `ModelScatterComponent`s (`Scene/Spatial/CLAUDE.md`, "Scattered models") under the sky of the 3D physics scene, with a camera that circles by `DemoOrbitComponent`, so that levels of detail, flat pictures and the fade happen on screen. The models are those of the stress scene `vegetation` (`tools/stress/assets/make_vegetation_models.py`).
+
+- **The panel drives what is below the node `Meadow`** (`DemoMeadowComponent`): grass and flowers. The `Trees` are a field beside it, outside the camera's circle and with no draw limit, so they stay on the horizon whatever the sliders say.
+- **It is made to be looked at, not measured:** what a field costs is the stress scene `vegetation`.
+
+## The terrain scene
+
+`DemoTerrain` (`src/Modules/BECore/Terrain/CLAUDE.md`): two tiles side by side with a road across their border, balls resting on the collider and a camera that circles.
+
+- **`assets/make_terrain.py` writes the land**: height maps, weight maps, layers, the road's model and the tile node files `nodes/DemoTerrain*.xml`, so the road and the `strips` come from one line. Change the script, not its output; the two `.material.xml` are by hand.
+- **The balls are dropped on a flat place** the script levels for them, so that they stay there.
+- **Decals** (the node `Decals`, `Scene/Spatial/CLAUDE.md`, "Decals"): paint, cracks and oil on the road, stains and a sticker on the ground, with the pictures and material files of `assets/make_decals.py`. Their nodes are placed by hand from the road's line: one that moves in the script leaves its marks behind. The balls and the water take none.
 
 ## The showcase scene
 
@@ -69,7 +84,7 @@ The `Stress*` scenes are copies of those of the same names in `tools/stress/conf
 - **Limits of a Save of a run:** `StressPhysics` and `StressPhysics3D` write the world's scale (3D: its room for bodies) and the shaken box's pose and speed, `StressCube` its turn into the `Field` transform. What the scenes make (balls, sprites, cubes, the crowd, RmlUi nodes) is not written.
 - **The count has one setter, `DemoGame::SetStressCount`,** shared by the panel's slider and the control API: it works only while the app is active, caps the value and moves the state version when the count differs; an inspector write of the field moves none.
 - `StressCube` has no count (no panel plate, no `count` in the state, no `set_count`). `StressRmlUi` is offered (dropdown, `get_state.scenes`, `switch_scene`) only where `STRESS_WITH_RMLUI` is defined.
-- **A renderer with no 3D** (headless) logs the engine's one error per 3D scene by design; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
+- **A renderer with no 3D** logs one line per 3D scene, Info in a headless run, else an Error; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
 
 ## Control API
 
@@ -99,7 +114,7 @@ The example of an app's own document (`src/Widgets/AppDocuments/CLAUDE.md`), for
 
 - `config/ApplicationConfig.xml` is the engine's file with `mode="Play"`. `DemoBindings.xml` and `DemoBoardBindings.xml` are registered for the cook in `DemoGame.cpp`. `UIStrings.xml` holds the words of the tour and of the panels, English and Russian.
 - `assets/ui/stress_rmlui.rml` / `.rcss` and `assets/models/crowd_figure.glb` are copies of BagiStress's.
-- Textures clamp, so `demo_crate.png` and `demo_wall.png` cover a face once. In `demo_atlas.png` the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
+- A texture named by a component's `material` clamps, so `demo_crate.png` and `demo_wall.png` cover a face once (a `.material.xml` texture can repeat, a `.glb` one repeats by default). In `demo_atlas.png` the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
 
 ## Tests
 

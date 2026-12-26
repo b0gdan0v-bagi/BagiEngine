@@ -37,58 +37,12 @@ namespace BECore {
                 node.matrix = MatrixOfColumns(m.data());
                 return node;
             }
-            Array<float, 3> translation{};
-            Array<float, 4> rotation{0.0f, 0.0f, 0.0f, 1.0f};
-            Array<float, 3> scale{1.0f, 1.0f, 1.0f};
-            const auto readTranslation = GltfJson::FindFloats(source, "translation", translation);
-            const auto readRotation = GltfJson::FindFloats(source, "rotation", rotation);
-            const auto readScale = GltfJson::FindFloats(source, "scale", scale);
-            for (const auto* member : {&readTranslation, &readRotation, &readScale}) {
-                if (!*member) {
-                    return std::unexpected(member->error());
-                }
+            const auto rest = ReadGltfTransform(source);
+            if (!rest) {
+                return std::unexpected(rest.error());
             }
-            node.rest.translation = {translation[0], translation[1], translation[2]};
-            node.rest.rotation = UnitRotation({rotation[0], rotation[1], rotation[2], rotation[3]});
-            node.rest.scale = {scale[0], scale[1], scale[2]};
+            node.rest = *rest;
             return node;
-        }
-
-        /// The node indices of the file, every parent before its children. @p parents (as many as @p sources, empty) gets each node's parent
-        std::expected<Vector<uint32_t>, String> OrderNodes(const Vector<JsonView>& sources, Vector<Optional<uint32_t>>& parents) {
-            Vector<Vector<uint32_t>> children(sources.size());
-            for (size_t i = 0; i < sources.size(); ++i) {
-                auto list = GltfJson::ReadIndexList(sources[i], "children", sources.size());
-                if (!list) {
-                    return std::unexpected(Format("node {}: {}", i, list.error()));
-                }
-                for (const uint32_t child : *list) {
-                    if (parents[child]) {
-                        return std::unexpected(Format("node {} has two parents", child));
-                    }
-                    parents[child] = static_cast<uint32_t>(i);
-                }
-                children[i] = std::move(*list);
-            }
-
-            // Breadth first from the roots, with no recursion: a file may chain any number of nodes
-            Vector<uint32_t> order;
-            order.reserve(sources.size());
-            for (size_t i = 0; i < sources.size(); ++i) {
-                if (!parents[i]) {
-                    order.push_back(static_cast<uint32_t>(i));
-                }
-            }
-            for (size_t next = 0; next < order.size(); ++next) {
-                for (const uint32_t child : children[order[next]]) {
-                    order.push_back(child);
-                }
-            }
-            // With one parent at most, what no root reaches is a cycle or hangs from one
-            if (order.size() != sources.size()) {
-                return std::unexpected(String("the nodes form a cycle"));
-            }
-            return order;
         }
 
         std::expected<ModelSkin, String> ReadSkin(JsonView source, const GltfBuffers& buffers, Span<const uint32_t> nodeOfFile) {
@@ -160,6 +114,61 @@ namespace BECore {
 
     }  // namespace
 
+    std::expected<Vector<uint32_t>, String> OrderGltfNodes(const Vector<JsonView>& sources, Vector<Optional<uint32_t>>& parents) {
+        Vector<Vector<uint32_t>> children(sources.size());
+        for (size_t i = 0; i < sources.size(); ++i) {
+            auto list = GltfJson::ReadIndexList(sources[i], "children", sources.size());
+            if (!list) {
+                return std::unexpected(Format("node {}: {}", i, list.error()));
+            }
+            for (const uint32_t child : *list) {
+                if (parents[child]) {
+                    return std::unexpected(Format("node {} has two parents", child));
+                }
+                parents[child] = static_cast<uint32_t>(i);
+            }
+            children[i] = std::move(*list);
+        }
+
+        // Breadth first from the roots
+        Vector<uint32_t> order;
+        order.reserve(sources.size());
+        for (size_t i = 0; i < sources.size(); ++i) {
+            if (!parents[i]) {
+                order.push_back(static_cast<uint32_t>(i));
+            }
+        }
+        for (size_t next = 0; next < order.size(); ++next) {
+            for (const uint32_t child : children[order[next]]) {
+                order.push_back(child);
+            }
+        }
+        // With one parent at most, what no root reaches is a cycle or hangs from one
+        if (order.size() != sources.size()) {
+            return std::unexpected(String("the nodes form a cycle"));
+        }
+        return order;
+    }
+
+    std::expected<ModelTransform, String> ReadGltfTransform(JsonView node) {
+        Array<float, 3> translation{};
+        Array<float, 4> rotation{0.0f, 0.0f, 0.0f, 1.0f};
+        Array<float, 3> scale{1.0f, 1.0f, 1.0f};
+        const auto readTranslation = GltfJson::FindFloats(node, "translation", translation);
+        const auto readRotation = GltfJson::FindFloats(node, "rotation", rotation);
+        const auto readScale = GltfJson::FindFloats(node, "scale", scale);
+        for (const auto* member : {&readTranslation, &readRotation, &readScale}) {
+            if (!*member) {
+                return std::unexpected(member->error());
+            }
+        }
+        ModelTransform transform;
+        transform.translation = {translation[0], translation[1], translation[2]};
+        transform.rotation = UnitRotation({rotation[0], rotation[1], rotation[2], rotation[3]});
+        transform.scale = {scale[0], scale[1], scale[2]};
+        return transform;
+    }
+
     std::expected<Vector<uint32_t>, String> ImportGltfSkeleton(JsonView document, const GltfBuffers& buffers, ModelData& model) {
         const auto nodes = GltfJson::ReadObjects(document, "nodes");
         const auto skins = GltfJson::ReadObjects(document, "skins");
@@ -170,7 +179,7 @@ namespace BECore {
         }
 
         Vector<Optional<uint32_t>> parents(nodes->size());
-        const auto order = OrderNodes(*nodes, parents);
+        const auto order = OrderGltfNodes(*nodes, parents);
         if (!order) {
             return std::unexpected(order.error());
         }

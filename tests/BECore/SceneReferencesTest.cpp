@@ -6,6 +6,8 @@
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <Common/AllocCheck.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Generated/SceneReferencesTest.gen.hpp>
 #include <gtest/gtest.h>
 #include <pugixml.hpp>
@@ -151,6 +153,36 @@ namespace BECore::Tests {
 
             _scene->GetRootNode().RemoveChild(spawned.Get());
             EXPECT_EQ(Find(owner, "s"), nullptr);
+        }
+
+        TEST_F(SceneReferencesTest, AnAttachedNodeThatTakesAnIdAheadOfItsOwnerIsTheOneFound) {
+            const SceneNode& owner = Make("Owner");
+            Make("First", nullptr, "x");
+            ASSERT_NE(Find(owner, "x"), nullptr);
+
+            const IntrusivePtr<SceneNode> ahead = New<SceneNode>();
+            ahead->SetRefId("x"_intern);
+            ASSERT_TRUE(_scene->InsertNode(ahead, nullptr, 0));
+            EXPECT_EQ(Find(owner, "x"), ahead.Get());
+        }
+
+        TEST_F(SceneReferencesTest, CopiesTakeFreeNumbersInOrderAndAFreedOneAgain) {
+            const SceneNode& owner = Make("Owner");
+            const SceneNode& source = Make("Source", nullptr, "enemy");
+            Vector<IntrusivePtr<SceneNode>> copies;
+            const auto copy = [&] {
+                copies.push_back(_scene->CopyNode(source, _scene->GetRootNode()));
+                return Require(copies.back()).GetRefId();
+            };
+            for (int number = 2; number <= 5; ++number) {
+                const PoolString id = copy();
+                EXPECT_EQ(id, PoolString::Intern(Format("enemy-{}", number)));
+                EXPECT_EQ(Find(owner, id.ToStringView()), copies.back().Get());
+            }
+
+            _scene->GetRootNode().RemoveChild(copies[1].Get());
+            EXPECT_EQ(copy(), "enemy-3"_intern);
+            EXPECT_EQ(copy(), "enemy-6"_intern);
         }
 
         TEST_F(SceneReferencesTest, ARemovedTargetIsNullAndItsOwnSubtreeStillResolves) {

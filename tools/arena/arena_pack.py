@@ -7,6 +7,7 @@
     log.txt.gz            the log
     task.json             the task of `run.json`
     seed_ranges.json      the seeds of the packed lines, in the format of a game's `seedRanges` file
+    cases.csv             the table of the packed lines that played a case (`arena_export.py`), when there is one
 
 A report, journal or log the run has not written yet is left out. A run may be packed in any state, also while it plays, so
 nothing of it outside `pack/` is written. The same state of a run gives the same bytes: what the pack makes holds no time,
@@ -18,12 +19,11 @@ import contextlib
 import gzip
 import json
 import shutil
-import sys
 from pathlib import Path
 from typing import Iterator
 
+import arena_export
 import arena_host
-import arena_project
 import arena_run
 import arena_schema
 import arena_seeds
@@ -51,6 +51,7 @@ def pack(folder: Path) -> Path:
                 file.write(data)
     _write_json(target / TASK_FILE, info["task"])
     _write_json(target / RANGES_FILE, {"ranges": _seed_ranges(folder, info, portions)})
+    _pack_table(folder, info, target)
     return target
 
 
@@ -74,7 +75,7 @@ def _gzipped(path: Path) -> Iterator[gzip.GzipFile]:
 
 
 def _pack_journal(journal: Path, packed: Path) -> set[tuple[int, int]]:
-    """Packs the whole lines of the journal and returns the first seed and the seeds of their portions. Not through
+    """Packs the whole lines of the journal and returns the first seed and the seeds of their portions of seeds. Not through
     `arena_run.Journal`, which cuts a half-written line off: a worker may be writing it."""
     portions = set()
     try:
@@ -87,7 +88,8 @@ def _pack_journal(journal: Path, packed: Path) -> set[tuple[int, int]]:
                 break
             try:
                 portion = arena_schema.parse(line.decode("utf-8"))["portion"]
-                portions.add((int(portion["first"]), int(portion["seeds"])))
+                if "case" not in portion:
+                    portions.add((int(portion["first"]), int(portion["seeds"])))
             except (ValueError, KeyError, TypeError) as error:
                 raise ArenaError(f"{journal}:{number}: a broken line of the journal: {type(error).__name__}: {error}") from error
             target.write(line)
@@ -103,19 +105,26 @@ def _pack_log(log: Path, packed: Path) -> None:
         shutil.copyfileobj(source, target)
 
 
+def _pack_table(folder: Path, info: dict, target: Path) -> None:
+    """The table of the cases, from the journal as it was packed: that of a playing run has grown since."""
+    packed = target / (arena_run.JOURNAL_FILE + PACKED_SUFFIX)
+    if not packed.is_file():
+        return
+    with gzip.open(packed, "rb") as source:
+        held = arena_export.played_cases(source, folder / arena_run.JOURNAL_FILE)
+    if held:
+        arena_export.write_table(folder, info, held, target / arena_export.TABLE_FILE)
+
+
 def _declared_ranges(folder: Path, info: dict) -> list[Range]:
     """The ranges of the run's task, asked of the run's own copy of the adapter."""
-    written, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # importing the copy would add to the run's folder
     try:
-        with contextlib.redirect_stdout(sys.stderr):  # the command prints the pack's folder and nothing else
-            adapter = arena_project.load_adapter(folder / arena_run.ADAPTER_DIR / info["adapter"])
+        with arena_run.run_adapter(folder, info) as adapter:
             return list(arena_tasks.kinds_of(adapter)[info["task"]["kind"]].ranges(info["task"]))
     except ArenaError:
         raise
     except Exception as error:  # whatever a game's code raises is reported with its run
         raise ArenaError(f"{folder}: the ranges of the task cannot be told: {type(error).__name__}: {error}") from error
-    finally:
-        sys.dont_write_bytecode = written
 
 
 def _seed_ranges(folder: Path, info: dict, portions: set[tuple[int, int]]) -> list[dict]:

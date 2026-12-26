@@ -13,6 +13,9 @@ namespace BECore {
     /// The version of the room protocol (`"v"` of every message). A change that an old client cannot read bumps it.
     inline constexpr int64_t kRoomProtocolVersion = 1;
 
+    /// A document member with nothing in it: `options`, `action` or a view that a message or a call leaves out
+    inline constexpr StringView kEmptyRoomDocument = "{}";
+
     /// The `type` of every message of the protocol
     namespace RoomMessageTypes {
         // client to server
@@ -313,7 +316,7 @@ namespace BECore {
         int seat = 0;
         uint64_t version = 0;
         bool finished = false;
-        String view = "{}";
+        String view{kEmptyRoomDocument};
         String actions = "[]";
         /// What this seat had left for its turn when the server wrote the message; nullopt when it named none
         Optional<std::chrono::milliseconds> timeLeft;

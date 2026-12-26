@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneDocumentAccess.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneValidate.h>
@@ -59,43 +60,19 @@ namespace BECore {
             // What a save leaves out is no edit of the document: written with no step and no unsaved mark
             const bool authored = RequireAuthoredNode(target->at.node).has_value();
             const bool authoring = _authoring && _authoring();
-            const auto setLayer = [this, &scene, authored](SceneNode& node, int32_t layer) {
-                if (authored) {
-                    _history.SetNodeLayer(scene, node, layer);
-                } else {
-                    node.SetLayer(layer);
-                }
-            };
+            SceneEditHistory* const history = authored ? &_history : nullptr;
+            const auto setLayer = [&scene, history](SceneNode& node, int32_t layer) { WriteNodeLayer(scene, node, layer, history); };
+            const auto write = [&] { return WriteDocumentValue(target->at, address.path, value, authoring, setLayer); };
             if (component == nullptr) {
-                if (auto written = WriteDocumentValue(target->at, address.path, value, authoring, setLayer); !written) {
+                if (auto written = write(); !written) {
                     return written;
                 }
                 ReportNodeTouched(_service, *target->at.node.node);
                 return {};
             }
-
-            const std::expected<PropertyValue, PropertyError> before = GetProperty(TypedRef::Of(*component), address.path);
-            SceneEditCapture capture;
-            IComponent* const edited[] = {component};
-            if (authored) {
-                _history.BeginEdit(scene, capture, edited);
-            }
-            if (auto written = WriteDocumentValue(target->at, address.path, value, authoring, setLayer); !written) {
-                return written;
-            }
-            // A path starts with the name of a field of the component: what a write succeeded through
-            const StringView field = StringView(address.path).substr(0, StringView(address.path).find_first_of(".["));
-            component->OnPropertyWritten(field);
-            const StringView type = component->GetTypeMeta().typeName;
-            // No merge target: one write is one step, and no gesture joins it
-            if (authored && !_history.CommitEdit(scene, capture, Format("Set {} of {}", field, type))) {
-                const std::expected<PropertyValue, PropertyError> after = GetProperty(TypedRef::Of(*component), address.path);
-                if (!before || !after || *before != *after) {
-                    _history.MarkChangedOutside();  // a field the history cannot capture
-                }
-            }
-            ReportNodeTouched(_service, *target->at.node.node, type, field);
-            return {};
+            return WriteAsEdit(
+                {scene, *target->at.node.node, *component, address.path, history}, _service, [&] { return GetProperty(TypedRef::Of(*component), address.path); },
+                [&](SceneEditCapture& /*capture*/) { return write(); });
         }
 
         // The scene has its own methods for these, which also carry the edit group and the touch record
@@ -104,7 +81,7 @@ namespace BECore {
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) override {
-            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert"));
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert; scene_put writes a whole element or several fields"));
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& /*address*/, size_t /*at*/) override {
@@ -219,6 +196,13 @@ namespace BECore {
             return std::unexpected(MakeControlError(SceneControlErrors::kNoScene, "there is no active scene"));
         }
         return _document.get();
+    }
+
+    void SceneDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = _document->MakeState({}, false).path,
+                       .reason = "a scene is an entry of the scene config: editor_command 'scene.new' makes one",
+                       .document = EditorDocumentKind::Scene,
+                       .asset = AssetKind::Scene});
     }
 
     ContentDocument* SceneDocumentSource::Find(StringView id) {

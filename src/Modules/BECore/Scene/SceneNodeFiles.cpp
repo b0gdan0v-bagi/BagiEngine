@@ -3,10 +3,12 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
-#include <BECore/Reflection/SchemaHash.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -155,12 +157,14 @@ namespace BECore {
                 return false;
             }
             // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-            const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(file);
-            if (!bytes) {
-                error = Format("the node file does not parse: {}", bytes.error());
+            const ScratchScope scratch;
+            const auto read = ReadFileBytesScratch(file, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            if (!read) {
+                error = Format("the node file does not parse: {}", read.error());
                 return false;
             }
-            const pugi::xml_parse_result parsed = out.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, pugi::encoding_auto);
+            const Span<const uint8_t> bytes = read->Bytes();
+            const pugi::xml_parse_result parsed = out.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, pugi::encoding_auto);
             if (!parsed) {
                 error = Format("the node file does not parse: {}", parsed.description());
                 return false;
@@ -176,22 +180,13 @@ namespace BECore {
         /// instantiation work on it as on a file written by hand. @p label names the file in the messages
         bool ReadNodeFileBinary(const Path& file, StringView label, pugi::xml_document& out, String& error) {
             BinaryDeserializer reader;
-            if (!reader.LoadFromFile(file)) {
-                const auto& errors = reader.GetErrors();
-                error = Format("the node file '{}' is not a valid binary document: {}", label, errors.empty() ? StringView{"it cannot be read"} : StringView{errors.front().errorMessage});
-                return false;
-            }
-            const auto stamp = CheckContentStamp(reader, label);
-            if (!stamp) {
-                error = stamp.error();
-                return false;
-            }
-            if (stamp->rootType != kNodeRootType) {
-                error = Format("the node file '{}' holds a '{}', not a '{}'", label, stamp->rootType, kNodeRootType);
+            const bool loaded = reader.LoadFromFile(file);
+            const IntrusivePtr<SceneNode> node = ReadCookedNode(reader, loaded, label, error);
+            if (!node) {
                 return false;
             }
             out.reset();
-            AppendNodeElement(out, *DeserializeNode(reader, label), NodeWriteOptions{.keepUnsavedFields = true, .keepSourceRefs = true});
+            AppendNodeElement(out, *node, NodeWriteOptions{.keepUnsavedFields = true, .keepSourceRefs = true});
             return true;
         }
 
@@ -472,6 +467,14 @@ namespace BECore {
         return segmentLength != 0;
     }
 
+    StringView NodeRefOfPath(StringView path) {
+        const size_t start = kNodeFilesMountPoint.size() + 1;
+        if (!PathIsUnder(path, kNodeFilesMountPoint) || path.size() <= start + kNodeFileExtension.size() || !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
+            return {};
+        }
+        return path.substr(start, path.size() - start - kNodeFileExtension.size());
+    }
+
     bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error, Vector<String>* warnings) {
         Vector<ComponentOverride> overrides;
         if (!CollectOverrides(node, reference, overrides, error)) {
@@ -531,18 +534,34 @@ namespace BECore {
                 error = "not a valid reference";
                 return false;
             }
-            const NodeFileInLayer found = FindInLayers(fs, ref);
-            if (!found.xml.Empty() && !found.binary.Empty()) {
-                error = BothFormsReason(found);
+            const std::expected<NodeFileLocation, String> found = FindNodeFile(fs, ref);
+            if (!found) {
+                error = found.error();
                 return false;
             }
-            if (!found.binary.Empty()) {
-                return ReadNodeFileBinary(found.binary, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension), out, error);
+            if (found->cooked) {
+                return ReadNodeFileBinary(found->file, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension), out, error);
             }
-            const String virtualPath = Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension);
-            // No layer has it: what a mount that is not a layer of `config` resolves to, and the usual "does not exist"
-            return ReadNodeFile(found.xml.Empty() ? fs.ResolvePath(virtualPath) : found.xml, out, error, virtualPath);
+            return ReadNodeFile(found->file, out, error, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension));
         };
+    }
+
+    std::expected<NodeFileLocation, String> FindNodeFile(const FileSystem& fs, StringView ref) {
+        if (!IsValidNodeRef(ref)) {
+            return std::unexpected(String("not a valid reference"));
+        }
+        NodeFileInLayer found = FindInLayers(fs, ref);
+        if (!found.xml.Empty() && !found.binary.Empty()) {
+            return std::unexpected(BothFormsReason(found));
+        }
+        if (!found.binary.Empty()) {
+            return NodeFileLocation{eastl::move(found.binary), true};
+        }
+        // No layer has it: what a mount that is not a layer of `config` resolves to, and the usual "does not exist"
+        if (found.xml.Empty()) {
+            found.xml = fs.ResolvePath(Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension));
+        }
+        return NodeFileLocation{eastl::move(found.xml), false};
     }
 
     NodeFileLoader MakeFailingNodeLoader(StringView reason) {
@@ -598,16 +617,20 @@ namespace BECore {
             return result;
         }
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(sceneConfigFile);
-        if (!bytes) {
-            result.errors.push_back(Format("scene file '{}' cannot be read: {}", sceneConfigFile.View(), bytes.error()));
-            return result;
-        }
-        const pugi::xml_parse_result parsed = out.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, pugi::encoding_auto);
-        if (!parsed) {
-            out.reset();
-            result.errors.push_back(Format("scene file '{}' does not parse: {}", sceneConfigFile.View(), parsed.description()));
-            return result;
+        {
+            const ScratchScope scratch;
+            const auto read = ReadFileBytesScratch(sceneConfigFile, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            if (!read) {
+                result.errors.push_back(Format("scene file '{}' cannot be read: {}", sceneConfigFile.View(), read.error()));
+                return result;
+            }
+            const Span<const uint8_t> bytes = read->Bytes();
+            const pugi::xml_parse_result parsed = out.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, pugi::encoding_auto);
+            if (!parsed) {
+                out.reset();
+                result.errors.push_back(Format("scene file '{}' does not parse: {}", sceneConfigFile.View(), parsed.description()));
+                return result;
+            }
         }
         return ExpandNodeReferences(out.document_element(), MakeDirectoryNodeLoader(sceneConfigFile.Parent()));
     }

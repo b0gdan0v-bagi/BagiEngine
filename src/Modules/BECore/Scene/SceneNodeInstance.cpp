@@ -1,8 +1,10 @@
 #include "SceneNodeInstance.h"
 
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -322,6 +324,24 @@ namespace BECore {
         return node;
     }
 
+    IntrusivePtr<SceneNode> ReadCookedNode(BinaryDeserializer& reader, bool loaded, StringView label, String& error) {
+        if (!loaded) {
+            const auto& errors = reader.GetErrors();
+            error = Format("the node file '{}' is not a valid binary document: {}", label, errors.empty() ? StringView{"it cannot be read"} : StringView{errors.front().errorMessage});
+            return {};
+        }
+        const auto stamp = CheckContentStamp(reader, label);
+        if (!stamp) {
+            error = stamp.error();
+            return {};
+        }
+        if (stamp->rootType != kNodeRootType) {
+            error = Format("the node file '{}' holds a '{}', not a '{}'", label, stamp->rootType, kNodeRootType);
+            return {};
+        }
+        return DeserializeNode(reader, label);
+    }
+
     IntrusivePtr<SceneNode> DeserializeNode(pugi::xml_node nodeEl, StringView what) {
         XmlDeserializer deserializer;
         if (!deserializer.LoadFromXmlNode(XmlNode{nodeEl})) {
@@ -377,6 +397,9 @@ namespace BECore {
             component.Serialize(serializer);
             const pugi::xml_node base = options.skipDefaults ? DefaultFieldsOf(component, defaults) : pugi::xml_node{};
             XmlFieldDiff::AppendChangedFields(serializer.GetRootNode(), base, componentEl);
+            if (options.skipDefaults) {
+                component.DropNestedDefaults(componentEl);
+            }
             // On the result, which drops the field for both sides: the base is the cached default and answers for its own state
             if (!options.keepUnsavedFields) {
                 RemoveUnsavedFields(component, componentEl);
@@ -409,7 +432,7 @@ namespace BECore {
 
             pugi::xml_node childrenEl;
             for (const auto& child : node.GetChildren()) {
-                if (options.skipGenerated && child->IsGenerated()) {
+                if (IsLeftOut(*child, options)) {
                     continue;
                 }
                 if (!childrenEl) {
@@ -494,6 +517,16 @@ namespace BECore {
     void AppendComponentElement(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options) {
         DefaultFieldsCache defaults;
         AppendComponentElementWith(parent, component, options, defaults);
+    }
+
+    PoolString SeveralIdentityOf(const IComponent& component) {
+        pugi::xml_document written;
+        AppendComponentElement(written, component);
+        return PoolString::Intern(written.first_child().attribute(kSeveralIdentityAttribute.data()).value());
+    }
+
+    bool IsLeftOut(const SceneNode& descendant, const NodeWriteOptions& options) {
+        return (options.skipGenerated && descendant.IsGenerated()) || (options.skipPendingRemoval && descendant.IsPendingRemoval());
     }
 
     void AppendNodeElement(pugi::xml_node parent, const SceneNode& node, const NodeWriteOptions& options) {

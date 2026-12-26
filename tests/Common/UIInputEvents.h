@@ -34,17 +34,29 @@ namespace BECore::Tests {
         return event;
     }
 
+    /// A wheel turned by (@p dx, @p dy) with the pointer at (@p x, @p y)
+    [[nodiscard]] inline SDL_MouseWheelEvent WheelTurn(float x, float y, float dx, float dy) {
+        SDL_MouseWheelEvent event{};
+        event.type = SDL_EVENT_MOUSE_WHEEL;
+        event.mouse_x = x;
+        event.mouse_y = y;
+        event.x = dx;
+        event.y = dy;
+        return event;
+    }
+
     /// A left press at (@p x, @p y) delivered the way the window does: through UIInput, of which a clickable is a target
     inline void PressLeftAt(float x, float y) {
         CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
     }
 
-    /// Every `InputEvents::ActionEvent` emitted while it is alive, with its value, in order
+    /// Every `InputEvents::ActionEvent` emitted while it is alive, with its value and node, in order
     class ActionLog : public SubscriptionHolder {
     public:
         struct Entry {
             PoolString action;
             PoolString value;
+            NodeId node;
         };
 
         ActionLog() {
@@ -79,6 +91,11 @@ namespace BECore::Tests {
             return _entries.empty() ? PoolString{} : _entries.back().value;
         }
 
+        /// The node of the last action, none when there was none
+        [[nodiscard]] NodeId LastNode() const {
+            return _entries.empty() ? NodeId{} : _entries.back().node;
+        }
+
         /// The values of @p action, in order, joined with spaces
         [[nodiscard]] String Values(StringView action) const {
             String joined;
@@ -100,7 +117,7 @@ namespace BECore::Tests {
 
     private:
         void OnAction(const InputEvents::ActionEvent& event) {
-            _entries.push_back({event.action, event.value});
+            _entries.push_back({event.action, event.value, event.node});
         }
 
         Vector<Entry> _entries;

@@ -19,8 +19,10 @@ namespace BECore::Stress {
         constexpr StringView kVulkanRendererType = "VulkanRendererBackend";
         constexpr StringView kSdlGpuApiRendererType = "SdlGpuRendererBackend";
         constexpr StringView kWebGlRendererType = "WebGlRendererBackend";
-        // No --backend spells it: a browser's page takes the renderer of its config
+        constexpr StringView kWebGpuRendererType = "WebGpuRendererBackend";
+        // No --backend spells them: a browser's page takes the renderer of its config
         constexpr StringView kWebGlBackendName = "webgl2";
+        constexpr StringView kWebGpuBackendName = "webgpu";
 
         /// The sorted values of one field of the samples
         template <typename Field>
@@ -285,6 +287,9 @@ namespace BECore::Stress {
         if (rendererType == kWebGlRendererType) {
             return kWebGlBackendName;
         }
+        if (rendererType == kWebGpuRendererType) {
+            return kWebGpuBackendName;
+        }
         return rendererType;
     }
 
@@ -294,6 +299,7 @@ namespace BECore::Stress {
         line.AddNumber("allocBytesPerFrame", summary.allocBytesPerFrame);
         line.AddBool("allocTracking", context.allocTracking);
         line.AddNumber("allocsPerFrame", summary.allocsPerFrame);
+        line.AddText("ao", context.target.ambientOcclusion);
         line.AddInteger("atlases", context.atlases);
         line.AddNumber("awakeBodies", summary.physics.awakeBodies);
         line.AddText("backend", context.target.backend);
@@ -314,6 +320,7 @@ namespace BECore::Stress {
         line.AddNumber("culledInstances", summary.culledInstances);
         line.AddNumber("culledShadowInstances", summary.culledShadowInstances);
         line.AddBool("culling", context.target.culling);
+        line.AddInteger("decals", context.load.decals);
         line.AddNumber("drawCalls", summary.drawCalls);
         line.AddNumber("drawMs", summary.stages.drawMs);
         line.AddNumber("drawMsP50", summary.stagesP50.drawMs);

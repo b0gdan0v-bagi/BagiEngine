@@ -237,12 +237,10 @@ namespace BECore {
         Vector<ConnectionId> _flushIds;
         // The connections a Flush or a CloseRoom sends one text to; separate from _flushIds, which the pass over the room still reads
         Vector<ConnectionId> _broadcastIds;
-        // Output buffers, kept so that a steady send allocates nothing: _lobbyText is the lobby text of one Flush, _sendScratch the
-        // text of every other send
+        // The text of the send being made, kept so that a steady send allocates nothing
         String _sendScratch;
         /// The one tape of a handler: it reads the incoming text, then the `options` or `action` text of the message for the call; nothing keeps a view of it
         JsonTape _tape;
-        String _lobbyText;
     };
 
 }  // namespace BECore

@@ -8,17 +8,21 @@
     python3 <engine>/tools/arena/arena.py [--root DIR] list [--json]
     python3 <engine>/tools/arena/arena.py [--root DIR] report <run>
     python3 <engine>/tools/arena/arena.py [--root DIR] pack <run>
+    python3 <engine>/tools/arena/arena.py [--root DIR] export <run>
+    python3 <engine>/tools/arena/arena.py [--root DIR] rerun <run> <case>
 
 Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused command; nothing was changed), 1 an error
 (also `schema --check` of a stale schema file).
 """
 
 import argparse
+import functools
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import arena_export  # noqa: E402
 import arena_host  # noqa: E402
 import arena_list  # noqa: E402
 import arena_pack  # noqa: E402
@@ -121,6 +125,18 @@ def command_pack(options) -> int:
     return EXIT_DONE
 
 
+def command_export(options) -> int:
+    say(str(arena_export.export(arena_worker.run_folder(project_of(options), options.id))))
+    return EXIT_DONE
+
+
+def command_rerun(options) -> int:
+    folder = arena_worker.run_folder(project_of(options), options.id)
+    # The stream is bound now: inside, what is printed to stdout goes to stderr, for the adapter's sake.
+    arena_export.rerun(folder, options.case, functools.partial(say, stream=sys.stdout))
+    return EXIT_DONE
+
+
 def command_worker(options) -> int:
     return arena_worker.work(Path(options.folder))
 
@@ -143,7 +159,7 @@ def parser() -> argparse.ArgumentParser:
     schema.set_defaults(run=command_schema)
     start = commands.add_parser("start", help="start a run of a task in the background, or queue it; prints the run's id")
     add_task_source(start)
-    start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones")
+    start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones, or on fewer cases")
     start.set_defaults(run=command_start)
     for name, act, text in (("pause", arena_worker.pause, "pause a run after the portion in flight"),
                             ("resume", arena_worker.resume, "go on with a paused, stopped or failed run"),
@@ -163,6 +179,13 @@ def parser() -> argparse.ArgumentParser:
     packed = commands.add_parser("pack", help="write the small result pack of a run, to take elsewhere; prints its folder")
     packed.add_argument("id", metavar="run")
     packed.set_defaults(run=command_pack)
+    exported = commands.add_parser("export", help="write the cases a run has played as a CSV file; prints its path")
+    exported.add_argument("id", metavar="run")
+    exported.set_defaults(run=command_export)
+    again = commands.add_parser("rerun", help="play one case of a run again, alone, and compare its values with the run's")
+    again.add_argument("id", metavar="run")
+    again.add_argument("case")
+    again.set_defaults(run=command_rerun)
     worker = commands.add_parser("_worker")  # what `start` and `resume` run from a run's own copy of the runner
     worker.add_argument("folder")
     worker.set_defaults(run=command_worker)

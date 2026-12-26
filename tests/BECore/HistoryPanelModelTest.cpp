@@ -17,6 +17,8 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/AssetInspector/AssetInspectorHost.h>
+#include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/HistoryPanelModel.h>
@@ -183,7 +185,7 @@ namespace BECore::Tests {
         });
     }
 
-    /// The model beside a Config Editor model over a config of a temporary folder
+    /// The model beside the config editor's model and a window of its asset, over a config of a temporary folder
     class HistoryPanelModelConfigTest : public HistoryPanelModelTest {
     protected:
         void SetUp() override {
@@ -197,9 +199,11 @@ namespace BECore::Tests {
             _editor->Initialize();
             _editor->UseConfigManager(&_configs);
             _editor->SelectConfig(kTextConfig);
+            _window = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{"config/HistoryTextConfig.xml"_intern, AssetKind::Config, _configFiles, CoreManager::GetContentDocuments(), _host});
         }
 
         void TearDown() override {
+            _window.reset();
             _editor.Reset();
             RemoveDirectory(_dir);
             HistoryPanelModelTest::TearDown();
@@ -209,32 +213,36 @@ namespace BECore::Tests {
         FileSystem _configFiles;
         ConfigManager _configs{_configFiles};
         IntrusivePtr<ConfigEditorPanelModel> _editor;
+        AssetInspectorHost _host;
+        UniquePtr<ConfigAssetInspector> _window;
     };
 
     TEST_F(HistoryPanelModelConfigTest, TheRowsAreThoseOfTheUndoTargetAndFollowItThereAndBack) {
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
         _editor->StageText(ConfigTextAddress{{}, "value", 0}, "two");
         _model->Update();
+        const ConfigDocumentSession* const session = _editor->GetStore().GetSelected();
+        ASSERT_NE(session, nullptr);
         const String sceneLine = Format("Steps of {}", ActiveScene().GetName().ToStringView());
         ASSERT_EQ(_model->GetView().rows.size(), 3u) << "the scene is the target until the config takes it";
         EXPECT_EQ(_model->GetView().document, sceneLine);
 
-        _editor->OnFocusGained();
+        _window->OnFocusGained();
         _model->Update();
 
         EXPECT_EQ(_model->GetView().document, "Steps of HistoryTextConfig");
         ASSERT_EQ(_model->GetView().rows.size(), 2u);
-        EXPECT_EQ(Row(1).label, _editor->GetHistory().GetLabel(0));
+        EXPECT_EQ(Row(1).label, session->GetHistory().GetLabel(0));
         EXPECT_EQ(Row(1).mark, "Current");
 
         EXPECT_TRUE(Jump(Row(0).position));
 
-        EXPECT_EQ(_editor->GetHistory().GetPosition(), 0u);
+        EXPECT_EQ(session->GetHistory().GetPosition(), 0u);
         EXPECT_TRUE(_editor->GetStagedChanges().IsEmpty());
         EXPECT_EQ(Row(0).mark, "Current");
         EXPECT_EQ(History().GetSteps().GetPosition(), 2u) << "the scene is left as it is";
 
-        _editor->OnOpenChanged(false);
+        _window->OnHidden();
         _model->Update();
         EXPECT_EQ(_model->GetView().document, sceneLine);
         ASSERT_EQ(_model->GetView().rows.size(), 3u);
@@ -243,7 +251,7 @@ namespace BECore::Tests {
 
     TEST_F(HistoryPanelModelConfigTest, AnUpdateOverAConfigWithNothingNewAllocatesNothing) {
         _editor->StageText(ConfigTextAddress{{}, "value", 0}, "two");
-        _editor->OnFocusGained();
+        _window->OnFocusGained();
         _model->Update();
 
         ExpectNoAllocations([&] {

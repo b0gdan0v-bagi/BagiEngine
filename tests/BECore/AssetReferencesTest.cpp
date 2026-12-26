@@ -203,6 +203,7 @@ namespace BECore::Tests {
         Game("artgen/out/set/manifest.json", "{\n\"reference\": {\"image\": \"./assets/artgen/rook.png\"}\n}\n");
         Game("artgen/out/set/rook/rook_1.artgen.json", "{\"image\": \"assets/artgen/rook.png\"}\n");
         Game("assets/artgen/rook.artgen.json", "{\"clip\": \"assets/artgen/rook.png\"}\n");
+        Game("assets/artgen/rook.blendsource.json", "{\"texture\": \"assets/artgen/rook.png\"}\n");
         Engine("artgen/presets/engine.json", "{\"image\": \"assets/artgen/rook.png\"}\n");
 
         EXPECT_EQ(Uses("assets/artgen/rook.png"), (Vector<String>{"artgen/out/set/manifest.json:2", "artgen/presets/rook.json:1"}));
@@ -321,6 +322,22 @@ namespace BECore::Tests {
         Game("assets/readme.txt", "");
 
         EXPECT_EQ(Check().unused, (Vector<String>{"assets/lost.png", "assets/ui/lost.css", "config/nodes/Lost.xml"}));
+    }
+
+    // Names inside one another, with a space and beyond ASCII: the search for many names at once must not lose one
+    TEST_F(AssetReferencesTest, ANameInsideAnotherIsToldFromIt) {
+        Game("assets/rook.png", "");
+        Game("assets/white rook.png", "");
+        Game("assets/black rook.png", "");
+        Game("assets/\xc3\xa9.png", "");
+        Game("config/nodes/Card.xml", "<node/>\n");
+        Game("config/nodes/CardBack.xml", "<node/>\n");
+
+        Game("config/Settings.xml", "<a icon=\"assets/white rook.png\" mark=\"assets/\xc3\xa9.png\" card=\"nodes/CardBack\"/>\n");
+        EXPECT_EQ(Check().unused, (Vector<String>{"assets/black rook.png", "assets/rook.png", "config/nodes/Card.xml"}));
+
+        Game("config/Settings.xml", "<a icon=\"assets/rook.png\" card=\"nodes/Card\"/>\n");
+        EXPECT_EQ(Check().unused, (Vector<String>{"assets/black rook.png", "assets/white rook.png", "assets/\xc3\xa9.png", "config/nodes/CardBack.xml"}));
     }
 
     TEST_F(AssetReferencesTest, AFileOfALowerLayerIsNeverUnused) {

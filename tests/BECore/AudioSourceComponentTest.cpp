@@ -4,6 +4,7 @@
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/SceneManager.h>
@@ -125,6 +126,19 @@ namespace BECore::Tests {
 
         InputEvents::ActionEvent::Emit("Other"_intern);
         EXPECT_EQ(backend->starts.size(), 1u);
+    }
+
+    TEST_F(AudioSourceComponentTest, AnActionSentSeveralTimesInAFrameStartsOneSound) {
+        InputEvents::ActionEvent::Emit("Ding"_intern);
+        InputEvents::ActionEvent::Emit("Ding"_intern);
+        EXPECT_EQ(backend->starts.size(), 1u);
+
+        Source("OnAction")->Play();
+        EXPECT_EQ(backend->starts.size(), 2u) << "only the action is limited";
+
+        FrameArena::Advance();
+        InputEvents::ActionEvent::Emit("Ding"_intern);
+        EXPECT_EQ(backend->starts.size(), 3u);
     }
 
     TEST_F(AudioSourceComponentTest, StopStopsItsSound) {

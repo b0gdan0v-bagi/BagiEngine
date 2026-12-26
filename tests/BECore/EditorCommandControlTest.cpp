@@ -1,8 +1,13 @@
 #include <BECore/AssetFakePanel.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/TestFiles.h>
+#include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
@@ -30,6 +35,10 @@ namespace BECore::Tests {
             /// Flipped by the command that opens the fake panel, as the panel's own subscriber does
             bool* openFlag = nullptr;
             StringView opens;
+            /// The command asks the application to end the editor, as the subscriber of an ending row does
+            bool asksToEnd = false;
+            /// `mode.toggle` asks the widget manager for the other run mode, as the layout widget does
+            bool togglesMode = false;
 
         private:
             void OnCommand(const EditorCommandEvent& event) {
@@ -38,13 +47,19 @@ namespace BECore::Tests {
                 if (openFlag != nullptr && event.commandId.ToStringView() == opens) {
                     *openFlag = true;
                 }
+                if (togglesMode && event.commandId.ToStringView() == "mode.toggle") {
+                    CoreManager::GetWidgetManager().RequestToggle();
+                }
+                if (asksToEnd) {
+                    ApplicationEvents::EndEditorRequestEvent::Emit(true);
+                }
             }
         };
 
         /// A panel that names one button and an open command, and is open as the test says
         class FakePanel : public IPanelControl {
         public:
-            FakePanel() : _commands{String(kOpener), String(kButton)}, _openCommand(kOpener) {}
+            explicit FakePanel(StringView id = "FakePanel") : _id(id), _commands{String(kOpener), String(kButton)}, _openCommand(kOpener) {}
 
             bool open = false;
 
@@ -75,7 +90,7 @@ namespace BECore::Tests {
 
         private:
             PanelDataSources _sources;
-            String _id = "FakePanel";
+            String _id;
             String _title = "Fake Panel";
             Vector<String> _commands;
             String _openCommand;
@@ -94,7 +109,7 @@ namespace BECore::Tests {
         class EditorCommandControlTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; }, [this] { return drawn; });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -150,10 +165,30 @@ namespace BECore::Tests {
 
             ControlService service;
             Vector<EditorCommand> rows;
+            Vector<String> unsaved;
+            bool drawn = true;  // the editor has drawn its first frame
             int64_t lastId = 0;
         };
 
     }  // namespace
+
+    TEST_F(EditorCommandControlTest, ACommandThatArrivesBeforeTheFirstFrameRunsAfterIt) {
+        CommandRecorder recorder;
+        drawn = false;
+        ControlReply reply;
+        service.Post(MakeRequestText(++lastId, "editor_command", R"({"id":"view.poolStrings"})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        service.EndFrame();
+        service.EndFrame();
+        EXPECT_TRUE(recorder.ids.empty()) << "the panels are not set yet";
+
+        drawn = true;
+        service.EndFrame();
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids.front(), kOpener);
+        service.EndFrame();
+        EXPECT_TRUE(reply.IsOk()) << reply.Text().data();
+    }
 
     TEST_F(EditorCommandControlTest, GroupsCountTheRowsAnAgentMayRun) {
         const ControlReply reply = List();
@@ -167,7 +202,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "play"));
-        for (const StringView denied : {"file", "mode", "project", "mcpConnect", "terminal", "editLayer"}) {
+        for (const StringView denied : {"terminal"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -205,9 +240,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, AQueryUsesThePalettesSearchAndNeverListsADeniedRow) {
-        const ControlReply reply = List(R"({"query":"quit"})");
+        const ControlReply reply = List(R"({"query":"chat"})");
         ASSERT_TRUE(reply.IsOk());
-        EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "file.quit"));
+        ASSERT_TRUE(IsEditorCommandAvailable("terminal.newChat"));
+        EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "terminal.newChat"));
         const ControlReply pools = List(R"({"query":"pool strings"})");
         EXPECT_TRUE(HasRow(MemberOf(pools.Result(), "rows"), kOpener));
     }
@@ -239,7 +275,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"file.quit", "editLayer.discard", "project.open", "mcpConnect.start", "mcpConnect.copySetup", "preferences.rebind"}) {
+        for (const StringView id : {"terminal.newChat", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -252,9 +288,7 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {
-            {"file.quit", {}},  {"editLayer.discard", {}}, {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"},
-            {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"terminal.newChat", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -264,6 +298,107 @@ namespace BECore::Tests {
             EXPECT_FALSE(reply.ErrorMessage().empty());
         }
         EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, ARowThatEndsTheEditorIsRefusedOverUnsavedEditsUnlessToldToDropThem) {
+        unsaved = {"scene", "config:project"};
+        CommandRecorder recorder;
+        for (const StringView id : {"file.quit", "file.restart"}) {
+            const ControlReply refused = Run(Format(R"({{"id":"{}"}})", id));
+            EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges)) << String(id).c_str();
+            EXPECT_NE(refused.ErrorMessage().find("scene, config:project"), String::npos) << refused.ErrorMessage().c_str();
+        }
+        EXPECT_TRUE(recorder.ids.empty()) << "a refused row reaches no subscriber";
+
+        EXPECT_TRUE(Run(R"({"id":"file.quit","discard":true})").IsOk());
+        EXPECT_EQ(recorder.ids, (Vector<String>{"file.quit"}));
+        // Any other row runs with unsaved edits, and has nothing to discard
+        EXPECT_TRUE(Run(R"({"id":"edit.undo"})").IsOk());
+        EXPECT_EQ(Run(R"({"id":"edit.undo","discard":true})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        EXPECT_EQ(Run(R"({"id":"file.quit","discard":"yes"})").ErrorCode(), String(ControlErrors::kInvalidParams));
+    }
+
+    TEST_F(EditorCommandControlTest, AnEndingRowSaysWhatEndsAndHowToReachAnEditorAgain) {
+        service.SetMcpStatus({.listening = true, .port = 4321});
+        CommandRecorder recorder;
+        recorder.asksToEnd = true;
+
+        const ControlReply restart = Run(R"({"id":"file.restart"})");
+        ASSERT_TRUE(restart.IsOk());
+        EXPECT_FALSE(StringOf(restart.Result(), "closing").empty());
+        EXPECT_NE(StringOf(restart.Result(), "reconnect").find("status"), StringView::npos);
+
+        const ControlReply quit = Run(R"({"id":"file.quit"})");
+        ASSERT_TRUE(quit.IsOk());
+        EXPECT_FALSE(StringOf(quit.Result(), "closing").empty());
+        EXPECT_NE(StringOf(quit.Result(), "reconnect").find("--mcp --mcp-port=4321"), StringView::npos);
+
+        recorder.asksToEnd = false;
+        const ControlReply plain = Run(R"({"id":"edit.undo"})");
+        EXPECT_FALSE(MemberOf(plain.Result(), "closing").IsValid());
+    }
+
+    TEST_F(EditorCommandControlTest, AProjectRowEndsTheEditorOnlyWhenItOpensAnotherProject) {
+        const ScopedProjectTemplates templates(true);
+        unsaved = {"scene"};
+        CommandRecorder recorder;
+        for (const StringView params : {R"({"id":"project.open","argument":"/some/project"})", R"({"id":"project.new.create","argument":"here"})"}) {
+            EXPECT_EQ(Run(params).ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges)) << String(params).c_str();
+        }
+        EXPECT_TRUE(recorder.ids.empty());
+        EXPECT_TRUE(Run(R"({"id":"project.new.create","argument":"only"})").IsOk()) << "it ends nothing";
+        EXPECT_EQ(Run(R"({"id":"project.new.create","argument":"only","discard":true})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        // An agent names what would ask the person
+        for (const StringView params : {R"({"id":"project.open"})", R"({"id":"project.new.create"})", R"({"id":"project.new.chooseFolder"})", R"({"id":"project.new.create","argument":"there"})"}) {
+            EXPECT_EQ(Run(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
+        }
+
+        // The model refuses a folder that does not open, and asks for nothing; the answer names the panel that says why
+        FakePanel why("NewAppPanel");
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(why);
+        const ControlReply refused = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");
+        ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
+        EXPECT_FALSE(MemberOf(refused.Result(), "closing").IsValid());
+        EXPECT_FALSE(MemberOf(refused.Result(), "reconnect").IsValid());
+        EXPECT_EQ(StringOf(MemberOf(refused.Result(), "panel"), "id"), "NewAppPanel");
+
+        recorder.asksToEnd = true;
+        const ControlReply opened = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");
+        ASSERT_TRUE(opened.IsOk()) << opened.Text().data();
+        EXPECT_FALSE(StringOf(opened.Result(), "closing").empty());
+        EXPECT_NE(StringOf(opened.Result(), "reconnect").find("status"), StringView::npos);
+    }
+
+    TEST_F(EditorCommandControlTest, ModeToggleGoesToThePlayRunModeAndBack) {
+        EngineEnvironment::EnsureCoreServices();
+        WidgetManager& widgets = CoreManager::GetWidgetManager();
+        const RunMode before = widgets.GetMode();
+        widgets.SetWidgetLoader([](RunMode) { return Vector<IntrusivePtr<IWidget>>(); });
+        widgets.CreateWidgets(RunMode::Editor);
+        unsaved = {"scene"};
+        CommandRecorder recorder;
+        recorder.togglesMode = true;
+
+        EXPECT_EQ(Run(R"({"id":"mode.toggle"})").ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges));
+        const ControlReply left = Run(R"({"id":"mode.toggle","discard":true})");
+        ASSERT_TRUE(left.IsOk()) << left.Text().data();
+        EXPECT_FALSE(StringOf(left.Result(), "closing").empty());
+        EXPECT_NE(StringOf(left.Result(), "reconnect").find("mode.toggle"), StringView::npos);
+        // What the application does at the end of the frame, and the layout widget as it dies
+        UnregisterEditorCommandControl(service);
+        ASSERT_TRUE(widgets.ApplyPendingMode());
+        ASSERT_EQ(widgets.GetMode(), RunMode::Play);
+
+        EXPECT_EQ(Run(R"({"id":"edit.undo"})").ErrorCode(), String(EditorControlErrors::kNotEditor));
+        EXPECT_EQ(Run(R"({"id":"mode.toggle","argument":"x"})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        const ControlReply back = Run(R"({"id":"mode.toggle"})");
+        ASSERT_TRUE(back.IsOk()) << back.Text().data();
+        EXPECT_EQ(StringOf(back.Result(), "command"), "mode.toggle");
+        ASSERT_TRUE(widgets.ApplyPendingMode());
+        EXPECT_EQ(widgets.GetMode(), RunMode::Editor);
+
+        widgets.CreateWidgets(before);
+        widgets.SetWidgetLoader({});
     }
 
     TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {
@@ -292,8 +427,17 @@ namespace BECore::Tests {
         const ControlReply info = List(R"({"id":"view.generate"})");
         EXPECT_EQ(BoolOf(info.Result(), "available"), false);
         EXPECT_EQ(BoolOf(info.Result(), "enabled"), false);
-        EXPECT_EQ(Run(R"({"id":"view.generate"})").ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("view.generate");
+        ASSERT_TRUE(reason);
+        EXPECT_EQ(StringOf(info.Result(), "unavailable"), String(*reason));
+        const ControlReply refused = Run(R"({"id":"view.generate"})");
+        EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        EXPECT_NE(refused.ErrorMessage().find(String(*reason)), String::npos) << refused.ErrorMessage().c_str();
         EXPECT_TRUE(recorder.ids.empty());
+
+        const ControlReply offered = List(R"({"id":"scene.save"})");
+        EXPECT_EQ(BoolOf(offered.Result(), "available"), true);
+        EXPECT_EQ(offered.Text().find("\"unavailable\""), StringView::npos) << offered.Text().data();
     }
 
     TEST_F(EditorCommandControlTest, AButtonOfAClosedPanelIsRefusedWithTheCommandThatOpensIt) {
@@ -450,11 +594,11 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARowOfARefusedPanelOrWithNoPanelListsNoInputs) {
         constexpr StringView kPlain = R"(<PanelAsset id="Chat" title="Chat" open="true"><sources><source name="p" model="Probe"/></sources><elements>
-            <element type="PanelInput" id="in" bind="p.text" submitCommand="mcpConnect.start"/></elements></PanelAsset>)";
-        AssetFakePanel chat("McpConnectPanel", "view.mcpConnect", kPlain);
+            <element type="PanelInput" id="in" bind="p.text" submitCommand="terminal.newChat"/></elements></PanelAsset>)";
+        AssetFakePanel chat("NewChatPanel", "terminal.newChat", kPlain);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(chat);
 
-        const ControlReply refused = List(R"({"id":"mcpConnect.start"})");
+        const ControlReply refused = List(R"({"id":"terminal.newChat"})");
         ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
         EXPECT_TRUE(MemberOf(refused.Result(), "panel").IsValid());
         EXPECT_FALSE(MemberOf(refused.Result(), "inputs").IsValid()) << "a panel the person alone may use shows no field";

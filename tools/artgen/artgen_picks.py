@@ -4,13 +4,13 @@ down, the name functions give each pick the name it takes into the app. Standard
 
 A marked picture of a 3D model (its provenance has `modelFile`, "Pictures of a model" in model3d/CLAUDE.md) is a pick of the model:
 the `.glb` is taken from the store of this machine or from a folder the person names, and only with the sha256 the picture records.
+A CI page that lists `.glb` files lets the model itself be marked too, which then is one pick with its picture.
 
 `bagi-ci picks <run> --into <folder>` lays `<folder>/<job>/<artifact>/<path>` with the provenance `<name>.artgen.json` beside each
 file; the token, Google Drive and the sha256 check are the program's own, nothing of them is here and there is no HTTP. Every name
 that reaches the editor's Accept is checked here first, because the editor would replace a sprite of the same name without a word.
 """
 
-import hashlib
 import json
 import os
 import re
@@ -35,13 +35,12 @@ KIND_AUDIO = "audio"
 KIND_MODEL = "model"
 # The editor's own rule (ArtGenAccept.cpp IsValidSpriteName, kMaxSpriteNameLength): the name is also a file stem
 MAX_NAME_LENGTH = 64
-NAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
+NAME_PATTERN = re.compile(rf"[A-Za-z0-9_-]{{1,{MAX_NAME_LENGTH}}}")
 LIBRARY_FILE = Path("config") / "TextureLibrary.xml"
 ASSETS_FOLDER = Path("assets") / "artgen"
 ACCEPTED_SUFFIXES = (".png", ".wav", artgen_model.MODEL_SUFFIX)
 # The key of a sidecar that makes a picture stand for a model
 MODEL_FILE_KEY = "modelFile"
-HASH_BLOCK = 1 << 20
 
 
 class PicksError(Exception):
@@ -118,14 +117,6 @@ def _relative_parts(text):
     return None if any(part in ("", ".", "..") for part in parts) else parts
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        while block := file.read(HASH_BLOCK):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 class ModelSource:
     """Where the models of picked pictures are looked for: the store of this machine by the path a picture records, or, with
     `folder`, any file of the model's name at any depth under it."""
@@ -144,12 +135,12 @@ class ModelSource:
         parts = _relative_parts(name)
         if parts is None or len(parts) != 1 or Path(name).suffix.lower() != artgen_model.MODEL_SUFFIX or not isinstance(sha256, str):
             raise ValueError(f"its '{MODEL_FILE_KEY}' does not name a {artgen_model.MODEL_SUFFIX} with its sha256")
-        candidates, looked = self._in_store(name, record.get("path")) if self.folder is None else self._in_folder(name)
-        if not candidates:
-            raise ValueError(f"the model is not there: {looked}")
         try:
+            candidates, looked = self._in_store(name, record.get("path")) if self.folder is None else self._in_folder(name, sha256)
+            if not candidates:
+                raise ValueError(f"the model is not there: {looked}")
             for candidate in candidates:
-                if _sha256(candidate) == sha256:
+                if artgen_store.file_sha256(candidate) == sha256:
                     return candidate
         except OSError as error:
             raise ValueError(f"the model cannot be read: {error}") from error
@@ -169,13 +160,17 @@ class ModelSource:
             raise ValueError(f"{model} leads out of the model store")
         return [model], str(model)
 
-    def _in_folder(self, name):
+    def _in_folder(self, name, sha256):
         if self._by_name is None:
             self._by_name = {}
             for file in sorted(self.folder.rglob("*")):
                 if file.is_file():
                     self._by_name.setdefault(file.name, []).append(file)
-        return self._by_name.get(name, []), f"no file named {name} under {self.folder}"
+        found = self._by_name.get(name)
+        if not found:  # the archive of the picks (ci_pack.py) calls a model by its pick's name, so only the hash finds it
+            found = [file for files in self._by_name.values() for file in files
+                     if file.suffix.lower() == artgen_model.MODEL_SUFFIX and artgen_store.file_sha256(file) == sha256]
+        return found, f"no file named {name} under {self.folder}, nor a {artgen_model.MODEL_SUFFIX} with its sha256"
 
 
 def _stock_command(model):
@@ -231,6 +226,13 @@ def is_raw(path):
     return path.name.lower().endswith(artgen_service.RAW_SUFFIX)
 
 
+def _one_per_model(picks):
+    """`picks` without the mark on a model whose picture is marked as well."""
+    pictured = {artgen_store.file_sha256(pick.path) for pick in picks if pick.picture}
+    return [pick for pick in picks
+            if pick.picture or pick.kind != KIND_MODEL or artgen_store.file_sha256(pick.path) not in pictured]
+
+
 def find(folder, models=None):
     """Every picture, sound and model under `folder` at any depth with its provenance, by path (the order of every later step and of
     `--name`); a picture of a model is that model, taken from the folder `models`, without it from the store. A PicksRefused names
@@ -250,7 +252,7 @@ def find(folder, models=None):
             not_taken.append(str(error))
     if not_taken:
         raise PicksRefused("\n  ".join([f"the model cannot be taken for {len(not_taken)} of the picks:", *not_taken]))
-    return picks
+    return _one_per_model(picks)
 
 
 def derive_names(picks, taken):

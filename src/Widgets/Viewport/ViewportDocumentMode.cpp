@@ -20,6 +20,10 @@ namespace BECore {
         constexpr const char* kCloseLabel = ICON_LC_X " Close##viewportDocument";  // what IconTextButton draws, for the badge's width
         constexpr size_t kBadgeTextSize = 128;                                     // a longer title and name are cut
 
+        Vec2 ScenePointAt(const Scene* scene, Vec2 target) {
+            return scene != nullptr ? Vec2{scene->ScreenToSceneX(target.x), scene->ScreenToSceneY(target.y)} : target;
+        }
+
     }  // namespace
 
     void ViewportDocumentMode::Refresh(ViewportInputMode inputMode) {
@@ -45,7 +49,7 @@ namespace BECore {
         ViewportToolInput input;
         input.target = pointer.frame->ToTarget(io.MousePos);
         input.targetSize = pointer.targetSize;
-        input.scene = pointer.scene != nullptr ? Vec2{pointer.scene->ScreenToSceneX(input.target.x), pointer.scene->ScreenToSceneY(input.target.y)} : input.target;
+        input.scene = ScenePointAt(pointer.scene, input.target);
         input.positionValid = ImGui::IsMousePosValid();
         input.hovered = pointer.hovered;
         input.active = pointer.active;
@@ -64,6 +68,22 @@ namespace BECore {
         if (_session.Step(_document->GetViewportTool(), input)) {
             EditorUndoRegistry::GetInstance().Focus(*_document);
         }
+    }
+
+    bool ViewportDocumentMode::OfferWheel(const ViewportDocumentPointer& pointer) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool turned = io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f;
+        if (!_document || !turned || !pointer.hovered || !pointer.allowPress) {
+            return false;
+        }
+        AppDocumentWheelEvent event;
+        event.target = pointer.frame->ToTarget(io.MousePos);
+        event.targetSize = pointer.targetSize;
+        event.scene = ScenePointAt(pointer.scene, event.target);
+        event.notches = {io.MouseWheelH, io.MouseWheel};
+        event.ctrl = io.KeyCtrl;
+        event.shift = io.KeyShift;
+        return _document->GetViewportTool()->OnWheel(event);
     }
 
     void ViewportDocumentMode::Cancel() {
@@ -113,7 +133,7 @@ namespace BECore {
         _layers.SetCurrentChannel(drawList, 1);
         _layered = true;
         ImGui::PushClipRect(imageMin, imageMax, true);
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
         drawList->AddText(textAt, ImGui::ColorConvertFloat4ToU32(palette.text), text);
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos(min);

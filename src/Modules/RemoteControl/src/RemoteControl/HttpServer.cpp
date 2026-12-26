@@ -11,6 +11,32 @@ namespace BECore {
         /// How long a client gets to close after its answer, so that what it still sends does not reset the connection (Socket::FinishSending)
         constexpr std::chrono::milliseconds kDrainLimit{1000};
         constexpr size_t kReadChunkSize = 16 * 1024;
+        /// How much of a file is in memory at a time, the head of its answer included
+        constexpr size_t kFilePieceSize = 64 * 1024;
+        constexpr StringView kHeadMethod = "HEAD";
+
+        /// Sends @p head and then @p body in pieces; false when the connection or the file ends before the announced size. The
+        /// head goes with the first piece: a small write of its own would hold the next one back for the client's acknowledgement
+        bool SendWithFile(Socket& socket, StringView head, HttpFileBody& body, StringView logName) {
+            Vector<uint8_t> piece(std::max(kFilePieceSize, head.size()));
+            std::copy(head.begin(), head.end(), piece.begin());
+            size_t filled = head.size();
+            uint64_t left = body.size;
+            do {
+                const auto wanted = static_cast<size_t>(std::min<uint64_t>(left, piece.size() - filled));
+                const auto read = body.file.Read(piece.data() + filled, wanted);
+                if (!read || *read != wanted) {
+                    LOG_WARNING("{}: a file could not be read whole, its answer is cut: {}", logName, read ? StringView("it got shorter") : StringView(read.error()));
+                    return false;
+                }
+                left -= wanted;
+                if (!socket.SendAll(Span<const uint8_t>(piece.data(), filled + wanted))) {
+                    return false;
+                }
+                filled = 0;
+            } while (left != 0);
+            return true;
+        }
 
     }  // namespace
 
@@ -52,6 +78,16 @@ namespace BECore {
         }
         _listener.Close();
 
+        for (const auto& connection : _connections) {
+            if (!connection->answering) {
+                connection->socket.ShutdownBoth();  // what has not sent its request yet gets no answer
+            }
+        }
+        {
+            UniqueLock<Mutex> lock(_finishedMutex);
+            _finishedChanged.wait_for(lock, _settings.stopGrace,
+                                      [this] { return std::all_of(_connections.begin(), _connections.end(), [](const auto& connection) { return !connection->answering || connection->finished; }); });
+        }
         for (const auto& connection : _connections) {
             connection->socket.ShutdownBoth();
         }
@@ -121,7 +157,11 @@ namespace BECore {
         } else {
             ServeRequest(connection);
         }
-        connection.finished = true;
+        {
+            const LockGuard lock(_finishedMutex);
+            connection.finished = true;
+        }
+        _finishedChanged.notify_all();
     }
 
     void HttpServer::ServeRequest(Connection& connection) {
@@ -146,20 +186,36 @@ namespace BECore {
         }
 
         if (reader.GetState() == HttpReadState::Refused) {
-            LOG_WARNING("{}: a request was refused with {}: {}", _settings.logName, reader.GetError().status, reader.GetError().message);
-            SendResponse(connection, MakeErrorResponse(reader.GetError()));
+            const HttpError& error = reader.GetError();
+            // An MCP client opens with a GET that asks for an event stream, and the 405 is how it learns there is none
+            if (error.status == HttpStatus::kMethodNotAllowed) {
+                LOG_INFO("{}: a request was refused with {}: {}", _settings.logName, error.status, error.message);
+            } else {
+                LOG_WARNING("{}: a request was refused with {}: {}", _settings.logName, error.status, error.message);
+            }
+            SendResponse(connection, MakeErrorResponse(error));
             return;
         }
+        // Set before _stopping is read: Stop() sets its flag and then reads this one, so one of the two sees the other
+        connection.answering = true;
         if (_stopping) {
             return;
         }
-        SendResponse(connection, _handler.answer(reader.GetRequest()));
+        const bool headOnly = StringView(reader.GetRequest().method) == kHeadMethod;
+        SendResponse(connection, _handler.answer(reader.GetRequest()), headOnly);
     }
 
-    void HttpServer::SendResponse(Connection& connection, const HttpResponse& response) {
-        const String text = BuildHttpResponse(response);
+    void HttpServer::SendResponse(Connection& connection, HttpResponse response, bool headOnly) {
         connection.cutAt = std::chrono::steady_clock::now() + _settings.sendTimeout;
-        if (connection.socket.SendAll(AsBytes(text))) {
+        bool sent = false;
+        if (headOnly) {
+            sent = connection.socket.SendAll(AsBytes(BuildHttpResponseHead(response)));
+        } else if (response.file) {
+            sent = SendWithFile(connection.socket, BuildHttpResponseHead(response), *response.file, _settings.logName);
+        } else {
+            sent = connection.socket.SendAll(AsBytes(BuildHttpResponse(response)));
+        }
+        if (sent) {
             connection.socket.FinishSending(kDrainLimit);
         }
     }

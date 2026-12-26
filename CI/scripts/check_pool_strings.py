@@ -14,7 +14,7 @@ named one (`static constexpr auto name = "text"_intern;` in a structure) is one 
 - `loose`: more than two loose `_intern` in one source file (a header is the next rule). A named `_intern` is the initializer of a
   `constexpr` (`constexpr auto k = "a"_intern;`, `constexpr PoolString k{"a"_intern};`, the literal on the next line too) and is not
   counted; every other one is loose.
-- `header`: a loose `_intern` in a header (`.h .hpp .hh .hxx`), because it is a one-off that every includer carries.
+- `header`: a loose `_intern` in a header (`.h .hpp .hh .hxx .inl`), because it is a one-off that every includer carries.
 
 A test file is one whose path has a `tests` folder (`tests/...`, `tools/stress/tests/...`); the rules `duplicate`, `loose` and
 `header` do not apply to it, the rule `literal` does.
@@ -57,7 +57,7 @@ EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
 MAX_LOOSE_PER_FILE = 2
 RULES = ("literal", "duplicate", "loose", "header")
 TESTS_FOLDER = "tests"
-HEADER_SUFFIXES = {".h", ".hpp", ".hh", ".hxx"}
+HEADER_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".inl"}
 CONSTANTS_DOC = 'PoolString/CLAUDE.md, "Constants in code"'
 
 # How far back from a literal to look for the `constexpr` that makes its `_intern` a named constant.

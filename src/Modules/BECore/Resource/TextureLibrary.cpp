@@ -91,6 +91,11 @@ namespace BECore {
         return value == kFreeSlot ? nullptr : &_entries[value - 1];
     }
 
+    PoolString TextureLibrary::FindTexturePath(PoolString spriteId, PoolString texturePath) const {
+        const SpriteEntry* const sprite = spriteId.Empty() ? nullptr : GetSprite(spriteId);
+        return sprite != nullptr ? sprite->texturePath : texturePath;
+    }
+
     TextureMips TextureLibrary::MipsFor(PoolString texturePath) const {
         TextureMips mips = TextureMips::Full();
         for (const SpriteEntry& entry : _entries) {

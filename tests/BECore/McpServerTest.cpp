@@ -474,6 +474,20 @@ namespace BECore::Tests {
         EXPECT_EQ(_log.size(), 3U);
     }
 
+    TEST_F(McpServerTest, TheEvictedClientsTallyIsDropped) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto oldest = server.IssueClient("agent");
+        Post(port, kPoke, oldest.token);
+        ASSERT_EQ(server.GetClientStats().size(), 1u);
+
+        for (size_t i = 0; i < McpServer::kMaxIssuedClients; ++i) {
+            static_cast<void>(server.IssueClient("agent"));
+        }
+
+        EXPECT_TRUE(server.GetClientStats().empty());
+    }
+
     TEST_F(McpServerTest, TheEvictedClientHasItsGroupCommitted) {
         McpServer server(_service, _table, Settings());
         const uint16_t port = Start(server);
@@ -641,6 +655,71 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
         EXPECT_EQ(_pokes, 1);
+    }
+
+    TEST_F(McpServerTest, ARestoredTokenIsServedUnderItsNameAndNoNameIsUsedAgain) {
+        McpHandover handover;
+        {
+            McpServer old(_service, _table, Settings());
+            static_cast<void>(old.IssueClient("agent"));
+            static_cast<void>(old.IssueClient("agent"));
+            EXPECT_TRUE(old.RevokeClient("agent-2"));
+            handover = old.ExportHandover();
+        }
+        ASSERT_EQ(handover.clients.size(), 1u);
+        EXPECT_EQ(handover.token, kServerToken);
+        McpServer server(_service, _table, Settings());
+        handover.clients.push_back({"agent-9", "not a token"});
+
+        server.RestoreClients(handover);
+        const uint16_t port = Start(server);
+
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, handover.clients.front().token), HttpStatus::kOk));
+        EXPECT_EQ(_caller, "agent-1");
+        EXPECT_EQ(server.GetClientNames(), (Vector<String>{"agent-1"}));
+        EXPECT_EQ(server.IssueClient("agent").name, "agent-3");
+    }
+
+    TEST_F(McpServerTest, AHandoverLeavesOutTheClientsThatEndWithTheEditor) {
+        McpServer server(_service, _table, Settings());
+        static_cast<void>(server.IssueClient("agent"));
+        static_cast<void>(server.IssueClient("terminal", McpClientLifetime::EndsWithEditor));
+
+        const McpHandover handover = server.ExportHandover();
+
+        ASSERT_EQ(handover.clients.size(), 1u);
+        EXPECT_EQ(handover.clients.front().name, "agent-1");
+        EXPECT_EQ(handover.lastIssued, 2u);
+        // A relaunch that fails goes on with the same server, so the chat keeps its token
+        EXPECT_EQ(server.GetClientNames(), (Vector<String>{"agent-1", "terminal-2"}));
+    }
+
+    TEST_F(McpServerTest, ACallAnsweredJustBeforeStopReachesItsClient) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(MakeMcpPost(kPoke, kServerToken))));
+        ASSERT_TRUE(WaitUntil([&] { return _service.HasQueuedRequests(); }));
+        _service.Drain();
+        ASSERT_EQ(_pokes, 1);
+
+        server.Stop();
+
+        const String response = ReadToEnd(client);
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
+        EXPECT_NE(response.find(R"({\"poked\":true})"), String::npos) << response.c_str();
+    }
+
+    TEST(McpTokenTest, TheTokenOfTheReplacedEditorIsKeptWhereTheFileHoldsNone) {
+        TestTempFolder folder("mcp_token_handover");
+        const String file = folder.PathOf("mcp-token");
+        const String replaced = LoadOrCreateMcpToken(folder.PathOf("other/mcp-token"));
+
+        EXPECT_EQ(LoadOrCreateMcpToken(file, replaced), replaced);
+        EXPECT_EQ(LoadOrCreateMcpToken(file), replaced);
+        // The file is the truth, and only a token is taken over
+        EXPECT_EQ(LoadOrCreateMcpToken(file, String(replaced.size(), '0')), replaced);
+        EXPECT_NE(LoadOrCreateMcpToken(folder.PathOf("third"), "guessable"), "guessable");
     }
 
     TEST(McpTokenTest, IsMadeOnceAndKeptForTheUserAlone) {

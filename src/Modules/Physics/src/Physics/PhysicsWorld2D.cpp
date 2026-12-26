@@ -35,6 +35,13 @@ namespace BECore {
         Drop();
     }
 
+    void PhysicsWorld2D::OnOriginShift(const OriginShift& /*shift*/) {
+        // A 3D scene has this system too, with no world in it
+        if (IsBuilt()) {
+            LOG_ERROR("A 2D physics world does not follow an origin shift: its bodies pull their nodes back to where they were");
+        }
+    }
+
     void PhysicsWorld2D::DrawOverlay(IRenderer& renderer) {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         // The 3D world draws its own scenes: the preview of this one would outline them flat
@@ -114,6 +121,7 @@ namespace BECore {
         SyncPhysicsBodies(*_state, deltaTime);
         SyncPhysicsColliders(*_state);
         SyncPhysicsJoints(*_state);
+        PushPhysicsBodies(*_state, deltaTime);
         {
             BE_PROFILE_SCOPE("b2World_Step");
             b2World_Step(_state->world, deltaTime, _state->subSteps);
@@ -182,6 +190,13 @@ namespace BECore {
             ComponentProblems problems;
             b2Body_SetAngularVelocity(record.body, CheckAngularVelocity(record.applied.angularVelocity, problems));
             LogPhysicsProblems(component, problems);
+        }
+    }
+
+    void PhysicsWorld2D::ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        if (b2Body_IsValid(record.body) && b2Body_IsEnabled(record.body)) {
+            ApplyHeldPhysicsBodyVelocities(*_state, record);
         }
     }
 

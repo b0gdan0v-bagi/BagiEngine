@@ -41,6 +41,8 @@ from blender_clean import (  # noqa: E402
     images_of,
     load_settings,
 )
+from blender_gltf import import_gltf  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 REPORT_PREFIX = "ARTGEN_RIG "
 # Heat weighting fails on a mesh that is tiny or huge: it is solved on a copy this many units high.
@@ -86,19 +88,20 @@ class RigError(CleanError):
 
 
 def _import(input):
-    """The mesh objects of the file and the other objects and actions it brought."""
+    """The mesh objects of the file, its collision parts, and the other objects and actions it brought."""
     objects = set(bpy.data.objects)
     actions = set(bpy.data.actions)
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(input)):
+    if "FINISHED" not in import_gltf(input):
         raise RigError(f"Blender could not import {input.name}")
     imported = [obj for obj in bpy.data.objects if obj not in objects]
-    meshes = [obj for obj in imported if obj.type == "MESH"]
+    meshes = [obj for obj in imported if obj.type == "MESH" and not is_part(obj)]
+    parts = [obj for obj in imported if is_part(obj)]
     if any(obj.type == "ARMATURE" for obj in imported):
         raise RigError(f"{input.name} already has a skeleton: only a static model is rigged")
     if not meshes:
         raise RigError(f"{input.name} holds no mesh")
     others = [obj for obj in imported if obj.type != "MESH"]
-    return meshes, others, [action for action in bpy.data.actions if action not in actions]
+    return meshes, parts, others, [action for action in bpy.data.actions if action not in actions]
 
 
 def _flatten(meshes, others, actions):
@@ -290,8 +293,9 @@ def _export(objects, output, settings):
 
 
 def _rig_imported(input, output, settings):
-    meshes, others, actions = _import(input)
-    dropped = _flatten(meshes, others, actions)
+    # The parts are flattened with the meshes, so they stay where they were, and are neither weighed nor bound
+    meshes, parts, others, actions = _import(input)
+    dropped = _flatten(meshes + parts, others, actions)
     to_weigh = _weighing_transform(meshes)
     proxy, vertices, triangles = _proxy(meshes, to_weigh)
     landmarks = rig_fit.fit(vertices, triangles)
@@ -309,7 +313,7 @@ def _rig_imported(input, output, settings):
         obj.data.update()
     bpy.context.view_layer.update()
     with rig_clips.clips(armature, meshes) as clips:
-        _export([armature, *meshes], output, settings)
+        _export([armature, *meshes, *parts], output, settings)
 
     def as_gltf(point):
         x, y, z = back @ Vector(point)

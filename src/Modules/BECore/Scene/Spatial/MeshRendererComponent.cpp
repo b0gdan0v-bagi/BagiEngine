@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/SurfacePicture.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -23,7 +24,7 @@ namespace BECore {
         ReloadTextures();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddRenderer(*this, {});
+            _motionOwner = _system->AddRenderer(*this, {});
         }
     }
 
@@ -40,6 +41,8 @@ namespace BECore {
             key.size.y = 0.0f;
         } else if (_shape == MeshShape::RoundedBox) {
             key.radius = FiniteOrZero(_radius);
+            key.segments = _segments;
+        } else if (_shape == MeshShape::Sphere) {
             key.segments = _segments;
         }
         return key;
@@ -60,6 +63,18 @@ namespace BECore {
         }
     }
 
+    void MeshRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
+        CollectMaterialAssets(_material, assets);
+        if (_faceMaterial) {
+            CollectMaterialAssets(*_faceMaterial, assets);
+        }
+    }
+
+    void MeshRendererComponent::CollectMaterialAssets(const MeshRendererMaterial& material, Vector<PoolString>& assets) {
+        assets.push_back(CoreManager::GetTextureLibrary().FindTexturePath(material.spriteId, material.texturePath));
+        assets.push_back(material.materialPath);
+    }
+
     void MeshRendererComponent::ReloadTextures() {
         _body = {};
         _face = {};
@@ -67,17 +82,18 @@ namespace BECore {
     }
 
     void MeshRendererComponent::LoadChanged() {
-        Load(_material, _body);
-        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face);
+        constexpr StringView owner = "MeshRendererComponent";
+        Load(_material, _body, owner);
+        Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face, owner);
         // The instances of the last fill borrow the material files that were just let go
         if (_system != nullptr) {
             _system->OnMaterialChanged({});
         }
     }
 
-    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedPart& loaded) {
+    void MeshRendererComponent::Load(const MeshRendererMaterial& material, LoadedPart& loaded, StringView owner) {
         if (material.spriteId != loaded.spriteId || material.texturePath != loaded.texturePath) {
-            SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, "MeshRendererComponent");
+            SurfacePicture picture = LoadSurfacePicture(material.spriteId, material.texturePath, owner);
             loaded.spriteId = material.spriteId;
             loaded.texturePath = material.texturePath;
             loaded.texture = std::move(picture.texture);

@@ -5,7 +5,7 @@
 
 An `AnimationPlayerComponent` (list_types(base="IComponent", creatable=True) lists it) plays a clip on its own node and the nodes below it. A clip is tracks of keys that write fields of the components over time.
 
-- The clip is written in the component (`clip`) or is a config named by `clipName`; the name wins when it is set. Write it in the component: no tool creates a config file, so `clipName` can only name one that exists (content_validate says `there is no such config`).
+- The clip is written in the component (`clip`) or is a config named by `clipName`; the name wins when it is set. Write it in the component: `doc_open` with `create` makes no clip file, so `clipName` can only name one that exists (content_validate says `there is no such config`).
 - `playOnStart` (default true) starts the clip when the component is attached; `speed` scales time, 0.001 to 100.
 - `clip.loop` true runs it until stopped. Otherwise `clip.repeat` runs it that many times and `clip.yoyo` plays every second run backwards.
 - **The clip starts when the component is attached, with the clip it holds then.** A component added empty and given its tracks by scene_set does not start in this session (the log has one error from the attach). Make the node with scene_add_node, then give it all its components in one scene_put whose entry lists them, the clip included (recipe "A clip step by step").
@@ -19,7 +19,7 @@ A track is an element of `clip.tracks` (scene_list_insert(path="clip.tracks"), o
 - `path` is `component/<Type>/<field>` on the node of the player and `child/<name>/component/<Type>/<field>` on a child (`child/` can nest). The field is held by value: not an element of a list, a map or an optional.
 - `kind` is the type of that field: `Float`, `Bool`, `Color` or `Vec2` (a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`).
 - `keys`: `time` in seconds from the start, `ease` (describe_type("ClipKey") lists the curves, default `Linear`) is the curve of the stretch that starts at this key, so the last key's is unused. A key reads only the value of its track's kind: `value` (a `Vec2`'s x, and `valueY` its y) for `Float`, `on` for `Bool`, `color` for `Color`.
-- A `Color` is `{"r": 255, "g": 0, "b": 0, "a": 255}` in a scene_put entry, and one channel at a time with scene_set: `clip.tracks[1].keys[1].color.r`.
+- A `Color` is `{"r": 255, "g": 0, "b": 0, "a": 255}` in a scene_put entry; scene_set takes it whole as "#FF0000" or one channel: `clip.tracks[1].keys[1].color`.
 - Two keys at one time are a step. A value outside the field's range is dropped in silence.
 
 ## A clip step by step

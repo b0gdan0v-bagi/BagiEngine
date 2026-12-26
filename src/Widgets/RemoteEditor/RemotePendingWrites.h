@@ -91,6 +91,10 @@ namespace BECore {
         /// A `scene_tree` sent as @p requestId has arrived: it carries the layers
         void ReleaseLayers(uint64_t requestId);
 
+        /// Forgets the accepted field writes. For a change of selection: only the selected node's components are read, so no read is due that would release
+        /// them. Layer writes stay (the tree releases them), and so does what is unsent or unanswered
+        void DropAnsweredFields();
+
         /// Forgets every write and the refusal
         void Clear();
 

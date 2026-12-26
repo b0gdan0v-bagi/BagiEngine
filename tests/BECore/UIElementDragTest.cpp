@@ -3,6 +3,7 @@
 #include <BECore/UI/UIElementDrag.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIRectEdit.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UIVariant.h>
 #include <Common/Printers.h>
 #include <Common/UITestSupport.h>
@@ -116,6 +117,27 @@ namespace BECore::Tests {
         f.canvas.regions.Set("table"_intern, {1.0f, 2.0f, 3.0f, 4.0f});
         ExpectRect(UIElementDrag::BoxOf(f.canvas, *f.panel, *f.child, "table"_intern), {1.0f, 2.0f, 3.0f, 4.0f});
         ExpectRect(UIElementDrag::BoxOf(f.canvas, *f.panel, *f.child, PoolString{}), f.panel->rect);
+    }
+
+    TEST(UIElementDragTest, TheBoxUnderAScrolledViewFollowsTheContentAndTakesNoRegion) {
+        DragFixture f;
+        auto view = New<UIScrollView>();
+        view->style.rect.width = UILength::Px(200.0f);
+        view->style.rect.height = UILength::Px(100.0f);
+        f.panel->children.push_back(view);
+        auto page = AddBox(*view, "Page", 10.0f, 20.0f, 100.0f, 300.0f);
+        auto label = AddBox(*page, "Label", 5.0f, 5.0f, 40.0f, 20.0f);
+        f.canvas.regions.Set("table"_intern, {300.0f, 200.0f, 123.0f, 77.0f});
+        page->style.rect.region = "table"_intern;
+        label->style.rect.region = "table"_intern;
+        f.Relayout();
+        view->ScrollTo(50.0f);
+        ASSERT_EQ(view->GetOffset(), 50.0f);
+
+        const Rect box = *UIElementDrag::BoxOf(f.canvas, *page);
+        ExpectRect(box, {100.0f, 0.0f, 200.0f, 100.0f});
+        EXPECT_EQ(UIRectEdit::SpecForRect(box, page->style.rect, page->rect).spec, page->style.rect) << "a drag that moves nothing writes nothing";
+        ExpectRect(*UIElementDrag::BoxOf(f.canvas, *label), page->rect);
     }
 
     // ---- who may drag ----------------------------------------------------------------------------------------------------

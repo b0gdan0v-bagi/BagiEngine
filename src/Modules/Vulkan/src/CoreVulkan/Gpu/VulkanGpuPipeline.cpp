@@ -80,9 +80,10 @@ namespace BECore {
             return std::unexpected(Refusal(desc, valid.error()));
         }
 
-        if (!VulkanTextureSlotsFit(declared.textureSlots, context.maxBoundDescriptorSets)) {
-            return std::unexpected(Refusal(desc, Format("it reads {} textures and every texture is a bound descriptor set after set 0, but the device binds {} sets at most",
-                                                        declared.textureSlots, context.maxBoundDescriptorSets)));
+        const uint32_t numberedSlots = declared.NumberedTextureSlots();
+        if (!VulkanTextureSlotsFit(numberedSlots, context.maxBoundDescriptorSets)) {
+            return std::unexpected(Refusal(desc, Format("it reads {} numbered textures and each is a bound descriptor set after set 0, but the device binds {} sets at most", numberedSlots,
+                                                        context.maxBoundDescriptorSets)));
         }
 
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
@@ -106,19 +107,17 @@ namespace BECore {
         vertexInput.pVertexAttributeDescriptions = attributes.data();
 
         Array<VkDescriptorSetLayout, 1 + kVulkanMaxTextureSlots> setLayouts{};
-        if (declared.storageStride != 0) {
-            setLayouts[0] = context.frameStorageSetLayout;
-        } else {
-            setLayouts[0] = declared.frameConstantsSize != 0 ? context.frameSetLayout : context.emptySetLayout;
-        }
-        for (uint32_t slot = 0; slot < declared.textureSlots; ++slot) {
+        const uint32_t setZero = (declared.frameConstantsSize != 0 ? kVulkanSetZeroFrame : 0) | (declared.storageStride != 0 ? kVulkanSetZeroStorage : 0) |
+                                 (declared.screenTexture ? kVulkanSetZeroScreen : 0);
+        setLayouts[0] = context.setZeroLayouts[setZero];
+        for (uint32_t slot = 0; slot < numberedSlots; ++slot) {
             setLayouts[1 + slot] = context.textureSetLayout;
         }
         const VkPushConstantRange pushRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, declared.drawConstantsSize};
 
         VkPipelineLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = 1 + declared.textureSlots;
+        layoutInfo.setLayoutCount = 1 + numberedSlots;
         layoutInfo.pSetLayouts = setLayouts.data();
         layoutInfo.pushConstantRangeCount = declared.drawConstantsSize != 0 ? 1 : 0;
         layoutInfo.pPushConstantRanges = &pushRange;
@@ -145,7 +144,7 @@ namespace BECore {
             handles.Destroy(context.device);
             return std::unexpected(Refusal(desc, "vkCreateGraphicsPipelines failed"));
         }
-        return New<VulkanGpuPipeline>(desc, declared.textureSlots, queue, handles);
+        return New<VulkanGpuPipeline>(desc, declared.textureSlots, setZero, queue, handles);
     }
 
 }  // namespace BECore

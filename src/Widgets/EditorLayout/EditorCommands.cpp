@@ -6,6 +6,7 @@ namespace BECore {
 
     namespace {
 
+        constexpr KeyChord kCtrlK{ImGuiKey_K, kChordModCtrl};
         constexpr KeyChord kCtrlP{ImGuiKey_P, kChordModCtrl};
         constexpr KeyChord kCtrlComma{ImGuiKey_Comma, kChordModCtrl};
         constexpr KeyChord kCtrlS{ImGuiKey_S, kChordModCtrl};
@@ -32,11 +33,17 @@ namespace BECore {
             bool repeats = false;
             bool idleOnly = false;
             bool inMenu = false;
+            Optional<KeyChord> extraChord = std::nullopt;
         };
 
         /// Marks a row the menu of its category lists by itself
         Row InMenu(Row row) {
             row.inMenu = true;
+            return row;
+        }
+
+        Row WithExtraChord(Row row, KeyChord chord) {
+            row.extraChord = chord;
             return row;
         }
 
@@ -56,7 +63,7 @@ namespace BECore {
             Vector<EditorCommand> table;
             table.reserve(rows.size());
             for (const Row& row : rows) {
-                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu});
+                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu, row.extraChord});
             }
             return table;
         }
@@ -64,7 +71,6 @@ namespace BECore {
         const Vector<EditorCommand>& CommandTable() {
             using namespace EditorCommandIds;
             static const Row rows[] = {
-                {kFileQuit, "Quit", std::nullopt, true},
                 {kProjectNew, "New App", std::nullopt, true},
                 {kProjectNewCreate, "New App: Create", std::nullopt, false},
                 {kProjectNewChooseFolder, "New App: Choose Folder", std::nullopt, false},
@@ -77,14 +83,20 @@ namespace BECore {
                 {kHelpGetEditor, "Get the Editor to Make an App", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
-                {kViewCommandPalette, "Command Palette", kCtrlP, true},
+                WithExtraChord({kViewCommandPalette, "Find", kCtrlP, true}, kCtrlK),
                 {kViewPreferences, "Preferences", kCtrlComma, true},
                 {kViewResetLayout, "Reset Layout", std::nullopt, true},
+                InMenu({kViewAllPanels, "All Panels", std::nullopt, true}),
                 {kViewSaveLayout, "Save Layout As", std::nullopt, true},
                 {kViewLayoutAuto, "Layout: Auto", std::nullopt, false},
                 {kViewLayoutDesktop, "Layout: Desktop", std::nullopt, false},
                 {kViewLayoutPhone, "Layout: Phone", std::nullopt, false},
                 {kPhoneOpen, "Phone: Open Page", std::nullopt, false},
+                {kViewMovePanelLeft, "Panel: Move To The Left", std::nullopt, false},
+                {kViewMovePanelBottom, "Panel: Move Under The Viewport", std::nullopt, false},
+                {kViewMovePanelWindow, "Panel: Move Into A Window", std::nullopt, false},
+                {kViewPinPanel, "Panel: Pin Its Tab", std::nullopt, false},
+                {kViewUnpinPanel, "Panel: Unpin Its Tab", std::nullopt, false},
                 {kWorkspaceScene, "Workspace: Scene", std::nullopt, true},
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},
@@ -94,6 +106,7 @@ namespace BECore {
                 {kEditUndo, "Undo", kCtrlZ, false, true, true},
                 {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 InMenu({kSceneSave, "Save Scene", kCtrlS, true}),
+                {kFileSaveAll, "Save All", std::nullopt, true},
                 {kDocumentBrowse, "Open Document", std::nullopt, true},
                 {kDocumentBrowseClose, "Documents: Close Dialog", std::nullopt, false},
                 {kDocumentNew, "Document: New", std::nullopt, false},
@@ -107,6 +120,7 @@ namespace BECore {
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorNewNodeFile, "New Node File", std::nullopt, false},
                 {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},
+                {kSceneEditorSelectNode, "Select Node", std::nullopt, false},
                 {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},
@@ -116,7 +130,10 @@ namespace BECore {
                 {kPlayPause, "Pause / Resume", kF6, true},
                 {kPlayStep, "Step One Frame", kF7, true, true},
                 {kPlayTimeScale, "Play Speed", std::nullopt, false},
-                {kViewportInputMode, "Toggle Viewport Input: Edit / Play", kF8, true},
+                {kPlayClearSaves, "Clear Saved Data", std::nullopt, false},
+                InMenu({kPlaySaveState, "Save State", std::nullopt, true}),
+                InMenu({kPlayLoadState, "Load State", std::nullopt, true}),
+                {kViewportInputMode, "Toggle Viewport Clicks: App / Editor", kF8, true},
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},
                 {kViewportToolScale, "Viewport Tool: Scale", std::nullopt, true},
@@ -140,8 +157,10 @@ namespace BECore {
                 {kTerminalInsertNode, "Chat: Paste The Selected Node's Path", std::nullopt, false},
                 {kTerminalInsertAsset, "Chat: Paste The Selected Asset's Path", std::nullopt, false},
                 {kTerminalInsertContext, "Chat: Paste The Editor Context", std::nullopt, false},
+                {kTerminalDetach, "Chat: Send Nothing With The Next Message", std::nullopt, false},
                 {kTerminalFileTodo, "Chat: File The Chat As A Todo Entry", std::nullopt, false},
                 {kTerminalBegin, "Chat: Begin With The MCP", std::nullopt, false},
+                InMenu({kViewAgent, "Agent Column", std::nullopt, true}),
                 InMenu({kTerminalNewChat, "New Chat...", std::nullopt, false}),
                 {kTerminalStartChat, "Chat: Start The Chosen Program", std::nullopt, false},
                 {kTerminalNewChatCancel, "Chat: Cancel The New Chat Dialog", std::nullopt, false},
@@ -153,13 +172,13 @@ namespace BECore {
                 {kMcpConnectShowCalls, "MCP: Show A Client's Calls In The Console", std::nullopt, false},
                 InMenu({kViewApp, "App Panel", kCtrlShiftG, true}),
                 InMenu({kViewSceneEditor, "Scene Editor", std::nullopt, true}),
-                InMenu({kViewConfigEditor, "Config Editor", std::nullopt, true}),
+                {kViewConfigEditor, "Files: Show Configs", std::nullopt, true},
                 InMenu({kViewFileChanges, "File Changes", std::nullopt, true}),
-                InMenu({kViewSpriteLibrary, "Sprite Library", std::nullopt, true}),
+                {kViewSpriteLibrary, "Files: Show Sprites", std::nullopt, true},
                 InMenu({kViewViewport, "Viewport", std::nullopt, true}),
                 InMenu({kViewShaders, "Shaders", std::nullopt, true}),
                 {kShadersOpen, "Shaders: Open File", std::nullopt, false},
-                InMenu({kViewAssetBrowser, "Asset Browser", std::nullopt, true}),
+                InMenu({kViewAssetBrowser, "Files", std::nullopt, true}),
                 InMenu({kViewGenerate, "Generate Art", std::nullopt, true}),
                 InMenu({kViewAttach, "Attach to a Running App", std::nullopt, true}),
                 {kRemoteAttach, "Attach: Connect", std::nullopt, false},
@@ -172,6 +191,8 @@ namespace BECore {
                 {kArtGenRun, "Generate: Run (generate, cancel)", std::nullopt, false},
                 {kArtGenAccept, "Generate: Accept (image, sound)", std::nullopt, false},
                 {kArtGenListen, "Generate: Listen As Accepted", std::nullopt, false},
+                {kArtGenPasteToken, "Generate: Paste GPU Machine Token", std::nullopt, false},
+                {kArtGenSignOut, "Generate: Sign Out of My GPU Machine", std::nullopt, false},
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
                 {kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true},
                 {kFileChangesApply, "File Changes: Apply One", std::nullopt, true},
@@ -189,11 +210,17 @@ namespace BECore {
                 {kTodoEntriesOpenDashboard, "Todo: Open Dashboard", std::nullopt, false},
                 {kTodoEntriesStartAgent, "Todo: Start An Agent On The Selected Entry", std::nullopt, false},
                 {kTodoWorkersRefresh, "Todo: Refresh Workers", std::nullopt, false},
-                {kAssetBrowserRescan, "Asset Browser: Rescan", std::nullopt, false},
-                {kAssetBrowserDelete, "Asset Browser: Delete Asset", std::nullopt, false},
-                {kAssetBrowserRename, "Asset Browser: Rename Asset", std::nullopt, false},
-                {kAssetBrowserConfirm, "Asset Browser: Confirm Delete Or Rename", std::nullopt, false},
-                {kAssetBrowserCancel, "Asset Browser: Cancel Delete Or Rename", std::nullopt, false},
+                {kAssetBrowserRescan, "Files: Rescan", std::nullopt, false},
+                {kAssetBrowserDelete, "Files: Delete Asset", std::nullopt, false},
+                {kAssetBrowserRename, "Files: Rename Asset", std::nullopt, false},
+                {kAssetBrowserMake, "Files: New File", std::nullopt, false},
+                {kAssetBrowserConfirm, "Files: Confirm Dialog", std::nullopt, false},
+                {kAssetBrowserCancel, "Files: Cancel Dialog", std::nullopt, false},
+                {kAssetBrowserReveal, "Files: Reveal A File Or Folder", std::nullopt, false},
+                {kAssetBrowserFilter, "Files: Show One Kind Of File", std::nullopt, false},
+                {kAssetBrowserCollapseAll, "Files: Collapse All Folders", std::nullopt, false},
+                {kAssetBrowserToggleGrid, "Files: Switch Tree And Grid", std::nullopt, false},
+                {kAssetBrowserCloseFile, "Files: Close The Chosen File", std::nullopt, false},
                 InMenu({kViewExport, "Export", std::nullopt, true}),
                 {kExportStart, "Export: Start", std::nullopt, false},
                 {kExportCancel, "Export: Cancel", std::nullopt, false},
@@ -228,6 +255,7 @@ namespace BECore {
                 {kStringTableDeleteKey, "String Table: Delete Key", std::nullopt, false},
                 {kStringTableDeleteConfirm, "String Table: Confirm Delete", std::nullopt, false},
                 {kStringTableDeleteCancel, "String Table: Cancel Delete", std::nullopt, false},
+                {kStringTableMakePlural, "String Table: Make Plural", std::nullopt, false},
                 InMenu({kViewThemeEditor, "Theme Editor", std::nullopt, true}),
                 {kThemeEditorSave, "Theme Editor: Save", std::nullopt, false},
                 {kThemeEditorRevert, "Theme Editor: Revert", std::nullopt, false},
@@ -241,13 +269,12 @@ namespace BECore {
                 {kAppPanelPerform, "App Panel: Perform", std::nullopt, true},
                 {kAppPanelCall, "App Panel: Call", std::nullopt, true},
                 {kAppPanelCopyState, "App Panel: Copy State", std::nullopt, true},
-                {kConfigEditorSelect, "Config Editor: Select", std::nullopt, false},
-                {kConfigEditorReload, "Config Editor: Reload", std::nullopt, false},
-                {kConfigEditorReloadDiscard, "Config Editor: Discard And Reload", std::nullopt, false},
-                {kConfigEditorReloadCancel, "Config Editor: Cancel Reload", std::nullopt, false},
-                {kConfigEditorSwitchDiscard, "Config Editor: Discard And Switch", std::nullopt, false},
-                {kConfigEditorSwitchCancel, "Config Editor: Cancel Switch", std::nullopt, false},
+                {kConfigEditorSelect, "Files: Select Config", std::nullopt, false},
+                {kConfigEditorReload, "Config: Reload", std::nullopt, false},
+                {kConfigEditorReloadDiscard, "Config: Discard And Reload", std::nullopt, false},
+                {kConfigEditorReloadCancel, "Config: Cancel Reload", std::nullopt, false},
                 {kSpriteLibraryRename, "Sprite Library: Rename", std::nullopt, false},
+                {kSpriteLibrarySelect, "Sprite Library: Select Sprite", std::nullopt, false},
                 {kSpriteLibraryRescan, "Sprite Library: Rescan Textures", std::nullopt, false},
                 {kSpriteLibraryAdd, "Sprite Library: Add Sprite", std::nullopt, false},
                 {kSpriteLibraryDelete, "Sprite Library: Delete Sprite", std::nullopt, false},
@@ -276,6 +303,7 @@ namespace BECore {
                 {kSceneDialogsNewNodeFile, "New Node File Dialog: OK", std::nullopt, false},
                 {kSceneDialogsCancel, "Scene Dialogs: Cancel", std::nullopt, false},
                 InMenu({kViewScenes, "Scenes", std::nullopt, false}),
+                {kSceneListOpened, "Scene: List Opened", std::nullopt, false},
                 {kSceneNew, "Scene: New", std::nullopt, false},
                 {kSceneOpen, "Scene: Open", std::nullopt, false},
                 {kSceneOpenSave, "Scene: Save And Open", std::nullopt, false},
@@ -287,6 +315,9 @@ namespace BECore {
                 InMenu({kViewPoolStrings, "Pool Strings", std::nullopt, true}),
                 {kPoolStringsRefresh, "Pool Strings: Refresh", std::nullopt, true},
                 {kPoolStringsClearRecords, "Pool Strings: Clear Records", std::nullopt, true},
+                // Last, so that the palette's empty query never starts on a row that ends the editor: Enter would run it
+                {kFileQuit, "Quit", std::nullopt, true},
+                {kFileRestart, "Restart Editor", std::nullopt, true},
             };
             static const Vector<EditorCommand> table = BuildTable(rows);
             return table;

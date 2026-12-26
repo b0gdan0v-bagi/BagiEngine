@@ -1,0 +1,66 @@
+[
+  {
+    "name": "the engine's and the project's content, the cooked shaders and the phone's settings",
+    "target": "BagiPlayer",
+    "player": {
+      "engine/config/App.xml": "<app/>",
+      "engine/config/.hidden": "no content",
+      "engine/config/shaders/Lit.shader": "lit",
+      "engine/config/shaders/Lit.slang": "a source the phone cannot compile",
+      "engine/config/shaders/Common.slangh": "another",
+      "engine/assets/fonts/a.ttf": "font",
+      "engine/assets/art/model.artgen.json": "a record of the art pipeline",
+      "engine/mobile/config/ApplicationConfig.xml": "of the phone",
+      "shaders/Lit.shaderbin": "cooked"
+    },
+    "project": {
+      "project.xml": "<project/>",
+      "config/SceneConfig.xml": "<scenes/>",
+      "config/imgui.ini": "the editor's layout",
+      "config/nodes/Hud.xml": "<node/>",
+      "assets/Zed.txt": "capital letters first",
+      "assets/art/hero.png": "hero",
+      "assets/art/hero.blendsource.json": "where the model is",
+      "assets/ün.txt": "outside ASCII last",
+      "assets/.DS_Store": "no content",
+      "permissions.json": "{}",
+      "android/app.json": "{}",
+      "macos/AppIcon.icns": "not for a phone"
+    },
+    "index": [
+      "d2bced4915a89320824811df4800f51df9b0a7bf79fa80626e93b12897a4c9dc",
+      "bagi-package.txt",
+      "content/app/assets/Zed.txt",
+      "content/app/assets/art/hero.png",
+      "content/app/assets/ün.txt",
+      "content/app/config/SceneConfig.xml",
+      "content/app/config/nodes/Hud.xml",
+      "content/app/project.xml",
+      "content/engine/assets/fonts/a.ttf",
+      "content/engine/config/App.xml",
+      "content/engine/config/shaders/Lit.shader",
+      "content/engine/config/shaders/Lit.shaderbin",
+      "content/platform/config/ApplicationConfig.xml"
+    ]
+  },
+  {
+    "name": "a project of a scene config alone",
+    "target": "Own",
+    "player": {
+      "engine/config/App.xml": "<app/>",
+      "shaders/Lit.shaderbin": "cooked"
+    },
+    "project": {
+      "project.xml": "<project/>",
+      "config/SceneConfig.xml": "<scenes/>"
+    },
+    "index": [
+      "982667c22bc9123b8a7a54b98b493d2befd17f1d93c758f58a885ab3bf229733",
+      "bagi-package.txt",
+      "content/app/config/SceneConfig.xml",
+      "content/app/project.xml",
+      "content/engine/config/App.xml",
+      "content/engine/config/shaders/Lit.shaderbin"
+    ]
+  }
+]

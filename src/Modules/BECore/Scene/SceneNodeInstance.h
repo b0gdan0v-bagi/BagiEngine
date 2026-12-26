@@ -8,6 +8,8 @@
 
 namespace BECore {
 
+    class BinaryDeserializer;
+
     /**
      * @brief Reads one `<node>` element into a new SceneNode, as the scene loader reads a node of a scene file
      *
@@ -22,6 +24,15 @@ namespace BECore {
 
     /// The same from any deserializer positioned at the root scope of a node (a cooked node file): the one place that builds a SceneNode from a reader
     IntrusivePtr<SceneNode> DeserializeNode(IDeserializer& deserializer, StringView what);
+
+    /**
+     * @brief The node of a cooked node file that @p reader holds, once it passed the content stamp of a node
+     *
+     * @param loaded What the load of @p reader answered
+     * @param label Names the file in the reason
+     * @return Null, with the reason in @p error, for bytes that are no document, another stamp or none
+     */
+    IntrusivePtr<SceneNode> ReadCookedNode(BinaryDeserializer& reader, bool loaded, StringView label, String& error);
 
     /**
      * @brief Reads @p fileNode, a `<node>` element of a text whose chain is @p chain (NodeFileChain), as a load of that text does: the references at and
@@ -53,9 +64,18 @@ namespace BECore {
         /// Writes the fields a component does not save too: for an element that stands for what was read and not for a file to write, such as a cooked node file
         bool keepUnsavedFields = false;
 
+        /// Leaves out every descendant that is on its way out (SceneNode::IsPendingRemoval()), for a copy of a node
+        bool skipPendingRemoval = false;
+
         /// Writes the node file of every instance as `sourceRef`, so that what is read back are instances: for such an element too, a content file never holds one
         bool keepSourceRefs = false;
     };
+
+    /// What a copy of a node is read from (Scene::DuplicateNode, Scene::CopyNode); whatever pairs a copy with its original asks IsLeftOut() with it
+    inline constexpr NodeWriteOptions kNodeCopyOptions{.skipGenerated = true, .skipPendingRemoval = true, .keepSourceRefs = true};
+
+    /// Whether AppendNodeElement() writes nothing of @p descendant and of what is below it
+    [[nodiscard]] bool IsLeftOut(const SceneNode& descendant, const NodeWriteOptions& options);
 
     /**
      * @brief Appends to @p parent the `<component type="..">` element of @p component with its serialized fields: the form it has in a scene file
@@ -63,6 +83,9 @@ namespace BECore {
      * Of @p options only `skipDefaults` and `keepUnsavedFields` apply.
      */
     void AppendComponentElement(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options = {});
+
+    /// What @p component, of a class that allows several (IComponent::AllowsSeveral()), holds in kSeveralIdentityAttribute as a file writes it
+    [[nodiscard]] PoolString SeveralIdentityOf(const IComponent& component);
 
     /**
      * @brief Appends to @p parent the `<node>` element of @p node and, in `<children>`, of every node below it: the inline form of a scene file

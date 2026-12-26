@@ -20,7 +20,7 @@ import arena_project
 import arena_run
 import arena_worker
 from arena_api import ArenaError
-from conftest import ARENA_DIR, WAIT_SECONDS, InventedGame, compare_task, journal_of, process_alive, results_of, wait_until
+from conftest import ARENA_DIR, WAIT_SECONDS, InventedGame, compare_task, journal_of, process_alive, results_of, sweep_task, wait_until
 
 ARENA = str(ARENA_DIR / "arena.py")
 PORTION_SEEDS = 20  # of a `compare` task of two players of the invented game
@@ -50,16 +50,16 @@ class Gate:
         ranges = [{"name": "only", "first": FIRST, "seeds": portions * PORTION_SEEDS}]
         return compare_task(ranges=ranges, verdict=None, gate=str(self.folder), **changes)
 
-    def started(self, first: int = FIRST) -> bool:
+    def started(self, first: int | str = FIRST) -> bool:
         return (self.folder / f"{first}.started").exists()
 
-    def wait_started(self, first: int = FIRST) -> dict:
-        """The process and the threads of the portion from `first`, once it is in flight."""
+    def wait_started(self, first: int | str = FIRST) -> dict:
+        """The process and the threads of the portion from `first`, or of the case of that mark, once it is in flight."""
         path = self.folder / f"{first}.started"
         wait_until(path.exists, f"the portion from {first}")
         return json.loads(arena_host.read_text(path))
 
-    def open(self, first: int | None = None) -> None:
+    def open(self, first: int | str | None = None) -> None:
         (self.folder / ("open" if first is None else f"{first}.open")).write_text("", encoding="utf-8")
 
     def processes(self) -> list[int]:
@@ -719,6 +719,33 @@ def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
     assert run.state() == "done" and pc_is_free()
 
 
+def test_a_worker_that_replays_its_journal_holds_a_pause_and_a_stop(game, monkeypatch):
+    run = made_run(game, state="queued", ticket=1)
+    arena_run.execute(run.folder)  # a full journal
+    begin = arena_worker._Worker.begin
+    seen = []
+
+    def want(value):
+        arena_host.write_atomic(run.folder / "control.json", json.dumps({"want": value}))
+
+    def stop():
+        seen.append(run.state())
+        want("stop")
+
+    def paused_as_the_replay_begins(worker, context):
+        begin(worker, context)
+        want("pause")
+        threading.Timer(4 * arena_worker.LOOK_SECONDS, stop).start()
+
+    monkeypatch.setattr(arena_worker._Worker, "begin", paused_as_the_replay_begins)
+    with arena_host.FileLock(run.folder / arena_worker.ALIVE_LOCK) as alive:
+        assert alive.take()
+        assert arena_worker.take_over(run.folder) == 0
+    assert seen == ["paused"]
+    status = run.status()
+    assert status["state"] == "stopped" and status["progress"] == 0.0
+
+
 def test_a_run_of_a_task_file_goes_on_after_the_file_is_gone(game, gates, tmp_path):
     gate = gates()
     data = gate.task(portions=2)
@@ -755,3 +782,38 @@ def test_the_pack_of_a_run_of_a_task_file_holds_its_source_and_commit(game, tmp_
     assert held["source"] == {"kind": "file", "path": file.as_posix(), "entry": None}
     assert set(held["commit"]) == {"root", "engine", "dirty"}
     assert json.loads((pack / "task.json").read_text(encoding="utf-8")) == data
+
+
+def test_a_sweep_plays_in_its_worker_and_leaves_the_speed_of_the_seeds_alone(sweeping):
+    speed = arena_project.arena_home() / "invented" / "speed.json"
+    speed.parent.mkdir(parents=True)
+    measured = '{"value": 2, "unit": "plays/s"}'
+    speed.write_text(measured, encoding="utf-8")
+    sweeping.write_task("seeded", compare_task())
+    run = start(sweeping, sweep_task())
+    run.wait("done")
+    run.wait_gone()
+    assert speed.read_text(encoding="utf-8") == measured
+    answer = json.loads(done(sweeping, "list", "--json"))
+    assert {task["name"]: task["estimateSeconds"] for task in answer["tasks"]} == {"seeded": 140.0, "task": None}
+    shown, = answer["runs"]
+    assert (shown["state"], shown["progress"]) == ("done", 1.0)
+    assert shown["speed"]["unit"] == "case plays/s" and shown["speed"]["value"] > 0
+    assert shown["stage"] == {"name": "step=0.25,size=64", "index": 4, "count": 4}
+    assert [(table["title"], len(table["rows"])) for table in shown["tables"]] == [("cases", 8)]
+
+
+def test_a_sweep_pauses_between_cases_and_tells_how_long_it_has(sweeping, gates):
+    gate = gates()
+    run = start(sweeping, sweep_task(grid={"step": [0.5, 0.25, 0.125]}, gate=str(gate.folder)))
+    gate.wait_started("step=0.5")
+    run.do("pause")
+    assert run.state() == "running"
+    gate.open("step=0.5")
+    status = run.wait("paused")
+    assert status["progress"] == pytest.approx(1 / 3) and status["etaSeconds"] > 0 and status["speed"]["unit"] == "case plays/s"
+    assert len(journal_of(run.folder)) == 1 and not gate.started("step=0.25")
+    gate.open()
+    run.do("resume")
+    run.wait("done")
+    assert results_of(run.folder) == uninterrupted(sweeping, run)

@@ -4,9 +4,12 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Resource/AssetKind.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <cstddef>
 #include <expected>
@@ -22,6 +25,59 @@ namespace BECore {
         inline constexpr StringView kUnsupportedKind = "unsupported_kind";
         inline constexpr StringView kSaveFailed = "save_failed";
     }  // namespace ContentDocumentErrors
+
+    /// The words of `doc_open`'s `create`, each the source's that makes such a file
+    namespace NewContentWords {
+        inline constexpr StringView kScreen = "screen";
+        inline constexpr StringView kMaterial = "material";
+        inline constexpr StringView kNode = "node";
+        inline constexpr StringView kBindings = "bindings";
+        /// Every config; the path says which
+        inline constexpr StringView kConfig = "config";
+    }  // namespace NewContentWords
+
+    /**
+     * @brief A kind of content file as `doc_list {creatable: true}` lists it: how a new one is made, or why none is
+     *
+     * Exactly one of `create` and `reason` is set.
+     */
+    struct NewContentKind {
+        StringView create;                      ///< The word of `create`, a literal
+        String path;                            ///< The one file, or a pattern (`NewFilePlace::Pattern`)
+        String suggested;                       ///< A path to start from in a form; may be empty
+        Vector<PoolString> of;                  ///< The choices `of` takes; empty for a kind that takes none
+        String reason;                          ///< Why `create` makes none, and what does
+        Optional<EditorDocumentKind> document;  ///< Set for a kind a document source answers for
+        AssetKind asset = AssetKind::None;      ///< What the file is to the asset tools
+        bool taken = false;                     ///< The one file of the kind is there already
+    };
+
+    /// What `doc_open {create}` asks for; the texts are a client's and outlive the call
+    struct NewContentRequest {
+        StringView create;
+        StringView path;
+        StringView of;  ///< Empty when the request names none
+    };
+
+    /// Where a source makes a new file: `<folder><name><suffix>`, with folders between when `subfolders`; the texts outlive the value
+    struct NewFilePlace {
+        StringView folder;  ///< Ends with a slash
+        StringView suffix;
+        bool subfolders = false;
+
+        /// The place as `doc_list` shows it
+        [[nodiscard]] String Pattern() const;
+    };
+
+    /**
+     * @brief The `invalid_params` of a path at which `create` of @p word makes no file at @p place
+     *
+     * Every name below the folder is a plain one, so a path that passes is spelled as the file system lists it.
+     */
+    [[nodiscard]] std::expected<void, ControlError> CheckNewDocumentPath(StringView word, const NewFilePlace& place, StringView path);
+
+    /// The refusal of `create` for a path or a name that is in use
+    [[nodiscard]] std::unexpected<ControlError> RefuseTakenPath(StringView path);
 
     /// What a client names inside a document; which members a kind takes is its own rule. Client text: compared, never interned
     struct ContentAddress {
@@ -48,6 +104,9 @@ namespace BECore {
 
         /// The leaf value at @p address
         [[nodiscard]] virtual std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) = 0;
+
+        /// Writes the value `doc_get` answers for @p address: the leaf of Get(), unless the kind reads more than a leaf as one value
+        [[nodiscard]] virtual std::expected<void, ControlError> WriteValue(const ContentAddress& address, JsonWriter& writer);
 
         /// Writes the leaf at @p address by the write rules of a client (`SetClientProperty`); a refused write changes nothing
         [[nodiscard]] virtual std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) = 0;
@@ -96,6 +155,15 @@ namespace BECore {
          */
         [[nodiscard]] virtual std::expected<CommandHistory*, ControlError> GetHistory();
 
+        /**
+         * @brief The history of GetHistory() as it is, with no read of any file: for a reader that asks every frame, and to mark steps kept
+         *
+         * Null for a kind that keeps none (the default). Its steps may be of a file that changed since, which the next operation drops.
+         */
+        [[nodiscard]] virtual CommandHistory* PeekSteps() {
+            return nullptr;
+        }
+
         /// Undoes or redoes the steps up to @p position of GetHistory() (`CommandHistory::JumpTo`), with what the kind does after a step; `NothingToDo` by default
         [[nodiscard]] virtual std::expected<EditResult, ControlError> JumpTo(size_t position);
     };
@@ -123,6 +191,18 @@ namespace BECore {
 
         /// The open document of the id @p id, or null
         [[nodiscard]] virtual ContentDocument* Find(StringView id) = 0;
+
+        /// Appends a row for every kind of file the source's documents are: the word that makes one, or why none is made
+        virtual void AppendNewKinds(Vector<NewContentKind>& out) = 0;
+
+        /**
+         * @brief Writes the file of @p request as a new document and opens it
+         *
+         * The file goes into the top writable layer. Null for a word or a path that is not the source's, so that the next source is asked, which is
+         * the default. For its own word, a path that CheckNewDocumentPath() refuses, a path a layer holds, an unknown `of` and a name the source can
+         * make no document of are errors with nothing written.
+         */
+        [[nodiscard]] virtual std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request);
 
         /**
          * @brief Closes the open document of the id @p id when it has no unsaved edits; true when it did
@@ -169,6 +249,9 @@ namespace BECore {
      */
     class ContentDocuments {
     public:
+        /// The documents NoteClientDocument() keeps
+        static constexpr size_t kMaxClientDocuments = 32;
+
         ContentDocuments() = default;
         ContentDocuments(const ContentDocuments&) = delete;
         ContentDocuments& operator=(const ContentDocuments&) = delete;
@@ -185,11 +268,26 @@ namespace BECore {
         /// `ContentDocumentSource::Open` of the sources in the order they were added, until one knows the file; null when none does
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path);
 
+        /// Appends the rows of every source, and the reason of every kind of content that is no source's document
+        void AppendNewKinds(Vector<NewContentKind>& out);
+
+        /// `ContentDocumentSource::Create` of the sources in order, until one takes @p request; null when none does
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request);
+
         /// The open document of the id @p id, of the earliest source that has it; null when none does
         [[nodiscard]] ContentDocument* Find(StringView id);
 
         /// `ContentDocumentSource::Close` of the sources in order, until one closes it; false when none does. No `doc_*` method calls it: a client has no close
         [[nodiscard]] bool Close(StringView id);
+
+        /// Remembers that a client wrote the document @p id, so that a list of what clients changed finds it with Find(); past kMaxClientDocuments the
+        /// one written longest ago is forgotten
+        void NoteClientDocument(StringView id);
+
+        /// The ids of NoteClientDocument(), the one written last at the end; a document of one may be closed
+        [[nodiscard]] Span<const String> GetClientDocuments() const {
+            return {_clientDocuments.data(), _clientDocuments.size()};
+        }
 
     private:
         friend class ContentDocumentsHandle;
@@ -197,6 +295,7 @@ namespace BECore {
         void Remove(const ContentDocumentSource& source);
 
         Vector<ContentDocumentSource*> _sources;
+        Vector<String> _clientDocuments;
     };
 
 }  // namespace BECore

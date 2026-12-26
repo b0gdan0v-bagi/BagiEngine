@@ -1,5 +1,8 @@
 #include "UILayoutValidator.h"
 
+#include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UIWindowLayer.h>
+
 namespace BECore {
 
     namespace {
@@ -17,6 +20,15 @@ namespace BECore {
             return width > kTolerance && height > kTolerance;
         }
 
+        /// What an element is checked with, as its ancestors leave it
+        struct Above {
+            bool ignoresSafeArea = false;        ///< a child of the root asked for the whole canvas (`ignoreSafeArea`), and so does everything under it; the flag of a deeper element means nothing
+            bool keepsOffView = false;           ///< a named child of the root (`keepOffView`) and everything under it, down to the first element that lies over the view
+            bool regionsIgnored = false;         ///< the parent places its children itself (a stack, a popup element), or a scroll view moves them: a `region` does nothing
+            bool scrolled = false;               ///< a scroll view is somewhere above
+            const UIScrollView* view = nullptr;  ///< the nearest one, when it cuts the element: a popup's children are drawn over the tree, uncut
+        };
+
         class Walker {
         public:
             Walker(const UICanvasResolved& resolved, const UILayoutValidatorOptions& options, const UIRegionSet& regions, Vector<UILayoutIssue>& issues)
@@ -24,10 +36,12 @@ namespace BECore {
 
             void VisitRoot(const UIElement& root) {
                 CheckStackSiblings(root);
-                const bool regionsIgnored = root.layout == UILayoutKind::Stack;
-                for (const auto& child : root.children) {
-                    const bool keepsOffView = eastl::find(_options.keepOffView.begin(), _options.keepOffView.end(), child->name) != _options.keepOffView.end();
-                    Visit(*child, child->ignoreSafeArea, keepsOffView, regionsIgnored);
+                for (const auto& child : root.GetShownChildren()) {
+                    Above above;
+                    above.ignoresSafeArea = child->ignoreSafeArea;
+                    above.keepsOffView = eastl::find(_options.keepOffView.begin(), _options.keepOffView.end(), child->name) != _options.keepOffView.end();
+                    above.regionsIgnored = root.layout == UILayoutKind::Stack;
+                    Visit(*child, above);
                 }
             }
 
@@ -36,20 +50,19 @@ namespace BECore {
                 _issues.push_back({kind, element.name, other, element.rect, &element});
             }
 
-            // @p ignoresSafeArea: a child of the root asked for the whole canvas (`ignoreSafeArea`), and so does everything under it; the flag of a deeper element means nothing
-            // @p keepsOffView: a named child of the root (`keepOffView`), and so is everything under it, down to the first element that lies over the view
-            // @p regionsIgnored: the parent is a stack or a popup element, which place their children themselves, so a `region` of this element does nothing
-            void Visit(const UIElement& element, bool ignoresSafeArea, bool keepsOffView, bool regionsIgnored) {
+            void Visit(const UIElement& element, const Above& above) {
                 if (!element.active.visible) {
                     return;
                 }
 
-                CheckRegion(element, regionsIgnored);
+                CheckRegion(element, above.regionsIgnored);
 
                 if (!element.rect.IsEmpty()) {
-                    if (!IsInside(element.rect, _resolved.bounds)) {
+                    if (above.view) {
+                        CheckAcross(element, *above.view);
+                    } else if (!IsInside(element.rect, _resolved.bounds)) {
                         Report(UILayoutIssueKind::OutsideCanvas, element);
-                    } else if (!ignoresSafeArea && !IsInside(element.rect, _resolved.contentBounds)) {
+                    } else if (!above.ignoresSafeArea && !IsInside(element.rect, _resolved.contentBounds)) {
                         Report(UILayoutIssueKind::OutsideSafeArea, element);
                     }
                 }
@@ -63,7 +76,7 @@ namespace BECore {
                     Report(UILayoutIssueKind::TextDoesNotFit, element);
                 }
 
-                if (keepsOffView && !element.rect.IsEmpty() && Overlap(element.rect, _resolved.viewBounds)) {
+                if (above.keepsOffView && !above.view && !element.rect.IsEmpty() && Overlap(element.rect, _resolved.viewBounds)) {
                     Report(UILayoutIssueKind::OverlapsSceneView, element);
                     return;
                 }
@@ -75,9 +88,32 @@ namespace BECore {
                 if (!element.HasPopupChildren()) {
                     CheckStackSiblings(element);
                 }
-                const bool childrenIgnoreRegions = element.layout == UILayoutKind::Stack || element.HasPopupChildren();
-                for (const auto& child : element.children) {
-                    Visit(*child, ignoresSafeArea, keepsOffView, childrenIgnoreRegions);
+                const UIScrollView* scrollView = element.AsScrollView();
+                Above below = above;
+                below.scrolled = above.scrolled || scrollView;
+                below.regionsIgnored = element.layout == UILayoutKind::Stack || element.HasPopupChildren() || below.scrolled;
+                below.view = element.HasPopupChildren() ? nullptr : (scrollView ? scrollView : above.view);
+                const UIWindowLayer* layer = element.AsWindowLayer();
+                for (const auto& child : element.GetShownChildren()) {
+                    // The dim of a window layer covers the canvas, past the safe area too, and holds nothing to check
+                    if (!layer || child.Get() != layer->GetDim()) {
+                        Visit(*child, below);
+                    }
+                }
+            }
+
+            void CheckAcross(const UIElement& element, const UIScrollView& view) {
+                const Rect& rect = element.rect;
+                Rect reach = view.rect;  // the view across its axis, and wherever the element is along it
+                if (view.scrollAxis == UIScrollAxis::Vertical) {
+                    reach.y = rect.y;
+                    reach.h = rect.h;
+                } else {
+                    reach.x = rect.x;
+                    reach.w = rect.w;
+                }
+                if (!IsInside(rect, reach)) {
+                    Report(UILayoutIssueKind::OutsideScrollView, element, view.name);
                 }
             }
 
@@ -102,13 +138,14 @@ namespace BECore {
                 if (parent.layout != UILayoutKind::Stack) {
                     return;
                 }
-                for (size_t i = 0; i < parent.children.size(); ++i) {
-                    const UIElement& first = *parent.children[i];
+                const Span<const IntrusivePtr<UIElement>> children = parent.GetShownChildren();
+                for (size_t i = 0; i < children.size(); ++i) {
+                    const UIElement& first = *children[i];
                     if (!first.active.visible || first.rect.IsEmpty()) {
                         continue;
                     }
-                    for (size_t j = i + 1; j < parent.children.size(); ++j) {
-                        const UIElement& second = *parent.children[j];
+                    for (size_t j = i + 1; j < children.size(); ++j) {
+                        const UIElement& second = *children[j];
                         if (second.active.visible && !second.rect.IsEmpty() && Overlap(first.rect, second.rect)) {
                             Report(UILayoutIssueKind::SiblingsOverlap, first, second.name);
                         }
@@ -130,9 +167,12 @@ namespace BECore {
         return issues;
     }
 
+    float UILayoutValidator::TouchTargetSize(const Rect& rect, float scale, float pixelDensity) {
+        return std::min(rect.w, rect.h) * scale / std::max(pixelDensity, kMinPixelDensity);
+    }
+
     bool UILayoutValidator::IsTouchTargetTooSmall(const Rect& rect, float scale, float pixelDensity, float minTouchSize) {
-        const float size = std::min(rect.w, rect.h) * scale / std::max(pixelDensity, kMinPixelDensity);
-        return size < minTouchSize - kTolerance;
+        return TouchTargetSize(rect, scale, pixelDensity) < minTouchSize - kTolerance;
     }
 
 }  // namespace BECore

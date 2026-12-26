@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
@@ -63,6 +64,16 @@ namespace BECore {
             return device;
         }
         return std::unexpected(Format("{} cannot draw in 3D: {}", renderer.GetTypeMeta().typeName, renderer.GetNoGpuDeviceReason()));
+    }
+
+    void LogNoGpuDevice(StringView subject, const IRenderer& renderer) {
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        const String reason = renderer.GetNoGpuDeviceReason();
+        if (window && window->IsHeadless()) {
+            LOG_INFO("{}: cannot draw in 3D: {}", subject, reason);
+        } else {
+            LOG_ERROR("{}: cannot draw in 3D: {}", subject, reason);
+        }
     }
 
     RenderCounters IRenderer::TakeRenderCounters() {

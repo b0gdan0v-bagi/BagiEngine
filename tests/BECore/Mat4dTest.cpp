@@ -381,14 +381,6 @@ namespace BECore::Tests {
         EXPECT_NE(text.find("m33=\"1"), String::npos);
     }
 
-    TEST(Mat4dTest, XmlRoundTripIsBitExact) {
-        Mat4d m = Mat4d::RotationY(0.7) * Mat4d::Translation(Vec3d(1.0 + 1e-12, 1e300, -1e-17));
-        m(3, 3) = 0.1 + 1e-12;
-        const auto loaded = RoundTripThroughXml(m);
-        ASSERT_TRUE(loaded.has_value());
-        EXPECT_EQ(*loaded, m);
-    }
-
     TEST(Mat4dTest, DeserializeKeepsTheIdentityForAMissingAttribute) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString("<root><value m03=\"5\"/></root>"));

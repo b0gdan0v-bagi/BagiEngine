@@ -64,7 +64,7 @@ An upgrade goes through, in this order: the path below `root_path` (`/link` alon
 ## What is never read or logged
 
 - The gateway reads `Host`, `Origin` and `Authorization`; a host's `session` gets the whole scope of an upgrade, the cookie with it. The MCP app is given `content-type`, `accept` and the `mcp-` headers, so no cookie, key or credential reaches it or a tool.
-- The logger `agentremote` has a line per tool call (token id, tool, outcome), per link of a tab (the reason it ended, no user) and for a store that does not parse: no token, header, body or message of a page. The SDK's own lines quote client text, so while a request is served only their logger, level and exception type are left. A server that runs the app keeps its access log off.
+- The logger `agentremote` has a line per tool call (token id, tool, outcome), per link of a tab (the reason it ended, no user), for a record it refuses and for a store that does not parse: no token, header, body or message of a page. The SDK's own lines quote client text, so while a request is served only their logger, level and exception type are left. A server that runs the app keeps its access log off.
 
 ## Why stateless, why no group
 
@@ -85,7 +85,7 @@ A request seed is text: `METHOD target`, header lines, an empty line, the body; 
 The contract of a host, a site with accounts that serves the editor page and the gateway on one origin (`tests/local_host.py` is one in small):
 
 - **Mount at `/agent`** (`MOUNT_PATH`: the page dials `/agent/link` of its own origin) `create_app(verify, session=..., allowed_hosts=..., allowed_origins=...)`. A server that sends the ASGI lifespan events starts the app; a mounted app gets none, so the host enters `run()` for as long as it serves (once per app).
-- **`verify(token)`** answers a `TokenRecord` with **no host and no port** (one with them reaches an endpoint of the server's own machine, and the gateway checks that for its file store alone), or None. `user` is the site's stable account id, the same one `session` answers; `id` is stable and one per token (limits, links and log lines go by it). Store tokens as hashes (`digest`); the host's own page issues and revokes them.
+- **`verify(token)`** answers a `TokenRecord` with **no host and no port** (one with them reaches an endpoint of the server's own machine; the gateway checks every record itself and answers 403 to one that names anything but a loopback host and a port), or None. `user` is the site's stable account id, the same one `session` answers; `id` is stable and one per token (limits, links and log lines go by it). Store tokens as hashes (`digest`); the host's own page issues and revokes them.
 - **`session(scope)`** answers that account id from the cookie of the upgrade, or None. Both answer approved accounts only, and a lookup that does I/O is `async`.
 - **`allowed_hosts` and `allowed_origins`** are those of the public origin: the defaults admit the loopback and no browser.
 - **The front** passes `Host`, `Origin`, `Authorization`, `Cookie` and the WebSocket upgrade through.

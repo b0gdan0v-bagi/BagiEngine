@@ -2,6 +2,8 @@
 
 #include <BECore/Config/XmlNode.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -25,6 +27,7 @@ namespace BECore {
     class SceneManager;
     class SceneDrawSystem;
     class IComponent;
+    class OriginShiftComponent;
     class TransformComponent;
 
     class Scene : public RefCounted {
@@ -60,10 +63,42 @@ namespace BECore {
          * switches the active scene does not cut the pass. Last registered runs first; a component a handler adds first runs in the next pass,
          * one a handler removes (node or component) or disables and that has not run yet does not run.
          *
+         * The nodes of RemoveNodeLater() leave at its start and after each pass; a nested call removes none.
+         *
          * Reads the frame from CoreManager::GetTime(), so call it once per frame, after Time advanced. First it sends
          * SceneEvents::SceneViewChangedEvent when the active view changed since the last send (decided in Draw(), announced here).
+         * Then, while the scene is active, the origin moves when an OriginShiftComponent asks (`Scene/Origin/CLAUDE.md`).
          */
         void Update();
+
+        /// The place where the scene positions are counted from; zero until an origin shift. A scene file does not keep it
+        [[nodiscard]] const Vec3d& GetOrigin() const {
+            return _origin;
+        }
+
+        /// For what brings a kept state back, before it makes the nodes: nothing moves and nobody is told, unlike a shift
+        void RestoreOrigin(const Vec3d& origin) {
+            _origin = origin;
+        }
+
+        /// The scene position of @p place, rounded to float: exact enough near the origin only
+        [[nodiscard]] Vec3 ToScene(const Vec3d& place) const {
+            return (place - _origin).ToFloat();
+        }
+
+        /// The place of the scene position @p position: what an origin shift does not move
+        [[nodiscard]] Vec3d ToPlace(const Vec3& position) const {
+            return Vec3d(position) + _origin;
+        }
+
+        /// Whether an OriginShiftComponent is in the tree, so the origin may move: for what keeps something only to answer a shift
+        [[nodiscard]] bool AsksForOriginShift() const {
+            return !_originFocuses.empty();
+        }
+
+        /// Called by OriginShiftComponent only, as it joins and leaves the tree of the scene
+        void AddOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
+        void RemoveOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
 
         /**
          * @brief Draw every component in draw order: by SceneNode::GetLayer(), then scene order (depth-first, a parent before its children).
@@ -159,20 +194,32 @@ namespace BECore {
         void SetViewOverride(Optional<int32_t> index);
 
         /**
+         * @brief A tool's override of the 2D camera: while set, Draw() composes none (GetCameraTransform() is the identity).
+         *
+         * As SetViewOverride(): not saved, not reflected, and it changes nothing by itself until the next Draw().
+         */
+        void SetCamera2DIgnored(bool ignored);
+
+        /**
          * @brief Map a mouse position in render output pixels (window or viewport-local) to scene units.
          *
-         * Uses the transform of the last Draw(); the identity before the first draw and for a scene without a view
-         * size. Mouse handlers compare their event position with scene geometry through these.
+         * Uses the transform of the last Draw() (GetViewTransform()). Mouse handlers compare their event position with
+         * scene geometry through these.
          */
         float ScreenToSceneX(float outputX) const;
         float ScreenToSceneY(float outputY) const;
 
         /**
-         * @brief The fit of the last Draw(): scene units to render output pixels (`ViewTransform::ToOutput`); the identity before the first draw and for a scene without a view size.
+         * @brief The transform of the last Draw(): scene units to render output pixels (`ViewTransform::ToOutput`), the 2D camera
+         *        (GetCameraTransform()) and then the fit of the view; the identity before the first draw and for a scene that has neither
+         *        a view size nor a camera.
          *
          * The inverse of ScreenToSceneX/Y. A tool takes a scene rectangle to the pixels of the pass that drew it.
          */
         [[nodiscard]] const ViewTransform& GetViewTransform() const;
+
+        /// The 2D camera of the last Draw(): scene units to view units (Camera2DComponent), the identity without one
+        [[nodiscard]] const ViewTransform& GetCameraTransform() const;
 
         /**
          * @brief True while this is the scene that SceneManager updates and draws; never for a scene no SceneManager has activated.
@@ -197,6 +244,9 @@ namespace BECore {
 
         /// The node the id @p id names in the scope @p scope, a node of this tree: the lookup under FindReferencedNode()
         [[nodiscard]] SceneNode* FindNodeByReferenceId(const SceneNode& scope, StringView id) const;
+
+        /// SceneIdIndex::FirstFreeNumber() over the ids of this scene; null when it has no tree
+        [[nodiscard]] uint32_t* GetFirstFreeIdNumber(const SceneNode& scope, StringView base);
 
         /// SceneIdIndex::ForEachDuplicate() over the ids of this scene
         void ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const;
@@ -266,6 +316,9 @@ namespace BECore {
             return static_cast<T*>(SearchSystem(&kSceneSystemKey<T>));
         }
 
+        /// The first SceneSystem::GetScriptObject() of the systems whose type is named @p typeName; empty for none
+        [[nodiscard]] TypedRef FindScriptObject(StringView typeName) const;
+
         /// SceneSystem::VisitPickShapes() of every system
         void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const;
 
@@ -297,6 +350,26 @@ namespace BECore {
          */
         IntrusivePtr<SceneNode> DuplicateNode(const SceneNode& node);
 
+        /**
+         * @brief Makes a run time copy of @p source under @p parent at @p index (clamped, kAppend is the last)
+         *
+         * Read and wired as a DuplicateNode() copy, with ids that are free in the scope of @p parent, but generated (not saved) and called @p name, or as
+         * the source when @p name is empty: no name is made per copy, so siblings may share it. The ids are numbered as CopiedIdBase::Unnumbered, and
+         * @p intern makes each id and reference text of the copy. Descendants being removed are left out too.
+         *
+         * @return The copy, empty for the root as @p source, for a source or a parent that is not a live node of this scene and for a text that
+         * @p intern refused (nothing changed)
+         */
+        IntrusivePtr<SceneNode> CopyNode(const SceneNode& source, SceneNode& parent, size_t index = kAppend, PoolString name = {}, CopiedTextIntern intern = &InternCopiedText);
+
+        /**
+         * @brief Takes @p node and what is below it out of the scene at the next safe point of Update(), so it may be asked from under any walk or pass
+         *
+         * At the call the subtree is marked (SceneNode::IsPendingRemoval()) and @p node is hidden; a request made while the removals run is served in
+         * the same run. Nothing changes for the root, a node that is not live in this scene and a node that is marked already.
+         */
+        void RemoveNodeLater(SceneNode& node);
+
         /// @p base when no child of @p parent is called so, else `base 2`, `base 3`, ... the first one that is free
         PoolString MakeUniqueSiblingName(const SceneNode& parent, StringView base) const;
 
@@ -311,6 +384,9 @@ namespace BECore {
 
         /// Called by SceneNode::RemoveComponent() only, before the component can die: @p component leaves the update lists
         void RemoveUpdaters(IComponent& component, PassKey<SceneNode>);
+
+        /// Called by SceneNode only, to order components of one node: the next run of each list calls @p component first
+        void MoveUpdatersToEnd(const IComponent& component, PassKey<SceneNode>);
 
         /// How many registrations the list of @p kind holds: its next run calls those whose component is enabled
         size_t GetUpdaterCount(SceneUpdateKind kind) const;
@@ -374,19 +450,28 @@ namespace BECore {
         /// True when following the parents from @p node ends at the root of this scene
         bool IsInTree(const SceneNode& node) const;
         void ReleaseSubtree(SceneNode& node);
+        /// The removals of RemoveNodeLater(); nothing inside a nested Update(), whose caller may be walking the tree or a list
+        void FlushRemovals();
+
+        /// Moves the origin when the node of the first enabled focus is further from zero than it asks
+        void ShiftOriginWhenFar();
+        /// Takes @p offset off every scene position: the transforms, the components, the systems, then the event
+        void ShiftOrigin(const Vec3& offset);
 
         /**
          * @brief Makes @p node, which has no parent yet, the child of @p parent at @p index (clamped): its references are checked, then its components
          * are attached, and only then is it among the children. Its ids are found from the first of those steps
          */
         void AttachChild(const IntrusivePtr<SceneNode>& node, SceneNode& parent, size_t index);
-        /// What the end of the last ReferenceCheckHold does: checks what was inserted meanwhile and is still in the tree
+        /// What the end of the last ReferenceCheckHold does: checks what was inserted meanwhile, is still in the tree and is not on its way out of it
         void CheckHeldReferences();
         /// Logs what FindReferenceProblems() finds after a load in @p subtree, which has its parents, and takes in its hard assets
         void CheckReferences(SceneNode& subtree) const;
         SceneUpdateList& GetUpdateList(SceneUpdateKind kind);
         void DropUpdaters(IComponent& component);
         void PickView(float outputWidth, float outputHeight);
+        /// The 2D camera of this pass over @p view, over the output for a scene without a view size
+        ViewTransform FindCameraTransform(const ActiveSceneView& view) const;
 
         /// The order of the nodes changed: both the ranks and the draw list are stale
         void InvalidateDrawOrder();
@@ -397,12 +482,16 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<SceneViewVariant> _viewVariants;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) Vector<IntrusivePtr<SceneNode>> _nodes;
         IntrusivePtr<SceneNode> _rootNode;
-        ViewTransform _viewTransform;  // fit of the view to the output, set by Draw(), read by ScreenToScene*
+        ViewTransform _viewTransform;    // camera, then the fit of the view to the output; set by Draw(), read by ScreenToScene*
+        ViewTransform _cameraTransform;  // the camera alone, set by Draw()
         Vec2 _drawOutputSize;
         int32_t _activeViewIndex = -1;  // index in _viewVariants, -1 the default view; set by Draw()
+        Vec3d _origin;
+        Vector<const OriginShiftComponent*> _originFocuses;  // in the order they were attached
         uint32_t _viewVersion = 0;
         uint32_t _announcedViewVersion = 0;  // the version Update() last sent SceneViewChangedEvent for
         Optional<int32_t> _viewOverride;     // a tool's forced view, see SetViewOverride(); never saved
+        bool _camera2DIgnored = false;       // see SetCamera2DIgnored(); never saved
         bool _active = false;
         uint32_t _drawPass = 0;
         bool _drawRanksValid = false;  // SceneNode::_drawRank is what the tree says: set by the draw system, cleared by every edit of the tree
@@ -413,7 +502,9 @@ namespace BECore {
         mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
         mutable SceneIdIndex _ids;        // built by the first reference looked up after a change
         uint32_t _referenceCheckHolds = 0;
-        Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;  // inserted under a ReferenceCheckHold
+        Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;   // inserted under a ReferenceCheckHold
+        Vector<IntrusivePtr<SceneNode>> _pendingRemovals;  // of RemoveNodeLater(); keeps its capacity
+        uint32_t _updateDepth = 0;                         // Update() calls on the stack
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;

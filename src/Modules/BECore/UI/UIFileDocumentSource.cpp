@@ -2,12 +2,15 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/NewContentFile.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -15,6 +18,8 @@ namespace BECore {
     namespace {
 
         constexpr StringView kScreenExtension = ".ui.xml";
+        constexpr NewFilePlace kNewScreenPlace{.folder = "assets/", .suffix = kScreenExtension, .subfolders = true};
+        constexpr StringView kNewScreenText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ui>\n  <elements>\n  </elements>\n</ui>\n";
 
         /// How many canvases at and below @p node take their screen from the file @p path
         size_t CountCanvasesOf(const SceneNode& node, PoolString path) {
@@ -75,6 +80,29 @@ namespace BECore {
         return _documents.back().get();
     }
 
+    void UIFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.create = NewContentWords::kScreen,
+                       .path = kNewScreenPlace.Pattern(),
+                       .suggested = "assets/ui/screen.ui.xml",
+                       .document = EditorDocumentKind::UIDocument,
+                       .asset = AssetKind::UiDocument});
+    }
+
+    std::expected<ContentDocument*, ControlError> UIFileDocumentSource::Create(const NewContentRequest& request) {
+        if (request.create != NewContentWords::kScreen) {
+            return nullptr;
+        }
+        const StringView path = request.path;
+        if (const auto fits = CheckNewDocumentPath(request.create, kNewScreenPlace, path); !fits) {
+            return std::unexpected(fits.error());
+        }
+        // An open document outlives its file, with the edits a new one would drop
+        if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
+            return RefuseTakenPath(path);
+        }
+        return WriteNewContentFile(_fileSystem, path, kNewScreenText, [this, path] { return Open(path); });
+    }
+
     ContentDocument* UIFileDocumentSource::Find(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::UIDocument, id);
         return path ? FindOpen(*path) : nullptr;
@@ -112,6 +140,10 @@ namespace BECore {
     }
 
     void UIFileDocumentSource::OnSaved(PoolString path, Vector<String>& notes) {
+        // At the call, since the watch may be late or lose it
+        if (CoreManager::GetUIDocumentHotReload().Reload(path.ToStringView())) {
+            return;
+        }
         _resources.Evict(path.ToStringView());
         Scene* const scene = _activeScene ? _activeScene() : nullptr;
         if (scene == nullptr) {

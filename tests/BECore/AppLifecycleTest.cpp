@@ -1,6 +1,7 @@
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Lifecycle/LifecycleEvents.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -8,6 +9,7 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/InputEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <gtest/gtest.h>
 
@@ -42,6 +44,44 @@ namespace BECore::Tests {
             void OnQuit() {
                 ++quits;
             }
+        };
+
+        /// A subscriber of BackEvent that takes the press when `takes`; `took` is what TakeBack() answered it
+        struct BackSubscriber : public SubscriptionHolder {
+            BackSubscriber() {
+                Subscribe<InputEvents::BackEvent, &BackSubscriber::OnBackEvent>(this);
+            }
+
+            void OnBackEvent(const InputEvents::BackEvent& /*event*/) {
+                ++heard;
+                if (takes) {
+                    took = CoreManager::GetLifecycle().TakeBack();
+                }
+            }
+
+            bool takes = false;
+            bool took = false;
+            int heard = 0;
+        };
+
+        /// Answers Back as `takes` says, like a canvas with or without an open window
+        class BackHandlingUI : public IUIInputHandler {
+        public:
+            BackHandlingUI() {
+                CoreManager::GetUIInput().Register(*this, 0);
+            }
+            ~BackHandlingUI() override {
+                CoreManager::GetUIInput().Unregister(*this);
+            }
+
+            BackHandlingUI(const BackHandlingUI&) = delete;
+            BackHandlingUI& operator=(const BackHandlingUI&) = delete;
+
+            bool OnBack() override {
+                return takes;
+            }
+
+            bool takes = true;
         };
 
     }  // namespace
@@ -177,6 +217,108 @@ namespace BECore::Tests {
         EXPECT_EQ(resources.GetCache().GetCount(), 1u);
         EXPECT_TRUE(resources.GetCache().Holds(PoolString::Intern(keptPath), kept.Get()));
         resources.ClearCache();
+    }
+
+    TEST_F(AppLifecycleTest, TheUIHasBackBeforeTheHandlersAndOfferingItNeverQuits) {
+        BackHandlingUI ui;
+        LifecycleListener listener;
+        int asked = 0;
+        lifecycle.AddBackHandler([&asked] {
+            ++asked;
+            return false;
+        });
+
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(asked, 0);
+
+        ui.takes = false;
+        EXPECT_FALSE(lifecycle.OfferBack());
+        EXPECT_EQ(asked, 1);
+        EXPECT_EQ(listener.quits, 0);
+
+        EXPECT_FALSE(lifecycle.HandleBack());
+        EXPECT_EQ(listener.quits, 1);
+    }
+
+    TEST_F(AppLifecycleTest, ALeaveGuardHoldsAQuitItTakesUntilItIsRemoved) {
+        LifecycleListener listener;
+        bool takes = true;
+        Vector<LeaveKind> asked;
+        const uint32_t guard = lifecycle.SetLeaveGuard([&takes, &asked](LeaveKind kind) {
+            asked.push_back(kind);
+            return takes;
+        });
+
+        lifecycle.RequestQuit();
+        EXPECT_TRUE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 0);
+        EXPECT_EQ(asked, (Vector<LeaveKind>{LeaveKind::Quit, LeaveKind::ModeSwitch}));
+
+        takes = false;
+        lifecycle.RequestQuit();
+        EXPECT_FALSE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 1);
+
+        takes = true;
+        lifecycle.RemoveLeaveGuard(guard);
+        lifecycle.RequestQuit();
+        EXPECT_FALSE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 2);
+        EXPECT_EQ(asked.size(), 4u);
+    }
+
+    TEST_F(AppLifecycleTest, AnOwnerRemovesOnlyItsOwnLeaveGuard) {
+        const uint32_t first = lifecycle.SetLeaveGuard([](LeaveKind) { return false; });
+        lifecycle.SetLeaveGuard([](LeaveKind) { return true; });
+
+        lifecycle.RemoveLeaveGuard(first);
+
+        EXPECT_TRUE(lifecycle.OfferLeave(LeaveKind::Quit)) << "the newer owner's guard went with the older one's removal";
+    }
+
+    TEST_F(AppLifecycleTest, BackEventComesAfterTheHandlersAndBeforeTheGuards) {
+        LifecycleListener listener;
+        BackSubscriber subscriber;
+        bool handlerTakes = true;
+        int guarded = 0;
+        lifecycle.AddBackHandler([&handlerTakes] { return handlerTakes; });
+        lifecycle.AddBackGuard([&guarded] {
+            ++guarded;
+            return false;
+        });
+
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(subscriber.heard, 0);
+
+        handlerTakes = false;
+        EXPECT_FALSE(lifecycle.HandleBack());
+        EXPECT_EQ(subscriber.heard, 1);
+        EXPECT_EQ(guarded, 1);
+        EXPECT_EQ(listener.quits, 1);
+
+        subscriber.takes = true;
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(guarded, 1);
+        EXPECT_EQ(listener.quits, 1);
+    }
+
+    TEST_F(AppLifecycleTest, OnlyOneCallOfADeliveryOfBackEventTakesThePress) {
+        BackSubscriber first;
+        BackSubscriber second;
+        first.takes = true;
+        second.takes = true;
+        bool takenByHandler = true;
+        lifecycle.AddBackHandler([this, &takenByHandler] {
+            takenByHandler = lifecycle.TakeBack();
+            return false;
+        });
+        EXPECT_FALSE(lifecycle.TakeBack());
+
+        EXPECT_TRUE(lifecycle.OfferBack());
+
+        EXPECT_FALSE(takenByHandler);
+        EXPECT_NE(first.took, second.took);
+        EXPECT_FALSE(lifecycle.TakeBack());
     }
 
 }  // namespace BECore::Tests

@@ -7,6 +7,7 @@
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorAnswers.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/AssetInspector/TerrainFilesControl.h>
 
 namespace BECore {
 
@@ -63,16 +64,18 @@ namespace BECore {
     void RegisterAssetInspectorControl(ControlService& service, AssetInspectorWidget& widget) {
         service.RegisterHandler(kOpenMethod, [&widget](ControlCall& call) { HandleOpen(call, widget); });
         service.RegisterHandler(kListMethod, [&widget](ControlCall& call) { HandleList(call, widget); });
-        service.DescribeMethod(kOpenMethod, {"Opens or raises the inspector window of a content file, as a double click in the Asset Browser; a scene file shows the Scene Editor",
-                                             {{"path", "string", true, "The virtual path of an asset the Asset Browser lists, such as assets/board.png"}}});
+        service.DescribeMethod(kOpenMethod, {"Opens or raises the inspector window of a content file, as a double click in the Files panel; a scene file shows the Scene Editor",
+                                             {{"path", "string", true, "The virtual path of an asset the Files panel lists, such as assets/board.png"}}});
         service.DescribeMethod(kListMethod, {"The open asset inspector windows with their unsaved flags", {}, /*quiet=*/true});
         RegisterAssetFilesControl(service, widget);
+        RegisterTerrainFilesControl(service, widget);
     }
 
     void UnregisterAssetInspectorControl(ControlService& service) {
         service.UnregisterHandler(kOpenMethod);
         service.UnregisterHandler(kListMethod);
         UnregisterAssetFilesControl(service);
+        UnregisterTerrainFilesControl(service);
     }
 
 }  // namespace BECore

@@ -43,6 +43,8 @@ namespace BECore {
                     return "metal";
                 case ShaderForm::GlslEs:
                     return "glsl";
+                case ShaderForm::Wgsl:
+                    return "wgsl";
                 default:
                     return "spv";
             }

@@ -65,6 +65,8 @@ namespace BECore {
         inline constexpr float kDefaultHitSpeed = 100.0f;  // in scene units per second
         inline constexpr float kDefaultHitSpeed3D = 1.0f;  // in scene units per second
         inline constexpr float kMaxAngularSpeed = 1.0e5f;  // in rad/s
+        /// Of each axis of a push waiting for a step, in scene units: a sum of pushes stays finite in it and in metres
+        inline constexpr float kMaxPush = 1.0e18f;
         inline constexpr float kMaxDamping = 1.0e5f;
         /// A density is 0 or at least this: the inverse of a mass near nothing is not a number
         inline constexpr float kMinDensity = 1.0e-6f;
@@ -178,6 +180,26 @@ namespace BECore {
         PhysicsJointRefusal refusalA = PhysicsJointRefusal::None;  // why bodyA is not to be joined
         PhysicsJointRefusal refusalB = PhysicsJointRefusal::None;
     };
+
+    /// A push as a world takes it
+    struct PhysicsPush {
+        Vec3 value;
+        bool cut = false;  // it was shortened
+    };
+
+    /// True for a push that is a number on every axis
+    [[nodiscard]] bool IsUsablePush(const Vec3& push);
+
+    /**
+     * @brief @p push divided by @p unitsPerPush, shortened with its direction kept where its largest axis times @p changePerUnit passes @p most
+     *
+     * @p changePerUnit is what one unit of the push adds to a speed in one step, so no push changes a speed by more than a world takes: a velocity past
+     * that is infinite in the sums of a solver, which there is an assertion.
+     */
+    [[nodiscard]] PhysicsPush CheckPush(const Vec3& push, double unitsPerPush, double changePerUnit, double most);
+
+    /// The error of a step that cut a push short
+    void ReportPushCut(ComponentProblems& problems);
 
     // Each check gives the value the world takes and adds to @p problems an error of the field where that is not the value that was written
 

@@ -6,6 +6,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/SkeletonSpriteSystem.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
@@ -18,6 +19,10 @@ namespace BECore {
     namespace {
 
         constexpr float kHalf = 0.5f;
+
+        constexpr StringView kTracksElement = "tracks";
+        constexpr StringView kTrackElement = "track";
+        constexpr StringView kTrackTime = "time";
 
         bool IsFiniteAndNotNegative(float value) {
             return std::isfinite(value) && value >= 0.0f;
@@ -119,6 +124,7 @@ namespace BECore {
             ReportUnknown(SkeletonNameKind::Clip, clip);
             return false;
         }
+        ForgetKeptTime(*track);
         if (*track == 0) {
             _clip = clip;
             _loop = options.loop;
@@ -141,6 +147,7 @@ namespace BECore {
         if (!track) {
             return false;
         }
+        ForgetKeptTime(*track);
         (*track == 0 ? _clip : _layers[*track - 1].clip) = {};
         MarkChanged();
         if (_player && Bind()) {
@@ -228,9 +235,13 @@ namespace BECore {
             return;
         }
         const Vec2 size = box->GetSize();
-        // Build and Draw go together: the textures of the runs are valid until the set is bound again, which only an update does
+        // Build and Draw go together: the textures of the runs are valid until the set is bound again, which an update or a write of `skeleton` does
         _builder->Build(*_pose, box->GetBoxToScene() * Affine2D::Translation({size.x * kHalf, size.y}));
         _builder->Draw(*renderer);
+    }
+
+    void SkeletonComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_skeleton);
     }
 
     bool SkeletonComponent::Bind() {
@@ -258,7 +269,70 @@ namespace BECore {
         _builder.emplace(data, sprites);
         ApplySkins();
         MakePlayer();
+        SeekKeptTimes();
         return true;
+    }
+
+    void SkeletonComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        if (_player && _player->IsFading()) {
+            notes.CannotSave("the cross-fade of a skeleton track", "a load puts each track on its clip and fades no further");
+        }
+        // Before the first update there is no player and the times of a load still wait
+        size_t count = _player ? _player->GetTrackCount() : _keptTimes.size();
+        if (count == 0 || !serializer.BeginArray(kTracksElement, kTrackElement, count)) {
+            return;
+        }
+        for (uint32_t track = 0; track < count; ++track) {
+            if (serializer.BeginArrayElement()) {
+                serializer.WriteAttribute(kTrackTime, _player ? _player->GetTime(track) : _keptTimes[track]);
+                serializer.EndArrayElement();
+            }
+        }
+        serializer.EndArray();
+    }
+
+    bool SkeletonComponent::ReadRunState(IDeserializer& deserializer) {
+        size_t count = 0;
+        if (!deserializer.BeginArray(kTracksElement, kTrackElement, count)) {
+            return false;
+        }
+        bool valid = true;
+        _keptTimes.clear();
+        _keptTimes.reserve(count);
+        for (size_t index = 0; valid && index < count && deserializer.BeginArrayElement(); ++index) {
+            float time = 0.0f;
+            valid = deserializer.ReadAttribute(kTrackTime, time) && IsFiniteAndNotNegative(time);
+            _keptTimes.push_back(time);
+            deserializer.EndArrayElement();
+        }
+        deserializer.EndArray();
+        return valid;
+    }
+
+    void SkeletonComponent::ApplyRunState(const IComponent& dumped) {
+        _keptTimes = static_cast<const SkeletonComponent&>(dumped)._keptTimes;
+        // A write of the load may have made the player already
+        if (_player) {
+            SeekKeptTimes();
+        }
+    }
+
+    void SkeletonComponent::SeekKeptTimes() {
+        const uint32_t count = eastl::min(static_cast<uint32_t>(_keptTimes.size()), _player->GetTrackCount());
+        for (uint32_t track = 0; track < count; ++track) {
+            // At 0 the track has not stepped, and SetTime() would take an event at the very start for passed
+            if (_keptTimes[track] > 0.0f) {
+                _player->SetTime(track, _keptTimes[track]);
+            }
+        }
+        _keptTimes.clear();
+        MarkChanged();
+    }
+
+    void SkeletonComponent::ForgetKeptTime(uint32_t track) {
+        if (track < _keptTimes.size()) {
+            _keptTimes[track] = 0.0f;
+        }
     }
 
     void SkeletonComponent::MakePlayer() {

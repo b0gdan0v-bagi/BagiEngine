@@ -93,7 +93,8 @@ namespace BECore {
             const RigidBodyComponent& component = *record.component;
             record.applied = component.GetSettings();
             ComponentProblems problems;
-            const PhysicsBodyValues3D values = CheckBodyValues3D(record.applied, state.built.unitsPerMeter, problems);
+            // `applied` stays the fields: a velocity left by a load is what the body has reached, and no write of a field
+            const PhysicsBodyValues3D values = CheckBodyValues3D(component.GetStartSettings(), state.built.unitsPerMeter, problems);
             Report(record, problems);
 
             const RigidBodyType type = record.applied.bodyType;
@@ -129,6 +130,7 @@ namespace BECore {
             }
             record.noRoom = false;
             record.body = body->GetID();
+            record.component->DropHeldVelocities();
             if (component.IsEnabled()) {
                 bodies.AddBody(record.body, ToActivation(type));
             }
@@ -322,6 +324,42 @@ namespace BECore {
         }
     }
 
+    void PushPhysicsBodies3D(PhysicsWorld3DState& state, float deltaTime) {
+        const double units = state.built.unitsPerMeter;
+        JPH::BodyInterface& bodies = Bodies(state);
+        for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
+            const Optional<RigidBodyPushes> pushes = record.component->TakePushes();
+            if (!pushes || record.body.IsInvalid() || !bodies.IsAdded(record.body)) {
+                continue;
+            }
+            const JPH::Body* const body = FindJoltBody(state, record);
+            if (!body->IsDynamic()) {
+                continue;
+            }
+            const JPH::MotionProperties& motion = *body->GetMotionProperties();
+            const double perImpulse = motion.GetInverseMass();
+            // The easiest axis to turn about bounds what a torque does about any
+            const double perAngularImpulse = motion.GetInverseInertiaDiagonal().ReduceMax();
+            const PhysicsPush force = CheckPush(pushes->force, units, perImpulse * deltaTime, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush impulse = CheckPush(pushes->impulse, units, perImpulse, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush torque = CheckPush(pushes->torque, units * units, perAngularImpulse * deltaTime, PhysicsLimits::kMaxAngularSpeed);
+            if (force.value != Vec3{}) {
+                bodies.AddForce(record.body, ToJolt(force.value), JPH::EActivation::Activate);
+            }
+            if (impulse.value != Vec3{}) {
+                bodies.AddImpulse(record.body, ToJolt(impulse.value));
+            }
+            if (torque.value != Vec3{}) {
+                bodies.AddTorque(record.body, ToJolt(torque.value), JPH::EActivation::Activate);
+            }
+            if ((force.cut || impulse.cut || torque.cut) && !record.reported) {
+                ComponentProblems problems;
+                ReportPushCut(problems);
+                Report(record, problems);
+            }
+        }
+    }
+
     void SettlePhysicsBodies3D(PhysicsWorld3DState& state) {
         JPH::BodyInterface& bodies = Bodies(state);
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
@@ -389,6 +427,24 @@ namespace BECore {
         record.applied.linearVelocity = settings.linearVelocity;
         record.applied.angularVelocity = settings.angularVelocity;
         LogPhysicsProblems(*record.component, problems);
+    }
+
+    void ApplyHeldPhysicsBodyVelocities3D(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record) {
+        JPH::BodyInterface& bodies = Bodies(state);
+        if (record.body.IsInvalid() || record.applied.bodyType == RigidBodyType::Static || !bodies.IsAdded(record.body)) {
+            return;
+        }
+        RigidBodyComponent& component = *record.component;
+        ComponentProblems problems;
+        if (const Optional<Vec3> linear = component.GetHeldLinearVelocity()) {
+            bodies.SetLinearVelocity(record.body, ToJolt(CheckLinearVelocity3D(*linear, state.built.unitsPerMeter, problems)));
+        }
+        if (const Optional<Vec3> angular = component.GetHeldAngularVelocity()) {
+            bodies.SetAngularVelocity(record.body, ToJolt(CheckAngularVelocity3D(*angular, problems)));
+        }
+        bodies.ActivateBody(record.body);
+        component.DropHeldVelocities();
+        LogPhysicsProblems(component, problems);
     }
 
     void SwitchPhysicsBody3D(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record, bool enabled) {

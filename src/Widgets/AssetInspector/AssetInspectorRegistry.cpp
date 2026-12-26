@@ -2,10 +2,12 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/AssetInspector/FontAssetInspector.h>
+#include <Widgets/AssetInspector/HeightMapAssetInspector.h>
 #include <Widgets/AssetInspector/MaterialAssetInspector.h>
 #include <Widgets/AssetInspector/ModelAssetInspector.h>
 #include <Widgets/AssetInspector/NodeAssetInspector.h>
@@ -43,13 +45,14 @@ namespace BECore {
             AddBuiltIn<UIDocumentAssetInspector>(types, AssetKind::UiDocument);
             AddBuiltIn<ModelAssetInspector>(types, AssetKind::Model);
             AddBuiltIn<NodeAssetInspector>(types, AssetKind::Node);
+            AddBuiltIn<HeightMapAssetInspector>(types, AssetKind::HeightMap);
             // Not `.skeleton.bin`: its extension `.bin` would put every binary file into the Asset Browser, and a binary skeleton is cooked from the xml
             AddBuiltInSuffix<SkeletonAssetInspector>(types, ".skeleton.xml");
             AddBuiltInSuffix<MaterialAssetInspector>(types, kMaterialFileSuffix);
         }
 
         bool TakesSameFiles(const AssetInspectorType& left, const AssetInspectorType& right) {
-            return left.kind == right.kind && EqualsIgnoreAsciiCase(left.suffix, right.suffix);
+            return left.kind == right.kind && AsciiText::EqualsIgnoreCase(left.suffix, right.suffix);
         }
 
         void SetType(Vector<AssetInspectorType>& types, AssetInspectorType type) {
@@ -88,7 +91,7 @@ namespace BECore {
         for (Vector<AssetInspectorType>* const list : lists) {
             for (AssetInspectorType& type : *list) {
                 const bool longer = longest == nullptr || type.suffix.size() > longest->suffix.size();
-                if (!type.suffix.empty() && longer && EndsWithIgnoreAsciiCase(name, type.suffix)) {
+                if (!type.suffix.empty() && longer && AsciiText::EndsWithIgnoreCase(name, type.suffix)) {
                     longest = &type;
                 }
             }

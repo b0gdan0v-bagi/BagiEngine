@@ -1,5 +1,7 @@
 #include "SkeletonResource.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Generated/SkeletonResource.gen.hpp>
 
 namespace BECore {
@@ -77,6 +79,15 @@ namespace BECore {
 
     PoolString SkeletonResource::GetTypeName() const {
         return "SkeletonResource"_intern;
+    }
+
+    void SkeletonResource::CollectAssets(Vector<PoolString>& assets) const {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        for (const SkeletonSkin& skin : _data.skins) {
+            for (const SkeletonSkinEntry& entry : skin.entries) {
+                assets.push_back(library.FindTexturePath(entry.attachment.sprite, {}));
+            }
+        }
     }
 
 }  // namespace BECore

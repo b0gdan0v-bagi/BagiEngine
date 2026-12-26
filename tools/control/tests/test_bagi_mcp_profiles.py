@@ -91,7 +91,7 @@ def test_a_profile_serves_the_tools_it_names_and_each_content_tool_is_a_tool_of_
 def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
     schema = next(tool.input_schema for tool in listed(bagi_mcp_profiles.APP) if tool.name == "scene_add_node")
 
-    assert set(schema["properties"]) == {"name", "parent", "index"}
+    assert set(schema["properties"]) == {"name", "parent", "index", "layer", "components"}
     assert schema["required"] == ["name"]
 
 
@@ -112,6 +112,21 @@ def test_a_tool_reaches_the_editor_by_its_client_name_and_a_refusal_comes_back_a
     assert "node_not_found" in missing
 
 
+def test_play_of_the_editors_own_server_sends_paused_only_when_it_is_given():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        call(server, "play", {})
+        call(server, "play", {"paused": True})
+    finally:
+        fake.stop()
+
+    assert after_connect(fake) == [("play", {}), ("play", {"paused": True})]
+
+
 def test_the_context_tools_reach_the_editor_and_a_picture_comes_back_as_an_image_block():
     link_of_the_call = contextvars.ContextVar("link_of_the_call")
     server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
@@ -130,6 +145,32 @@ def test_the_context_tools_reach_the_editor_and_a_picture_comes_back_as_an_image
     images = [block for block in viewport.content if block.type == "image"]
     assert len(images) == 1 and base64.b64decode(images[0].data).startswith(PNG_SIGNATURE)
     assert closed.splitlines()[0].endswith("viewport_not_shown: the Viewport is closed")
+
+
+@pytest.mark.parametrize("name", ["viewport_screenshot", "screenshot"])
+def test_the_note_of_a_picture_follows_the_image(name):
+    note = {}
+
+    def editor(method: str, params: dict | None):
+        if method == name:
+            return {"png_base64": base64.b64encode(PICTURE).decode(), **note}
+        return game(method, params)
+
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(editor)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        whole = call(server, name, {}).content
+        note["note"] = "3D is not drawn"
+        lacking = call(server, name, {}).content
+    finally:
+        fake.stop()
+
+    assert [block.type for block in whole] == ["image"]
+    assert [block.type for block in lacking] == ["image", "text"]
+    assert lacking[1].text == "3D is not drawn"
 
 
 def test_tool_calls_of_one_link_run_one_after_the_other():
@@ -183,6 +224,51 @@ def test_the_click_of_the_editors_server_sends_its_space_only_when_given():
     assert [params for method, params in after_connect(fake) if method == "click_at"] == [{"x": 10, "y": 20}, {"x": 1, "y": 2, "space": "scene"}]
 
 
+def test_the_input_of_the_editors_server_sends_an_axis_at_rest_and_no_member_left_out():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+    try:
+        call_text(server, "key_down", {"key": "Space"})
+        call_text(server, "input_action", {"name": "Jump"})
+        call_text(server, "input_action", {"name": "MoveX", "value": 0})
+        call_text(server, "input_play", {"steps": [{"key": "Space", "hold": 3}]})
+    finally:
+        fake.stop()
+
+    sent = [(method, params) for method, params in after_connect(fake) if method in ("key_down", "input_action", "input_play")]
+    assert sent == [
+        ("key_down", {"key": "Space"}),
+        ("input_action", {"name": "Jump"}),
+        ("input_action", {"name": "MoveX", "value": 0}),
+        ("input_play", {"steps": [{"key": "Space", "hold": 3}]}),
+    ]
+
+
+def test_the_input_tools_of_the_editors_server_send_the_params_of_their_methods_and_no_member_left_out():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+    try:
+        call_text(server, "ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"]})
+        call_text(server, "scene_click", {"node": "Board/Box"})
+        call_text(server, "scene_pick", {"x": 0.25, "y": 0.5})
+        call_text(server, "drag_at", {"x": 1, "y": 2, "to_x": 3, "to_y": 4})
+        call_text(server, "audio_state", {})
+    finally:
+        fake.stop()
+
+    assert after_connect(fake) == [
+        ("ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"]}),
+        ("scene_click", {"node": "Board/Box"}),
+        ("scene_pick", {"x": 0.25, "y": 0.5, "view": "viewport"}),
+        ("drag_at", {"x": 1, "y": 2, "toX": 3, "toY": 4}),
+        ("audio_state", {}),
+    ]
+
+
 def test_the_connection_follows_the_editor_in_and_out():
     probe = FakeControlServer(game)
     port = probe.start()
@@ -211,7 +297,7 @@ def test_the_connection_follows_the_editor_in_and_out():
 
     assert "not reachable" in absent and "--control" in absent
     assert "not reachable" not in present
-    assert "not reachable" in lost
+    assert "not reachable" in lost and f"127.0.0.1:{port}" in lost and "{" not in lost, lost
     assert "not reachable" not in again
 
 

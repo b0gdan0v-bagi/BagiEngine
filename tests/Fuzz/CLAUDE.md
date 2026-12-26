@@ -14,32 +14,34 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `BinaryContent` | `LoadContentBytes`, the one loader that trusts a file's hashes, and `LoadFromContent` |
 | `XmlDeserializer` | `XmlDeserializer`, lenient and strict |
 | `JsonDeserializer` | `JsonTape`, `JsonDeserializer`, the JSON writers, `CallMethod` |
-| `SaveEnvelope` | `SaveGameService::Peek` / `Load` |
+| `SaveEnvelope` | `SaveGameService::Peek` / `Load`, the reader of `ScriptStore` |
 | `SceneNode` | node references and component deserialization |
 | `WebSocketFrame` | `WebSocketFrameParser`, both peers |
 | `Handshake` | the WebSocket opening handshake and URL |
 | `RoomProtocol` | the room messages and `SanitizePlayerName` |
 | `RoomHub` | `RoomHub` over the demo game |
 | `ControlRequest` | `ControlService::Post` |
-| `McpRequest` | the editor's MCP server without its socket |
+| `McpRequest` | the editor's MCP server without its socket, and the page server's reader and paths |
 | `HttpResponse` | the HTTP client's reader of an answer |
 | `WebUi` | `UIWebCompiler::Compile` and the XML it writes |
 | `UiTables` | the loaders of `UIStrings` and `UIThemes` |
 | `PanelAsset` | the reader and validator of a panel file |
 | `ClipFile` | the clip readers and `CheckClip` |
-| `UiGeometry` | the numbers of a content file in the UI layout and meshes |
+| `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
-| `Glb` | `ImportGlb` and the sampling of its clips |
+| `Glb` | `ImportGlb` and the sampling of its clips; `MakeModelLods` on a model that imports: the result imports and its levels come off |
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |
 | `ShaderBinary` | `ReadShaderBinary` and its write-back |
-| `ScriptSource` | a script file run by `LuauVm` with its hooks |
+| `ScriptSource` | a script file run by `LuauVm` with its hooks, and its declared fields read |
 | `ScriptCall` | `ScriptHost`, what a script reaches the engine through |
 | `XmlText` | `XmlTextDocument` of the content migration |
 | `CookedTexture` | `CookedTexture::Open` and the reads of what opens |
 | `EnvironmentFile` | the reader of a cooked `.env` sky |
 | `RadianceImage` | the reader of a Radiance `.hdr` source |
+| `GltfLayout` | `ReadGlbLayout`, the reader of a level layout |
+| `StateDump` | `ParseStateDump` and the detached read of a dump's scenes |
 
 Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image and Ogg assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
 
@@ -55,7 +57,7 @@ Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py`
 
 - **Input layouts** are contracts with the committed seeds. Those in `Fuzz*Input.h` are shared with the code that writes the seeds; an operation or a name is its place in a list, so those lists grow **at the end only**. `SceneNode` takes `scene text, NUL, node file[, NUL, inner node file]` and `WebUi` `html, NUL, css`; `McpRequest` takes an input that opens with `{` as the body of an admitted request, so mutations reach the protocol.
 - **Judges restate the format** and change with it: the panel format (`FuzzPanelAsset`), `ClipLimits` (`FuzzClipFile`), the grammar of strict integers and booleans (`FuzzXmlDeserializer`), what a room client may be told (`WireJudge.h`).
-- **Checksums and digests hide mutations.** The binary targets feed the bytes again under a true header (and pool checksum), `CookedTexture` and `EnvironmentFile` seal them again. Texture levels are read only of a file as it is: the transcoder asserts on damaged blocks.
+- **Checksums, digests and stamps hide mutations.** The binary targets feed the bytes again under a true header (and pool checksum), `CookedTexture` and `EnvironmentFile` seal them again. A `state_dump` seed holds tokens for the engine and content versions, which a release or a content bump would otherwise make stale; `StateDump` feeds the bytes again with the build's own. Texture levels are read only of a file as it is: the transcoder asserts on damaged blocks.
 - `FuzzBinaryDeserializer` reads every name with every overload: only the overload of the entry's own type may succeed, except that a `String` and a `PoolString` read either text tag (`FuzzBinaryWalk.h`).
 - `FuzzSkeleton`, **finite only when tame:** the validator bounds sizes, not magnitudes, so world maps and vertices are judged finite only for tame locals and attachments.
 - `FuzzScriptSource` runs with **the time limits off** (a verdict must not depend on the machine), so the native work of one step is bounded by the memory cap alone: an input that runs long points at a builtin to bound (`LuauHost/CLAUDE.md`, "The sandbox"). The chunk that shows the VM still serves allocates nothing, because the input may hold the whole cap.
@@ -63,7 +65,7 @@ Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py`
 
 ## The corpus
 
-- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex. Real ones come from `tests/BECore/ModelData/make_sample_glb.py` (`Glb`), `tools/artgen/tests/fixtures/jpeg` (`JpegSides`) and `tests/WebGl/CookedSample` (`CookedTexture`).
+- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex. Real ones come from `tests/BECore/ModelData/make_sample_glb.py` and, for levels with their record, `MakeModelLods` (`Glb`), `tools/artgen/tests/fixtures/jpeg` (`JpegSides`) and `tests/WebGl/CookedSample` (`CookedTexture`).
 - Generated seeds come from `MakeGeneratedSeeds()` (`FuzzSeeds.cpp`), made with the engine's own writers. After a format changes, `FuzzCorpusTest.GeneratedSeedsAreTheCommittedFiles` fails: write them again with `BAGI_FUZZ_WRITE_SEEDS=<repo>/tests/Fuzz/corpus build/<preset>/bin/BagiEngineTests --gtest_filter=FuzzCorpusTest.WriteSeeds` and commit the files.
 - `.gitattributes` marks `corpus/**` binary: a seed is raw bytes, and `text=auto eol=lf` would rewrite it in the repository and break that test on a fresh checkout.
 - A finding becomes a regression seed `fix-<what>` in the folder of its target, committed with the fix and a test next to the fixed code. Seeds are never deleted to make a run pass.

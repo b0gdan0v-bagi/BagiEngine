@@ -1,5 +1,7 @@
 // The control methods that reach the nodes of a scene by path or id: `scene_tree`, `scene_get` and `scene_set`, over a scene loaded from a string.
 
+#include "SceneControlTest.h"
+
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/AudioTestSupport.h>
 #include <BECore/ComponentEnabledTest.h>
@@ -30,6 +32,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TestText.h>
 #include <Events/SceneEvents.h>
+#include <Generated/SceneControlTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -65,9 +68,9 @@ namespace BECore::Tests {
             }
 
             /// The scene `Main` of @p nodes, given to the registered methods
-            void Load(StringView nodes) {
+            void Load(StringView nodes, StringView sceneAttributes = {}) {
                 XmlDeserializer deserializer;
-                const String xml = SceneConfigText(nodes);
+                const String xml = SceneConfigText(nodes, sceneAttributes);
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
                 _manager = New<SceneManager>();
                 _manager->Deserialize(deserializer);
@@ -141,6 +144,14 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(first, "name"), "Board");
         EXPECT_EQ(IntOf(first, "layer"), 2);
         EXPECT_EQ(RawOf(first, "components"), R"(["TransformComponent","RectComponent","QuadRendererComponent"])");
+    }
+
+    TEST_F(SceneControlTest, TheTreeAnswersTheSizeOfTheViewOfASceneThatHasOne) {
+        EXPECT_TRUE(RawOf(Call("scene_tree").Result(), "view").empty());
+
+        Load(kNodes, R"(viewWidth="840" viewHeight="600")");
+
+        EXPECT_EQ(RawOf(Call("scene_tree").Result(), "view"), R"({"height":600.0,"width":840.0})");
     }
 
     TEST_F(SceneControlTest, EveryPathAndIdOfTheTreeNamesItsNode) {
@@ -269,6 +280,28 @@ namespace BECore::Tests {
         EXPECT_EQ(CallById("scene_tree", _scene->GetRootNode().GetRuntimeId()).ErrorCode(), "node_not_found");
     }
 
+    TEST_F(SceneControlTest, AStructIsReadWholeAsItsMathMembersOrAsTheTextSceneSetTakes) {
+        Load(R"(<node name="Thing"><components>
+  <component type="TransformComponent"/>
+  <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
+  <component type="BoxColliderComponent"><size x="8" y="4"/></component>
+  <component type="Polygon2DColliderComponent"><points><item x="1" y="2"/><item x="10" y="0"/><item x="0" y="10"/></points></component>
+</components></node>)");
+        struct Read {
+            StringView component;
+            StringView path;
+            StringView value;
+        };
+        for (const Read& read : {Read{"TransformComponent", "rotation", R"({"x":0.0,"y":0.0,"z":0.0,"w":1.0})"}, Read{"BoxColliderComponent", "size", R"({"x":8.0,"y":4.0,"z":0.0})"},
+                                 Read{"Polygon2DColliderComponent", "points[1]", R"({"x":10.0,"y":0.0})"}, Read{"QuadRendererComponent", "color", R"("10,20,30,255")"}}) {
+            const ControlReply reply = Get("Thing", read.component, Format(R"(,"path":"{}")", read.path));
+
+            ASSERT_TRUE(reply.IsOk()) << String(read.path).c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_EQ(RawOf(reply.Result(), "value"), read.value) << String(read.path).c_str();
+        }
+        EXPECT_EQ(Get("Thing", "Polygon2DColliderComponent", R"(,"path":"points")").ErrorCode(), "not_a_value") << "a list is no value";
+    }
+
     TEST_F(SceneControlTest, TheIndexPicksAmongTheComponentsOfOneType) {
         EXPECT_EQ(NumberOf(Get("Two", "TransformComponent", R"(,"path":"x")").Result(), "value"), 5.0);
         EXPECT_EQ(NumberOf(Get("Two", "TransformComponent", R"(,"index":1,"path":"x")").Result(), "value"), 6.0);
@@ -282,7 +315,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("Board", "SpriteRendererComponent").ErrorCode(), "component_not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"depth")").ErrorCode(), "not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"x..y")").ErrorCode(), "invalid_path");
-        EXPECT_EQ(Get("Board", "QuadRendererComponent", R"(,"path":"color")").ErrorCode(), "not_a_value");
     }
 
     TEST_F(SceneControlTest, ParamsOfTheWrongShapeAreInvalid) {
@@ -347,7 +379,7 @@ namespace BECore::Tests {
   <component type="ClickableComponent" actionName="SceneControlKnown"/>
   <component type="SpriteRendererComponent"/>
   <component type="AudioSourceComponent" clip="test_scene_control/stereo-tone.ogg" volume="0.5"/>
-  <component type="UICanvasComponent"><elements><element type="UIPanel" name="Plate" width="30"/></elements></component>
+  <component type="UICanvasComponent"><elements><element type="UIPanel" name="Plate" width="30"><children><element type="UIElement" name="Label"/></children></element></elements></component>
 </components></node>)";
 
         class NodeEdits : public SubscriptionHolder {
@@ -427,17 +459,120 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(SceneControlSetTest, ASavedElementAttributeIsRefusedWithThePathThatWritesIt) {
+    TEST_F(SceneControlSetTest, ASavedElementAttributeIsReadByItsPathAndWrittenByEitherName) {
         EXPECT_TRUE(Contains(Get("Thing", "UICanvasComponent").Text(), R"("width":"30")"));
-
-        const ControlReply flat = Set("UICanvasComponent", "elements[0].width", "50");
+        const ControlReply flat = Get("Thing", "UICanvasComponent", R"(,"path":"elements[0].width")");
         EXPECT_EQ(flat.ErrorCode(), "not_found");
         EXPECT_TRUE(Contains(flat.ErrorMessage(), "'elements[0].style.width' (members: value, unit)")) << flat.ErrorMessage().c_str();
-        EXPECT_EQ(Get("Thing", "UICanvasComponent", R"(,"path":"elements[0].width")").ErrorMessage(), flat.ErrorMessage());
 
-        ASSERT_TRUE(Set("UICanvasComponent", "elements[0].style.width.value", "50").IsOk());
-        const ControlReply fields = Get("Thing", "UICanvasComponent");
-        EXPECT_TRUE(Contains(fields.Text(), R"("width":"50")")) << String(fields.Text()).c_str();
+        const ControlReply written = Set("UICanvasComponent", "elements[0].width.value", "50");
+
+        ASSERT_TRUE(written.IsOk()) << written.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(written.Result(), "path"), R"("elements[0].style.width.value")");
+        EXPECT_TRUE(Contains(Get("Thing", "UICanvasComponent").Text(), R"("width":"50")"));
+        // What no element has in its style or box is refused as it was asked
+        const ControlReply unknown = Set("UICanvasComponent", "elements[0].colour", "1");
+        EXPECT_EQ(unknown.ErrorCode(), "not_found");
+        EXPECT_TRUE(Contains(unknown.ErrorMessage(), "'elements[0]' has no member 'colour'")) << unknown.ErrorMessage().c_str();
+    }
+
+    TEST_F(SceneControlSetTest, AWholeValueIsTakenInTheTextOfAFileOrAsANumberAndAnsweredAsText) {
+        struct Write {
+            StringView component;
+            StringView path;
+            StringView value;
+            StringView resolved;
+            StringView held;
+        };
+        for (const Write& write : {Write{"UICanvasComponent", "elements[0].width", R"("90%")", "elements[0].style.width", R"("90%")"},
+                                   Write{"UICanvasComponent", "elements[0].style.width", "240", "elements[0].style.width", R"("240")"},
+                                   Write{"UICanvasComponent", "elements[0].x", R"("-12px")", "elements[0].style.x", R"("-12")"},
+                                   Write{"UICanvasComponent", "elements[0].children[0].height", R"("50%")", "elements[0].children[0].style.height", R"("50%")"},
+                                   Write{"UICanvasComponent", "elements[0].anchor", R"("Center")", "elements[0].style.anchor", R"("Center")"},
+                                   Write{"UICanvasComponent", "elements[0].fontSize", "30", "elements[0].style.fontSize", "30.0"},
+                                   Write{"UICanvasComponent", "elements[0].color", R"("#FFD68C")", "elements[0].color", R"("255,214,140,255")"},
+                                   Write{"UICanvasComponent", "elements[0].borderColor", R"("1,2,3,4")", "elements[0].box.borderColor", R"("1,2,3,4")"},
+                                   Write{"UICanvasComponent", "elements[0].cornerRadius", "6", "elements[0].box.cornerRadius", R"("6")"},
+                                   Write{"UICanvasComponent", "elements[0].box.cornerRadius", R"("8,8,0,0")", "elements[0].box.cornerRadius", R"("8,8,0,0")"},
+                                   Write{"UICanvasComponent", "elements[0].cornerRadius.topLeft", "2", "elements[0].box.cornerRadius.topLeft", "2.0"},
+                                   Write{"QuadRendererComponent", "color", R"("#00FF0080")", "color", R"("0,255,0,128")"}}) {
+            const ControlReply reply = Set(write.component, write.path, write.value);
+
+            ASSERT_TRUE(reply.IsOk()) << String(write.path).c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_EQ(RawOf(reply.Result(), "path"), Format("\"{}\"", write.resolved)) << String(write.path).c_str();
+            EXPECT_EQ(RawOf(reply.Result(), "value"), write.held) << String(write.path).c_str();
+        }
+    }
+
+    TEST_F(SceneControlSetTest, AWholeValueIsOneStepThatOneUndoTakesBack) {
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("tool");
+
+        ASSERT_TRUE(Set("UICanvasComponent", "elements[0].width", R"("90%")", client).IsOk());
+        ASSERT_TRUE(Set("QuadRendererComponent", "color", R"("1,2,3,4")", client).IsOk());
+
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 2u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Set elements of UICanvasComponent");
+        EXPECT_EQ(_service.Touches().Size(), 2u);
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("QuadRendererComponent", "color.r"), "10");
+        EXPECT_EQ(Read("QuadRendererComponent", "color.a"), "255");
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Read("UICanvasComponent", "elements[0].style.width.value"), "30.0");
+        EXPECT_EQ(Read("UICanvasComponent", "elements[0].style.width.unit"), R"("Pixels")");
+        EXPECT_FALSE(_history.IsDirty());
+
+        // The value held already, written whole, is no step either
+        ASSERT_TRUE(Set("UICanvasComponent", "elements[0].width", "30").IsOk());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, AWholeValueThatCannotBeTakenChangesNothingAndSaysTheSpelling) {
+        struct Refusal {
+            StringView path;
+            StringView value;
+            StringView code;
+            StringView says;
+        };
+        for (const Refusal& refusal : {Refusal{"elements[0].width", R"("wide")", "type_mismatch", "\"90%\""}, Refusal{"elements[0].width", "true", "type_mismatch", "\"90%\""},
+                                       Refusal{"elements[0].width", R"("nan%")", "out_of_range", "finite"}, Refusal{"elements[0].color", R"("red")", "type_mismatch", "#RRGGBB"},
+                                       Refusal{"elements[0].color", "1", "type_mismatch", "#RRGGBB"}, Refusal{"elements[0].color", R"("@primary")", "type_mismatch", "scene_put"},
+                                       Refusal{"elements[0].cornerRadius", R"("8,8")", "type_mismatch", "topLeft,topRight,bottomRight,bottomLeft"}}) {
+            const ControlReply reply = Set("UICanvasComponent", refusal.path, refusal.value);
+
+            EXPECT_EQ(reply.ErrorCode(), refusal.code) << String(refusal.path).c_str();
+            EXPECT_TRUE(Contains(reply.ErrorMessage(), refusal.says)) << reply.ErrorMessage().c_str();
+        }
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, AVectorIsTakenWholeAsATextAndStillReadByItsMembers) {
+        Load(R"(<node name="Thing"><components>
+  <component type="BoxColliderComponent"><size x="8" y="4"/></component>
+  <component type="VectorProbeComponent"/>
+</components></node>)");
+
+        const ControlReply reply = Set("BoxColliderComponent", "size", R"("1.5, 2, -3")");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "value"), R"("1.5,2,-3")");
+        EXPECT_EQ(Read("BoxColliderComponent", "size"), R"({"x":1.5,"y":2.0,"z":-3.0})");
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        // Doubles keep what a float would round
+        EXPECT_EQ(RawOf(Set("VectorProbeComponent", "wide", R"("0.1,16777217,0")").Result(), "value"), R"("0.1,16777217,0")");
+        for (const StringView bad : {R"("1,2")", R"("1,2,3,4")", R"("1,up,3")", "5"}) {
+            const ControlReply refused = Set("BoxColliderComponent", "size", bad);
+
+            EXPECT_EQ(refused.ErrorCode(), "type_mismatch") << String(bad).c_str();
+            EXPECT_TRUE(Contains(refused.ErrorMessage(), "a text \"x,y,z\"; a member, such as size.x")) << refused.ErrorMessage().c_str();
+        }
+        // The range refuses the second member, after the first went in
+        EXPECT_EQ(Set("VectorProbeComponent", "bounded", R"("1,99,1")").ErrorCode(), "out_of_range");
+        EXPECT_EQ(Read("VectorProbeComponent", "bounded"), R"({"x":0.0,"y":0.0,"z":0.0})");
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
 
     TEST_F(SceneControlSetTest, ARefusedWriteChangesNothingAndReportsNothing) {
@@ -447,7 +582,10 @@ namespace BECore::Tests {
         EXPECT_EQ(Set("AudioSourceComponent", "volume", "2", client).ErrorCode(), "out_of_range");
         EXPECT_EQ(Set("TransformComponent", "x", R"("wide")", client).ErrorCode(), "type_mismatch");
         EXPECT_EQ(Set("QuadRendererComponent", "color.r", "300", client).ErrorCode(), "out_of_range");
-        EXPECT_EQ(Set("QuadRendererComponent", "color", "1", client).ErrorCode(), "not_a_value");
+        EXPECT_EQ(Set("ParticleEmitterComponent", "effect", "1", client).ErrorCode(), "not_a_value");
+        const ControlReply turn = Set("TransformComponent", "rotation", "true", client);
+        EXPECT_EQ(turn.ErrorCode(), "type_mismatch");
+        EXPECT_TRUE(Contains(turn.ErrorMessage(), "a turn takes degrees")) << turn.ErrorMessage().c_str();
         EXPECT_EQ(Set("QuadRendererComponent", "colour", "1", client).ErrorCode(), "not_found");
         EXPECT_EQ(Set("TransformComponent", "x", "[1]", client).ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("scene_set", R"({"node":"Thing","component":"TransformComponent","value":1})").ErrorCode(), "invalid_params");

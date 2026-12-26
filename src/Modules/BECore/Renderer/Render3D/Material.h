@@ -5,14 +5,15 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TextureSampling.h>
 
 namespace BECore {
 
     class MaterialResource;
 
     /// What a mesh instance looks like: the texture multiplied by the tint. No texture means a white one (Renderer3D supplies it), so the tint alone colors the mesh.
-    /// A normal map, a metallic-roughness, occlusion or emissive map, an alpha cutoff or `doubleSided` makes it a surface material, drawn by the
-    /// surface shaders.
+    /// A normal map, a metallic-roughness, occlusion or emissive map, an alpha cutoff, a translucency above 0 or `doubleSided` makes it a surface
+    /// material, drawn by the surface shaders.
     struct Material {
         IntrusivePtr<ITexture> texture;
         Color tint{255, 255, 255, 255};       ///< sRGB bytes like every Color of the engine; the renderer converts to linear
@@ -34,6 +35,11 @@ namespace BECore {
         /// A colour texture (sRGB decoded on sampling) times `emissive`, alpha not read; with a black `emissive` it shows nothing
         IntrusivePtr<ITexture> emissiveMap;
         Vec3 emissive;  ///< linear light the surface gives off by itself; may exceed 1, so the bloom takes it
+        /// 0 to 1: the share of the sun that passes through the surface, so that the side turned from it shows it lit from behind (a leaf); not
+        /// the local lights. Above 1 is 1, not a number is 0
+        float translucency = 0.0f;
+        /// How each map is read past UV 0 to 1. A repeat tiles the whole texture, not the part uvRect takes of it
+        SurfaceWraps wraps;
         /// The material content the renderer takes the shader, state and parameter block from, null for the fields above alone. Set by
         /// MaterialResource::Apply(); not owned, alive during Renderer3D::Render()
         const MaterialResource* asset = nullptr;

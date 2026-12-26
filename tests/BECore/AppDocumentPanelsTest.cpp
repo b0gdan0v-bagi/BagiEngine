@@ -5,6 +5,7 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/TestAppDocument.h>
+#include <BECore/WorkspaceEntries.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -19,7 +20,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
-#include <Widgets/EditorLayout/WorkspaceSwitcher.h>
+#include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
@@ -65,6 +66,19 @@ namespace BECore::Tests {
             IntrusivePtr<AppDocumentsModel> _model = New<AppDocumentsModel>();
         };
 
+        /// A host that answers where a document's panel is placed as the layout widget does, from its dock
+        class PlacingHost : public ProbeEditorLayoutHost {
+        public:
+            PlacingHost(const Path& folder, const PanelDock& dock) : ProbeEditorLayoutHost(folder), _dock(dock) {}
+
+            [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override {
+                return _dock.FindPlacedPanelOpen(panel);
+            }
+
+        private:
+            const PanelDock& _dock;
+        };
+
         class AppDocumentPanelsTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -108,7 +122,8 @@ namespace BECore::Tests {
                 SetActiveEditorLayout(_layoutBefore);
                 _hostHandle.Reset();
                 _host.reset();
-                _switcher.reset();
+                _placingHost.reset();
+                _dock.reset();
                 _widget.Reset();
                 _commands.reset();
                 AppDocuments::DestroyInstance();
@@ -124,6 +139,38 @@ namespace BECore::Tests {
                 ASSERT_EQ(_widget->GetPanels().size(), _document->panels.size());
             }
 
+            /// The editor of an app whose workspace `Lab` docks the document's panel on the left and whose `Bench` does not dock it
+            void StartPlacing(WorkspaceId firstStart) {
+                WorkspaceCatalog catalog;
+                catalog.Add(MakeWorkspaceEntry("Lab", {{"NumberPanel", "Left"}}));
+                catalog.Add(MakeWorkspaceEntry("Bench", {}));
+                const PoolString documentPanels[] = {"NumberPanel"_intern, "NumberPalette"_intern};
+                catalog.SetDocumentPanels(documentPanels);
+                _dock.emplace(_dir, std::move(catalog), firstStart);
+                _placingHost.emplace(_dir, *_dock);
+                _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_placingHost);
+                Settle();
+            }
+
+            void SwitchTo(WorkspaceId workspace) {
+                _dock->ApplyPreset(workspace);
+                Settle();
+            }
+
+            void Close() {
+                ASSERT_TRUE(AppDocuments::GetInstance().RequestClose());
+                Settle();
+                ASSERT_TRUE(_widget->GetPanels().empty());
+            }
+
+            /// Whether the document's panel is on screen in a column at the left edge of the dock space
+            [[nodiscard]] bool IsDockedLeft() const {
+                const ImGuiWindow* const window = ImGui::FindWindowByName(kPanelName);
+                const ImGuiDockNode* const dockspace = ImGui::DockBuilderGetNode(_dockspace);
+                return window != nullptr && window->WasActive && window->DockNode != nullptr && dockspace != nullptr && window->DockNode->Pos.x == dockspace->Pos.x &&
+                       window->DockNode->Size.x < dockspace->Size.x;
+            }
+
             /// The Phone layout on its Scene Editor page, as the layout widget would have left it
             PhoneLayoutModel& EnterPhoneLayout() {
                 SetActiveEditorLayout(EditorLayoutKind::Phone);
@@ -135,20 +182,19 @@ namespace BECore::Tests {
                 return _host->phonePages;
             }
 
-            /// The order of the editor's frame: the workspaces and the dock space of the layout widget, then this one
+            /// The order of the editor's frame: the dock of the layout widget, then this one
             void Frame() {
                 ImGui::GetIO().DeltaTime = kFrameSeconds;
-                if (_switcher) {
-                    _switcher->ApplyPending();
+                if (_dock) {
+                    _dock->ApplyPending();
                 }
                 ImGui::NewFrame();
-                if (_switcher) {
+                if (_dock) {
                     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                     ImGui::SetNextWindowSize(kDisplaySize);
                     ImGui::Begin("##Host", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
-                    const ImGuiID dockspace = ImGui::GetID("MainDockSpace");
-                    _switcher->Update(dockspace, kDisplaySize);
-                    ImGui::DockSpace(dockspace);
+                    _dockspace = ImGui::GetID("PanelDock");
+                    _dock->Draw(_dockspace, kDisplaySize);
                     ImGui::End();
                 }
                 ImGui::SetNextWindowPos(ImVec2(900.0f, 500.0f), ImGuiCond_FirstUseEver);
@@ -200,7 +246,9 @@ namespace BECore::Tests {
             TestAppDocument* _document = nullptr;
             UniquePtr<DocumentCommands> _commands;
             IntrusivePtr<AppDocumentPanelsWidget> _widget;
-            Optional<WorkspaceSwitcher> _switcher;
+            Optional<PanelDock> _dock;
+            ImGuiID _dockspace = 0;
+            Optional<PlacingHost> _placingHost;
             Optional<ProbeEditorLayoutHost> _host;
             EditorLayoutHostHandle _hostHandle;
             EditorLayoutKind _layoutBefore = GetActiveEditorLayout();
@@ -296,22 +344,108 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppDocumentPanelsTest, ASwitchOfTheWorkspaceLeavesThePanelAsItIs) {
-        _switcher.emplace(_dir);
+        _dock.emplace(_dir);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Open());
         // Closed in one workspace and open again in another: a stored flag would close it on the way back
         Panel().SetOpen(false);
         Settle();
-        _switcher->SwitchTo(EditorWorkspace::UI);
+        _dock->ApplyPreset(EditorWorkspace::UI);
         Settle();
         Panel().SetOpen(true);
         Settle();
 
-        _switcher->SwitchTo(EditorWorkspace::Scene);
+        _dock->ApplyPreset(EditorWorkspace::Scene);
         Settle();
 
         EXPECT_TRUE(Panel().IsOpen());
         ASSERT_NE(EditorPanelRegistry::GetInstance().Find("NumberPanel"_intern), nullptr) << "the Phone layout lists the pages from the registry";
+    }
+
+    TEST_F(AppDocumentPanelsTest, APanelAWorkspaceNamesDocksInItsSlotWhenTheDocumentOpens) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_TRUE(IsDockedLeft());
+    }
+
+    TEST_F(AppDocumentPanelsTest, TheCloseOfANamedPanelOutlivesItsDocument) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+        Panel().SetOpen(false);
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Close());
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_FALSE(Panel().IsOpen());
+        EditorCommandEvent::Emit(EditorCommandIds::kDocumentShowPanels);
+        Settle();
+        EXPECT_TRUE(IsDockedLeft());
+    }
+
+    TEST_F(AppDocumentPanelsTest, ASwitchAwayAndBackKeepsTheNamedPanelInItsPlace) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        SwitchTo(EditorWorkspace::Scene);
+        SwitchTo(WorkspaceId("Lab"_intern));
+
+        EXPECT_TRUE(IsDockedLeft());
+    }
+
+    TEST_F(AppDocumentPanelsTest, AWorkspaceLeftBeforeTheDocumentOpenedStillShowsThePanelItDocks) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        SwitchTo(EditorWorkspace::Scene);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        Panel().SetOpen(false);
+        Settle();
+
+        SwitchTo(WorkspaceId("Lab"_intern));
+
+        EXPECT_TRUE(IsDockedLeft()) << "the flag of the Scene workspace is not Lab's";
+    }
+
+    TEST_F(AppDocumentPanelsTest, AnEnginesWorkspaceLeavesANamedPanelAsItIsAndAnAppsThatDoesNotDockItClosesIt) {
+        StartPlacing(EditorWorkspace::Scene);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        EXPECT_TRUE(Panel().IsOpen());
+        SwitchTo(EditorWorkspace::UI);
+        EXPECT_TRUE(Panel().IsOpen());
+
+        ASSERT_NO_FATAL_FAILURE(Close());
+        SwitchTo(WorkspaceId("Bench"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_FALSE(Panel().IsOpen());
+        // A paged layout shows one panel at a time, so nothing of the desktop's flags keeps a page away
+        _dock->SetPaged(true);
+        EXPECT_EQ(_dock->FindPlacedPanelOpen("NumberPanel"_intern), Optional<bool>(true));
+    }
+
+    TEST_F(AppDocumentPanelsTest, AnEnginesWorkspaceWithNothingStoredForThePanelShowsWhatAnAppsWorkspaceClosed) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+        SwitchTo(WorkspaceId("Bench"_intern));
+        EXPECT_FALSE(Panel().IsOpen());
+
+        SwitchTo(EditorWorkspace::Scene);
+
+        EXPECT_TRUE(Panel().IsOpen()) << "Scene took the flag of Bench";
+    }
+
+    TEST_F(AppDocumentPanelsTest, ADocumentsPanelNoWorkspaceNamesOpensWithItsDocumentAsBefore) {
+        _document->panels[0] = "NumberPalette";
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+        EXPECT_FALSE(Panel().IsKeptByWorkspaces());
+        Panel().SetOpen(false);
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Close());
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_TRUE(Panel().IsOpen());
     }
 
 }  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 // The script files and the script log over the control API (LuauHost/ScriptControl); `script_reload` is in ScriptReloadTest.cpp
 
+#include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -44,6 +45,17 @@ namespace BECore::Tests {
             return text;
         }
 
+        String Params(StringView path, StringView source, StringView old) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            writer.Member("path", path);
+            writer.Member("text", source);
+            writer.Member("old", old);
+            writer.EndObject();
+            return text;
+        }
+
         /// Over a file system of its own, whose one root is a temporary folder
         class ScriptFilesControlTest : public ::testing::Test {
         protected:
@@ -77,6 +89,10 @@ namespace BECore::Tests {
 
             ControlReply Write(StringView path, StringView source) {
                 return Call("script_write", Params(path, source));
+            }
+
+            ControlReply Change(StringView path, StringView old, StringView piece) {
+                return Call("script_write", Params(path, piece, old));
             }
 
             String TextOf(StringView path) {
@@ -172,7 +188,9 @@ namespace BECore::Tests {
         const ControlReply index = Call("script_guide");
         ASSERT_TRUE(index.IsOk()) << index.ErrorMessage().c_str();
         const String listed = StringOf(index.Result(), "text");
-        EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
+        EXPECT_NE(listed.find("\n- ScriptComponent: script, values, warning, error\n"), String::npos) << listed.c_str();
+        // The names of the map of this program, from the engine's InputActions config
+        EXPECT_NE(listed.find("\nActions: Jump\nAxes: MoveX, MoveY, LookX, LookY\n"), String::npos) << listed.c_str();
         EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
         // The elements of a canvas are reached through what the index says of them
         EXPECT_NE(listed.find("\n- UITextComponent: text, "), String::npos) << listed.c_str();
@@ -280,6 +298,45 @@ namespace BECore::Tests {
         EXPECT_EQ(TextOf("assets/broken.luau"), String(kBroken));
     }
 
+    TEST_F(ScriptFilesControlTest, AWriteWithOldReplacesThatPieceAndKeepsTheRest) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Write("assets/a.luau", "local a = 1\r\nlocal b = 2\nreturn {}\n").IsOk());
+
+        const ControlReply reply = Change("assets/a.luau", "b = 2\n", "b = 3\nlocal c = 4\n");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "created"), Optional<bool>(false));
+        EXPECT_EQ(TextOf("assets/a.luau"), "local a = 1\r\nlocal b = 3\nlocal c = 4\nreturn {}\n");
+        // What is written is the whole file, so it is what gets compiled
+        const ControlReply broken = Change("assets/a.luau", "return {}", "return {");
+        const String error = StringOf(broken.Result(), "error");
+        EXPECT_TRUE(StringView(error).starts_with("assets/a.luau:")) << error.c_str();
+    }
+
+    TEST_F(ScriptFilesControlTest, AnOldThatIsNotInTheFileExactlyOnceChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        constexpr StringView kSource = "x = 1\nx = 1\n-- aaa\n";
+        ASSERT_TRUE(Write("assets/a.luau", kSource).IsOk());
+
+        const struct {
+            StringView old;
+            StringView count;
+        } refused[] = {{"", "found 0 times"}, {"y = 1", "found 0 times"}, {"x = 1", "found 2 times"}, {"aa", "found 2 times"}};
+        for (const auto& [old, count] : refused) {
+            const ControlReply reply = Change("assets/a.luau", old, "z");
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params") << String(old).c_str();
+            const String message = reply.ErrorMessage();
+            EXPECT_NE(message.find(String(count)), String::npos) << message.c_str();
+        }
+        EXPECT_EQ(Change("assets/none.luau", "x", "z").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("script_write", R"({"path":"assets/a.luau","text":"z","old":1})").ErrorCode(), "invalid_params");
+        // The limit is the file's: a piece that is within it alone makes the file too large
+        EXPECT_EQ(Change("assets/a.luau", "-- aaa", String(kOverTextLimit - 1, ' ')).ErrorCode(), "invalid_params");
+
+        EXPECT_EQ(TextOf("assets/a.luau"), String(kSource));
+        EXPECT_EQ(FileCount(), 1u);
+    }
+
     TEST_F(ScriptControlTest, AWriteReplacesTheCodeOfARunningScript) {
         WriteScript("live.luau", "function S:update() self:note('old') end");
         Load(ScriptNode("Actor", "live.luau"));
@@ -295,13 +352,18 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(TakeNotes(), "new");
 
+        const ControlReply changed = Call("script_write", Params("assets/live.luau", "'piece'", "'new'"));
+        EXPECT_EQ(BoolOf(changed.Result(), "swapped"), Optional<bool>(true));
+        Frame();
+        EXPECT_EQ(TakeNotes(), "piece");
+
         // It compiles, but its chunk fails: the old code stays and the answer says why
         const ControlReply failing = Call("script_write", Params("assets/live.luau", "error('at load')"));
         EXPECT_EQ(BoolOf(failing.Result(), "swapped"), Optional<bool>(false));
         const String error = StringOf(failing.Result(), "error");
         EXPECT_TRUE(Has(error, "assets/live.luau:1: at load")) << error.c_str();
         Frame();
-        EXPECT_EQ(TakeNotes(), "new");
+        EXPECT_EQ(TakeNotes(), "piece");
     }
 
     TEST_F(ScriptControlTest, AScriptThatNothingStartedYetReportsItsSyntaxErrorToAReload) {
@@ -344,11 +406,75 @@ namespace BECore::Tests {
         EXPECT_FALSE(StringOf(rows[1], "error").empty());
     }
 
+    TEST_F(ScriptControlTest, ATextThatNoLongerUsesAStoredValueIsAnsweredWithTheNodeAndTheField) {
+        constexpr StringView kDeclaresSpeed = "local S = { fields = { speed = 80 } } return S";
+        WriteScript("walk.luau", "");
+        Load(ScriptNode("Actor", "walk.luau"));
+        EngineEnvironment::UseSceneManager(_manager);
+        const ControlReply declared = Call("script_write", Params("assets/walk.luau", kDeclaresSpeed));
+        Script("Actor")._values.SetEntries({{.name = "speed", .type = "number", .value = "120"}});
+        EXPECT_EQ(RawOf(declared.Result(), "warnings"), "");
+
+        // Nothing runs yet: the values are those of the edited scene
+        const ControlReply renamed = Call("script_write", Params("assets/walk.luau", "local S = { fields = { pace = 80 } } return S"));
+        const String warnings = RawOf(renamed.Result(), "warnings");
+        EXPECT_TRUE(Has(warnings, "scene 'Main', node 'Actor': value '120' (number) of field 'speed'")) << warnings.c_str();
+
+        Frame();
+        const ControlReply reloaded = Call("script_reload");
+        const Vector<JsonView> rows = ReloadRows(reloaded);
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(RawOf(rows[0], "warnings"), warnings);
+
+        // A text that is not in force says nothing about the values
+        const ControlReply broken = Call("script_write", Params("assets/walk.luau", "return {"));
+        EXPECT_EQ(RawOf(broken.Result(), "warnings"), "");
+
+        const ControlReply restored = Call("script_write", Params("assets/walk.luau", kDeclaresSpeed));
+        EXPECT_EQ(RawOf(restored.Result(), "warnings"), "");
+    }
+
+    TEST_F(ScriptControlTest, AWriteAnswersADeclarationThatIsNotUnderstoodWhetherANodeNamesTheFileOrNot) {
+        constexpr StringView kTypo = "local S = { fields = { speed = { type = 'number', mim = 0 } } } return S";
+        WriteScript("walk.luau", "");
+        Load(ScriptNode("Actor", "walk.luau"));
+        EngineEnvironment::UseSceneManager(_manager);
+
+        for (const StringView path : {StringView("assets/walk.luau"), StringView("assets/nobody.luau")}) {
+            const ControlReply written = Call("script_write", Params(path, kTypo));
+            const String warnings = RawOf(written.Result(), "warnings");
+            EXPECT_TRUE(Has(warnings, "line 1: field 'speed': a declaration takes")) << String(path).c_str() << ": " << warnings.c_str();
+        }
+    }
+
+    TEST_F(ScriptControlTest, AReloadSeesEveryScriptOfANode) {
+        WriteScript("walk.luau", "");
+        WriteScript("broken.luau", "function S:start() end end");
+        WriteScript("jump.luau", "");
+        const auto more = [this](const char* script) { return Format(R"(<component type="ScriptComponent" script="{}"/>)", VirtualPath(script)); };
+        Load(ScriptNode("Actor", "walk.luau", Format("{}{}", more("broken.luau"), more("jump.luau"))));
+        EngineEnvironment::UseSceneManager(_manager);
+        for (const IntrusivePtr<IComponent>& component : Node("Actor").GetComponents()) {
+            if (ScriptComponent* const script = AsScript(*component); script != nullptr && script->_script == "assets/jump.luau") {
+                script->_values.SetEntries({{.name = "height", .type = "number", .value = "2"}});
+            }
+        }
+
+        const ControlReply reply = Call("script_reload");
+
+        ASSERT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
+        const Vector<JsonView> rows = ReloadRows(reply);
+        ASSERT_EQ(rows.size(), 3u) << String(reply.Text()).c_str();
+        EXPECT_FALSE(StringOf(rows[0], "error").empty());
+        EXPECT_EQ(StringOf(rows[1], "path"), "assets/jump.luau");
+        EXPECT_TRUE(Has(RawOf(rows[1], "warnings"), "node 'Actor': value '2' (number) of field 'height'")) << RawOf(rows[1], "warnings").c_str();
+    }
+
     TEST_F(ScriptControlTest, TheLogHoldsThePrintsAndTheErrorsOfScriptsAfterAMark) {
         LOG_INFO("before the mark");
         const Optional<int64_t> mark = IntOf(Call("script_log").Result(), "next");
         ASSERT_TRUE(mark);
-        WriteScript("say.luau", "function S:start() print('said') end function S:update() error('boom') end");
+        WriteScript("say.luau", "function S:start() print('said') warn('careful') end function S:update() error('boom') end");
         Load(ScriptNode("Actor", "say.luau"));
         Frame();
         LOG_INFO("a line of another module");
@@ -357,11 +483,39 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const Vector<String> lines = LinesOf(reply);
-        ASSERT_EQ(lines.size(), 2u) << String(reply.Text()).c_str();
+        ASSERT_EQ(lines.size(), 3u) << String(reply.Text()).c_str();
         EXPECT_EQ(lines[0], "info said");
-        EXPECT_TRUE(StringView(lines[1]).starts_with("error ") && Has(lines[1], "assets/say.luau:2: boom")) << lines[1].c_str();
-        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 2));
+        EXPECT_EQ(lines[1], "warning careful");
+        EXPECT_TRUE(StringView(lines[2]).starts_with("error ") && Has(lines[2], "assets/say.luau:2: boom")) << lines[2].c_str();
+        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 3));
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(0));
+    }
+
+    // The registration names this module's log category, so the service finds the errors of scripts
+    TEST_F(ScriptControlTest, AScriptErrorStandsInTheAnswerOfTheStepAfterIt) {
+        RegisterControlBuiltins(_service);
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");
+        const auto step = [this, &client] {
+            String reply;
+            _service.Post(MakeRequestText(1, "step"), [&reply](const String& text) { reply = text; }, client);
+            _service.Drain();
+            _service.EndFrame();
+            return reply;
+        };
+        // The errors that earlier tests of the process left in the log queue go to this answer
+        step();
+        WriteScript("bad.luau", "function S:update() print('said') error('boom') end");
+        Load(ScriptNode("Actor", "bad.luau"));
+        Frame();
+
+        const String reply = step();
+        const ControlReply answer(reply);
+        Vector<String> messages;
+        for (const JsonView message : MemberOf(answer.Result(), "scriptErrors").Items()) {
+            message.ReadText(messages.emplace_back());
+        }
+        ASSERT_EQ(messages.size(), 1U) << reply.c_str();
+        EXPECT_TRUE(Has(messages.front(), "assets/bad.luau:2: boom")) << messages.front().c_str();
     }
 
     TEST_F(ScriptFilesControlTest, TheLogSaysHowManyLinesItNoLongerKeeps) {

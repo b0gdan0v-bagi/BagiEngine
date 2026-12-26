@@ -3,7 +3,7 @@
 [![macOS](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/macos.yml)
 [![Windows](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/windows.yml)
 
-An engine for apps and games in C++23, built on a scene graph of nodes and components. It runs on SDL3, on desktop and in the browser, and draws 2D and 3D with Vulkan, SDL GPU or WebGL 2.
+An engine for apps and games in C++23, built on a scene graph of nodes and components. It runs on SDL3, on desktop and in the browser, and draws 2D and 3D with Vulkan, SDL GPU, WebGPU or WebGL 2.
 
 **[Try the demo in your browser](https://engine.bagiz.dev/demo/)**: it opens in the editor, with nothing to install.
 

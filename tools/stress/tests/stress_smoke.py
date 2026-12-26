@@ -1,12 +1,12 @@
 """Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_app_control_tests`).
 
-Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
+Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9, vegetation 500, terrain 9), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one line, no error, and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one line and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one line without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `vegetation` scenario checks one line without 3D and, on a GPU window, that the plants are drawn and sway with the game clock; the `terrain` scenario the same line and, on a GPU window, that the chunks are drawn and a still camera draws the same every frame. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no line about 3D and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing, and the editor's own config files in a build without the editor, which has no type for them). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first a fresh editor shows no panel but the Viewport, and the Scene Editor opens left of it and File changes under it (a stale `imgui.ini` leaves a panel floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
@@ -59,7 +59,7 @@ PHYSICS3D_COUNT = 100
 PHYSICS3D_FLAGS = ["--stress-scene=physics3d", f"--stress-count={PHYSICS3D_COUNT}", "--stress-physics-threads=1"]
 CUBE_FLAGS = ["--stress-scene=cube", f"--stress-count={CUBE_COUNT}"]
 CUBE_TURN_STEPS = 60  # frames of the game clock after which the cube has visibly turned
-CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one error of the cube scene where the renderer has no 3D
+CUBE_NO_3D = "Scene 'StressCube': cannot draw in 3D"  # the one line of the cube scene where the renderer has no 3D
 CUBES_COUNT = 9
 CUBES_DRAW_CALLS = 3
 CUBES_FLAGS = ["--stress-scene=cubes", f"--stress-count={CUBES_COUNT}"]
@@ -68,6 +68,13 @@ CROWD_COUNT = 9
 CROWD_DRAW_CALLS = 4  # the crowd and the floor, each into the shadow map and into the picture
 CROWD_FLAGS = ["--stress-scene=crowd", f"--stress-count={CROWD_COUNT}"]
 CROWD_NO_3D = "Scene 'StressCrowd': cannot draw in 3D"
+VEGETATION_COUNT = 500
+VEGETATION_FLAGS = ["--stress-scene=vegetation", f"--stress-count={VEGETATION_COUNT}"]
+VEGETATION_NO_3D = "Scene 'StressVegetation': cannot draw in 3D"
+TERRAIN_COUNT = 9
+TERRAIN_FLAGS = ["--stress-scene=terrain", f"--stress-count={TERRAIN_COUNT}"]
+TERRAIN_NO_3D = "Scene 'StressTerrain': cannot draw in 3D"
+VEGETATION_SWAY_STEPS = 30  # frames of the game clock after which the wind has visibly moved the plants
 RMLUI_COUNTER_PREFIX = "Stress rmlui "
 RMLUI_STEPS = 30  # RmlUi scrolls a wheel step smoothly over the frames of the game clock that follow
 # Inside the scroller of the panel (tools/stress/assets/ui/stress_rmlui.rcss: 360 x 240 dp, 40 dp from the right and bottom of the 1920 x 1080 reference, which is the headless output)
@@ -77,9 +84,8 @@ EDITOR_WINDOW = (1280, 720)  # window units: room for the docks of the editor
 CYCLE_FLAGS = ["--stress-scene=entities", "--stress-count=1"]  # the scene of the edit charter (tools/stress/qa/editor_charter.py)
 CYCLE_NODE = "Run"
 CYCLE_RENAMED = "RunRenamed"
-CONFIG_EDITOR_WINDOW = "ConfigEditor"  # the id part of `Config Editor###ConfigEditor`; an ini that knew the window as `Config Editor` leaves it floating
 EDITOR_FRAMES = 5  # ImGui lays its docks out over more than one frame
-EDITOR_PANEL_COLOR = (36, 42, 53)  # `panelBg` of src/Widgets/ImGuiTheme.cpp in bytes
+EDITOR_PANEL_COLOR = (54, 54, 55)  # `panelBg` of src/Widgets/ImGuiTheme.cpp in bytes
 EDITOR_PANEL_TOLERANCE = 2  # a channel: the rounding of the way to linear light and back
 EDITOR_MIN_PANEL_SHARE = 0.1  # of the picture; the docked panels around the viewport cover several times that
 STRESS_SCENE_FILE = ENGINE_DIR / "tools" / "stress" / "config" / "SceneConfig.xml"  # the tracked file the editor's scene document stands for
@@ -104,9 +110,11 @@ ENGINE_CONFIG_BINDINGS = {
     "PlayWidgetsConfig": Binding("WidgetList"),
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),
     "AudioConfig": Binding("AudioSettings"),
+    "RenderQualityConfig": Binding("RenderQualitySettings"),
 }
 ENGINE_CONFIG_BY_HAND = {"ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
 EDITOR_WIDGETS_CONFIG = "WidgetsConfig"  # the widgets of the Editor run mode
+EDITOR_ONLY_CONFIGS = {"EditorConfig"}  # reflected by the editor's code alone, so a build without it makes no XSD for them
 EDITOR_WIDGET_TYPE = "EditorLayoutWidget"  # in the live schema only when the build has the editor
 
 
@@ -234,7 +242,7 @@ def scenario_physics_settled(client: BagiControlClient) -> None:
 
 
 def scenario_physics3d(client: BagiControlClient) -> None:
-    """The 3D world headless: the scene draws nothing without its `meshes` field (so no 3D error and no picture to look at), and the world is read like the 2D one."""
+    """The 3D world headless: the scene draws nothing without its `meshes` field (so no line about 3D and no picture to look at), and the world is read like the 2D one."""
     check_state(client, "physics3d", PHYSICS3D_COUNT)
     check(last_frame(client)["drawCalls"] == 0, "the physics3d scene drew something without meshes")
     check_shaken_world(client, PHYSICS3D_COUNT, other_bodies=1)
@@ -256,14 +264,18 @@ def scenario_physics3d_settled(client: BagiControlClient) -> None:
     check(PHYSICS3D_COUNT + 1 <= report["bodies"] <= PHYSICS3D_COUNT + 2 and report["contacts"] > 0, f"the settled 3D world is {report}")
 
 
+def check_no_errors(client: BagiControlClient) -> None:
+    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
+    check(not errors, f"a headless game without 3D logged errors: {errors}")
+
+
 def scenario_cube(client: BagiControlClient) -> None:
-    """Headless, on the software renderer, which has no 3D: the scene says so once, however many frames run, and draws its 2D."""
+    """Headless, on the software renderer, which has no 3D: the scene says so in one line, no error, however many frames run, and draws its 2D."""
     check_state(client, "cube", CUBE_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] > 0, "the cube scene drew no 2D")
     check_not_flat(client, "cube without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CUBE_NO_3D in errors[0], f"expected the one error '{CUBE_NO_3D}', the log has {errors}")
+    check_no_errors(client)
     # Picking needs no 3D renderer: the cube is clicked where a GPU backend would show it
     answer = client.call("scene_click", {"node": "Field"})
     check(answer["consumed"] and answer["takenBy"] == "node", f"scene_click of the cube answered {answer}")
@@ -278,12 +290,11 @@ def scenario_gpu_cube(client: BagiControlClient) -> None:
 
 
 def scenario_cubes(client: BagiControlClient) -> None:
-    """The cubes without 3D: one error, however many frames run, and nothing drawn."""
+    """The cubes without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "cubes", CUBES_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the cubes scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CUBES_NO_3D in errors[0], f"expected the one error '{CUBES_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_cubes(client: BagiControlClient) -> None:
@@ -299,12 +310,11 @@ def scenario_gpu_cubes(client: BagiControlClient) -> None:
 
 
 def scenario_crowd(client: BagiControlClient) -> None:
-    """The crowd without 3D: one error, however many frames run, and nothing drawn."""
+    """The crowd without 3D: one line, no error, however many frames run, and nothing drawn."""
     check_state(client, "crowd", CROWD_COUNT)
     client.call("step", {"frames": STEADY_FRAMES})
     check(last_frame(client)["drawCalls"] == 0, "the crowd scene drew something without 3D")
-    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
-    check(len(errors) == 1 and CROWD_NO_3D in errors[0], f"expected the one error '{CROWD_NO_3D}', the log has {errors}")
+    check_no_errors(client)
 
 
 def scenario_gpu_crowd(client: BagiControlClient) -> None:
@@ -315,6 +325,43 @@ def scenario_gpu_crowd(client: BagiControlClient) -> None:
     first = check_not_flat(client, "the crowd")
     client.call("step", {"frames": CUBE_TURN_STEPS // 2})
     check(check_not_flat(client, "the moved crowd").rows != first.rows, f"the picture of the crowd did not change in {CUBE_TURN_STEPS // 2} frames")
+
+
+def scenario_vegetation(client: BagiControlClient) -> None:
+    """The field without 3D: one line, no error, however many frames run, and nothing drawn."""
+    check_state(client, "vegetation", VEGETATION_COUNT)
+    client.call("step", {"frames": STEADY_FRAMES})
+    check(last_frame(client)["drawCalls"] == 0, "the vegetation scene drew something without 3D")
+    check_no_errors(client)
+
+
+def scenario_gpu_vegetation(client: BagiControlClient) -> None:
+    """The plants are drawn as instances and sway in the wind with the game clock."""
+    check_state(client, "vegetation", VEGETATION_COUNT)
+    frame = settle(client)
+    check(frame["drawCalls"] > 0 and frame["primitives"] > VEGETATION_COUNT, f"{VEGETATION_COUNT} plants made {frame['drawCalls']} draw calls of {frame['primitives']} primitives")
+    first = check_not_flat(client, "the vegetation")
+    client.call("step", {"frames": VEGETATION_SWAY_STEPS})
+    check(check_not_flat(client, "the swayed vegetation").rows != first.rows, f"the picture of the vegetation did not change in {VEGETATION_SWAY_STEPS} frames")
+
+
+def scenario_terrain(client: BagiControlClient) -> None:
+    """The tiles without 3D: one line, no error, however many frames run, and nothing drawn."""
+    check_state(client, "terrain", TERRAIN_COUNT)
+    client.call("step", {"frames": STEADY_FRAMES})
+    check(last_frame(client)["drawCalls"] == 0, "the terrain scene drew something without 3D")
+    check_no_errors(client)
+
+
+def scenario_gpu_terrain(client: BagiControlClient) -> None:
+    """The chunks of the tiles are drawn, into the shadow map and into the picture, and a still camera draws the same every frame."""
+    check_state(client, "terrain", TERRAIN_COUNT)
+    frame = settle(client)
+    check(frame["drawCalls"] > TERRAIN_COUNT, f"{TERRAIN_COUNT} tiles of several chunks made {frame['drawCalls']} draw calls")
+    check_not_flat(client, "the terrain")
+    client.call("step", {"frames": STEADY_FRAMES})
+    later = last_frame(client)
+    check((later["drawCalls"], later["primitives"]) == (frame["drawCalls"], frame["primitives"]), f"the draws of a still terrain changed: {frame} then {later}")
 
 
 def share_of_color(image: object, color: tuple[int, ...], tolerance: int) -> float:
@@ -543,6 +590,15 @@ def check_methods(client: BagiControlClient) -> None:
     expect_error("invalid_params", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
 
 
+def check_render_quality(client: BagiControlClient) -> None:
+    default = client.call("render_quality_state")["default"]
+    for level in ("low", "medium", "high"):
+        answer = client.call("render_quality_set", {"level": level})
+        state = client.call("render_quality_state")
+        check(answer == state and state["level"] == level, f"render_quality_set {level} answered {answer}, then the state is {state}")
+    client.call("render_quality_set", {"level": default})
+
+
 def check_schema(client: BagiControlClient) -> dict:
     schema = client.call("schema")
     check(schema["version"] == 1, f"schema version {schema['version']}")
@@ -577,9 +633,13 @@ def check_config_files(schema: dict) -> None:
         uncovered = {result.stem for result in results if result.xsd is None}
         covered = len(results) - len(uncovered)
         print(f"reflection: config/*.xml against the schema: {covered} covered, {len(uncovered)} not covered ({', '.join(sorted(uncovered))})", flush=True)
-        check(uncovered == ENGINE_CONFIG_BY_HAND, f"the config files without an XSD are {sorted(uncovered)}, expected {sorted(ENGINE_CONFIG_BY_HAND)}: " + "; ".join(f"{result.stem}: {result.reason}" for result in results if result.xsd is None))
-        # The editor's widgets are not reflected in a build without the editor, and such a build only ever runs the Play mode, which never reads this file
+        # The editor's types are not reflected in a build without the editor, and such a build only ever runs the Play mode, which never reads their files
         editor_built = any(entry["name"] == EDITOR_WIDGET_TYPE for entry in schema["types"])
+        expected = ENGINE_CONFIG_BY_HAND if editor_built else ENGINE_CONFIG_BY_HAND | EDITOR_ONLY_CONFIGS
+        check(uncovered == expected, f"the config files without an XSD are {sorted(uncovered)}, expected {sorted(expected)}: " + "; ".join(f"{result.stem}: {result.reason}" for result in results if result.xsd is None))
+        if not editor_built:
+            left_out = ", ".join(f"config/{stem}.xml" for stem in sorted(EDITOR_ONLY_CONFIGS | {EDITOR_WIDGETS_CONFIG}))
+            print(f"reflection: SKIPPED the check of {left_out}: the build has no editor, which alone reflects their types", flush=True)
         checked = [result for result in results if editor_built or result.stem != EDITOR_WIDGETS_CONFIG]
         findings = check_files(checked, ENGINE_CONFIG_DIR)
         for stem, lines in findings.items():
@@ -597,6 +657,7 @@ def scenario_reflection(client: BagiControlClient) -> None:
     check_stress_game_description(client)
     check_properties(client)
     check_methods(client)
+    check_render_quality(client)
     schema = check_schema(client)
     check_script_stubs(schema)
     check_config_files(schema)
@@ -626,7 +687,7 @@ def file_hash(path: Path) -> str:
 def check_editor_state(client: BagiControlClient, overlay: Path) -> None:
     """`editor_state` of a fresh editor run into an overlay: nothing is dirty, the scene document points into the overlay (not yet written), and nothing is written.
 
-    BagiStress has no TextureLibrary, so the Sprite Library row is clean with no path, and no config is selected in the Config Editor, so there is no `config` row.
+    BagiStress has no TextureLibrary, so the sprite library row is clean with no path, and no config is selected, so there is no `config` row.
     Making a document dirty and saving it needs `imgui_input`: `scenario_editor_cycle` does it in an editor of its own.
     """
     state = client.call("editor_state")
@@ -641,7 +702,7 @@ def check_editor_state(client: BagiControlClient, overlay: Path) -> None:
     check(Path(scene["file"]).resolve() == expected_file, f"editor_state: the scene file is '{scene['file']}', expected {expected_file} inside the overlay")
     check(scene["dirty"] is False, "editor_state: a fresh scene is dirty")
     library = documents.get("library:sprites")
-    check(library is not None and library["kind"] == "library" and library["dirty"] is False, f"editor_state: the Sprite Library row is {library}")
+    check(library is not None and library["kind"] == "library" and library["dirty"] is False, f"editor_state: the sprite library row is {library}")
     check(not any(document["kind"] == "config" for document in documents.values()), f"editor_state: a config row with no config selected: {list(documents)}")
     print(f"editor: editor_state ok, {len(documents)} documents, scene file {scene['file']}", flush=True)
 
@@ -651,9 +712,11 @@ def imgui_matches(client: BagiControlClient, **params: object) -> list[dict]:
     return client.call("imgui_find", params)["matches"]
 
 
-def imgui_click(client: BagiControlClient, label: str) -> dict:
-    """Clicks the centre of the one visible item called `label` and answers what ImGui made of the click."""
-    found = imgui_matches(client, label=label, kind="item", visibleOnly=True)
+def imgui_click(client: BagiControlClient, label: str, contains: bool = False) -> dict:
+    """Clicks the centre of the one visible item called `label` (with `contains`, holding that text) and answers what ImGui made of the click. The tabs of the
+    rail, which carry the names of menus (App), are left out."""
+    name = {"labelContains": label} if contains else {"label": label}
+    found = [item for item in imgui_matches(client, **name, kind="item", visibleOnly=True) if editor.RAIL_CHILD not in item.get("window", "")]
     check(len(found) == 1, f"{len(found)} visible ImGui items are called '{label}', expected one")
     item = found[0]
     return client.call("imgui_input", {"events": [{"type": "click", "x": item["x"] + item["width"] / 2, "y": item["y"] + item["height"] / 2}]})
@@ -673,6 +736,7 @@ def drive_editor_panels(client: BagiControlClient) -> None:
     check_app_panel_window(client, False, "before anyone opened it")
     check(not imgui_matches(client, label="App Panel"), "a menu item is listed while its menu is closed")
 
+    imgui_click(client, editor.MENU_BUTTON_MARK, contains=True)
     menu = imgui_click(client, "App")
     check(menu["wantCaptureMouse"], "ImGui did not take the click on the App menu")
     imgui_click(client, "App Panel")
@@ -755,8 +819,8 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
     check(file_hash(STRESS_SCENE_FILE) == scene_hash, f"the run changed {STRESS_SCENE_FILE}")
     check(not (overlay / EDITOR_SCENE_PATH).exists(), "a run that saved nothing wrote the overlay's scene file")
     print("editor: the checkout's SceneConfig.xml is unchanged and the overlay holds no scene file", flush=True)
-    check_asset_inspector(client)
     play_and_stop_the_panels(client)
+    check_asset_inspector(client)  # last: its window floats over the left column, where the App panel is clicked
     check(file_hash(STRESS_SCENE_FILE) == scene_hash and not (overlay / EDITOR_SCENE_PATH).exists(), "a Play of the editor wrote a scene file")
 
 
@@ -776,24 +840,26 @@ def launch_cycle_editor(session: AppSession, exe: Path, overlay: Path) -> dict:
     raise AssertionError("unreachable")
 
 
-def check_config_editor_docked(session: AppSession) -> None:
-    """The Config Editor stacks under the Scene Editor in the left column; a layout file that knows the window by an old name leaves it floating."""
-    scene = session.imgui_find(kind="window", label=editor.SCENE_EDITOR)["matches"]
-    config = [match for match in session.imgui_find(kind="window", label_contains=CONFIG_EDITOR_WINDOW)["matches"] if match["label"].endswith(CONFIG_EDITOR_WINDOW)]
-    check(len(scene) == 1 and len(config) == 1, f"expected one Scene Editor and one Config Editor window, found {len(scene)} and {len(config)}")
-    top, bottom = scene[0], config[0]
-    found = f"Scene Editor at ({top['x']}, {top['y']}) {top['width']}x{top['height']}, Config Editor at ({bottom['x']}, {bottom['y']}) {bottom['width']}x{bottom['height']}"
-    docked = bottom["x"] == top["x"] and bottom["width"] == top["width"] and bottom["y"] >= top["y"] + top["height"]
-    check(docked, f"the Config Editor is not docked under the Scene Editor: {found}; a layout file that knows the window by an old name is the usual cause")
-    print("editor cycle: the Config Editor is docked under the Scene Editor", flush=True)
+def check_panels_open_at_their_places(session: AppSession) -> None:
+    """A fresh editor shows the Viewport alone; a panel opens docked at its place. A layout file that knows a window by an old name leaves it floating."""
+    check(not editor.panel_open(session, editor.SCENE_EDITOR) and not editor.panel_open(session, "File changes"), "a fresh editor shows more panels than the Viewport")
+    editor.open_panel(session, editor.SCENE_EDITOR)
+    editor.open_panel(session, "File changes")
+    names = ("Viewport", editor.SCENE_EDITOR, "File changes")
+    found = {name: [match for match in session.imgui_find(kind="window", label=name)["matches"] if "/" not in match["label"]] for name in names}  # a child window is `<parent>/...`
+    check(all(len(matches) == 1 for matches in found.values()), f"expected one window of each name, found {found}")
+    viewport, scene, changes = (matches[0] for matches in found.values())
+    left = scene["x"] + scene["width"] <= viewport["x"]
+    under = changes["x"] == viewport["x"] and changes["width"] == viewport["width"] and changes["y"] >= viewport["y"] + viewport["height"]
+    check(left and under, f"the Scene Editor is not left of the Viewport or File changes not under it: {found}")
+    print("editor cycle: the Scene Editor opened left of the Viewport and File changes under it", flush=True)
 
 
 def drive_editor_cycle(session: AppSession, overlay: Path, scene_hash: str) -> None:
     check(editor.dirty(session) is False and editor.any_dirty(session) is False, "a fresh editor reports unsaved changes")
     session.step(EDITOR_FRAMES)
-    check_config_editor_docked(session)
+    check_panels_open_at_their_places(session)
     editor.widen_left_dock(session)
-    editor.open_panel(session, editor.SCENE_EDITOR)
     editor.select_node(session, CYCLE_NODE)
     editor.rename_selected(session, CYCLE_RENAMED)
     scene = editor.scene_document(session)
@@ -870,18 +936,22 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube),
     ("vulkan cubes", "vulkan", CUBES_FLAGS, scenario_gpu_cubes),
     ("vulkan crowd", "vulkan", CROWD_FLAGS, scenario_gpu_crowd),
+    ("vulkan vegetation", "vulkan", VEGETATION_FLAGS, scenario_gpu_vegetation),
+    ("vulkan terrain", "vulkan", TERRAIN_FLAGS, scenario_gpu_terrain),
     ("vulkan editor", "vulkan", GPU_EDITOR_FLAGS, scenario_gpu_editor),
     ("sdl-gpu-api batched", "sdl-gpu-api", GPU_SPRITES_FLAGS, GPU_BATCHED),
     ("sdl-gpu-api unbatched", "sdl-gpu-api", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
     ("sdl-gpu-api cube", "sdl-gpu-api", CUBE_FLAGS, scenario_gpu_cube),
     ("sdl-gpu-api cubes", "sdl-gpu-api", CUBES_FLAGS, scenario_gpu_cubes),
     ("sdl-gpu-api crowd", "sdl-gpu-api", CROWD_FLAGS, scenario_gpu_crowd),
+    ("sdl-gpu-api vegetation", "sdl-gpu-api", VEGETATION_FLAGS, scenario_gpu_vegetation),
+    ("sdl-gpu-api terrain", "sdl-gpu-api", TERRAIN_FLAGS, scenario_gpu_terrain),
     ("sdl-gpu-api editor", "sdl-gpu-api", GPU_EDITOR_FLAGS, scenario_gpu_editor),
 ]
 
 
-# The headless scenarios whose game logs an error by design
-NO_3D_ERRORS = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,)}
+# What the log of a headless scenario holds exactly once. These lines are below Warning, which `log_since` does not answer
+NO_3D_LINES = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,)}
 
 
 class BackendUnavailable(Exception):
@@ -899,6 +969,8 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
     ("physics3d settled", [*PHYSICS3D_FLAGS, "--stress-physics-mode=settled"], scenario_physics3d_settled),
     ("cubes", CUBES_FLAGS, scenario_cubes),
     ("crowd", CROWD_FLAGS, scenario_crowd),
+    ("vegetation", VEGETATION_FLAGS, scenario_vegetation),
+    ("terrain", TERRAIN_FLAGS, scenario_terrain),
     ("scenes", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_scenes),
     ("reflection", ["--stress-scene=sprites", f"--stress-count={REFLECTION_COUNT}"], scenario_reflection),
     ("rmlui", ["--stress-scene=sprites", f"--stress-count={RMLUI_COUNT}"], scenario_rmlui),
@@ -906,8 +978,10 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
 ]
 
 
-def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, tolerated: tuple[str, ...] = (), headless: bool = True) -> None:
-    """One fresh game: the scenario, `quit`, a clean exit and a log with no problems (a line with one of the `tolerated` texts is not one). Raises SmokeFailure (PortTaken text in the message when the port was lost) and BackendUnavailable (the game logged that the backend of `flags` cannot start)."""
+def play(
+    exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, tolerated: tuple[str, ...] = (), headless: bool = True, said_once: tuple[str, ...] = ()
+) -> None:
+    """One fresh game: the scenario, `quit`, a clean exit and a log with no problems (a line with one of the `tolerated` texts is not one) that holds each of the `said_once` texts in exactly one line. Raises SmokeFailure (PortTaken text in the message when the port was lost) and BackendUnavailable (the game logged that the backend of `flags` cannot start)."""
     process = AppProcess(build_app_command(exe, port, headless=headless, manual_clock=True, extra=flags), cwd=exe.parent)
     try:
         process.start()
@@ -930,21 +1004,27 @@ def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], No
             check(code == 0, f"the game exited with code {code} after quit")
             problems = [line for line in process.log_problems() if not any(text in line for text in tolerated)]
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
+            log_lines = process.log_path.read_text(errors="replace").splitlines()
+            for text in said_once:
+                count = sum(text in line for line in log_lines)
+                check(count == 1, f"the game's log holds '{text}' in {count} lines, not one")
         except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
             raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)
 
 
-def play_with_retry(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, name: str, tolerated: tuple[str, ...] = (), headless: bool = True) -> None:
+def play_with_retry(
+    exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, name: str, tolerated: tuple[str, ...] = (), headless: bool = True, said_once: tuple[str, ...] = ()
+) -> None:
     """play() on `port` (0: a free one); once more on another port when the game says that port was taken (free_port hands it back before the bind)."""
     try:
-        play(exe, flags, scenario, port or free_port(), tolerated, headless)
+        play(exe, flags, scenario, port or free_port(), tolerated, headless, said_once)
     except SmokeFailure as error:
         if port or PORT_TAKEN_MARKER not in str(error):
             raise
         print(f"{name}: the port was taken by another process; retrying once on another port", flush=True)
-        play(exe, flags, scenario, free_port(), tolerated, headless)
+        play(exe, flags, scenario, free_port(), tolerated, headless, said_once)
 
 
 def main() -> int:
@@ -970,8 +1050,8 @@ def main() -> int:
                     overlay = stack.enter_context(temporary_folder())
                     flags = [*flags, f"{CONTENT_OVERLAY_FLAG}{overlay}"]
                     scenario = functools.partial(scenario, exe=exe, overlay=overlay)
-                tolerated = (NO_EDITOR_WARNING,) if is_editor else NO_3D_ERRORS.get(scenario, ())
-                play_with_retry(exe, flags, scenario, args.port, name, tolerated)
+                tolerated = (NO_EDITOR_WARNING,) if is_editor else ()
+                play_with_retry(exe, flags, scenario, args.port, name, tolerated, said_once=NO_3D_LINES.get(scenario, ()))
         except SmokeFailure as error:
             print(f"FAILED ({name}): {error}")
             return EXIT_FAILED

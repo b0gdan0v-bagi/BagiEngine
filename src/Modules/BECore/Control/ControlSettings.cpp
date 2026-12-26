@@ -24,7 +24,8 @@ namespace BECore {
                                             ControlFlagFields::kHiddenWindow,
                                             ControlFlagFields::kIdleExit,
                                             ControlFlagFields::kMcp,
-                                            ControlFlagFields::kMcpPort};
+                                            ControlFlagFields::kMcpPort,
+                                            ControlFlagFields::kDrawSteps};
 
         /// The paths of the ApplicationConfig fields that are control settings (the names of the attributes)
         bool IsControlField(StringView path) {
@@ -104,6 +105,7 @@ namespace BECore {
         settings.hiddenWindow = flags._hiddenWindow;
         settings.mcp = flags._mcp;
         settings.mcpPort = flags._mcpPort;
+        settings.drawSteps = flags._drawSteps;
         if (const Optional<CommandLineArgument> backend = commandLine.Find(ControlArguments::kBackend)) {
             const Optional<RenderBackendChoice> parsed = ParseRenderBackend(flags._backend);
             if (!parsed) {

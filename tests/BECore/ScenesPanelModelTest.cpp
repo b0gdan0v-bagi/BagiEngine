@@ -1,4 +1,4 @@
-// The model of the Scenes panel: the list, New and Open, the question about unsaved changes (Widgets/SceneEditor/ScenesPanelModel).
+// The model of the scene switcher and its bar asset: the list, New and Open, the question about unsaved changes (Widgets/SceneEditor/ScenesPanelModel).
 
 #include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
@@ -19,6 +19,7 @@
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/SceneEditorHostProbe.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -31,6 +32,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ScenesPanelModel.h>
@@ -52,6 +54,8 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 4;
+        constexpr int kSteadyFrames = 20;
+        constexpr const char* kHostName = "##Host";
 
         IntrusivePtr<SceneManager> LoadManager() {
             XmlDeserializer deserializer;
@@ -123,6 +127,7 @@ namespace BECore::Tests {
             CoreManager::GetPlaySession().Reset();
             _handle.Reset();
             _model.Reset();
+            AppManager::GetInstance().Shutdown();
             History().Clear();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
@@ -639,7 +644,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().hasError);
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
-        games.Shutdown();
     }
 
     TEST_F(ScenesPanelModelTest, WithoutAProjectAnAppWithoutASceneProtectsNoScene) {
@@ -650,7 +654,6 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
-        games.Shutdown();
     }
 
     TEST_F(ScenesPanelModelTest, NothingIsDeletedDuringAPlayInRemoteModeOrWithoutASceneEditor) {
@@ -678,6 +681,50 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().deleteOpen);
         EXPECT_TRUE(IsLoaded("Menu"));
         EXPECT_TRUE(_removedFromFile.empty());
+    }
+
+    TEST_F(ScenesPanelModelTest, TheButtonNamesTheOpenSceneAndItsRowSaysWhetherItIsUnsaved) {
+        EXPECT_EQ(StringView(View().label), "Main");
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        _model->Update();
+        EXPECT_EQ(StringView(View().label), "Main *");
+        EXPECT_EQ(StringView(Require(Row("Main")).mark), "Open, unsaved");
+        EXPECT_EQ(StringView(Require(Row("Menu")).mark), "");
+
+        _host.inspected.dirty = false;
+        _model->Update();
+        EXPECT_EQ(StringView(View().label), "Main");
+        EXPECT_EQ(StringView(Require(Row("Main")).mark), "Open");
+    }
+
+    TEST_F(ScenesPanelModelTest, ViewScenesAsksForTheListButNotOverAQuestion) {
+        EXPECT_TRUE(Command(EditorCommandIds::kViewScenes));
+        EXPECT_TRUE(View().openRequest);
+        View().openRequest = false;
+
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        Command(EditorCommandIds::kSceneOpen, "Menu");
+        ASSERT_TRUE(View().confirmOpen);
+        Command(EditorCommandIds::kViewScenes);
+        EXPECT_FALSE(View().openRequest) << "opening the list would take the question off the screen";
+    }
+
+    TEST_F(ScenesPanelModelTest, OpeningTheListReadsTheStartSceneAgain) {
+        ASSERT_NO_FATAL_FAILURE(StartAt("Menu"));
+        WriteFile(_folder / "project" / "project.xml", R"(<project name="Test" startScene="Credits"/>)");
+
+        Command(EditorCommandIds::kSceneListOpened);
+
+        EXPECT_TRUE(Require(Row("Credits")).start);
+        EXPECT_FALSE(Require(Row("Menu")).start);
+    }
+
+    TEST_F(ScenesPanelModelTest, TheViewSaysSoWhileAPlayBlocksTheSwitch) {
+        EXPECT_FALSE(View().playing);
+        CoreManager::GetPlaySession().BeginEditing();
+        CoreManager::GetPlaySession().Play(true);
+        _model->Update();
+        EXPECT_TRUE(View().playing);
     }
 
     /// The shipped asset hosted by a real `AssetPanelWidget`, which makes the model it names
@@ -721,10 +768,18 @@ namespace BECore::Tests {
             ScenesPanelModelTest::TearDown();
         }
 
+        /// What the editor does in a frame: the widget updates, then the top bar's window draws the asset
         void Frame() {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             _widget->Update();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(kDisplaySize);
+            constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
+            if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
+                PanelBarsRegistry::Draw(kPanelConfigName);
+            }
+            ImGui::End();
             ImGui::Render();
         }
 
@@ -769,8 +824,8 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
-    TEST_F(ScenesPanelAssetTest, TheOpenButtonOfARowOpensThatSceneAndTheRowOfTheOpenSceneHasNoLiveButton) {
-        EXPECT_TRUE(OpenButtons().empty()) << "hidden until its command";
+    TEST_F(ScenesPanelAssetTest, ViewScenesOpensTheListAndAnOpenButtonSwitchesTheSceneAndClosesIt) {
+        EXPECT_TRUE(OpenButtons().empty()) << "closed until asked";
         EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
         Settle();
         const Vector<ImGuiItemRecord> buttons = OpenButtons();
@@ -781,9 +836,20 @@ namespace BECore::Tests {
 
         ClickAt(buttons[1]);
         EXPECT_EQ(ActiveName(), "Menu");
+        EXPECT_TRUE(OpenButtons().empty()) << "a pick closes the list";
+        EXPECT_EQ(Buttons(" Menu###switcher").size(), 1u) << "the button names the scene shown";
     }
 
-    TEST_F(ScenesPanelAssetTest, TheDeleteButtonOfARowAsksBeforeAnything) {
+    TEST_F(ScenesPanelAssetTest, AClickOnTheSceneButtonOpensTheList) {
+        const Vector<ImGuiItemRecord> button = Buttons("###switcher");
+        ASSERT_EQ(button.size(), 1u);
+
+        ClickAt(button.front());
+
+        EXPECT_EQ(OpenButtons().size(), 3u);
+    }
+
+    TEST_F(ScenesPanelAssetTest, TheDeleteButtonOfARowClosesTheListAndAsksBeforeAnything) {
         // The hosted panel makes a model of its own, which would take the scene out of the file of the program: the question is cancelled, never confirmed
         EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
         Settle();
@@ -792,11 +858,44 @@ namespace BECore::Tests {
 
         ClickAt(buttons[1]);
 
+        EXPECT_TRUE(OpenButtons().empty());
         ASSERT_EQ(Buttons(" Delete").size(), 1u) << "the button of the question";
         ASSERT_EQ(Buttons(" Cancel").size(), 1u);
         ClickAt(Buttons(" Cancel").front());
         EXPECT_TRUE(Buttons(" Delete").empty());
         EXPECT_TRUE(IsLoaded("Menu"));
+    }
+
+    TEST_F(ScenesPanelAssetTest, ACommandWithTheListClosedAsksItsQuestionAndTheAnswerCarriesIt) {
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        EditorCommandEvent::Emit(EditorCommandIds::kSceneOpen, String("Menu"));
+        Settle();
+        ASSERT_EQ(Buttons(" Save").size(), 1u);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
+        Settle();
+        ASSERT_EQ(Buttons(" Save").size(), 1u) << "the question stands";
+
+        ClickAt(Buttons(" Save").front());
+
+        EXPECT_EQ(_host.saves, 1u);
+        EXPECT_EQ(ActiveName(), "Menu");
+        EXPECT_TRUE(Buttons(" Save").empty());
+    }
+
+    TEST_F(ScenesPanelAssetTest, ASteadyFrameAllocatesNothingWithTheListClosedAndOpen) {
+        // The index keeps a record per item and is not what is measured
+        _index.Disarm();
+        Settle();
+        const auto frames = [this] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        };
+        ExpectNoAllocations(frames);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
+        Settle();
+        ExpectNoAllocations(frames);
     }
 
 }  // namespace BECore::Tests

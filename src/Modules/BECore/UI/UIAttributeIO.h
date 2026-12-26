@@ -44,6 +44,23 @@ namespace BECore {
         void WriteTextShadow(ISerializer& s, StringView key, float offsetX, float offsetY, const UIColor& color);
         bool ReadTextShadow(IDeserializer& d, StringView key, float& offsetX, float& offsetY, UIColor& color);
 
+        /// Writes the attribute only when the optional holds a value, even one equal to `T{}`: an override "x is 0" must survive
+        template <typename T>
+        void WriteOptional(ISerializer& s, StringView key, const Optional<T>& value) {
+            if (value) {
+                Ser::DataAccessor<T>::Save(s, *value, key);
+            }
+        }
+
+        /// Sets @p out when the attribute is there and read; otherwise leaves it as it was
+        template <typename T>
+        void ReadOptional(IDeserializer& d, StringView key, Optional<T>& out) {
+            T value{};
+            if (Ser::DataAccessor<T>::Load(d, value, key)) {
+                out = value;
+            }
+        }
+
         /// Writes the attribute only when the optional holds a length
         void WriteOptionalLength(ISerializer& s, StringView key, const Optional<UILength>& length);
         /// Sets @p out when the attribute is there and well formed; otherwise leaves it as it was

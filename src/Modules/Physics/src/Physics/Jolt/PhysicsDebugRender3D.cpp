@@ -104,7 +104,8 @@ namespace BECore {
                         AddHull(static_cast<const JPH::ConvexHullShape&>(shape));
                         break;
                     case JPH::EShapeSubType::Mesh:
-                        AddMesh(shape);
+                    case JPH::EShapeSubType::HeightField:
+                        AddTriangles(shape);
                         break;
                     default:  // an EmptyShape, which has no outline
                         break;
@@ -175,12 +176,12 @@ namespace BECore {
             }
 
             /// The edges of every triangle
-            void AddMesh(const JPH::Shape& mesh) {
+            void AddTriangles(const JPH::Shape& shape) {
                 constexpr int kTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
                 JPH::Shape::GetTrianglesContext context;
-                mesh.GetTrianglesStart(context, JPH::AABox::sBiggest(), _position, _rotation, JPH::Vec3::sReplicate(1.0f));
+                shape.GetTrianglesStart(context, JPH::AABox::sBiggest(), _position, _rotation, JPH::Vec3::sReplicate(1.0f));
                 JPH::Float3 vertices[3 * kTriangles];
-                for (int count = mesh.GetTrianglesNext(context, kTriangles, vertices); count > 0; count = mesh.GetTrianglesNext(context, kTriangles, vertices)) {
+                for (int count = shape.GetTrianglesNext(context, kTriangles, vertices); count > 0; count = shape.GetTrianglesNext(context, kTriangles, vertices)) {
                     for (int triangle = 0; triangle < count; ++triangle) {
                         const JPH::Float3* const corner = vertices + static_cast<ptrdiff_t>(3 * triangle);
                         const Vec3 a = ToVec3(JPH::Vec3(corner[0])) * _unitsPerMeter;
@@ -289,8 +290,11 @@ namespace BECore {
             return ToVec3(JPH::Vec3(body.GetCenterOfMassPosition()) + body.GetRotation() * fromCentre) * unitsPerMeter;
         }
 
-        /// Two ticks through @p center, each reaching its argument to both sides
-        void AddCross(PhysicsWireframe3D& wireframe, const Vec3& center, const Vec3& first, const Vec3& second, const Color& color) {
+        /// Two ticks through @p center across @p axis, a unit vector, each reaching @p halfLength scene units to both sides
+        void AddCross(PhysicsWireframe3D& wireframe, const Vec3& center, JPH::Vec3Arg axis, float halfLength, const Color& color) {
+            const JPH::Vec3 across = axis.GetNormalizedPerpendicular();
+            const Vec3 first = ToVec3(across) * halfLength;
+            const Vec3 second = ToVec3(axis.Cross(across)) * halfLength;
             wireframe.AddLine(center - first, center + first, color);
             wireframe.AddLine(center - second, center + second, color);
         }
@@ -333,12 +337,10 @@ namespace BECore {
             if (values.enableLimit) {
                 const Vec3 lower = joint.a + metre * values.lower;
                 const Vec3 upper = joint.a + metre * values.upper;
-                const JPH::Vec3 across = axis.GetNormalizedPerpendicular();
-                const Vec3 first = ToVec3(across) * (kSliderTickMetres * unitsPerMeter);
-                const Vec3 second = ToVec3(axis.Cross(across)) * (kSliderTickMetres * unitsPerMeter);
+                const float tick = kSliderTickMetres * unitsPerMeter;
                 wireframe.AddLine(lower, upper, ToColor(b2_colorGray));
-                AddCross(wireframe, lower, first, second, ToColor(b2_colorGreen));
-                AddCross(wireframe, upper, first, second, ToColor(b2_colorRed));
+                AddCross(wireframe, lower, axis, tick, ToColor(b2_colorGreen));
+                AddCross(wireframe, upper, axis, tick, ToColor(b2_colorRed));
             } else {
                 wireframe.AddLine(joint.a - metre * kSliderAxisMetres, joint.a + metre * kSliderAxisMetres, ToColor(b2_colorGray));
             }
@@ -352,19 +354,17 @@ namespace BECore {
             if ((joint.record.made->parts & PhysicsJointParts3D::kLimit) != 0 && apart > B2_LINEAR_SLOP * unitsPerMeter) {
                 const PhysicsJointValues& values = joint.record.values;
                 const JPH::Vec3 along = between / apart;
-                const JPH::Vec3 across = along.GetNormalizedPerpendicular();
-                const Vec3 first = ToVec3(across) * (kDistanceTickMetres * unitsPerMeter);
-                const Vec3 second = ToVec3(along.Cross(across)) * (kDistanceTickMetres * unitsPerMeter);
+                const float tick = kDistanceTickMetres * unitsPerMeter;
                 const Vec3 lower = joint.a + ToVec3(along) * (values.lower * unitsPerMeter);
                 const Vec3 upper = joint.a + ToVec3(along) * (values.upper * unitsPerMeter);
                 // A bound that was not written is the least or the most there is
                 const bool hasLower = values.lower > B2_LINEAR_SLOP;
                 const bool hasUpper = values.upper < PhysicsLimits::kMaxMetres;
                 if (hasLower) {
-                    AddCross(wireframe, lower, first, second, ToColor(b2_colorLightGreen));
+                    AddCross(wireframe, lower, along, tick, ToColor(b2_colorLightGreen));
                 }
                 if (hasUpper) {
-                    AddCross(wireframe, upper, first, second, ToColor(b2_colorRed));
+                    AddCross(wireframe, upper, along, tick, ToColor(b2_colorRed));
                 }
                 if (hasLower && hasUpper) {
                     wireframe.AddLine(lower, upper, ToColor(b2_colorGray));

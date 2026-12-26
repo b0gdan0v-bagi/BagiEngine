@@ -1,5 +1,6 @@
 #include "UIBoxMesh.h"
 
+#include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/FrameAllocator.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <cmath>
@@ -441,11 +442,15 @@ namespace BECore {
         });
     }
 
-    // The definitions live here: the lists are a Vector (tests, tools) or a FrameVector (the draw of a UI element)
+    // The definitions live here: the lists are a Vector (tests, tools), an ArenaVector (the draw of a UI element) or a FrameVector
     template void UIBoxMesh::AppendFill(Vector<GeometryVertex>&, Vector<int>&, const Rect&, const UICorners&, const Color&, const UIGradientSpec&, float);
     template void UIBoxMesh::AppendBorder(Vector<GeometryVertex>&, Vector<int>&, const Rect&, const UICorners&, float, const Color&, float);
     template void UIBoxMesh::AppendShadow(Vector<GeometryVertex>&, Vector<int>&, const Rect&, const UICorners&, const UIShadowSpec&, float, GeometryDetail);
     template void UIBoxMesh::AppendHighlight(Vector<GeometryVertex>&, Vector<int>&, const Rect&, const UICorners&, const Color&, float);
+    template void UIBoxMesh::AppendFill(ArenaVector<GeometryVertex>&, ArenaVector<int>&, const Rect&, const UICorners&, const Color&, const UIGradientSpec&, float);
+    template void UIBoxMesh::AppendBorder(ArenaVector<GeometryVertex>&, ArenaVector<int>&, const Rect&, const UICorners&, float, const Color&, float);
+    template void UIBoxMesh::AppendShadow(ArenaVector<GeometryVertex>&, ArenaVector<int>&, const Rect&, const UICorners&, const UIShadowSpec&, float, GeometryDetail);
+    template void UIBoxMesh::AppendHighlight(ArenaVector<GeometryVertex>&, ArenaVector<int>&, const Rect&, const UICorners&, const Color&, float);
     template void UIBoxMesh::AppendFill(FrameVector<GeometryVertex>&, FrameVector<int>&, const Rect&, const UICorners&, const Color&, const UIGradientSpec&, float);
     template void UIBoxMesh::AppendBorder(FrameVector<GeometryVertex>&, FrameVector<int>&, const Rect&, const UICorners&, float, const Color&, float);
     template void UIBoxMesh::AppendShadow(FrameVector<GeometryVertex>&, FrameVector<int>&, const Rect&, const UICorners&, const UIShadowSpec&, float, GeometryDetail);

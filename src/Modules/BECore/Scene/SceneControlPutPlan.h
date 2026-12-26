@@ -15,6 +15,9 @@
 
 namespace BECore {
 
+    class Scene;
+    class SceneEditHistory;
+
     /// What a put writes into one node that is in the scene
     struct NodePut {
         SceneNode* node = nullptr;
@@ -31,8 +34,8 @@ namespace BECore {
     /// What a put takes from the components of a node that is in the scene and what it gives it; those that stay keep their order
     struct ComponentListPut {
         IntrusivePtr<SceneNode> node;
-        SmallVector<StringView, 4> removed;  ///< class names (static storage)
-        Vector<AddedComponent> added;        ///< in the order of their places
+        SmallVector<IntrusivePtr<IComponent>, 4> removed;
+        Vector<AddedComponent> added;  ///< in the order of their places
     };
 
     /// A node as it stands among the children of another after the put
@@ -58,6 +61,8 @@ namespace BECore {
         Vector<ChildListPut> childLists;
         /// The nodes no entry names, to take out once everything is placed; none of them is below another
         Vector<IntrusivePtr<SceneNode>> removed;
+        /// Every authored node the put takes out: those of `removed` and what stays below them, a parent ahead of its children
+        Vector<IntrusivePtr<SceneNode>> leaving;
         /// The runtime ids of the new nodes, a parent before its children, in the order of the snapshot
         Vector<uint64_t> added;
 
@@ -77,5 +82,14 @@ namespace BECore {
      * SkipUnknown, whose plan is not one to apply
      */
     [[nodiscard]] std::expected<ScenePutPlan, ControlError> PlanScenePut(SceneNode& target, bool isRoot, JsonView live, JsonView given, PoolNameMode names);
+
+    /**
+     * @brief The components that the `components` member @p entries of a new node gives, each loaded and not initialized, under the rules of a new node of
+     * a put; changes nothing. @p names as PlanScenePut() takes it
+     */
+    [[nodiscard]] std::expected<Vector<IntrusivePtr<IComponent>>, ControlError> LoadNewNodeComponents(JsonView entries, PoolNameMode names);
+
+    /// Puts the new node of @p placed with its components below @p parent at @p at, as a step of @p history
+    [[nodiscard]] bool InsertNewNode(Scene& scene, SceneEditHistory& history, PlacedNode& placed, SceneNode& parent, size_t at);
 
 }  // namespace BECore

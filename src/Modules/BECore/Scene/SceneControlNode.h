@@ -51,6 +51,19 @@ namespace BECore {
     /// The `generated_node` of a node that a save leaves out with what is done to it: itself or one above it is generated (SceneNode::IsGenerated())
     [[nodiscard]] std::expected<void, ControlError> RequireAuthoredNode(const NamedSceneNode& named);
 
+    /// The member `parent`: no ref for the scene root, which `null` names, and an absent member too unless it is @p required
+    [[nodiscard]] std::expected<Optional<SceneNodeRef>, ControlError> ReadParamParent(JsonView params, bool required = false);
+
+    /// The node @p ref names as the `parent` of others; the root of @p scene without one
+    [[nodiscard]] std::expected<NamedSceneNode, ControlError> RequireParentNode(Scene& scene, Optional<SceneNodeRef> ref);
+
+    /**
+     * @brief `invalid_params` when a subtree of @p height levels (1: a leaf) below @p parent would be deeper than a path names
+     *
+     * Such a tree is out of reach of the requests, and the walks of a tree recurse once per level.
+     */
+    [[nodiscard]] std::expected<void, ControlError> RequireDepth(const SceneNode& parent, size_t height);
+
     /// What a client may call a node; the error says what is asked of one that is not, to follow the name of the member that held it
     [[nodiscard]] std::expected<void, String> CheckClientNodeName(StringView name);
 

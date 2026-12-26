@@ -1,6 +1,7 @@
-// The way back of one ApplyToPrefab(): the node files to the history positions the apply started from, the instances it wrote from to their snapshots.
+// The way back of one ApplyToPrefab(): the node files to the history steps the apply started from, the instances it wrote from to their snapshots.
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -17,7 +18,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kNothingToTakeBack = "there is nothing to take back";
-        constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
         constexpr const char* kOtherScene = "the apply was made in another scene";
         constexpr const char* kFileMoved = "the node file changed since the apply";
 
@@ -78,7 +78,7 @@ namespace BECore {
         for (const PrefabApplyUndo::File& file : record._files) {
             String why;
             NodeFileDocument* const document = OpenNodeFile(documents, file.ref, why);
-            if (document == nullptr || document->PeekHistory().GetPosition() != file.after) {
+            if (document == nullptr || document->PeekHistory().GetStepNumber() != file.after || !document->PeekHistory().FindPositionOf(file.before)) {
                 result.error = Format("{}: {}", file.ref.ToStringView(), document == nullptr ? StringView(why) : StringView(kFileMoved));
                 return result;
             }
@@ -90,7 +90,7 @@ namespace BECore {
             NodeFileDocument& document = *opened[i];
             String why;
             Vector<String> saved;
-            if (const auto jumped = document.JumpTo(record._files[i].before); !jumped) {
+            if (const auto jumped = document.JumpTo(*document.PeekHistory().FindPositionOf(record._files[i].before)); !jumped) {
                 why = jumped.error().message;
             } else if (document.RestoreFileText(record._files[i].text)) {
                 // The bytes it had: the layout of the file, comments and spelling, are back too
@@ -102,8 +102,9 @@ namespace BECore {
             if (!why.empty()) {
                 // What was taken back is put forward again, as far as it goes: a file must not be left half-way
                 for (size_t back = 0; back <= i; ++back) {
-                    if (opened[back]->JumpTo(record._files[back].after).has_value()) {
-                        (void)opened[back]->Save();
+                    const Optional<size_t> after = opened[back]->PeekHistory().FindPositionOf(record._files[back].after);
+                    if (after && opened[back]->JumpTo(*after).has_value()) {
+                        static_cast<void>(opened[back]->Save());
                     }
                 }
                 result.error = Format("{}: it could not be taken back: {}", record._files[i].ref.ToStringView(), why);

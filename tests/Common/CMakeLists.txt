@@ -68,3 +68,8 @@ target_link_libraries(BagiEngineTestSupport PUBLIC
     SDLModule
     GTest::gtest
 )
+
+# VulkanDrivers.cpp takes the types from the vendored headers and the calls from the loader at run time: a test without Vulkan needs none
+if(WIN32)
+    target_link_libraries(BagiEngineTestSupport PRIVATE Vulkan::Headers)
+endif()

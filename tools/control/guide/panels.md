@@ -8,13 +8,19 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 ## Reading a panel
 <!-- keywords: editor_panels, read a panel, list panels, controls, readouts, state, version -->
 
-1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal, the project dialogs, the program's address) is not listed, nor is one that names no field.
+1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel for the person alone (the chats, which run any program) is not listed, nor is one that names no field.
+   `places` beside it is every panel of the layout: what the rail and the list of all panels show. `editor_command(id="view.movePanelLeft", argument=<id>)` (`movePanelBottom`, `movePanelWindow`) opens a panel there and `view.pinPanel` / `view.unpinPanel` keep or drop its tab; read `places` again to check.
 2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
 ## Setting a field and pressing a button
 <!-- keywords: editor_panel_set, set a field, press a button, bind, value, panel_closed -->
 
 3. `editor_panel_set(id, bind, value)` sets a control as typing in it does: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). The answer is the value read back and the new `version`.
 4. A button runs with `editor_command`. The panel has to be open, or it is `panel_closed`; the editor never opens one for you.
+
+## Keyboard shortcuts
+<!-- keywords: rebind, hotkey, shortcut, key binding, preferences, chord -->
+
+With the Preferences window open (`editor_command(id="view.preferences")` shows and hides it), `editor_command(id="preferences.rebind", argument="scene.save Ctrl+Alt+S")` gives a command a chord; `preferences.clear` and `preferences.reset` with a command id remove it or bring the default back. A chord that is taken or reserved changes nothing.
 
 ## Refused fields and waiting
 <!-- keywords: control_disabled, control_hidden, enabled, since, version, wait, panel field refused -->
@@ -24,9 +30,9 @@ A field that is `enabled: false` or `shown: false` refuses the write (`control_d
 ## Out of reach
 <!-- keywords: out of reach, table cells, panel_denied, node name, layer, string table -->
 
-Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). The panel and the document `config:UIStrings` are two editors of one file: the panel's Save is refused while the document has unsaved edits, so save or undo one before the other. Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.
+Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the fields of a config or a node in Files and in an asset window, the sprite list). The panel and the document `config:UIStrings` are two editors of one file: the panel's Save is refused while the document has unsaved edits, so save or undo one before the other. Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.
 
 ## Example: adding a string key
 <!-- keywords: string key, add a string, StringTablePanel, strings.keyInput, example -->
 
-Adding a string key: `editor_command(id="view.stringTable")` if the panel is closed, `editor_panel_set(id="StringTablePanel", bind="strings.keyInput", value="menu.play")`, `editor_command(id="stringTable.addKey")`, then `editor_panels(id="StringTablePanel", bind="strings.dirty")` reads true. Save it with `editor_command(id="stringTable.save")` only when asked.
+Adding a string key: `editor_command(id="view.stringTable")` if the panel is closed, `editor_panel_set(id="StringTablePanel", bind="strings.keyInput", value="menu.play")`, `editor_command(id="stringTable.addKey")`, then `editor_panels(id="StringTablePanel", bind="strings.dirty")` reads true. Save it with `editor_command(id="stringTable.save")` only when asked. A counted word: `stringTable.select` (argument: the key), then `stringTable.makePlural`, gives the key a form per plural category; the cells are no control of `editor_panels`, so write the forms with doc_set on `config:UIStrings` (topic `content`), after a Save of the panel or before an edit in it.

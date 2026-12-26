@@ -327,6 +327,39 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             return canvas;
         }
 
+        /// A series in the plot of a panel, with a fixed bottom that some of its values lie under
+        ChartCase PanelChart() {
+            ChartCase chart;
+            chart.plot = {40.0f, 8.0f, 300.0f, 160.0f};
+            chart.pixelsPerUnit = 2.0f;
+            chart.tickSpacing = 40.0f;
+            chart.fixedMin = 0.0f;
+            chart.fixedMax = 100.0f;
+            chart.fixedBits = 0x01;
+            chart.pointCount = static_cast<uint8_t>(kMaxChartPoints);
+            for (size_t i = 0; i < kMaxChartPoints; ++i) {
+                chart.points[i] = {static_cast<float>(i) * 0.5f, i % 5 == 0 ? -20.0f : static_cast<float>(i * i)};
+            }
+            // Zoomed in about a quarter and dragged on, while the data change
+            chart.zoomShare = 0.25f;
+            chart.zoomFactor = 0.5f;
+            chart.panShare = 0.4f;
+            chart.viewBits = 0x0B;
+            // More columns than the plot shows at this zoom of the series beside it, fewer rows; one end of the scale fixed
+            chart.gridColumns = 47;
+            chart.gridRows = 7;
+            chart.areaX = {-2.0f, 8.0f};
+            chart.areaY = {0.0f, 130.0f};
+            for (size_t i = 0; i < kMaxChartCells; ++i) {
+                chart.cells[i] = i % 7 == 3 ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(i * i % 17);
+            }
+            chart.valueMin = 0.0f;
+            chart.valueMax = 20.0f;
+            chart.valueBits = 0x01;
+            chart.phase = {0.25f, 0.75f};
+            return chart;
+        }
+
         RoundCase ScreenRound() {
             RoundCase round;
             round.box = ButtonBox();
@@ -335,6 +368,7 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             round.spec = StretchedSpec();
             round.stack = RowsStack();
             round.canvas = HudCanvas();
+            round.chart = PanelChart();
             return round;
         }
 
@@ -373,6 +407,14 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             const RoundCase screen = ScreenRound();
             seeds.push_back({kUiGeometryFolder, "screen.bin", WriteRounds({screen})});
 
+            // A virtual list in the place of the first child, then a horizontal grid of the same template
+            RoundCase list = screen;
+            list.canvas.stackBits = 0x10;
+            RoundCase grid = list;
+            grid.canvas.stackBits = 0x18;
+            grid.canvas.stack.wrap = 1;
+            seeds.push_back({kUiGeometryFolder, "list.bin", WriteRounds({list, grid})});
+
             RoundCase small = screen;
             small.box.rect = {0.0f, 0.0f, 6.0f, 4.0f};
             small.box.corners = UICorners::Uniform(40.0f);
@@ -396,6 +438,16 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             percent.canvas.space = 2;
             percent.canvas.stackBits = 0x03;
             seeds.push_back({kUiGeometryFolder, "percent-wrap-stretch.bin", WriteRounds({percent})});
+
+            // A list and a row that reach past their view, scrolled
+            RoundCase scrolled = screen;
+            scrolled.canvas.stackBits = 0x05;
+            scrolled.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 0.0f, 600.0f, 50.0f, 50.0f);
+            scrolled.canvas.pointY = 120.0f;
+            RoundCase sideways = scrolled;
+            sideways.canvas.stackBits = 0x0C;
+            sideways.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 900.0f, 0.0f, 50.0f, 50.0f);
+            seeds.push_back({kUiGeometryFolder, "scroll-view.bin", WriteRounds({scrolled, sideways})});
 
             // The extremes, one kind for every number of a round, and all of them in turn
             constexpr float kInfinity = std::numeric_limits<float>::infinity();

@@ -41,7 +41,8 @@ ENGINE_WORKFLOWS = Path(__file__).resolve().parent / "workflows"
 REFERENCE_IMAGE_INPUT = "reference_image"
 # Named inputs the service fills itself; a preset sets the rest through "params".
 SERVICE_INPUTS = ("prompt", "negative", "seed", "width", "height", REFERENCE_IMAGE_INPUT)
-REQUIRED_INPUTS = ("prompt", "seed")
+PROMPT_INPUT = "prompt"
+REQUIRED_INPUTS = (PROMPT_INPUT, "seed")
 # The output node is named too: the job's file prefix goes there and its images (or sounds) are read from it.
 OUTPUT_INPUT = "output"
 # Keys of `.inputs.json` that are no inputs: "kind" is what the workflow makes (a preset of another kind cannot use it),
@@ -112,9 +113,14 @@ class Workflow:
 
 
 def _check_reference_map(base, inputs_path, app_root):
-    """Every workflow the map names must load, make the same kind, take the picture and the mode's weight, and keep every named
-    input of `base`, so a preset's `params` work with or without a reference."""
+    """Every workflow the map names must load, make the same kind and take the picture. An image mode's also takes its weight and
+    keeps every named input of `base`, so a preset's `params` work with or without a reference. A model's mode replaces the text
+    part of `base`, inputs and all."""
     for mode, name in base.reference.items():
+        reference_mode = artgen_reference.MODES[mode]
+        if reference_mode.of_model and base.kind != artgen_preset.KIND_MODEL:
+            raise artgen_preset.PresetError(
+                f"{inputs_path}: the reference mode '{mode}' is mapped from a model workflow only, and '{base.name}' makes {base.kind}")
         where = f"{inputs_path}: the workflow '{name}' for the reference mode '{mode}'"
         try:
             mapped = load_workflow(name, app_root, mapped=True)
@@ -124,10 +130,11 @@ def _check_reference_map(base, inputs_path, app_root):
             raise artgen_preset.PresetError(f"{where} makes {mapped.kind}, not {base.kind}")
         if mapped.reference:
             raise artgen_preset.PresetError(f"{where} has a reference map of its own")
-        weight_input = artgen_reference.MODES[mode].weight_input
-        for needed in (REFERENCE_IMAGE_INPUT, weight_input):
-            if needed not in mapped.inputs:
+        for needed in (REFERENCE_IMAGE_INPUT, reference_mode.weight_input):
+            if needed is not None and needed not in mapped.inputs:
                 raise artgen_preset.PresetError(f"{where} does not name the input '{needed}'")
+        if reference_mode.of_model:
+            continue
         for key in base.inputs:
             if key not in RESERVED_KEYS and key not in mapped.inputs:
                 raise artgen_preset.PresetError(f"{where} does not name the input '{key}' of '{base.name}'")
@@ -169,7 +176,11 @@ def load_workflow(name, app_root=None, mapped=False):
                 raise artgen_preset.PresetError(f"{inputs_path}: '{key}' must be [node id, input name] of a node of the graph, or a list of them")
             if one[1] not in graph[one[0]].get("inputs", {}):
                 raise artgen_preset.PresetError(f"{inputs_path}: node {one[0]} has no input '{one[1]}' for '{key}'")
+    # A model made from a picture has no text to take
+    from_picture = kind == artgen_preset.KIND_MODEL and REFERENCE_IMAGE_INPUT in inputs
     for key in REQUIRED_INPUTS + (OUTPUT_INPUT,):
+        if key == PROMPT_INPUT and from_picture:
+            continue
         if key not in inputs:
             raise artgen_preset.PresetError(f"{inputs_path}: the input '{key}' is not named")
     workflow = Workflow(name=name, path=path, graph=graph, inputs=inputs, source=source, kind=kind, reference=dict(reference),
@@ -199,7 +210,9 @@ def modes_of(workflow):
     """The reference modes a workflow can run: the mapped ones, and its own when it takes the picture itself."""
     modes = list(workflow.reference)
     if REFERENCE_IMAGE_INPUT in workflow.inputs:
-        modes += [m for m, mode in artgen_reference.MODES.items() if mode.weight_input in workflow.inputs and m not in modes]
+        model = workflow.kind == artgen_preset.KIND_MODEL
+        modes += [m for m, mode in artgen_reference.MODES.items()
+                  if mode.of_model == model and (model or mode.weight_input in workflow.inputs) and m not in modes]
     return modes
 
 
@@ -284,25 +297,29 @@ def upload_name(picture):
 
 def build_graph(job, seed, reference=None):
     """The graph of one image: a copy of the job's workflow with its values in the named inputs. With a `reference` (ReferenceUse)
-    it is the graph of the workflow that runs the mode, with the picture and the weight set; a workflow that takes a picture is
-    refused without one."""
+    it is the graph of the workflow that runs the mode, with the picture and the mode's weight, if it has one, set; a workflow that
+    takes a picture is refused without one."""
     workflow = reference.workflow if reference else job.settings
     if reference is None and REFERENCE_IMAGE_INPUT in workflow.inputs:
         raise artgen_preset.PresetError(f"the workflow '{workflow.name}' needs a reference picture")
     graph = copy.deepcopy(workflow.graph)
     values = dict(job.params)
-    if reference:
-        weight_input = artgen_reference.MODES[reference.mode].weight_input
-        if weight_input in values:
-            raise artgen_preset.PresetError(f"\"{weight_input}\" is set by the reference weight, not in \"params\"")
+    mode = artgen_reference.MODES[reference.mode] if reference else None
+    if mode:
         values[REFERENCE_IMAGE_INPUT] = reference.image_name
-        values[weight_input] = artgen_reference.weight_value(reference.mode, reference.weight)
-    values["prompt"] = job.prompt
+    if mode and mode.weight_input:
+        if mode.weight_input in values:
+            raise artgen_preset.PresetError(f"\"{mode.weight_input}\" is set by the reference weight, not in \"params\"")
+        values[mode.weight_input] = artgen_reference.weight_value(reference.mode, reference.weight)
+    values[PROMPT_INPUT] = job.prompt
     values["seed"] = seed
     if job.negative:
         values["negative"] = job.negative
     if job.size is not None:
         values["width"], values["height"] = job.size
+    if mode and mode.of_model:
+        # The preset's values are its base workflow's: what only the replaced text part took has no place here
+        values = {key: value for key, value in values.items() if key in workflow.inputs}
     for key, value in values.items():
         for node, name in workflow.targets(key):
             graph[node]["inputs"][name] = value
@@ -349,6 +366,8 @@ class ComfyUIPlan:
     def provenance(self, graph):
         """The workflow named is the one that ran, the mapped one of a reference, so a variant can be made again alone."""
         keys = {"models": models_of(graph), "workflow": self.workflow.name, "workflowHash": self.workflow.hash}
+        if PROMPT_INPUT not in self.workflow.inputs:
+            keys["prompt"] = keys["negative"] = ""  # the preset's texts made nothing of this file
         if self.reference is not None:
             keys["reference"] = {"workflow": self.workflow.name}
         return keys

@@ -42,13 +42,14 @@ namespace BECore {
         /// Of a sprite id the library knows it gives the path and the rect at every attach: a copy in a file would have no effect and go stale. Of an id it lacks
         /// the fields are all there is, and are kept
         bool IsFieldSaved(StringView field) const override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /**
          * @brief Reload the texture from the sprite id or _texturePath
          *
          * Call this when _spriteId or _texturePath is changed in the editor.
          */
-        void ReloadTexture();
+        BE_CPP_ONLY("engine: the editor, hot reload and ItemFaceComponent") void ReloadTexture();
 
         /**
          * @brief Draw a texture that does not come from the library or a path
@@ -56,17 +57,17 @@ namespace BECore {
          * For a texture made from pixels (IRenderer::CreateTexture()). It is not serialized: ReloadTexture() drops it.
          * _srcRect still picks the part to draw; empty means the whole texture.
          */
-        void SetTexture(IntrusivePtr<ITexture> texture);
+        BE_CPP_ONLY("a call carries no ITexture") void SetTexture(IntrusivePtr<ITexture> texture);
 
         /// The texture handle (empty when the sprite has none or it is still on the way), read by SceneDrawSystem at draw time. Takes over what a
         /// background load has delivered
-        const ResourceHandle<ITexture>& GetTexture() const {
+        BE_CPP_ONLY("a call carries no ResourceHandle") const ResourceHandle<ITexture>& GetTexture() const {
             // Asked for every sprite of every frame; almost none has a load on the way
             return _pending.HasRequest() ? TakeDelivered() : _texture;
         }
 
         /// Whether a background load of the texture is pending: the sprite draws its placeholder then
-        [[nodiscard]] bool IsTextureLoading() const {
+        BE_CPP_ONLY("engine: SceneDrawSystem draws the placeholder") [[nodiscard]] bool IsTextureLoading() const {
             return _pending.IsLoading();
         }
 

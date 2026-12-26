@@ -42,7 +42,7 @@
             <component type="ConvexHullColliderComponent" restitution="0.2" />
           </components>
         </node>
-        <!-- Over the ramp, which climbs toward -Z: the ball lands on it and rolls down. The picture is a box with rounded corners, since the engine draws no sphere -->
+        <!-- Over the ramp, which climbs toward -Z: the ball lands on it and rolls down. The picture is a box rounded by half its side, which is a ball -->
         <node name="Ball">
           <components>
             <component type="TransformComponent" x="2" y="4" z="-3" />

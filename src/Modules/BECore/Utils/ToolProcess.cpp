@@ -33,6 +33,10 @@ namespace BECore {
         constexpr bool kHasProcesses = true;
 #endif
 
+        bool IsCancelled(const ToolRunLimits& limits) {
+            return limits.cancel != nullptr && limits.cancel->load();
+        }
+
 #if !defined(SDL_PLATFORM_WINDOWS)
         /// One output of the tool: bytes are appended until the stream ends or the limit is crossed
         struct Pipe {
@@ -254,6 +258,10 @@ namespace BECore {
                     Stop(process.Get());
                     return std::unexpected(Format("{} did not end in {} ms and was stopped", program, limits.timeoutMs));
                 }
+                if (IsCancelled(limits)) {
+                    Stop(process.Get());
+                    return std::unexpected(Format("{} was cancelled and stopped", program));
+                }
             }
             DWORD exitCode = 0;
             GetExitCodeProcess(process.Get(), &exitCode);
@@ -343,6 +351,11 @@ namespace BECore {
                 SDL_DestroyProcess(process);
                 return std::unexpected(Format("{} did not end in {} ms and was stopped", program, limits.timeoutMs));
             }
+            if (IsCancelled(limits)) {
+                Stop(process);
+                SDL_DestroyProcess(process);
+                return std::unexpected(Format("{} was cancelled and stopped", program));
+            }
             SDL_Delay(kPollIntervalMs);
         }
         SDL_DestroyProcess(process);
@@ -351,6 +364,10 @@ namespace BECore {
     }
 
     std::expected<void, String> StartDetachedProgram(Span<const String> argv) {
+        return StartDetachedProgramWith(argv, {});
+    }
+
+    std::expected<void, String> StartDetachedProgramWith(Span<const String> argv, Span<const EnvironmentVariable> variables) {
         const StringView program = argv.empty() ? StringView() : StringView(argv.front());
         if (auto possible = CheckCanStart(program); !possible) {
             return possible;
@@ -359,14 +376,34 @@ namespace BECore {
         const SDL_PropertiesID props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments.Data());
         SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+        SDL_Environment* environment = nullptr;
+        if (!variables.empty()) {
+            environment = SDL_CreateEnvironment(true);
+            for (const EnvironmentVariable& variable : variables) {
+                SDL_SetEnvironmentVariable(environment, variable.name.c_str(), variable.value.c_str(), true);
+            }
+            SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
+        }
         SDL_Process* process = SDL_CreateProcessWithProperties(props);
         const String problem = process == nullptr ? Format("could not start {}: {}", program, SDL_GetError()) : String();
         SDL_DestroyProperties(props);
+        SDL_DestroyEnvironment(environment);
         if (process == nullptr) {
             return std::unexpected(problem);
         }
         SDL_DestroyProcess(process);
         return {};
+    }
+
+    Optional<String> TakeEnvironmentVariable(const char* name) {
+        const char* const value = SDL_getenv_unsafe(name);
+        if (value == nullptr) {
+            return std::nullopt;
+        }
+        String taken(value);
+        // Takes it out of SDL's own copy of the environment too, which SDL_CreateProcess hands to a program
+        SDL_unsetenv_unsafe(name);
+        return taken;
     }
 
     Optional<String> FindShaderTool(StringView name) {

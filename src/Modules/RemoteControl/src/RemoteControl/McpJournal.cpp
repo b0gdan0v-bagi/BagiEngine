@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Logger/LogTime.h>
+#include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
@@ -14,20 +15,6 @@ namespace BECore {
         constexpr StringView kFilePrefix = "mcp-";
         constexpr StringView kFileSuffix = ".jsonl";
         constexpr StringView kTruncatedLine = "{\"truncated\":true}\n";
-
-        /// The start of @p text that is @p maxBytes at most and ends between two UTF-8 characters
-        StringView CutAtCharacter(StringView text, size_t maxBytes) {
-            if (text.size() <= maxBytes) {
-                return text;
-            }
-            constexpr uint8_t kMask = 0xC0;
-            constexpr uint8_t kContinuation = 0x80;
-            size_t length = maxBytes;
-            while (length > 0 && (static_cast<uint8_t>(text[length]) & kMask) == kContinuation) {
-                --length;
-            }
-            return text.substr(0, length);
-        }
 
         bool IsJournalFile(StringView name) {
             return name.size() > kFilePrefix.size() + kFileSuffix.size() && name.starts_with(kFilePrefix) && name.ends_with(kFileSuffix);
@@ -54,7 +41,7 @@ namespace BECore {
             if (call.params.empty()) {
                 writer.Null();
             } else if (cut) {
-                writer.Value(CutAtCharacter(call.params, McpJournal::kMaxParamsBytes));
+                writer.Value(Utf8::CutToBytes(call.params, McpJournal::kMaxParamsBytes));
             } else {
                 writer.Raw(OnOneLine(call.params));
             }
@@ -62,7 +49,7 @@ namespace BECore {
                 writer.Member("paramsCut", true);
             }
             writer.Member("ok", call.ok);
-            writer.Member(call.ok ? "result" : "error", CutAtCharacter(call.text, McpJournal::kMaxResultBytes));
+            writer.Member(call.ok ? "result" : "error", Utf8::CutToBytes(call.text, McpJournal::kMaxResultBytes));
             writer.Member("ms", call.durationMs);
             writer.EndObject();
             line.push_back('\n');
@@ -139,7 +126,7 @@ namespace BECore {
             entry.lastError.clear();
         } else {
             ++entry.errors;
-            const StringView reason = CutAtCharacter(call.text, kMaxStatsErrorBytes);
+            const StringView reason = Utf8::CutToBytes(call.text, kMaxStatsErrorBytes);
             entry.lastError.assign(reason.data(), reason.size());
         }
         entry.lastCall = std::chrono::steady_clock::now();
@@ -163,11 +150,8 @@ namespace BECore {
         Tally(call);
         String shown;
         AssignControlRecordText(shown, call.text);
-        if (call.ok) {
-            Logger::Info(kMcpJournalSite, "[{}] {} ok {} ms: {}", call.client, call.tool, call.durationMs, shown);
-        } else {
-            Logger::Error(kMcpJournalSite, "[{}] {} failed {} ms: {}", call.client, call.tool, call.durationMs, shown);
-        }
+        // Info also for a failure: a refused call is the agent's mistake, and `log_since` counts warnings and errors as the app's
+        Logger::Info(kMcpJournalSite, "[{}] {} {} {} ms: {}", call.client, call.tool, call.ok ? "ok" : "failed", call.durationMs, shown);
         if (_settings.folder.empty()) {
             return;
         }

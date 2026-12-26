@@ -2,6 +2,7 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -26,6 +27,23 @@ namespace BECore::Tests {
             strings.Set("en"_intern, "menu.quit", "Quit");
             strings.Set("ru"_intern, "menu.start", "Начать");
             return strings;
+        }
+
+        /// "points" in English and in Russian, each with the forms its language has for whole numbers
+        void AddPoints(UIStrings& strings) {
+            strings.SetPlural("en"_intern, "points", UIPluralCategory::One, "{n} point");
+            strings.SetPlural("en"_intern, "points", UIPluralCategory::Other, "{n} points");
+            strings.SetPlural("ru"_intern, "points", UIPluralCategory::One, "{n} очко");
+            strings.SetPlural("ru"_intern, "points", UIPluralCategory::Few, "{n} очка");
+            strings.SetPlural("ru"_intern, "points", UIPluralCategory::Many, "{n} очков");
+            strings.SetPlural("ru"_intern, "points", UIPluralCategory::Other, "{n} очка");
+        }
+
+        /// What a label shows of `{#points|n}` when the variable holds @p number
+        String Points(UIStrings& strings, const char* number) {
+            UIVars vars;
+            vars.Set("n"_intern, StringView(number));
+            return vars.Expand(strings.Resolve("{#points|n}", vars));
         }
 
     }  // namespace
@@ -370,6 +388,175 @@ namespace BECore::Tests {
         EXPECT_FALSE(UIStrings::HasReferences("#a}"));
     }
 
+    TEST(UIStringsTest, TheNumberOfTheVariableChoosesTheFormOfEachLanguage) {
+        UIStrings strings;
+        AddPoints(strings);
+
+        EXPECT_EQ(Points(strings, "1"), "1 point");
+        EXPECT_EQ(Points(strings, "2"), "2 points");
+
+        ASSERT_TRUE(strings.SetLanguage("ru"_intern));
+        EXPECT_EQ(Points(strings, "1"), "1 очко");
+        EXPECT_EQ(Points(strings, "2"), "2 очка");
+        EXPECT_EQ(Points(strings, "5"), "5 очков");
+        EXPECT_EQ(Points(strings, "11"), "11 очков");
+        EXPECT_EQ(Points(strings, "21"), "21 очко");
+        EXPECT_TRUE(strings.GetMissing().empty());
+    }
+
+    TEST(UIStringsTest, NoNumberTakesTheOtherForm) {
+        UIStrings strings;
+        AddPoints(strings);
+        ASSERT_TRUE(strings.SetLanguage("ru"_intern));
+        UIVars vars;
+        vars.Set("n"_intern, "abc");
+
+        EXPECT_EQ(strings.Resolve("{#points|n}", vars), "{n} очка");
+        EXPECT_EQ(strings.Resolve("{#points|nobody.set.this.uistringstest}", vars), "{n} очка");
+        EXPECT_EQ(strings.Resolve("{#points}", vars), "{n} очка");
+        EXPECT_EQ(strings.Resolve("{#points|n}"), "{n} очка");
+        EXPECT_EQ(Require(strings.Find("points")), "{n} очка");
+        EXPECT_FALSE(PoolString::Find(StringView{"nobody.set.this.uistringstest"}).has_value());
+        EXPECT_TRUE(strings.GetMissing().empty());
+    }
+
+    TEST(UIStringsTest, ALanguageWithoutTheFormFallsBackToTheDefaultOneAndThenToTheKey) {
+        UIStrings strings;
+        strings.SetPlural("en"_intern, "points", UIPluralCategory::Other, "{n} points");
+        strings.SetPlural("ru"_intern, "points", UIPluralCategory::One, "{n} очко");
+        ASSERT_TRUE(strings.SetLanguage("ru"_intern));
+
+        EXPECT_EQ(Points(strings, "1"), "1 очко");
+        EXPECT_EQ(Points(strings, "2"), "2 points") << "English chooses by its own rules: 2 is `other` there";
+        EXPECT_TRUE(strings.GetMissing().empty());
+
+        EXPECT_EQ(Points(strings, "1.0"), "1.0 points") << "a fraction digit makes it `other`, which Russian lacks here";
+        strings.Remove("en"_intern, "points");
+        EXPECT_EQ(Points(strings, "2"), "points");
+        EXPECT_EQ(Points(strings, "5"), "points");
+        ASSERT_EQ(strings.GetMissing().size(), 1u);
+        EXPECT_EQ(strings.GetMissing()[0].language, "ru"_intern);
+        EXPECT_EQ(strings.GetMissing()[0].key, "points");
+    }
+
+    TEST(UIStringsTest, ALanguageWithUnknownRulesNeverAnswersWithForms) {
+        UIStrings strings;
+        strings.Set("en"_intern, "points", "points: {n}");
+        strings.SetPlural("tlh"_intern, "points", UIPluralCategory::One, "wa' {n}");
+        strings.SetPlural("tlh"_intern, "points", UIPluralCategory::Other, "{n}");
+        ASSERT_TRUE(strings.SetLanguage("tlh"_intern));
+
+        EXPECT_EQ(Points(strings, "1"), "points: 1");
+        EXPECT_EQ(Require(strings.Find("points")), "points: {n}");
+    }
+
+    TEST(UIStringsTest, APlainStringAnswersEveryNumber) {
+        UIStrings strings;
+        strings.Set("ru"_intern, "points", "Очки: {n}");
+
+        EXPECT_EQ(Points(strings, "1"), "Очки: 1");
+        EXPECT_EQ(Points(strings, "5"), "Очки: 5");
+    }
+
+    TEST(UIStringsTest, AFormReplacesAPlainTextAndAPlainTextReplacesTheForms) {
+        UIStrings strings;
+        strings.Set("en"_intern, "points", "points");
+        const uint64_t plain = strings.GetVersion();
+
+        EXPECT_TRUE(strings.SetPlural("en"_intern, "points", UIPluralCategory::One, "point"));
+        const uint64_t plural = strings.GetVersion();
+        EXPECT_GT(plural, plain);
+        EXPECT_FALSE(strings.Find("points").has_value()) << "no `other` form, and the plain text is gone";
+        EXPECT_TRUE(strings.SetPlural("en"_intern, "points", UIPluralCategory::One, "point"));
+        EXPECT_EQ(strings.GetVersion(), plural);
+        EXPECT_FALSE(strings.SetPlural("en"_intern, "a|b", UIPluralCategory::One, "x"));
+        EXPECT_EQ(strings.GetVersion(), plural);
+
+        EXPECT_TRUE(strings.Set("en"_intern, "points", "points"));
+        EXPECT_GT(strings.GetVersion(), plural);
+        EXPECT_EQ(Points(strings, "1"), "points");
+
+        strings.SetPlural("en"_intern, "points", UIPluralCategory::Other, "many points");
+        EXPECT_TRUE(strings.Remove("en"_intern, "points"));
+        EXPECT_FALSE(strings.Find("points").has_value());
+    }
+
+    TEST(UIStringsTest, AReferenceWithAnEmptyKeyOrParameterStaysAsWritten) {
+        constexpr StringView kText = "{#|x} {#k|} {{#k|x}} {#k|x}";
+
+        const auto only = UIStrings::FindReference(kText);
+        ASSERT_TRUE(only);
+        EXPECT_EQ(only->key, "k");
+        EXPECT_EQ(only->parameter, "x");
+        EXPECT_EQ(kText.substr(only->begin), "{#k|x}");
+
+        UIStrings strings;
+        strings.Set("en"_intern, "k", "word");
+        EXPECT_EQ(strings.Resolve(kText), "{#|x} {#k|} {{#k|x}} word");
+        EXPECT_TRUE(strings.GetMissing().empty());
+    }
+
+    TEST(UIStringsTest, AWarmFrameWithAChangingCountAllocatesNothing) {
+        UIStrings strings;
+        AddPoints(strings);
+        ASSERT_TRUE(strings.SetLanguage("ru"_intern));
+        UIVars vars;
+        vars.Set("n"_intern, "1");
+        const auto frame = [&] {
+            for (const char* number : {"1", "2", "5", "21"}) {
+                vars.Set("n"_intern, StringView(number));
+                const ScratchScope scratch;
+                ArenaString out;
+                strings.Resolve("{#points|n} / {#missing|n}", vars, out);
+                EXPECT_FALSE(out.empty());
+            }
+        };
+        frame();  // the first miss of a key records it
+
+        ExpectNoAllocations(frame);
+    }
+
+    TEST(UIStringsTest, LoadFromXmlReadsPluralForms) {
+        UIStrings strings;
+
+        const auto problems = LoadTableXml(strings, R"(
+            <UIStrings>
+                <language id="en"><string key="points" one="{n} point" other="{n} points"/></language>
+                <language id="ru"><string key="points" one="{n} очко" few="{n} очка" many="{n} очков" other="{n} очка"/></language>
+                <language id="ar"><string key="points" zero="z" one="o" two="t" few="f" many="m" other="r"/></language>
+            </UIStrings>)");
+
+        EXPECT_TRUE(problems.empty());
+        EXPECT_EQ(Points(strings, "2"), "2 points");
+        strings.SetLanguage("ru"_intern);
+        EXPECT_EQ(Points(strings, "5"), "5 очков");
+        strings.SetLanguage("ar"_intern);
+        EXPECT_EQ(Points(strings, "0") + Points(strings, "1") + Points(strings, "2") + Points(strings, "3") + Points(strings, "11") + Points(strings, "100"), "zotfmr");
+    }
+
+    TEST(UIStringsTest, LoadFromXmlReportsTheProblemsOfPluralStrings) {
+        UIStrings strings;
+
+        const auto problems = LoadTableXml(strings, R"(
+            <UIStrings>
+                <language id="en">
+                    <string key="both" text="plain" other="form"/>
+                    <string key="twice" one="first"/>
+                    <string key="twice" text="second"/>
+                    <string key="bad|key" text="x"/>
+                </language>
+                <language id="tlh"><string key="points" other="{n}"/></language>
+            </UIStrings>)");
+
+        EXPECT_EQ(problems.size(), 4u) << problems.size();
+        EXPECT_TRUE(Mentions(problems, "'both' has both a text and forms"));
+        EXPECT_TRUE(Mentions(problems, "'twice' is set twice"));
+        EXPECT_TRUE(Mentions(problems, "'bad|key'"));
+        EXPECT_TRUE(Mentions(problems, "'points' has forms, and the plural rules"));
+        EXPECT_EQ(Require(strings.Find("both")), "form");
+        EXPECT_FALSE(strings.Find("twice").has_value());
+    }
+
     TEST(UIStringsTest, LoadFromXmlReadsLanguagesAndTheDefault) {
         UIStrings strings;
 
@@ -476,6 +663,22 @@ namespace BECore::Tests {
             CoreManager::GetUIStrings().Clear();  // the table is global
         }
     };
+
+    TEST_F(UIStringsServiceTest, ALabelWithAPluralReferenceFollowsTheVariableAndTheLanguage) {
+        UIStrings& strings = CoreManager::GetUIStrings();
+        UIVars& vars = CoreManager::GetUIVars();
+        AddPoints(strings);
+        UITextPainter painter;
+
+        vars.Set("n"_intern, 1);
+        EXPECT_EQ(painter.GetDisplayText("{#points|n}"), "1 point");
+        vars.Set("n"_intern, 5);
+        EXPECT_EQ(painter.GetDisplayText("{#points|n}"), "5 points");
+        ASSERT_TRUE(strings.SetLanguage("ru"_intern));
+        EXPECT_EQ(painter.GetDisplayText("{#points|n}"), "5 очков");
+
+        vars.Remove("n"_intern);
+    }
 
     TEST_F(UIStringsServiceTest, TheCoreManagerHoldsAnEmptyTableWhenNoGameShipsOne) {
         UIStrings& strings = CoreManager::GetUIStrings();

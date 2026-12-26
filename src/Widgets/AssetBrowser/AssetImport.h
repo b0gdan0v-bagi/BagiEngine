@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Model/ModelCheckCommand.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -46,6 +47,8 @@ namespace BECore {
         String folder;  ///< virtual, `assets` or `assets/<part>/...`; default by the kind of the file
         String name;    ///< the new file's name without the extension; default the source's
         String sprite;  ///< a `TextureLibrary` entry for the picture (a picture only)
+        /// Turns a square grayscale PNG of 16 bits with a side of 2^m + 1 into a `.r16`, its top row the -Z edge; a `.r16` source is taken as it is
+        bool heightMap = false;
     };
 
     /// What `CheckAssetImport` decided: the whole import short of writing it
@@ -53,8 +56,8 @@ namespace BECore {
         Path target;  ///< real, in the top layer of the mount
         String path;  ///< virtual
         AssetKind kind = AssetKind::None;
-        Vector<uint8_t> bytes;  ///< what the source held when it was checked, so what is written is what was judged
-        Optional<uint32_t> width;
+        Vector<uint8_t> bytes;     ///< what the source held when it was checked, so what is written is what was judged
+        Optional<uint32_t> width;  ///< of a picture, or the samples a side of a height map
         Optional<uint32_t> height;
         Optional<String> sprite;
         Optional<ModelReport> model;  ///< a model only: what the engine's own import made of the bytes
@@ -74,12 +77,13 @@ namespace BECore {
 
     /// What `ImportAsset` needs besides the file system. The callables are called only during the call
     struct AssetImportServices {
-        TextureLibrary* library = nullptr;    ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
-        FunctionRef<bool()> saveLibrary;      ///< `TextureLibrary::Save` of the game's library
-        FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache, so a failed earlier load of the name is not remembered
+        TextureLibrary* library = nullptr;              ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
+        FunctionRef<bool()> saveLibrary;                ///< `TextureLibrary::Save` of the game's library
+        FunctionRef<void(StringView)> evict;            ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
+        FunctionRef<void(PoolString)> reloadHeightMap;  ///< has the ground built from a virtual `.r16` path read it again
     };
 
-    /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`; empty for a kind that is not imported
+    /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`, `assets/terrain`; empty for a kind that is not imported
     [[nodiscard]] StringView DefaultImportFolder(AssetKind kind);
 
     /**
@@ -89,10 +93,46 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source);
 
+    /// The names of a new file of `assets/`, judged by themselves: what an import and a make check before they look at the disk
+    struct AssetNames {
+        AssetKind kind = AssetKind::None;
+        String folder;    ///< virtual
+        String fileName;  ///< with its extension
+        Optional<String> sprite;
+    };
+
+    /**
+     * @brief The names of a file of @p kind: @p folder (empty: the kind's), the file name @p stem with @p extension and, when not empty, the @p sprite entry of a picture
+     *
+     * Every refusal is `InvalidParams`. @p library is the one the sprite entry would join (null: none).
+     */
+    [[nodiscard]] std::expected<AssetNames, AssetImportError> CheckAssetNames(AssetKind kind, StringView folder, StringView stem, StringView extension, StringView sprite,
+                                                                              const TextureLibrary* library);
+
+    /// Where a write of the file @p path lands in the top layer of `assets`; refused, with the sentence, when it would leave that folder or go through a symbolic link
+    [[nodiscard]] std::expected<Path, String> FindAssetWriteTarget(const FileSystem& fileSystem, StringView path);
+
+    /**
+     * @brief Where the file of @p names lands, writing nothing: refused when the content has a file of the name, the library has the sprite, or the write would leave the assets folder
+     *
+     * The plan holds no bytes yet.
+     */
+    [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library);
+
+    /**
+     * @brief Writes the plan's bytes into its target and, when it names a sprite (which needs its width and height), stores and saves the entry
+     *
+     * A height map is handed to `reloadHeightMap` once written: a tile may name the file before there is one.
+     */
+    [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
+
+    /// Whether an import with `heightMap` would make a height map of the picture at the absolute @p source; reads the file
+    [[nodiscard]] bool IsHeightMapPicture(StringView source);
+
     /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *
-     * Reads the source whole to judge it (a picture, a sound and a model are read by the engine's own importer, a font begins with its magic bytes).
+     * Reads the source whole to judge it (a picture, a sound, a model and a height map are read by the engine's own reader, a font begins with its magic bytes).
      * @p library is the one a `sprite` entry would join (null: none).
      */
     [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library);

@@ -3,13 +3,25 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 
 namespace BECore {
 
     namespace {
 
-        /// The state a queued setup that was cancelled gets from the session: `failed` with this error
-        constexpr StringView kSessionCancelledText = "cancelled";
+        constexpr size_t kStageSize = 96;
+
+        /// The job's line for an order on "My GPU machine": where it is, and what holds it up
+        void ReadGpuStage(const ArtGenSession& session, const ArtGenRun& run, String& text) {
+            const ArtGenGpuClient* client = session.GetGpuClient();
+            char stage[kStageSize] = {};
+            FormatArtGenGpuStage(run, client != nullptr ? client->GetOrder().phase : ArtGenGpuPhase::None, stage, sizeof(stage));
+            text = static_cast<const char*>(stage);
+            if (!run.note.empty()) {
+                AppendFormat(text, ": {}", run.note);
+            }
+        }
 
         void WriteVariants(JsonWriter& writer, const ArtGenRun& run) {
             writer.Key("variants");
@@ -46,12 +58,21 @@ namespace BECore {
             case ArtGenRunState::Idle:
             case ArtGenRunState::Queued:
                 reading.state = ControlJobState::Running;
-                reading.text = "waiting for the generation service";
+                if (run.target == ArtGenTarget::Gpu) {
+                    ReadGpuStage(_model.GetSession(), run, reading.text);
+                } else {
+                    reading.text = "waiting for the generation service";
+                }
                 break;
             case ArtGenRunState::Running:
                 reading.state = ControlJobState::Running;
                 reading.fraction = run.GetFraction();
-                reading.text = Format("image {} of {}, step {} of {}", run.image + 1, run.count, run.step, run.steps);
+                if (run.target == ArtGenTarget::Gpu) {
+                    ReadGpuStage(_model.GetSession(), run, reading.text);
+                } else {
+                    reading.text.clear();
+                    AppendFormat(reading.text, "image {} of {}, step {} of {}", run.image + 1, run.count, run.step, run.steps);
+                }
                 break;
             case ArtGenRunState::Done:
                 reading.state = ControlJobState::Succeeded;
@@ -120,7 +141,8 @@ namespace BECore {
     void ArtGenSetupJobKind::Read(ControlJobReading& reading) {
         NoteLine();
         const ArtGenSetup& setup = _model.GetSession().GetSetup();
-        reading.text = setup.current.empty() ? String(EnumUtils<ArtGenSetupAction>::ToString(setup.action)) : setup.current;
+        const StringView step = setup.current.empty() ? EnumUtils<ArtGenSetupAction>::ToString(setup.action) : StringView(setup.current);
+        reading.text.assign(step.data(), step.size());
         reading.fraction = setup.GetFraction();
         switch (setup.state) {
             case ArtGenSetupState::Idle:
@@ -132,7 +154,7 @@ namespace BECore {
                 reading.state = ControlJobState::Succeeded;
                 break;
             case ArtGenSetupState::Failed:
-                reading.state = setup.cancelRequested || StringView(setup.error) == kSessionCancelledText ? ControlJobState::Cancelled : ControlJobState::Failed;
+                reading.state = setup.cancelRequested || StringView(setup.error) == ArtGenControl::kSetupCancelledText ? ControlJobState::Cancelled : ControlJobState::Failed;
                 reading.error = setup.error;
                 break;
         }

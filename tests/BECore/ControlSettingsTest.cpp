@@ -574,6 +574,17 @@ namespace BECore::Tests {
         ExpectInvalid(Resolve({"--hidden-window"}, R"(<root control="true" headless="true"/>)"));
     }
 
+    TEST(ControlSettingsTest, DrawStepsIsOffUntilAskedForAndIsNoTypo) {
+        const auto unasked = Resolve({"--control", "--headless", "--manual-clock"});
+        ASSERT_TRUE(unasked.has_value());
+        EXPECT_FALSE(unasked->drawSteps);
+
+        const auto asked = Resolve({"--control", "--headless", "--manual-clock", "--draw-steps"});
+        ASSERT_TRUE(asked.has_value()) << asked.error().message.c_str();
+        EXPECT_TRUE(asked->drawSteps);
+        EXPECT_TRUE(asked->warnings.empty()) << asked->warnings.front().errorMessage.c_str();
+    }
+
     TEST(ControlSettingsTest, AMistypedBackendFlagIsAWarning) {
         const auto settings = Resolve({"--control", "--hiden-window", "--backnd=vulkan"});
         ASSERT_TRUE(settings.has_value());

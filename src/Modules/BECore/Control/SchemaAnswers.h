@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/JsonPayload.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -17,7 +18,8 @@ namespace BECore {
     /**
      * @brief A value type as `{"kind", ...}`: the members that do not apply to the kind are absent
      *
-     * `object` is the class of an `object` or a `pointer`, and the name of the math type (`MathType`) of an `opaque` that is one.
+     * `object` is the class of an `object` or a `pointer`, and the name of the math type (`MathType`) of an `opaque` that is one; `members` are
+     * then the names a path reaches its parts by.
      *
      * Reference counted because the type recurses (`element`, `key`, `alternatives`) and a member cannot hold its own type by value; a null pointer writes no key.
      * Every other `TypeSchema` struct holds a type through such a pointer too, which is never null in an answer the builders made.
@@ -28,9 +30,12 @@ namespace BECore {
 
         BE_REFLECT_FIELD Optional<ArenaVector<IntrusivePtr<TypeSchemaDesc>>> alternatives;
         BE_REFLECT_FIELD Optional<uint64_t> capacity;
+        /// Set for a `node` or `component` link whose pointee is `const`
+        BE_REFLECT_FIELD Optional<bool> constPointee;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> element;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> key;
         BE_REFLECT_FIELD TextView kind;
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> members;
         BE_REFLECT_FIELD Optional<TextView> object;
         /// A `string` that names another object (`ObjectRef.h`): what it names, `node`, `component` or `asset`; `object` is then the class of a component or an asset
         BE_REFLECT_FIELD Optional<TextView> reference;
@@ -231,6 +236,8 @@ namespace BECore {
         /// The direct derived types by name, an extra; `derivedCount` is always there
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> derived;
         BE_REFLECT_FIELD uint64_t derivedCount = 0;
+        /// An extra: the entry of a new object as `scene_put` takes it (MakeSceneEntryExample()); absent for a type that has none
+        BE_REFLECT_FIELD Optional<JsonPayload> example;
         BE_REFLECT_FIELD Optional<TextView> factoryBase;
         /// The type's own methods
         BE_REFLECT_FIELD Optional<ArenaVector<TypeSchemaMethod>> methods;

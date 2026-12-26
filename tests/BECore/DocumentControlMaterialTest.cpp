@@ -1,5 +1,6 @@
 // The `.material.xml` files as documents of the `doc_*` methods, over a content root and an overlay of the test's own.
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
@@ -168,13 +169,14 @@ namespace BECore::Tests {
         const ControlReply broken = Call("doc_open", R"({"path":"config/stone.material.xml"})");
         EXPECT_EQ(broken.ErrorCode(), "not_editable");
         EXPECT_NE(broken.ErrorMessage().find("line "), String::npos) << broken.ErrorMessage().c_str();
-        // A refused open keeps no document
-        EXPECT_EQ(Call("doc_get", R"({"document":"material:config/stone.material.xml","path":"cull"})").ErrorCode(), "unknown_document");
+        // A read opens the listed file and is refused as doc_open is; neither keeps a document
+        EXPECT_EQ(Call("doc_get", R"({"document":"material:config/stone.material.xml","path":"cull"})").ErrorCode(), "not_editable");
+        EXPECT_EQ(Call("doc_save", R"({"document":"material:config/stone.material.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(DocumentControlMaterialTest, AClientReadsWritesAndSavesAMaterialIntoTheOverlay) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
-        EXPECT_EQ(Call("doc_get", kGetRed).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_set", kSetRed).ErrorCode(), "unknown_document");
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetRed), "0.5");
         EXPECT_TRUE(_panels.Collect().empty());
@@ -224,6 +226,27 @@ namespace BECore::Tests {
         EXPECT_EQ(String(insert.ErrorCode()), "not_editable");
         EXPECT_EQ(String(remove.ErrorCode()), "not_editable");
         EXPECT_NE(String(insert.ErrorMessage()).find("no list"), String::npos) << insert.ErrorMessage().c_str();
+    }
+
+    TEST_F(DocumentControlMaterialTest, AClientSetsPutsAndReadsTheWrapsOfATexture) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        constexpr StringView kWrapU = R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU"})";
+
+        const ControlReply put =
+            Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor","value":{"texturePath":"assets/road.png","wrapV":"Repeat"}})");
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(Value("doc_get", kWrapU), R"("Clamp")");
+
+        const ControlReply set = Call("doc_set", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU","value":"Mirror"})");
+
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        EXPECT_EQ(Value("doc_get", kWrapU), R"("Mirror")");
+        const ControlReply whole = Call("doc_snapshot", kDocument);
+        EXPECT_EQ(StringOf(MemberOf(MemberOf(MemberOf(whole.Result(), "value"), "textures"), "baseColor"), "wrapV"), "Repeat");
+        const ControlReply refused = Call("doc_set", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU","value":"Tile"})");
+        EXPECT_EQ(refused.ErrorCode(), "out_of_range");
+        EXPECT_NE(refused.ErrorMessage().find("Clamp, Repeat, Mirror"), String::npos) << refused.ErrorMessage().c_str();
     }
 
     TEST_F(DocumentControlMaterialTest, UndoRedoAndHistoryFollowTheWritesOfAClient) {
@@ -310,7 +333,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close(kId));
 
         EXPECT_EQ(Listed(), (Vector<String>{Format("{} false false", kId)}));
-        EXPECT_EQ(Call("doc_get", kGetRed).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_set", kSetRed).ErrorCode(), "unknown_document");
         EXPECT_FALSE(_documents.Close(kId));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetRed), "0.25");
@@ -334,6 +357,59 @@ namespace BECore::Tests {
         ASSERT_EQ(changed.size(), 1u);
         EXPECT_TRUE(changed.front().ok) << changed.front().error.c_str();
         EXPECT_EQ(material->GetAsset().cull, CullMode::None);
+    }
+
+    TEST_F(DocumentControlMaterialTest, ANewMaterialIsMadeWithItsShaderAndAResourceThatFailedToLoadBecomesLoaded) {
+        CompiledShader shader;
+        shader.name = "Toon";
+        shader.reflection.drawConstantsSize = 16;
+        shader.reflection.parameters = {{.name = "rim", .offset = 0, .components = 1}};
+        shader.reflection.textureNames = {"ramp"};
+        shader.reflection.textureSlots = 1;
+        _shaders.Add(std::move(shader));
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        constexpr StringView kNewPath = "assets/materials/fresh.material.xml";
+        // A component that named the file before it was made
+        const ResourceHandle<MaterialResource> early = CoreManager::GetResourceManager().Load<MaterialResource>(kNewPath);
+        ASSERT_TRUE(early);
+        ASSERT_EQ(early->GetState(), ResourceState::Failed);
+
+        const ControlReply made = Call("doc_open", Format(R"({{"path":"{}","create":"material","of":"Toon"}})", kNewPath));
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "id"), Format("material:{}", kNewPath));
+        EXPECT_NE(ReadFile(_base / "root" / "assets" / "materials" / "fresh.material.xml").find(R"(<Material shader="Toon")"), String::npos);
+        EXPECT_EQ(early->GetState(), ResourceState::Loaded);
+        const ControlReply whole = Call("doc_snapshot", Format(R"({{"document":"material:{}"}})", kNewPath));
+        const JsonView value = MemberOf(whole.Result(), "value");
+        EXPECT_TRUE(FindParam(MemberOf(value, "parameters"), "rim").has_value()) << whole.Text().data();
+        EXPECT_TRUE(FindParam(MemberOf(value, "textures"), "ramp").has_value()) << whole.Text().data();
+
+        const ControlReply plain = Call("doc_open", R"({"path":"assets/plain.material.xml","create":"material"})");
+        ASSERT_TRUE(plain.IsOk()) << plain.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(_base / "root" / "assets" / "plain.material.xml").find("shader"), String::npos);
+    }
+
+    TEST_F(DocumentControlMaterialTest, ARefusedNewMaterialWritesNothing) {
+        CompiledShader shader;
+        shader.name = "Toon";
+        _shaders.Add(std::move(shader));
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        for (const StringView params : {
+                 StringView(R"({"path":"assets/materials/odd.material.xml","create":"material","of":"NoSuchShader"})"),
+                 StringView(R"({"path":"assets/materials/water.material.xml","create":"material"})"),  // a layer holds it
+                 StringView(R"({"path":"config/odd.material.xml","create":"material"})"),
+                 StringView(R"({"path":"assets/materials/odd.xml","create":"material"})"),
+                 StringView(R"({"path":"assets/materials/../odd.material.xml","create":"material"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+
+        EXPECT_EQ(ReadFile(WaterFile()), kWater);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "materials" / "odd.material.xml"));
+        EXPECT_FALSE(IsFile(_base / "root" / "config" / "odd.material.xml"));
     }
 
 }  // namespace BECore::Tests

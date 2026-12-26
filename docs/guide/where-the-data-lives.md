@@ -26,6 +26,7 @@ ls config assets tools/demo/config tools/demo/assets
 | `TextureLibrary.xml` | the sprite library: which rectangle of which picture a sprite id is | [Your first scene](first-scene.md) |
 | `ApplicationConfig.xml` | the application: the run mode, the renderer, the window file | [Config and reflection](config-and-reflection.md) |
 | `SDLWindowConfig.xml`, `AudioConfig.xml`, `UIConfig.xml`, `TextConfig.xml`, `LoggerConfig.xml` | the window, the volumes, the UI scale and touch size, the fonts, the log sinks | [Config and reflection](config-and-reflection.md) |
+| `RenderQualityConfig.xml` | the quality levels of the 3D picture and the level each platform starts with | [Config and reflection](config-and-reflection.md) |
 | `docs/guide/examples/ui-screen/assets/ui/settings.ui.html` and `settings.css` | a screen: its tree in HTML and its style sheet | [A UI screen](ui-screen.md) |
 | `docs/guide/examples/ui-screen/config/UIStrings.xml` and `UIThemes.xml` | the words per language and the colours per theme; the engine ships neither, an app has its own | [A UI screen](ui-screen.md) |
 | `config/panels/` | the editor's own panels | [The editor](editor.md) |
@@ -86,9 +87,13 @@ Read it as the layers: your file over the demo's, the demo's over the engine's. 
 
 ## Who writes a file
 
-You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Config Editor's Save writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). What the overlay does not cover is named there too, the presets of the Generate panel among it. The editor's window layout is no content file: the editor keeps it, as `imgui.ini`, in a folder of the person who uses it, outside the repository.
+You do, in an editor of text. Or the editor of the engine does, with Save: the Scene Editor's Save writes the scene back, and the Save of a config in Files writes the config ([The editor](editor.md), section 5). Save writes the file the config was read from, the one that won; with an overlay it writes a copy in the overlay and leaves the original (`src/Modules/BECore/Config/CLAUDE.md`, "ConfigManager"; `FileSystem/CLAUDE.md`, "Content overlay"). What the overlay does not cover is named there too, the presets of the Generate panel among it. The editor's window layout is no content file: the editor keeps it, as `imgui.ini`, in a folder of the person who uses it, outside the repository.
 
 When a file changes while the app runs, the engine can read it again: [Config and reflection](config-and-reflection.md#change-a-config-while-the-app-runs) shows it, and that a scene that is already running keeps what it built.
+
+A picture is read again too. Save it in your art tool while the app runs, and it is shown at once, in the editor and in a development build. The rectangle of a sprite in the library does not move with it.
+
+So are a screen file and a node file. Save a `.ui.xml`, a `.ui.html`, its style sheet or a node file while the app runs, in the editor or in a development build: the canvases that show the screen are built again, and the instances of the node file are made anew, also while the app plays. Only screens under `assets` are watched. The values in `UIVars` stay, but what code keeps only in an element or a component is lost with it. A `.ui.xml` or a node file that does not load is reported in the log, and the old one stays. So does an HTML screen whose markup is broken (a tag left open or cut off) or that has no element; what the engine does not support in it is only a warning, and the rest is shown.
 
 ## A mistake in a file shows
 

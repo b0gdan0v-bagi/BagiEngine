@@ -8,6 +8,7 @@
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -58,7 +59,7 @@ namespace BECore {
         /// A field of a component that was written, or a component that was added or removed, for the touch record
         struct ComponentTouch {
             uint64_t node = 0;
-            StringView component;  // the registry's name, which outlives the component
+            IntrusivePtr<IComponent> component;  // its place among its class is known once the whole plan is written
             StringView field;
         };
 
@@ -67,6 +68,77 @@ namespace BECore {
             bool changed = false;
             bool complete = true;
         };
+
+        /// A node the answer names as removed
+        struct RemovedNode {
+            uint64_t id = 0;
+            String path;
+            SmallVector<StringView, 8> components;  // class names (static storage)
+        };
+
+        /// A component the answer names as taken off a node that stays
+        struct RemovedComponent {
+            uint64_t id = 0;
+            String path;
+            StringView type;  // static storage
+        };
+
+        /// What a plan takes out, as the answer says it
+        struct PutRemovals {
+            Vector<RemovedNode> nodes;
+            Vector<RemovedComponent> components;
+        };
+
+        /// Read ahead of the write, after which a path is another or none
+        PutRemovals ReadRemovals(const ScenePutPlan& plan) {
+            PutRemovals removals;
+            removals.nodes.reserve(plan.leaving.size());
+            for (const IntrusivePtr<SceneNode>& node : plan.leaving) {
+                RemovedNode& removed = removals.nodes.emplace_back();
+                removed.id = node->GetRuntimeId();
+                AppendSceneNodePath(removed.path, *node);
+                for (const auto& component : node->GetComponents()) {
+                    removed.components.push_back(component->GetTypeMeta().typeName);
+                }
+            }
+            for (const ComponentListPut& list : plan.componentLists) {
+                for (const IntrusivePtr<IComponent>& component : list.removed) {
+                    RemovedComponent& removed = removals.components.emplace_back();
+                    removed.id = list.node->GetRuntimeId();
+                    AppendSceneNodePath(removed.path, *list.node);
+                    removed.type = component->GetTypeMeta().typeName;
+                }
+            }
+            return removals;
+        }
+
+        void WriteRemovals(JsonWriter& answer, const PutRemovals& removals) {
+            answer.Key("removed");
+            answer.BeginArray();
+            for (const RemovedNode& node : removals.nodes) {
+                answer.BeginObject();
+                answer.Key("components");
+                answer.BeginArray();
+                for (const StringView type : node.components) {
+                    answer.Value(type);
+                }
+                answer.EndArray();
+                answer.Member("id", node.id);
+                answer.Member("path", StringView(node.path));
+                answer.EndObject();
+            }
+            answer.EndArray();
+            answer.Key("removedComponents");
+            answer.BeginArray();
+            for (const RemovedComponent& component : removals.components) {
+                answer.BeginObject();
+                answer.Member("id", component.id);
+                answer.Member("path", StringView(component.path));
+                answer.Member("type", component.type);
+                answer.EndObject();
+            }
+            answer.EndArray();
+        }
 
         /// Writes a plan into a scene as edits of its history, and notes what the touch record is told
         class PutWriter {
@@ -107,7 +179,9 @@ namespace BECore {
                     service.ReportTouch(node);
                 }
                 for (const ComponentTouch& touch : _components) {
-                    service.ReportTouch(touch.node, touch.component, touch.field);
+                    const SceneNode* const node = touch.component->TryGetNode();
+                    const uint32_t ordinal = node != nullptr ? ComponentOrdinalOf(*node, *touch.component) : 0;
+                    service.ReportTouch(touch.node, touch.component->GetTypeMeta().typeName, touch.field, ordinal);
                 }
             }
 
@@ -137,17 +211,17 @@ namespace BECore {
             /// A canvas is touched at `elements` once, whatever was written or replaced in its tree
             void NoteWritten(const ComponentPut& put) {
                 const uint64_t node = put.component->GetNode().GetRuntimeId();
-                const StringView type = put.component->GetTypeMeta().typeName;
+                const IntrusivePtr<IComponent> component(put.component);
                 bool wroteElements = !put.lists.empty();
                 for (const EditedField& change : put.edit.fields) {
                     if (change.element) {
                         wroteElements = true;
                     } else {
-                        _components.push_back({node, type, change.field->name});
+                        _components.push_back({node, component, change.field->name});
                     }
                 }
                 if (wroteElements) {
-                    _components.push_back({node, type, kElementsField});
+                    _components.push_back({node, component, kElementsField});
                 }
             }
 
@@ -182,6 +256,7 @@ namespace BECore {
                     size_t at = list.at;
                     for (const JsonView entry : list.inserted) {
                         JsonDeserializer reader;
+                        reader.SetDegreeTurns(true);
                         reader.Load(entry);
                         Check(_history.InsertLoadedListElement(_scene, *put.component, list.path, at++, reader).has_value());
                     }
@@ -190,12 +265,12 @@ namespace BECore {
 
             void ChangeComponents(ComponentListPut& list) {
                 const uint64_t node = list.node->GetRuntimeId();
-                for (const StringView type : list.removed) {
-                    _components.push_back({node, type, {}});
-                    Check(_history.RemoveComponent(_scene, *list.node, type));
+                for (const IntrusivePtr<IComponent>& component : list.removed) {
+                    _components.push_back({node, component, {}});
+                    Check(_history.RemoveComponent(_scene, *list.node, *component));
                 }
                 for (AddedComponent& added : list.added) {
-                    _components.push_back({node, added.component->GetTypeMeta().typeName, {}});
+                    _components.push_back({node, added.component, {}});
                     added.component->Initialize();
                     Check(_history.InsertComponent(_scene, *list.node, eastl::move(added.component), added.at));
                 }
@@ -218,7 +293,7 @@ namespace BECore {
                     }
                     if (placed.isNew) {
                         NoteNode(placed.node->GetRuntimeId());
-                        Insert(parent, placed, at);
+                        Check(InsertNewNode(_scene, _history, placed, parent, at));
                     } else if (next < siblings.size() && siblings[next] == placed.node) {
                         at = next;
                     } else {
@@ -227,14 +302,6 @@ namespace BECore {
                     }
                     ++at;
                 }
-            }
-
-            void Insert(SceneNode& parent, PlacedNode& placed, size_t at) {
-                for (IntrusivePtr<IComponent>& component : placed.components) {
-                    component->Initialize();
-                    Check(placed.node->AppendLoadedComponent(eastl::move(component)));
-                }
-                Check(_scene.InsertNode(placed.node, &parent, at) && _history.RecordAddedNode(_scene, *placed.node));
             }
 
             Scene& _scene;
@@ -285,6 +352,7 @@ namespace BECore {
                 call.Fail(plan.error());
                 return;
             }
+            const PutRemovals removals = ReadRemovals(*plan);
             PutWriter writer(**scene, source.history);
             const String label = isRoot ? String("Put the scene") : Format("Put {}", target->GetName().ToStringView());
             const PutResult written = writer.Write(*plan, label);
@@ -313,6 +381,7 @@ namespace BECore {
                 answer.Member("changed", written.changed);
                 answer.Member("id", id);
                 answer.Member("node", StringView(path));
+                WriteRemovals(answer, removals);
                 answer.Member("scene", (*scene)->GetName());
                 answer.EndObject();
             });

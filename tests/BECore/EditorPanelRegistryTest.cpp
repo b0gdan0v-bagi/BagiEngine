@@ -10,7 +10,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <gtest/gtest.h>

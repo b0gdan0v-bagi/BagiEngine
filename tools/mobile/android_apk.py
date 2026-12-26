@@ -5,9 +5,10 @@
     android_apk.py run   --apk <apk> [--device <serial>] [--seconds 20] [--screenshot <png>]
 
 `build` reads the description CMake writes for the app (cmake/BagiAndroid.cmake) and packs, with the build tools of the Android SDK
-and no Gradle: the app's library and SDL's, SDL's Java activity with the engine's (mobile/android/), the content as the bundle that
-src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. It signs with the debug key unless a key is named;
-the passwords of a named key are read from environment variables, never from an argument. Standard library only.
+and no Gradle: the app's library and SDL's, SDL's Java activity with the engine's (mobile/android/) and the app's own classes, the content
+as the bundle that src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. The manifest takes the
+permissions and features of the app's permissions.json. It signs with the debug key unless a key is named; the passwords of a named key
+are read from environment variables, never from an argument. Standard library only.
 
 `run` installs the APK with adb, starts it, reads logcat until the engine logs the start of the app (or an error, or the time is up),
 and takes a screenshot. Exit codes: 0 ok, 1 a failure (named), 2 a bad argument, 77 no SDK tool or no device.
@@ -32,7 +33,8 @@ from typing import Callable, Iterable, Sequence
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "export"))
-from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES  # noqa: E402  (the skip rules of the desktop export, one list for both)
+import app_permissions  # noqa: E402
+from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError, app_slug  # noqa: E402  (the skip and id rules of the desktop export, one for both)
 
 # The names src/main.cpp and BECore read: BundleLayout (BundledContent.h) and PackageLayout (PackagedContent.h)
 BUNDLE_FOLDER = "bagi"
@@ -43,6 +45,8 @@ ENGINE_FOLDER = "engine"
 APP_FOLDER = "app"
 PLATFORM_FOLDER = "platform"
 MOUNT_FOLDERS = ("config", "assets")
+# The app root's file beside the mount folders: an app root that is a project folder names itself and its start scene there
+PROJECT_FILE = "project.xml"
 # A phone has no shader tool: a desktop cook's `layer<k>/config/shaders/<Name>.shaderbin` stands for a descriptor's sources
 SHADER_FOLDER = "shaders"
 SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
@@ -62,7 +66,7 @@ JAVA_RELEASE = "11"
 # Android 15 and later run on 16 KB pages: the uncompressed libraries of the APK are aligned to that (zipalign -P), and NDK r28+
 # links them so
 PAGE_ALIGN_KB = "16"
-# The store of the todo service takes an APK of at most this size (BagiTodo docs/reference/machines.md, "Builds")
+# The engine's site takes an APK of at most this size per app page (BagiEngineSite service/settings.py, DEFAULT_APP_MAX_MB)
 MAX_APK_BYTES = 64 * 1024 * 1024
 
 EXIT_OK = 0
@@ -179,6 +183,9 @@ def bundle_sources(build: AppBuild) -> dict[str, Path]:
                     if mount == "config" and relative.startswith(SHADER_FOLDER + "/") and relative.endswith(SHADER_SOURCE_SUFFIXES):
                         continue
                     sources[f"{CONTENT_FOLDER}/{name}/{mount}/{relative}"] = file
+    project = build.app_root / PROJECT_FILE
+    if project.is_file():
+        sources[f"{CONTENT_FOLDER}/{APP_FOLDER}/{PROJECT_FILE}"] = project
     sources.update(_cooked_shaders(build, [(name, root) for name, root in all_roots if (root / "config").is_dir()]))
     # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
     for overlay in (build.engine_root / "mobile" / "config", build.app_root / "mobile" / "config"):
@@ -311,6 +318,13 @@ class Signing:
     key_password: str
 
 
+@dataclass(frozen=True)
+class KeyFiles:
+    """A key that apksigner takes with no password: unencrypted PKCS#8 DER and its certificate (tools/export/android_signing.py)."""
+    key: Path
+    certificate: Path
+
+
 def debug_signing(tools: Tools, runner: Runner | None = None) -> Signing:
     """The SDK's own debug key (~/.android/debug.keystore), made the way Android Studio makes it when there is none."""
     keystore = Path.home() / ".android" / "debug.keystore"
@@ -335,12 +349,7 @@ def named_signing(keystore: str, alias: str, store_env: str, key_env: str | None
 
 
 def default_package(target: str) -> str:
-    name = re.sub(r"[^a-z0-9]", "", target.lower())
-    if name.startswith("bagi"):
-        name = name[len("bagi"):] or name
-    if not name or not name[0].isalpha():
-        name = "game" + name
-    return f"dev.bagi.{name}"
+    return f"dev.bagi.{app_slug(target)}"
 
 
 @dataclass(frozen=True)
@@ -362,41 +371,85 @@ def default_names(target: str, editor: bool) -> ApkNames:
 PACKAGE_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
 
 
-def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False) -> str:
+# A feature or permission the template declares by name; the kind is the first group
+_DECLARED_ELEMENT = re.compile(r'<uses-(feature|permission)\s+android:name="([^"]+)"')
+
+
+def _app_elements(declarations: app_permissions.Declarations, template: str) -> str:
+    """The app's lines of the manifest, each after a line break; refuses a name the template already has, since which of the two
+    conditions would hold is anyone's guess."""
+    taken = set(_DECLARED_ELEMENT.findall(template))
+    for kind, entries in (("feature", declarations.features), ("permission", declarations.permissions)):
+        for entry in entries:
+            if (kind, entry.name) in taken:
+                raise ApkError(f"{entry.name} is already declared by the engine's manifest (mobile/android/AndroidManifest.xml.in): "
+                               f"take it out of {app_permissions.FILE_NAME}")
+    lines = [f'<uses-feature android:name="{feature.name}" android:required="{"true" if feature.required else "false"}" />'
+             for feature in declarations.features]
+    for permission in declarations.permissions:
+        limit = "" if permission.max_sdk is None else f' android:maxSdkVersion="{permission.max_sdk}"'
+        flags = ' android:usesPermissionFlags="neverForLocation"' if permission.never_for_location else ""
+        lines.append(f'<uses-permission android:name="{permission.name}"{limit}{flags} />')
+    return "".join(f"\n    {line}" for line in lines)
+
+
+def check_declarations(declarations: app_permissions.Declarations) -> None:
+    """Refuses what no APK can declare beside the engine's manifest, for a caller that asks before its build."""
+    _app_elements(declarations, (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8"))
+
+
+def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False,
+                  declarations: app_permissions.Declarations = app_permissions.Declarations()) -> str:
     if not PACKAGE_PATTERN.match(package):
         raise ApkError(f"'{package}' is not an Android package name (two or more dot-separated names)")
     if orientation not in ORIENTATIONS:
         raise ApkError(f"orientation '{orientation}': one of {', '.join(ORIENTATIONS)}")
     text = (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
     values = {"@PACKAGE@": package, "@LIBRARY@": library, "@ORIENTATION@": ORIENTATIONS[orientation],
-              "@EDITOR@": "true" if editor else "false"}
+              "@EDITOR@": "true" if editor else "false", "@APP_ELEMENTS@": _app_elements(declarations, text)}
     for name, value in values.items():
         text = text.replace(name, value)
     return text
 
 
-def _xml_text(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
+def _resource_string(text: str) -> str:
+    """`text` as the value of a <string> resource that aapt2 keeps as it is."""
+    text = text.replace("\\", "\\\\")
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
+    # A string that starts with one of these is a reference to another resource
+    return "\\" + text if text.startswith(("@", "?")) else text
 
 
-def write_resources(folder: Path, label: str) -> None:
-    """SDL's template resources (its icon and theme) with the app's name as the label."""
+def write_resources(folder: Path, label: str, icon: Path | None = None) -> None:
+    """SDL's template resources (its theme, and its icon unless @p icon is given) with the app's name as the label. One PNG serves every
+    screen density: Android scales it."""
     shutil.copytree(SDL_RES, folder, dirs_exist_ok=True)
+    if icon is not None:
+        for template in folder.glob("mipmap-*/ic_launcher.png"):
+            shutil.copyfile(icon, template)
     (folder / "values" / "strings.xml").write_text(
-        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_xml_text(label)}</string>\n</resources>\n',
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_resource_string(label)}</string>\n</resources>\n',
         encoding="utf-8")
 
 
-def compile_java(tools: Tools, work: Path, min_sdk: int, runner: Runner | None = None) -> Path:
+def _java_sources(app_root: Path) -> list[str]:
+    sources = [path for root in (SDL_JAVA, ENGINE_ANDROID / "java") for path in root.rglob("*.java")]
+    own = app_root / "mobile" / "android" / "java"
+    # The engine's own apps may have the engine's root as theirs: javac refuses a class it is given twice
+    if own.is_dir() and not own.samefile(ENGINE_ANDROID / "java"):
+        sources += [path for path in _files_below(own) if path.suffix == ".java"]
+    return sorted(str(path) for path in sources)
+
+
+def compile_java(tools: Tools, work: Path, min_sdk: int, app_root: Path, runner: Runner | None = None) -> Path:
     classes = work / "classes"
     dex = work / "dex"
     for folder in (classes, dex):
         if folder.exists():
             shutil.rmtree(folder)
         folder.mkdir(parents=True)
-    sources = sorted(str(path) for root in (SDL_JAVA, ENGINE_ANDROID / "java") for path in root.rglob("*.java"))
     run_tool([tools.javac, "--release", JAVA_RELEASE, "-nowarn", "-encoding", "UTF-8", "-classpath", str(tools.android_jar), "-d",
-              str(classes), *sources], runner)
+              str(classes), *_java_sources(app_root)], runner)
     class_files = sorted(str(path) for path in classes.rglob("*.class"))
     run_tool([tools.tool("d8"), "--release", "--min-api", str(min_sdk), "--lib", str(tools.android_jar), "--output", str(dex),
               *class_files], runner)
@@ -413,36 +466,37 @@ class ApkOptions:
     orientation: str
     strip: bool
     debuggable: bool = False  # aapt2 --debug-mode: `adb shell run-as` reads the app's storage (the pull command)
+    icon: Path | None = None  # A PNG in place of SDL's launcher icon
+    size_warning: bool = True  # Off for an APK that does not go to the site, whose limit the warning is about
 
 
-def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
-              log: Callable[[str], None] = print) -> Path:
+def check_built(build: AppBuild) -> None:
+    """The files the build of the app leaves for its APK are there."""
     for library in build.libraries:
         if not library.is_file():
             raise ApkError(f"{library} is not built: cmake --build --preset <android preset> --target {build.target}")
     if not build.notices.is_file():
         raise ApkError(f"{build.notices} is not built (the third-party notices of {build.target})")
-    if options.version_code < 1:
-        raise ApkError("the version code must be 1 or more")
 
-    work = options.out.parent / f"{options.out.stem}.work"
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
 
-    log(f"bundle: {build.engine_root} + {build.app_root}")
-    assets = work / "assets"
-    stamp = write_bundle(build, assets / BUNDLE_FOLDER)
-    shutil.copyfile(build.notices, assets / NOTICES_NAME)
+@dataclass(frozen=True)
+class LinkedParts:
+    """What an APK is made of before the alignment and the signature."""
+    linked: Path  # aapt2's APK: the binary manifest, the resources and the assets
+    dex: Path
+    libraries: tuple[Path, ...]  # stripped when the options say so
 
-    log("java: SDL's activity and the engine's")
-    dex = compile_java(tools, work, build.min_sdk, runner)
+
+def link_parts(build: AppBuild, options: ApkOptions, manifest_source: str, assets: Path, work: Path, tools: Tools,
+               runner: Runner | None = None, log: Callable[[str], None] = print) -> LinkedParts:
+    """Compiles the Java, links the resources with the manifest and `assets` and brings the libraries, all into `work`."""
+    log("java: SDL's activity, the engine's and the app's own")
+    dex = compile_java(tools, work, build.min_sdk, build.app_root, runner)
 
     manifest = work / "AndroidManifest.xml"
-    manifest.write_text(manifest_text(package=options.package, library=build.target, orientation=options.orientation,
-                                      editor=build.editor), encoding="utf-8")
+    manifest.write_text(manifest_source, encoding="utf-8")
     resources = work / "res"
-    write_resources(resources, options.label)
+    write_resources(resources, options.label, options.icon)
     compiled = work / "res.zip"
     run_tool([tools.tool("aapt2"), "compile", "--dir", str(resources), "-o", str(compiled)], runner)
     linked = work / "linked.apk"
@@ -459,27 +513,60 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
             run_tool([str(_ndk_strip(build)), "--strip-unneeded", "-o", str(target), str(library)], runner)
         else:
             shutil.copyfile(library, target)
+    return LinkedParts(linked, dex, tuple(sorted(libraries.iterdir())))
+
+
+def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing | KeyFiles, runner: Runner | None = None,
+              log: Callable[[str], None] = print) -> Path:
+    check_built(build)
+    if options.version_code < 1:
+        raise ApkError("the version code must be 1 or more")
+    if options.icon is not None and not options.icon.is_file():
+        raise ApkError(f"the icon {options.icon} does not exist")
+    # Before the work folder and the tools: a wrong permissions.json is refused at once
+    try:
+        declarations = app_permissions.read(build.app_root)
+    except PackageError as error:
+        raise ApkError(str(error)) from error
+    manifest_source = manifest_text(package=options.package, library=build.target, orientation=options.orientation,
+                                    editor=build.editor, declarations=declarations)
+
+    work = options.out.parent / f"{options.out.stem}.work"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    log(f"bundle: {build.engine_root} + {build.app_root}")
+    assets = work / "assets"
+    stamp = write_bundle(build, assets / BUNDLE_FOLDER)
+    shutil.copyfile(build.notices, assets / NOTICES_NAME)
+
+    parts = link_parts(build, options, manifest_source, assets, work, tools, runner, log)
 
     unaligned = work / "unaligned.apk"
-    shutil.copyfile(linked, unaligned)
+    shutil.copyfile(parts.linked, unaligned)
     with zipfile.ZipFile(unaligned, "a") as archive:
-        archive.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+        archive.write(parts.dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
         # Stored, not deflated: extractNativeLibs is false, so the system maps them straight from the APK
-        for library in sorted(libraries.iterdir()):
+        for library in parts.libraries:
             archive.write(library, f"lib/{build.abi}/{library.name}", compress_type=zipfile.ZIP_STORED)
 
     aligned = work / "aligned.apk"
     run_tool([tools.tool("zipalign"), "-f", "-P", PAGE_ALIGN_KB, "4", str(unaligned), str(aligned)], runner)
 
     options.out.parent.mkdir(parents=True, exist_ok=True)
-    run_tool([tools.tool("apksigner"), "sign", "--ks", str(signing.keystore), "--ks-key-alias", signing.alias, "--ks-pass",
-              "env:BAGI_APK_STORE_PASS", "--key-pass", "env:BAGI_APK_KEY_PASS", "--out", str(options.out), str(aligned)],
-             _with_passwords(runner, signing))
+    if isinstance(signing, KeyFiles):
+        key_arguments, signer = ["--key", str(signing.key), "--cert", str(signing.certificate)], runner
+    else:
+        key_arguments = ["--ks", str(signing.keystore), "--ks-key-alias", signing.alias, "--ks-pass", "env:BAGI_APK_STORE_PASS",
+                         "--key-pass", "env:BAGI_APK_KEY_PASS"]
+        signer = _with_passwords(runner, signing)
+    run_tool([tools.tool("apksigner"), "sign", *key_arguments, "--out", str(options.out), str(aligned)], signer)
     size = options.out.stat().st_size
     log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
         f"({options.version_code}))")
-    if size > MAX_APK_BYTES:
-        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the todo store takes; a release build with --strip is smaller")
+    if options.size_warning and size > MAX_APK_BYTES:
+        log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the site takes; a release build with --strip is smaller")
     print(f"BUILD_VERSION={options.version_code}")
     return options.out
 

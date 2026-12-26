@@ -35,7 +35,8 @@ namespace BECore {
             const RigidBodyComponent& component = *record.component;
             record.applied = component.GetSettings();
             ComponentProblems problems;
-            const PhysicsBodyValues values = CheckBodyValues(record.applied, state.unitsPerMeter, problems);
+            // `applied` stays the fields: a velocity left by a load is what the body has reached, and no write of a field
+            const PhysicsBodyValues values = CheckBodyValues(component.GetStartSettings(), state.unitsPerMeter, problems);
             Report(record, problems);
 
             b2BodyDef definition = b2DefaultBodyDef();
@@ -53,6 +54,7 @@ namespace BECore {
             definition.isEnabled = component.IsEnabled();
             definition.userData = record.component;
             record.body = b2CreateBody(state.world, &definition);
+            record.component->DropHeldVelocities();
             record.seen = inputs;
             record.pose = pose;
         }
@@ -152,6 +154,38 @@ namespace BECore {
         }
     }
 
+    void PushPhysicsBodies(PhysicsWorld2DState& state, float deltaTime) {
+        const double units = state.unitsPerMeter;
+        for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
+            const Optional<RigidBodyPushes> pushes = record.component->TakePushes();
+            if (!pushes || !b2Body_IsValid(record.body) || !b2Body_IsEnabled(record.body) || b2Body_GetType(record.body) != b2_dynamicBody) {
+                continue;
+            }
+            // Box2D gives a body without mass no inverse of it, so nothing pushes it
+            const float mass = b2Body_GetMass(record.body);
+            const float inertia = b2Body_GetRotationalInertia(record.body);
+            const double perImpulse = mass > 0.0f ? 1.0 / mass : 0.0;
+            const double perAngularImpulse = inertia > 0.0f ? 1.0 / inertia : 0.0;
+            const PhysicsPush force = CheckPush({pushes->force.x, pushes->force.y, 0.0f}, units, perImpulse * deltaTime, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush impulse = CheckPush({pushes->impulse.x, pushes->impulse.y, 0.0f}, units, perImpulse, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush torque = CheckPush({0.0f, 0.0f, pushes->torque.z}, units * units, perAngularImpulse * deltaTime, PhysicsLimits::kMaxAngularSpeed);
+            if (force.value != Vec3{}) {
+                b2Body_ApplyForceToCenter(record.body, {force.value.x, force.value.y}, true);
+            }
+            if (impulse.value != Vec3{}) {
+                b2Body_ApplyLinearImpulseToCenter(record.body, {impulse.value.x, impulse.value.y}, true);
+            }
+            if (torque.value.z != 0.0f) {
+                b2Body_ApplyTorque(record.body, torque.value.z, true);
+            }
+            if ((force.cut || impulse.cut || torque.cut) && !record.reported) {
+                ComponentProblems problems;
+                ReportPushCut(problems);
+                Report(record, problems);
+            }
+        }
+    }
+
     void SettlePhysicsBodies(PhysicsWorld2DState& state) {
         for (PhysicsBodyRecord& record : state.bodies.GetAll()) {
             if (record.driven) {
@@ -208,6 +242,19 @@ namespace BECore {
         record.applied.linearVelocity = settings.linearVelocity;
         record.applied.angularVelocity = settings.angularVelocity;
         LogPhysicsProblems(*record.component, problems);
+    }
+
+    void ApplyHeldPhysicsBodyVelocities(PhysicsWorld2DState& state, PhysicsBodyRecord& record) {
+        RigidBodyComponent& component = *record.component;
+        ComponentProblems problems;
+        if (const Optional<Vec3> linear = component.GetHeldLinearVelocity()) {
+            b2Body_SetLinearVelocity(record.body, CheckLinearVelocity(*linear, state.unitsPerMeter, problems));
+        }
+        if (const Optional<Vec3> angular = component.GetHeldAngularVelocity()) {
+            b2Body_SetAngularVelocity(record.body, CheckAngularVelocity(*angular, problems));
+        }
+        component.DropHeldVelocities();
+        LogPhysicsProblems(component, problems);
     }
 
     void ApplyPhysicsBodyField(PhysicsWorld2DState& state, PhysicsBodyRecord& record, StringView field) {

@@ -144,15 +144,69 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ExportAndGenerateAreOfferedOnlyWithTheirPythonTools) {
+    TEST(EditorHostTest, ExportAndTheGenerationServiceAreOfferedOnlyWithTheirPythonTools) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool shipped : {false, true}) {
             const ScopedEngineTools tools(shipped);
-            for (const StringView id : {"view.export", "export.start", "view.generate", "artgen.run"}) {
+            for (const StringView id : {"view.export", "export.start", "artgen.service", "artgen.setup"}) {
                 EXPECT_EQ(IsEditorCommandAvailable(id), shipped) << id.data();
             }
             EXPECT_EQ(Offers(FilterCommands("export", GetEditorCommands()), "view.export"), shipped);
             EXPECT_TRUE(IsEditorCommandAvailable("view.console"));
+        }
+
+        const ScopedEngineTools tools(false);
+        Optional<StringView> ofTheMakingEditor;
+        {
+            const ScopedProjectTemplates templates(true);
+            ofTheMakingEditor = FindEditorCommandUnavailableReason("export.start");
+        }
+        const ScopedProjectTemplates templates(false);
+        const Optional<StringView> ofAnAppsEditor = FindEditorCommandUnavailableReason("export.start");
+        ASSERT_TRUE(ofTheMakingEditor && ofAnAppsEditor);
+        EXPECT_NE(ofTheMakingEditor->find("export.py"), StringView::npos) << ofTheMakingEditor->data();
+        EXPECT_NE(ofAnAppsEditor->find("plain BagiEngine editor"), StringView::npos) << ofAnAppsEditor->data();
+    }
+
+    TEST(EditorHostTest, EveryRowTheHostDoesNotOfferSaysWhy) {
+        const ScopedProjectTemplates templates(false);
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(false);
+        for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+            const ScopedEditorHost host(kind);
+            for (const EditorCommand& command : GetEditorCommands()) {
+                const StringView id = command.id.ToStringView();
+                const Optional<StringView> reason = FindEditorCommandUnavailableReason(id);
+                EXPECT_EQ(reason.has_value(), !IsEditorCommandAvailable(id)) << id.data();
+                if (reason) {
+                    EXPECT_FALSE(reason->empty()) << id.data();
+                }
+            }
+        }
+    }
+
+    TEST(EditorHostTest, APackageThatExportsByItselfOffersExportWithNoScriptAndNothingElseThatNeedsOne) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(true);
+        EXPECT_TRUE(IsEditorCommandAvailable("view.export"));
+        EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
+        EXPECT_FALSE(IsEditorCommandAvailable("artgen.service"));
+    }
+
+    TEST(EditorHostTest, GenerateNeedsNoScriptOnADesktopThatCanReachAGpuMachine) {
+        for (const bool shipped : {false, true}) {
+            const ScopedEngineTools tools(shipped);
+            for (const EditorHostKind kind : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+                const ScopedEditorHost host(kind);
+                const bool desktop = kind == EditorHostKind::Desktop;
+                for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "artgen.preset", "artgen.pasteToken", "artgen.signOut"}) {
+                    EXPECT_EQ(IsEditorCommandAvailable(id), desktop && (shipped || BE_WITH_REMOTE_CONTROL)) << id.data() << shipped << static_cast<int>(desktop);
+                }
+                for (const StringView id : {"artgen.service", "artgen.setup"}) {
+                    EXPECT_EQ(IsEditorCommandAvailable(id), desktop && shipped) << id.data() << shipped << static_cast<int>(desktop);
+                }
+            }
         }
     }
 

@@ -6,6 +6,8 @@
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <BECore/Reflection/LinkTraits.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
 #include <BECore/Reflection/TextView.h>
@@ -20,6 +22,18 @@
 #include <variant>
 
 namespace BECore {
+
+    struct Color;
+    struct IVec2;
+    struct Quat;
+    struct Quatd;
+    struct Rect;
+    struct Vec2;
+    struct Vec2d;
+    struct Vec3;
+    struct Vec3d;
+    struct Vec4;
+    struct Vec4d;
 
     // =========================================================================
     // Internal helpers
@@ -154,6 +168,54 @@ namespace BECore {
         }  // namespace Detail
 
         // =================================================================
+        // Links (LinkTraits.h): the hooks of the serializer and the reader. Before the element helpers, which call them
+        // =================================================================
+
+        namespace Detail {
+
+            template <typename T>
+            void SaveLink(ISerializer& s, T link, StringView key) {
+                if constexpr (::BECore::Detail::IsNodeLink<T>) {
+                    s.WriteNodeLink(key, link);
+                } else {
+                    s.WriteComponentLink(key, link);
+                }
+            }
+
+            /// False, with @p link as it was, when the reader read none or the component is of another class than the pointee
+            template <typename T>
+            bool LoadLink(IDeserializer& d, T& link, StringView key) {
+                if constexpr (::BECore::Detail::IsNodeLink<T>) {
+                    SceneNode* node = nullptr;
+                    if (!d.ReadNodeLink(key, node)) {
+                        return false;
+                    }
+                    link = node;
+                } else {
+                    using Pointee = std::remove_cv_t<std::remove_pointer_t<T>>;
+                    // Dependent on T, so that the body needs a complete IComponent only where a component link is instantiated
+                    std::conditional_t<std::is_void_v<T>, T, IComponent>* component = nullptr;
+                    StringView wanted;
+                    if constexpr (!std::is_same_v<Pointee, IComponent>) {
+                        wanted = Pointee::GetStaticTypeName();
+                    }
+                    if (!d.ReadComponentLink(key, wanted, component)) {
+                        return false;
+                    }
+                    if constexpr (!std::is_same_v<Pointee, IComponent>) {
+                        if (component != nullptr && !component->template Is<Pointee>()) {
+                            d.ReportError(key, Format("The component is a '{}', not a '{}'", component->GetTypeMeta().typeName, Pointee::GetStaticTypeMeta().typeName));
+                            return false;
+                        }
+                    }
+                    link = static_cast<Pointee*>(component);
+                }
+                return true;
+            }
+
+        }  // namespace Detail
+
+        // =================================================================
         // Internal element helpers (used by vector/map specializations)
         // =================================================================
 
@@ -165,6 +227,8 @@ namespace BECore {
                     SaveVariantBody(s, item);
                 } else if constexpr (IsObjectReference<T>) {
                     s.WriteAttribute("value", item.GetText());
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    SaveLink(s, item, "value");
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     if (item) {
                         using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
@@ -235,6 +299,8 @@ namespace BECore {
                     if (d.ReadAttribute("value", text)) {
                         item.SetText(text);
                     }
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    LoadLink(d, item, "value");
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
                     if (!item) {
@@ -340,6 +406,8 @@ namespace BECore {
             bool IsNullPointer([[maybe_unused]] const T& item) {
                 if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     return !item;
+                } else if constexpr (::BECore::Detail::IsLink<T>) {
+                    return item == nullptr;
                 } else {
                     return false;
                 }
@@ -348,7 +416,7 @@ namespace BECore {
             template <typename Container>
             void SaveVectorLike(ISerializer& s, const Container& vec, eastl::string_view key) {
                 size_t count = vec.size();
-                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type>) {
+                if constexpr (::BECore::Detail::IsIntrusivePtr<typename Container::value_type> || ::BECore::Detail::IsLink<typename Container::value_type>) {
                     count -= static_cast<size_t>(eastl::count_if(vec.begin(), vec.end(), [](const auto& item) { return IsNullPointer(item); }));
                 }
                 if (s.BeginArray(key, kGenericElementName, count)) {
@@ -375,6 +443,13 @@ namespace BECore {
                             if (!IsFull(vec)) {
                                 using Elem = typename Container::value_type;
                                 vec.push_back(MakeElement<Elem>(d));
+                                // A list holds no null link, as none is written
+                                if constexpr (::BECore::Detail::IsLink<Elem>) {
+                                    if (vec.back() == nullptr) {
+                                        vec.pop_back();
+                                        --offered;
+                                    }
+                                }
                             } else {
                                 d.SkipScope();
                             }
@@ -606,6 +681,21 @@ namespace BECore {
         };
 
         // =================================================================
+        // NodeId: the number alone
+        // =================================================================
+
+        template <>
+        struct DataAccessor<NodeId> {
+            static void Save(ISerializer& s, const NodeId& value, StringView key) {
+                s.WriteAttribute(key, value.value);
+            }
+
+            static bool Load(IDeserializer& d, NodeId& value, StringView key) {
+                return d.ReadAttribute(key, value.value);
+            }
+        };
+
+        // =================================================================
         // Object references: the text alone. Not kWalkable, so a diff takes one whole
         // =================================================================
 
@@ -622,6 +712,21 @@ namespace BECore {
                 }
                 value.SetText(text);
                 return true;
+            }
+        };
+
+        // =================================================================
+        // Links to nodes and components
+        // =================================================================
+
+        template <typename T>
+        struct DataAccessor<T, std::enable_if_t<::BECore::Detail::IsLink<T>>> {
+            static void Save(ISerializer& s, const T& value, StringView key) {
+                Detail::SaveLink(s, value, key);
+            }
+
+            static bool Load(IDeserializer& d, T& value, StringView key) {
+                return Detail::LoadLink(d, value, key);
             }
         };
 
@@ -651,6 +756,35 @@ namespace BECore {
         };
 
         // =================================================================
+        // How a math value is written, for a reader that refuses another form; empty for every other type
+        // =================================================================
+
+        template <typename T>
+        inline constexpr StringView kWrittenForm{};
+        template <>
+        inline constexpr StringView kWrittenForm<Vec2> = "a vector {x, y}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec2d> = "a vector {x, y}";
+        template <>
+        inline constexpr StringView kWrittenForm<IVec2> = "a vector {x, y} of integers";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec3> = "a vector {x, y, z}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec3d> = "a vector {x, y, z}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec4> = "a vector {x, y, z, w}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec4d> = "a vector {x, y, z, w}";
+        template <>
+        inline constexpr StringView kWrittenForm<Quat> = "a quaternion {x, y, z, w}, not degrees";
+        template <>
+        inline constexpr StringView kWrittenForm<Quatd> = "a quaternion {x, y, z, w}, not degrees";
+        template <>
+        inline constexpr StringView kWrittenForm<Rect> = "a rectangle {x, y, w, h}";
+        template <>
+        inline constexpr StringView kWrittenForm<Color> = "a colour {r, g, b, a}";
+
+        // =================================================================
         // Reflected objects (types with Serialize/Deserialize methods)
         // =================================================================
 
@@ -669,6 +803,14 @@ namespace BECore {
             }
 
             static bool Load(IDeserializer& d, T& value, eastl::string_view key) {
+                if constexpr (std::is_same_v<T, Quat>) {
+                    if (d.IsTurnMember(key)) {
+                        return d.ReadTurn(key, value);
+                    }
+                }
+                if constexpr (!kWrittenForm<T>.empty()) {
+                    d.ExpectForm(kWrittenForm<T>);
+                }
                 if (d.BeginObject(key)) {
                     value.Deserialize(d);
                     d.EndObject();
@@ -1286,7 +1428,7 @@ namespace BECore {
         /**
          * @brief Load a field that has attributes: the plain Load, then the checks of `required` and `range`
          *
-         * The checks run only when d.GetDiagnostics() is not Off, and only report (IDeserializer::ReportFinding): the field keeps
+         * The checks run only when d.GetDiagnostics() is not Off and d.ChecksAttributes(), and only report (IDeserializer::ReportFinding): the field keeps
          * what was read, and the result is that of the plain Load. `required` reports a key the scope does not have (IDeserializer::HasKey);
          * `range` reports a number that was read and lies outside [rangeMin, rangeMax], a NaN included. bool is not a number here.
          * `range` reaches the numeric elements of a container (at `key[i]`, `i` the position in the container's own iteration, which for a
@@ -1296,7 +1438,7 @@ namespace BECore {
         template <typename T>
         bool Load(IDeserializer& d, T& value, eastl::string_view key, const FieldAttributes& attributes) {
             const bool loaded = Load(d, value, key);
-            if (d.GetDiagnostics() == DiagnosticsMode::Off) {
+            if (d.GetDiagnostics() == DiagnosticsMode::Off || !d.ChecksAttributes()) {
                 return loaded;
             }
             if (attributes.required && !d.HasKey(key)) {

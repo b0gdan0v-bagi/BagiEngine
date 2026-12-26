@@ -19,8 +19,9 @@ namespace BECore {
     /// of 4 and only next to a Frame block.
     [[nodiscard]] GpuValidation ValidatePipelineDesc(const PipelineDesc& desc);
 
-    /// What a backend that has the shader asks of a description: a colour attachment exactly with a fragment stage, the constant sizes and the
-    /// storage stride the shader declares, and an attribute of one of the two layouts for every location it reads
+    /// What a backend that has the shader asks of a description: a fragment stage for a colour attachment (a depth-only pipeline may have one
+    /// too, or none), the constant sizes and the storage stride the shader declares, and an attribute of one of the two layouts for every
+    /// location it reads
     [[nodiscard]] GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared);
 
     /// A pipeline is bound only in a pass that agrees with it on both attachments, and with a color one on its format: @p passFormat is
@@ -52,6 +53,10 @@ namespace BECore {
 
     /// IGpuDevice::SetFrameInstances() starts at an instance the block of @p instanceCount holds
     [[nodiscard]] GpuValidation ValidateFirstInstance(uint32_t firstInstance, uint32_t instanceCount);
+
+    /// IGpuDevice::SetInstanceBuffer(): a vertex buffer, a stride that is a multiple of 4 above 0, and a first instance among the size / stride the
+    /// buffer holds
+    [[nodiscard]] GpuValidation ValidateInstanceBuffer(const BufferDesc& desc, uint32_t stride, uint32_t firstInstance);
 
     /// What a draw of @p instanceCount instances asks of the pipeline and of what is bound: with an instance layout a block of its stride
     /// (@p bound, empty for none) that holds them all from @p firstInstance; without one at most one instance

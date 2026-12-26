@@ -1,0 +1,21 @@
+# Art generation
+
+A preset and a subject become pictures, sounds or 3D models; the one chosen becomes a file of the app. The orders go to the person's GPU machine through a server ("My GPU machine", `provider` `gpu`), or, in an editor run from the engine's sources, to an art service on this computer (`comfyui`). One run is in work at a time.
+
+## Order a picture, a sound or a model
+<!-- keywords: generate art, order, picture, sprite, sound effect, 3d model, gpu machine, my gpu machine -->
+
+1. `artgen_state()`: `gpu.state`, `gpu.reason`, `gpu.machine`, and `service.presets` (name, kind). `signed_out`: the person signs in, in the Generate panel (`editor_command(id="view.generate")` shows it when it is closed): the server's address, then Paste token. You cannot, and never ask for the token. An `Offline` machine takes orders, which wait.
+2. `artgen_generate(preset="<preset>", subject="<subject>", count=1, provider="gpu")`. The engine's presets: `sprite` and `icon` (pictures), `sfx` (a sound), `model` (3D); a project's own in `artgen/presets/` are listed too.
+3. `artgen_state()` again every few seconds until `run.state` is `Done`, `Failed` (`run.error`) or `Cancelled`; `run.ahead`, `run.percent` and `run.note` say how far it is.
+4. `run.variants` lists the files, each with its `seed`: take one by the recipe "Accept a variant".
+
+## Accept a variant
+<!-- keywords: accept, variant, use the picture, use the sound, use the model, assets -->
+
+`artgen_accept(seed=..., sprite="<name>")` writes a picture as `assets/artgen/<name>.png` with a sprite library entry; `artgen_accept(seed=..., name="<name>")` a sound (`.wav`) or a model (`.glb`). The answer has the path or the sprite name for `scene_set`. `use_on_selected=true` also puts it on the node the person has selected. A later accept of the name replaces the file.
+
+## Cancel an order
+<!-- keywords: cancel, stop generating, order, wrong subject -->
+
+`artgen_cancel()` cancels the run in work; `run.state` of `artgen_state()` turns `Cancelled`, at once or when the server says so. A server out of reach: a second `artgen_cancel()` ends the order on this computer.

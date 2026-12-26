@@ -1,12 +1,17 @@
 #include <BECore/AgentEditTestScene.h>
+#include <BECore/FakeControlEndpoint.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/SceneEditorHostProbe.h>
+#include <BECore/TerminalViewText.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
@@ -16,11 +21,14 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/Feedback/AgentChangesView.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <Widgets/RemoteEditor/RemoteSession.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
 #include <Widgets/Terminal/TerminalChats.h>
@@ -68,31 +76,6 @@ namespace BECore::Tests {
             return id == StringView::npos ? label : label.substr(0, id);
         }
 
-        String ScreenText(const TerminalView& view) {
-            String text;
-            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
-                const TerminalRowView line = view.GetRow(row);
-                for (const TerminalRun& run : line.runs) {
-                    text.append(line.text.data() + run.textOffset, run.textBytes);
-                    text.push_back(' ');
-                }
-            }
-            return text;
-        }
-
-        class FakePanel : public IEditorPanel {
-        public:
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen = false;
-        };
-
         /// The commands and toasts the window's buttons send, and the MCP server's start requests, which `answer` can grant
         class Recorder : public SubscriptionHolder {
         public:
@@ -132,18 +115,6 @@ namespace BECore::Tests {
             /// Set to true when a start request comes: the server that listens from then on
             bool* answer = nullptr;
         };
-
-        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (element->id == id) {
-                    return element.Get();
-                }
-                if (const PanelElement* inner = FindElement(element->elements, id)) {
-                    return inner;
-                }
-            }
-            return nullptr;
-        }
 
         Vector<String> Script(StringView script) {
             return {"/bin/sh", "-c", String(script)};
@@ -214,12 +185,13 @@ namespace BECore::Tests {
             TerminalChatModel* model = _model.Get();
             _handle = _sources.Register("chat", [model] { return model->GetObject(); });
             _screen.Register(_panelSlots);
+            _changes.Register(_panelSlots);
             _model->BeginIfServerListens();
             Settle();
         }
 
         TerminalChatId AddChat() {
-            const std::expected<TerminalChatId, String> added = _chats.Add(TerminalLauncherKind::Shell);
+            const std::expected<TerminalChatId, String> added = _chats.Add(_kind);
             EXPECT_TRUE(added);
             return added ? *added : 0;
         }
@@ -248,7 +220,7 @@ namespace BECore::Tests {
         }
 
         bool ScreenHas(TerminalSession& session, StringView part) {
-            return Contains(ScreenText(session.GetView()), part);
+            return Contains(RunsText(session.GetView()), part);
         }
 
         void Frame() {
@@ -257,6 +229,7 @@ namespace BECore::Tests {
             _chats.Update();
             _model->Update();
             _screen.SetSession(_model->GetSession());
+            _screen.SetAttachment(_model->GetAttachment());
             if (_model->TakeScreenFocusRequest()) {
                 _screen.RequestFocus();
             }
@@ -356,6 +329,8 @@ namespace BECore::Tests {
         bool _listening = true;
         bool _clientless = false;
         uint32_t _generation = 1;
+        /// What `AddChat` makes; the program is the test's whatever the kind
+        TerminalLauncherKind _kind = TerminalLauncherKind::Shell;
         TerminalChats _chats;
         TerminalChatId _id = 0;
         IntrusivePtr<TerminalChatModel> _model;
@@ -368,6 +343,7 @@ namespace BECore::Tests {
         PanelSourceHandle _handle;
         PanelSlots _panelSlots;
         TerminalSlots _screen;
+        AgentChangesView _changes;
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         ProbeSceneEditorHost _host;
@@ -385,7 +361,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Chat().phase, TerminalSessionPhase::Running);
 
         const String expected = Format("<xterm-256color|{}|{}>", kUrl, kToken);
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), expected); })) << ScreenText(Session().GetView()).c_str();
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), expected); })) << RunsText(Session().GetView()).c_str();
         EXPECT_TRUE(View().hasClient);
         EXPECT_EQ(View().clientText, "terminal-1");
         EXPECT_FALSE(View().hasMcpText);
@@ -643,7 +619,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatPanelAssetTest, ShowCallsOpensTheConsoleAndSendsTheChatsClientName) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        FakePanel console;
+        FakeEditorPanel console;
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
         Recorder recorder;
 
@@ -659,7 +635,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatPanelAssetTest, AChatNotBegunHasNoButtonsAndShowCallsSaysWhy) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
-        FakePanel console;
+        FakeEditorPanel console;
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
         Recorder recorder;
 
@@ -709,6 +685,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
     }
 
+    TEST_F(TerminalChatPanelAssetTest, ARevertRefusedByAnOpenGroupSaysTheStepIsNotClosedYet) {
+        AgentEditTestScene scene;
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("A", "terminal-1"));
+        AgentEditTestScene::History().BeginGroup(scene.GetScene(), "Agent terminal-1");
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.revertTab", ""));
+        AgentEditTestScene::History().EndGroup();
+
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 1u);
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "not closed yet")) << recorder.toasts[0].c_str();
+    }
+
     TEST_F(TerminalChatPanelAssetTest, ANodePathIsPastedIntoAProgramThatAskedForBracketedPasteWithTheBracketsAndTheScreenGetsTheKeyboard) {
         ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; printf '\\033[?2004h'; echo ready; exec cat -v", true));
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
@@ -719,7 +710,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "^[[200~Root/Ball^[[201~"); })) << ScreenText(Session().GetView()).c_str();
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "^[[200~Root/Ball^[[201~"); })) << RunsText(Session().GetView()).c_str();
         const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
         ASSERT_NE(focused, nullptr);
         EXPECT_TRUE(Contains(focused->Name, "##terminal"));
@@ -735,8 +726,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(ScreenHas(Session(), "first:")) << "the line is not submitted: no Enter was pressed";
 
         Session().SendKey(TerminalKey::Enter);
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "first:Root/Ball"); })) << ScreenText(Session().GetView()).c_str();
-        EXPECT_FALSE(Contains(ScreenText(Session().GetView()), "200~"));
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "first:Root/Ball"); })) << RunsText(Session().GetView()).c_str();
+        EXPECT_FALSE(Contains(RunsText(Session().GetView()), "200~"));
     }
 
     TEST_F(TerminalChatPanelAssetTest, AClickInAWindowPastesIntoThisChatOnly) {
@@ -750,7 +741,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(own, "Root/Ball"); })) << ScreenText(own.GetView()).c_str();
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(own, "Root/Ball"); })) << RunsText(own.GetView()).c_str();
         EXPECT_FALSE(ScreenHas(foreign, "Root/Ball")) << "the other chat gets nothing";
     }
 
@@ -787,6 +778,25 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().canInsertContext);
     }
 
+    TEST_F(TerminalChatPanelAssetTest, TheNodeButtonIsOffWhileTheEditorIsAttachedToAProgram) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+        Settle();
+        ASSERT_TRUE(View().canInsertNode);
+
+        FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
+        RemoteSession remote(endpoint.Factory());
+        const RemoteSessionHandle handle = RemoteSessionRegistry::GetInstance().Register(remote);
+        ASSERT_TRUE(remote.Attach("ws://127.0.0.1:8765").has_value());
+        Settle();
+        EXPECT_FALSE(View().canInsertNode) << "the node shown as selected is the program's, and no local path can be pasted for it";
+        EXPECT_TRUE(View().canInsertContext);
+
+        remote.Detach();
+        Settle();
+        EXPECT_TRUE(View().canInsertNode);
+    }
+
     TEST_F(TerminalChatPanelAssetTest, ANewWindowWithNoAssetPickedHasTheAssetButtonOff) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
         EXPECT_FALSE(View().canInsertAsset);
@@ -804,7 +814,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_TRUE(recorder.toasts.empty()) << "a disabled button runs no command: it would have said there is no node";
-        EXPECT_EQ(ScreenText(Session().GetView()).find("Root"), String::npos);
+        EXPECT_EQ(RunsText(Session().GetView()).find("Root"), String::npos);
     }
 
     TEST_F(TerminalChatPanelAssetTest, NoNodeAndNoAssetAreAToastAndNothingIsPasted) {
@@ -822,7 +832,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(recorder.toasts[0], "No node selected")) << recorder.toasts[0].c_str();
         EXPECT_TRUE(Contains(recorder.toasts[1], "No asset selected")) << recorder.toasts[1].c_str();
         EXPECT_TRUE(Contains(recorder.toasts[2], "No node selected")) << "a node with no path is none";
-        EXPECT_EQ(ScreenText(Session().GetView()).find("select"), String::npos);
+        EXPECT_EQ(RunsText(Session().GetView()).find("select"), String::npos);
         EXPECT_FALSE(_model->TakeScreenFocusRequest());
     }
 
@@ -846,12 +856,38 @@ namespace BECore::Tests {
         LOG_WARNING("A line the context must not carry");
 
         EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "config/Thing.xml"); })) << ScreenText(Session().GetView()).c_str();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "config/Thing.xml"); })) << RunsText(Session().GetView()).c_str();
 
-        const String screen = ScreenText(Session().GetView());
+        const String screen = RunsText(Session().GetView());
         EXPECT_TRUE(Contains(screen, "Root/Ball")) << screen.c_str();
         EXPECT_FALSE(Contains(screen, "\"log\"")) << screen.c_str();
         EXPECT_FALSE(Contains(screen, "must not carry"));
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AShellChatHasNoLineAboutWhatGoesWithAMessage) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        EXPECT_FALSE(View().showAttachment);
+        EXPECT_EQ(_model->GetAttachment(), nullptr);
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AnAgentChatShowsTheChosenNodeOrFileUntilItIsDetached) {
+        _kind = TerminalLauncherKind::Claude;
+        _chats.SetProgramFinder([](StringView) -> Optional<String> { return String("/bin/sh"); });
+        SelectNode("Canvas/Button");
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        EXPECT_TRUE(View().hasAttachment);
+        EXPECT_TRUE(Contains(View().attachmentText, "Canvas/Button")) << View().attachmentText.c_str();
+
+        AssetSelectedEvent::Emit("assets/sprites/gem.png"_intern);
+        Settle();
+        EXPECT_TRUE(Contains(View().attachmentText, "assets/sprites/gem.png")) << View().attachmentText.c_str();
+
+        EXPECT_TRUE(_model->RunCommand("terminal.detach", ""));
+        Settle();
+        EXPECT_TRUE(View().showAttachment);
+        EXPECT_FALSE(View().hasAttachment);
     }
 
     TEST_F(TerminalChatPanelAssetTest, ThereIsNoSendCommandAndNoComposeFieldInTheAsset) {
@@ -895,7 +931,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatPanelAssetTest, FilingATodoEntryEmitsTheChatsTitleAndProgramAndNothingElseAndNeverOpensThePanel) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        FakePanel todo;
+        FakeEditorPanel todo;
         const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, todo);
         const String title = Chat().title;
         ASSERT_FALSE(Chat().clientName.empty());
@@ -923,7 +959,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(TerminalChatPanelAssetTest, ATextQueuedBeforeTheProgramWroteIsPastedOnlyAfterTheScreenWentQuiet) {
-        ASSERT_NO_FATAL_FAILURE(Open("sleep 0.3; stty -echo -icanon; echo ready; exec cat -v", true));
+        const TestTempFolder folder("chat_paste");
+        const String go = folder.PathOf("go");
+        // Silent until the test makes the file, so how late the machine runs the program changes nothing
+        ASSERT_NO_FATAL_FAILURE(Open(Format("while [ ! -e '{}' ]; do sleep 0.01; done; {}", go, kEchoProgram), true));
 
         _model->PasteWhenQuiet(String("fix-the-board"));
         for (uint32_t i = 0; i < kPastePendingQuietFrames; ++i) {
@@ -931,7 +970,13 @@ namespace BECore::Tests {
         }
         EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the program has written nothing yet: no quiet to wait for";
 
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        folder.Write("go", String());
+        // Only the list is updated while the program starts: the model counts frames, and a slow start must not reach its wait limit
+        ASSERT_TRUE(WaitUntil([&] {
+            _chats.Update();
+            return ScreenHas(Session(), "ready");
+        }));
+        Frame();
         EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the output has just changed the screen";
         for (uint32_t i = 0; i < kPastePendingQuietFrames + 2; ++i) {
             Frame();

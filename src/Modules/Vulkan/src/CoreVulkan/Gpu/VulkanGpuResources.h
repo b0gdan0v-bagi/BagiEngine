@@ -78,13 +78,9 @@ namespace BECore {
         [[nodiscard]] const VulkanRetireQueue& GetRetireQueue() const {
             return _retireQueue;
         }
-        /// For the descriptor sets of the Frame block
-        [[nodiscard]] VkDescriptorSetLayout GetFrameSetLayout() const {
-            return _pipelineContext.frameSetLayout;
-        }
-        /// For the descriptor sets of the Frame block with frame storage
-        [[nodiscard]] VkDescriptorSetLayout GetFrameStorageSetLayout() const {
-            return _pipelineContext.frameStorageSetLayout;
+        /// For the descriptor sets of set 0 that holds @p setZero (the bits of kVulkanSetZero...)
+        [[nodiscard]] VkDescriptorSetLayout GetSetZeroLayout(uint32_t setZero) const {
+            return _pipelineContext.setZeroLayouts[setZero];
         }
 
     private:

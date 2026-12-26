@@ -23,6 +23,7 @@ namespace BECore {
             record.material = CheckMaterial(component, problems);
             if (record.tag == nullptr) {
                 record.tag = MakeUnique<ColliderTag3D>();
+                record.tag->serial = state.nextTagSerial++;
             }
             record.tag->collider = &component;
             record.tag->category = state.layers.GetBit(component.GetCollisionLayer());
@@ -38,6 +39,7 @@ namespace BECore {
                     ReportFlatShape3D(problems);
                 }
             }
+            record.tag->perCollider = builder.IsMadeOfParts();
             Report(record, problems);
             // A sensor's shape stays out of its body's, so that it adds no mass and pushes nothing
             const bool sensor = component.IsSensor();
@@ -106,12 +108,15 @@ namespace BECore {
                 return;
             }
             placement->onDynamicBody = record.owner->GetBodyType() == RigidBodyType::Dynamic;
+            ColliderGround3D ground = ReadColliderGround3D(component);
+            PlaceOnGround3D(*placement, ground, record.owner->GetBodyType(), ComposePose3D(owner->seen).rotation);
             // Compared at every step, so a model that was swapped under the renderer, or one that failed to load, is looked at again only then
             const PoolString modelPath = component.GetModelPath(component.GetNode());
-            if (record.stale || modelPath != record.modelPath || !(*placement == record.built)) {
+            if (record.stale || modelPath != record.modelPath || ground != record.ground || !(*placement == record.built)) {
                 record.stale = false;
                 record.built = *placement;
                 record.modelPath = modelPath;
+                record.ground = std::move(ground);
                 MakeShape(state, record, *placement, modelPath);
             }
             if (record.shape != nullptr) {

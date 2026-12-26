@@ -3,7 +3,9 @@
 #include <BECore/Audio/AudioSettings.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/FieldHelpConfig.h>
+#include <BECore/Input/InputActions.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Tests/TestList.h>
 #include <BECore/Widgets/WidgetList.h>
@@ -44,7 +46,9 @@ namespace BECore::Tests {
                 {"AudioConfig", [](IDeserializer& d) { AudioSettings{}.Deserialize(d); }},
                 {"EditorConfig", [](IDeserializer& d) { EditorConfig{}.Deserialize(d); }},
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
+                {"InputActions", [](IDeserializer& d) { InputActions{}.Deserialize(d); }},
                 {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }},
+                {"RenderQualityConfig", [](IDeserializer& d) { RenderQualitySettings{}.Deserialize(d); }},
                 {"SDLWindowConfig",
                  [](IDeserializer& d) {
                      if (d.BeginObject(kWindowElement)) {
@@ -135,6 +139,23 @@ namespace BECore::Tests {
 
         ASSERT_EQ(messages.size(), 1u) << ::testing::PrintToString(messages);
         EXPECT_NE(messages[0].find("SceneConfig.xml: scenes[0].nodes[0].layerr: Unknown attribute 'layerr'"), String::npos) << messages[0];
+    }
+
+    TEST_F(EngineConfigFilesTest, TheFinderNamesAPatchWhoseTargetTheNodeFileLacks) {
+        const Path dir = SeededFolder();
+        WriteFile(dir / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"><scenes><scene type=\"Scene\" name=\"Main\"><nodes><node ref=\"nodes/A\">"
+                                                  "<patch-remove at-path=\"components[type=TransformComponent]\"/></node></nodes></scene></scenes></SceneManager>",
+                                                  kContentVersion)
+                                               .c_str());
+        WriteFile(dir / "nodes" / "A.xml", Format("<node name=\"A\" contentVersion=\"{}\"/>", kContentVersion).c_str());
+
+        const Vector<ConfigReader> readers{SceneConfigReader()};
+        const Vector<String> messages = FindConfigFindings(dir, readers, {});
+        RemoveDirectory(dir);
+
+        ASSERT_EQ(messages.size(), 1u) << ::testing::PrintToString(messages);
+        EXPECT_NE(messages[0].find("SceneConfig.xml: "), String::npos) << messages[0];
+        EXPECT_NE(messages[0].find("components[type=TransformComponent]"), String::npos) << messages[0];
     }
 
     TEST_F(EngineConfigFilesTest, TheFinderNamesTheLayoutFaultsWithTheirLine) {

@@ -83,22 +83,22 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the model lacks
-        bool Play(PoolString clip, const AnimatorPlay& options = {}, PoolString layer = {});
+        BE_CPP_ONLY("a call carries no AnimatorPlay") bool Play(PoolString clip, const AnimatorPlay& options = {}, PoolString layer = {});
 
         /// Leaves the layer without a clip, fading to what is below over @p fade seconds (none: the component's `fade`)
-        bool Stop(PoolString layer = {}, Optional<float> fade = {});
+        BE_FUNCTION bool Stop(PoolString layer = {}, Optional<float> fade = {});
 
         /// The weight of a layer over the base, which has none: false for the base too
-        bool SetLayerWeight(PoolString layer, float weight);
+        BE_FUNCTION bool SetLayerWeight(PoolString layer, float weight);
 
         /// Seeks the layer's clip, with no events; false without a model or a clip on the layer
-        bool SetTime(float seconds, PoolString layer = {});
+        BE_FUNCTION bool SetTime(float seconds, PoolString layer = {});
 
         /// Seconds into the layer's clip; 0 while nothing plays there
-        [[nodiscard]] float GetTime(PoolString layer = {}) const;
+        BE_FUNCTION [[nodiscard]] float GetTime(PoolString layer = {}) const;
 
         /// The layer's clip does not loop and stands at its end
-        [[nodiscard]] bool IsFinished(PoolString layer = {}) const;
+        BE_FUNCTION [[nodiscard]] bool IsFinished(PoolString layer = {}) const;
 
         BE_REFLECT_FIELD PoolString _clip;  ///< of the base layer; empty plays nothing
         BE_REFLECT_FIELD bool _loop = true;

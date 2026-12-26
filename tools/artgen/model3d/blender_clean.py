@@ -1,23 +1,34 @@
 """
 Cleans a `.glb` for the engine in Blender (tools/artgen/model3d/CLAUDE.md, "Cleanup in Blender"): decimates it to a triangle budget,
-keeps the joints and the influences within what the engine reads, caps the size of the images and exports one `.glb` again. Run
-headless by artgen_blender.py,
+keeps the joints and the influences within what the engine reads, caps the size of the images, makes its collision parts
+(collision/CLAUDE.md) and exports one `.glb` again. Run headless by artgen_blender.py,
 
-    blender --background --factory-startup --python blender_clean.py -- --input A.glb --output B.glb [--triangles N] [--settings F]
+    blender --background --factory-startup --python blender_clean.py -- --input A.glb --output B.glb [--triangles N] \
+        [--collision-parts N] [--settings F]
 
-or from a Blender MCP session with `clean(input, output, triangles=None, settings=None)` of this file. Every number is in
-export_settings.json. It runs inside Blender (`bpy`) and never outside it.
+or from a Blender MCP session with `clean(input, output, triangles=None, settings=None, collision_parts=None)` of this file.
+Every number is in export_settings.json. It runs inside Blender (`bpy`) and never outside it.
 """
 
 import argparse
 import contextlib
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
+
+# Blender does not put a script's folder on the path
+for folder in (str(Path(__file__).resolve().parent), str(Path(__file__).resolve().with_name("collision"))):
+    if folder not in sys.path:
+        sys.path.append(folder)
+
+import blender_collision  # noqa: E402
+from blender_gltf import import_gltf  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 REPORT_PREFIX = "ARTGEN_CLEAN "
 SETTINGS_FILE = Path(__file__).resolve().with_name("export_settings.json")
@@ -42,8 +53,9 @@ class CleanError(Exception):
     """A cleanup that cannot go on; the sentence is the report's `error`."""
 
 
-def load_settings(path=None, triangles=None):
-    """The effective settings: the file (default beside this script), the triangle budget overridden by `triangles`."""
+def load_settings(path=None, triangles=None, collision_parts=None):
+    """The effective settings: the file (default beside this script), the triangle budget overridden by `triangles` and the most
+    collision parts by `collision_parts`."""
     path = Path(path) if path else SETTINGS_FILE
     try:
         settings = json.loads(path.read_text(encoding="utf-8"))
@@ -59,7 +71,25 @@ def load_settings(path=None, triangles=None):
             raise CleanError(f"settings {key} must be a positive integer")
     if not isinstance(settings.get("gltf"), dict):
         raise CleanError("settings gltf must be an object")
+    _check_collision(settings, collision_parts)
     return settings
+
+
+def _check_collision(settings, parts):
+    collision = settings.get("collision")
+    if not isinstance(collision, dict):
+        raise CleanError("settings collision must be an object")
+    if parts is not None:
+        collision["parts"] = parts
+    bounds = {"parts": (0, blender_collision.MAX_PARTS),
+              "vertices": (blender_collision.MIN_VERTICES, blender_collision.MAX_VERTICES)}
+    for key, (low, high) in bounds.items():
+        value = collision.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise CleanError(f"settings collision {key} must be an integer from {low} to {high}")
+    concavity = collision.get("concavity")
+    if isinstance(concavity, bool) or not isinstance(concavity, (int, float)) or not 0 < concavity <= 1:
+        raise CleanError("settings collision concavity must be a number above 0 and at most 1")
 
 
 def _data_of(kind):
@@ -316,10 +346,10 @@ def _keeping_the_session():
                     collection.remove(item)
 
 
-def clean(input, output, triangles=None, settings=None):
+def clean(input, output, triangles=None, settings=None, collision_parts=None):
     """Cleans the `.glb` at `input` into `output` and returns the report (the object of the ARTGEN_CLEAN line). Only what this
     call imports is touched and removed again, so a live scene of a Blender session is left as it was. Raises CleanError."""
-    settings = load_settings(settings, triangles)
+    settings = load_settings(settings, triangles, collision_parts)
     input = Path(input)
     output = Path(output)
     if not input.is_file():
@@ -330,10 +360,12 @@ def clean(input, output, triangles=None, settings=None):
 
 def _clean_imported(input, output, settings):
     existing = set(bpy.data.objects)
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(input)):
+    if "FINISHED" not in import_gltf(input):
         raise CleanError(f"Blender could not import {input.name}")
     objects = [obj for obj in bpy.data.objects if obj not in existing]
-    meshes = [obj for obj in objects if obj.type == "MESH"]
+    meshes = [obj for obj in objects if obj.type == "MESH" and not is_part(obj)]
+    # Parts somebody made are exported as they came
+    authored = [obj for obj in objects if is_part(obj)]
     armatures = [obj for obj in objects if obj.type == "ARMATURE"]
     if not meshes:
         raise CleanError(f"{input.name} holds no mesh")
@@ -346,13 +378,15 @@ def _clean_imported(input, output, settings):
     _decimate(meshes, settings["triangleBudget"])
     scaled = _limit_images(images, settings["maxTextureSide"])
 
-    _selected(set(objects))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         exported = Path(folder) / "clean.glb"
-        arguments = dict(settings["gltf"], export_influence_nb=settings["influencesPerVertex"], export_all_influences=False)
-        if "FINISHED" not in bpy.ops.export_scene.gltf(filepath=str(exported), use_selection=True, **arguments):
-            raise CleanError("Blender could not export the model")
+        _export(objects, exported, settings)
+        parts = authored
+        if not authored and settings["collision"]["parts"]:
+            parts = blender_collision.make_parts(exported, folder, _model_name(input), settings["collision"])
+            if parts:
+                _export(objects + parts, exported, settings)
         output.write_bytes(exported.read_bytes())
 
     return {
@@ -368,8 +402,29 @@ def _clean_imported(input, output, settings):
             "maxSide": {"before": side_before, "after": max((max(image.size) for image in images), default=0)},
         },
         "shapeKeysDropped": shape_keys,
+        "collision": _collision_report(parts, bool(authored), settings["collision"]["parts"]),
         "bounds": _bounds_of(meshes),
     }
+
+
+def _export(objects, path, settings):
+    _selected(set(objects))
+    arguments = dict(settings["gltf"], export_influence_nb=settings["influencesPerVertex"], export_all_influences=False)
+    if "FINISHED" not in bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, **arguments):
+        raise CleanError("Blender could not export the model")
+
+
+def _model_name(input):
+    """The `<name>` of the parts: the file's stem, a generator's raw file without its mark."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", input.stem.removesuffix(".raw"))
+
+
+def _collision_report(parts, kept, asked):
+    report = {"parts": len(parts), "vertices": sum(len(obj.data.vertices) for obj in parts), "kept": kept}
+    if not parts:
+        report["reason"] = (f"the model has no part at least {blender_collision.MIN_THICKNESS:g} m thick" if asked
+                            else "no parts were asked for")
+    return report
 
 
 class _Parser(argparse.ArgumentParser):
@@ -386,8 +441,9 @@ def main(argv=None):
         parser.add_argument("--output", required=True)
         parser.add_argument("--triangles", type=int)
         parser.add_argument("--settings")
+        parser.add_argument("--collision-parts", type=int)
         arguments = parser.parse_args(argv)
-        report = clean(arguments.input, arguments.output, arguments.triangles, arguments.settings)
+        report = clean(arguments.input, arguments.output, arguments.triangles, arguments.settings, arguments.collision_parts)
         code = 0
     except CleanError as error:
         report, code = {"ok": False, "error": str(error)}, 1

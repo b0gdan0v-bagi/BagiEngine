@@ -391,17 +391,50 @@ namespace BECore::Tests {
         ExpectRect(resolved.contentBounds, 0.0f, 0.0f, 50.0f, 20.0f);
     }
 
+    TEST(UICanvasScalerTest, AWorldCanvasIsWhereTheCameraShowsItsNodeAndAsLargeAsItIsMagnified) {
+        UICanvasScaleParams params;
+        params.space = CanvasSpace::World;
+        UILayoutContext context = ViewInOutput(400.0f, 200.0f, 800.0f, 600.0f);
+        context.worldBox = {290.0f, 140.0f, 20.0f, 20.0f};
+        context.cameraTransform = ViewTransform::Camera(300.0f, 150.0f, 2.0f, 400.0f, 200.0f);
+
+        const UICanvasResolved resolved = UICanvasScaler::Resolve(params, context);
+
+        EXPECT_FLOAT_EQ(resolved.scale, 4.0f);  // the fit of 2 times the zoom of 2
+        EXPECT_FLOAT_EQ(resolved.transform.zoom, 2.0f);
+        ExpectRect(resolved.transform.ToOutput(0.0f, 0.0f, 20.0f, 20.0f), 360.0f, 260.0f, 80.0f, 80.0f);
+        ExpectRect(resolved.bounds, 0.0f, 0.0f, 20.0f, 20.0f);  // the layout stays in the units of the node
+    }
+
+    TEST(UICanvasScalerTest, ScreenAndSceneViewCanvasesDoNotFollowTheCamera) {
+        UILayoutContext still = ViewInOutput(400.0f, 200.0f, 800.0f, 600.0f);
+        UILayoutContext moved = still;
+        moved.cameraTransform = ViewTransform::Camera(900.0f, -50.0f, 3.0f, 400.0f, 200.0f);
+
+        for (const UICanvasScaleParams& params : {Screen(CanvasScaleMode::ScaleWithScreen), SceneViewCanvas(false), SceneViewCanvas(true)}) {
+            const UICanvasResolved expected = UICanvasScaler::Resolve(params, still);
+            const UICanvasResolved actual = UICanvasScaler::Resolve(params, moved);
+
+            EXPECT_EQ(actual.transform, expected.transform);
+            EXPECT_FLOAT_EQ(actual.scale, expected.scale);
+            ExpectRect(actual.bounds, expected.bounds.x, expected.bounds.y, expected.bounds.w, expected.bounds.h);
+        }
+    }
+
     TEST(UICanvasScalerTest, TheContextsComparisonSeesEveryField) {
         const UILayoutContext base = Output(1280.0f, 720.0f);
         EXPECT_TRUE(base == Output(1280.0f, 720.0f));
 
         // Each change of one field, or of one component of a rect, must make the contexts differ
         const auto changes = {
-            +[](UILayoutContext& c) { c.outputWidth += 1.0f; },   +[](UILayoutContext& c) { c.outputHeight += 1.0f; },   +[](UILayoutContext& c) { c.pixelDensity = 2.0f; },
-            +[](UILayoutContext& c) { c.displayScale = 2.0f; },   +[](UILayoutContext& c) { c.safeArea.x = 1.0f; },      +[](UILayoutContext& c) { c.safeArea.y = 1.0f; },
-            +[](UILayoutContext& c) { c.safeArea.w = 1.0f; },     +[](UILayoutContext& c) { c.safeArea.h = 1.0f; },      +[](UILayoutContext& c) { c.userScale = 1.5f; },
-            +[](UILayoutContext& c) { c.sceneViewWidth = 5.0f; }, +[](UILayoutContext& c) { c.sceneViewHeight = 5.0f; }, +[](UILayoutContext& c) { c.worldBox.x = 5.0f; },
-            +[](UILayoutContext& c) { c.worldBox.y = 5.0f; },     +[](UILayoutContext& c) { c.worldBox.w = 5.0f; },      +[](UILayoutContext& c) { c.worldBox.h = 5.0f; },
+            +[](UILayoutContext& c) { c.outputWidth += 1.0f; },    +[](UILayoutContext& c) { c.outputHeight += 1.0f; },
+            +[](UILayoutContext& c) { c.pixelDensity = 2.0f; },    +[](UILayoutContext& c) { c.displayScale = 2.0f; },
+            +[](UILayoutContext& c) { c.safeArea.x = 1.0f; },      +[](UILayoutContext& c) { c.safeArea.y = 1.0f; },
+            +[](UILayoutContext& c) { c.safeArea.w = 1.0f; },      +[](UILayoutContext& c) { c.safeArea.h = 1.0f; },
+            +[](UILayoutContext& c) { c.userScale = 1.5f; },       +[](UILayoutContext& c) { c.sceneViewWidth = 5.0f; },
+            +[](UILayoutContext& c) { c.sceneViewHeight = 5.0f; }, +[](UILayoutContext& c) { c.worldBox.x = 5.0f; },
+            +[](UILayoutContext& c) { c.worldBox.y = 5.0f; },      +[](UILayoutContext& c) { c.worldBox.w = 5.0f; },
+            +[](UILayoutContext& c) { c.worldBox.h = 5.0f; },      +[](UILayoutContext& c) { c.cameraTransform.offsetX = 5.0f; },
         };
         size_t index = 0;
         for (void (*change)(UILayoutContext&) : changes) {

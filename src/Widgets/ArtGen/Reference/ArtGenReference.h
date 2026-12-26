@@ -32,6 +32,10 @@ namespace BECore {
     /// The one mode that takes `moreImages`: the pictures that give a style together
     inline constexpr StringView kArtGenReferenceStyleMode = "style";
 
+    /// A model preset's one mode, the picture its model is made from. It has no weight, so it is no row of kArtGenReferenceModes, the
+    /// combo of the modes that have one
+    inline constexpr StringView kArtGenReferenceSourceMode = "source";
+
     /// The reference picture of a run: `{"mode", "image", "weight", "moreImages"}` of tools/artgen/CLAUDE.md, "Presets". Only the shape is
     /// held here; whether the mode exists, takes that many pictures and that weight, and each file is a picture is the service's to check,
     /// which fails the run
@@ -55,9 +59,10 @@ namespace BECore {
     /// and so are the further pictures unless the mode takes them
     [[nodiscard]] ArtGenReference ArtGenReferenceWithMode(ArtGenReference reference, StringView mode);
 
-    /// The reference a Generate or a Queue sends from the panel's @p slot: none for a preset that makes sounds, and without its weight to a
-    /// provider that has none (@p takesWeight), which refuses one. The slot itself keeps it
-    [[nodiscard]] Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight);
+    /// The reference a Generate or a Queue sends from the panel's @p slot to a preset that makes @p kind (`kKindImage` and the like): none
+    /// for sounds; for models the slot's picture alone as `source`, whatever mode the slot holds; for images the slot, without its weight
+    /// to a provider that has none (@p takesWeight), which refuses one. The slot itself stays as it is
+    [[nodiscard]] Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, StringView kind, bool takesWeight);
 
     /// ` +2 more` for the further pictures of @p reference, empty without any; written into @p out, so a frame builds no string
     void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size);

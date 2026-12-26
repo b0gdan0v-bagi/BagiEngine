@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/SceneEditCommands.h>
@@ -20,7 +21,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNameField = "name";
         constexpr StringView kElementsField = "elements";
         constexpr StringView kPartsField = "components";
 
@@ -29,29 +29,6 @@ namespace BECore {
 
         /// What a revert writes into a node as it was read: the fields a component does not save too, and the instances as instances
         constexpr NodeWriteOptions kAsRead{.keepUnsavedFields = true, .keepSourceRefs = true};
-
-        IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
-            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
-                if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
-                    return component.Get();
-                }
-            }
-            return nullptr;
-        }
-
-        /// The element at @p indices below `elements` of @p canvas; null when there is none
-        UIElement* FindAuthoredElement(const UICanvasComponent& canvas, const UIElementPath& indices) {
-            const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
-            UIElement* element = nullptr;
-            for (const uint32_t index : indices) {
-                if (index >= list->size() || !(*list)[index]) {
-                    return nullptr;
-                }
-                element = (*list)[index].Get();
-                list = &element->children;
-            }
-            return element;
-        }
 
         /// The property path of the list @p list of the element at @p owner below `elements`; with no owner `elements` itself
         String ListPath(const UIElementPath& owner, StringView list) {
@@ -172,7 +149,7 @@ namespace BECore {
                 break;
         }
 
-        IComponent* const component = FindComponentOf(*node, item.componentType, item.componentOrdinal);
+        IComponent* const component = FindComponentByOrdinal(*node, item.componentType, item.componentOrdinal);
         if (component == nullptr) {
             return false;
         }
@@ -195,7 +172,9 @@ namespace BECore {
             case InstanceOverrideKind::PartRemoved:
                 return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::ComponentAdded:
-                return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType));
+                // The removal renumbers the keys of those behind it into the place of this one's: its own goes ahead of that
+                history.ForgetEdit(item.MakeEditKey());
+                return history.RemoveComponent(scene, *node, *component);
             case InstanceOverrideKind::WholeComponent:
                 return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:

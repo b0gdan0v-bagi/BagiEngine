@@ -19,8 +19,12 @@ import numpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().with_name("collision")))
 
 import artgen_cutout  # noqa: E402
+from blender_gltf import import_gltf  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 EVENT_PREFIX = "ARTGEN_VIEW "
 
@@ -56,7 +60,8 @@ class ViewError(Exception):
 
 
 def _drawn_meshes():
-    """The meshes the file draws: not the importer's bone shapes, which would widen the frame and add triangles."""
+    """The meshes the file draws: neither the importer's bone shapes nor collision parts, which would widen the frame, add triangles
+    and cover the model."""
     helpers = set()
     collection = bpy.data.collections.get(HELPER_COLLECTION)
     if collection:
@@ -64,6 +69,7 @@ def _drawn_meshes():
     for obj in bpy.context.scene.objects:
         if obj.type == "ARMATURE":
             helpers.update(bone.custom_shape for bone in obj.pose.bones if bone.custom_shape)
+    helpers.update(obj for obj in bpy.context.scene.objects if is_part(obj))
     for obj in helpers:
         obj.hide_render = True
     return [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj not in helpers and not obj.hide_render]
@@ -204,7 +210,7 @@ def _render(camera, lights, view, size, low, high, target):
 def _picture(source, target, folder):
     """Writes the picture of the `.glb` at `source` to `target`; returns its `triangles` and `bounds`."""
     bpy.ops.wm.read_factory_settings(use_empty=True)  # which frees the model before
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(source)):
+    if "FINISHED" not in import_gltf(source):
         raise ViewError("Blender could not import the file")
     meshes = _drawn_meshes()
     triangles, low, high = _measure(meshes)

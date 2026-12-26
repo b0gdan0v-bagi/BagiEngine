@@ -4,7 +4,6 @@ that many images on disk, each with its provenance file. The editor bridge and t
 to a generator themselves. What a job becomes on a generator is the provider's (artgen_generators.py).
 """
 
-import hashlib
 import json
 import random
 import re
@@ -58,6 +57,7 @@ class Request:
     max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
     engine_program: str | Path | None = None  # judges the files of a model preset (artgen_model.py); None: no verdict
     blender_program: str | Path | None = None  # cleans the files of a model preset with a `cleanup` (artgen_blender.py)
+    app: str = ""  # the project the files are for, when the checkout that makes them is not it
 
 
 @dataclass
@@ -92,6 +92,12 @@ def check_request(request):
         raise RequestError(
             f"the preset '{request.preset.name}' asks for a cleanup in Blender and none is found: "
             f"pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json"
+        )
+    lods = (request.preset.cleanup or {}).get("lods")
+    if lods is not None and artgen_model.asks_for_levels(lods) and not request.engine_program:
+        raise RequestError(
+            f"the preset '{request.preset.name}' asks for levels of detail and there is no engine program to make them: "
+            f"pass --engine or set \"{artgen_model.ENGINE_SETTING}\" in tools/artgen/local.json"
         )
     if request.extra:
         if request.preset.kind == artgen_preset.KIND_MODEL:
@@ -148,16 +154,22 @@ def prepare_reference(request):
 
 
 def clean_variant(request, raw_bytes, raw_path, path):
-    """Writes the generator's model as `raw_path` and cleans it into `path` (artgen_blender.py); the `cleanup` record of the
-    provenance: {"ok", the script's report or "error", "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of
-    the run: the raw bytes are written as the variant itself, so what was waited or paid for is kept."""
+    """Writes the generator's model as `raw_path`, cleans it into `path` (artgen_blender.py) and has the engine make its levels of
+    detail there (artgen_model.py); the `cleanup` record of the provenance: {"ok", the script's report or "error", "lods",
+    "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of the run: the raw bytes are written as the variant
+    itself, so what was waited or paid for is kept. So are failing levels: the variant stays without them."""
     raw_path.write_bytes(raw_bytes)
-    raw = {"file": raw_path.name, "bytes": len(raw_bytes), "sha256": hashlib.sha256(raw_bytes).hexdigest()}
-    answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"))
+    raw = artgen_blender.raw_record(raw_path.name, raw_bytes)
+    answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"),
+                                        collision_parts=request.preset.cleanup.get("collisionParts"))
     if not answer["ok"]:
         path.write_bytes(raw_bytes)
         return {"ok": False, "error": answer["error"], "raw": raw}
-    return {**answer["report"], "raw": raw}
+    record = {**answer["report"], "raw": raw}
+    lods = artgen_model.cleanup_lods(request.engine_program, path, request.preset.cleanup.get("lods"))
+    if lods is not None:
+        record["lods"] = lods
+    return record
 
 
 def job_of(preset, subject, references=(), file_prefix="artgen"):
@@ -204,6 +216,8 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
     }
     if request.name:
         record["name"] = request.name
+    if request.app:
+        record["app"] = request.app
     if cost is not None:
         record["cost"] = artgen_spend.cost_record(cost)
     if reference:

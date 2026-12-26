@@ -2,12 +2,14 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -22,18 +24,24 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/ScenePick.h>
+#include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneEditorWidget.gen.hpp>
 #include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
@@ -49,8 +57,11 @@
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
+#include <Widgets/SceneEditor/SceneEditorSplit.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
+#include <Widgets/SceneEditor/WorldPieceEdit.h>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -135,6 +146,23 @@ namespace BECore {
         }
     }  // namespace
 
+    PanelCatalogEntry MakeSceneEditorCatalogEntry(IEditorPanel& panel) {
+        PanelCatalogEntry entry;
+        entry.id = EditorPanelIds::kSceneEditor;
+        entry.window = kSceneEditorWindowName;
+        entry.label = "Scene";
+        entry.icon = "list-tree";
+        entry.command = EditorCommandIds::kViewSceneEditor.View();
+        entry.place = PanelPlace::Left;
+        entry.pin = 1;
+        entry.panel = &panel;
+        entry.description = "The hierarchy of the scene and the inspector of the selected node";
+        entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
+        entry.width = kDefaultWindowWidth;
+        entry.height = kDefaultWindowHeight;
+        return entry;
+    }
+
     SceneEditorWidget::SceneEditorWidget() = default;
 
     SceneEditorWidget::~SceneEditorWidget() {
@@ -154,6 +182,7 @@ namespace BECore {
         Subscribe<ViewportEditClickEvent, &SceneEditorWidget::OnViewportClick>(this);
         Subscribe<ViewportBoxSelectEvent, &SceneEditorWidget::OnViewportBoxSelect>(this);
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
+        Subscribe<ViewportDeleteRequestEvent, &SceneEditorWidget::OnViewportDelete>(this);
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
         Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
         Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
@@ -174,7 +203,7 @@ namespace BECore {
         _prefabOverrides = MakeUnique<PrefabOverridesInspector>(_nodeFileImages != nullptr ? *_nodeFileImages : CoreManager::GetNodeFileImages(),
                                                                 _contentDocuments != nullptr ? *_contentDocuments : CoreManager::GetContentDocuments(),
                                                                 _nodeFileSync != nullptr ? *_nodeFileSync : CoreManager::GetNodeFileSync());
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
         _hostHandle = SceneEditorHostRegistry::GetInstance().Register(*this);
         if (_control == nullptr) {
             _control = &CoreManager::GetControlService();
@@ -189,6 +218,7 @@ namespace BECore {
             ImGui::PopID();
         });
         _panelHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kSceneEditor, *this);
+        _catalogHandle = PanelCatalog::GetInstance().Register(MakeSceneEditorCatalogEntry(*this));
         return true;
     }
 
@@ -257,13 +287,30 @@ namespace BECore {
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
         if (Scene* const scene = FindActiveScene()) {
+            const size_t first = out.size();
             AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
+            // What SaveActiveScene() refuses
+            const bool blocked = FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked();
+            for (size_t i = first; i < out.size(); ++i) {
+                out[i].blocked = blocked;
+            }
+        }
+    }
+
+    void SceneEditorWidget::SaveDocument(StringView id) {
+        // A dirty scene is written for its own row alone, which EditorDocuments may hold back; that save takes the pending elements with it
+        if (DocumentIdName(EditorDocumentKind::Scene, id) || (!History().IsDirty() && _uiFileSession.PendingCount() > 0)) {
+            // False leaves the rows dirty, which is all the caller of SaveAll needs to know
+            static_cast<void>(SaveActiveScene());
         }
     }
 
     void SceneEditorWidget::OnCommand(const EditorCommandEvent& event) {
         if (event.commandId == EditorCommandIds::kViewSceneEditor && (_open || !RefusePanelInLayout(EditorPanelIds::kSceneEditor, "Scene Editor"))) {
-            _open = !_open;
+            IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+            if (!_open || host == nullptr || !host->BringCoveredPanelToFront(EditorPanelIds::kSceneEditor)) {
+                _open = !_open;
+            }
         }
         // The same rule as the Save button: nothing to save while there are no unsaved changes, and nothing while the game plays on the scene
         if (event.commandId == EditorCommandIds::kSceneSave) {
@@ -293,6 +340,9 @@ namespace BECore {
         }
         if (event.commandId == EditorCommandIds::kSceneEditorAddNodeFile) {
             AddNodeFile(event.argument);
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorSelectNode) {
+            SelectNodeByPath(event.argument);
         }
         if (event.commandId == EditorCommandIds::kSceneEditorSelectionBack) {
             StepSelectionHistory(false);
@@ -407,6 +457,7 @@ namespace BECore {
             read.nodes.push_back(DescribeSelectedNode(*nodes[at]));
         }
         const SceneNode* const primary = _selection.Primary();
+        DropRemovedUIElement();
         if (primary != nullptr && primary == _uiSelectionNode && _selectedUIElement) {
             read.hasUIElement = true;
             read.uiNode = read.nodes.back().path;
@@ -437,7 +488,10 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnScenesWillRestore() {
-        if (_selectionAtPlay) {
+        // Objects may be made anew with no Stop, also during a Play, whose selection at Play then stays for its Stop
+        const PlaySession& session = CoreManager::GetPlaySession();
+        const bool stops = session.IsStopping();
+        if (stops && _selectionAtPlay) {
             _selectionToRestore = eastl::move(*_selectionAtPlay);
             _selectionAtPlay.reset();
         } else {
@@ -454,9 +508,9 @@ namespace BECore {
         _rectCapture.Release();
         _colliderCapture.Release();
         _ropeCapture.Release();
-        // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
+        // A Stop and a restart of the run throw away what was edited during the Play. Objects made anew otherwise keep the rects that wait for their file
         Scene* const scene = FindActiveScene();
-        if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
+        if (!stops && !session.IsRestarting() && scene != nullptr && scene == _lastScene) {
             _uiFileSession.Detach(*scene);
         } else {
             _uiFileSession.Clear();
@@ -533,9 +587,18 @@ namespace BECore {
             return;
         }
         if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
-            if (HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+            // Before the reveal: a window that was never drawn has adopted no scene, and adopting drops the selection
+            AdoptScene(scene);
+            if (!HierarchyPanel::Reveal(*scene, _hierarchy, event.scene, event.node)) {
+                return;
+            }
+            SyncSelection(*scene);
+            if (event.showEditor) {
                 _focusRequested = true;
-                SyncSelection(*scene);
+            } else {
+                // A closed or covered window announces nothing from its Update
+                AnnounceSelection(scene);
+                AnnounceUIElement(scene);
             }
         }
     }
@@ -546,11 +609,11 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
-        ScenePick::Hit hit = ScenePick::PickAt(*scene, event.x, event.y);
-        if (SceneNode* const zone = hit.node ? FindPreviewZoneNode(*hit.node) : nullptr) {
-            hit = {.node = zone};
-        }
+        const ScenePick::Hit hit = FindClickTarget(*scene, event);
         ApplyClick(_selection, hit.node, event.modifiers);
+        if (event.modifiers == 0) {
+            _clickedNodeId = hit.node ? hit.node->GetRuntimeId() : 0;
+        }
         _hierarchy.selected = _selection.Primary();
         if (!hit.node || !_selection.Contains(hit.node)) {
             return;  // a click on nothing, or a Ctrl+click that took the node out of the selection
@@ -561,6 +624,76 @@ namespace BECore {
         _hierarchy.selected = _selection.Primary();
         _focusRequested = true;
         SelectUIElement(*hit.node, hit.element);
+    }
+
+    ScenePick::Hit SceneEditorWidget::FindClickTarget(Scene& scene, const ViewportEditClickEvent& event) {
+        ScenePick::PickStack(scene, event.x, event.y, _clickHits);
+        _clickStack.clear();
+        for (ScenePick::Hit& hit : _clickHits) {
+            if (SceneNode* const zone = FindPreviewZoneNode(*hit.node)) {
+                hit = {.node = zone};
+            }
+            // The items of one zone count once
+            if (eastl::find(_clickStack.begin(), _clickStack.end(), hit.node) == _clickStack.end()) {
+                _clickStack.push_back(hit.node);
+            }
+        }
+        if (_clickStack.empty()) {
+            return {};
+        }
+        SceneNode* node = _clickStack.front();
+        if (event.repeat && event.modifiers == 0 && PruneSelection() && _selection.Count() == 1 && _selection.Primary()->GetRuntimeId() == _clickedNodeId) {
+            node = NextInStack({_clickStack.data(), _clickStack.size()}, _selection.Primary());
+        }
+        return *eastl::find_if(_clickHits.begin(), _clickHits.end(), [node](const ScenePick::Hit& hit) { return hit.node == node; });
+    }
+
+    void SceneEditorWidget::OnViewportDelete(const ViewportDeleteRequestEvent& /*event*/) {
+        if (Scene* const scene = FindActiveScene()) {
+            DeleteSelection(*scene);
+        }
+    }
+
+    void SceneEditorWidget::DeleteSelection(Scene& scene) {
+        // False also in remote mode and for a scene that is not adopted yet, where nothing is selected to speak of
+        if (!PruneSelection()) {
+            return;
+        }
+        const SceneNode* const root = &scene.GetRootNode();
+        const auto deletable = [root](const SceneNode* node) { return node != root && !node->HasEditorFlag(EditorFlags::Locked); };
+        const Span<SceneNode* const> selected = _selection.Nodes();
+        Vector<SceneNode*> targets;
+        for (SceneNode* const node : selected) {
+            // A node below another one that goes, goes with it
+            const bool goesWithAncestor =
+                eastl::any_of(selected.begin(), selected.end(), [&](const SceneNode* other) { return other != node && deletable(other) && HierarchyModel::IsSelfOrAncestorOf(other, node); });
+            if (deletable(node) && !goesWithAncestor) {
+                targets.push_back(node);
+            }
+        }
+        if (targets.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root and locked nodes stay");
+            return;
+        }
+
+        SceneEditHistory& history = History();
+        const bool grouped = targets.size() > 1;
+        if (grouped) {
+            history.BeginGroup(scene, "Delete {} nodes"_format(targets.size()));
+        }
+        for (SceneNode* const node : targets) {
+            HierarchyModel::ApplyOperation(scene, {.kind = HierarchyModel::OperationKind::Delete, .node = node}, &history);
+        }
+        if (grouped) {
+            history.EndGroup();
+        }
+
+        // A node made later may take the address of a deleted one: nothing kept of the tree is used again
+        ForgetTreePointers();
+        _selection.Clear();
+        _hierarchy.selected = nullptr;
+        AnnounceSelection(&scene);
+        AnnounceUIElement(&scene);
     }
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
@@ -687,6 +820,25 @@ namespace BECore {
                 return;
             }
             why = Format("the node file '{}' is not placed: {}", ref, added.error());
+        }
+        LOG_WARNING("SceneEditor: {}", why);
+        EditorToastEvent::Emit(ToastLevel::Warning, why);
+    }
+
+    void SceneEditorWidget::SelectNodeByPath(StringView path) {
+        Scene* const scene = FindActiveScene();
+        String why;
+        if (FindRemote() != nullptr) {
+            why = "the editor is attached to another program: no local node is selected";
+        } else if (scene == nullptr) {
+            why = "there is no active scene";
+        } else if (const auto found = FindSceneNodeByPath(scene->GetRootNode(), path); !found) {
+            why = Format("'{}' is no node path: {}", ShownClientText(path), found.error());
+        } else if (*found == nullptr) {
+            why = Format("no node of the scene is at '{}'", ShownClientText(path));
+        } else {
+            OnSelectRequest(SelectSceneNodeRequestEvent(scene, *found));
+            return;
         }
         LOG_WARNING("SceneEditor: {}", why);
         EditorToastEvent::Emit(ToastLevel::Warning, why);
@@ -854,8 +1006,9 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnNodeAdded(const SceneNodeAddedEvent& event) {
-        if (event.scene != nullptr && event.scene == CoreManager::GetSceneManager().GetActiveScene()) {
-            _hierarchy.revealNode = event.parent;
+        Scene* const scene = CoreManager::GetSceneManager().GetActiveScene();
+        if (scene != nullptr && event.scene == scene && FindRemote() == nullptr) {
+            SelectRevealed(*scene, event.node);
         }
     }
 
@@ -929,6 +1082,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::AnnounceUIElement(const Scene* scene) {
+        DropRemovedUIElement();
         const SceneNode* const node = _hierarchy.selected;
         // The inspector drops a UI selection that belongs to another node only when it draws, so the pair is checked here as well
         const UIElement* const element = node != nullptr && node == _uiSelectionNode ? _selectedUIElement.Get() : nullptr;
@@ -957,7 +1111,7 @@ namespace BECore {
         }
         _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
-        // Also while the window is closed: a switch of the active scene (the Scenes panel) leaves the selection in a scene that is no longer shown, and the other panels follow it
+        // Also while the window is closed: a switch of the active scene (the scene switcher) leaves the selection in a scene that is no longer shown, and the other panels follow it
         Scene* const active = FindActiveScene();
         if (remote == nullptr && _lastScene != nullptr && active != _lastScene) {
             AdoptScene(active);
@@ -999,7 +1153,10 @@ namespace BECore {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        const bool shown = ImGui::Begin("Scene Editor", &_open, flags);
+        const bool shown = ImGui::Begin(kSceneEditorWindowName, &_open, flags);
+        if (IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get()) {
+            host->DrawPanelHeader(EditorPanelIds::kSceneEditor);
+        }
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
@@ -1029,7 +1186,12 @@ namespace BECore {
 
         PanelBarsRegistry::Draw(kToolbarAsset);
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
+        // The window itself, where a pick in the viewport leaves the focus: the hierarchy's child has a key of its own
+        if (ImGui::IsWindowFocused() && DeleteKeyPressed()) {
+            DeleteSelection(*scene);
+        }
+
+        SceneEditorSplit::BeginHierarchy();
 
         HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
@@ -1043,8 +1205,7 @@ namespace BECore {
         AnnounceSelection(scene);
         AnnounceUIElement(scene);
 
-        ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), true);
+        SceneEditorSplit::BeginInspector();
 
         DrawSelectionPath(*scene);
         if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
@@ -1087,6 +1248,10 @@ namespace BECore {
             // A removed subtree may have held the canvas element in the inspector (the dialogs find their node again every frame)
             ResetUISelection();
             _hierarchy.nodeRemoved = false;
+        }
+        if (_hierarchy.deleteRequested) {
+            _hierarchy.deleteRequested = false;
+            DeleteSelection(scene);
         }
         if (_hierarchy.addNodeRequested) {
             _hierarchy.addNodeRequested = false;
@@ -1133,16 +1298,27 @@ namespace BECore {
         _uiSelectionNode = nullptr;
     }
 
+    void SceneEditorWidget::DropRemovedUIElement() {
+        // The node is read only while it is the selected one, which is known to be alive
+        if (!_selectedUIElement || _uiSelectionNode == nullptr || _uiSelectionNode != _hierarchy.selected) {
+            return;
+        }
+        const IntrusivePtr<UICanvasComponent> canvas = _uiSelectionNode->GetComponent<UICanvasComponent>();
+        if (!canvas || !canvas->GetRoot().HasInSubtree(*_selectedUIElement)) {
+            ResetUISelection();
+        }
+    }
+
     bool SceneEditorWidget::RenderUIElements(UICanvasComponent& canvas) {
         bool changed = false;
         if (ImGui::TreeNodeEx("UI elements", ImGuiTreeNodeFlags_DefaultOpen)) {
             DrawUIFileStatus();
-            ImGui::BeginChild("##ui_tree", ImVec2(0.0f, kUITreeHeight), true);
+            ImGui::BeginChild("##ui_tree", ImVec2(0.0f, kUITreeHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
             DrawUIElementTree(canvas, _selectedUIElement);
             ImGui::EndChild();
 
             if (_selectedUIElement) {
-                if (ImGui::CollapsingHeader("Rect", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (SectionHeader("Rect", ImGuiTreeNodeFlags_DefaultOpen)) {
                     const UIRectSpec before = _selectedUIElement->style.rect;
                     changed = InspectUIRect(canvas, *_selectedUIElement, _inexactUIElement);
                     if (changed) {
@@ -1185,7 +1361,13 @@ namespace BECore {
         }
         const auto& components = selected->GetComponents();
         _edits.InspectCards(*selected, components.size());
-        PoolString componentToRemove;
+        // What a card asked to remove or to move, held while the list it is in changes
+        IntrusivePtr<IComponent> asked;
+        Optional<size_t> moveTo;
+        const ScopedNamesOnLeft namesOnLeft;
+        // A piece a world's card asked for, held the same way
+        IntrusivePtr<IComponent> world;
+        Optional<WorldPieceRequest> piece;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();
@@ -1201,7 +1383,14 @@ namespace BECore {
                     changed = true;
                     highlights.Dismiss(nodeId, typeMeta.typeName, kCanvasElementsField);
                 }
-                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName};
+                // Pieces are opened in authored data only, as overrides are
+                if (typeMeta.typeHash == WorldStreamingComponent::GetStaticTypeMeta().typeHash && CoreManager::GetPlaySession().IsEditing()) {
+                    if (const Optional<WorldPieceRequest> request = DrawWorldPieces(static_cast<const WorldStreamingComponent&>(*component))) {
+                        world = component;
+                        piece = request;
+                    }
+                }
+                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName, ComponentOrdinalOf(*selected, *component), &AgentChanges::GetInstance()};
                 ComponentBaseline* baseline = &_componentDefaults;
                 if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
                     baseline = prefab;
@@ -1218,21 +1407,47 @@ namespace BECore {
             if (answer.applyToPrefab) {
                 prefab->RequestApplyComponent(*component);
             }
-            if (answer.remove) {
-                componentToRemove = PoolString::Intern(typeMeta.typeName);
+            if (answer.remove || answer.moveTo) {
+                asked = component;
+                moveTo = answer.moveTo;
                 break;
             }
         }
 
-        if (!componentToRemove.Empty()) {
-            History().RemoveComponent(*_lastScene, *selected, componentToRemove.ToStringView());
+        if (asked) {
+            // The marks name a component by its place among its class, which now is another one's
+            if (asked->AllowsSeveral()) {
+                highlights.DismissType(nodeId, asked->GetTypeMeta().typeName);
+            }
+            if (moveTo) {
+                History().MoveComponent(*_lastScene, *selected, *asked, *moveTo);
+            } else {
+                History().RemoveComponent(*_lastScene, *selected, *asked);
+            }
             _edits.Release();
+        } else if (piece) {
+            ApplyWorldPieceRequest(static_cast<const WorldStreamingComponent&>(*world), *piece);
         } else if (prefab != nullptr && prefab->HasRequest()) {
             // After the cards, which read the fields and hold what a revert may remove
             ApplyPrefabRequest(*selected);
         }
 
         ImGui::EndDisabled();
+    }
+
+    void SceneEditorWidget::ApplyWorldPieceRequest(const WorldStreamingComponent& world, const WorldPieceRequest& request) {
+        if (request.open) {
+            const NodeFileLoader loader = MakeNodeFileLoader();
+            if (const auto opened = OpenWorldPiece(History(), world, request.piece, loader); !opened) {
+                LOG_WARNING("SceneEditor: {}", opened.error());
+                EditorToastEvent::Emit(ToastLevel::Warning, opened.error());
+                return;
+            }
+        } else if (!CloseWorldPiece(History(), world, request.piece)) {
+            return;
+        }
+        // The click was in the inspector, yet the step is the scene's: the chords take it back at once
+        EditorUndoRegistry::GetInstance().FocusScene();
     }
 
     void SceneEditorWidget::ApplyPrefabRequest(SceneNode& node) {

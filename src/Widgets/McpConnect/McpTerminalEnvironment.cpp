@@ -19,7 +19,7 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL
         McpServer* const server = McpConnectHost::GetInstance().GetServer();
         if (server != nullptr && server->IsRunning()) {
-            McpServer::IssuedClient client = server->IssueClient(kTerminalClientPrefix);
+            McpServer::IssuedClient client = server->IssueClient(kTerminalClientPrefix, McpClientLifetime::EndsWithEditor);
             return McpTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", server->GetPort()), std::move(client.token), std::move(client.name), McpConnectHost::GetInstance().GetGeneration()};
         }
 #endif

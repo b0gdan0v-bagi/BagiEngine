@@ -69,6 +69,18 @@ namespace BECore::Tests {
   </set></state></states></component>
 </components></node>)";
 
+        /// Two marks of one name: only a node path tells the second from the first
+        constexpr StringView kTwinsItem = R"(<node name="Twins"><components>
+  <component type="TransformComponent"/><component type="RectComponent" width="10" height="20"/>
+  <component type="ItemStatesComponent"><states><state name="selected"><set>
+    <override node="Mark[1]" value="false"/>
+    <override node="Mark/" component="RectComponent" property="width" value="14"/>
+  </set></state></states></component>
+</components><children>
+  <node name="Mark"><components><component type="TransformComponent"/><component type="RectComponent" width="4" height="4"/></components></node>
+  <node name="Mark"><components><component type="TransformComponent"/><component type="RectComponent" width="4" height="4"/></components></node>
+</children></node>)";
+
         constexpr StringView kStateBoardNodes = R"(<node name="Board"><components><component type="ItemBoardComponent" prefab="Marked"><moves>
   <move from="Hand" to="Discard" duration="0.5" ease="Linear"/>
 </moves></component></components><children>
@@ -98,6 +110,7 @@ namespace BECore::Tests {
             _folder.Write("Marked.xml", String(kMarkedItem));
             _folder.Write("Broken.xml", String(kBrokenItem));
             _folder.Write("Faced.xml", String(kFacedItem));
+            _folder.Write("Twins.xml", String(kTwinsItem));
         }
 
         void TearDown() override {
@@ -173,6 +186,18 @@ namespace BECore::Tests {
         ExpectColor(ItemNode(1), 100, 50, 0);
         Step(0.25);
         ExpectPlain(1, {105.0f, 50.0f});
+    }
+
+    TEST_F(ItemBoardStateTest, AnOverrideNamesItsNodeByANodePath) {
+        Show({InStates(MakeBoardItem(1, "Hand"_intern, 0, {}, "Twins"_intern), {"selected"_intern})});
+
+        const auto& marks = ItemNode(1).GetChildren();
+        ASSERT_EQ(marks.size(), 2u);
+        EXPECT_TRUE(marks[0]->IsVisible());
+        EXPECT_FALSE(marks[1]->IsVisible());
+        // A `/` after the last name is taken
+        EXPECT_FLOAT_EQ(WidthOf(*marks[0]), 14.0f);
+        EXPECT_FLOAT_EQ(WidthOf(*marks[1]), 4.0f);
     }
 
     TEST_F(ItemBoardStateTest, AnItemStaysLiftedWhileItFliesAlongItsOwnAxes) {

@@ -254,7 +254,7 @@ class TargetTest(DeployTestCase):
         # The page has no shader tools: the desktop build that cooks them comes first, and the page's configure names its folder
         self.assertTrue(lines[0].endswith("cmake --preset macos-release"), lines[0])
         self.assertTrue(lines[1].endswith("cmake --build --preset macos-release --target BagiMahjongCook"), lines[1])
-        self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir}/build/macos-release/cooked/BagiMahjong", lines[2])
+        self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir / 'build' / 'macos-release' / 'cooked' / 'BagiMahjong'}", lines[2])
         self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[3])
         self.assertIn("--app BagiMahjong", lines[4])
         self.assertEqual(runner.calls, [])
@@ -589,7 +589,8 @@ class AlltestsRunner(FakeRunner):
             self.calls.append((list(command), Path(cwd)))
             if self.status:
                 data = alltests_results.load(self.results, "checkout")
-                data["results"][self.commit] = {"status": self.status, "preset": "macos-debug-all", "finished": "2026-11-25T10:00:00Z", "failed": self.failed}
+                data["results"][self.commit] = {"status": self.status, "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                                                "finished": "2026-11-25T10:00:00Z", "failed": self.failed}
                 alltests_results.save(self.results, data)
             return SimpleNamespace(returncode=self.code if self.code is not None else (0 if self.status == "green" else 3))
         return super().__call__(command, cwd, check)
@@ -607,7 +608,8 @@ class GateRunsTestsTest(DeployTestCase):
 
     def record(self, commit: str, status: str, failed=()):
         data = alltests_results.load(self.results, "checkout")
-        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "finished": "2026-11-25T09:00:00Z", "failed": list(failed)}
+        data["results"][commit] = {"status": status, "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                                   "finished": "2026-11-25T09:00:00Z", "failed": list(failed)}
         alltests_results.save(self.results, data)
 
     def deploy(self, runner: FakeRunner, *argv: str):
@@ -638,6 +640,16 @@ class GateRunsTestsTest(DeployTestCase):
         code, _, err, _ = self.deploy(runner)
         self.assertEqual(code, 0, err)
         self.assertFalse([call for call in runner.calls if len(call[0]) > 1 and Path(call[0][1]).name == "alltests.py"])
+
+    def test_a_green_record_that_does_not_name_its_presets_is_run_again(self):
+        data = alltests_results.empty_results("checkout")
+        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "finished": "2026-11-25T09:00:00Z", "failed": []}
+        alltests_results.save(self.results, data)
+        runner = AlltestsRunner(self.results, GREEN_COMMIT)
+        code, _, err, _ = self.deploy(runner)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(Path(runner.calls[0][0][1]).name, "alltests.py")
+        self.assertEqual(runner.calls[-1][0][:2], [RAILWAY_PATH, "up"])
 
     def test_a_red_record_is_run_again_and_a_green_result_deploys(self):
         self.record(GREEN_COMMIT, "red", ["Core.Flaky"])
@@ -903,8 +915,10 @@ class AlltestsGateTest(DeployTestCase):
         super().setUp()
         self.results = Path(self._temp.name) / "results.json"
         data = alltests_results.empty_results("source")
-        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "finished": "2026-11-19T10:00:00Z", "failed": []}
-        data["results"][OTHER_COMMIT] = {"status": "red", "preset": "macos-debug-all", "finished": "2026-11-19T11:00:00Z", "failed": ["Core.Sorts"]}
+        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                                        "finished": "2026-11-19T10:00:00Z", "failed": []}
+        data["results"][OTHER_COMMIT] = {"status": "red", "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                                        "finished": "2026-11-19T11:00:00Z", "failed": ["Core.Sorts"]}
         alltests_results.save(self.results, data)
         (self.source / "dist").mkdir()
 

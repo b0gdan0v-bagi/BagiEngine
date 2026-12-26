@@ -24,12 +24,6 @@ namespace BECore {
             return box.height + 2 * FontAtlas::kPadding;
         }
 
-        /// The box of the outline picture of a glyph with @p ink: @p radius pixels more on every side
-        GlyphBox Grown(const GlyphBox& ink, int radius) {
-            const auto grow = static_cast<uint32_t>(radius);
-            return {ink.width + 2 * grow, ink.height + 2 * grow, ink.offsetX - radius, ink.offsetY - radius};
-        }
-
         uint32_t NextPowerOfTwo(uint32_t value) {
             uint32_t result = FontAtlas::kMinPageSize;
             while (result < value) {
@@ -105,7 +99,7 @@ namespace BECore {
                 _glyphs[glyph] = AtlasGlyph{};  // no ink: remembered, so it is not drawn again
                 continue;
             }
-            const GlyphBox picture = _outlinePixels > 0 ? Grown(ink, _outlinePixels) : ink;
+            const GlyphBox picture = _outlinePixels > 0 ? GlyphOutline::GrownBox(ink, _outlinePixels) : ink;
             if (PaddedWidth(picture) > _pageSize || PaddedHeight(picture) > _pageSize) {
                 LOG_ERROR("FontAtlas: a glyph of '{}' at {} px is {}x{}, larger than a {} px page", _font->GetPath().ToStringView(), _pixelSize, picture.width, picture.height, _pageSize);
                 _glyphs[glyph] = AtlasGlyph{};

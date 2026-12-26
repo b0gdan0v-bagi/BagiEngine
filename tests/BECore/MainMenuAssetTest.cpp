@@ -89,8 +89,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped menu asset hosted by a real `AssetPanelWidget` over its real models and a fake editor host, drawn inside a window with a menu bar the way
-    /// `EditorLayoutWidget` does; items are found by the labels of `ImGuiItemIndex` and clicked with the mouse
+    /// The shipped menu asset hosted by a real `AssetPanelWidget` over its real models and a fake editor host, drawn into the menu bar of a host window, which
+    /// stands in for the popup of the toolbar's menu button; items are found by the labels of `ImGuiItemIndex` and clicked with the mouse
     class MainMenuAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -154,7 +154,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(_host->layouts->Save(name, kProbeLayoutText).has_value());
         }
 
-        /// What the editor does in a frame: the widget updates, then the host window draws the bar between `BeginMenuBar` and `EndMenuBar`
+        /// A frame in the editor's order: the widget updates its models before anything draws the bar
         void Frame() {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
@@ -166,12 +166,27 @@ namespace BECore::Tests {
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_MenuBar;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
                 if (ImGui::BeginMenuBar()) {
+                    if (_captureText) {
+                        ImGui::LogToBuffer();
+                    }
                     PanelBarsRegistry::Draw(kAsset);
+                    if (_captureText) {
+                        _drawnText = ImGui::GetCurrentContext()->LogBuffer.c_str();
+                        ImGui::LogFinish();
+                    }
                     ImGui::EndMenuBar();
                 }
             }
             ImGui::End();
             ImGui::Render();
+        }
+
+        /// The text the bar and its open menus draw in one more frame: a text of a menu is no item of the index
+        String DrawnText() {
+            _captureText = true;
+            Frame();
+            _captureText = false;
+            return _drawnText;
         }
 
         void Settle() {
@@ -235,6 +250,8 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         CommandRecorder _commands;
+        bool _captureText = false;
+        String _drawnText;
     };
 
     TEST_F(MainMenuAssetTest, TheMenusAreTitlesInTheBarAndQuitRunsItsCommandAfterFileOpens) {
@@ -466,7 +483,7 @@ namespace BECore::Tests {
             previous = item->minY;
         }
         for (const EditorCommand& command : GetEditorCommands()) {
-            if (command.inMenu) {
+            if (command.inMenu && command.category != EditorCommandCategory::View) {
                 EXPECT_EQ(FindRow(command.title), nullptr) << String(command.title).c_str() << " is not a View item";
             }
         }
@@ -623,6 +640,32 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("view"), nullptr);
     }
 
+    TEST_F(MainMenuAssetTest, TheBuildMenuSaysWhyThereIsNoExport) {
+        const ScopedEngineTools tools(false);
+        const ScopedExportPackage package(false);
+        const ScopedProjectTemplates templates(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("view.export");
+        ASSERT_TRUE(reason);
+        const StringView firstLine = reason->substr(0, reason->find('\n'));
+
+        ASSERT_NO_FATAL_FAILURE(Click("build"));
+        const String drawn = DrawnText();
+        EXPECT_NE(drawn.find(firstLine.data(), 0, firstLine.size()), String::npos) << drawn.c_str();
+    }
+
+    TEST_F(MainMenuAssetTest, TheBuildMenuGivesNoReasonWhereExportIsOffered) {
+        const ScopedEngineTools tools(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("build"));
+
+        const String drawn = DrawnText();
+        const EditorCommand* const row = FindEditorCommand(EditorCommandIds::kViewExport);
+        ASSERT_NE(row, nullptr);
+        EXPECT_NE(drawn.find(row->title.data(), 0, row->title.size()), String::npos) << drawn.c_str();
+        EXPECT_EQ(drawn.find("export tool"), String::npos) << drawn.c_str();
+    }
+
     TEST_F(MainMenuAssetTest, ASteadyFrameWithACategoryMenuOpenAllocatesNothing) {
         EditorChordText chords;
         ASSERT_NO_FATAL_FAILURE(StartWidget());
@@ -678,6 +721,29 @@ namespace BECore::Tests {
 
         _handle.Reset();
         EXPECT_TRUE(chords.ChordOf(kPauseId).empty());
+    }
+
+    TEST_F(EditorChordTextTest, APanelIsOpenAsTheHostsListSaysAndTheAgentByTheShownChatColumn) {
+        PanelListRow console;
+        console.command = EditorCommandIds::kViewConsole.View();
+        console.open = true;
+        PanelListRow profiler;
+        profiler.command = EditorCommandIds::kViewProfiler.View();
+        _host->places = {console, profiler};
+        EditorChordText chords;
+
+        EXPECT_TRUE(chords.IsPanelOpen(EditorCommandIds::kViewConsole.View()));
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewProfiler.View()));
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kPlayPause.View())) << "a command that shows no panel";
+
+        _host->hasChatColumn = true;
+        _host->chatColumnShown = true;
+        EXPECT_TRUE(chords.IsPanelOpen(EditorCommandIds::kViewAgent.View()));
+        _host->chatColumnShown = false;
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewAgent.View()));
+
+        _handle.Reset();
+        EXPECT_FALSE(chords.IsPanelOpen(EditorCommandIds::kViewConsole.View()));
     }
 
     TEST_F(EditorChordTextTest, InstallsItselfForThePanelsAndUninstallsWhenItEnds) {

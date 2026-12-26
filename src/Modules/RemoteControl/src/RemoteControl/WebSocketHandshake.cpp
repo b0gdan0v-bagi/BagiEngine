@@ -37,19 +37,6 @@ namespace BECore {
             return HandshakeError{status, std::move(message)};
         }
 
-        /// `http://127.0.0.1:3000` and `https://localhost`; a path after the authority is tolerated. The `null` origin of a file page is not loopback.
-        bool IsLoopbackOrigin(StringView origin) {
-            StringView rest;
-            if (origin.starts_with("http://")) {
-                rest = origin.substr(7);
-            } else if (origin.starts_with("https://")) {
-                rest = origin.substr(8);
-            } else {
-                return false;
-            }
-            return IsLoopbackAuthority(rest.substr(0, rest.find('/')));
-        }
-
         /// An origin split into the parts that are compared: `scheme://host[:port]`
         struct ParsedOrigin {
             String scheme;       // lower case
@@ -281,6 +268,20 @@ namespace BECore {
             }
         }
         return AsciiText::EqualsIgnoreCase(host, "127.0.0.1") || AsciiText::EqualsIgnoreCase(host, "localhost") || host == "[::1]";
+    }
+
+    bool IsLoopbackOrigin(StringView origin) {
+        constexpr StringView kHttp = "http://";
+        constexpr StringView kHttps = "https://";
+        StringView rest;
+        if (origin.starts_with(kHttp)) {
+            rest = origin.substr(kHttp.size());
+        } else if (origin.starts_with(kHttps)) {
+            rest = origin.substr(kHttps.size());
+        } else {
+            return false;
+        }
+        return IsLoopbackAuthority(rest.substr(0, rest.find('/')));
     }
 
     String QuoteForMessage(StringView text) {

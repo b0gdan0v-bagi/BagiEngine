@@ -22,9 +22,9 @@ class WindowsGame(FakeGame):
     """A FakeGame built for Windows: the executable is an .exe, the one library is the Vulkan loader; with the engine's version header
     and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
-        super().__init__(root, preset, version)
-        self.executable = self.executable.rename(self.executable.with_name(f"{TARGET}.exe"))
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None, target: str = TARGET):
+        super().__init__(root, preset, version, target)
+        self.executable = self.executable.rename(self.executable.with_name(f"{target}.exe"))
         self.library = self.library.rename(self.library.with_name("vulkan-1.dll"))
         # Through the data: a path of a Windows host has backslashes in the JSON text
         data = json.loads(self.manifest.read_text(encoding="utf-8"))
@@ -134,7 +134,7 @@ def test_a_compiler_runtime_is_refused_and_the_old_package_stays(tmp_path, binar
 
 
 def test_the_libraries_of_windows_pass(tmp_path):
-    system = ["msvcrt.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "USER32.dll", "bcrypt.dll"]
+    system = ["msvcrt.dll", "msvcp_win.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "USER32.dll", "bcrypt.dll"]
 
     make(WindowsGame(tmp_path), tmp_path / "out", imports=imports_of(BagiEngine=system))
 
@@ -386,7 +386,7 @@ def test_run_starts_an_app_package_as_its_own_config_says(tmp_path, monkeypatch,
 
 
 @pytest.mark.parametrize("name", ["../BagiEngine/BagiEngine.exe", "BagiEngine/Other.exe", "x/BagiEngine/BagiEngine.exe",
-                                  "BagiEngine/BagiEngine.bat", "../../..exe", "./..exe", "..\\..\\..exe", "a\\b/a\\b", "/", "Game/"])
+                                  "BagiEngine/BagiEngine.bat", "../../..exe", "./..exe", "..\\..\\..exe", "a\\b/a\\b", "/", "Game/", "C:/C:.exe"])
 def test_only_the_executable_of_the_package_folder_counts(name):
     assert not package_windows.is_app_executable(name)
 

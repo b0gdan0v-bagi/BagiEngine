@@ -64,6 +64,7 @@ namespace BECore::Tests::GpuPass {
                 device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
             }
             device->SetTexture(5, *white);  // the environment's slot: the shader declares it, so a draw that leaves it unbound is dropped
+            device->SetTexture(6, *white);  // the ambient occlusion's, the same
         }
 
         static FrameConstants LightFacing(const Vec3& toLight) {
@@ -328,9 +329,9 @@ namespace BECore::Tests::GpuPass {
     }
 
     /// The sample model (tests/BECore/ModelData/make_sample_glb.py) from its file to the screen: the bar stands at rest, `bend` at 1 s lays its
-    /// upper half out to the left, and the plate no joint moves stays
-    inline void ExpectTheSampleModelToBeDrawnInItsPose(IRenderer& backend) {
-        const Vector<uint8_t> bytes = ReadFileBytes(Path(__FILE__).Parent().Parent() / "BECore" / "ModelData" / "sample_rig.glb");
+    /// upper half out to the left, and the plate no joint moves stays. A page, which has no source tree, preloads the file and names it in @p file
+    inline void ExpectTheSampleModelToBeDrawnInItsPose(IRenderer& backend, const Path& file = Path(__FILE__).Parent().Parent() / "BECore" / "ModelData" / "sample_rig.glb") {
+        const Vector<uint8_t> bytes = ReadFileBytes(file);
         const std::expected<ModelData, String> imported = ImportGlb({bytes.data(), bytes.size()});
         ASSERT_TRUE(imported.has_value()) << imported.error().c_str();
         const ModelData& model = *imported;

@@ -72,8 +72,15 @@ namespace BECore {
 
         void OnAttached() override;
         void OnDetached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
         void OnDraw() override;
+        bool KeepsPlaceOnOriginShift() const override {
+            return true;
+        }
         void OnPropertyWritten(StringView field) override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
         bool WantsInspectorWrites() const override {
             return true;
         }
@@ -86,25 +93,25 @@ namespace BECore {
 
         /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the loaded skeleton lacks; while
         /// none is loaded any name is taken
-        bool Play(PoolString clip, const SkeletonPlay& options = {}, PoolString layer = {});
+        BE_CPP_ONLY("a call carries no SkeletonPlay") bool Play(PoolString clip, const SkeletonPlay& options = {}, PoolString layer = {});
 
         /// Leaves the layer without a clip, fading to what is below over @p fade seconds (none: the component's `fade`)
-        bool Stop(PoolString layer = {}, Optional<float> fade = {});
+        BE_FUNCTION bool Stop(PoolString layer = {}, Optional<float> fade = {});
 
         /// The weight of a layer over the base, which has none: false for the base too
-        bool SetLayerWeight(PoolString layer, float weight);
+        BE_FUNCTION bool SetLayerWeight(PoolString layer, float weight);
 
         /// Seeks the layer's clip, with no events; false without a skeleton or a clip on the layer
-        bool SetTime(float seconds, PoolString layer = {});
+        BE_FUNCTION bool SetTime(float seconds, PoolString layer = {});
 
         /// Seconds into the layer's clip; 0 while nothing plays there
-        [[nodiscard]] float GetTime(PoolString layer = {}) const;
+        BE_FUNCTION [[nodiscard]] float GetTime(PoolString layer = {}) const;
 
         /// The layer's clip does not loop and stands at its end
-        [[nodiscard]] bool IsFinished(PoolString layer = {}) const;
+        BE_FUNCTION [[nodiscard]] bool IsFinished(PoolString layer = {}) const;
 
         /// The skeleton that plays: null before the first update, without a path and when it failed to load
-        [[nodiscard]] const IntrusivePtr<SkeletonResource>& GetResource() const {
+        BE_CPP_ONLY("a call carries no SkeletonResource") [[nodiscard]] const IntrusivePtr<SkeletonResource>& GetResource() const {
             return _resource;
         }
 
@@ -131,6 +138,10 @@ namespace BECore {
 
         /// The player over the pose with a track per layer, set up from the fields; made again when the list of layers changed (a player only gains tracks)
         void MakePlayer();
+
+        /// Moves the tracks of the player to the times a run state gave, once
+        void SeekKeptTimes();
+        void ForgetKeptTime(uint32_t track);
 
         /// The masks and the weights of the layers
         void Configure();
@@ -168,6 +179,7 @@ namespace BECore {
         Vector<uint32_t> _skinIndices;
         Vector<SkeletonEvents::SkeletonClipEventFired> _emitting;
         Vector<Unknown> _reported;
+        Vector<float> _keptTimes;  // of a run state: seconds into each track's clip, until a player takes them
         bool _isPoseStale = false;
         bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`
         bool _hasWarnedNoTransform = false;

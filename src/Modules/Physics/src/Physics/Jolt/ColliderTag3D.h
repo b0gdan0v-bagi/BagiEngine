@@ -23,7 +23,15 @@ namespace BECore {
         ColliderComponent* collider = nullptr;
         uint64_t category = 0;  // the bit of the collider's layer
         uint64_t mask = 0;      // the bits of the layers it meets
+        // Of a shape of several parts, each a leaf with this tag: contacts and sensors report the collider, not the sub shapes. Read on the main thread only
+        bool perCollider = false;
+        uint32_t serial = 0;  // given with the tag, unique in the world: the order of the collider among the visitors of a sensor
     };
+
+    /// Whether the two meet, in a contact or a sensor pair: each must be in the other's mask, as in 2D
+    inline bool Meets(const ColliderTag3D& first, const ColliderTag3D& second) {
+        return (first.category & second.mask) != 0 && (second.category & first.mask) != 0;
+    }
 
     /// The user data of every body of a 3D world: the node of what it was made for, a RigidBodyComponent or a CharacterControllerComponent
     inline uint64_t ToBodyUserData3D(SceneNode& node) {

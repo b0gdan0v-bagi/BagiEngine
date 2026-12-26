@@ -1,8 +1,11 @@
 #pragma once
 
+#include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 #include <expected>
 
@@ -75,6 +78,30 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, PropertyError> SetProperty(TypedRef root, StringView path, const PropertyValue& value, const SetOptions& options = {});
     [[nodiscard]] std::expected<void, PropertyError> SetProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, const SetOptions& options = {});
+
+    /**
+     * @brief Gives @p access the whole value at @p path, for a type that has an editing rule of its own and is no leaf (`UIColor`)
+     *
+     * The path is followed as `GetProperty` follows it, and with @p write it is refused as `SetProperty` refuses (a const root, `readonly`, `hidden`). A path that ends at anything but a value
+     * of exactly @p type is `not_a_value` for a struct, a list or a map and `type_mismatch` for a leaf. @p access gets the object during the call only and changes it only with @p write; it is
+     * not called for a refused access.
+     */
+    [[nodiscard]] std::expected<void, PropertyError> AccessValue(TypedRef root, StringView path, FieldTypeId type, bool write, FunctionRef<void(void* value)> access);
+
+    /// The reference to a node or to a component that a path ends at
+    struct PropertyReference {
+        ReferenceTarget target = ReferenceTarget::Node;
+        /// The class of the component; empty for a node
+        StringView typeName;
+    };
+
+    /**
+     * @brief The node or component reference @p path ends at, empty for a path that ends at another value. Changes and interns nothing
+     *
+     * The path is followed and refused as a write of it would be (a const root, `readonly`, `hidden`), so that a caller that changes something else
+     * for the write, such as giving a node an id, asks first.
+     */
+    [[nodiscard]] std::expected<Optional<PropertyReference>, PropertyError> FindWritableReference(TypedRef root, StringView path);
 
     /// What an edit of a list did: the position the element went in at or came out of, and the elements the list holds after it
     struct ListEditResult {

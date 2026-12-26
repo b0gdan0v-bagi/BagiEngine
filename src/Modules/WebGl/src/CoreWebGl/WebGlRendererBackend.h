@@ -9,6 +9,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreWebGl/WebGlDevice.h>
+#include <CoreWebGl/WebGlFrameTimer.h>
 #include <CoreWebGl/WebGlImGuiRenderer.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlRenderTarget.h>
@@ -64,6 +65,7 @@ namespace BECore {
         void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
+        [[nodiscard]] ImageDecodeFunction GetPoolImageDecoder() const override;
         using IRenderer::CreateTexture;
         /// A texture still held at Destroy() loses its GL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
@@ -207,12 +209,15 @@ namespace BECore {
         Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
         // The context draws into GL_RGBA16F
         bool _floatTargets = false;
+        // The highest anisotropy level the context of now samples at
+        uint32_t _maxAnisotropy = 1;
         // What the textures and the targets own in the context
         WebGlObjects _objects;
         // Bound by SetRenderTarget(), null for the back buffer
         IntrusivePtr<WebGlRenderTarget> _boundTarget;
         IntrusivePtr<WebGlDevice> _gpuDevice;
         GpuPainter2D _painter;
+        WebGlFrameTimer _frameTimer;
         WebGlImGuiRenderer _imgui;
         // The output the 2D draws are in, until something else draws: GL has no pass object to keep open
         Optional<WebGlColorTarget> _drawTarget;

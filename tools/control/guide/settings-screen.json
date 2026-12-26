@@ -1,0 +1,16 @@
+[
+{"type": "UIPages", "name": "Pages", "bind": "page", "anchor": "Stretch", "color": "@background", "children": [
+  {"type": "UIElement", "name": "home", "anchor": "Stretch", "children": [
+    {"type": "UIElement", "name": "OpenSettings", "anchor": "Center", "width": "360", "height": "64", "color": "@panel", "components": [
+      {"type": "UIInputClicker", "action": "ShowPage", "value": "settings"},
+      {"type": "UITextComponent", "text": "Settings", "textColor": "@text", "align": "Center", "verticalAlign": "Center"}]}]},
+  {"type": "UIElement", "name": "settings", "anchor": "Stretch", "children": [
+    {"type": "UIElement", "name": "NameField", "anchor": "Center", "y": "-160", "width": "360", "height": "64", "color": "@panel", "components": [
+      {"type": "UIInputClicker"},
+      {"type": "UITextFieldComponent", "bind": "name", "action": "SaveName", "placeholder": "Your name", "textColor": "@text"}]},
+    {"type": "UIElement", "name": "Greeting", "anchor": "Center", "y": "160", "width": "600", "height": "64", "components": [
+      {"type": "UITextComponent", "text": "Hello, {name}!", "textColor": "@text", "align": "Center", "verticalAlign": "Center"}]},
+    {"type": "UIElement", "name": "Done", "anchor": "Center", "y": "240", "width": "360", "height": "64", "color": "@panel", "components": [
+      {"type": "UIInputClicker", "action": "ShowPage", "value": "home"},
+      {"type": "UITextComponent", "text": "Done", "textColor": "@text", "align": "Center", "verticalAlign": "Center"}]}]}]}
+]

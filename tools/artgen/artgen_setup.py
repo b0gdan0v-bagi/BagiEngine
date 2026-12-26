@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import platform
+import secrets
 import shutil
 import signal
 import subprocess
@@ -34,6 +35,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import artgen_reference
 import comfyui_check
 
 ARTGEN_DIR = comfyui_check.ARTGEN_DIR
@@ -180,8 +182,8 @@ def model_path(root, model):
 
 KIND_IMAGE = "image"
 KIND_AUDIO = "audio"
-KIND_STYLE = "style"
-KIND_STRUCTURE = "structure"
+KIND_STYLE = artgen_reference.KIND_STYLE
+KIND_STRUCTURE = artgen_reference.KIND_STRUCTURE
 KIND_MODEL = "model"
 # The kinds an install adds to the image ones, each by the flag of its own name (`--audio`, `--style`, `--structure`, `--model`; all may be given).
 OPTIONAL_KINDS = {
@@ -194,11 +196,6 @@ LICENCE_SUFFIX = ".LICENSE.md"
 HF_API = "https://huggingface.co/api/models"
 CUSTOM_NODES_DIR = "custom_nodes"
 RESTART_NOTE = "restart ComfyUI after the install: it loads a custom node only when it starts"
-
-
-def model_kind(model):
-    """What a model or a custom node of the manifest is for: `image` (the default), `audio`, `style`, `structure` or `model`."""
-    return model.get("kind", KIND_IMAGE)
 
 
 def licence_path(dest):
@@ -269,7 +266,7 @@ def make_plan(manifest, key, root, skip_models=False, kinds=(KIND_IMAGE,), git_h
     comfy = manifest["comfyui"]
     var = variant(manifest, key)
     for kind in kinds:
-        only = sorted({p for m in manifest["models"] if model_kind(m) == kind for p in m.get("platforms", [key])})
+        only = sorted({p for m in manifest["models"] if comfyui_check.model_kind(m) == kind for p in m.get("platforms", [key])})
         if only and key not in only:
             raise SetupError(f"the kind '{kind}' is installed only on {', '.join(only)}: run it on that PC, which this machine reaches "
                              "through the todo service (entry comfyui-remote-via-todo)")
@@ -289,11 +286,11 @@ def make_plan(manifest, key, root, skip_models=False, kinds=(KIND_IMAGE,), git_h
         steps.append(Step("comfyui", f"{what}: git {comfy['commit'][:12]}, a venv, PyTorch and the requirements from PyPI", str(root),
                           "present" if done else "install", 0, comfy["licence"], comfy["repo"]))
     for node in manifest.get("customNodes", []):
-        if model_kind(node) in kinds:
+        if comfyui_check.model_kind(node) in kinds:
             steps.append(_custom_node_step(node, custom_node_path(root, node), git_head))
     if not skip_models:
         for model in manifest["models"]:
-            if model_kind(model) not in kinds:
+            if comfyui_check.model_kind(model) not in kinds:
                 continue
             dest = model_path(root, model)
             if dest.is_file():
@@ -749,14 +746,17 @@ def start(root, url, wait_s=180.0, python=None, extra=(), emit=None, clock=time.
     raise SetupError(f"ComfyUI (pid {process.pid}) does not answer at {url} after {wait_s:.0f} s: see {root / LOG_FILE}")
 
 
-def stop(root, emit=None, clock=time.monotonic, sleep=time.sleep):
-    """Stops the ComfyUI `start` left in `root`; one started by hand is not touched. True when one was stopped."""
+def stop(root, emit=None, clock=time.monotonic, sleep=time.sleep, pid=None):
+    """Stops the ComfyUI `start` left in `root`; one started by hand is not touched. With `pid` (a lease's) only that process: when the
+    pid file does not name it, nothing is stopped or removed. True when one was stopped."""
     emit = emit or (lambda event: None)
     pid_file = Path(root) / PID_FILE
+    recorded = (_read_json(pid_file) or {}).get("pid")
+    if pid is not None and recorded != pid:
+        return False
+    pid = recorded
     (Path(root) / WATCH_FILE).unlink(missing_ok=True)
-    try:
-        pid = json.loads(pid_file.read_text(encoding="utf-8"))["pid"]
-    except (OSError, ValueError, KeyError):
+    if pid is None:
         emit({"event": "log", "text": "no ComfyUI started by artgen_setup (one started by hand is closed by hand)"})
         return False
     if not _ours(root, pid):
@@ -814,21 +814,23 @@ def comfy_activity(url):
     return busy, newest
 
 
-def watch_loop(root, url, idle_s, poll_s, activity=comfy_activity, stop_fn=stop, ours=_ours, clock=time.monotonic, sleep=time.sleep, emit=None):
-    """The watchdog of a lease: stops the ComfyUI of `root` after `idle_s` seconds with nothing running, queued or finished anew.
-    Returns why it ended: `stopped`, `disarmed` (the watch file is gone or names another ComfyUI than the pid file: `keep`, `stop`,
-    a newer `start`; nothing is stopped) or `gone` (the process is not our ComfyUI any more). An unreachable ComfyUI counts as idle:
-    a wedged one must not hold the GPU for ever."""
+def watch_loop(root, url, idle_s, poll_s, lease_token, activity=comfy_activity, stop_fn=stop, ours=_ours, clock=time.monotonic,
+               sleep=time.sleep, emit=None):
+    """The watchdog of the lease `lease_token`: stops the ComfyUI of `root` after `idle_s` seconds with nothing running, queued or
+    finished anew. Returns why it ended: `stopped`, `disarmed` (the watch file is gone, holds another lease or names another ComfyUI
+    than the pid file: `keep`, `stop`, a newer `start`; nothing is stopped) or `gone` (the process is not our ComfyUI any more). An
+    unreachable ComfyUI counts as idle: a wedged one must not hold the GPU for ever."""
     emit = emit or (lambda event: None)
     root = Path(root)
     unset = object()
-    token = unset  # the newest finished prompt id of the last reading
+    last_prompt = unset  # the newest finished prompt id of the last reading
     idle_since = clock()
     while True:
         lease = _read_json(root / WATCH_FILE)
         pid_file = _read_json(root / PID_FILE)
         pid = lease.get("comfyPid") if lease else None
-        if pid is None or not pid_file or pid_file.get("pid") != pid:
+        # By token, not by watchdog pid: the launcher of a Windows venv runs the watchdog as a child with another pid
+        if pid is None or lease.get("token") != lease_token or not pid_file or pid_file.get("pid") != pid:
             return "disarmed"
         if not ours(root, pid):
             (root / WATCH_FILE).unlink(missing_ok=True)
@@ -837,18 +839,18 @@ def watch_loop(root, url, idle_s, poll_s, activity=comfy_activity, stop_fn=stop,
         found = activity(url)
         if found is not None:
             busy, newest = found
-            if busy or (token is not unset and newest != token):
+            if busy or (last_prompt is not unset and newest != last_prompt):
                 idle_since = clock()
-            token = newest
+            last_prompt = newest
             if busy:
                 sleep(poll_s)
                 continue
         if clock() - idle_since >= idle_s:
             found = activity(url)  # the last look: a prompt may have come in since the poll
-            if found is not None and (found[0] or found[1] != token):
+            if found is not None and (found[0] or found[1] != last_prompt):
                 idle_since = clock()
-                token = found[1]
-            elif stop_fn(root):
+                last_prompt = found[1]
+            elif stop_fn(root, pid=pid):
                 emit({"event": "log", "text": f"no use of ComfyUI (pid {pid}) for {_duration_text(idle_s)}: stopped it (lease of `start --auto-stop`)"})
                 return "stopped"
             else:
@@ -860,10 +862,11 @@ def arm(root, url, comfy_pid, idle_s, poll_s=DEFAULT_POLL_SECONDS):
     """Writes the watch file and starts the detached watchdog for the ComfyUI `comfy_pid` of `root`; returns the watchdog's pid (OSError when it
     cannot be started, with no file left). The file comes first: the watchdog reads it at once, and a missing file means `keep`."""
     root = Path(root)
-    lease = {"comfyPid": comfy_pid, "watchdogPid": None, "idle": idle_s}
+    lease = {"comfyPid": comfy_pid, "watchdogPid": None, "idle": idle_s, "token": secrets.token_hex()}
     watch_file = root / WATCH_FILE
     watch_file.write_text(json.dumps(lease) + "\n", encoding="utf-8")
-    command = [sys.executable, str(Path(__file__).resolve()), "watch", "--root", str(root), "--url", url, "--idle", str(idle_s), "--poll", str(poll_s)]
+    command = [sys.executable, str(Path(__file__).resolve()), "watch", "--root", str(root), "--url", url, "--idle", str(idle_s), "--poll", str(poll_s),
+               "--token", lease["token"]]
     log = open(root / LOG_FILE, "ab")
     try:
         # Not the root as cwd: a live process there would lock the folder on Windows
@@ -997,6 +1000,7 @@ def main(argv=None, probe=probe_machine, ask=input):
     watch.add_argument("--url", required=True)
     watch.add_argument("--idle", type=float, required=True)
     watch.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS)
+    watch.add_argument("--token", required=True)
     sub.choices["start"].add_argument("comfy_args", nargs="*", help="after --: arguments of ComfyUI (--lowvram)")
     args = parser.parse_args(argv)
     emit = _printer(getattr(args, "json", False))
@@ -1040,7 +1044,7 @@ def main(argv=None, probe=probe_machine, ask=input):
             emit({"event": "done", "ok": True})
             return EXIT_OK
         if args.command == "watch":
-            watch_loop(root, args.url, args.idle, args.poll, emit=_printer(False))
+            watch_loop(root, args.url, args.idle, args.poll, args.token, emit=_printer(False))
             return EXIT_OK
         url = comfyui_check.resolve_url(args.url)
         if args.command == "start":

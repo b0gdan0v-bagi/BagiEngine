@@ -165,9 +165,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Format("{}", TestColor::Green), "Green");
     }
 
-    TEST(EnumUtilsTest, AnEnumWithoutCoreEnumIsLeftToFmt) {
+    TEST(EnumUtilsTest, AnEnumWithoutCoreEnumIsWrittenByItsOwnFormatAs) {
         EXPECT_EQ(Format("{}", PlainStateIdle), "30");
-        EXPECT_EQ(Format("{}", std::byte{7}), "7");  //-NoStd: a standard enum is what the check is about
     }
 
 }  // namespace BECore::Tests

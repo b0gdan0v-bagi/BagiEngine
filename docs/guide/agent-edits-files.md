@@ -218,15 +218,16 @@ Not every file is edited the same way. In plain words:
 
 - **See it.** The Activity panel shows each step an agent made under the name of its client (`mcp` for an agent connected as in [Connect your coding agent](agent-setup.md)), as it shows yours.
 - **Undo it.** The agent calls `undo` with the id of the document and the last step of that document is taken back. The editor's own undo reaches the scene's steps, a config panel's and a node file's, not a screen's or a material's. A step is one call: one insert, one put.
+- **Decide on it.** The editor lists what an agent changed in cards with **Keep** and **Revert**, a screen's and a material's changes too ([The editor](editor.md#what-an-agent-changed)).
 - **Save it.** A change is in memory until `doc_save`. The editor marks a document unsaved while it differs from the file, and a change of the file on disk between an edit and a save drops the edit instead of overwriting the file.
 
 ## What the agent never does here
 
 - It does not edit a scene as a document: scenes are `scene_*`.
 - It does not write outside the project: a path outside it is refused.
-- It does not make a file. `doc_open` opens an existing one: an app with no `UIStrings.xml` has no strings document until you add the first file.
+- It does not make a file without saying so: `doc_open` opens an existing one. Only `create` makes a new screen, material, node file, bindings document, strings file or other config, and never over a file that is there. `doc_list` with `creatable` lists each kind of file, with how one is made or why it cannot be.
 - It does not touch what a document refuses: the `variants` of a screen, a field the class marks read-only, the versions in `project.xml`.
-- It does not reload the running app after a save. A screen, strings and fonts are read again when the app starts.
+- It does not restart the running app. A saved screen or node file shows at once in the editor and in a development build; strings and fonts are read again only when the app starts.
 
 ## Run it
 

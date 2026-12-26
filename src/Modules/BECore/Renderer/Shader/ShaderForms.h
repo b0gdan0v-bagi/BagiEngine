@@ -11,7 +11,8 @@ namespace BECore {
               VulkanSpirv,  ///< SPIR-V 1.3 in the default binding layout, the engine's Vulkan backend
               SdlSpirv,     ///< SPIR-V 1.0 in the binding layout SDL's GPU API fixes per stage
               Metal,        ///< Metal source, one per entry point, which keeps its name
-              GlslEs        ///< GLSL ES 3.00 for WebGL 2 and OpenGL ES 3.0, translated from SPIR-V
+              GlslEs,       ///< GLSL ES 3.00 for WebGL 2 and OpenGL ES 3.0, translated from SPIR-V
+              Wgsl          ///< WGSL for WebGPU, one module per entry point, which keeps its name
     )
 
     CORE_ENUM(ShaderStage, uint8_t, Vertex, Fragment)
@@ -20,7 +21,7 @@ namespace BECore {
     inline constexpr size_t kShaderStageCount = EnumUtils<ShaderStage>::Count();
 
     /// Every form, in the order of the enum: what a cook makes and a verify expects
-    inline constexpr Array<ShaderForm, kShaderFormCount> kAllShaderForms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv, ShaderForm::Metal, ShaderForm::GlslEs};
+    inline constexpr Array<ShaderForm, kShaderFormCount> kAllShaderForms{ShaderForm::VulkanSpirv, ShaderForm::SdlSpirv, ShaderForm::Metal, ShaderForm::GlslEs, ShaderForm::Wgsl};
 
     /// The tools' arguments of each form: the one place that says how a shader becomes a blob of a backend.
     namespace ShaderFormArguments {
@@ -33,11 +34,12 @@ namespace BECore {
         /// slangc calls SPIR-V 1.0 too old; it is the version SDL's Vulkan instance takes, so the warning is silenced
         inline constexpr StringView kSpirv10Warning = "50011";
 
-        /// The macros of `config/shaders/ShaderBindings.slangh`: the binding layout of a stage of SDL's GPU API, and the Draw block as a uniform buffer
-        /// for a translation that cannot take a push constant
+        /// The macros of `config/shaders/ShaderBindings.slangh`: the binding layout of a stage of SDL's GPU API, the Draw block as a uniform buffer
+        /// for a translation that cannot take a push constant, and the binding layout of WebGPU
         inline constexpr StringView kSdlVertexDefine = "BAGI_SDL_VERTEX";
         inline constexpr StringView kSdlFragmentDefine = "BAGI_SDL_FRAGMENT";
         inline constexpr StringView kUniformDrawDefine = "BAGI_UNIFORM_DRAW";
+        inline constexpr StringView kWgslDefine = "BAGI_WGSL";
 
         inline constexpr StringView kGlslEsVersion = "300";
 

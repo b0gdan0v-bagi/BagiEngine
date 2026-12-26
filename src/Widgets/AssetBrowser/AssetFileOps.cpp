@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 
@@ -15,7 +16,7 @@ namespace BECore {
         /// The extensions of two parts: a rename that kept only the last one would make another kind of file
         constexpr Array<StringView, 3> kDoubleExtensions = {".ui.xml", ".ui.html", kMaterialFileSuffix};
 
-        constexpr StringView kScriptExtension = ".luau";
+        constexpr StringView kCookedExtension = ".bin";
 
         /// The mount point of a content path and the path below it
         struct ContentPath {
@@ -52,14 +53,15 @@ namespace BECore {
             return Format("{}{}", fileName.substr(0, fileName.size() - PathExtension(fileName).size()), kNodeBinaryExtension);
         }
 
+        /// Whether @p layer answers to a node's reference with the cooked form of the node file at @p relative
+        bool HasCookedForm(const Path& layer, StringView relative) {
+            return GetFileInfo((layer / PathParent(relative) / CookedName(PathFilename(relative))).View()).has_value();
+        }
+
         bool IsInALowerLayer(const FileSystem& fileSystem, const ContentPath& content, AssetKind kind) {
             const Path ownLayer = fileSystem.GetRootPath() / content.mount.ToStringView();
             for (const Path& layer : fileSystem.GetMountLayers(content.mount)) {
-                if (layer != ownLayer && GetFileInfo((layer / content.relative).View())) {
-                    return true;
-                }
-                // The cooked form answers to a node's reference from any layer, the file's own too
-                if (kind == AssetKind::Node && GetFileInfo((layer / PathParent(content.relative) / CookedName(PathFilename(content.relative))).View())) {
+                if (layer != ownLayer && (GetFileInfo((layer / content.relative).View()) || (kind == AssetKind::Node && HasCookedForm(layer, content.relative)))) {
                     return true;
                 }
             }
@@ -67,6 +69,15 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsListedAsset(const FileSystem& fileSystem, StringView path) {
+        const StringView extension = PathExtension(path);
+        if (extension.empty()) {
+            return false;
+        }
+        const Vector<PoolString> listed = fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
+        return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
+    }
 
     std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name) {
         for (const Path& layer : fileSystem.GetMountLayers(mount)) {
@@ -76,7 +87,7 @@ namespace BECore {
             }
             bool taken = false;
             const auto listed = WalkDirectory(directory.View(), WalkMode::Folder, [&](StringView entry, FileKind) {
-                taken = EqualsIgnoreAsciiCase(entry, name);
+                taken = AsciiText::EqualsIgnoreCase(entry, name);
                 return !taken;
             });
             if (!listed) {
@@ -105,7 +116,7 @@ namespace BECore {
     StringView AssetRenameStem(StringView virtualPath) {
         const StringView name = PathFilename(virtualPath);
         for (const StringView extension : kDoubleExtensions) {
-            if (name.size() > extension.size() && EqualsIgnoreAsciiCase(name.substr(name.size() - extension.size()), extension)) {
+            if (name.size() > extension.size() && AsciiText::EqualsIgnoreCase(name.substr(name.size() - extension.size()), extension)) {
                 return name.substr(0, name.size() - extension.size());
             }
         }
@@ -114,7 +125,12 @@ namespace BECore {
 
     bool IsChangeableAssetKind(AssetKind kind) {
         return kind == AssetKind::Texture || kind == AssetKind::Font || kind == AssetKind::Sound || kind == AssetKind::UiDocument || kind == AssetKind::Node || kind == AssetKind::Model ||
-               kind == AssetKind::Material || kind == AssetKind::Other;
+               kind == AssetKind::Material || kind == AssetKind::Other || kind == AssetKind::HeightMap;
+    }
+
+    AssetKind AssetChangeKind(StringView virtualPath, AssetKind kind) {
+        const bool document = kind == AssetKind::Config && !PathIsUnder(virtualPath, MountPoints::config.ToPoolString().ToStringView());
+        return document ? AssetKind::Other : kind;
     }
 
     std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path) {
@@ -147,15 +163,19 @@ namespace BECore {
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
-        AssetKind kind = AssetKindOfFile(fileSystem, path);
+        AssetKind kind = AssetChangeKind(path, AssetKindOfFile(fileSystem, path));
         // A script is no kind the browser lists, yet it is a file of the game as another is
-        if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && EqualsIgnoreAsciiCase(PathExtension(path), kScriptExtension)) {
+        if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && AsciiText::EqualsIgnoreCase(PathExtension(path), kScriptExtension)) {
             kind = AssetKind::Other;
+        }
+        if (kind == AssetKind::None && AsciiText::EqualsIgnoreCase(PathExtension(path), kCookedExtension)) {
+            return std::unexpected(Format("'{}' is a cooked file: it stays as it is", path));
         }
         if (!IsChangeableAssetKind(kind)) {
             return std::unexpected(kind == AssetKind::None ? Format("'{}' is not an asset", path) : String("A config and a scene file stay as they are: code reads them by name"));
         }
-        return AssetFileTarget{std::move(*file), kind, IsInALowerLayer(fileSystem, *content, kind)};
+        const bool cooked = kind == AssetKind::Node && HasCookedForm(fileSystem.GetRootPath() / content->mount.ToStringView(), content->relative);
+        return AssetFileTarget{std::move(*file), kind, cooked || IsInALowerLayer(fileSystem, *content, kind), cooked};
     }
 
     std::expected<AssetRename, String> CheckAssetRename(const FileSystem& fileSystem, StringView path, StringView newStem) {
@@ -170,16 +190,16 @@ namespace BECore {
         }
         const StringView oldName = PathFilename(path);
         const String newName = Format("{}{}", newStem, oldName.substr(AssetRenameStem(path).size()));
-        if (EqualsIgnoreAsciiCase(oldName, newName)) {
+        if (AsciiText::EqualsIgnoreCase(oldName, newName)) {
             return std::unexpected(String(oldName == newName ? "The file has this name already" : "A name that differs only in case is the same file on macOS and Windows"));
         }
         const StringView folder = PathParent(content.relative);
         String newPath = Format("{}/{}", PathParent(path), newName);
-        if (AssetKindOfName(newPath) != AssetKindOfName(path)) {
+        if (AssetChangeKind(newPath, AssetKindOfName(newPath)) != AssetChangeKind(path, AssetKindOfName(path))) {
             return std::unexpected(Format("'{}' would be another kind of file", newName));
         }
         if (isNode) {
-            const StringView ref = StringView(newPath).substr(content.mount.ToStringView().size() + 1, newPath.size() - content.mount.ToStringView().size() - 1 - PathExtension(newName).size());
+            const StringView ref = NodeRefOfPath(newPath);
             if (!IsValidNodeRef(ref)) {
                 return std::unexpected(Format("'{}' is no node reference: the folders too are made of A-Z a-z 0-9 _ -", ref));
             }
@@ -205,7 +225,7 @@ namespace BECore {
         if (auto removed = RemoveFile(target->file.View()); !removed) {
             return std::unexpected(std::move(removed.error()));
         }
-        return AssetFileChange{String(), target->lowerLayerShows};
+        return AssetFileChange{String(), target->lowerLayerShows, target->cookedFormStays};
     }
 
     std::expected<AssetFileChange, String> RenameAsset(const FileSystem& fileSystem, StringView path, StringView newStem) {
@@ -216,7 +236,7 @@ namespace BECore {
         if (auto renamed = RenameFile(rename->source.file.View(), rename->target.View()); !renamed) {
             return std::unexpected(std::move(renamed.error()));
         }
-        return AssetFileChange{std::move(rename->newPath), rename->source.lowerLayerShows};
+        return AssetFileChange{std::move(rename->newPath), rename->source.lowerLayerShows, rename->source.cookedFormStays};
     }
 
 }  // namespace BECore

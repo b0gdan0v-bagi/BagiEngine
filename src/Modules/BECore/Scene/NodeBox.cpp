@@ -33,6 +33,15 @@ namespace BECore {
         return Unturned{{0.0f, 0.0f, _size.x, _size.y}, sceneToBox->TransformPoint(scenePoint)};
     }
 
+    const TransformComponent* FindTransformAbove(const SceneNode& node) {
+        for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
+            if (const TransformComponent* const transform = above->FindTransform()) {
+                return transform;
+            }
+        }
+        return nullptr;
+    }
+
     Optional<NodeBox> FindNodeBox(const SceneNode& node) {
         const TransformComponent* const transform = node.FindTransform();
         if (transform == nullptr) {

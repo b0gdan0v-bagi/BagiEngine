@@ -68,7 +68,16 @@ namespace BECore {
     /// The reasons a document of a shape must not be saved, as "where: what"; empty when it may. Its argument is the root element of the file
     using XmlShapeCheck = MoveOnlyFunction<Vector<String>(const XmlShapeElement& root)>;
 
-    /// What a registrar names of a file, and an entry of the registry: where it lives, its root element, its shape and its check. The strings
+    /// What a document may be saved with and should not keep: where, as the path `doc_get` takes, and what
+    struct XmlShapeWarning {
+        String field;
+        String message;
+    };
+
+    /// The warnings of a document of a shape: `content_validate` asks for them, a save does not. Its argument is the root element of the file
+    using XmlShapeWarningCheck = MoveOnlyFunction<Vector<XmlShapeWarning>(const XmlShapeElement& root)>;
+
+    /// What a registrar names of a file, and an entry of the registry: where it lives, its root element, its shape and its checks. The strings
     /// are views of literals, the shape outlives it
     struct XmlShapedConfigEntry {
         StringView stem;         ///< The stem of a file of the `config` mount (`TextConfig` for `config/TextConfig.xml`)
@@ -77,6 +86,9 @@ namespace BECore {
         const XmlShape* shape = nullptr;
         XmlShapeCheck check;
         StringView saveNote;  ///< A line every save of the file adds to the notes it answers (what a save does not do: reload a running game), or empty
+        XmlShapeWarningCheck warnings;
+        StringView newText;      ///< What `create` writes as a new file of the stem, or empty when it makes none
+        StringView noNewReason;  ///< Why `create` makes none and what does, for an entry without `newText`
     };
 
     /**

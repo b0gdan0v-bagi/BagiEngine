@@ -303,9 +303,18 @@ def test_the_started_test_run_is_the_engines_alltests_on_that_commit(repo: Path)
     seen = []
     runner = lambda command, **kwargs: (seen.append(command), subprocess.CompletedProcess(command, 3))[1]
     assert apk_target.start_alltests(repo, "abc123", "mahjong", runner) == ""
-    assert seen[0][1:] == [str(apk_target.ALLTESTS_SCRIPT), "--repo", str(repo.resolve()), "--commit", "abc123", "--area", "mahjong", "--wait"]
+    script = seen[0].index(str(apk_target.ALLTESTS_SCRIPT))
+    assert seen[0][script + 1:] == ["--repo", str(repo.resolve()), "--commit", "abc123", "--area", "mahjong", "--wait"]
     failed = lambda command, **kwargs: subprocess.CompletedProcess(command, 1)
     assert "recorded nothing" in apk_target.start_alltests(repo, "abc123", "engine", failed)
+
+
+@pytest.mark.parametrize("system, start", [("Darwin", ["/usr/sbin/taskpolicy", "-a", sys.executable]),
+                                           ("Linux", [sys.executable]), ("Windows", [sys.executable])])
+def test_on_macos_the_gate_starts_the_run_out_of_the_background_band(repo: Path, monkeypatch, system: str, start: list) -> None:
+    monkeypatch.setattr(publish_gate.platform, "system", lambda: system)
+    command = publish_gate.alltests_command(repo, "abc123", "engine")
+    assert command[:command.index(str(publish_gate.ALLTESTS_SCRIPT))] == start
 
 
 def test_publish_file_takes_the_apk_from_the_environment(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -426,7 +435,7 @@ def write_results(repo: Path, commit: str, full: str = "", suite: str = "") -> N
     results = apk_target.alltests_results
     data = results.empty_results("game")
     if full:
-        data["results"][commit] = {"status": full, "tests": 90, "failed": ["Full.Case"]}
+        data["results"][commit] = {"status": full, "presets": ["macos-debug-all"], "tests": 90, "failed": ["Full.Case"]}
     if suite:
         results.ledger(data, "apk")["results"][commit] = {"status": suite, "suite": "apk", "tests": 19, "failed": ["Apk.Case"]}
     results.save(results.default_results_file(repo), data)

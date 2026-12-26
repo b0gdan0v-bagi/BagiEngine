@@ -47,13 +47,9 @@ namespace BECore {
     }
 
     void SDLMipTextures::ApplyState(uint32_t level, BlendMode blend, const Color& tint) const {
+        ApplyBlend(level, blend);
         SDL_Texture* handle = Get(level);
-        ASSERT(handle);
         AppliedState& applied = _applied[level];
-        if (applied.blend != blend) {
-            SDL_SetTextureBlendMode(handle, SDLUtils::ToSDLBlendMode(blend));
-            applied.blend = blend;
-        }
         if (applied.tint.r != tint.r || applied.tint.g != tint.g || applied.tint.b != tint.b) {
             SDL_SetTextureColorMod(handle, tint.r, tint.g, tint.b);
             applied.tint.r = tint.r;
@@ -110,6 +106,19 @@ namespace BECore {
 
     uint32_t SDLTexture::GetMipLevelCount() const {
         return std::max(_levels.GetCount(), 1u);
+    }
+
+    bool SDLTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<SDLTexture*>(&fresh);
+        if (!other || other->_state != ResourceState::Loaded) {
+            return false;
+        }
+        // The levels carry the record of what SDL was last told about each of them, so the record stays with its texture
+        std::swap(_levels, other->_levels);
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_state, other->_state);
+        return true;
     }
 
     void SDLTexture::SetLoaded(PoolString path, SDLMipTextures levels, float width, float height) {

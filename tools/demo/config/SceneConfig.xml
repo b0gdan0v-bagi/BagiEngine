@@ -1685,7 +1685,7 @@
       </nodes>
     </scene>
     <!-- 3D physics (src/Modules/Physics/CLAUDE.md), in metres with +Y up: crystals, balls, crates and capsules pour onto a terrain that is a static mesh collider, between four walls.
-         The engine draws no sphere and no capsule, so a ball and a capsule are rounded boxes whose radius is half their width (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
+         The pictures of a ball and a capsule are models (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
     <scene type="Scene" name="DemoPhysics3D" viewWidth="1280" viewHeight="720">
       <nodes>
         <!-- Above and in front of the field (12 m on a side), pitched down to its middle. It draws through the post chain (ACES, a light bloom round the lamps, FXAA, a vignette and the graded colour table assets/textures/demo_grade_lut.png, written by assets/make_grade_lut.py) -->
@@ -1694,7 +1694,7 @@
             <component type="TransformComponent" y="13" z="12">
               <rotation x="-0.390731" y="0" z="0" w="0.920505" />
             </component>
-            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" ambientOcclusionStrength="1" ambientOcclusionRadius="1" />
           </components>
         </node>
         <node name="Sun">
@@ -2106,6 +2106,547 @@
                 </element>
               </elements>
             </component>
+          </components>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <scene type="Scene" name="DemoMeadow" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- Low over the grass and circling the meadow's middle, so that plants near and far pass through every level of detail, the flat pictures and the fade -->
+        <node name="Camera3D">
+          <components>
+            <component type="TransformComponent" y="3.4" z="13">
+              <rotation x="-0.098538" y="0" z="0" w="0.995133" />
+            </component>
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" />
+            <component type="DemoOrbitComponent" radius="13" height="2.6" degreesPerSecond="3">
+              <target x="0" y="0.8" z="0" />
+            </component>
+          </components>
+        </node>
+        <!-- The sky's sun is opposite to this light (assets/make_sky.py) -->
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="18" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.01" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="25">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="Wind">
+          <components>
+            <component type="WindComponent" yawDegrees="30" />
+          </components>
+        </node>
+        <node name="Ground">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="400" y="0" z="400" />
+              <material>
+                <tint r="104" g="118" b="62" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <!-- The panel's sliders drive the fields below this node: DemoMeadowComponent -->
+        <node name="Meadow">
+          <components>
+            <component type="TransformComponent" />
+            <component type="DemoMeadowComponent" windNode="Wind" />
+          </components>
+          <children>
+            <node name="Grass">
+              <components>
+                <component type="TransformComponent" />
+                <component type="ModelScatterComponent" spacing="0.28" seed="3" minScale="0.7" maxScale="1.3" maxTurn="180" groupSize="6" drawDistance="30" bend="0.12" translucency="0.5">
+                  <models>
+                    <item model="assets/models/vegetation_grass.glb" />
+                  </models>
+                  <area x="44" y="44" />
+                </component>
+              </components>
+            </node>
+            <node name="Flowers">
+              <components>
+                <component type="TransformComponent" />
+                <component type="ModelScatterComponent" spacing="1.1" seed="5" minScale="0.7" maxScale="1.2" maxTurn="180" groupSize="6" drawDistance="30" bend="0.12" translucency="0.5">
+                  <models>
+                    <item model="assets/models/vegetation_flower.glb" />
+                  </models>
+                  <area x="40" y="40" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <!-- Around the meadow and outside the camera's circle, with no draw limit: they stay on the horizon whatever the sliders say -->
+        <node name="Trees">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelScatterComponent" groupSize="12" bend="0.02" translucency="0.35">
+              <models>
+                <item model="assets/models/vegetation_tree.glb" />
+              </models>
+              <places>
+                <item turn="238" scale="1">
+                  <position x="-0.1" z="19.7" />
+                </item>
+                <item turn="262" scale="1.01">
+                  <position x="3.5" z="24.0" />
+                </item>
+                <item turn="228" scale="0.92">
+                  <position x="4.9" z="20.7" />
+                </item>
+                <item turn="355" scale="1.1">
+                  <position x="9.7" z="31.3" />
+                </item>
+                <item turn="231" scale="1.11">
+                  <position x="17.7" z="36.0" />
+                </item>
+                <item turn="7" scale="1.21">
+                  <position x="9.8" z="15.3" />
+                </item>
+                <item turn="123" scale="1.08">
+                  <position x="14.0" z="19.0" />
+                </item>
+                <item turn="302" scale="1.21">
+                  <position x="15.8" z="15.0" />
+                </item>
+                <item turn="255" scale="0.75">
+                  <position x="25.1" z="19.9" />
+                </item>
+                <item turn="208" scale="1.3">
+                  <position x="34.0" z="23.1" />
+                </item>
+                <item turn="130" scale="0.92">
+                  <position x="19.2" z="8.2" />
+                </item>
+                <item turn="35" scale="1.06">
+                  <position x="23.1" z="8.7" />
+                </item>
+                <item turn="148" scale="0.96">
+                  <position x="20.2" z="5.4" />
+                </item>
+                <item turn="0" scale="0.87">
+                  <position x="32.8" z="2.4" />
+                </item>
+                <item turn="192" scale="1.29">
+                  <position x="38.7" z="-1.4" />
+                </item>
+                <item turn="322" scale="0.86">
+                  <position x="17.7" z="-1.8" />
+                </item>
+                <item turn="159" scale="0.93">
+                  <position x="24.1" z="-5.9" />
+                </item>
+                <item turn="60" scale="0.82">
+                  <position x="21.9" z="-8.7" />
+                </item>
+                <item turn="238" scale="1.19">
+                  <position x="26.4" z="-13.3" />
+                </item>
+                <item turn="229" scale="1.03">
+                  <position x="35.1" z="-20.7" />
+                </item>
+                <item turn="214" scale="1.1">
+                  <position x="15.5" z="-13.5" />
+                </item>
+                <item turn="108" scale="0.75">
+                  <position x="18.4" z="-17.2" />
+                </item>
+                <item turn="303" scale="0.92">
+                  <position x="14.6" z="-19.6" />
+                </item>
+                <item turn="201" scale="1.3">
+                  <position x="15.3" z="-26.2" />
+                </item>
+                <item turn="21" scale="1.29">
+                  <position x="17.4" z="-36.9" />
+                </item>
+                <item turn="312" scale="0.93">
+                  <position x="6.6" z="-17.3" />
+                </item>
+                <item turn="46" scale="0.86">
+                  <position x="5.7" z="-23.1" />
+                </item>
+                <item turn="188" scale="0.95">
+                  <position x="2.1" z="-20.5" />
+                </item>
+                <item turn="247" scale="1.21">
+                  <position x="0.1" z="-33.3" />
+                </item>
+                <item turn="321" scale="0.83">
+                  <position x="-3.2" z="-39.9" />
+                </item>
+                <item turn="127" scale="1.15">
+                  <position x="-5.3" z="-20.1" />
+                </item>
+                <item turn="283" scale="0.86">
+                  <position x="-7.9" z="-24.8" />
+                </item>
+                <item turn="309" scale="0.79">
+                  <position x="-11.3" z="-21.2" />
+                </item>
+                <item turn="262" scale="1.28">
+                  <position x="-14.9" z="-26.0" />
+                </item>
+                <item turn="131" scale="0.98">
+                  <position x="-25.0" z="-32.9" />
+                </item>
+                <item turn="266" scale="0.85">
+                  <position x="-14.2" z="-13.3" />
+                </item>
+                <item turn="116" scale="1.01">
+                  <position x="-18.9" z="-14.5" />
+                </item>
+                <item turn="37" scale="0.9">
+                  <position x="-19.6" z="-12.0" />
+                </item>
+                <item turn="8" scale="0.79">
+                  <position x="-27.8" z="-12.2" />
+                </item>
+                <item turn="23" scale="0.85">
+                  <position x="-37.2" z="-13.3" />
+                </item>
+                <item turn="67" scale="0.8">
+                  <position x="-19.2" z="-4.6" />
+                </item>
+                <item turn="169" scale="1.11">
+                  <position x="-25.0" z="-3.6" />
+                </item>
+                <item turn="71" scale="1.07">
+                  <position x="-22.8" z="0.4" />
+                </item>
+                <item turn="183" scale="1.14">
+                  <position x="-31.1" z="4.7" />
+                </item>
+                <item turn="325" scale="0.79">
+                  <position x="-37.2" z="10.1" />
+                </item>
+                <item turn="69" scale="1.3">
+                  <position x="-17.9" z="5.5" />
+                </item>
+                <item turn="22" scale="1.25">
+                  <position x="-23.5" z="10.3" />
+                </item>
+                <item turn="174" scale="0.94">
+                  <position x="-19.5" z="12.8" />
+                </item>
+                <item turn="213" scale="1.27">
+                  <position x="-25.5" z="21.1" />
+                </item>
+                <item turn="7" scale="1.09">
+                  <position x="-29.8" z="27.4" />
+                </item>
+                <item turn="311" scale="0.79">
+                  <position x="-12.5" z="15.4" />
+                </item>
+                <item turn="131" scale="1.23">
+                  <position x="-13.5" z="19.8" />
+                </item>
+                <item turn="355" scale="1.07">
+                  <position x="-9.2" z="20.1" />
+                </item>
+                <item turn="42" scale="1.04">
+                  <position x="-11.0" z="31.0" />
+                </item>
+                <item turn="44" scale="1.01">
+                  <position x="-8.8" z="38.8" />
+                </item>
+                <item turn="254" scale="1.18">
+                  <position x="-2.7" z="20.1" />
+                </item>
+              </places>
+            </component>
+          </components>
+        </node>
+        <node name="MeadowPanel" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIPanel" name="MeadowControls" anchor="TopRight" x="-24" y="24" width="280" height="278" layout="Stack" direction="Vertical" padding="16" spacing="6" crossAlign="Stretch" color="44,56,92,255" cornerRadius="14">
+                  <children>
+                    <element type="UIElement" name="MeadowWindLabel" height="28" fontSize="20">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.meadow.wind}: {demoMeadowWind}" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="MeadowWind" height="44">
+                      <components>
+                        <component type="UIInputClicker" stateLook="false" />
+                        <component type="UISliderComponent" bind="demoMeadowWind" action="DemoMeadowWind" minValue="0" maxValue="3" step="0.1" partShape="Round" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="MeadowDensityLabel" height="28" fontSize="20">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.meadow.density}: {demoMeadowDensity}" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="MeadowDensity" height="44">
+                      <components>
+                        <component type="UIInputClicker" stateLook="false" />
+                        <component type="UISliderComponent" bind="demoMeadowDensity" action="DemoMeadowDensity" minValue="0" maxValue="1" step="0.05" partShape="Round" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="MeadowDistanceLabel" height="28" fontSize="20">
+                      <components>
+                        <component type="UITextComponent" text="{#demo.meadow.distance}: {demoMeadowDistance}" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+                      </components>
+                    </element>
+                    <element type="UIElement" name="MeadowDistance" height="44">
+                      <components>
+                        <component type="UIInputClicker" stateLook="false" />
+                        <component type="UISliderComponent" bind="demoMeadowDistance" action="DemoMeadowDistance" minValue="5" maxValue="60" step="1" partShape="Round" />
+                      </components>
+                    </element>
+                  </children>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <scene type="Scene" name="DemoTerrain" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- Circling the middle of the land, so that chunks of both tiles change their level of detail on screen -->
+        <node name="Camera3D">
+          <components>
+            <component type="TransformComponent" x="2" y="19" z="40">
+              <rotation x="-0.220" y="0" z="0" w="0.975500" />
+            </component>
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" anisotropy="8" />
+            <component type="DemoOrbitComponent" radius="34" height="16" degreesPerSecond="4">
+              <target x="2" y="3" z="6" />
+            </component>
+          </components>
+        </node>
+        <!-- The sky's sun is opposite to this light (assets/make_sky.py). Cascades follow the camera over the whole land -->
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="1024" shadowBias="0.05" shadowCascades="3" shadowDistance="90" />
+          </components>
+        </node>
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.008" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="35">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="PhysicsWorld3D">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+          </components>
+        </node>
+        <!-- The land: two tiles side by side, written with their strips by assets/make_terrain.py -->
+        <node ref="nodes/DemoTerrainWest" />
+        <node ref="nodes/DemoTerrainEast" />
+        <!-- Its line is that of the tiles' strips, so it lies in the beds they cut -->
+        <node name="Road">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelRendererComponent" model="assets/models/demo_road.glb" />
+          </components>
+        </node>
+        <!-- The outer edges of the land go down into it -->
+        <node name="Water">
+          <components>
+            <component type="TransformComponent" y="0.5" />
+            <component type="MeshRendererComponent" shape="Plane" receiveDecals="false">
+              <size x="3000" y="0" z="3000" />
+              <material>
+                <tint r="44" g="86" b="112" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <!-- Marks on the road and the ground, drawn with the pictures of assets/make_decals.py. The balls and the water take none -->
+        <node name="Decals">
+          <children>
+            <node name="Crossing">
+              <components>
+                <component type="TransformComponent" x="-2" y="3.65" z="-0.81">
+                  <rotation x="0" y="-0.192" z="0" w="0.9814" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="2.4" y="0.8" z="3.2" />
+                  <material materialPath="assets/decals/paint.material.xml" texturePath="assets/decals/crossing.png" />
+                </component>
+              </components>
+            </node>
+            <node name="ArrowEast1">
+              <components>
+                <component type="TransformComponent" x="5.65" y="4.25" z="3.3">
+                  <rotation x="0" y="-0.1863" z="0" w="0.9825" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="2.6" y="0.8" z="1.1" />
+                  <material materialPath="assets/decals/paint.material.xml" texturePath="assets/decals/arrow.png" />
+                </component>
+              </components>
+            </node>
+            <node name="ArrowEast2">
+              <components>
+                <component type="TransformComponent" x="10.67" y="4.13" z="5.19">
+                  <rotation x="0" y="-0.175" z="0" w="0.9846" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="2.6" y="0.8" z="1.1" />
+                  <material materialPath="assets/decals/paint.material.xml" texturePath="assets/decals/arrow.png" />
+                </component>
+              </components>
+            </node>
+            <node name="ArrowWest">
+              <components>
+                <component type="TransformComponent" x="-8.67" y="3.1" z="-4.46">
+                  <rotation x="0" y="0.9846" z="0" w="0.175" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="2.6" y="0.8" z="1.1" />
+                  <material materialPath="assets/decals/paint.material.xml" texturePath="assets/decals/arrow.png" />
+                </component>
+              </components>
+            </node>
+            <node name="Crack1">
+              <components>
+                <component type="TransformComponent" x="2.23" y="4.03" z="0.26">
+                  <rotation x="0" y="0.025" z="0" w="0.9997" />
+                </component>
+                <component type="DecalComponent" order="2">
+                  <size x="2.4" y="0.8" z="2.4" />
+                  <material materialPath="assets/decals/crack.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="Crack2">
+              <components>
+                <component type="TransformComponent" x="7.71" y="4.28" z="3.95">
+                  <rotation x="0" y="0.8595" z="0" w="0.5111" />
+                </component>
+                <component type="DecalComponent" order="2">
+                  <size x="2" y="0.8" z="2" />
+                  <material materialPath="assets/decals/crack.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="Crack3">
+              <components>
+                <component type="TransformComponent" x="-12.06" y="3.01" z="-4.48">
+                  <rotation x="0" y="0.8996" z="0" w="-0.4368" />
+                </component>
+                <component type="DecalComponent" order="2">
+                  <size x="3" y="0.8" z="3" />
+                  <material materialPath="assets/decals/crack.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="OilOnRoad1">
+              <components>
+                <component type="TransformComponent" x="9.31" y="4.23" z="2.72">
+                  <rotation x="0" y="-0.175" z="0" w="0.9846" />
+                </component>
+                <component type="DecalComponent" order="1">
+                  <size x="1.8" y="0.8" z="1.8" />
+                  <material materialPath="assets/decals/stain.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="OilOnRoad2">
+              <components>
+                <component type="TransformComponent" x="-5.33" y="3.37" z="-1.18">
+                  <rotation x="0" y="0.4109" z="0" w="0.9117" />
+                </component>
+                <component type="DecalComponent" order="1">
+                  <size x="1.4" y="0.8" z="1.4" />
+                  <material materialPath="assets/decals/stain.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="Stain1">
+              <components>
+                <component type="TransformComponent" x="10" y="3.01" z="14" />
+                <component type="DecalComponent">
+                  <size x="3.6" y="2" z="3.6" />
+                  <material materialPath="assets/decals/stain.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="Stain2">
+              <components>
+                <component type="TransformComponent" x="-3" y="3.23" z="19">
+                  <rotation x="0" y="0.8192" z="0" w="0.5736" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="3" y="2" z="3" />
+                  <material materialPath="assets/decals/stain.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="CrackInGround">
+              <components>
+                <component type="TransformComponent" x="0" y="3.05" z="12">
+                  <rotation x="0" y="0.5" z="0" w="0.866" />
+                </component>
+                <component type="DecalComponent">
+                  <size x="3" y="2" z="3" />
+                  <material materialPath="assets/decals/crack.material.xml" />
+                </component>
+              </components>
+            </node>
+            <node name="Badge">
+              <components>
+                <component type="TransformComponent" x="4" y="3" z="16" />
+                <component type="DecalComponent">
+                  <size x="5" y="1.5" z="5" />
+                  <material texturePath="assets/decals/badge.png" />
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <!-- Dropped onto the flat place of the west side of the east tile, where they stay on the terrain's collider -->
+        <node ref="nodes/DemoBall3D" name="Ball1">
+          <components>
+            <component type="TransformComponent" x="2.6" y="4.6" z="15.2" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball2">
+          <components>
+            <component type="TransformComponent" x="3.9" y="4.4" z="16.8" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball3">
+          <components>
+            <component type="TransformComponent" x="5.4" y="4.8" z="15.6" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball4">
+          <components>
+            <component type="TransformComponent" x="4.6" y="5.2" z="14.3" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball5">
+          <components>
+            <component type="TransformComponent" x="6" y="4.5" z="17.3" />
+          </components>
+        </node>
+        <node ref="nodes/DemoBall3D" name="Ball6">
+          <components>
+            <component type="TransformComponent" x="2.4" y="5" z="17.6" />
           </components>
         </node>
         <node ref="nodes/SceneSwitcher" />
@@ -2541,6 +3082,106 @@
           <components>
             <component type="TransformComponent" x="0" y="0" />
             <component type="StressStateComponent" count="100" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <scene type="Scene" name="StressVegetation" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- Over the near edge of the field: meshes at the feet of the camera, flat pictures and then the fade of grass and flowers further on -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="3.2" z="26">
+              <rotation x="-0.08715574" y="0" z="0" w="0.9961947" />
+            </component>
+            <component type="Camera3DComponent" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent" z="12">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="16" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <node name="Wind">
+          <components>
+            <component type="WindComponent" yawDegrees="30" />
+          </components>
+        </node>
+        <node name="Floor">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="140" y="0" z="80" />
+              <material>
+                <tint r="118" g="122" b="78" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressVegetationComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="2000" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+    <scene type="Scene" name="StressTerrain" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- Above the near edge of the field, looking over it: chunks of every level of detail in one picture, and the far tiles beyond the shadows -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="36" z="44">
+              <rotation x="-0.21643961" y="0" z="0" w="0.976296" />
+            </component>
+            <component type="Camera3DComponent" farPlane="600" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="2048" shadowBias="0.05" shadowCascades="3" shadowDistance="140" />
+          </components>
+        </node>
+        <node name="Field">
+          <components>
+            <component type="TransformComponent" />
+            <component type="StressTerrainComponent" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="16" />
           </components>
         </node>
         <node ref="nodes/StressPanel" />

@@ -20,7 +20,7 @@ import artgen_stock  # noqa: E402
 import headless_check  # noqa: E402
 from artgen_generators import tiny_glb  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
-from test_artgen_cleanup import CLEANED, CLEANS, REPORT, blender_in  # noqa: E402
+from test_artgen_cleanup import CLEANED, CLEANS, LEVELLED, REPORT, blender_in, spy_in  # noqa: E402
 from test_artgen_import import ImportEditor  # noqa: E402
 from test_artgen_model import REFUSES, stand_in  # noqa: E402
 
@@ -172,17 +172,30 @@ def test_a_failing_cleanup_is_exit_1_and_stages_nothing(game, model, tmp_path, e
     assert not (game / "artgen").exists() and editor.runs == []
 
 
-def test_the_budget_reaches_the_script(game, model, tmp_path, editor, capsys):
+def test_a_cleaned_stock_model_gets_its_levels_from_the_engine(game, model, blender, editor, tmp_path, monkeypatch, capsys):
+    spy = spy_in(tmp_path)
+    flags = ["--exe", str(spy.program), "--clean", "--blender", str(blender), "--lods", "2"]
+    assert artgen.main(arguments(model, game, *flags)) == artgen.EXIT_OK, capsys.readouterr().err
+    assert "levels of detail: 800, 320, 128 triangles" in capsys.readouterr().out
+    staged = game / artgen_stock.STAGE_FOLDER / "zz_stock_rook.glb"
+    assert staged.read_bytes() == LEVELLED
+    assert json.loads(staged.with_name("zz_stock_rook.artgen.json").read_text(encoding="utf-8"))["cleanup"]["lods"]["ok"] is True
+    assert spy.asked()[0].endswith(" --model-lods-levels=2")
+
+
+def test_the_budgets_reach_the_script(game, model, tmp_path, editor, capsys):
     (tmp_path / "blender").mkdir()
     record = tmp_path / "args.json"
     body = f"import json\njson.dump(sys.argv, open({str(record)!r}, 'w'))\n"
     recording = blender_in(tmp_path / "blender", body + CLEANS)
-    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(recording), "--triangles", "1234")) == artgen.EXIT_OK
+    budgets = ["--triangles", "1234", "--collision-parts", "3"]
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(recording), *budgets)) == artgen.EXIT_OK
     args = json.loads(record.read_text(encoding="utf-8"))
-    assert args[args.index("--triangles") + 1] == "1234"
+    assert args[args.index("--triangles") + 1] == "1234" and args[args.index("--collision-parts") + 1] == "3"
 
 
-@pytest.mark.parametrize("flags", [["--triangles", "100"], ["--blender", "blender"], ["--clean", "--triangles", "0"]])
+@pytest.mark.parametrize("flags", [["--triangles", "100"], ["--collision-parts", "1"], ["--blender", "blender"], ["--clean", "--triangles", "0"],
+                                   ["--clean", "--collision-parts", "33"], ["--lods", "2"], ["--clean", "--lods", "0"], ["--clean", "--lods", "3"]])
 def test_the_budget_and_the_program_belong_to_clean_and_the_budget_is_in_range(game, model, capsys, flags):
     assert artgen.main(arguments(model, game, "--dry-run", *flags)) == artgen.EXIT_USAGE
     assert capsys.readouterr().err.startswith("error: ")

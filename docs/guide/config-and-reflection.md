@@ -63,7 +63,7 @@ Take `offsetX` of the slider. In the **file** it is an attribute of the componen
 </node>
 ```
 
-In the **editor** it is a row. Start the demo with the example and `--editor`, select the node `Slider` in the hierarchy and open its `DemoTweenComponent`:
+In the **editor** it is a row. Start the demo with the example and `--editor`, press the **Scene** tab at the left edge, select the node `Slider` in the hierarchy and open its `DemoTweenComponent`:
 
 <!-- command -->
 ```bash
@@ -166,7 +166,7 @@ inline IntrusivePtr<GuideSpawnerConfig> ReadGuideSpawnerConfig(const ConfigManag
 }
 ```
 
-From `tests/BECore/GuideConfigExample.h`. The file is found **by name** at the next start: drop a file `GuideSpawnerConfig.xml` into the `config` folder of your app and nothing else is registered. An app's file of the same name as an engine file replaces the engine's file as a whole (configs are not merged), so give your own configs names of their own. A config the Config Editor of the editor shows as typed rows (combos for an enum, number fields) is registered once more for it (`src/Modules/BECore/Cook/CLAUDE.md`, "Registering a config"); without that the editor shows the file as text, and the app reads it all the same.
+From `tests/BECore/GuideConfigExample.h`. The file is found **by name**: drop a file `GuideSpawnerConfig.xml` into the `config` folder of your app and nothing else is registered. It is read at the next start. While the engine watches the folder ([Change a config while the app runs](#change-a-config-while-the-app-runs)) it loads a new file at once. An app's file of the same name as an engine file replaces the engine's file as a whole (configs are not merged), so give your own configs names of their own. A config that the editor shows as typed rows (combos for an enum, number fields) when you choose its file in Files is registered once more for it (`src/Modules/BECore/Cook/CLAUDE.md`, "Registering a config"); without that the editor shows the file as text, and the app reads it all the same.
 
 A typo does not fail silently. Write `inteval` for `interval` and `count="800"` for `count="8"`, and the read logs two warnings (the test pins these exact lines):
 
@@ -198,11 +198,13 @@ Now break the file: delete the last `>` of `SceneConfig.xml` and save. The log h
 [Error] [12:00:01.000] [ConfigManager] ReloadConfig: failed to reload 'SceneConfig' from /Users/you/bagi-reflection/config/SceneConfig.xml
 ```
 
-The engine **keeps the old document** and says so; a file that does not parse is a failure and not a change, so nothing that follows the config sees it. Put the `>` back and the next save reloads. When the engine's own editor saves a config, the file changes on disk too, and the watcher would read it again: the manager remembers the hash of the text it read and acts only when the text differs, so its own save is not read twice (`src/Modules/BECore/Config/CLAUDE.md`, "Hot reload and `ConfigChangedEvent`"). The Config Editor, if the changed config is the one it has open, drops its unsaved edits and says "changed on disk" (`src/Widgets/ConfigEditor/CLAUDE.md`).
+The engine **keeps the old document** and says so; a file that does not parse is a failure and not a change, so nothing that follows the config sees it. Put the `>` back and the next save reloads. When the engine's own editor saves a config, the file changes on disk too, and the watcher would read it again: the manager remembers the hash of the text it read and acts only when the text differs, so its own save is not read twice (`src/Modules/BECore/Config/CLAUDE.md`, "Hot reload and `ConfigChangedEvent`"). If you had unsaved edits of that config in the editor, it drops them and says "changed on disk" (`src/Widgets/ConfigEditor/CLAUDE.md`).
+
+A file that you make while the engine watches is loaded too, and the toast reads `Config added: <name>`. It must be a new name: a second file of a name that is already loaded is read only at the next start. A new file that does not parse is a failure, and the next save tries again.
 
 ### A class of your own follows the file
 
-A reload ends in an event, `ConfigEvents::ConfigChangedEvent` with the name of the config and a cause (`Saved`, `Reloaded` for a change on disk, `Edited`). A class that holds a config subscribes to it and reads the file again:
+A reload ends in an event, `ConfigEvents::ConfigChangedEvent` with the name of the config and a cause (`Saved`, `Reloaded` for a change on disk, `Added` for a new file, `Edited`). A class that holds a config subscribes to it and reads the file again:
 
 <!-- source: tests/BECore/GuideConfigExample.h -->
 ```cpp

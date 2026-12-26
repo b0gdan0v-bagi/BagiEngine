@@ -36,7 +36,7 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 
 **Switching at run time** (only with the editor; `GetMode()` always exists):
 
-- **Ctrl+Shift+E** is read from the raw `SDLEvents::SDLEventWrapper`, before the ImGui capture check, so it works while a text field has the keyboard. It only stores a request (`RequestToggle`): a later request wins, and two toggles cancel out.
+- **Ctrl+Shift+E** is read from the raw `SDLEvents::SDLEventWrapper`, before the ImGui capture check, so it works while a text field has the keyboard. It only stores a request (`RequestToggle`): a later request wins, and two toggles cancel out. A package whose marker says `no-editor-switch` does not read it, nor the profiler's Ctrl+Shift+P. The leave guard may take the chord first (`mobile/CLAUDE.md`, "Lifecycle").
 - The switch is applied at the end of the frame, after the present and before `LogEvent::Flush()`: inside the widget calls ImGui's frame is open and a widget cannot be destroyed in its own call. The idle branch of the manual clock has no frame and applies nothing.
 - `ApplyPendingMode`: wait for the GPU, destroy every widget last-created-first, create the widgets of the new mode. A widget that set global state gives it back in its destructor (`.claude/rules/widgets-module.md`, "Widget Lifecycle").
 - **Lost at a switch:** staged config changes of the panels, a mouse button held in the viewport, the viewport's forced view variant (its editor settings come back), the scene editor's selection.
@@ -52,15 +52,15 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 |---|-------|-------|------|
 | 0 | Clock | `PlayPause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
 | 0b | Frame | `IRenderer::BeginFrame(clearColor)` | Names the frame's colour before any widget |
-| 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent` |
+| 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent`; keys and unconsumed presses drive `InputMap`, which emits it too |
 | 1b | Commands | `ControlService::Drain` | Control requests see this frame's input |
-| 2 | Tasks | `TaskManager::Update` | Due delayed tasks and tasks queued for the main thread |
+| 2 | Tasks | `InputMap::LatchMouseMovement`, `TaskManager::Update` | The mouse axes take what moved (a game frame only); due delayed tasks and tasks queued for the main thread |
 | 2b | Tweens | `TweenManager::Advance(dt)` | Setters write before the logic reads them (`Animation/CLAUDE.md`) |
 | 3 | Logic | `SceneManager::UpdateAll` | Zero or more fixed steps, each `SceneFixedUpdateEvent` then `SceneSimulationEvent`, then `SceneUpdateEvent` once |
 | 3b | Music | `AudioManager::Update(dt)` | In every kind of frame, a Held one too |
 | 4 | Render | `WidgetManager::UpdateAll`, `DrawScreenAll`, `DrawAll` | `Scene::Draw()` in layer order (`Scene/CLAUDE.md`), ImGui in the editor, then the present |
 
-**While the scenes are edited** (`PlaySession::IsEditing()`) stages 2 to 3 are `TaskManager::Update` alone, in a Held frame too, for the editor's loads: no game time passes, no tween moves, no scene updates.
+**While the scenes are edited** (`PlaySession::IsEditing()`) stages 2 to 3 are `TaskManager::Update` alone, in a Held frame too, for the editor's loads: the game clock of the delayed tasks stands, no tween moves, no scene updates. `Time` still ticks and `GetTotalTime()` grows, so what must stand in the editor asks `IsEditing()`.
 
 Logic reads input and writes state; render only reads state. Do not draw from `SceneUpdateEvent` handlers and do not change app state from `OnDraw()`.
 

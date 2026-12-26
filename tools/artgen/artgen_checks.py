@@ -17,7 +17,7 @@ import artgen_alpha
 DEFAULTS = {
     "cut": 128,  # the alpha (1 to 255) from which a pixel belongs to the object
     "maxEdgeRun": 0.01,  # the longest stretch of one frame edge the object may run along, a fraction of that side
-    "maxPieces": 1,  # the number of separate pieces allowed (their gap is a full valley: with more than one, raise maxValley too)
+    "maxPieces": 1,  # the number of separate pieces allowed (their gap is a full valley: with more than one, raise maxValley too and set minFloor to 0)
     "minPieceArea": 0.01,  # a piece counts when it holds at least this fraction of the object's area (specks do not)
     "maxValley": 0.7,  # how deep a valley between two bodies may go, as a fraction of the lower one's height (1: no limit)
     "minBodyWidth": 0.04,  # a part narrower than this fraction of the object's width is no body (a crown's tip, an antenna)
@@ -42,6 +42,7 @@ RANGES = {
     "minCover": FRACTION,
     "maxOffset": FRACTION,
 }
+# Every name a verdict's `failed` can hold. ArtGenVerdictTest reads this tuple from the source, so that the editor has a meaning for each
 CHECK_NAMES = ("empty", "edge", "pieces", "bodies", "halo", "background", "small", "offCentre")
 
 MAX_SIDE = 256
@@ -196,7 +197,8 @@ def merge_thresholds(given):
             raise ValueError(f"has no threshold '{name}' (it has: {', '.join(DEFAULTS)})")
         kind, smallest, largest = RANGES[name]
         numeric = type(value) is int if kind is int else type(value) in (int, float)
-        if not numeric or value < smallest or (largest is not None and value > largest):
+        finite = type(value) is not float or math.isfinite(value)  # NaN is outside no range and switches its check off
+        if not numeric or not finite or value < smallest or (largest is not None and value > largest):
             bound = f"from {smallest} to {largest}" if largest is not None else f"{smallest} or more"
             raise ValueError(f"threshold '{name}' must be {'an integer' if kind is int else 'a number'} {bound}")
     return {**DEFAULTS, **given}

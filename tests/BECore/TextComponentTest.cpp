@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/Camera2DComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -44,6 +45,17 @@ namespace BECore::Tests {
       <component type="TextComponent" text="Привет, мир" fontSize="20" align="Center" overflow="Ellipsis" wrap="false" lineSpacing="1.5" minFontSize="9"/>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Camera"><nodes>
+    <node name="Label"><components>
+      <component type="TransformComponent" x="350" y="280"/>
+      <component type="RectComponent" width="100" height="40"/>
+      <component type="TextComponent" text="Hello" fontSize="24" align="Center" wrap="false"/>
+    </components></node>
+    <node name="Camera"><components>
+      <component type="TransformComponent" x="400" y="300"/>
+      <component type="Camera2DComponent"/>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         constexpr size_t kInkedGlyphsInHello = 5;
@@ -78,6 +90,13 @@ namespace BECore::Tests {
         IntrusivePtr<TextComponent> Label(const char* sceneName) const {
             Scene& scene = *_manager->GetSceneByName(PoolString::Intern(sceneName));
             return scene.GetRootNode().GetChildren().front()->GetComponent<TextComponent>();
+        }
+
+        /// Zooms the camera of the "Camera" scene, which looks at the centre of the 800 x 600 output, and draws it
+        void DrawZoomed(float zoom) {
+            Scene& scene = *_manager->GetSceneByName("Camera"_intern);
+            Require(scene.GetRootNode().GetChildren().back()->GetComponent<Camera2DComponent>())._zoom = zoom;
+            Draw("Camera");
         }
 
         void Draw(const char* sceneName) {
@@ -204,6 +223,49 @@ namespace BECore::Tests {
             EXPECT_EQ(call.rect.h, call.source->h);
         }
         EXPECT_GT(layout.width, 24.0f * 2.0f);  // wider than the same text at 24 px would be
+    }
+
+    TEST_F(TextComponentTest, ASmoothCameraZoomMakesAtlasesForTheStepsOnly) {
+        constexpr int kZooms = 100;
+        for (int i = 0; i <= kZooms; ++i) {
+            DrawZoomed(1.0f + static_cast<float>(i) / kZooms);
+        }
+
+        // 1, then the four quarter steps up to 2
+        EXPECT_EQ(CoreManager::GetFontAtlasLibrary().GetAtlasCount(), 5u);
+    }
+
+    TEST_F(TextComponentTest, UnderACameraZoomTheTextCoversTheZoomedBox) {
+        DrawZoomed(1.0f);
+        ASSERT_EQ(_renderer->calls.size(), kInkedGlyphsInHello);
+        const float left = At(_renderer->calls, 0).rect.x;
+        const float width = Back(_renderer->calls).rect.x + Back(_renderer->calls).rect.w - left;
+
+        constexpr float kZoom = 1.5f;  // between two steps
+        DrawZoomed(kZoom);
+
+        ASSERT_EQ(_renderer->calls.size(), kInkedGlyphsInHello);
+        const float zoomedLeft = At(_renderer->calls, 0).rect.x;
+        EXPECT_NEAR(zoomedLeft, 400.0f + (left - 400.0f) * kZoom, 2.0f);
+        EXPECT_NEAR(Back(_renderer->calls).rect.x + Back(_renderer->calls).rect.w - zoomedLeft, width * kZoom, 3.0f);
+        for (const DrawCall& call : _renderer->calls) {
+            EXPECT_LT(call.rect.w, call.source->w) << "shrunk from the step above";
+        }
+    }
+
+    TEST_F(TextComponentTest, ACameraOfZoomOneDrawsAsNoCamera) {
+        Scene& scene = *_manager->GetSceneByName("Camera"_intern);
+        scene.SetCamera2DIgnored(true);
+        DrawZoomed(1.0f);
+        const Vector<DrawCall> without = _renderer->calls;
+
+        scene.SetCamera2DIgnored(false);
+        DrawZoomed(1.0f);
+
+        ASSERT_EQ(_renderer->calls.size(), without.size());
+        for (size_t i = 0; i < without.size(); ++i) {
+            EXPECT_EQ(At(_renderer->calls, i).rect, without[i].rect);
+        }
     }
 
     TEST_F(TextComponentTest, AnEllipsisEndsTheTextThatDoesNotFit) {
@@ -357,6 +419,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_renderer->calls.size(), 3 * kInkedGlyphsInHello);
         EXPECT_FLOAT_EQ(label->GetLastLayout().width, plain.width) << "the layout is the same with and without effects";
         EXPECT_FLOAT_EQ(label->GetLastLayout().height, plain.height);
+    }
+
+    TEST_F(TextComponentTest, AnIconInATextIsDrawnFromTheIconFontAndASecondDrawLaysOutNothing) {
+        auto label = Label("Plain");
+        label->SetText("A\uE038B");
+        Draw("Plain");
+
+        const TextLayoutResult& layout = label->GetLastLayout();
+        ASSERT_EQ(layout.glyphs.size(), 3u);
+        EXPECT_EQ(layout.glyphs[1].codePoint, kIconCodePoint);
+        EXPECT_NE(layout.glyphs[1].font, layout.glyphs[0].font);
+        EXPECT_GT(layout.glyphs[1].y, layout.glyphs[0].y) << "the shift of the icon family of TextConfig.xml";
+        ASSERT_EQ(_renderer->calls.size(), 3u);
+        EXPECT_NE(_renderer->calls[1].texture, _renderer->calls[0].texture);
+        EXPECT_EQ(_renderer->calls[2].texture, _renderer->calls[0].texture);
+        EXPECT_EQ(CoreManager::GetFontAtlasLibrary().GetAtlasCount(), 2u) << "the face of the text and the icon font, no fallback it does not use";
+
+        const uint32_t laidOut = label->GetLayoutCount();
+        const uint32_t textures = _renderer->texturesCreated;
+        Draw("Plain");
+        EXPECT_EQ(label->GetLayoutCount(), laidOut);
+        EXPECT_EQ(_renderer->texturesCreated, textures);
     }
 
 }  // namespace BECore::Tests

@@ -22,6 +22,7 @@ namespace BECore {
 
     /// Where accepted images go under the game's assets: `assets/<kArtGenAssetsFolder>/<sprite>.png`
     inline constexpr StringView kArtGenAssetsFolder = "artgen";
+    inline constexpr StringView kArtGenModelExtension = ".glb";
     inline constexpr size_t kMaxSpriteNameLength = 64;
 
     /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` (also the file name, so no path can be smuggled in)
@@ -115,7 +116,7 @@ namespace BECore {
      * group with the settings the group was packed with (`PackSettingsOf`) and saves again when the repack moved a member. No services.
      *
      * A sprite with no atlas link is only stored, as StoreSpriteEntry does. A repack that fails leaves the new `atlas.source` in the saved
-     * library and the old atlas file as it was (the error says the PNG was already written over the game's file and Pack in the Sprite Library finishes it). When the
+     * library and the old atlas file as it was (the error says the PNG was already written over the game's file and Pack under TextureLibrary.xml in Files finishes it). When the
      * second save fails the members go back to what the library held before the repack; the atlas file is already replaced then, and the
      * error says so.
      */
@@ -141,7 +142,7 @@ namespace BECore {
             return true;
         }
 
-        /// A row rewrote an atlas file on disk; a failed Commit then says the old member rects no longer match it (Pack in the Sprite Library repairs that)
+        /// A row rewrote an atlas file on disk; a failed Commit then says the old member rects no longer match it (Pack under TextureLibrary.xml in Files repairs that)
         void NoteRepacked() {
             _repacked = true;
         }

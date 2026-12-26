@@ -8,6 +8,8 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_time.h>
+#include <SDL3/SDL_timer.h>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -127,6 +129,103 @@ namespace BECore {
             return path.substr(0, separator);
         }
 
+#ifdef _WIN32
+        /// A path as UTF-16 with a terminating zero, which the wide Windows calls need
+        class WidePath {
+        public:
+            explicit WidePath(StringView path) {
+                const int length = path.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);
+                _chars.resize(static_cast<size_t>(length) + 1, L'\0');
+                if (length > 0) {
+                    MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), _chars.data(), length);
+                }
+            }
+
+            const wchar_t* Get() const {
+                return _chars.data();
+            }
+
+        private:
+            SmallVector<wchar_t, kInlinePathBytes + 1> _chars;
+        };
+
+        String WindowsFailure(const char* action, StringView path, DWORD code = GetLastError()) {
+            return Format("Cannot {} '{}': Windows error {}", action, path, code);
+        }
+
+        /// Renames @p from over @p to while @p to is open, which MoveFileExW refuses to do. Every holder of the target has to share delete.
+        /// False also where the system or the file system has no rename with POSIX semantics
+        bool RenameOverOpenFile(const wchar_t* from, const wchar_t* to) {
+            // The structure takes a full path. The length asked for counts the terminator, the length written does not
+            const DWORD capacity = GetFullPathNameW(to, 0, nullptr, nullptr);
+            if (capacity == 0) {
+                return false;
+            }
+            const size_t bytes = sizeof(FILE_RENAME_INFO) + capacity * sizeof(wchar_t);
+            Vector<uint64_t> storage((bytes + sizeof(uint64_t) - 1) / sizeof(uint64_t), 0);  // uint64_t for the alignment of the structure
+            auto* info = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+            const DWORD length = GetFullPathNameW(to, capacity, info->FileName, nullptr);
+            if (length == 0 || length >= capacity) {
+                return false;
+            }
+            info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+            info->FileNameLength = length * static_cast<DWORD>(sizeof(wchar_t));
+
+            const HANDLE handle = CreateFileW(from, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (handle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            const bool renamed = SetFileInformationByHandle(handle, FileRenameInfoEx, info, static_cast<DWORD>(bytes)) != 0;
+            CloseHandle(handle);
+            return renamed;
+        }
+
+        /// Whether the target refuses a replace because of what it is, so waiting cannot help
+        bool IsFolderOrReadOnly(const wchar_t* path) {
+            const DWORD attributes = GetFileAttributesW(path);
+            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY)) != 0;
+        }
+
+        /// How long a replace that is refused because of a holder of the file is tried again: long enough for a poll or a scanner, short
+        /// enough for a save on the main thread
+        constexpr uint64_t kReplaceRetryMs = 1000;
+        /// The pause before the next try, doubled after each one up to the longest
+        constexpr uint32_t kFirstReplacePauseMs = 1;
+        constexpr uint32_t kMaxReplacePauseMs = 16;
+
+        /// The last step of the atomic write. A refusal that a holder of the target can cause is tried again; the error carries the code of
+        /// MoveFileExW, not that of the fallback
+        std::expected<void, String> RenameOverTarget(StringView tempPath, StringView path) {
+            const WidePath from{tempPath};
+            const WidePath to{path};
+            const uint64_t deadline = SDL_GetTicks() + kReplaceRetryMs;
+            uint32_t pauseMs = kFirstReplacePauseMs;
+            // Not SDL_RenamePath: whether to try again depends on the error code of Windows, which SDL only puts into a text
+            while (MoveFileExW(from.Get(), to.Get(), MOVEFILE_REPLACE_EXISTING) == 0) {
+                const DWORD code = GetLastError();
+                const bool mayBeHeld = code == ERROR_SHARING_VIOLATION || code == ERROR_ACCESS_DENIED;
+                if (mayBeHeld && RenameOverOpenFile(from.Get(), to.Get())) {
+                    break;
+                }
+                if (!mayBeHeld || IsFolderOrReadOnly(to.Get()) || SDL_GetTicks() >= deadline) {
+                    return std::unexpected(WindowsFailure("replace", path, code));
+                }
+                SDL_Delay(pauseMs);
+                pauseMs = eastl::min(pauseMs * 2, kMaxReplacePauseMs);
+            }
+            return {};
+        }
+#else
+        std::expected<void, String> RenameOverTarget(StringView tempPath, StringView path) {
+            const CPath cTemp{tempPath};
+            const CPath cPath{path};
+            if (!SDL_RenamePath(cTemp.Get(), cPath.Get())) {
+                return std::unexpected(Failure("replace", path));
+            }
+            return {};
+        }
+#endif
+
         std::expected<void, String> WriteAndClose(File& file, const void* data, size_t size, StringView tempPath, WriteDurability durability) {
             auto added = [&](String error) { return std::unexpected(Format("{} ('{}')", error, tempPath)); };
             if (size != 0) {
@@ -167,14 +266,11 @@ namespace BECore {
                 return written;
             }
 
-            const CPath cTemp{tempPath};
-            const CPath cPath{path};
-            if (!SDL_RenamePath(cTemp.Get(), cPath.Get())) {
-                String error = Failure("replace", path);
+            auto renamed = RenameOverTarget(tempPath, path);
+            if (!renamed) {
                 static_cast<void>(RemoveFile(tempPath));
-                return std::unexpected(std::move(error));
             }
-            return {};
+            return renamed;
         }
 
         /// The deepest folder WalkDirectory enters: a bound for a tree that loops without a symbolic link (a bind mount), and for the open
@@ -186,29 +282,6 @@ namespace BECore {
         }
 
 #ifdef _WIN32
-        /// A path as UTF-16 with a terminating zero, which the wide Windows calls need
-        class WidePath {
-        public:
-            explicit WidePath(StringView path) {
-                const int length = path.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), nullptr, 0);
-                _chars.resize(static_cast<size_t>(length) + 1, L'\0');
-                if (length > 0) {
-                    MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), _chars.data(), length);
-                }
-            }
-
-            const wchar_t* Get() const {
-                return _chars.data();
-            }
-
-        private:
-            SmallVector<wchar_t, kInlinePathBytes + 1> _chars;
-        };
-
-        String WindowsFailure(const char* action, StringView path) {
-            return Format("Cannot {} '{}': Windows error {}", action, path, GetLastError());
-        }
-
         /// Sets SDL's error from GetLastError, so a failure of the stream below reads like one of SDL's own
         void SetWindowsStreamError(const char* action) {
             const DWORD code = GetLastError();
@@ -300,11 +373,13 @@ namespace BECore {
         }
 
         HANDLE OpenHandle(StringView path, FileMode mode) {
-            // As on the other platforms: an open file can be read and written by others. Windows asks every side for it
+            // As on the other platforms: an open file can be read and written by others, and a file open for reading can be replaced or
+            // removed. Windows asks every side for it
             constexpr DWORD kShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
+            const DWORD share = mode == FileMode::Read ? kShare | FILE_SHARE_DELETE : kShare;
             // The right to append without the right to write makes Windows put every write at the end of the file
             constexpr DWORD kAppendAccess = FILE_GENERIC_WRITE & ~static_cast<DWORD>(FILE_WRITE_DATA);
-            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, kShare, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
+            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WidePath(path).Get(), access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
             switch (mode) {
                 case FileMode::Write:
                     return open(GENERIC_WRITE, CREATE_ALWAYS);
@@ -328,7 +403,7 @@ namespace BECore {
         }
 #endif
 
-        /// Whether @p path is itself a symbolic link (or a Windows reparse point such as a junction), which SDL_GetPathInfo cannot tell: it follows links
+        /// Whether @p path is itself a symbolic link (or a Windows reparse point such as a junction), which GetFileInfo cannot tell: it follows links
         bool IsLinkAt(const char* path) {
 #ifdef _WIN32
             const DWORD attributes = GetFileAttributesW(WidePath(path).Get());
@@ -599,6 +674,26 @@ namespace BECore {
         return g_syncCount.load(std::memory_order_relaxed);
     }
 
+#ifdef _WIN32
+    // Not SDL_GetPathInfo, whose UTF-16 copy of the path is a heap block: the file watch and the todo signal look at files on a timer for as
+    // long as the program runs. The kinds and the clock are SDL's
+    Optional<FileInfo> GetFileInfo(StringView path) {
+        WIN32_FILE_ATTRIBUTE_DATA data;
+        if (GetFileAttributesExW(WidePath(path).Get(), GetFileExInfoStandard, &data) == 0) {
+            return std::nullopt;
+        }
+        constexpr unsigned kHighWordShift = 32;
+        FileInfo result;
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            result.kind = FileKind::Directory;
+        } else {
+            result.kind = (data.dwFileAttributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_DEVICE)) != 0 ? FileKind::Other : FileKind::File;
+            result.size = (static_cast<uint64_t>(data.nFileSizeHigh) << kHighWordShift) | data.nFileSizeLow;
+        }
+        result.modifyTimeNs = SDL_TimeFromWindows(data.ftLastWriteTime.dwLowDateTime, data.ftLastWriteTime.dwHighDateTime);
+        return result;
+    }
+#else
     Optional<FileInfo> GetFileInfo(StringView path) {
         const CPath cPath{path};
         SDL_PathInfo info;
@@ -623,6 +718,24 @@ namespace BECore {
         }
         result.modifyTimeNs = info.modify_time;
         return result;
+    }
+#endif
+
+    bool IsDirectory(StringView path) {
+        const Optional<FileInfo> info = GetFileInfo(path);
+        return info.has_value() && info->kind == FileKind::Directory;
+    }
+
+    std::expected<bool, String> IsEmptyDirectory(StringView path) {
+        bool empty = true;
+        const auto walked = WalkDirectory(path, WalkMode::Folder, [&empty](StringView, FileKind) {
+            empty = false;
+            return false;
+        });
+        if (!walked) {
+            return std::unexpected(walked.error());
+        }
+        return empty;
     }
 
     std::expected<void, String> CreateDirectories(StringView path) {
@@ -884,6 +997,17 @@ namespace BECore {
 
     std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability) {
         return WriteAtomically(path, text.data(), text.size(), durability);
+    }
+
+    std::expected<void, String> WriteFileAtomicallyThroughLink(StringView path, StringView text) {
+        if (!IsSymbolicLink(path)) {
+            return WriteFileAtomically(path, text);
+        }
+        const auto target = CanonicalPath(path);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        return WriteFileAtomically(*target, text);
     }
 
     std::expected<void, String> WritePrivateFile(StringView path, StringView text) {

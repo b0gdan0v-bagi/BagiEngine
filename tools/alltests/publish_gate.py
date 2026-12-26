@@ -9,7 +9,6 @@ for a caller that names a `suite` the one of that suite, which a green full run 
 from __future__ import annotations
 
 import functools
-import json
 import os
 import platform
 import re
@@ -21,6 +20,7 @@ from typing import Callable, Mapping
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import alltests  # noqa: E402
+import alltests_host  # noqa: E402
 import alltests_results  # noqa: E402
 
 PRIVATE_BRANCH_PREFIX = "todo/"
@@ -33,7 +33,6 @@ ALLTESTS_SCRIPT = Path(__file__).resolve().parent / "alltests.py"
 # alltests.py: 0 green, 3 red (both record a result), 1 an error (nothing is recorded)
 ALLTESTS_RECORDED = (0, 3)
 BACKGROUND_LOG = "background.log"
-PRESETS_FILE = "CMakePresets.json"
 
 
 class PublishError(Exception):
@@ -61,26 +60,11 @@ def release_tag(root: Path, commit: str) -> str:
 
 
 def declared_suite(root: Path, suite: str) -> str:
-    """`suite` when the repository at `root` declares a visible test preset for it, `<default preset of this OS>-<suite>`, in
-    CMakePresets.json or a file that one includes; else "", which leaves a gate asking for the full run. CMakeUserPresets.json is
-    not read: the worktree of a test run has none."""
+    """`suite` when the repository at `root` declares the test preset `<default preset of this OS>-<suite>`
+    (`alltests.declares_test_preset`); else "", which leaves a gate asking for the full run."""
     preset = alltests.DEFAULT_PRESETS.get(platform.system())
-    if not preset:
-        return ""
-    name = alltests.ctest_preset(preset, suite)
-    pending, seen = [root / PRESETS_FILE], set()
-    while pending:
-        file = pending.pop().resolve()
-        if file in seen:
-            continue
-        seen.add(file)
-        try:
-            presets = json.loads(file.read_text(encoding="utf-8"))
-            if any(entry.get("name") == name and not entry.get("hidden") for entry in presets.get("testPresets", [])):
-                return suite
-            pending += [file.parent / included for included in presets.get("include", [])]
-        except (OSError, ValueError, AttributeError, TypeError):
-            continue
+    if preset and alltests.declares_test_preset(root, alltests.ctest_preset(preset, suite)):
+        return suite
     return ""
 
 
@@ -100,10 +84,14 @@ def recorded_result(root: Path, commit: str, suite: str = "") -> dict | None:
 def alltests_command(root: Path, commit: str, area: str, suite: str = "") -> list[str]:
     """The test run of `commit` (the full one, or that of `suite`), with --wait: a run that holds the work folder (the build's in
     the background, a hand run) is waited for and its result taken. The repository is the main checkout, whose `.env` the run's
-    todo CLI reads and which outlives the job's worktree."""
+    todo CLI reads and which outlives the job's worktree. The script itself may lie in that worktree, so on macOS it starts out
+    of the background band: a run that had to restart itself would read a file that may be gone by then."""
     repo = owner_checkout(root)
     options = ["--suite", suite] if suite else []
-    return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
+    command = [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
+    if platform.system() == alltests_host.MACOS:
+        return [alltests_host.TASKPOLICY, "-a", *command]
+    return command
 
 
 def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
@@ -151,8 +139,14 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
 def branch_refusal(branch: str) -> str:
     """Why `branch` is never published, or "": a command asks it by itself when it has costlier checks before the gate."""
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
-        return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
+        return f"{branch} is the branch of an entry under review: publish from the base branch"
     return ""
+
+
+def ignored_folders(root: Path) -> list[Path]:
+    """What a build and a publish leave in a tree that no commit holds. Both judge "clean" without the same folders, or a package
+    recorded with commits would be refused at its publish."""
+    return [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
 
 
 def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=alltests_results.check,
@@ -164,7 +158,7 @@ def check_publish(root: Path, environ: Mapping[str, str] = os.environ, gate=allt
     refused = branch_refusal(current_branch(root, environ))
     if refused:
         return refused
-    ignored = [root / "build", *(root / folder for folder in alltests.VENV_FOLDERS)]
+    ignored = ignored_folders(root)
     gate, recorded = with_suite(gate, suite), with_suite(recorded, suite)
     verdict = gate(root, ignored=ignored)
     if verdict.green or tests is None or not verdict.commit or recorded(root, verdict.commit) is not None:

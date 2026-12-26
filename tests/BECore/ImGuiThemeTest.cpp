@@ -1,4 +1,7 @@
+#include <Apps/AppEditorTools.h>
+#include <BECore/Reflection/ClassMeta.h>
 #include <Common/Printers.h>
+#include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TouchGesture.h>
@@ -45,10 +48,24 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(ImGuiThemeTest, TheSurfacesDifferByAClearStepFromTheDeepestToTheNearest) {
+    TEST(ImGuiThemeTest, APanelStandsOutOfTheGapAFieldIsSunkIntoItAndAButtonIsRaisedOnIt) {
         const ImGuiPalette& p = GetImGuiPalette();
         EXPECT_GE(Luminance(p.panelBg) - Luminance(p.windowBg), kMinSurfaceStep);
-        EXPECT_GE(Luminance(p.frameBg) - Luminance(p.panelBg), kMinSurfaceStep);
+        EXPECT_GE(Luminance(p.panelBg) - Luminance(p.frameBg), kMinSurfaceStep);
+        EXPECT_GE(Luminance(p.raised) - Luminance(p.panelBg), kMinSurfaceStep);
+    }
+
+    TEST(ImGuiThemeTest, NoCategoryTakesTheColourOfThePersonOrOfAnAgent) {
+        const ImGuiPalette& p = GetImGuiPalette();
+        for (const StringView name : kBuiltInComponentCategories) {
+            ClassMeta meta;
+            meta.category = name;
+            const Optional<Color> color = CategoryColor(meta);
+            ASSERT_TRUE(color.has_value()) << name.data();
+            const ImU32 drawn = IM_COL32(color->r, color->g, color->b, color->a);
+            EXPECT_NE(drawn, ImGui::ColorConvertFloat4ToU32(p.accent)) << name.data();
+            EXPECT_NE(drawn, ImGui::ColorConvertFloat4ToU32(p.agent)) << name.data();
+        }
     }
 
     TEST(ImGuiThemeTest, TheAccentAndTheTextAreNotTheSameColour) {
@@ -68,8 +85,8 @@ namespace BECore::Tests {
 
     TEST(ImGuiThemeTest, TheRolesAndTheSurfacesAreOpaque) {
         const ImGuiPalette& p = GetImGuiPalette();
-        for (const ImVec4* role : {&p.windowBg, &p.panelBg, &p.frameBg, &p.border, &p.text, &p.textDisabled, &p.accent, &p.accentHover, &p.accentActive, &p.accentMuted, &p.axisX, &p.axisY, &p.axisZ,
-                                   &p.success, &p.warning, &p.error}) {
+        for (const ImVec4* role : {&p.windowBg, &p.panelBg, &p.frameBg, &p.raised, &p.border, &p.text, &p.textDisabled, &p.accent, &p.accentHover, &p.accentActive, &p.accentMuted, &p.agent,
+                                   &p.modified, &p.axisX, &p.axisY, &p.axisZ, &p.success, &p.warning, &p.error}) {
             EXPECT_FLOAT_EQ(role->w, 1.0f);
         }
 
@@ -88,8 +105,12 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_WindowBg], p.panelBg));
         EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_DockingEmptyBg], p.windowBg));
-        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_CheckMark], p.accent));
-        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_SliderGrab], p.accent));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_FrameBg], p.frameBg));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_Button], p.raised));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_Separator], p.windowBg));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_CheckMark], p.text));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_SliderGrab], p.modified));
+        EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_SliderGrabActive], p.accentHover));
         EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_TabSelectedOverline], p.accent));
         EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_Header], p.accentMuted));
         EXPECT_TRUE(SameColour(style.Colors[ImGuiCol_UnsavedMarker], p.warning));

@@ -1,11 +1,13 @@
 // The script host (BECore/Scripting/ScriptHost.h) without a script language: handles and their lifetimes, reads, writes with the rules of
 // SetProperty, and no allocation on the paths a script takes every frame.
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/ScriptTestTypes.h>
 #include <BECore/Scripting/ScriptHost.h>
+#include <BECore/UI/UIThemes.h>
 #include <Common/AllocCheck.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
@@ -125,7 +127,122 @@ namespace BECore::Tests {
             ScriptHost _host{_roots};
         };
 
+        class ScriptColorHostTest : public ::testing::Test {
+        protected:
+            static constexpr Color kPrimary{200, 100, 50, 255};
+
+            ScriptColorHostTest() {
+                CoreManager::GetUIThemes().Clear();
+                CoreManager::GetUIThemes().Set("light"_intern, "primary", kPrimary);
+                _palette.swatches.resize(1);
+                _palette.swatches[0].color = UIColor::FromToken("primary"_intern);
+            }
+
+            ~ScriptColorHostTest() override {
+                CoreManager::GetUIThemes().Clear();
+            }
+
+            ScriptColor ColorAt(ScriptHandle handle, StringView path) {
+                return Held<ScriptColor>(_host.Get(handle, path));
+            }
+
+            ScriptPalette _palette;
+            ControlRoots _roots;
+            ScriptHost _host{_roots};
+        };
+
     }  // namespace
+
+    TEST_F(ScriptColorHostTest, AUiColourIsReadWholeWithItsTokenAtAFixedAndAListPath) {
+        const ScriptHandle palette = HandleOf(_host.Attach(TypedRef::Of(_palette)));
+
+        const ScriptColor literal = ColorAt(palette, "fill");
+        EXPECT_TRUE(ColorsEqual(literal.color, Color{10, 20, 30, 40}));
+        EXPECT_EQ(literal.token, "");
+
+        // Never drawn, so the field holds no channels yet: the read asks the theme
+        const ScriptColor token = ColorAt(palette, "swatches[0].color");
+        EXPECT_TRUE(ColorsEqual(token.color, kPrimary));
+        EXPECT_EQ(token.token, "primary");
+        EXPECT_EQ(Held<uint64_t>(_host.Get(palette, "fill.r")), 10u);
+        EXPECT_EQ(CodeOf(_host.Get(palette, "swatches[0]")), "not_a_value");
+        EXPECT_EQ(CodeOf(_host.Get(palette, "plain.nope")), "not_found");
+    }
+
+    TEST_F(ScriptColorHostTest, AUiColourIsWrittenByEveryTextAndWholeAndATokenSurvivesTheRoundTrip) {
+        const ScriptHandle palette = HandleOf(_host.Attach(TypedRef::Of(_palette)));
+        UIColor& swatch = _palette.swatches[0].color;
+
+        for (const StringView path : {StringView("fill"), StringView("swatches[0].color")}) {
+            const UIColor& field = path == "fill" ? _palette.fill : swatch;
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, Text("#010203"))), "ok");
+            EXPECT_TRUE(field == UIColor(Color{1, 2, 3, 255}));
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, Text("4,5,6,7"))), "ok");
+            EXPECT_TRUE(field == UIColor(Color{4, 5, 6, 7}));
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, Text("@primary"))), "ok");
+            EXPECT_EQ(field.token, "primary"_intern);
+            EXPECT_TRUE(ColorsEqual(field, kPrimary)) << "resolved by the write, no draw needed";
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, ScriptValue(ScriptColor{Color{8, 9, 10, 11}, {}}))), "ok");
+            EXPECT_TRUE(field == UIColor(Color{8, 9, 10, 11}));
+        }
+
+        swatch = UIColor::FromToken("primary"_intern);
+        const auto read = _host.Get(palette, "swatches[0].color");
+        ASSERT_TRUE(read.has_value());
+        EXPECT_EQ(CodeOf(_host.Set(palette, "fill", *read)), "ok");
+        EXPECT_EQ(_palette.fill.token, "primary"_intern);
+    }
+
+    TEST_F(ScriptColorHostTest, ARefusedColourWriteChangesNothing) {
+        const ScriptHandle palette = HandleOf(_host.Attach(TypedRef::Of(_palette), true));
+        const UIColor fill = _palette.fill;
+        const UIColor swatch = _palette.swatches[0].color;
+
+        for (const StringView path : {StringView("fill"), StringView("swatches[0].color")}) {
+            for (const StringView bad : {StringView("blue"), StringView("@"), StringView("@1st"), StringView("")}) {
+                EXPECT_EQ(CodeOf(_host.Set(palette, path, Text(bad))), "out_of_range") << String(bad).c_str();
+            }
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, ScriptValue(ScriptColor{Color{}, "no name"}))), "out_of_range");
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, Int(1))), "type_mismatch");
+            EXPECT_EQ(CodeOf(_host.Set(palette, path, ScriptValue{})), "unsupported_type");
+        }
+        EXPECT_TRUE(_palette.fill == fill);
+        EXPECT_TRUE(_palette.swatches[0].color == swatch);
+
+        const ScriptValue whole(ScriptColor{Color{1, 2, 3, 4}, {}});
+        EXPECT_EQ(CodeOf(_host.Set(palette, "sealed", Text("#000000"))), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "sealed", whole)), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "plain", Text("#000000"))), "not_a_value");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "plain", whole)), "not_a_value");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "fill.r", whole)), "type_mismatch");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[3].color", whole)), "not_found");
+
+        // Read-only below a list element: only the walk to the value itself sees it
+        const UIColor frame = _palette.swatches[0].frame;
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", Text("#000000"))), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", whole)), "read_only");
+        EXPECT_TRUE(_palette.swatches[0].frame == frame);
+    }
+
+    TEST_F(ScriptColorHostTest, ANewTokenNameIsInternedOnlyWhereInterningIsAllowedAndWithinTheBudget) {
+        const ScriptHandle closed = HandleOf(_host.Attach(TypedRef::Of(_palette)));
+        const String fresh = FreshText("script_token");
+        const String reference = Format("@{}", fresh);
+
+        for (const StringView path : {StringView("fill"), StringView("swatches[0].color")}) {
+            EXPECT_EQ(CodeOf(_host.Set(closed, path, Text(reference))), "interning");
+            EXPECT_EQ(CodeOf(_host.Set(closed, path, ScriptValue(ScriptColor{Color{}, fresh}))), "interning");
+            // A name the pool holds costs nothing, so it needs no permission
+            EXPECT_EQ(CodeOf(_host.Set(closed, path, Text("@primary"))), "ok");
+        }
+
+        const ScriptHandle open = HandleOf(_host.Attach(TypedRef::Of(_palette), true));
+        _host.SetInternBytes(0);
+        EXPECT_EQ(CodeOf(_host.Set(open, "fill", Text(reference))), "limit_exceeded");
+        EXPECT_EQ(CodeOf(_host.Set(open, "swatches[0].color", Text(reference))), "limit_exceeded");
+        EXPECT_FALSE(PoolString::Find(StringView(fresh.data(), fresh.size())).has_value());
+        EXPECT_EQ(_palette.fill.token, "primary"_intern);
+    }
 
     TEST(ScriptStatusTest, EveryPropertyErrorAndCallStatusHasItsName) {
         for (const StringView name : EnumUtils<PropertyErrorCode>::Names()) {
@@ -413,6 +530,16 @@ namespace BECore::Tests {
         // What the pool has already, and what no pool gets, cost nothing
         EXPECT_TRUE(host.Set(box, "name", known).has_value());
         EXPECT_TRUE(host.Set(box, "text", refused).has_value());
+
+        // By id, as `obj.name = text` of a script writes
+        const auto type = host.TypeOf(box);
+        ASSERT_TRUE(type.has_value());
+        const auto name = host.ResolveProperty(**type, "name");
+        ASSERT_TRUE(name.has_value());
+        EXPECT_EQ(CodeOf(host.Set(box, *name, refused)), "limit_exceeded");
+        EXPECT_EQ(_box.name.ToStringView(), StringView(taken));
+        EXPECT_FALSE(PoolString::Find(StringView(over)).has_value());
+        EXPECT_TRUE(host.Set(box, *name, known).has_value());
     }
 
     TEST_F(ScriptHostTest, ThePropertiesItKeepsAreLimited) {

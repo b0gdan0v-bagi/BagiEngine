@@ -295,9 +295,9 @@ namespace BECore::Tests {
                 }
                 size_t at = section.entriesOffset;
                 for (uint32_t i = 0; i < section.count; ++i) {
-                    const size_t size = BinaryFormat::Load<uint32_t>(bytes.data() + at + offsetof(Details::PoolStringEntry, size));
-                    doc.pool.emplace_back(reinterpret_cast<const char*>(bytes.data() + at + offsetof(Details::PoolStringEntry, data)), size);
-                    at += Details::PoolEntryBytes(size);
+                    const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(bytes.data(), at);
+                    doc.pool.emplace_back(entry.text);
+                    at = entry.next;
                 }
             }
             return doc;

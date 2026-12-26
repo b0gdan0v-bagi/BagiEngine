@@ -8,20 +8,23 @@ namespace BECore::Stress {
     namespace {
 
 #ifdef STRESS_WITH_RMLUI
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "rmlui"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain", "rmlui"};
 #else
-        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d"};
+        constexpr StringView kSceneNames[] = {"sprites", "entities", "ui", "cube", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain"};
 #endif
         constexpr StringView kLanguageNames[] = {"en", "ru"};
         constexpr StringView kMeasureNames[] = {"work", "cpu", "frame"};
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
         constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
         constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
-        // The steps of StressPost in the order of its members, then `all`
-        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "all"};
-        constexpr size_t kPostAll = 5;
+        // The steps of StressPost in the order of its members, the views of PostView after `Picture`, then `all`
+        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur", "depth", "normals", "motion", "all"};
+        constexpr size_t kPostSteps = 8;
+        constexpr size_t kPostAll = std::size(kPostNames) - 1;
         constexpr char kPostSeparator = ',';
         constexpr StringView kNoPostText = "none";
+        constexpr StringView kAmbientOcclusionNames[] = {"low", "medium", "high"};
+        constexpr StringView kNoAmbientOcclusionText = "none";
 
         // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
         static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
@@ -30,6 +33,8 @@ namespace BECore::Stress {
         static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
         static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
         static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
+        static_assert(std::size(kPostNames) == kPostSteps + EnumUtils<PostView>::Count(), "`Picture` has no name, `all` has one");
+        static_assert(std::size(kAmbientOcclusionNames) == EnumUtils<AmbientOcclusionQuality>::Count());
 
         /// The names as the text of an error: `a, b, c`
         String JoinNames(Span<const StringView> names) {
@@ -108,8 +113,8 @@ namespace BECore::Stress {
                 return line.HasFlag(flag) ? Optional(FlagError(flag, "needs a value")) : std::nullopt;
             }
             StressPost post;
-            bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette};
-            static_assert(std::size(steps) == kPostAll, "a name of kPostNames for each step, then `all`");
+            bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette, &post.dof, &post.taa, &post.motionBlur};
+            static_assert(std::size(steps) == kPostSteps, "a name of kPostNames for each step");
             for (size_t begin = 0; begin <= value->size();) {
                 const size_t end = std::min(value->find(kPostSeparator, begin), value->size());
                 const StringView name = value->substr(begin, end - begin);
@@ -119,6 +124,13 @@ namespace BECore::Stress {
                 }
                 for (size_t step = 0; step < std::size(steps); ++step) {
                     *steps[step] = *steps[step] || *index == step || *index == kPostAll;
+                }
+                if (*index >= kPostSteps && *index != kPostAll) {
+                    const auto view = static_cast<PostView>(*index - kPostSteps + 1);
+                    if (post.view != PostView::Picture && post.view != view) {
+                        return FlagError(flag, "'depth', 'normals' and 'motion' each replace the picture: ask for one of them");
+                    }
+                    post.view = view;
                 }
                 begin = end + 1;
             }
@@ -142,6 +154,20 @@ namespace BECore::Stress {
             return std::nullopt;
         }
 
+        /// ReadChoice for a flag whose absence is a choice of its own: @p target stays empty without it
+        template <typename E, size_t N>
+        Optional<String> ReadOptionalChoice(const CommandLine& line, StringView flag, const StringView (&names)[N], Optional<E>& target) {
+            if (!line.HasFlag(flag) && !line.FindValue(flag)) {
+                return std::nullopt;
+            }
+            E choice{};
+            Optional<String> error = ReadChoice(line, flag, names, choice);
+            if (!error) {
+                target = choice;
+            }
+            return error;
+        }
+
     }  // namespace
 
     std::expected<StressSettings, String> ParseStressSettings(const CommandLine& commandLine) {
@@ -161,6 +187,7 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kNoCulling),
             CheckBareFlag(commandLine, StressFlags::kLod),
             ReadPost(commandLine, StressFlags::kPost, settings.post),
+            ReadOptionalChoice(commandLine, StressFlags::kAmbientOcclusion, kAmbientOcclusionNames, settings.ambientOcclusion),
             ReadNumber(commandLine, StressFlags::kAtlases, kMinAtlases, kMaxAtlases, settings.atlases),
             ReadChoice(commandLine, StressFlags::kLanguage, kLanguageNames, settings.language),
             ReadNumber(commandLine, StressFlags::kSpriteSize, 1, kMaxSpriteSize, settings.load.spriteSize),
@@ -171,6 +198,7 @@ namespace BECore::Stress {
             ReadNumber(commandLine, StressFlags::kPhysicsThreads, 1, kMaxPhysicsThreads, settings.load.physicsThreads),
             ReadChoice(commandLine, StressFlags::kPhysicsShape, kPhysicsShapeNames, settings.load.physicsShape),
             ReadChoice(commandLine, StressFlags::kPhysicsFloor, kPhysicsFloorNames, settings.load.physicsFloor),
+            ReadNumber(commandLine, StressFlags::kDecals, 1, kMaxDecals, settings.load.decals),
         };
         for (const auto& error : errors) {
             if (error) {
@@ -205,7 +233,18 @@ namespace BECore::Stress {
     }
 
     String ToFlagValue(const StressPost& post) {
-        const bool steps[] = {post.tonemap, post.bloom, post.fxaa, post.lut, post.vignette};
+        const bool steps[] = {post.tonemap,
+                              post.bloom,
+                              post.fxaa,
+                              post.lut,
+                              post.vignette,
+                              post.dof,
+                              post.taa,
+                              post.motionBlur,
+                              post.view == PostView::Depth,
+                              post.view == PostView::Normals,
+                              post.view == PostView::Motion};
+        static_assert(std::size(steps) == kPostAll, "a name of kPostNames for each step and view");
         String text;
         for (size_t step = 0; step < std::size(steps); ++step) {
             if (!steps[step]) {
@@ -219,8 +258,12 @@ namespace BECore::Stress {
         return text.empty() ? String(kNoPostText.data(), kNoPostText.size()) : text;
     }
 
+    StringView ToFlagValue(Optional<AmbientOcclusionQuality> quality) {
+        return quality ? kAmbientOcclusionNames[static_cast<size_t>(*quality)] : kNoAmbientOcclusionText;
+    }
+
     bool IsLoadIn3D(StressScene scene) {
-        return scene == StressScene::Cubes || scene == StressScene::Crowd;
+        return scene == StressScene::Cubes || scene == StressScene::Crowd || scene == StressScene::Vegetation || scene == StressScene::Terrain;
     }
 
     StringView ToFlagValue(StressPhysicsMode mode) {

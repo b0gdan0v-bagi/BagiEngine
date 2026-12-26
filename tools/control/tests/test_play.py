@@ -115,7 +115,7 @@ def test_a_game_that_is_not_the_one_of_the_header_fails_line_one(fake_game_exe, 
 def test_the_flags_of_the_header_start_the_game(fake_game_exe, tmp_path):
     path = write(
         tmp_path,
-        {"method": "get_state", "expect": {"pointers": {"/state/flags": ["--control", "--manual-clock", "--extra"]}}},
+        {"method": "get_state", "expect": {"pointers": {"/state/flags": ["--control", "--manual-clock", "--test-values", "--extra"]}}},
         header={**HEADER, "flags": ["--manual-clock", "--extra"]},
     )
     assert play(fake_game_exe, path) == EXIT_PASSED

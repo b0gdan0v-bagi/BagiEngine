@@ -25,7 +25,7 @@ def failed(sentence):
     return {"ok": False, "error": sentence}
 
 
-def _settings():
+def local_settings():
     """local.json as an object; a file that cannot be understood is refused, so that nothing overwrites it."""
     path = Path(comfyui_check.LOCAL_SETTINGS)
     try:
@@ -39,8 +39,19 @@ def _settings():
     return settings
 
 
+def save_local_settings(settings):
+    """Replaces local.json with `settings` in one step."""
+    path = Path(comfyui_check.LOCAL_SETTINGS)
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        part.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+        os.replace(part, path)
+    except OSError as error:
+        raise PublishError(f"{path} cannot be written: {error}") from error
+
+
 def app_root(name):
-    folder = _settings().get(APP_ROOTS_SETTING, {}).get(name)
+    folder = local_settings().get(APP_ROOTS_SETTING, {}).get(name)
     if not isinstance(folder, str) or not folder:
         raise PublishError(f"this machine has no folder for the app '{name}': link the model again")
     return Path(folder)
@@ -49,15 +60,9 @@ def app_root(name):
 def remember_app_root(folder):
     """Writes the folder into local.json under its name, keeping every other key, and returns the name."""
     folder = Path(folder).resolve()
-    settings = _settings()
+    settings = local_settings()
     settings[APP_ROOTS_SETTING] = settings.get(APP_ROOTS_SETTING, {}) | {folder.name: str(folder)}
-    path = Path(comfyui_check.LOCAL_SETTINGS)
-    part = path.with_name(f"{path.name}.{os.getpid()}.part")
-    try:
-        part.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-        os.replace(part, path)
-    except OSError as error:
-        raise PublishError(f"{path} cannot be written: {error}") from error
+    save_local_settings(settings)
     return folder.name
 
 
@@ -110,9 +115,10 @@ def _replace(source, destination):
         part.unlink(missing_ok=True)
 
 
-def publish(exported, folder, target):
+def publish(exported, folder, target, triangles_required=True):
     """Replaces the app's file with `exported` when the engine reads it: {"ok": True, "path", "metrics", "warnings"}, else
-    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Without a verdict nothing is published."""
+    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Without a verdict nothing is published. `triangles_required`
+    is false for a file that is not there to be drawn, such as a layout."""
     try:
         destination = resolve_target(folder, target)
         program = _engine_program(folder)
@@ -124,7 +130,7 @@ def publish(exported, folder, target):
         if verdict["passed"] is not True:
             raise PublishError(verdict["error"])
         # An export of nothing (every object hidden, an empty collection) is a file the engine reads
-        if verdict["metrics"].get("triangles") == 0:
+        if triangles_required and verdict["metrics"].get("triangles") == 0:
             raise PublishError("the export holds no triangle")
         _replace(exported, destination)
     except PublishError as error:

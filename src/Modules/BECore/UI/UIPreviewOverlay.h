@@ -5,6 +5,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UISettings.h>
 
 namespace BECore {
 
@@ -120,7 +121,7 @@ namespace BECore {
 
     /// What the issues of a canvas depend on besides its layout
     struct UIFindingsQuery {
-        float minTouchSize = 32.0f;
+        float minTouchSize = UISettings::kDefaultMinTouchSize;
         /// `UIStrings::GetVersion()`: a switch of the language changes the texts and runs no layout
         uint64_t stringsVersion = 0;
         /// `UILayoutValidatorOptions::reportCutText`

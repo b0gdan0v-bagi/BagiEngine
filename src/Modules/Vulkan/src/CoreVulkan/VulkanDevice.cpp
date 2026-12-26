@@ -1,6 +1,7 @@
 #include "VulkanDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanResult.h>
 #include <EASTL/string.h>
@@ -245,6 +246,7 @@ namespace BECore {
         features.textureCompressionASTC_LDR = supported.textureCompressionASTC_LDR;
         features.textureCompressionBC = supported.textureCompressionBC;
         features.textureCompressionETC2 = supported.textureCompressionETC2;
+        features.samplerAnisotropy = supported.samplerAnisotropy;
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -316,6 +318,30 @@ namespace BECore {
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(_physicalDevice, &props);
         return props.limits.maxImageDimension2D;
+    }
+
+    VkImageUsageFlags VulkanDevice::GetSampledImageExtraUsage(VkFormat format) const {
+        constexpr uint32_t kIntelVendorId = 0x8086;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        if (props.vendorID != kIntelVendorId) {
+            return 0;
+        }
+        // Intel's Windows driver (UHD 770, 101.7082) shows the content of some mip levels of a plain sampled RGBA8 image in the wrong place.
+        // The widths found: 258 to 263, 322, 323, 386 to 391 and 1026 to 1031. As a colour attachment too the image showed right at all of
+        // them. No block format can be one; BC7, tried at every fourth width from 512 to 1396, did not show the fault, the others were not tried
+        VkFormatProperties formatProperties{};
+        vkGetPhysicalDeviceFormatProperties(_physicalDevice, format, &formatProperties);
+        return (formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) != 0 ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
+    }
+
+    uint32_t VulkanDevice::GetMaxSamplerAnisotropy() const {
+        if (_device == VK_NULL_HANDLE || _features.samplerAnisotropy != VK_TRUE) {
+            return 1;
+        }
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        return ClampAnisotropy(kMaxTextureAnisotropy, static_cast<uint32_t>(props.limits.maxSamplerAnisotropy));
     }
 
     uint32_t VulkanDevice::GetTimestampValidBits() const {

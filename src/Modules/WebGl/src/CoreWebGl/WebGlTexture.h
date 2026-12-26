@@ -71,6 +71,7 @@ namespace BECore {
         void* GetNativeHandle() const override {
             return reinterpret_cast<void*>(static_cast<uintptr_t>(GetGlTexture()));
         }
+        bool TakeContent(ITexture& fresh) override;
         /// 0 once the owner is destroyed, and for a texture that failed
         [[nodiscard]] uint32_t GetGlTexture() const {
             return _handles ? _handles->Get().texture : 0;

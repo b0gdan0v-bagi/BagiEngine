@@ -6,18 +6,24 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
+#include <BECore/UI/UITouchStickComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
@@ -516,11 +522,15 @@ namespace BECore::Tests {
                 {"UIElement", nullptr, ElementColors()},
                 {"UIStack", nullptr, ElementColors()},
                 {"UISegmented", nullptr, ElementColors()},
+                {"UIPages", nullptr, ElementColors()},
+                {"UIScrollView", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIScrollView>("thumbColor", &UIScrollView::thumbColor)})},
                 {"UIPanel", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIPanel>("spriteTint", &UIPanel::spriteTint)})},
                 {"UIProgressBar", nullptr,
                  Join(ElementColors(), Vector<ColorField>{Field<UIProgressBar>("trackColor", &UIProgressBar::trackColor), Field<UIProgressBar>("fillColor", &UIProgressBar::fillColor)})},
+                {"UITreeView", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UITreeView>("thumbColor", &UITreeView::thumbColor), Field<UITreeView>("arrowColor", &UITreeView::arrowColor)})},
                 // The header text is a UITextComponent (the rows below)
                 {"UIDropdown", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIDropdown>("arrowColor", &UIDropdown::arrowColor)})},
+                {"UIWindowLayer", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIWindowLayer>("dimColor", &UIWindowLayer::dimColor)})},
                 {"UIElement",
                  "UIImageComponent",
                  {OfComponent<UIImageComponent>("tint", &UIImageComponent::tint), OfComponent<UIImageComponent>("hoverTint", &UIImageComponent::hoverTint),
@@ -540,10 +550,19 @@ namespace BECore::Tests {
                  {OfComponent<UISliderComponent>("trackColor", &UISliderComponent::trackColor), OfComponent<UISliderComponent>("fillColor", &UISliderComponent::fillColor),
                   OfComponent<UISliderComponent>("thumbColor", &UISliderComponent::thumbColor)}},
                 {"UIElement",
+                 "UITouchStickComponent",
+                 {OfComponent<UITouchStickComponent>("baseColor", &UITouchStickComponent::baseColor), OfComponent<UITouchStickComponent>("knobColor", &UITouchStickComponent::knobColor)}},
+                {"UIElement",
                  "UITextFieldComponent",
                  {OfComponent<UITextFieldComponent>("textColor", &UITextFieldComponent::textColor), OfComponent<UITextFieldComponent>("placeholderColor", &UITextFieldComponent::placeholderColor),
                   OfComponent<UITextFieldComponent>("selectionColor", &UITextFieldComponent::selectionColor), OfComponent<UITextFieldComponent>("caretColor", &UITextFieldComponent::caretColor),
                   OfComponent<UITextFieldComponent>("focusColor", &UITextFieldComponent::focusColor)}},
+                {"UIElement",
+                 "UIChartComponent",
+                 {OfComponent<UIChartComponent>("axisColor", &UIChartComponent::axisColor), OfComponent<UIChartComponent>("gridColor", &UIChartComponent::gridColor),
+                  OfComponent<UIChartComponent>("textColor", &UIChartComponent::textColor), OfComponent<UIChartComponent>("lowColor", &UIChartComponent::lowColor),
+                  OfComponent<UIChartComponent>("highColor", &UIChartComponent::highColor)}},
+                {"UIElement", "UIBadgeComponent", {OfComponent<UIBadgeComponent>("color", &UIBadgeComponent::color), OfComponent<UIBadgeComponent>("textColor", &UIBadgeComponent::textColor)}},
             };
         }
 

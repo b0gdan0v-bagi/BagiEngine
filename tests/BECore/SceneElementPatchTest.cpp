@@ -268,6 +268,35 @@ namespace BECore::Tests {
 </components></node></nodes></scene>)"));
     }
 
+    TEST(SceneElementPatchTest, ScriptsOfANodeKeepTheirElementsByTheirFiles) {
+        const char* file = R"(<scene name="Main"><nodes><node name="A"><components>
+  <!-- walks -->
+  <component type="ScriptComponent" script="walk" speed="1"/>
+  <!-- hurts -->
+  <component type="ScriptComponent" script="hurt" power="1"/>
+</components></node></nodes></scene>)";
+        const char* loaded = R"(<scene name="Main"><nodes><node name="A"><components>
+  <component type="ScriptComponent" script="walk" speed="1"/><component type="ScriptComponent" script="hurt" power="1"/>
+</components></node></nodes></scene>)";
+        const char* reordered = R"(<scene name="Main"><nodes><node name="A"><components>
+  <component type="ScriptComponent" script="hurt" power="2"/><component type="ScriptComponent" script="walk" speed="1"/>
+</components></node></nodes></scene>)";
+        const char* removed = R"(<scene name="Main"><nodes><node name="A"><components>
+  <component type="ScriptComponent" script="hurt" power="1"/>
+</components></node></nodes></scene>)";
+
+        EXPECT_EQ(Patched(file, loaded, reordered), Text(R"(<scene name="Main"><nodes><node name="A"><components>
+  <!-- hurts -->
+  <component type="ScriptComponent" script="hurt" power="2"/>
+  <!-- walks -->
+  <component type="ScriptComponent" script="walk" speed="1"/>
+</components></node></nodes></scene>)"));
+        EXPECT_EQ(Patched(file, loaded, removed), Text(R"(<scene name="Main"><nodes><node name="A"><components>
+  <!-- hurts -->
+  <component type="ScriptComponent" script="hurt" power="1"/>
+</components></node></nodes></scene>)"));
+    }
+
     TEST(SceneElementPatchTest, NestedChildrenArePatchedAndEmptiedListsGo) {
         const char* file = R"(<scene name="Main"><nodes>
   <node name="Left"><children>
@@ -727,6 +756,19 @@ namespace BECore::Tests {
         const char* current = R"(<node name="F"><components><component type="Transform" x="2"/></components></node>)";
 
         EXPECT_EQ(ExactNode(changedFile, loaded, current, changedFile), Text(R"(<node name="F"><components><component type="Transform" x="2"/><component type="Extra"/></components></node>)"));
+    }
+
+    TEST(SceneElementPatchTest, AMergeWritesAScriptIntoTheElementOfItsFile) {
+        // Another writer put a script ahead of the two the base was read with
+        const char* changedFile = R"(<node name="F"><components>
+  <component type="ScriptComponent" script="new"/><component type="ScriptComponent" script="walk"/><component type="ScriptComponent" script="hurt"/>
+</components></node>)";
+        const char* loaded = R"(<node name="F"><components><component type="ScriptComponent" script="walk"/><component type="ScriptComponent" script="hurt"/></components></node>)";
+        const char* current = R"(<node name="F"><components><component type="ScriptComponent" script="walk"/><component type="ScriptComponent" script="hurt" power="2"/></components></node>)";
+
+        EXPECT_EQ(ExactNode(changedFile, loaded, current, changedFile), Text(R"(<node name="F"><components>
+  <component type="ScriptComponent" script="new"/><component type="ScriptComponent" script="walk"/><component type="ScriptComponent" script="hurt" power="2"/>
+</components></node>)"));
     }
 
 }  // namespace BECore::Tests

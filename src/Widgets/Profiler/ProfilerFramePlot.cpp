@@ -3,8 +3,8 @@
 #include <BECore/Profiler/Ring/TimelineView.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/Profiler/ProfilerPanelModel.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -32,9 +32,9 @@ namespace BECore {
                                                                   IM_COL32(170, 100, 210, 255), IM_COL32(130, 130, 130, 255), IM_COL32(190, 205, 225, 255)};
         constexpr Array<const char*, kExclusiveStageCount> kStageNames{"Update", "Scene update", "Render", "Scene draw", "Present", "Other", "Wait"};
 
-        /// A held frame (the game stood still) is drawn in the theme's muted fill, so it is not read as a cheap game frame
+        /// A held frame (the game stood still) is drawn in the theme's neutral fill, so it is not read as a cheap game frame
         ImU32 PausedBarColor() {
-            return ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accentMuted);
+            return ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().raised);
         }
 
         ImU32 BarColor(double frameMs, double budgetMs) {
@@ -45,31 +45,7 @@ namespace BECore {
             return ImGui::ColorConvertFloat4ToU32(frameMs <= budgetMs * kOverBudgetFactor ? palette.warning : palette.error);
         }
 
-        double BudgetOf(ProfilerBudget budget, float customMs) {
-            switch (budget) {
-                case ProfilerBudget::Fps60:
-                    return kFrameBudgetMs;
-                case ProfilerBudget::Fps30:
-                    return ProfilerFramePlot::kBudget30Ms;
-                case ProfilerBudget::Custom:
-                    break;
-            }
-            return static_cast<double>(customMs);
-        }
-
     }  // namespace
-
-    double BudgetMs(const ProfilerPanelView& view) {
-        return BudgetOf(static_cast<ProfilerBudget>(view.budget), view.customBudgetMs);
-    }
-
-    ProfilerFramePlot::Settings PlotSettingsOf(const ProfilerPanelView& view) {
-        ProfilerFramePlot::Settings settings;
-        settings.budgetMs = BudgetMs(view);
-        settings.barMode = static_cast<ProfilerBarMode>(view.barMode);
-        settings.workOnly = view.workOnly;
-        return settings;
-    }
 
     Optional<size_t> ProfilerFramePlot::RingFramePosition(size_t barIndex, size_t barCount, size_t ringFrameCount) {
         if (barIndex >= barCount) {
@@ -116,7 +92,7 @@ namespace BECore {
             if (history[bar].paused) {
                 drawList->AddRectFilled(min, max, PausedBarColor());
             } else if (settings.barMode == ProfilerBarMode::StageSplit) {
-                // The stack is as high as the frame's cpu time, the segments from the bottom up
+                // The stack is as high as the frame's cpu time, or its work time under "Work only", the segments from the bottom up
                 float segmentBottom = bottom;
                 // Wait is the last segment, so work only is every segment but the last
                 const size_t segmentCount = settings.workOnly ? kExclusiveStageCount - 1 : kExclusiveStageCount;
@@ -186,7 +162,7 @@ namespace BECore {
     }
 
     void ProfilerFramePlot::DrawCounters(const Vector<FrameStats>& history, const RingSnapshot& snapshot, Optional<uint64_t> selectedFrame) {
-        if (!ImGui::CollapsingHeader("Counters")) {
+        if (!SectionHeader("Counters")) {
             return;
         }
         const uint64_t newestFrame = history.empty() ? 0 : history.back().frame;

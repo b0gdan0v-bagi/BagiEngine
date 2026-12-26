@@ -9,8 +9,6 @@ namespace BECore {
     namespace EditorPanelIds {
         inline constexpr auto kViewport = "Viewport"_intern;
         inline constexpr auto kSceneEditor = "SceneEditor"_intern;
-        inline constexpr auto kConfigEditor = "ConfigEditor"_intern;
-        inline constexpr auto kSpriteLibrary = "SpriteLibrary"_intern;
         inline constexpr auto kAssetBrowser = "AssetBrowser"_intern;
         inline constexpr auto kConsole = "Console"_intern;
         inline constexpr auto kProfiler = "Profiler"_intern;
@@ -26,6 +24,9 @@ namespace BECore {
         inline constexpr auto kShaders = "Shaders"_intern;
         inline constexpr auto kMcpConnect = "McpConnect"_intern;
         inline constexpr auto kTodo = "Todo"_intern;
+
+        /// The ImGui name of the Console's window, by which another window docks beside it
+        inline constexpr const char* kConsoleWindow = "Console###Console";
     }  // namespace EditorPanelIds
 
 }  // namespace BECore

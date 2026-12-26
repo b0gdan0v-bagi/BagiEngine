@@ -2,6 +2,7 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FakeControlEndpoint.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -19,6 +20,8 @@
 #include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/RemoteEditor/RemoteSession.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/SceneDialogsModel.h>
 #include <gtest/gtest.h>
 
@@ -263,6 +266,19 @@ namespace BECore::Tests {
         ASSERT_TRUE(View().addComponentOpen);
 
         _manager->SetActiveScene("Other"_intern);
+        _model->Update();
+
+        EXPECT_FALSE(View().addComponentOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, AnAttachToAProgramClosesTheOpenDialog) {
+        RequestAddComponent(&Node("Branch"));
+        ASSERT_TRUE(View().addComponentOpen);
+        FakeControlEndpoint endpoint(R"(<node name="Remote"/>)");
+        RemoteSession session(endpoint.Factory());
+        const RemoteSessionHandle handle = RemoteSessionRegistry::GetInstance().Register(session);
+        ASSERT_TRUE(session.Attach("ws://127.0.0.1:8765").has_value());
+
         _model->Update();
 
         EXPECT_FALSE(View().addComponentOpen);

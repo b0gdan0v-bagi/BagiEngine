@@ -44,6 +44,8 @@ namespace BECore::Tests {
             return {};
         }
 
+        IntrusivePtr<IResource> holds;  ///< another resource this one keeps, as a material keeps its textures
+
     private:
         PoolString _path;
         uint64_t _bytes;

@@ -2,18 +2,13 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 
 namespace BECore {
-
-    namespace {
-
-        /// The serialized name of IComponent::_enabled
-        constexpr StringView kEnabledPath = "enabled";
-
-    }  // namespace
 
     std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
         if (!FindParam(params, key)) {
@@ -35,7 +30,8 @@ namespace BECore {
         if (!component) {
             return std::unexpected(std::move(component.error()));
         }
-        const auto index = ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+        const Optional<JsonView> given = FindParam(params, "index");
+        const auto index = given && given->IsNull() ? std::expected<size_t, ControlError>(0) : ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
         if (!index) {
             return std::unexpected(index.error());
         }
@@ -71,16 +67,16 @@ namespace BECore {
 
     std::expected<void, PropertyError> RequireMayDisable(const IComponent& component, bool wasEnabled, bool enabled) {
         if (wasEnabled && !enabled && !component.CanBeDisabled()) {
-            return std::unexpected(PropertyError{PropertyErrorCode::read_only, Format("{}: a {} cannot be switched off", kEnabledPath, component.GetTypeMeta().typeName)});
+            return std::unexpected(PropertyError{PropertyErrorCode::read_only, Format("{}: a {} cannot be switched off", IComponent::kEnabledFieldName, component.GetTypeMeta().typeName)});
         }
         return {};
     }
 
     std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
-        if (path == kEnabledPath) {
+        if (path == IComponent::kEnabledFieldName) {
             const bool* const enabled = std::get_if<bool>(&value);
             if (enabled == nullptr) {
-                return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledPath)});
+                return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", IComponent::kEnabledFieldName)});
             }
             if (auto allowed = RequireMayDisable(component, component.IsEnabled(), *enabled); !allowed) {
                 return allowed;
@@ -89,6 +85,42 @@ namespace BECore {
             return {};
         }
         return SetClientProperty(TypedRef::Of(component), path, value, authoring);
+    }
+
+    void WriteNodeLayer(Scene& scene, SceneNode& node, int32_t layer, SceneEditHistory* history) {
+        // Not a write of the reflected field: only SetLayer() tells the scene to order its draw list again, which the history's step does too
+        if (history != nullptr) {
+            history->SetNodeLayer(scene, node, layer);
+        } else {
+            node.SetLayer(layer);
+        }
+    }
+
+    std::expected<void, ControlError> WriteAsEdit(const ComponentWrite& edit, ControlService& service, FunctionRef<std::expected<PropertyValue, PropertyError>()> read,
+                                                  FunctionRef<std::expected<void, ControlError>(SceneEditCapture&)> write) {
+        IComponent& component = edit.component;
+        const std::expected<PropertyValue, PropertyError> before = read();
+        SceneEditCapture capture;
+        IComponent* const edited[] = {&component};
+        if (edit.history != nullptr) {
+            edit.history->BeginEdit(edit.scene, capture, edited);
+        }
+        if (auto written = write(capture); !written) {
+            return written;
+        }
+        // A path starts with the name of a field of the component: what a write succeeded through
+        const StringView field = edit.path.substr(0, edit.path.find_first_of(".["));
+        component.OnPropertyWritten(field);
+        const StringView type = component.GetTypeMeta().typeName;
+        // No merge target: one write is one step, and no gesture joins it
+        if (edit.history != nullptr && !edit.history->CommitEdit(edit.scene, capture, Format("Set {} of {}", field, type))) {
+            const std::expected<PropertyValue, PropertyError> after = read();
+            if (!before || !after || *before != *after) {
+                edit.history->MarkChangedOutside();  // a field the history cannot capture
+            }
+        }
+        ReportNodeTouched(service, edit.node, type, field, ComponentOrdinalOf(edit.node, component));
+        return {};
     }
 
 }  // namespace BECore

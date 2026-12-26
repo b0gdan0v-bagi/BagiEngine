@@ -83,6 +83,9 @@ namespace BECore::Fuzz {
     /// A request to the editor's MCP server, whole or the body of one that carries the token (it opens with `{`): the parser, the local policy and
     /// the protocol over a service with scene methods. Only tools of the table are called, every answer is whole HTTP and JSON-RPC, none tells the token
     void FuzzMcpRequest(const uint8_t* data, size_t size);
+
+    /// HttpResponseReader over a byte stream (the first two bytes pick the body limit and the piece size): whole, byte by byte and in pieces give one answer,
+    /// an accepted one keeps the limit and has no line break or NUL in its header values, a refusal says why in a tidy line
     void FuzzHttpResponse(const uint8_t* data, size_t size);
 
     /// The web-style UI front end: `html, NUL, css` through UIWebCompiler::Compile (twice), the report judged, the compiled XML read by XmlDeserializer and UIScreenContent
@@ -112,6 +115,10 @@ namespace BECore::Fuzz {
     /// ImportGlb (BECore/Model): an accepted model is whole (every index in range, parents first, influences inside their skin, keys and values that
     /// agree) and its clips sample; a refusal is a line for the log; the same bytes give the same answer
     void FuzzGlb(const uint8_t* data, size_t size);
+
+    /// ReadGlbLayout (BECore/Model): an accepted layout has its parents first, names that are unique, finite numbers within their ranges; a refusal
+    /// is a line for the log; the same bytes give the same answer
+    void FuzzGltfLayout(const uint8_t* data, size_t size);
 
     /// ReadJpegSides (BECore/Renderer): sides of 16 bits or a refusal that is a line for the log; the walk ends at the first end marker, so
     /// what follows an accepted file and an accepted start of a file change nothing
@@ -146,10 +153,27 @@ namespace BECore::Fuzz {
     /// ReadRadianceImage (BECore/Renderer/Environment): a refusal is a line for the log, an accepted image has finite texels from zero up and reads the same under its own longest side as the limit
     void FuzzRadianceImage(const uint8_t* data, size_t size);
 
+    /// ParseStateDump and the detached read of the scenes (BECore/Dump), as the bytes are and under the stamps of the build: a dump that is taken is
+    /// written and taken again, every other is a refusal that says why
+    void FuzzStateDump(const uint8_t* data, size_t size);
+
+    /// The app FuzzStateDump reads dumps of
+    inline constexpr StringView kFuzzDumpApp = "FuzzApp";
+
+    /// What a seed of state_dump holds instead of the engine and content versions: a seed with the numbers of one build would go stale with a release
+    inline constexpr StringView kDumpEngineToken = "{engine}";
+    inline constexpr StringView kDumpContentToken = "{content}";
+
+    /// The bytes with the first of each token above replaced by the version of this build; empty when they hold neither
+    Vector<uint8_t> WithBuildDumpStamps(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 
     /// A save file as the seeds make it: the bytes SaveGameService::Save writes for the probe state under the given game id and schema version
     Vector<uint8_t> MakeSaveFileBytes(StringView game, uint32_t version);
+
+    /// A file as ScriptStore writes it, with one value of each type
+    Vector<uint8_t> MakeScriptStoreFileBytes();
 
 }  // namespace BECore::Fuzz

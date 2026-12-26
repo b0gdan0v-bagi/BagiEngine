@@ -27,7 +27,12 @@ namespace BECore {
 
     void AddProjectManifestShape(XmlShapeRegistry& registry) {
         if (registry.FindByFile(kProjectManifestFile) == nullptr) {
-            registry.Register({.stem = {}, .projectFile = kProjectManifestFile, .rootElement = kProjectManifestElement, .shape = &GetProjectManifestShape(), .check = CheckProjectManifest});
+            registry.Register({.stem = {},
+                               .projectFile = kProjectManifestFile,
+                               .rootElement = kProjectManifestElement,
+                               .shape = &GetProjectManifestShape(),
+                               .check = CheckProjectManifest,
+                               .noNewReason = "a project has its manifest from the start: editor_command 'project.new' makes a new project"});
         }
     }
 

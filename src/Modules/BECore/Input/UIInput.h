@@ -7,8 +7,11 @@
 
 namespace BECore {
 
+    /// A position left of and above the output, so no element and no shape is under it: of a press that is released where nobody is, and of a captured cursor
+    inline constexpr float kOffTheOutput = -1.0e6f;
+
     /**
-     * @brief A receiver of mouse input that sees an event before game code does (a UI canvas, a scene target).
+     * @brief A receiver of mouse input that sees an event before game code does (a UI canvas, a scene target); it is asked for a Back too.
      *
      * The dispatcher asks a handler only when ContainsPoint holds for the event's position. Every On* method returns true
      * when the handler used the event: the event then goes to no other handler and not to the game.
@@ -45,6 +48,16 @@ namespace BECore {
         }
 
         virtual bool OnMouseWheel(const SDL_MouseWheelEvent& /*event*/) {
+            return false;
+        }
+
+        /// The Back of a phone or an Escape of the app, which has no position: true when the handler closed something it shows, and the press goes no further
+        virtual bool OnBack() {
+            return false;
+        }
+
+        /// True keeps a Back that this handler did not take from the handlers below, as a modal screen keeps the pointer from what it covers
+        [[nodiscard]] virtual bool BlocksBack() const {
             return false;
         }
     };
@@ -118,6 +131,11 @@ namespace BECore {
         bool DispatchMouseButtonUp(const SDL_MouseButtonEvent& event);
         bool DispatchMouseMotion(const SDL_MouseMotionEvent& event);
         bool DispatchMouseWheel(const SDL_MouseWheelEvent& event);
+
+        /// Asks the handlers for a Back, topmost first, wherever the pointer is, down to the first that takes it or blocks it (`IUIInputHandler::BlocksBack`);
+        /// no event of SDLEvents follows one nobody took
+        /// @return true when a handler took it
+        bool DispatchBack();
 
     private:
         struct Entry {

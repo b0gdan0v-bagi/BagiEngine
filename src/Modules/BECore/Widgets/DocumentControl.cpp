@@ -24,9 +24,14 @@ namespace BECore {
         /// The word of `doc_list`'s `scope` that keeps every row
         constexpr StringView kAllScopes = "all";
 
-        struct DocumentContext : RefCounted {
-            DocumentContext(ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider) : documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
+        /// The bytes of the address a step keeps of a client's write
+        constexpr size_t kMaxDescribedAddressBytes = 256;
 
+        struct DocumentContext : RefCounted {
+            DocumentContext(ControlService& control, ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider)
+                : service(control), documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
+
+            ControlService& service;
             ContentDocuments& documents;
             const EditorDocuments& panels;
             EditorRunsProvider editorRuns;
@@ -62,6 +67,23 @@ namespace BECore {
                 return std::unexpected(document.error());
             }
             return RequestedDocument{std::move(*id), *document};
+        }
+
+        /// RequireDocument for a read: a listed file that is not open is opened first, and one that does not open answers what `doc_open` would. Not a
+        /// scene's, since every scene is listed with the one file that opens the active scene
+        std::expected<RequestedDocument, ControlError> RequireReadableDocument(const DocumentContext& context, JsonView params) {
+            const std::expected<String, ControlError> id = RequireParamString(params, "document");
+            if (id && context.documents.Find(*id) == nullptr && !DocumentIdName(EditorDocumentKind::Scene, *id)) {
+                Vector<EditorDocumentState> files;
+                context.documents.AppendFiles(std::nullopt, files);
+                const auto file = eastl::find_if(files.begin(), files.end(), [&id](const EditorDocumentState& row) { return row.id == *id; });
+                if (file != files.end()) {
+                    if (const auto opened = context.documents.Open(file->path); !opened) {
+                        return std::unexpected(opened.error());
+                    }
+                }
+            }
+            return RequireDocument(context, params);
         }
 
         /// `path`, which may be left out unless @p needsPath, and `node`, `component` and `index`, which the document takes or refuses
@@ -152,7 +174,42 @@ namespace BECore {
             return row;
         }
 
+        /// `doc_list {creatable: true}`
+        void HandleNewKinds(ControlCall& call, DocumentContext& context) {
+            Vector<NewContentKind> kinds;
+            context.documents.AppendNewKinds(kinds);
+            eastl::sort(kinds.begin(), kinds.end(), [](const NewContentKind& a, const NewContentKind& b) { return a.path != b.path ? a.path < b.path : a.create < b.create; });
+
+            NewContentListAnswer answer;
+            answer.kinds.reserve(kinds.size());
+            for (const NewContentKind& kind : kinds) {
+                NewContentKindAnswer& row = answer.kinds.emplace_back();
+                row.path = TextView(kind.path);
+                if (!kind.create.empty()) {
+                    row.create = TextView(kind.create);
+                }
+                if (!kind.of.empty()) {
+                    row.of.emplace(kind.of.begin(), kind.of.end());
+                }
+                if (!kind.reason.empty()) {
+                    row.reason = TextView(kind.reason);
+                }
+            }
+            call.ReplyObject(answer);
+        }
+
         void HandleList(ControlCall& call, DocumentContext& context) {
+            if (FindParam(call.Params(), "creatable")) {
+                const Optional<bool> creatable = GetParamBool(call.Params(), "creatable");
+                if (!creatable) {
+                    call.Fail(ControlErrors::kInvalidParams, "'creatable' is a boolean");
+                    return;
+                }
+                if (*creatable) {
+                    HandleNewKinds(call, context);
+                    return;
+                }
+            }
             const auto kind = ReadKind(call.Params());
             if (!kind) {
                 call.Fail(kind.error());
@@ -189,10 +246,90 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        /// The word of what @p row is about, which a client may name in `create` although none is made
+        String KindWordOf(const NewContentKind& row) {
+            if (row.document) {
+                return String(EditorDocumentKindName(*row.document).ToStringView());
+            }
+            String word(EnumUtils<AssetKind>::ToString(row.asset));
+            if (!word.empty()) {
+                word[0] = static_cast<char>(word[0] - 'A' + 'a');
+            }
+            return word;
+        }
+
+        /// Why @p request names no file that is made, by the rows of every kind
+        std::expected<void, ControlError> CheckCreateWord(const Vector<NewContentKind>& kinds, StringView word, bool namesOf) {
+            const auto made = [word](const NewContentKind& row) { return row.create == word && !row.create.empty(); };
+            if (eastl::none_of(kinds.begin(), kinds.end(), made)) {
+                const auto unmade = eastl::find_if(kinds.begin(), kinds.end(), [word](const NewContentKind& row) { return !row.reason.empty() && StringView(KindWordOf(row)) == word; });
+                if (unmade != kinds.end()) {
+                    return Refused(ControlErrors::kInvalidParams, Format("'{}' is not made by 'create': {}", word, unmade->reason));
+                }
+                Vector<StringView> words;
+                for (const NewContentKind& row : kinds) {
+                    if (!row.create.empty() && eastl::find(words.begin(), words.end(), row.create) == words.end()) {
+                        words.push_back(row.create);
+                    }
+                }
+                eastl::sort(words.begin(), words.end());
+                String list;
+                for (const StringView each : words) {
+                    list.append(list.empty() ? "" : ", ");
+                    list.append(each.data(), each.size());
+                }
+                return Refused(ControlErrors::kInvalidParams, Format("'{}' is nothing 'create' makes: {}", ShownClientText(word), list));
+            }
+            if (namesOf && eastl::none_of(kinds.begin(), kinds.end(), [&made](const NewContentKind& row) { return made(row) && !row.of.empty(); })) {
+                return Refused(ControlErrors::kInvalidParams, Format("create '{}' takes no 'of'", word));
+            }
+            return {};
+        }
+
+        void HandleCreate(ControlCall& call, DocumentContext& context, StringView path) {
+            const auto word = RequireParamString(call.Params(), "create");
+            if (!word) {
+                call.Fail(word.error());
+                return;
+            }
+            const bool namesOf = FindParam(call.Params(), "of").has_value();
+            String of;
+            if (namesOf) {
+                std::expected<String, ControlError> named = RequireParamString(call.Params(), "of");
+                if (!named) {
+                    call.Fail(named.error());
+                    return;
+                }
+                of = std::move(*named);
+            }
+            Vector<NewContentKind> kinds;
+            context.documents.AppendNewKinds(kinds);
+            if (const auto known = CheckCreateWord(kinds, *word, namesOf); !known) {
+                call.Fail(known.error());
+                return;
+            }
+            const std::expected<ContentDocument*, ControlError> made = context.documents.Create({.create = *word, .path = path, .of = of});
+            if (!made) {
+                call.Fail(made.error());
+                return;
+            }
+            if (*made == nullptr) {
+                call.Fail(ContentDocumentErrors::kUnsupportedKind, Format("this program makes no '{}' file at '{}'", *word, ShownClientText(path)));
+                return;
+            }
+            const EditorDocumentState state = (*made)->GetInfo();
+            context.service.ReportFileTouch(state.path, ControlFileChange::PastUndo);
+            call.ReplyObject(MakeRow(state, /*open=*/true));
+        }
+
         void HandleOpen(ControlCall& call, DocumentContext& context) {
             const auto path = RequireParamString(call.Params(), "path");
             if (!path) {
                 call.Fail(path.error());
+                return;
+            }
+            if (FindParam(call.Params(), "create")) {
+                HandleCreate(call, context, *path);
                 return;
             }
             const std::expected<ContentDocument*, ControlError> opened = context.documents.Open(*path);
@@ -218,50 +355,98 @@ namespace BECore {
                 call.Fail(address.error());
                 return;
             }
-            const auto target = RequireDocument(context, call.Params());
+            const auto target = RequireReadableDocument(context, call.Params());
             if (!target) {
                 call.Fail(target.error());
                 return;
             }
-            const std::expected<PropertyValue, ControlError> value = target->document->Get(*address);
-            if (!value) {
-                call.Fail(value.error());
-                return;
-            }
-            call.Reply([&](JsonWriter& writer) {
+            call.TryReply([&](JsonWriter& writer) -> std::expected<void, ControlError> {
                 writer.BeginObject();
                 writer.Member("document", StringView(target->id));
                 writer.Member("path", StringView(address->path));
                 writer.Key("value");
-                WritePropertyValue(writer, *value);
+                if (auto written = target->document->WriteValue(*address, writer); !written) {
+                    return written;
+                }
                 writer.EndObject();
+                return {};
             });
         }
 
-        /// What the history of @p document held before a write: the version to tell a new step by; nothing for a document with no history or one that cannot say
-        Optional<uint64_t> HistoryVersion(ContentDocument& document) {
+        /// The serial of the newest applied step of @p document, 0 with none applied: what tells the step a write makes. Nothing for a call with no
+        /// client and for a document with no history or one that cannot say
+        Optional<uint64_t> TopStep(const ControlCall& call, ContentDocument& document) {
+            if (call.GetClient() == nullptr) {
+                return std::nullopt;
+            }
             const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
             if (!history || *history == nullptr) {
                 return std::nullopt;
             }
-            return (*history)->Version();
+            const size_t applied = (*history)->GetPosition();
+            return applied > 0 ? (*history)->GetStep(applied - 1).serial : uint64_t{0};
         }
 
-        /// Names the client of @p call as the author of the step the write made, when it made one and the document did not name who: a step of the editor's
-        /// own panel keeps none
-        void StampAuthor(const ControlCall& call, ContentDocument& document, Optional<uint64_t> versionBefore) {
+        /// What @p address names, for a person: `<node> <Component>[1].<path>`, and `[2]` for the element @p element of a list
+        String DescribeAddress(const ContentAddress& address, Optional<size_t> element = std::nullopt) {
+            String text;
+            if (address.node) {
+                text = address.node->path;
+                text.push_back(' ');
+            }
+            if (address.component) {
+                text.append(*address.component);
+                if (address.index > 0) {
+                    text.append("[{}]"_format(address.index));
+                }
+                text.push_back('.');
+            }
+            text.append(address.path);
+            if (element) {
+                text.append("[{}]"_format(*element));
+            }
+            bool cut = false;
+            text.resize(CutDescribedText(text, kMaxDescribedAddressBytes, cut).size());
+            return text;
+        }
+
+        /// The write of one value, with what the address held @p before it and holds @p after it, where both can be read
+        DocumentWrite DescribeValueWrite(const ContentAddress& address, const Optional<PropertyValue>& before, const std::expected<PropertyValue, ControlError>& after) {
+            DocumentWrite write;
+            write.address = DescribeAddress(address);
+            if (before && after) {
+                const auto textOf = [&write](const PropertyValue& value) {
+                    const String text = std::visit([](const auto& held) { return Format("{}", held); }, value);
+                    const StringView kept = CutDescribedText(text, kMaxDescribedValueBytes, write.cut);
+                    return String(kept.data(), kept.size());
+                };
+                write.before = textOf(*before);
+                write.after = textOf(*after);
+                write.hasValues = true;
+            }
+            return write;
+        }
+
+        /// Names the client of @p call as the author of the step its write made on top of @p topBefore, unless the document named who (a step of the
+        /// editor's own panel keeps none), keeps @p write with it and has the document listed among those a client wrote
+        void NoteClientStep(const ControlCall& call, DocumentContext& context, const RequestedDocument& target, Optional<uint64_t> topBefore, DocumentWrite write) {
             const ControlClient* const client = call.GetClient();
-            if (!versionBefore || client == nullptr) {
+            if (!topBefore || client == nullptr) {
                 return;
             }
-            const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
-            if (!history || *history == nullptr || (*history)->Version() == *versionBefore) {
+            const std::expected<CommandHistory*, ControlError> history = target.document->GetHistory();
+            if (!history || *history == nullptr) {
                 return;
             }
             const size_t applied = (*history)->GetPosition();
-            if (applied > 0 && (*history)->GetStep(applied - 1).author.empty()) {
+            if (applied == 0 || (*history)->GetStep(applied - 1).serial == *topBefore) {
+                return;
+            }
+            if ((*history)->GetStep(applied - 1).author.empty()) {
                 (*history)->SetStepAuthor(applied - 1, client->GetAuthorName());
             }
+            (*history)->SetStepWrite(applied - 1, std::move(write));
+            context.documents.NoteClientDocument(target.id);
         }
 
         void HandleSet(ControlCall& call, DocumentContext& context) {
@@ -280,19 +465,27 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
+            Optional<PropertyValue> before;
+            if (topBefore) {
+                if (std::expected<PropertyValue, ControlError> held = target->document->Get(*address)) {
+                    before = std::move(*held);
+                }
+            }
             if (const auto written = target->document->Set(*address, *value); !written) {
                 call.Fail(written.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
             // The answer is what the document holds now, which need not be the text of the request
             const std::expected<PropertyValue, ControlError> readBack = target->document->Get(*address);
+            NoteClientStep(call, context, *target, topBefore, DescribeValueWrite(*address, before, readBack));
             if (!readBack) {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            const bool dirty = target->document->GetInfo().dirty;
+            const EditorDocumentState state = target->document->GetInfo();
+            context.service.ReportFileTouch(state.path);
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("dirty", dirty);
@@ -333,14 +526,18 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<bool, ControlError> changed = target->document->Put(*address, *value);
             if (!changed) {
                 call.Fail(changed.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
-            const bool dirty = target->document->GetInfo().dirty;
+            NoteClientStep(call, context, *target, topBefore, {.address = DescribeAddress(*address)});
+            const EditorDocumentState state = target->document->GetInfo();
+            if (*changed) {
+                context.service.ReportFileTouch(state.path);
+            }
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("changed", *changed);
@@ -351,9 +548,11 @@ namespace BECore {
             });
         }
 
-        /// The answer of both list methods: where the element went in or came out and how many the list holds
-        void ReplyListEdit(ControlCall& call, const RequestedDocument& target, const ContentAddress& address, const ListEditResult& edit) {
-            const bool dirty = target.document->GetInfo().dirty;
+        /// The end of both list methods: the write is recorded and answered with where the element went in or came out and how many the list holds
+        void ReplyListEdit(ControlCall& call, ControlService& service, const RequestedDocument& target, const ContentAddress& address, const ListEditResult& edit) {
+            const EditorDocumentState state = target.document->GetInfo();
+            service.ReportFileTouch(state.path);
+            const bool dirty = state.dirty;
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("at", static_cast<uint64_t>(edit.at));
@@ -395,14 +594,14 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<ListEditResult, ControlError> edit = target->document->ListInsert(*address, *at, StringView(type), element);
             if (!edit) {
                 call.Fail(edit.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
-            ReplyListEdit(call, *target, *address, *edit);
+            NoteClientStep(call, context, *target, topBefore, {.action = EditAction::Add, .address = DescribeAddress(*address, edit->at)});
+            ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
         void HandleListRemove(ControlCall& call, DocumentContext& context) {
@@ -425,14 +624,14 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<ListEditResult, ControlError> edit = target->document->ListRemove(*address, **at);
             if (!edit) {
                 call.Fail(edit.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
-            ReplyListEdit(call, *target, *address, *edit);
+            NoteClientStep(call, context, *target, topBefore, {.action = EditAction::Remove, .address = DescribeAddress(*address, edit->at)});
+            ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
         void HandleSnapshot(ControlCall& call, DocumentContext& context) {
@@ -441,7 +640,7 @@ namespace BECore {
                 call.Fail(address.error());
                 return;
             }
-            const auto target = RequireDocument(context, call.Params());
+            const auto target = RequireReadableDocument(context, call.Params());
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -471,6 +670,7 @@ namespace BECore {
             }
             // Asked after the save: with a content overlay the file has moved to the copy
             const EditorDocumentState state = target->document->GetInfo();
+            context.service.ReportFileTouch(state.path, ControlFileChange::Saved);
             DocumentSaveAnswer answer;
             answer.document = TextView(target->id);
             answer.file = TextView(state.file);
@@ -513,12 +713,12 @@ namespace BECore {
         const bool isScene = DocumentIdName(EditorDocumentKind::Scene, id).has_value() && IsListedScene(documents, id);
         return RefuseMissing(
             documents, panels, [id](const EditorDocumentState& row) { return StringView(row.id) == id; },
-            isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open (after view.scenes) makes another one active", ShownClientText(id))
+            isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open makes another one active", ShownClientText(id))
                     : Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
     }
 
     void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
-        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(documents, panels, std::move(editorRuns));
+        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(service, documents, panels, std::move(editorRuns));
         Register(service, "doc_list", context, &HandleList);
         Register(service, "doc_open", context, &HandleOpen);
         Register(service, "doc_get", context, &HandleGet);
@@ -530,17 +730,21 @@ namespace BECore {
         Register(service, "doc_save", context, &HandleSave);
 
         const ControlParamInfo document{"document", "string", true, "The id of an open document, as doc_open answers it"};
+        const ControlParamInfo listed{"document", "string", true, "The id of a document, as doc_list answers it; a listed file that is not open is opened"};
         const ControlParamInfo path{"path", "string", true, "The property path in the document, as in get_property"};
         const ControlParamInfo node{"node", "any", false, "Only for a document with nodes: the node the path is in, its path (a string) or its id (an integer)"};
         const ControlParamInfo component{"component", "string", false, "Only for a document with nodes: the type name of a component of the node"};
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
                                             {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
-                                             {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"}},
+                                             {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"},
+                                             {"creatable", "boolean", false, "The kinds of content file instead: 'kinds' rows of what 'create' makes and where, or why none is made"}},
                                             /*quiet=*/true});
-        service.DescribeMethod(
-            "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});
-        service.DescribeMethod("doc_get", {"One value of an open document", {document, path, node, component, index}, /*quiet=*/true});
+        service.DescribeMethod("doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits",
+                                            {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"},
+                                             {"create", "string", false, "Makes the file, which must not exist, as an empty one and opens it: a word of doc_list {creatable: true}"},
+                                             {"of", "string", false, "With 'create', for a kind with choices: one of the 'of' of its row"}}});
+        service.DescribeMethod("doc_get", {"One value of a document", {listed, path, node, component, index}, /*quiet=*/true});
         const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
         service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});
         const ControlParamInfo listPath{"path", "string", true, "The property path of the list: it ends at the list, as in scene_list_insert"};
@@ -558,8 +762,8 @@ namespace BECore {
                                                     index}});
         service.DescribeMethod("doc_list_remove", {"Takes an element out of a list of an open document as one undo step; the file changes with doc_save",
                                                    {document, listPath, {"at", "integer", true, "The position of the element, from 0"}, node, component, index}});
-        service.DescribeMethod("doc_snapshot", {"An open document, or what an address names in it, as JSON",
-                                                {document, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
+        service.DescribeMethod("doc_snapshot", {"A document, or what an address names in it, as JSON",
+                                                {listed, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
                                                 /*quiet=*/true});
         service.DescribeMethod("doc_save", {"Saves the unsaved edits of an open document into its file", {document}});
     }

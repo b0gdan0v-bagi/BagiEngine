@@ -46,12 +46,6 @@ namespace BECore::Demo::Tests {
             ASSERT_NO_FATAL_FAILURE(LoadScene(ExampleScene()));
         }
 
-        void Run(int frames) {
-            for (int i = 0; i < frames; ++i) {
-                Update();
-            }
-        }
-
         TransformComponent& TransformOf(const char* name) const {
             return BECore::Tests::Require(Node(name).GetComponent<TransformComponent>());
         }

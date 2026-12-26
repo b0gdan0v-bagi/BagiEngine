@@ -260,9 +260,9 @@ namespace BECore::Tests {
 
         state.Deserialize(reader);
 
-        EXPECT_EQ(Lines(reader.GetErrors()), "leaf.weight: Invalid number value 'true'\n"
-                                             "leaves[2].label: Invalid string value '5'\n"
-                                             "numbers[1].value: Invalid integer value 'z'\n");
+        EXPECT_EQ(Lines(reader.GetErrors()), "leaf.weight: wants a number; got the boolean true\n"
+                                             "leaves[2].label: wants a string; got the number 5\n"
+                                             "numbers[1].value: wants an integer; got the string 'z'\n");
         EXPECT_EQ(state.leaves.size(), 3u);
     }
 

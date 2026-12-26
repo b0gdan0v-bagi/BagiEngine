@@ -12,9 +12,11 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
+#include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 
@@ -25,6 +27,7 @@
 
 namespace BECore {
 
+    class ColliderComponent;
     class SceneNode;
 
     /**
@@ -42,6 +45,9 @@ namespace BECore {
         float bodyScale = 1.0f;  // of the body's node times those above it; even
         float unitsPerMeter = 1.0f;
         bool onDynamicBody = false;
+        // These two are given for a collider of a terrain only (PlaceOnGround3D()), so that no other shape is made anew for them
+        bool onKinematicBody = false;
+        JPH::Quat bodyTurn = JPH::Quat::sIdentity();  // of the body in the scene, which the ground does not follow
 
         [[nodiscard]] bool operator==(const ColliderPlacement3D& other) const;
 
@@ -60,6 +66,21 @@ namespace BECore {
      * or of a node down to the collider's is not even and positive: 3D shapes carry the scale in their sizes, so an uneven one cannot be had.
      */
     [[nodiscard]] Optional<ColliderPlacement3D> PlaceCollider3D(const SceneNode& bodyNode, const PhysicsFrame3D& aboveBody, const SceneNode& node, const Vec3& offset, float unitsPerMeter);
+
+    /// The terrain a shape was made from. Compared from step to step, so a terrain that changed, came, left or was switched off shows
+    struct ColliderGround3D {
+        IntrusivePtr<const TerrainComponent> terrain;  // held, so that a component made later is never at its address
+        uint32_t revision = 0;
+        bool isEnabled = false;
+
+        [[nodiscard]] bool operator==(const ColliderGround3D&) const = default;
+    };
+
+    /// The ground of @p collider as it is now: empty for every collider but that of a terrain, and for one whose node has none
+    [[nodiscard]] ColliderGround3D ReadColliderGround3D(const ColliderComponent& collider);
+
+    /// Gives @p placement, in a body of the type @p type turned by @p bodyTurn, what only the collider of @p ground reads; nothing without a terrain
+    void PlaceOnGround3D(ColliderPlacement3D& placement, const ColliderGround3D& ground, RigidBodyType type, const JPH::Quat& bodyTurn);
 
     /// The error for a collider that PlaceCollider3D() gives no placement
     void ReportUnevenPlacement3D(ComponentProblems& problems);
@@ -115,12 +136,23 @@ namespace BECore {
             _cache = &cache;
         }
 
-        /// The convex hull of the model, with the density of the collider; no shape (an error) for a model that is missing, flat or cannot be cooked
+        /// The convex hull of the model, or one per collision part where it has them, with the density of the collider; no shape (an error) for a model
+        /// that is missing, flat or cannot be cooked
         void AddConvexHull();
         /// The triangles of the model as one shape with no mass; refused on a dynamic body, which would have none to move by
         void AddMesh();
         /// No shape: a mesh has no inside, so a sensor of it cannot tell what is in it
         void RefuseMeshSensor();
+
+        /**
+         * @brief The samples of @p terrain as a height field where the terrain is drawn: not turned or scaled by any node, the offset not read
+         *
+         * Refused without a terrain and on a body that is not static. A terrain that is disabled or has no ground gives no shape and no error: its
+         * own findings say why it has none.
+         */
+        void AddHeightField(const TerrainComponent* terrain);
+        /// No shape: a height field has no inside either
+        void RefuseTerrainSensor();
 
         /// The user data of the leaf shape of every shape made from now on (inside the RotatedTranslatedShape, so that the sub shape of a body's compound
         /// gives it back); 0 is none
@@ -133,6 +165,11 @@ namespace BECore {
             return _asked;
         }
 
+        /// True where the shape is of several collision parts of a model, which its collider touches and is seen with as one
+        [[nodiscard]] bool IsMadeOfParts() const {
+            return _madeOfParts;
+        }
+
         /// The shape; null where none was made
         [[nodiscard]] const JPH::ShapeRefC& GetShape() const {
             return _shape;
@@ -143,7 +180,9 @@ namespace BECore {
         void Refuse(StringView field, FunctionRef<String()> message);
         /// True where the centre and the geometry that reaches @p extent metres from it are near enough to the body and a number
         [[nodiscard]] bool IsWithinReach(float extent) const;
-        /// Keeps @p shape (given the density where it is convex) turned by @p inner in its own axes, placed as the placement says
+        /// Gives @p shape the user data of the collider and, where it is convex, its density
+        void Dress(JPH::Shape& shape) const;
+        /// Keeps @p shape (dressed) turned by @p inner in its own axes, placed as the placement says
         void Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner);
         /// The cooked shape of @p kind of the model, placed; an error for what cannot be had
         void AddModelShape(ModelShapeKind3D kind);
@@ -152,6 +191,7 @@ namespace BECore {
         float _density = 0.0f;
         ComponentProblems* _problems = nullptr;  // null where nobody is told
         bool _asked = false;
+        bool _madeOfParts = false;
         uint64_t _userData = 0;
         IntrusivePtr<ModelResource> _model;
         PoolString _modelPath;

@@ -70,7 +70,7 @@ namespace BECore {
             const Span<const uint8_t> data = blocks.GetLevel(level);
             glCompressedTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), 0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), format, static_cast<GLsizei>(data.size()),
                                       data.data());
-            renderer.CountTextureUpload(BlockImage::BlocksAlong(width) * BlockImage::kRgbaTexelsPerBlock, BlockImage::BlocksAlong(height));
+            BlockImage::CountLevelUpload(renderer, width, height);
         }
         glBindTexture(GL_TEXTURE_2D, 0);
         return uploaded;
@@ -159,6 +159,29 @@ namespace BECore {
         _height = uploaded->height;
         _mipLevels = uploaded->mipLevels;
         _memoryUsage = uploaded->memoryUsage;
+        return true;
+    }
+
+    bool WebGlTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<WebGlTexture*>(&fresh);
+        if (!other || !other->_handles || !other->_handles->GetOwner()) {
+            return false;
+        }
+        // A failed texture owns no names: it gets empty ones of the same owner to trade, and @p fresh ends up failed
+        const bool failed = !_handles;
+        if (failed) {
+            _handles.emplace(*other->_handles->GetOwner(), WebGlHandles{});
+        }
+        if (!_handles->SwapHandles(*other->_handles)) {
+            return false;
+        }
+        if (failed) {
+            other->_handles.reset();
+        }
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_mipLevels, other->_mipLevels);
+        std::swap(_memoryUsage, other->_memoryUsage);
         return true;
     }
 

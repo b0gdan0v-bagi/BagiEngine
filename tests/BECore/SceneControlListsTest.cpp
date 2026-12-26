@@ -61,8 +61,8 @@ namespace BECore::Tests {
                 _scene = _manager->GetSceneByName("Main"_intern);
                 ASSERT_NE(_scene, nullptr);
                 _active = _scene;
-                RegisterSceneControl(_service, [this] { return _active; }, [] { return true; });
-                RegisterSceneListsControl(_service, [this] { return _active; }, _history);
+                RegisterSceneControl(_service, [this] { return _active; }, [] { return true; }, &_history);
+                RegisterSceneListsControl(_service, [this] { return _active; }, _history, [this] { return _authoring; });
                 _client = _service.OpenLocalClient("tool");
             }
 
@@ -96,6 +96,7 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Scene* _active = nullptr;  // what the provider gives
+            bool _authoring = true;
             SceneEditHistory _history;
             IntrusivePtr<ControlClient> _client;
         };
@@ -108,6 +109,7 @@ namespace BECore::Tests {
 
         ExpectList(Call("scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","type":"UIElement"})"), "elements", 1, 2);
         ASSERT_EQ(Canvas().GetRoot().children.size(), 2u);
+        const String inserted = Written();
         const ControlReply set = Call("scene_set", Format(R"({{"node":"Hud","component":"UICanvasComponent","path":"elements[1].name","value":"{}"}})", name));
         ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
         const String named = Written();
@@ -118,10 +120,13 @@ namespace BECore::Tests {
         EXPECT_EQ(Written(), named);
         ASSERT_EQ(Canvas().GetRoot().children.size(), 2u);
         EXPECT_EQ(Canvas().GetRoot().children[1]->name.ToStringView(), StringView(name));
-        // `scene_set` is no step, so the insert is the one before
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), inserted);
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
         EXPECT_EQ(Written(), loaded);
         // The element comes back as the undo took it out
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), inserted);
         ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
         EXPECT_EQ(Written(), named);
         EXPECT_TRUE(_history.IsDirty());
@@ -144,6 +149,60 @@ namespace BECore::Tests {
         EXPECT_EQ(_service.Touches().At(0).component, "UICanvasComponent");
         EXPECT_EQ(_service.Touches().At(0).field, "elements");
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
+    }
+
+    TEST_F(SceneControlListsTest, AnElementGivenByValueGoesInWithAllItHoldsAsOneStep) {
+        const String loaded = Written();
+        const String name = FreshText("sceneListValue");
+        const String value = Format(R"({{"type":"UIElement","name":"{}","components":[{{"type":"UITooltipComponent"}}],"children":[{{"type":"UIElement","name":"{}-inner"}}]}})", name, name);
+
+        ExpectList(Call("scene_list_insert", Format(R"({{"node":"Hud","component":"UICanvasComponent","path":"elements","value":{}}})", value)), "elements", 1, 2);
+
+        const UIElement& added = Require(At(Canvas().GetRoot().children, 1));
+        EXPECT_EQ(added.name.ToStringView(), StringView(name));
+        ASSERT_EQ(added.components.size(), 1u);
+        EXPECT_EQ(added.components[0]->GetTypeMeta().typeName, "UITooltipComponent");
+        EXPECT_EQ(added.children.size(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Written(), loaded);
+
+        // `type` stands for the one the value leaves out, and a `null` member reads as absent
+        ExpectList(Call("scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements[0].components","type":"UITextComponent","value":{},"at":null,"index":null})"),
+                   "elements[0].components", 1, 2);
+        ExpectList(Call("scene_list_insert", R"({"node":"Hud","component":"UICanvasComponent","path":"elements","type":"UIElement","value":null})"), "elements", 1, 2);
+    }
+
+    TEST_F(SceneControlListsTest, ARefusedValueOrMemberChangesNothingAndInternsNothing) {
+        const String fresh = FreshText("sceneListRefused");
+        const String before = Written();
+        const auto insert = [this](StringView members) { return Call("scene_list_insert", Format(R"({{"node":"Hud","component":"UICanvasComponent",{}}})", members)); };
+        const String named = Format(R"({{"type":"UIElement","name":"{}"}})", fresh);
+        const auto refuse = [&](StringView members, StringView code, StringView said) {
+            const ControlReply reply = insert(members);
+            EXPECT_EQ(reply.ErrorCode(), code) << String(members).c_str();
+            EXPECT_NE(reply.ErrorMessage().find(String(said.data(), said.size())), String::npos) << reply.ErrorMessage().c_str();
+        };
+
+        refuse(R"("path":"elements","type":"UIElement","vaule":{})", "invalid_params", "'vaule' is not a parameter of scene_list_insert: it takes node, component, index, path, at, type, value");
+        refuse(R"("path":"elements","value":7)", "invalid_params", "'value' has to be an object");
+        refuse(Format(R"("path":"elements","type":"UITextComponent","value":{})", named), "invalid_params", "value.type");
+        refuse(Format(R"("path":"variants","value":{})", named), "invalid_params", "scene_put");
+        refuse(R"("path":"elements")", "type_mismatch", R"(list_types(base="UIElement"))");
+        refuse(R"("path":"elements[0].components")", "type_mismatch", R"(list_types(base="UIComponent"))");
+        refuse(Format(R"("path":"elements","value":{{"name":"{}"}})", fresh), "type_mismatch", R"(list_types(base="UIElement"))");
+        refuse(Format(R"("path":"elements","value":{{"type":"UIElement","name":"{}","nmae":1}})", fresh), "bad_snapshot", "value.nmae");
+        refuse(Format(R"("path":"elements","value":{{"type":"UIElement","name":"{}","enabled":false}})", fresh), "bad_snapshot", "value.enabled");
+        // What only the list refuses is told before the load that would intern the name
+        refuse(Format(R"("path":"elements","at":2,"value":{})", named), "out_of_range", "position");
+        refuse(Format(R"("path":"elements[5].children","value":{})", named), "not_found", "position");
+        refuse(R"("path":"elements[0].components","value":{"type":"UITooltipComponent"})", "component_exists", "already");
+        _authoring = false;
+        refuse(Format(R"("path":"elements","value":{})", named), "interning", "");
+
+        EXPECT_EQ(Written(), before);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_EQ(_service.Touches().Size(), 0u);
+        EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
     }
 
     TEST_F(SceneControlListsTest, ARefusedCallChangesNothingAndInternsNothing) {

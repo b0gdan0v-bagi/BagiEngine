@@ -42,6 +42,19 @@ namespace BECore {
         [[nodiscard]] bool IsOwnedBy(const SdlGpuObjects& objects) const {
             return _objects == &objects;
         }
+        /// The owner, null once it let go
+        [[nodiscard]] SdlGpuObjects* GetOwner() const {
+            return _objects;
+        }
+        /// Exchanges the handles with @p other of the same owner, both staying where they are. False, nothing changed, otherwise: a handle
+        /// is released by the device of the owner it stays with
+        [[nodiscard]] bool SwapHandles(SdlGpuOwnedHandles& other) {
+            if (!_objects || _objects != other._objects) {
+                return false;
+            }
+            std::swap(_handles, other._handles);
+            return true;
+        }
 
     private:
         friend class SdlGpuObjects;

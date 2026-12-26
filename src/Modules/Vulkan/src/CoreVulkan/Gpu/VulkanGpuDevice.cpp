@@ -25,7 +25,7 @@ namespace BECore {
         if (!_resources.Initialize(setup)) {
             return false;
         }
-        _frameConstants.Initialize(*setup.device, _resources.GetFrameSetLayout(), setup.framesInFlight);
+        _frameConstants.Initialize(*setup.device, _resources.GetSetZeroLayout(kVulkanSetZeroFrame), setup.framesInFlight);
         if (!_frameGeometry.Initialize(*setup.device, setup.framesInFlight)) {
             Destroy();
             return false;
@@ -34,7 +34,10 @@ namespace BECore {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(setup.device->GetPhysicalDevice(), &properties);
         _storageAlignment = properties.limits.minStorageBufferOffsetAlignment;
-        _storageSets.Initialize(_vkDevice, _resources.GetFrameStorageSetLayout(), setup.framesInFlight);
+        _maxAnisotropy = setup.device->GetMaxSamplerAnisotropy();
+        for (uint32_t setZero = 0; setZero < kVulkanSetZeroKinds; ++setZero) {
+            _frameSets[setZero].Initialize(_vkDevice, _resources.GetSetZeroLayout(setZero), setup.framesInFlight);
+        }
         _frameSlot = setup.frameSlot;
         _backend = &backend;
         return true;
@@ -45,7 +48,9 @@ namespace BECore {
         _bound = {};
         _instanceBlocks.clear();
         _storageBlocks.clear();
-        _storageSets.Destroy();
+        for (VulkanGpuFrameSets& sets : _frameSets) {
+            sets.Destroy();
+        }
         _frameConstants.Destroy();
         _frameGeometry.Destroy(_vkDevice);
         _resources.Destroy();
@@ -59,7 +64,9 @@ namespace BECore {
         _resources.BeginFrame(slot);
         _frameConstants.BeginFrame(slot);
         _frameGeometry.BeginFrame(slot);
-        _storageSets.BeginFrame(slot);
+        for (VulkanGpuFrameSets& sets : _frameSets) {
+            sets.BeginFrame(slot);
+        }
         _instanceBlocks.clear();
         _storageBlocks.clear();
         ++_frame;
@@ -344,6 +351,26 @@ namespace BECore {
         _bound.firstInstance = firstInstance;
     }
 
+    void VulkanGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        const auto* vkBuffer = dynamic_cast<const VulkanGpuBuffer*>(&buffer);
+        if (vkBuffer == nullptr || vkBuffer->GetVkBuffer() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return;
+        }
+        const VkBuffer handle = vkBuffer->GetVkBuffer();
+        const VkDeviceSize offset = VkDeviceSize{firstInstance} * stride;
+        vkCmdBindVertexBuffers(_cmd, kVulkanInstanceBinding, 1, &handle, &offset);
+        _bound.instances = {buffer.GetDesc().size / stride, stride};
+        _bound.firstInstance = firstInstance;
+    }
+
     GpuFrameStorage VulkanGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
         if (_backend == nullptr || !_backend->IsFrameOpen({})) {
             return {};
@@ -375,7 +402,7 @@ namespace BECore {
         _bound.staleFrameSet = true;
     }
 
-    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void VulkanGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture")) {
             return;
         }
@@ -389,6 +416,7 @@ namespace BECore {
             return;
         }
         _bound.textures[slot] = IntrusivePtr<VulkanTexture>(vkTexture);
+        _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, _maxAnisotropy)};
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
         _bound.staleTextures |= 1u << slot;
@@ -501,16 +529,28 @@ namespace BECore {
     }
 
     bool VulkanGpuDevice::BindFrameSet() {
+        const uint32_t setZero = _bound.pipeline->GetSetZero();
+        const bool hasConstants = (setZero & kVulkanSetZeroFrame) != 0;
         const VulkanGpuUniformRing::Block& constants = _bound.frameConstants;
         VkDescriptorSet set = constants.set;
-        if (_bound.pipeline->GetDesc().storageStride != 0) {
-            const StorageBlock& block = _storageBlocks[_bound.storage.index];
-            set = _storageSets.Get(_frameSlot, {constants.buffer, block.buffer, block.offset, block.size});
+        if (setZero != kVulkanSetZeroFrame) {
+            VulkanGpuFrameSets::Key key;
+            key.constants = hasConstants ? constants.buffer : VK_NULL_HANDLE;
+            if ((setZero & kVulkanSetZeroStorage) != 0) {
+                const StorageBlock& block = _storageBlocks[_bound.storage.index];
+                key.storage = block.buffer;
+                key.offset = block.offset;
+                key.size = block.size;
+            }
+            if ((setZero & kVulkanSetZeroScreen) != 0) {
+                key.screen = GetSlotSet(_bound.pipeline->GetNumberedSlotCount());
+            }
+            set = _frameSets[setZero].Get(_frameSlot, key);
             if (set == VK_NULL_HANDLE) {
                 return false;  // logged
             }
         }
-        vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFrameSet, 1, &set, 1, &constants.offset);
+        vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFrameSet, 1, &set, hasConstants ? 1 : 0, &constants.offset);
         _bound.staleFrameSet = false;
         return true;
     }
@@ -535,7 +575,7 @@ namespace BECore {
 
     VkDescriptorSet VulkanGpuDevice::GetSlotSet(uint32_t slot) const {
         if (_bound.textures[slot]) {
-            return _bound.textures[slot]->GetDescriptorSet();
+            return _bound.textures[slot]->FindDescriptorSet(_bound.samplings[slot]);
         }
         if (_bound.depthTextures[slot]) {
             return _bound.depthTextures[slot]->GetDescriptorSet();
@@ -569,12 +609,20 @@ namespace BECore {
         if (indexCount == 0 || instanceCount == 0 || _viewportEmpty) {
             return;
         }
-        if (_bound.staleFrameSet && _bound.pipeline->GetDesc().frameConstantsSize != 0 && !BindFrameSet()) {
-            return;
+        const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
+        const uint32_t numberedSlots = _bound.pipeline->GetNumberedSlotCount();
+        const uint32_t screenBit = numberedSlots < textureSlots ? 1u << numberedSlots : 0;
+        if ((_bound.staleTextures & screenBit) != 0) {
+            _bound.staleFrameSet = true;
+        }
+        if (_bound.staleFrameSet && _bound.pipeline->GetSetZero() != 0) {
+            if (!BindFrameSet()) {
+                return;
+            }
+            _bound.staleTextures &= ~screenBit;
         }
 
-        const uint32_t textureSlots = _bound.pipeline->GetTextureSlotCount();
-        for (uint32_t slot = 0; slot < textureSlots; ++slot) {
+        for (uint32_t slot = 0; slot < numberedSlots; ++slot) {
             if ((_bound.staleTextures & (1u << slot)) != 0) {
                 const VkDescriptorSet set = GetSlotSet(slot);
                 vkCmdBindDescriptorSets(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _bound.pipeline->GetLayout(), kFirstTextureSet + slot, 1, &set, 0, nullptr);

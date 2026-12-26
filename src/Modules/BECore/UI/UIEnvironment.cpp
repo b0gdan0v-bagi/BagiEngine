@@ -19,17 +19,28 @@ namespace BECore {
         _settings.userScale = UISettings::ClampUserScale(scale);
     }
 
+    float UIEnvironment::GetPixelDensity(const IMainWindow* window) const {
+        if (_pixelDensityOverride && *_pixelDensityOverride > 0.0f) {
+            return *_pixelDensityOverride;
+        }
+        return window ? window->GetPixelDensity() : 1.0f;
+    }
+
+    bool UIEnvironment::IsTouchDevice(const IMainWindow* window) const {
+        if (_touchDeviceOverride) {
+            return *_touchDeviceOverride;
+        }
+        return _fingerSeen || (window != nullptr && window->IsTouchDevice());
+    }
+
     UILayoutContext UIEnvironment::MakeContext(const IMainWindow* window, float outputWidth, float outputHeight) const {
         UILayoutContext context;
         context.outputWidth = outputWidth;
         context.outputHeight = outputHeight;
         context.userScale = _settings.userScale;
+        context.pixelDensity = GetPixelDensity(window);
         if (window) {
-            context.pixelDensity = window->GetPixelDensity();
             context.displayScale = window->GetDisplayScale();
-        }
-        if (_pixelDensityOverride && *_pixelDensityOverride > 0.0f) {
-            context.pixelDensity = *_pixelDensityOverride;
         }
 
         if (_safeAreaOverride) {

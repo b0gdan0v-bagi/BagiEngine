@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Mcp/McpProtocol.h>
@@ -10,6 +11,7 @@
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <RemoteControl/HttpServer.h>
 #include <RemoteControl/McpJournal.h>
 #include <chrono>
@@ -35,6 +37,9 @@ namespace BECore {
         HttpServerSettings http{.logName = "MCP", .threadName = "MCP"};
     };
 
+    /// Whether an issued client is one a relaunched editor admits too. What ends with the editor that made it, as one of its chats does, is not
+    CORE_ENUM(McpClientLifetime, uint8_t, OutlivesEditor, EndsWithEditor)
+
     /**
      * @brief The editor's MCP server: `POST /mcp` on 127.0.0.1 (HttpServer), each message taken by HandleMcpMessage() over the control service.
      *
@@ -52,7 +57,7 @@ namespace BECore {
      * before the first tool that writes, committed before one that splits the history (`undo`, a save) and opened again when `history` shows that
      * a Play or another scene took it away. A turn's group ends at EndTurn(). An issued client has no end of turn, and an open group makes the
      * control gate refuse `undo`, the saves and every other client's write, so its group is also committed after kGroupIdleCommit with no call
-     * (CommitIdleGroups()), before a tool that writes of any other token, at RevokeClient(), when the 17th issue evicts it and at Stop().
+     * (CommitIdleGroups()), before a tool that writes of any other token, at RevokeClient(), when one issue more than kMaxIssuedClients evicts it and at Stop().
      */
     class McpServer {
     public:
@@ -100,16 +105,24 @@ namespace BECore {
         }
 
         /**
-         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), the
-         * 17th issue or the end of the server. The token is a secret and lives in memory only. Any thread
+         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), an eviction
+         * by one issue more than kMaxIssuedClients or the end of the server. The token is a secret and lives in memory only. Any thread
          */
-        [[nodiscard]] IssuedClient IssueClient(StringView prefix);
+        [[nodiscard]] IssuedClient IssueClient(StringView prefix, McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor);
 
         /// Ends the token of the client @p name; false when no such client stands. Any thread
         bool RevokeClient(StringView name);
 
         /// The names of the clients that hold a token, oldest first. Any thread
         [[nodiscard]] Vector<String> GetClientNames();
+
+        /// The tokens a relaunched editor needs so that the same clients still reach it: the lasting one and those of the issued clients that
+        /// outlive this editor. Revokes nothing, since the relaunch may fail. Secrets. Any thread
+        [[nodiscard]] McpHandover ExportHandover();
+
+        /// Admits the issued tokens of the server of an editor this one replaces, under their names, and goes on counting where it stopped. An
+        /// entry that is no token of a McpServer is left out; the lasting token is McpServerSettings::token. Main thread, before the first client
+        void RestoreClients(const McpHandover& handover);
 
         /// What each client that made a `tools/call` did in this run, the oldest last call first; no token is in it. The lasting token's client
         /// `mcp` and a turn's are listed like the rest. RevokeClient() drops the entry of its client. Any thread
@@ -151,6 +164,7 @@ namespace BECore {
         struct IssuedEntry {
             String name;
             String token;
+            McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor;
             GroupState group;
         };
 
@@ -168,6 +182,9 @@ namespace BECore {
         };
 
         [[nodiscard]] HttpResponse Answer(const HttpRequest& request);
+
+        /// The entry of an issued client @p name that holds @p token
+        [[nodiscard]] IssuedEntry MakeIssuedEntry(String name, String token);
 
         /// Journals the call when the message was a `tools/call`; @p began is when its handling started
         void RecordCall(const Optional<McpToolCall>& call, StringView client, std::chrono::steady_clock::time_point began, const McpOutcome& outcome);
@@ -224,12 +241,12 @@ namespace BECore {
     [[nodiscard]] HttpResponse MakeMcpHttpResponse(Optional<String> message);
 
     /**
-     * @brief The token kept in @p file, or a new one that is written there for this user alone.
+     * @brief The token kept in @p file, or one that is written there for this user alone: @p fallback when it is a token, else a new one.
      *
      * It outlives the program, so the setup line a person gave their agent keeps working. An empty @p file, or one that cannot be written, gives a
-     * token of this run only, with a warning. The token is never logged.
+     * token of this run only, with a warning. The token is never logged. @p fallback is the token of the editor this one replaces.
      */
-    [[nodiscard]] String LoadOrCreateMcpToken(StringView file);
+    [[nodiscard]] String LoadOrCreateMcpToken(StringView file, StringView fallback = {});
 
     /// The three lines an agent's person pastes into a shell (POSIX syntax): the URL and the token as variables, then the `claude mcp add` that uses both
     [[nodiscard]] String MakeMcpSetupText(uint16_t port, StringView token);

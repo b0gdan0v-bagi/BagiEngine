@@ -81,6 +81,10 @@ namespace BECore {
         /// the Conflict stage; a refusal shows its reason. Ignored (Cancelled) in another stage
         CaptureOutcome Capture(EditorSettings& settings, const KeyChord& chord);
 
+        /// The Rebind button with the chord already written, for a caller with no keyboard: @p chordText is what `ParseKeyChord` reads. Assigns it, or leaves the dialog
+        /// in the Conflict stage. An unknown or fixed command, a text that is no chord or a chord `Assign` refuses changes no shortcut and leaves the reason as the message
+        void RebindTo(EditorSettings& settings, StringView commandId, StringView chordText);
+
         /// The Conflict stage's Swap: takes the chord from the other command, saves and closes. Ignored in another stage
         void Swap(EditorSettings& settings);
 
@@ -93,6 +97,8 @@ namespace BECore {
         void ResetAll(EditorSettings& settings);
 
     private:
+        /// Gives @p chord to the command of the open dialog
+        CaptureOutcome AssignChord(EditorSettings& settings, const KeyChord& chord);
         void Save(EditorSettings& settings);
         void Close();
 

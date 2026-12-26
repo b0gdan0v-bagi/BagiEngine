@@ -115,7 +115,7 @@ namespace BECore::Tests {
             _scene = _manager->GetSceneByName("Main"_intern);
             ASSERT_NE(_scene, nullptr);
             _active = _scene;
-            RegisterSceneControl(_service, [this] { return _active; });
+            RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
             RegisterSceneSaveControl(_service, [this] { return _active; }, [this] { return &_configs; });
             RegisterSceneSnapshotControl(_service, [this] { return _active; });
             RegisterScenePutControl(_service, [this] { return _active; }, [this] { return _authoring; }, _history);

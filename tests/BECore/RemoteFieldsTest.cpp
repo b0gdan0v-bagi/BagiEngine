@@ -4,6 +4,7 @@
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ReflectionControl.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -210,6 +211,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
                 _manager.Reset();
                 CoreManager::GetRendererManager().SetRenderer({});
             }

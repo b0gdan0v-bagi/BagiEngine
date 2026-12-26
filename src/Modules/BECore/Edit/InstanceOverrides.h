@@ -72,12 +72,33 @@ namespace BECore {
         /// Whether both are the same difference of the same thing, whatever the values and the labels say
         [[nodiscard]] bool SameTarget(const InstanceOverride& other) const;
 
+        /// Whether the item belongs to the component of the class @p type at @p ordinal among those of it on the node @p nodeId. A removal of a class that
+        /// allows several belongs only to the component the same identity moved to
+        [[nodiscard]] bool IsOfComponent(uint64_t nodeId, StringView type, uint32_t ordinal) const;
+
         /// The key of the item in the edit journal: of its field for a field kind, of its component, its element lists or its child for the others. For a `WholeComponent` the key
         /// of the component only (InstanceOverrides::IsEdited() also asks for that of its element lists)
         [[nodiscard]] EditKey MakeEditKey() const;
 
     private:
         friend class InstanceOverrides;
+
+        /// Whether the journal keeps the item as removal records: a removed child, or a removed component of a class that allows several
+        [[nodiscard]] bool IsRecordedRemoval() const;
+
+        /// A group of one identity or name on a node in which which of the file's each one of the node is cannot be told from their values
+        struct Guess {
+            EditKey record;      // a removal record of the group
+            bool lacks = false;  // a thing of the file has no live one
+        };
+
+        // Of a class that allows several (but for ComponentAdded): what names the component in the node file, and its place among those of the class
+        // that hold the same
+        Optional<PoolString> _identity;
+        uint32_t _identityOrdinal = 0;
+        uint32_t _removalOrdinal = 0;  // IsRecordedRemoval(): its place among the removal items of its identity or name; edited while the journal holds more records than that
+        Optional<uint32_t> _movedTo;   // ComponentRemoved: the ordinal of the added component that holds the same identity
+        Vector<Guess> _guessed;        // the groups of the compared nodes that the item is in or below
 
         // Where a revert acts, good while the list that holds the item is: places in the live lists, objects of the prefab
         UIElementPath _indices;                        // into `elements` of the canvas, down to the element with the field or with the list
@@ -110,7 +131,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What it takes to take one ApplyToPrefab() back: the position of each node file document's history before the first write and after the last,
+     * @brief What it takes to take one ApplyToPrefab() back: the step number of each node file document's history before the first write and after the last,
      * a snapshot of each instance that was applied from, and the journal keys the apply forgot
      *
      * Good only while nothing else touched those documents and that scene; UndoApplyToPrefab() checks and says. Single use. The contract: `CLAUDE.md` of this
@@ -147,7 +168,7 @@ namespace BECore {
 
         struct File {
             PoolString ref;
-            size_t before = 0;  // the position of the document's history ahead of the first write
+            size_t before = 0;  // CommandHistory::GetStepNumber() of the document ahead of the first write
             size_t after = 0;   // and behind the last
             String text;        // the bytes of the file ahead of it: a save keeps what it can of the layout, a jump back would not
         };
@@ -170,7 +191,8 @@ namespace BECore {
         /// The references of the node files that were written
         Vector<String> files;
         Vector<String> skipped;
-        /// What a save had to say beside the write: unsaved edits of the document that went into the file, what the writer could not keep as it was
+        /// What a save had to say beside the write (unsaved edits of the document that went into the file, what the writer could not keep as it was) and
+        /// the instances that kept their values instead of following the files, with the reason
         Vector<String> notes;
         /// Why nothing was done for some or all files: not editable, would not load, not saved, a Play runs. Empty when none failed
         String error;

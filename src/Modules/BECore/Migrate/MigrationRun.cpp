@@ -68,11 +68,6 @@ namespace BECore::Migrate {
             ProcessedKind kind = ProcessedKind::Content;
         };
 
-        bool IsFolder(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info && info->kind == FileKind::Directory;
-        }
-
         /// Past the @p terminator found from @p from on, or npos
         size_t PastTerminator(StringView text, size_t from, StringView terminator) {
             const size_t found = text.find(terminator.data(), from, terminator.size());
@@ -412,7 +407,7 @@ namespace BECore::Migrate {
         MigrationRunReport report;
         // Resolved, so that a `config` folder reached by another name is still one
         const auto folder = CanonicalPath(root.View());
-        if (!folder || !IsFolder(Path(*folder))) {
+        if (!folder || !IsDirectory(Path(*folder))) {
             AppendFormat(report.errors, "migrate: {} is not a folder\n", root.View());
             report.exitCode = kMigrationExitError;
             return report;

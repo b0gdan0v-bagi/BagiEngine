@@ -7,6 +7,8 @@
 #include <BECore/Profiler/Ring/FrozenTrace.h>
 #include <BECore/Profiler/Ring/TimelineView.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Text/Utf8.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Events/SDLEvents.h>
@@ -29,20 +31,6 @@ namespace BECore {
         constexpr auto kZoneWindows = static_cast<int32_t>(EnumUtils<ProfilerZoneWindow>::Count());
         constexpr int32_t kSpikeModes = 2;
         constexpr auto kAllocSorts = static_cast<int32_t>(EnumUtils<AllocTreeSort>::Count());
-
-        /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
-        StringView CutAtBoundary(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            constexpr unsigned char kContinuationMask = 0xC0;
-            constexpr unsigned char kContinuation = 0x80;
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-                --end;
-            }
-            return text.substr(0, end);
-        }
 
         /// Fills @p labels from @p texts
         template <size_t N>
@@ -138,6 +126,9 @@ namespace BECore {
     }
 
     void ProfilerPanelModel::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) {
+        if (!CoreManager::GetWidgetManager().AllowsDeveloperChords()) {
+            return;
+        }
         const SDL_KeyboardEvent& key = event.event.key;
         if (event.event.type == SDL_EVENT_KEY_DOWN && IsProfilerToggle(key.key, key.mod, key.repeat)) {
             EditorCommandEvent::Emit(EditorCommandIds::kViewProfiler);
@@ -186,7 +177,7 @@ namespace BECore {
         _view.spikeFactor = ClampFloat(_view.spikeFactor, ProfilerPanelLimits::kMinFactor, ProfilerPanelLimits::kMaxFactor);
         _view.spikeKeep = eastl::clamp(_view.spikeKeep, ProfilerPanelLimits::kMinKeep, ProfilerPanelLimits::kMaxKeep);
         if (_view.zoneFilter.size() > ProfilerPanelLimits::kMaxFilterBytes) {
-            const StringView cut = CutAtBoundary(StringView(_view.zoneFilter), ProfilerPanelLimits::kMaxFilterBytes);
+            const StringView cut = Utf8::CutToBytes(StringView(_view.zoneFilter), ProfilerPanelLimits::kMaxFilterBytes);
             _view.zoneFilter.resize(cut.size());
         }
     }

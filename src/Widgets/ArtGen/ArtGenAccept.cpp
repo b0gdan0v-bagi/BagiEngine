@@ -43,7 +43,6 @@ namespace BECore {
         }
 
         constexpr StringView kWavExtension = ".wav";
-        constexpr StringView kGlbExtension = ".glb";
         constexpr StringView kAssetsPrefix = "assets/";
         constexpr int kProvenanceIndent = 2;
 
@@ -56,7 +55,7 @@ namespace BECore {
                 return kWavExtension;
             }
             if (kind == kKindModel) {
-                return kGlbExtension;
+                return kArtGenModelExtension;
             }
             return std::nullopt;
         }
@@ -539,7 +538,7 @@ namespace BECore {
         if (save()) {
             return true;
         }
-        // Keep the library as it was on disk: the next Save of the Sprite Library panel must not write a half accept
+        // Keep the library as it was on disk: the next Save of the sprite library must not write a half accept
         if (previous) {
             library.AddOrUpdate(*previous);
         } else {
@@ -574,7 +573,7 @@ namespace BECore {
             }
         }
         if (_repacked) {
-            return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why); an atlas file was already rewritten, so press Pack in the Sprite Library"));
+            return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why); an atlas file was already rewritten, so press Pack under TextureLibrary.xml in Files"));
         }
         return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why)"));
     }
@@ -636,11 +635,11 @@ namespace BECore {
         if (!repacked) {
             if (!repacked.error().atlasWritten) {
                 return std::unexpected(
-                    Format("the PNG was already written over the app's file '{}' and the library points to it, but atlas '{}' could not be repacked: {}; press Pack in the Sprite Library",
+                    Format("the PNG was already written over the app's file '{}' and the library points to it, but atlas '{}' could not be repacked: {}; press Pack under TextureLibrary.xml in Files",
                            copied.pngFile.View(), group.ToStringView(), repacked.error().reason));
             }
             return std::unexpected(Format("the PNG was already written over the app's file '{}' and atlas '{}' was rewritten, but TextureLibrary.xml could not be saved, so the library entries "
-                                          "were not updated; press Pack in the Sprite Library",
+                                          "were not updated; press Pack under TextureLibrary.xml in Files",
                                           copied.pngFile.View(), group.ToStringView()));
         }
         repacked->saved = repacked->saved || result.saved;

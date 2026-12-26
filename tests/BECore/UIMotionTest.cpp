@@ -381,6 +381,9 @@ namespace BECore::Tests {
     TEST_F(UIMotionPanelTest, APanelAtRestAllocatesNothingOpenOrGone) {
         ASSERT_NO_FATAL_FAILURE(Start(false));
         _index.Disarm();
+        // The probe model's own log grows by a character a frame, which is no allocation of the panel
+        constexpr size_t kLogBytes = 1024;
+        HookPanelModel::log.reserve(kLogBytes);
         Toggle();
         Settle();
         ExpectNoAllocations([&] {
@@ -400,12 +403,16 @@ namespace BECore::Tests {
 
     TEST_F(UIMotionPaletteTest, TheCommandPaletteFadesInWithItsQueryFocused) {
         CommandPalette palette;
-        const HotkeyMap hotkeys;
+        const auto gather = [] {
+            FindSources sources;
+            sources.commands = GetEditorCommands();
+            return sources;
+        };
         const auto frame = [&] {
             ImGui::GetIO().DeltaTime = kPaletteFadeSeconds / 4.0f;
             ImGui::NewFrame();
             if (ImGui::Begin(kHostName)) {
-                static_cast<void>(palette.Draw(hotkeys));
+                static_cast<void>(palette.Draw(gather, 0, std::nullopt));
             }
             ImGui::End();
             ImGui::Render();

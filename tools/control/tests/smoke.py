@@ -232,6 +232,22 @@ def check_ui_tree(client: BagiControlClient) -> None:
     expect_error("invalid_params", lambda: client.call("click_at", {"x": "left", "y": 1}), "a click at a point that is not a number")
 
 
+def check_input_map(client: BagiControlClient) -> None:
+    """The keys and the action map: a key held and released over the API shows in `input_state`. An app may bind other keys and names than the engine does,
+    so only what its map says is checked."""
+    idle = client.call("input_state")
+    check(isinstance(idle.get("actions"), list) and isinstance(idle.get("axes"), list), f"input_state has no actions and axes: {idle}")
+    held = client.call("key_down", {"key": "Space"})
+    state = client.call("input_state")
+    check(all(row in state[part] for part in ("actions", "axes") for row in held[part]), f"key_down answers rows that input_state does not have: {held}")
+    client.call("key_up", {"key": "Space"})
+    check(client.call("input_state") == idle, "the map did not come back to rest after key_up")
+    played = client.call("input_play", {"steps": [{"key": "Space"}]})
+    check(played["done"] is True and played["frames"] == 2, f"input_play did not play its step: {played}")
+    check(client.call("input_state") == idle, "input_play left something held")
+    expect_error("invalid_params", lambda: client.call("key_down", {"key": "NoSuchKey"}), "a key that does not exist")
+
+
 def check_scene_methods(client: BagiControlClient) -> None:
     """The scene by name: the tree with an id per node, a transform read and written back as it is and read again by the node's id (when a node has one), a path
     and an id that lead nowhere, and the edits of its shape."""
@@ -471,6 +487,7 @@ def run_manual_clock_scenario(client: BagiControlClient, headless: bool) -> None
     check_screenshot_takes_one_frame(client)
 
     check_ui_tree(client)
+    check_input_map(client)
     check_scene_methods(client)
     check_log_and_batch(client)
     check_run_until(client, manual_clock=True)

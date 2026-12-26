@@ -8,16 +8,24 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIColor.h>
+#include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
+#include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchLookComponent.h>
+#include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UIWindowButtonComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
 #include <Common/Printers.h>
@@ -815,6 +823,177 @@ namespace BECore::Tests {
         EXPECT_FALSE(New<UISwitchComponent>()->MakesInteractive());
     }
 
+    TEST_F(UIComponentTest, TheTouchComponentsComeFromAFileAndSaveBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Stick"><components><component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" deadzone="0.5" baseColor="1,2,3,255" knobColor="@line"/></components><children><element type="UIElement" name="Jump"><components><component type="UITouchButtonComponent" action="Jump"/></components></element><element type="UIElement" name="Look"><components><component type="UITouchLookComponent" sensitivity="-0.5"/></components></element></children></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UITouchStickComponent* stick = loaded->GetComponent<UITouchStickComponent>();
+        ASSERT_NE(stick, nullptr);
+        EXPECT_EQ(stick->axisX, "MoveX"_intern);
+        EXPECT_EQ(stick->axisY, "MoveY"_intern);
+        EXPECT_EQ(stick->deadzone, 0.5f);
+        EXPECT_TRUE(ColorsEqual(stick->baseColor, Color(1, 2, 3, 255)));
+        EXPECT_EQ(stick->knobColor.token, "line"_intern);
+        const UITouchButtonComponent* button = loaded->children[0]->GetComponent<UITouchButtonComponent>();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->action, "Jump"_intern);
+        const UITouchLookComponent* look = loaded->children[1]->GetComponent<UITouchLookComponent>();
+        ASSERT_NE(look, nullptr);
+        EXPECT_EQ(look->sensitivity, -0.5f);
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheChartComponentWithItsSeriesComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Census"><components><component type="UIChartComponent" yMin="0" xMax="12.5" grid="false" axisColor="@line" gridColor="1,2,3,255" xTitle="Days" yTitle="{#census}" legend="false" textColor="7,8,9,255" readout="false" zoom="Both" heatmap="pairs" lowColor="@line" highColor="9,10,11,255" valueMin="-1" valueMax="40"><series><item data="foxes" label="Foxes" color="4,5,6,255" mode="Both" width="3"/><item data="rabbits"/></series></component></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIChartComponent* chart = loaded->GetComponent<UIChartComponent>();
+        ASSERT_NE(chart, nullptr);
+        ASSERT_EQ(chart->series.size(), 2u);
+        EXPECT_EQ(chart->series[0].data, "foxes"_intern);
+        EXPECT_EQ(chart->series[0].label, "Foxes");
+        EXPECT_EQ(chart->series[0].mode, UIChartMode::Both);
+        EXPECT_EQ(chart->series[0].width, 3.0f);
+        EXPECT_EQ(chart->series[1].mode, UIChartMode::Line);
+        EXPECT_EQ(chart->yMin, Optional<double>(0.0));
+        EXPECT_EQ(chart->xMax, Optional<double>(12.5));
+        EXPECT_FALSE(chart->xMin.has_value());
+        EXPECT_FALSE(chart->grid);
+        EXPECT_EQ(chart->axisColor.token, "line"_intern);
+        EXPECT_EQ(chart->xTitle, "Days");
+        EXPECT_EQ(chart->yTitle, "{#census}");
+        EXPECT_FALSE(chart->legend);
+        EXPECT_FALSE(chart->readout);
+        EXPECT_EQ(chart->zoom, UIChartZoom::Both);
+        EXPECT_EQ(chart->heatmap, "pairs"_intern);
+        EXPECT_EQ(chart->lowColor.token, "line"_intern);
+        EXPECT_EQ(chart->highColor.b, 11);
+        EXPECT_EQ(chart->valueMin, -1.0);
+        EXPECT_EQ(chart->valueMax, 40.0);
+        EXPECT_TRUE(ColorsEqual(chart->textColor, Color(7, 8, 9, 255)));
+
+        const String saved = ElementToXml(*loaded);
+        EXPECT_EQ(saved.find("xMin"), String::npos) << saved.c_str();
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+        EXPECT_TRUE(reloaded->GetComponent<UIChartComponent>()->series == chart->series);
+    }
+
+    TEST_F(UIComponentTest, TheBadgeComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Heroes"><components><component type="UIBadgeComponent" bind="badge.heroes" kind="Count" color="@alert" textColor="4,5,6,255" size="30" offsetX="-4" offsetY="3"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIBadgeComponent* badge = loaded->GetComponent<UIBadgeComponent>();
+        ASSERT_NE(badge, nullptr);
+        EXPECT_EQ(badge->bind, "badge.heroes"_intern);
+        EXPECT_EQ(badge->kind, UIBadgeKind::Count);
+        EXPECT_EQ(badge->color.token, "alert"_intern);
+        EXPECT_TRUE(ColorsEqual(badge->textColor, Color(4, 5, 6, 255)));
+        EXPECT_FLOAT_EQ(badge->size, 30.0f);
+        EXPECT_FLOAT_EQ(badge->offsetX, -4.0f);
+        EXPECT_FLOAT_EQ(badge->offsetY, 3.0f);
+        EXPECT_FALSE(loaded->IsInteractive()) << "a badge takes no input";
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheCounterComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Gold"><components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="gold" duration="1.5"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UICounterComponent* counter = loaded->GetComponent<UICounterComponent>();
+        ASSERT_NE(counter, nullptr);
+        EXPECT_EQ(counter->bind, "gold"_intern);
+        EXPECT_FLOAT_EQ(counter->duration, 1.5f);
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheWindowButtonComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml = R"(<root><element type="UIElement" name="Buy"><components><component type="UIWindowButtonComponent" open="reward" close="shop"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIWindowButtonComponent* button = loaded->GetComponent<UIWindowButtonComponent>();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->open, "reward"_intern);
+        EXPECT_EQ(button->close, "shop"_intern);
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
     TEST_F(UIComponentTest, TheSliderComponentComesFromAFileAndSavesBack) {
         constexpr const char* xml =
             R"(<root><element type="UIElement" name="Volume"><components><component type="UIInputClicker" stateLook="false"/><component type="UISliderComponent" bind="volume" action="SetVolume" minValue="-1" maxValue="3" step="0.5" trackColor="1,2,3,255" fillColor="4,5,6,255" thumbColor="7,8,9,255" partShape="Round"/></components></element></root>)";
@@ -887,6 +1066,40 @@ namespace BECore::Tests {
         for (const char* attribute : {"bind=", "action=", "placeholder=", "maxLength=", "filter=", "allowed=", "focusColor=\"@ring\""}) {
             EXPECT_NE(saved.find(attribute), String::npos) << attribute;
         }
+    }
+
+    TEST_F(UIComponentTest, TheTableColumnComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="score"><components><component type="UITableColumnComponent" sortKey="points" resizable="false"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UITableColumnComponent* column = loaded->GetComponent<UITableColumnComponent>();
+        ASSERT_NE(column, nullptr);
+        EXPECT_EQ(column->sortKey, "points"_intern);
+        EXPECT_FALSE(column->resizable);
+        EXPECT_TRUE(loaded->IsInteractive()) << "a sortable column takes clicks";
+        const auto plain = New<UITableColumnComponent>();
+        EXPECT_TRUE(plain->MakesInteractive()) << "a column is resizable unless the file says no";
+        plain->resizable = false;
+        EXPECT_FALSE(plain->MakesInteractive());
+        EXPECT_FALSE(plain->GivesStateLook());
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+        EXPECT_NE(saved.find("sortKey=\"points\""), String::npos) << saved.c_str();
     }
 
 }  // namespace BECore::Tests

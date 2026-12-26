@@ -17,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_mcp_profiles  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
+from bagi_mcp_tools import APP_TOOLS, ART_TOOLS, CHANGE_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -27,7 +27,9 @@ def table() -> dict:
 
 
 def sample(schema: dict):
-    """A value of the first type the parameter takes that is not null; a schema with no type takes any JSON (`doc_put.value`)."""
+    """A value of the first type the parameter takes that is not null, the first of an enum's; a schema with no type takes any JSON (`doc_put.value`)."""
+    if "enum" in schema:
+        return schema["enum"][0]
     if "type" not in schema and "anyOf" not in schema:
         return {"a": 1}
     return SAMPLES[next(option["type"] for option in schema.get("anyOf", [schema]) if option["type"] != "null")]
@@ -62,6 +64,17 @@ def test_slim_schema_keeps_the_other_alternatives_of_an_optional_property():
     assert export_mcp.slim_schema({"type": "object", "properties": {"node": prop}})["properties"]["node"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
 
 
+def test_slim_schema_drops_what_the_schema_means_without_it():
+    value = {"anyOf": [{"type": "boolean"}, {"type": "integer"}, {"type": "number"}, {"type": "null"}], "default": None}
+    node = {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+    held = {"type": "object", "additionalProperties": True}
+    slim = export_mcp.slim_schema({"type": "object", "properties": {"value": value, "node": node, "held": held}})["properties"]
+
+    assert slim["value"] == {"anyOf": [{"type": "boolean"}, {"type": "number"}]}
+    assert slim["node"] == node
+    assert slim["held"] == {"type": "object"}
+
+
 def test_slim_schema_keeps_a_default_that_is_not_null():
     prop = {"default": 1024, "title": "Max Size", "type": "integer"}
     assert export_mcp.slim_schema({"type": "object", "properties": {"max_size": prop}})["properties"]["max_size"] == {"default": 1024, "type": "integer"}
@@ -86,7 +99,9 @@ def test_the_file_lists_the_commands_and_the_play_between_the_context_tools_and_
     names = [tool["name"] for tool in table()["tools"]]
     assert names[-2:] == ["guide", "howto"]
     assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) : -2]) == EDITOR_RUN_TOOLS
-    jobs_end = -2 - len(EDITOR_RUN_TOOLS)
+    art_end = -2 - len(EDITOR_RUN_TOOLS)
+    assert tuple(names[art_end - len(ART_TOOLS) : art_end]) == ART_TOOLS
+    jobs_end = art_end - len(ART_TOOLS)
     assert tuple(names[jobs_end - len(JOB_TOOLS) : jobs_end]) == JOB_TOOLS
     assert tuple(names[jobs_end - len(JOB_TOOLS) - len(COMMAND_TOOLS) : jobs_end - len(JOB_TOOLS)]) == COMMAND_TOOLS
     assert names[names.index("viewport_screenshot") + 1] == COMMAND_TOOLS[0]
@@ -113,10 +128,10 @@ def test_the_window_screenshot_is_an_image_with_the_size_renamed():
     assert tool["run"] == export_mcp.RUN_IMAGE and tool["renames"] == {"max_size": "maxSize"}
 
 
-def test_a_play_a_stop_and_a_command_end_an_open_edit_group_and_no_other_new_tool_does():
+def test_a_play_a_stop_a_load_a_command_and_the_changes_tools_end_an_open_edit_group_and_no_other_new_tool_does():
     ending = {tool["name"] for tool in table()["tools"] if tool["endsGroup"]}
     assert ending == set(GROUP_ENDING_TOOLS) & set(APP_TOOLS) | set(NATIVE_GROUP_ENDING_TOOLS)
-    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "editor_command"}
+    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle"}
 
 
 def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
@@ -125,6 +140,15 @@ def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
         assert name in COMMAND_TOOLS and tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and not tools[name]["endsGroup"], name
     assert tools["editor_panel_set"]["inputSchema"]["required"] == ["id", "bind", "value"]
     assert "required" not in tools["editor_panels"]["inputSchema"]
+
+
+def test_the_changes_tools_are_in_the_table_and_open_no_edit_group():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    for name in CHANGE_TOOLS:
+        assert tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and tools[name]["endsGroup"], name
+    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["id", "action"]
+    assert tools["editor_change_settle"]["inputSchema"]["properties"]["action"]["enum"] == ["keep", "revert"]
+    assert "required" not in tools["editor_changes"]["inputSchema"]
 
 
 def test_the_job_tools_are_in_the_table_edit_no_scene_and_bound_the_wait_below_the_call_timeout():
@@ -146,7 +170,7 @@ def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():
 
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
-    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "app_log", "log_subscribe", "script_run"}
+    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "app_log", "log_subscribe"}
     assert not [name for name in names if name.startswith("record_")]
 
 
@@ -156,7 +180,7 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "doc_open", "asset_import"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate"}
 
 
 def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
@@ -171,12 +195,16 @@ def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a
 def test_every_tool_a_next_names_is_served_and_tools_list_does_not_hold_a_next():
     tools = table()["tools"]
     served = {tool["name"] for tool in tools}
+    # A name of one word (`step`) is told from prose by being a tool of some server
+    known = served | export_mcp.tools_of_other_servers()
+    named_by = {}
     for tool in tools:
         if "next" in tool:
-            named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", tool["next"]))
-            assert named <= served, (tool["name"], sorted(named - served))
-        served_text = tool["description"] + json.dumps(tool["inputSchema"])
-        assert "next" not in served_text.replace("`next`", ""), tool["name"]
+            words = set(re.findall(r"\b[a-z]+(?:_[a-z]+)*\b", tool["next"]))
+            named_by[tool["name"]] = {word for word in words if "_" in word or word in known}
+            assert named_by[tool["name"]] <= served, (tool["name"], sorted(named_by[tool["name"]] - served))
+        assert '"next":' not in json.dumps(tool["inputSchema"]), tool["name"]
+    assert "step" in named_by["play"]
 
 
 def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():
@@ -210,7 +238,7 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
                 defaults = {name: schema["default"] for name, schema in properties.items() if schema.get("default") is not None}
                 defaults.update(tool.get("defaults", {}))
                 every = {name: sample(schema) for name, schema in properties.items()}
-                for arguments, sent in ((minimal, {**defaults, **minimal}), (every, every)):
+                for arguments, sent in ((minimal, {**defaults, **minimal}), (every, {**tool.get("defaults", {}), **every})):
                     result = await client.call_tool(tool["name"], arguments)
                     assert not result.is_error, (tool["name"], result.content)
                     expected = {tool["renames"].get(name, name): value for name, value in sent.items()}
@@ -254,11 +282,6 @@ def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_
     assert "`launch_app`" in str(refused.value) and "launch_app(editor=True)" in str(refused.value)
 
 
-def test_a_tool_that_only_the_local_servers_script_runner_serves_is_refused_too():
-    with pytest.raises(export_mcp.ExportError, match="script_run"):
-        export_mcp.check_names(planted("topic", "\n\nRun it with script_run."))
-
-
 def test_a_name_that_is_an_ordinary_word_is_a_tool_only_as_a_call_in_backticks_or_after_tool():
     export_mcp.check_names(planted("topic", " In a batch of nodes, reset the connection and quit when the schema allows."))
     for text in (" batch([])", " Use `batch`.", " The tool batch runs many."):
@@ -284,7 +307,6 @@ def test_every_tool_the_gateway_serves_is_one_of_the_names_the_check_knows():
     known = export_mcp.tools_of_other_servers() | set(APP_TOOLS)
     served = {tool.name for tool in asyncio.run(bagi_mcp_profiles.build_server(bagi_mcp_profiles.REMOTE, lambda: None).list_tools())}
     assert served <= known, sorted(served - known)
-    assert not set(SIDECAR_ONLY_TOOLS) & set(APP_TOOLS)
 
 
 def test_the_file_has_the_prompts_of_the_python_list_with_their_one_optional_argument():

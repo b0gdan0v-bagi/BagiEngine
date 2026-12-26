@@ -40,6 +40,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(StartsWithIgnoreCase("wss://host", "ws://"));
     }
 
+    TEST(AsciiTextTest, EndsWithIgnoreCase) {
+        EXPECT_TRUE(EndsWithIgnoreCase("Panel.UI.XML", ".ui.xml"));
+        EXPECT_TRUE(EndsWithIgnoreCase("a", ""));
+        EXPECT_FALSE(EndsWithIgnoreCase("xml", ".xml"));
+        EXPECT_FALSE(EndsWithIgnoreCase("a.xml.bak", ".xml"));
+    }
+
     TEST(AsciiTextTest, TrimBlanksKeepsInnerBlanksAndLineBreaks) {
         EXPECT_EQ(TrimBlanks("  \tvalue with  space \t "), "value with  space");
         EXPECT_EQ(TrimBlanks("\r\nvalue\r\n"), "\r\nvalue\r\n");
@@ -71,6 +78,16 @@ namespace BECore::Tests {
             EXPECT_FALSE(IsPort(bad)) << bad.data();
         }
         EXPECT_TRUE(IsPort("443"));
+    }
+
+    TEST(AsciiTextTest, ContainsIgnoreCaseFindsAPartAnywhere) {
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "scene"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "E tr"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "TREE"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", ""));
+        EXPECT_TRUE(ContainsIgnoreCase("", ""));
+        EXPECT_FALSE(ContainsIgnoreCase("Scene", "Scenes"));
+        EXPECT_FALSE(ContainsIgnoreCase("Scene Tree", "seen"));
     }
 
     TEST(AsciiTextTest, HexAndHostCharactersOverEveryByte) {

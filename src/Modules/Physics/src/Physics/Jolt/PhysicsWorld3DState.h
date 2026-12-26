@@ -53,6 +53,7 @@ namespace BECore {
         bool wake = false;                                      // moved or reshaped from outside: what touches it wakes after the step
         bool reported = false;                                  // a value out of range was logged
         bool noRoom = false;                                    // Jolt has no room for another body, and that was logged
+        bool current = false;                                   // scratch of an origin shift: the node said `seen` before anything moved
     };
 
     /// What the debug draw and the pick made of a collider while there is no world (`PhysicsColliderShapes3D`); a step reads none of it
@@ -61,6 +62,7 @@ namespace BECore {
         ColliderPlacement3D placement;      // what the last try to make the shape was for
         PoolString modelPath;               // of the model that try took
         IntrusivePtr<ModelResource> model;  // of that path; null for none and for a file that did not load
+        ColliderGround3D ground;            // the terrain that try took
         bool stale = true;                  // to be tried again whatever the placement says
     };
 
@@ -70,11 +72,12 @@ namespace BECore {
         CharacterControllerComponent* character = nullptr;  // in place of an owner: of the character node it is on or below; read with `owner`
         JPH::ShapeRefC shape;                               // of a solid collider: null while it has none
         JPH::ShapeRefC sensorShape;                         // of a sensor: not in its body, which has no mass or response for it; null while it has none
-        Vector<PhysicsVisitor3D> visitors;                  // what the sensor has in it, sorted by (body, sub shape)
+        Vector<PhysicsVisitor3D> visitors;                  // what the sensor has in it, sorted by (body, shape)
         UniquePtr<ColliderTag3D> tag;                       // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
         PhysicsMaterial material;                           // as last checked
         ColliderPlacement3D built;                          // with shape: what the last try to make the shape was for
         PoolString modelPath;                               // of the model that try took, empty for a shape of sizes: a change of it makes the shape anew
+        ColliderGround3D ground;                            // the terrain that try took: a change of it makes the shape anew too
         bool stale = true;                                  // to be made again whatever its placement says
         bool reported = false;                              // what keeps it from being what was written was logged
         bool leftOutReported = false;                       // that it is no part of its character was logged
@@ -106,6 +109,7 @@ namespace BECore {
         PhysicsRecords<PhysicsCharacterRecord3D, true> characters;
         PhysicsRecords<PhysicsRopeRecord3D, true> ropes;
         uint32_t nextCharacterId = 1;       // Jolt's id of the next character the world makes
+        uint32_t nextTagSerial = 0;         // of the next ColliderTag3D
         String pathSegment;                 // scratch of the paths of the joints and of the pins of ropes
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone
@@ -130,12 +134,13 @@ namespace BECore {
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts
         Vector<PhysicsRawContact3D> places;            // scratch of the read of the contacts
         Vector<PhysicsTouch3D> begun;                  // scratch of the read of the contacts
+        Vector<uint32_t> movedCharacterBodies;         // scratch of the step of the characters: the inner bodies of those that moved
         uint64_t stepCount = 0;
         float stepMs = 0.0f;               // what the Jolt update of the last step took
         uint32_t threads = 0;              // PhysicsWorld3D::SetThreadCount()
         uint64_t seenMoveCount = 0;        // Scene::GetMoveCount() when the structure was last read
         bool jointFilterStale = false;     // a joint was made, removed or rewritten: the pairs that do not collide are gathered again
-        bool broadPhaseFresh = false;      // a world just built: its first bodies are put in order once they are made
+        bool broadPhaseStale = false;      // a world just built or shifted: the broad phase is put in order at the next step, once the bodies are made
         bool structureStale = true;        // bodies or colliders came, left or changed their type, a joint came, left or was repathed: who owns what is read again
         bool conflictReported = false;     // the scene has both kinds of world component, and that was logged
         bool updateErrorReported = false;  // Jolt dropped contacts of a step, and that was logged

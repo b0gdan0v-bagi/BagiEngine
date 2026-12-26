@@ -21,8 +21,8 @@ namespace BECore {
         /// The slots of its items, at least one: another slot would move them all
         [[nodiscard]] int32_t CountSlots(const ItemSlotQuery& query) const override;
 
-        void SetArc(float startDegrees, float sweepDegrees);
-        void SetFaceCentre(bool faceCentre);
+        BE_CPP_ONLY("a script writes the fields startDegrees, sweepDegrees") void SetArc(float startDegrees, float sweepDegrees);
+        BE_CPP_ONLY("a script writes the field faceCentre") void SetFaceCentre(bool faceCentre);
 
     private:
         BE_REFLECT_FIELD float _startDegrees = 0.0f;

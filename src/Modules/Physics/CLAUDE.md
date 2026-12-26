@@ -6,12 +6,14 @@
 
 Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.md`.
 
+An origin shift of the scene moves the 3D world with it; the 2D one does not follow (`BECore/Scene/Origin/CLAUDE.md`).
+
 ## World (`PhysicsWorld2D`)
 
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
 - Lifetime, settings and units: the headers.
 - Every vector field of a component is 3D (`PhysicsVec3`, which scripts and the schema take as a `Vec3` by its `MathBase`), so both worlds read one content; the 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
-- A world built anew is built **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
+- A world built anew is built **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached (a load of a state dump excepted: "State dump").
 
 ## Bodies and shapes
 
@@ -37,6 +39,7 @@ In the simulation pass, after the fixed one: what came and went (a new world tak
 - Fields are not compared: a write reaches the live world through a setter or `OnPropertyWritten(field)`; with no field named, a body applies only the fields that differ from what it last took, so an inspector edit of the damping keeps the velocity reached.
 - A rotation is written only when the body turned, since the write replaces a tilt off the Z axis. A kinematic body writes nothing it has no velocity for: its node is the exact statement of where it was carried.
 - A component that leaves takes its body, shape or joint at once; what is added waits for the step.
+- **Pushes** (`RigidBodyComponent::AddForce` and its kin) are at the centre of mass, with lengths in scene units, so an impulse of mass times a velocity gives that velocity. They only add up in the component. The running world takes them at its next step, after bodies and shapes are made (so one given before the body exists is not lost) and before the solve, and the body wakes. A force and a torque act for that step alone, so that none piles up into a launch, and are dropped while the physics is paused; impulses wait. A static, kinematic, disabled or refused body drops them, and a 2D body without mass does not move. A push that would change a speed by more than the world takes in one step is cut short.
 - Ownership and joint targets are re-read when a body or collider comes or leaves, a body type is written, a joint comes or is repathed, or `Scene::GetMoveCount()` moved: a rename alone re-reads nothing.
 
 ## Joints
@@ -72,11 +75,21 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 - A handler may remove either body or the world node, spawn bodies, write settings. Dropping or stepping the world from a handler ends the delivery.
 - The solver has already pushed the shapes apart: no one-sided platform can be made with it.
 
+**`TouchEvent`** is the begin and the end of a touch for scripts and data, which name no C++ type: the same sides as `NodeId`s (`Events/CLAUDE.md`, "The node of an event"), sent right after the `PhysicsContactEvent` of its side under the same conditions. No hits.
+
 **Contact actions** (`ColliderComponent.h`) are the same from data, sent as `InputEvents::ActionEvent`. **For sensors and rare hits, not thousands a frame:** every listener filters all.
 
 - The value is the other side's body node name; each side sends its own by the rules of the event, after it.
 - `hitSpeedThreshold` of the world is the floor under `hitActionMinSpeed`; a negative minimum counts as 0, a NaN sends nothing (both are `content_validate` findings).
-- Once per pair of shapes: a remade one sends exit and enter (after an inspector edit of a collider too; a named write of an action field remakes nothing).
+- Once per pair of shapes (a 3D collider of several collision parts: once per pair of colliders, `src/Physics/Jolt/CLAUDE.md`, "Contacts"): a remade one sends exit and enter (after an inspector edit of a collider too; a named write of an action field remakes nothing).
+
+## State dump
+
+The run state (`BECore/Dump/CLAUDE.md`) of a body that is enabled and not static is the velocities it has reached, of a character its velocity and a `Jump()` not yet stepped. A load writes no velocity field:
+
+- The component holds the values until the world makes the body or the character, which takes them once, checked as fields are (`Internal/PhysicsRules`); a body that came through the load takes them at once.
+- While they wait, `GetLinearVelocity()` and `GetAngularVelocity()` answer them, so a dump taken right after a load keeps them.
+- A setter, a write of the velocity field or a switch off drops them: a later write wins.
 
 ## Debug draw
 

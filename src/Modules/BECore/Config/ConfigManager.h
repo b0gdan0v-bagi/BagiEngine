@@ -1,7 +1,6 @@
 #pragma once
 
 #include <BECore/Config/XmlDocument.h>
-#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -15,9 +14,12 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
+    class ContentRootRegistry;
+    struct ContentRoot;
     struct ContentRootDocument;
 
     /// The bare command-line flag that makes the findings of a config load errors (ConfigManager::GetDiagnostics) and its layout strict (IsStrictLayout)
@@ -37,7 +39,7 @@ namespace BECore {
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
      * Reached through CoreManager::GetConfigManager(). Every accessor asserts that Initialize() ran. Layering and the
-     * editor calls: `Config/CLAUDE.md`.
+     * editor calls: `Config/CLAUDE.md`. A file made while StartWatching() is on is loaded too.
      *
      * A node file (IsNodeFilePath) is a config too, but a name looked up is meant for a config: it yields its stem to any file
      * that is not a node file, whatever the layers of the two.
@@ -80,7 +82,15 @@ namespace BECore {
          * a release pay nothing; the Config Editor does. Not watched: StartWatching() stays on the `config` mount, and a document edited
          * on disk is read again with ReloadConfig().
          */
-        void LoadContentRoots(const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
+        void LoadContentRoots(const ContentRootRegistry& roots);
+
+        /// LoadContentRoots of the registry of the process (ContentRootRegistry::GetInstance)
+        void LoadContentRoots();
+
+        /// The mount points of the roots LoadContentRoots has added: a config of this manager lies on one of them or on `config`
+        const Vector<PoolString>& GetContentMounts() const {
+            return _contentMounts;
+        }
 
         /// The root of a loaded XML config by name (file stem), or an invalid node when the name is unknown or the config is a `.bin`
         XmlNode GetConfig(PoolString name) const;
@@ -153,6 +163,18 @@ namespace BECore {
          */
         bool CreateConfig(PoolString name, StringView text);
 
+        /**
+         * @brief CreateConfig for a document of a content root: `<mount>/<folder>/<type folder>/<id><suffix>` of the top layer of the root's mount gets
+         *        @p text, and the config `<root>/<type folder>/<id>` holds it
+         *
+         * Emits ConfigEvents::ConfigChangedEvent with the cause `Added`. False, one `LOG_ERROR` and nothing written for a loaded name, a document of
+         * either form in a layer, a text that does not parse, a failed write and an @p id the mount would list under another spelling.
+         */
+        bool CreateContentDocument(const ContentRoot& root, size_t typeIndex, StringView id, StringView text);
+
+        /// The virtual path of the file of a content root's document, or empty for any other config and an unknown name
+        StringView GetContentDocumentPath(PoolString name) const;
+
         /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
         /// one `LOG_ERROR`
         bool ReloadConfig(PoolString name);
@@ -161,10 +183,14 @@ namespace BECore {
         void NotifyConfigChanged(PoolString name) const;
 
         /**
-         * @brief Reloads a config whose file changed on disk (needs a running FileWatcher; `Config/CLAUDE.md`, "Hot reload")
+         * @brief Reloads a config whose file changed on disk and loads a new one (needs a running FileWatcher; `Config/CLAUDE.md`, "Hot reload")
          *
          * Watches the `config` mount point until StopWatching() or the destruction. A file whose text is the one the manager last read or wrote
          * (its own SaveConfig, a second post of one save) changes nothing. A changed `.bin` is ignored (a `LOG_DEBUG`, no event, no failure).
+         * A new `.xml` or `.bin` whose stem is not loaded is chosen as Initialize() chooses and loaded.
+         *
+         * A new config is inserted by the watcher's delivery, on the main thread, into the map the reads walk without a lock: after
+         * Initialize() a config is read on the main thread only.
          */
         void StartWatching(FileWatcher& watcher);
 
@@ -178,6 +204,7 @@ namespace BECore {
             uint64_t fileHash = 0;  ///< of the file text the document reflects: set at load, SaveConfig, SaveConfigText and ReloadConfig
             BinaryContent content;  ///< a `.bin`: the validated file, never replaced; a deserializer borrows its `bytes` and `strings` (a `Vector`'s block stays when the entry is moved)
             bool binary = false;
+            String contentPath;  ///< The virtual path of a content root's document; empty for a config of the `config` mount
         };
 
         /// An XML or a binary deserializer over @p entry, or nullptr when the entry is null or cannot be read
@@ -187,6 +214,12 @@ namespace BECore {
         PoolString FindConfigByVirtualPath(StringView virtualPath);
 
         void OnFileChanged(FileChange& change);
+
+        /// For a changed file that no loaded config owns: loads the config of its stem when there is none
+        void LoadNewConfig(FileChange& change);
+
+        /// Tells the watcher's caller and the listeners that the change of @p name could not be used
+        static void ReportReloadFailure(FileChange& change, PoolString name, String reason);
 
         /// Reads the file and replaces the document. With @p skipIfSame a missing file or one with the text already read is not an error and changes nothing.
         /// @p failure, when given, gets the reason of a file that could not be read or parsed (not for a text that is the same)
@@ -205,6 +238,12 @@ namespace BECore {
         /// Adds the `.xml` and `.bin` files of the layer @p dir by stem. A stem with both among one kind is logged and added to its `conflicted` instead
         void ScanDirectory(const Path& dir, ScannedFiles& configs, ScannedFiles& nodeFiles) const;
 
+        /// The files to load from @p layers (lowest first), one per stem, by the rules of Initialize()
+        Vector<Pair<Path, PoolString>> SelectConfigFiles(const Vector<Path>& layers) const;
+
+        /// Reads @p path and adds it as the config @p name; a name that is loaded stays as it is. The error says why the file cannot be used
+        std::expected<void, String> LoadConfigFile(const Path& path, PoolString name);
+
         Task<void> LoadConfigAsync(Path path, PoolString name);
 
         /// Adds one document of @p root as the config @p name; false, one `LOG_ERROR`, when it cannot be read or the name is taken
@@ -215,6 +254,7 @@ namespace BECore {
         Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
         Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`
+        Vector<PoolString> _contentMounts;
         std::atomic<bool> _initialized{false};
     };
 

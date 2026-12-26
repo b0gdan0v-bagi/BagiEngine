@@ -2,10 +2,14 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
+
+    struct ExportAppRequest;
 
     /// The export script, relative to the engine checkout; its command line, output and exit codes: `tools/export/CLAUDE.md`
     inline constexpr StringView kExportScript = "tools/export/export.py";
@@ -19,12 +23,14 @@ namespace BECore {
 
     CORE_ENUM(ExportConfig, uint8_t, Debug, Release)
 
-    CORE_ENUM(ExportPlatform, uint8_t, Desktop, Web)
+    CORE_ENUM(ExportPlatform, uint8_t, Desktop, Web, Android)
 
-    /// What one export is asked for
+    /// What the script is asked to export
     struct ExportRequest {
-        /// The running program, which names the game to export
+        /// The running program, which names the game to export; not used with a @ref project
         StringView executable;
+        /// A project folder of data to export instead: on the desktop as an app of its own, for the web as its page, for Android as its APK
+        StringView project;
         ExportConfig config = ExportConfig::Debug;
         ExportPlatform platform = ExportPlatform::Desktop;
         /// Empty leaves the script's default
@@ -45,7 +51,8 @@ namespace BECore {
     /// started by a bare name from PATH cannot say where it is
     [[nodiscard]] std::expected<String, String> ResolveExportExecutable(StringView programPath);
 
-    /// A process of the script that was started: an export or a server. Destroying a running one cancels it and does not wait for it
+    /// A started export or server. Destroying a running one cancels it; only an export of the package is waited for, and its running tool is
+    /// killed first
     class IExportProcess {
     public:
         virtual ~IExportProcess() = default;
@@ -58,6 +65,9 @@ namespace BECore {
         virtual void Cancel() = 0;
     };
 
+    /// Runs one tool for the export a package makes by itself; called on the export's thread
+    using ExportStoredRunner = MoveOnlyFunction<std::expected<ToolResult, String>(Span<const StringView> argv, const ToolRunLimits& limits)>;
+
     /// Starts the processes of the Export panel (a test sets its own)
     class IExportLauncher {
     public:
@@ -66,11 +76,27 @@ namespace BECore {
         /// Starts @p arguments with the standard output and the standard error written to the file @p log, which is replaced
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) = 0;
 
+        /**
+         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`, `ExportWeb.h` for the web platform or
+         * `ExportAndroid.h` for Android), with its lines written to the file @p log, which is replaced
+         *
+         * Main thread: everything that can be refused is found here, so a refusal is a failed start. The process must not outlive the launcher.
+         */
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) = 0;
+
+        /**
+         * @brief Serves the web page in @p folder to this machine from within this program, for a package that has no script to serve it
+         *
+         * The file @p log is replaced with the script's line of the address, or of the reason when the server cannot listen; the process
+         * then ends at once with exit code 1. Else it lives until it is cancelled.
+         */
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) = 0;
+
         /// Starts @p arguments with no standard streams and forgets them: nothing tells how they ended
         [[nodiscard]] virtual std::expected<void, String> StartDetached(Span<const String> arguments) = 0;
     };
 
-    /// The launcher over SDL processes; @p killGraceMs is `kExportKillGraceMs` outside a test
-    [[nodiscard]] UniquePtr<IExportLauncher> MakeExportLauncher(uint64_t killGraceMs = kExportKillGraceMs);
+    /// The launcher over SDL processes; @p killGraceMs is `kExportKillGraceMs` outside a test, and an empty @p runTool runs the system's tools
+    [[nodiscard]] UniquePtr<IExportLauncher> MakeExportLauncher(uint64_t killGraceMs = kExportKillGraceMs, ExportStoredRunner runTool = {});
 
 }  // namespace BECore

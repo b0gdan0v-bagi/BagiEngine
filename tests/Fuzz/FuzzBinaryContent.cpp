@@ -25,7 +25,7 @@ namespace BECore::Fuzz {
             }
             Vector<uint8_t> fixed = repaired;
             const uint64_t checksum = BinaryFormat::PoolSectionChecksum(fixed.data() + section.entriesOffset, section.bytes);
-            BinaryFormat::Store<uint64_t>(fixed.data() + section.headOffset + 4 * sizeof(uint32_t), checksum);
+            BinaryFormat::Store<uint64_t>(fixed.data() + section.headOffset + BinaryFormat::PoolSectionChecksumOffset, checksum);
             return fixed;
         }
 
@@ -47,10 +47,10 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(content.strings.size() == content.section.count);
             size_t at = content.section.entriesOffset;
             for (const PoolString& string : content.strings) {
-                const size_t textBytes = BinaryFormat::Load<uint32_t>(data + at + offsetof(Details::PoolStringEntry, size));
-                const StringView stored(reinterpret_cast<const char*>(data + at + offsetof(Details::PoolStringEntry, data)), textBytes);
+                const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(data, at);
+                const StringView stored = entry.text;
                 FUZZ_CHECK(string.ToStringView() == stored);
-                at += Details::PoolEntryBytes(textBytes);
+                at = entry.next;
 
                 const bool rightHash = string.HashValue() == StringUtils::GetHash(stored);
                 FUZZ_CHECK(rightHash || !hashesWereChecked);

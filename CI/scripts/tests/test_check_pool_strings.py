@@ -240,7 +240,7 @@ def test_a_loose_intern_in_a_header_is_found_for_each_place(tmp_path):
     assert [where(p) for p in found(tmp_path)] == [("src/A.h", "2", "header"), ("src/A.h", "3", "header")]
 
 
-@pytest.mark.parametrize("name", ["A.hpp", "A.hh", "A.hxx"])
+@pytest.mark.parametrize("name", ["A.hpp", "A.hh", "A.hxx", "A.inl"])
 def test_the_other_header_suffixes_are_headers(tmp_path, name):
     write(tmp_path, f"src/{name}", 'inline void F() { Use("h0"_intern); }\n')
     assert [where(p)[2] for p in found(tmp_path)] == ["header"]

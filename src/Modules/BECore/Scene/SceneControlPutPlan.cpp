@@ -4,7 +4,9 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/ReflectionControl.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutNew.h>
@@ -21,8 +23,10 @@ namespace BECore {
         constexpr StringView kTypeKey = "type";
         constexpr StringView kNameKey = "name";
         constexpr StringView kLayerKey = "layer";
-        constexpr StringView kOrderReason = "the order of the components of a node cannot change";
-        constexpr StringView kCountReason = "the node holds several components of this type, of which only the first can be removed or added: their number cannot change";
+        constexpr StringView kOrderReason = "the order of the components of a node cannot change; scene_move_component moves one among those of its type";
+        constexpr StringView kCountReason = "the node holds several components of this type, which allows one: their number cannot change";
+        /// The faulty entries whose findings one refusal names
+        constexpr size_t kMaxFaultyEntries = 5;
 
         String MemberPath(StringView path, StringView key) {
             return path.empty() ? String(key) : Format("{}.{}", path, key);
@@ -152,11 +156,180 @@ namespace BECore {
                 return _claimed.find(node.GetRuntimeId()) != _claimed.end();
             }
 
+            /// Appends @p node, which the put takes out, and the authored nodes below it that no entry moves elsewhere
+            void AppendLeaving(SceneNode& node, Vector<IntrusivePtr<SceneNode>>& leaving) const {
+                leaving.emplace_back(&node);
+                for (const auto& child : node.GetChildren()) {
+                    if (!child->IsGenerated() && !IsClaimed(*child)) {
+                        AppendLeaving(*child, leaving);
+                    }
+                }
+            }
+
         private:
             uint64_t _target;  // 0 for the root, which no entry below can name
             HashMap<uint64_t, LiveNode> _below;
             HashSet<uint64_t> _claimed;
         };
+
+        /// The findings of the entries that are loaded anew, so that one refusal names them all
+        class LoadFaults {
+        public:
+            /// Keeps a `bad_snapshot`, so that the loading goes on and the answer names the faults of what comes after it too; false for a refusal that
+            /// ends the call at once
+            [[nodiscard]] bool Keep(const ControlError& error) {
+                if (error.code != SceneControlErrors::kBadSnapshot) {
+                    return false;
+                }
+                if (_faults.size() < kMaxFaultyEntries) {
+                    _faults.push_back(error.message);
+                } else {
+                    ++_moreFaulty;
+                }
+                return true;
+            }
+
+            [[nodiscard]] std::expected<void, ControlError> Require() const {
+                if (_faults.empty()) {
+                    return {};
+                }
+                String message = _faults.front();
+                for (size_t i = 1; i < _faults.size(); ++i) {
+                    message += Format(" | {}", _faults[i]);
+                }
+                if (_moreFaulty > 0) {
+                    message += Format(" | and more in {} other places", _moreFaulty);
+                }
+                return std::unexpected(MakeControlError(SceneControlErrors::kBadSnapshot, std::move(message)));
+            }
+
+        private:
+            Vector<String> _faults;
+            size_t _moreFaulty = 0;
+        };
+
+        std::expected<String, ControlError> ReadComponentType(JsonView entry, StringView path) {
+            String type;
+            if (const Optional<JsonView> member = entry.Find(kTypeKey); !member || !member->ReadText(type)) {
+                return BadSnapshot(path, "a component entry is an object with its 'type'");
+            }
+            return type;
+        }
+
+        std::expected<const ClassMeta*, ControlError> RequireComponentClass(StringView type, StringView path) {
+            const ClassMeta* const meta = AbstractFactory<IComponent>::GetInstance().FindMeta(type);
+            if (meta == nullptr) {
+                return UnknownType(path, "component", type);
+            }
+            return meta;
+        }
+
+        /// Asks a new object of the class: the answer is the class's, not the object's
+        bool AllowsSeveral(const ClassMeta& meta) {
+            const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(meta);
+            return component && component->AllowsSeveral();
+        }
+
+        String IdentityOf(JsonView entry) {
+            String identity;
+            // One without the member is matched by its order
+            if (const Optional<JsonView> member = entry.Find(kSeveralIdentityAttribute)) {
+                member->ReadText(identity);
+            }
+            return identity;
+        }
+
+        /// A component entry given for a node that is in the scene, and the component of the node it stands for
+        struct GivenComponent {
+            JsonView entry;
+            String type;
+            const ClassMeta* meta = nullptr;  ///< only of a type the node does not hold
+            bool several = false;
+            Optional<size_t> place;  ///< among the components of the node; empty for a new one
+        };
+
+        /**
+         * @brief Gives the entries of the types that allow several their components: each takes a free one of its identity, past the places taken by the entries
+         * before it when there is one there; an entry left over takes a free one between the places of its neighbours, so that a changed identity is a write of
+         * a field and never a change of the order
+         */
+        void MatchSeveral(const SceneNode& node, Span<const JsonView> live, Span<GivenComponent> given) {
+            const auto& components = node.GetComponents();
+            SmallVector<bool, 8> taken(components.size(), false);
+            for (const GivenComponent& entry : given) {
+                if (entry.place) {
+                    taken[*entry.place] = true;
+                }
+            }
+            const auto isFree = [&components, &taken](size_t place, const GivenComponent& entry) { return !taken[place] && components[place]->GetTypeMeta().typeName == StringView(entry.type); };
+            size_t next = 0;
+            for (GivenComponent& entry : given) {
+                if (entry.several) {
+                    const String identity = IdentityOf(entry.entry);
+                    for (size_t i = 0; i < components.size(); ++i) {
+                        // From `next` on, then round to the places before it
+                        const size_t place = (next + i) % components.size();
+                        if (isFree(place, entry) && IdentityOf(live[place]) == identity) {
+                            entry.place = place;
+                            taken[place] = true;
+                            break;
+                        }
+                    }
+                }
+                if (entry.place) {
+                    next = eastl::max(next, *entry.place + 1);
+                }
+            }
+            // `ends[i]`: the first place taken by the entries behind the i-th
+            SmallVector<size_t, 8> ends(given.size(), components.size());
+            for (size_t i = given.size(), end = components.size(); i > 0; --i) {
+                ends[i - 1] = end;
+                end = given[i - 1].place ? eastl::min(end, *given[i - 1].place) : end;
+            }
+            size_t from = 0;
+            for (size_t i = 0; i < given.size(); ++i) {
+                GivenComponent& entry = given[i];
+                for (size_t place = from; !entry.place && entry.several && place < ends[i]; ++place) {
+                    if (isFree(place, entry)) {
+                        entry.place = place;
+                        taken[place] = true;
+                    }
+                }
+                if (entry.place) {
+                    from = eastl::max(from, *entry.place + 1);
+                }
+            }
+        }
+
+        /// The `components` list of a node that is made anew, loaded into @p components; a faulty entry goes to @p faults
+        std::expected<void, ControlError> PlanNewComponents(JsonView given, StringView path, PoolNameMode names, LoadFaults& faults, Vector<IntrusivePtr<IComponent>>& components) {
+            if (!given.IsArray()) {
+                return BadSnapshot(MemberPath(path, kComponentsElementName), "the components are an array");
+            }
+            HashSet<const ClassMeta*> held;
+            size_t index = 0;
+            for (const JsonView entry : given.Items()) {
+                const String entryPath = ItemPath(path, kComponentsElementName, index++);
+                const auto type = ReadComponentType(entry, entryPath);
+                if (!type) {
+                    return std::unexpected(type.error());
+                }
+                const auto meta = RequireComponentClass(*type, entryPath);
+                if (!meta) {
+                    return std::unexpected(meta.error());
+                }
+                if (!held.insert(*meta).second && !AllowsSeveral(**meta)) {
+                    return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: the node holds a '{}' already", StringView(entryPath), (*meta)->typeName)));
+                }
+                auto component = LoadNewComponent(**meta, entry, entryPath, names);
+                if (component) {
+                    components.push_back(eastl::move(*component));
+                } else if (!faults.Keep(component.error())) {
+                    return std::unexpected(component.error());
+                }
+            }
+            return {};
+        }
 
         class NodePlanner {
         public:
@@ -201,7 +374,7 @@ namespace BECore {
                     } else {
                         planned = RequireUnchanged(node, live, name, member.value, memberPath);
                     }
-                    if (!planned) {
+                    if (!planned && !_faults.Keep(planned.error())) {
                         return planned;
                     }
                 }
@@ -209,6 +382,11 @@ namespace BECore {
                     _plan.nodes.push_back(put);
                 }
                 return {};
+            }
+
+            /// The one `bad_snapshot` of every fault Keep() held back
+            [[nodiscard]] std::expected<void, ControlError> RequireLoaded() const {
+                return _faults.Require();
             }
 
         private:
@@ -404,7 +582,7 @@ namespace BECore {
                 PlacedNode placed{eastl::move(*node), true, {}};
                 _plan.added.push_back(placed.node->GetRuntimeId());
                 if (const Optional<JsonView> components = entry.Find(kComponentsElementName)) {
-                    if (const auto planned = PlanNewComponents(*components, path, placed.components); !planned) {
+                    if (const auto planned = PlanNewComponents(*components, path, _names, _faults, placed.components); !planned) {
                         return std::unexpected(planned.error());
                     }
                 }
@@ -429,51 +607,8 @@ namespace BECore {
                 return meta;
             }
 
-            static std::expected<String, ControlError> ReadComponentType(JsonView entry, StringView path) {
-                String type;
-                if (const Optional<JsonView> member = entry.Find(kTypeKey); !member || !member->ReadText(type)) {
-                    return BadSnapshot(path, "a component entry is an object with its 'type'");
-                }
-                return type;
-            }
-
-            static std::expected<const ClassMeta*, ControlError> RequireComponentClass(StringView type, StringView path) {
-                const ClassMeta* const meta = AbstractFactory<IComponent>::GetInstance().FindMeta(type);
-                if (meta == nullptr) {
-                    return UnknownType(path, "component", type);
-                }
-                return meta;
-            }
-
-            std::expected<void, ControlError> PlanNewComponents(JsonView given, StringView path, Vector<IntrusivePtr<IComponent>>& components) const {
-                if (!given.IsArray()) {
-                    return BadSnapshot(MemberPath(path, kComponentsElementName), "the components are an array");
-                }
-                HashSet<const ClassMeta*> held;
-                size_t index = 0;
-                for (const JsonView entry : given.Items()) {
-                    const String entryPath = ItemPath(path, kComponentsElementName, index++);
-                    const auto type = ReadComponentType(entry, entryPath);
-                    if (!type) {
-                        return std::unexpected(type.error());
-                    }
-                    const auto meta = RequireComponentClass(*type, entryPath);
-                    if (!meta) {
-                        return std::unexpected(meta.error());
-                    }
-                    if (!held.insert(*meta).second) {
-                        return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: the node holds a '{}' already", StringView(entryPath), (*meta)->typeName)));
-                    }
-                    auto component = LoadNewComponent(**meta, entry, entryPath, _names);
-                    if (!component) {
-                        return std::unexpected(component.error());
-                    }
-                    components.push_back(eastl::move(*component));
-                }
-                return {};
-            }
-
-            /// The `components` list of a node that is in the scene: components match by type and by their order among those of the type
+            /// The `components` list of a node that is in the scene: components match by type, those of a type that allows several by their identity, the rest by
+            /// their order among those of the type
             std::expected<void, ControlError> PlanComponents(SceneNode& node, JsonView live, JsonView given, StringView path) {
                 if (!given.IsArray()) {
                     return BadSnapshot(MemberPath(path, kComponentsElementName), "the components are an array");
@@ -486,73 +621,55 @@ namespace BECore {
                 if (entries.size() != components.size()) {
                     return std::unexpected(MakeControlError(ControlErrors::kInternalError, "a node did not save an entry for each of its components"));
                 }
-                const auto countHeld = [&components](StringView type) {
-                    return static_cast<size_t>(eastl::count_if(components.begin(), components.end(), [type](const auto& component) { return component->GetTypeMeta().typeName == type; }));
-                };
+                Vector<GivenComponent> matched;
+                if (const auto read = ReadGivenComponents(node, given, path, matched); !read) {
+                    return read;
+                }
+                MatchSeveral(node, {entries.data(), entries.size()}, {matched.data(), matched.size()});
                 ComponentListPut change{IntrusivePtr<SceneNode>(&node), {}, {}};
-                SmallVector<String, 8> types;  // of the entries so far
                 SmallVector<bool, 8> kept(components.size(), false);
                 size_t next = 0;  // no component ahead of this place may be matched any more
-                size_t index = 0;
-                for (const JsonView entry : given.Items()) {
+                for (size_t index = 0; index < matched.size(); ++index) {
+                    const GivenComponent& component = matched[index];
                     const String entryPath = ItemPath(path, kComponentsElementName, index);
-                    const auto type = ReadComponentType(entry, entryPath);
-                    if (!type) {
-                        return std::unexpected(type.error());
-                    }
-                    const size_t held = countHeld(*type);
-                    const ClassMeta* meta = nullptr;
-                    if (held == 0) {
-                        const auto found = RequireComponentClass(*type, entryPath);
-                        if (!found) {
-                            return std::unexpected(found.error());
-                        }
-                        meta = *found;
-                    }
-                    const auto occurrence = static_cast<size_t>(eastl::count(types.begin(), types.end(), *type));
-                    // Ahead of the next entry, so a list of any length is refused after a few
-                    if (occurrence >= eastl::max(held, size_t{1})) {
-                        if (held > 1) {
-                            return BadSnapshot(entryPath, kCountReason);
-                        }
-                        return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: the node holds a '{}' already", StringView(entryPath), ShownClientText(*type))));
-                    }
-                    types.push_back(*type);
-                    if (occurrence < held) {
-                        size_t place = 0;
-                        for (size_t seen = 0; place < components.size(); ++place) {
-                            if (components[place]->GetTypeMeta().typeName == StringView(*type) && seen++ == occurrence) {
-                                break;
-                            }
-                        }
+                    if (component.place) {
+                        const size_t place = *component.place;
                         if (place < next) {
                             return BadSnapshot(MemberPath(path, kComponentsElementName), kOrderReason);
                         }
                         next = place + 1;
                         kept[place] = true;
-                        if (!JsonEquals(entries[place], entry)) {
-                            if (const auto planned = PlanComponentPut(*components[place], entries[place], entry, entryPath, _names, _plan.components); !planned) {
+                        if (!JsonEquals(entries[place], component.entry)) {
+                            if (const auto planned = PlanComponentPut(*components[place], entries[place], component.entry, entryPath, _names, _plan.components);
+                                !planned && !_faults.Keep(planned.error())) {
                                 return planned;
                             }
                         }
-                    } else {
-                        auto component = LoadNewComponent(*meta, entry, entryPath, _names);
-                        if (!component) {
-                            return std::unexpected(component.error());
-                        }
-                        change.added.push_back({eastl::move(*component), index});
+                        continue;
                     }
-                    ++index;
+                    const ClassMeta* meta = component.meta;
+                    if (meta == nullptr) {
+                        const auto found = RequireComponentClass(component.type, entryPath);
+                        if (!found) {
+                            return std::unexpected(found.error());
+                        }
+                        meta = *found;
+                    }
+                    auto loaded = LoadNewComponent(*meta, component.entry, entryPath, _names);
+                    if (loaded) {
+                        change.added.push_back({eastl::move(*loaded), index});
+                    } else if (!_faults.Keep(loaded.error())) {
+                        return std::unexpected(loaded.error());
+                    }
                 }
                 for (size_t i = 0; i < components.size(); ++i) {
                     if (kept[i]) {
                         continue;
                     }
-                    const StringView type = components[i]->GetTypeMeta().typeName;
-                    if (countHeld(type) > 1) {
+                    if (!components[i]->AllowsSeveral() && CountOfType(node, components[i]->GetTypeMeta().typeName) > 1) {
                         return BadSnapshot(MemberPath(path, kComponentsElementName), kCountReason);
                     }
-                    change.removed.push_back(type);
+                    change.removed.push_back(components[i]);
                 }
                 if (!change.removed.empty() || !change.added.empty()) {
                     _plan.componentLists.push_back(eastl::move(change));
@@ -560,9 +677,65 @@ namespace BECore {
                 return {};
             }
 
+            static size_t CountOfType(const SceneNode& node, StringView type) {
+                const auto& components = node.GetComponents();
+                return static_cast<size_t>(eastl::count_if(components.begin(), components.end(), [type](const auto& component) { return component->GetTypeMeta().typeName == type; }));
+            }
+
+            /// The place among the components of @p node of the @p occurrence-th one of @p type
+            static Optional<size_t> PlaceOfType(const SceneNode& node, StringView type, size_t occurrence) {
+                const auto& components = node.GetComponents();
+                for (size_t place = 0, seen = 0; place < components.size(); ++place) {
+                    if (components[place]->GetTypeMeta().typeName == type && seen++ == occurrence) {
+                        return place;
+                    }
+                }
+                return {};
+            }
+
+            /// The entries of @p given with their types, those of a type that allows one already matched; refused is a second entry of such a type
+            static std::expected<void, ControlError> ReadGivenComponents(const SceneNode& node, JsonView given, StringView path, Vector<GivenComponent>& matched) {
+                SmallVector<String, 8> single;  // the types of the entries so far that allow one
+                for (const JsonView entry : given.Items()) {
+                    const String entryPath = ItemPath(path, kComponentsElementName, matched.size());
+                    auto type = ReadComponentType(entry, entryPath);
+                    if (!type) {
+                        return std::unexpected(type.error());
+                    }
+                    GivenComponent component{entry, eastl::move(*type), nullptr, false, {}};
+                    if (const Optional<size_t> first = PlaceOfType(node, component.type, 0)) {
+                        component.several = node.GetComponents()[*first]->AllowsSeveral();
+                    } else {
+                        const auto found = RequireComponentClass(component.type, entryPath);
+                        if (!found) {
+                            return std::unexpected(found.error());
+                        }
+                        component.meta = *found;
+                        component.several = AllowsSeveral(**found);
+                    }
+                    if (!component.several) {
+                        const size_t held = CountOfType(node, component.type);
+                        const auto occurrence = static_cast<size_t>(eastl::count(single.begin(), single.end(), component.type));
+                        // Ahead of the next entry, so a list of any length is refused after a few
+                        if (occurrence >= eastl::max(held, size_t{1})) {
+                            if (held > 1) {
+                                return BadSnapshot(entryPath, kCountReason);
+                            }
+                            return std::unexpected(
+                                MakeControlError(SceneControlErrors::kComponentExists, Format("{}: the node holds a '{}' already", StringView(entryPath), ShownClientText(component.type))));
+                        }
+                        single.push_back(component.type);
+                        component.place = PlaceOfType(node, component.type, occurrence);
+                    }
+                    matched.push_back(eastl::move(component));
+                }
+                return {};
+            }
+
             const PutSubtree& _subtree;
             PoolNameMode _names;
             ScenePutPlan& _plan;
+            LoadFaults _faults;
         };
 
     }  // namespace
@@ -576,10 +749,39 @@ namespace BECore {
             return std::unexpected(claimed.error());
         }
         ScenePutPlan plan;
-        if (const auto planned = NodePlanner(subtree, names, plan).PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
+        NodePlanner planner(subtree, names, plan);
+        if (const auto planned = planner.PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
             return std::unexpected(planned.error());
         }
+        if (const auto loaded = planner.RequireLoaded(); !loaded) {
+            return std::unexpected(loaded.error());
+        }
+        for (const IntrusivePtr<SceneNode>& node : plan.removed) {
+            subtree.AppendLeaving(*node, plan.leaving);
+        }
         return plan;
+    }
+
+    std::expected<Vector<IntrusivePtr<IComponent>>, ControlError> LoadNewNodeComponents(JsonView entries, PoolNameMode names) {
+        LoadFaults faults;
+        Vector<IntrusivePtr<IComponent>> components;
+        if (const auto planned = PlanNewComponents(entries, {}, names, faults, components); !planned) {
+            return std::unexpected(planned.error());
+        }
+        if (const auto loaded = faults.Require(); !loaded) {
+            return std::unexpected(loaded.error());
+        }
+        return components;
+    }
+
+    bool InsertNewNode(Scene& scene, SceneEditHistory& history, PlacedNode& placed, SceneNode& parent, size_t at) {
+        for (IntrusivePtr<IComponent>& component : placed.components) {
+            component->Initialize();
+            if (!placed.node->AppendLoadedComponent(eastl::move(component))) {
+                return false;
+            }
+        }
+        return scene.InsertNode(placed.node, &parent, at) && history.RecordAddedNode(scene, *placed.node);
     }
 
 }  // namespace BECore

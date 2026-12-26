@@ -28,15 +28,15 @@
 
 ## ASCII text rules
 
-`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list) and `ParsePort` (1..65535, digits only). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); `Widgets` keeps its own copies for now.
+`AsciiText.h` (`BECore::AsciiText`) answers the questions of protocol text (HTTP headers, URLs, command lines): lower case and comparison without the locale (`ToLower`, `ToLowerString`, `EqualsIgnoreCase`, `StartsWithIgnoreCase`, `EndsWithIgnoreCase`, `ContainsIgnoreCase`), character classes (`IsDigit`, `IsAlpha`, `IsHexDigit`, `IsHostCharacter`), trimming (`TrimBlanks` for a header value, `TrimWhitespace` for a list) and `ParsePort` (1..65535, digits only). A byte over 0x7F is never a letter. `UI` uses these too, with its own CSS blank set (`UIWebText::TrimSpace`: form feed counts); Parts of `Widgets` keep copies of their own for now.
 
 ## Tool processes
 
-`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end (over SDL's process API; on Windows over `CreateProcessW` with `CREATE_NO_WINDOW`, since SDL cannot ask for it and a console tool started from a `WIN32` executable, which has no console to share, would open a terminal window for every run) and gives its exit code, standard output and standard error; `StartDetachedProgram(argv)` starts one that goes on without this process; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). The shader cook and the shader library are its callers. `EngineTools.h` (`FindScriptInRoots`, `FindEngineScript`, `EnginePython`) finds a Python tool of the engine and the Python to run it, for the editor's panels.
+`ToolProcess.h`: `RunTool(argv, limits)` runs a program to its end (over SDL's process API; on Windows over `CreateProcessW` with `CREATE_NO_WINDOW`, since SDL cannot ask for it and a console tool started from a `WIN32` executable, which has no console to share, would open a terminal window for every run) and gives its exit code, standard output and standard error (`limits.cancel`, set by another thread, kills a tool that runs); `StartDetachedProgram(argv)` starts one that goes on without this process; `FindShaderTool(name)` finds `slangc` or `spirv-cross` (`VULKAN_SDK`, then `PATH`). `EngineTools.h` (`FindScriptInRoots`, `FindEngineScript`, `EnginePython`) finds a Python tool of the engine and the Python to run it, for the editor's panels.
 
 - **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
-- **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, or a platform with no processes (the web, a phone), which says so and still compiles.
+- **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, a cancel (`limits.cancel`), or a platform with no processes (the web, a phone), which says so and still compiles.
 
 ## Child processes
 
@@ -44,7 +44,7 @@
 
 - **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
-- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child.
+- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
 - **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
 - **The destructor waits** for the end, at most about the kill grace.
 

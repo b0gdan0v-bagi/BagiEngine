@@ -33,6 +33,10 @@
 
 namespace BECore::Demo::Tests {
 
+    /// The view of every stress scene, which the RmlUi documents are laid out for
+    inline constexpr float kStressViewWidth = 1920.0f;
+    inline constexpr float kStressViewHeight = 1080.0f;
+
     /**
      * The shipped scene file of BagiDemo, with its node files and sprite library, in a scene manager on a RecordingRenderer, the DemoGame active and
      * showing the scene the command line asks for. The demo's assets are mounted over the engine's, for its screen documents; the renderer loads no
@@ -72,6 +76,9 @@ namespace BECore::Demo::Tests {
             CoreManager::GetUIVars().Clear();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             LoadSpriteLibrary(CoreManager::GetTextureLibrary());
+            if (!_assetLayers.has_value()) {
+                _assetLayers.emplace(CoreManager::GetFileSystem().GetMountLayers("assets"_intern));
+            }
             ASSERT_TRUE(CoreManager::GetFileSystem().Mount("assets"_intern, DemoRoot() / "assets"));
 
             const Path file = sceneFile.Empty() ? DemoRoot() / "config" / "SceneConfig.xml" : sceneFile;
@@ -107,9 +114,9 @@ namespace BECore::Demo::Tests {
             commandLine.Set({withCatalog.data(), withCatalog.size()});
         }
 
-        /// The `scenes` of the control state: the demo's own five, then the stress rows this build offers in the order of the table, which is the order of the file
+        /// The `scenes` of the control state: the demo's own seven, then the stress rows this build offers in the order of the table, which is the order of the file
         static String ScenesText() {
-            String text = R"("DemoShowcase","DemoScene","BoardScene","DemoPhysics","DemoPhysics3D")";
+            String text = R"("DemoShowcase","DemoScene","BoardScene","DemoPhysics","DemoPhysics3D","DemoMeadow","DemoTerrain")";
             for (const DemoStressScene& row : DemoStressNames::scenes) {
                 if (IsOffered(row)) {
                     text += Format(R"(,"{}")", row.scene);
@@ -189,6 +196,20 @@ namespace BECore::Demo::Tests {
             _sprites.clear();
             _device.Reset();
             CoreManager::GetResourceManager().ClearCache();
+            RestoreAssetLayers();
+        }
+
+        /// Puts the layers of "assets" back as they were before LoadScene() mounted the demo's over them
+        void RestoreAssetLayers() {
+            if (!_assetLayers.has_value()) {
+                return;
+            }
+            FileSystem& files = CoreManager::GetFileSystem();
+            files.Unmount("assets"_intern);
+            for (const Path& layer : *_assetLayers) {
+                EXPECT_TRUE(files.Mount("assets"_intern, layer)) << layer.CStr();
+            }
+            _assetLayers.reset();
         }
 
         /// One frame of the scene: the clock, the tweens, the update (the order of CoreManager::OnGameCycle)
@@ -196,6 +217,12 @@ namespace BECore::Demo::Tests {
             CoreManager::GetTime().Advance(kFrame);
             CoreManager::GetTweens().Advance(CoreManager::GetTime().GetDeltaTime());
             _manager->UpdateAll();
+        }
+
+        void Run(int frames) {
+            for (int i = 0; i < frames; ++i) {
+                Update();
+            }
         }
 
         void Draw() {
@@ -256,13 +283,13 @@ namespace BECore::Demo::Tests {
 
         template <typename T>
         T& Component(StringView node) const {
-            auto component = Node(node).GetComponent<T>();
-            EXPECT_TRUE(component) << "no such component on " << String(node).c_str();
-            return *component;
+            SCOPED_TRACE(String(node).c_str());
+            return BECore::Tests::Require(Node(node).GetComponent<T>());
         }
 
         /// The command line from before LoadScene() added the catalog's flag
         Optional<Vector<String>> _argumentsBeforeTheCatalog;
+        Optional<Vector<Path>> _assetLayers;
         IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
         IntrusivePtr<BECore::Tests::RecordingGpuDevice> _device;
         IntrusivePtr<SceneManager> _manager;

@@ -235,12 +235,33 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeSphere(kSphereRadius, 100000, kMinSphereRings).indices.size(), MakeSphere(kSphereRadius, kMaxSphereDivisions, kMinSphereRings).indices.size());
     }
 
+    TEST(MeshShapesTest, AnEllipsoidFillsItsSizeAndItsNormalsStandOnItsSurface) {
+        const MeshData mesh = MakeEllipsoid(kSize, kSegments);
+        ExpectSound(mesh);
+        ExpectBounds({mesh, {}}, kSize);
+        const Vec3 half = kSize * 0.5f;
+        for (const Vertex3D& vertex : mesh.vertices) {
+            const Vec3 at = vertex.position;
+            EXPECT_NEAR(Vec3(at.x / half.x, at.y / half.y, at.z / half.z).Length(), 1.0f, kTolerance);
+            ExpectVecNear(vertex.normal, Vec3{at.x / (half.x * half.x), at.y / (half.y * half.y), at.z / (half.z * half.z)}.Normalized(), 1e-4f);
+        }
+    }
+
+    TEST(MeshShapesTest, AnEllipsoidIsAsRoundAsABallMadeOfARoundedBox) {
+        // A quarter turn of a rounded edge is two halves of kSegments steps
+        const uint32_t around = 4 * 2 * kSegments;
+        EXPECT_EQ(MakeEllipsoid(kSize, kSegments).indices, MakeSphere(1.0f, around, around / 2).indices);
+        EXPECT_EQ(MakeEllipsoid(kSize, 0).indices, MakeEllipsoid(kSize, kMinRoundedBoxSegments).indices);
+        EXPECT_EQ(MakeEllipsoid(kSize, 1000).indices.size(), MakeEllipsoid(kSize, kMaxRoundedBoxSegments).indices.size());
+    }
+
     TEST(MeshShapesTest, SizeThatIsNotPositiveGivesNothing) {
         for (const Vec3& size : {Vec3{0.0f, 1.0f, 1.0f}, Vec3{1.0f, -1.0f, 1.0f}, Vec3{1.0f, 1.0f, NAN}}) {
             for (const BoxMeshData& box : {MakeBox(size), MakeRoundedBox(size, kRadius, kSegments)}) {
                 EXPECT_TRUE(box.body.vertices.empty());
                 EXPECT_TRUE(box.face.vertices.empty());
             }
+            EXPECT_TRUE(MakeEllipsoid(size, kSegments).vertices.empty());
         }
         EXPECT_TRUE(MakePlane({1.0f, 0.0f}).vertices.empty());
         EXPECT_TRUE(MakePlane({-1.0f, 1.0f}).vertices.empty());

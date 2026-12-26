@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDocument.h>
+#include <BECore/UI/UIFileDocument.h>
 #include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -170,14 +171,15 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/DOC_CONTROL_SCREEN.ui.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/page.ui.html"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/data.xml"})").ErrorCode(), "unknown_document");
-        // A refused open keeps no document
+        // A read opens the listed file and is refused as doc_open is; neither keeps a document
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/broken.ui.xml"})").ErrorCode(), "not_editable");
-        EXPECT_EQ(Call("doc_get", R"({"document":"uiDocument:assets/ui/broken.ui.xml","path":"elements[0].name"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_get", R"({"document":"uiDocument:assets/ui/broken.ui.xml","path":"elements[0].name"})").ErrorCode(), "not_editable");
+        EXPECT_EQ(Call("doc_save", R"({"document":"uiDocument:assets/ui/broken.ui.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(DocumentControlUIFileTest, AClientReadsWritesAndSavesAScreenIntoTheOverlay) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetX), "16.0");
         EXPECT_TRUE(_panels.Collect().empty());
@@ -346,6 +348,36 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
     }
 
+    TEST_F(DocumentControlUIFileTest, ANewScreenIsMadeInTheOverlayAndTakesElements) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        const ControlReply made = Call("doc_open", R"({"path":"assets/ui/made/fresh.ui.xml","create":"screen"})");
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        ASSERT_TRUE(Call("doc_list_insert", R"({"document":"uiDocument:assets/ui/made/fresh.ui.xml","path":"elements","type":"UIElement","value":{"name":"Hud"}})").IsOk());
+        ASSERT_TRUE(Call("doc_save", R"({"document":"uiDocument:assets/ui/made/fresh.ui.xml"})").IsOk());
+
+        UIScreenContent content;
+        const Path file = _base / "overlay" / "assets" / "ui" / "made" / "fresh.ui.xml";
+        EXPECT_TRUE(ReadScreenText(ReadFile(file), content).empty());
+        ASSERT_EQ(content.elements.size(), 1u);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "ui" / "made" / "fresh.ui.xml"));
+    }
+
+    TEST_F(DocumentControlUIFileTest, ARefusedCreateWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = ReadFile(ScreenFile());
+        for (const StringView params : {
+                 StringView(R"({"path":"assets/ui/doc_control_screen.ui.xml","create":"screen"})"),  // a layer holds it
+                 StringView(R"({"path":"assets/ui/new.xml","create":"screen"})"),
+                 StringView(R"({"path":"config/new.ui.xml","create":"screen"})"),
+                 StringView(R"({"path":"assets/ui/../new.ui.xml","create":"screen"})"),
+                 StringView(R"({"path":"assets/ui/new.ui.xml","create":"scene"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), ControlErrors::kInvalidParams) << String(params).c_str();
+        }
+        EXPECT_EQ(ReadFile(ScreenFile()), before);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "ui" / "new.ui.xml"));
+    }
+
     TEST_F(DocumentControlUIFileTest, ACleanOpenScreenIsClosedAndOneWithUnsavedEditsIsNot) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
         constexpr StringView kId = "uiDocument:assets/ui/doc_control_screen.ui.xml";
@@ -361,7 +393,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close(kId));
 
         EXPECT_EQ(ListedScreens(), (Vector<String>{Format("{} false false", kId)}));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         EXPECT_FALSE(_documents.Close(kId));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetX), "40.0");

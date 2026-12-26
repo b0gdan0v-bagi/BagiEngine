@@ -7,12 +7,14 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneNode.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
+#include <LuauHost/ScriptComponent.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
@@ -86,10 +88,15 @@ namespace BECore::Tests {
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
                 ImGui::BeginDisabled(_locked);
+                ImGui::PushID(_idStack);
                 const ComponentCardAnswer answer = DrawComponentCard(0, *_component, {_defaults, _highlights, kNode}, _offer, [] { return ImGui::Button(kBodyButton.data()); });
+                ImGui::PopID();
                 ImGui::EndDisabled();
                 _changed |= answer.changed;
                 _removed |= answer.remove;
+                if (answer.moveTo) {
+                    _moveTo = answer.moveTo;
+                }
                 _applied |= answer.applyToPrefab;
                 ImGui::End();
                 ImGui::Render();
@@ -125,11 +132,25 @@ namespace BECore::Tests {
                 Settle();
             }
 
+            /// A node with a script, a quad and a second script, in this order
+            void MakeScripts() {
+                _node = New<SceneNode>();
+                _first = New<ScriptComponent>();
+                _second = New<ScriptComponent>();
+                _node->AddComponent(_first);
+                _node->AddComponent(New<QuadRendererComponent>());
+                _node->AddComponent(_second);
+            }
+
             void Choose(StringView menuItem) {
                 Click(kMenuButton);
                 Click(menuItem);
             }
 
+            IntrusivePtr<SceneNode> _node;
+            IntrusivePtr<ScriptComponent> _first;
+            IntrusivePtr<ScriptComponent> _second;
+            Optional<size_t> _moveTo;
             ImGuiFontBuffers _buffers;
             ImGuiFonts _fonts;
             ImGuiItemIndex _index;
@@ -140,6 +161,7 @@ namespace BECore::Tests {
             IntrusivePtr<TransformComponent> _transform = New<TransformComponent>();
             IntrusivePtr<IComponent> _component = _transform;
             bool _locked = false;  ///< as the inspector draws the cards of a locked node
+            int _idStack = 0;      ///< what the card is drawn under, as another node's cards are
             bool _changed = false;
             bool _removed = false;
             bool _applied = false;
@@ -328,6 +350,82 @@ namespace BECore::Tests {
         Settle();
 
         ExpectNoAllocations([this] { Settle(); });
+    }
+
+    TEST_F(ComponentCardTest, TheHeaderOfAScriptNamesItsFileAndTheCardStaysOpenWhenTheFileChanges) {
+        const IntrusivePtr<ScriptComponent> script = New<ScriptComponent>();
+        _component = script;
+        Click("ScriptComponent###card");
+        ASSERT_NE(Find(kBodyButton), nullptr);
+
+        script->_script = "scripts/walk.luau";
+        Settle();
+
+        EXPECT_NE(Find("ScriptComponent (scripts/walk.luau)###card"), nullptr);
+        EXPECT_NE(Find(kBodyButton), nullptr) << "the card stays open";
+    }
+
+    TEST_F(ComponentCardTest, ACardOpenedForOneComponentIsOpenForTheSameTypeElsewhereAndNoOther) {
+        Click(kHeader);
+        ASSERT_NE(Find(kBodyButton), nullptr);
+
+        _component = New<TransformComponent>();
+        _idStack = 1;
+        Settle();
+        EXPECT_NE(Find(kBodyButton), nullptr);
+
+        _component = New<QuadRendererComponent>();
+        Settle();
+        EXPECT_NE(Find("QuadRendererComponent##card"), nullptr);
+        EXPECT_EQ(Find(kBodyButton), nullptr);
+    }
+
+    TEST_F(ComponentCardTest, MoveIsAnsweredWithThePlaceOfTheNeighbourOfTheSameType) {
+        MakeScripts();
+
+        _component = _first;
+        Choose("Move down");
+        EXPECT_EQ(_moveTo, Optional<size_t>(2));
+
+        _component = _second;
+        Choose("Move up");
+        EXPECT_EQ(_moveTo, Optional<size_t>(0));
+    }
+
+    TEST_F(ComponentCardTest, AScriptCannotMoveBeyondTheOthersOfItsType) {
+        MakeScripts();
+        _component = _first;
+
+        Choose("Move up");
+
+        EXPECT_FALSE(_moveTo.has_value());
+        EXPECT_NE(Find("Move up"), nullptr) << "a disabled item leaves the menu open";
+    }
+
+    TEST_F(ComponentCardTest, OneScriptAloneHasNothingToMove) {
+        _node = New<SceneNode>();
+        _first = New<ScriptComponent>();
+        _node->AddComponent(_first);
+        _component = _first;
+
+        Click(kMenuButton);
+
+        EXPECT_NE(Find("Remove"), nullptr);
+        EXPECT_EQ(Find("Move"), nullptr);
+    }
+
+    TEST_F(ComponentCardTest, ACardDropsTheMarksOfItsOwnScriptAlone) {
+        MakeScripts();
+        const StringView type = _first->GetTypeMeta().typeName;
+        _service.ReportTouch(_agent.Get(), kNode, type, kEnabledField, 0);
+        _service.ReportTouch(_agent.Get(), kNode, type, kEnabledField, 1);
+        _highlights.Update(0.0f);
+        _component = _second;
+
+        Click(kEnabledBox);
+
+        EXPECT_EQ(_highlights.FindMark(kNode, type, kEnabledField, 1), nullptr);
+        EXPECT_EQ(_highlights.FindMark(kNode, type, kEnabledField, 0), _agent.Get());
     }
 
 }  // namespace BECore::Tests

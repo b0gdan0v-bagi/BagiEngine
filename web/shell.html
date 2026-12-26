@@ -579,7 +579,8 @@
                 };
             });
 
-            // The main script shows these two in its panel and does not log them
+            // The main script shows these two in its panel and does not log them; once the app runs, it logs a rejection with
+            // console.error, so that one is kept twice
             window.addEventListener("error", function (event) {
                 keep("uncaught error: ", [event && (event.error || event.message)]);
             });
@@ -874,6 +875,11 @@
                 errorPanel.hidden = false;
             }
 
+            // What the page draws with is gone, and no renderer can bring it back
+            function showGraphicsLost() {
+                showError("The graphics context was lost", "Reload the page to start again.");
+            }
+
             function setLoadingText(text) {
                 loadingStatus.textContent = text;
             }
@@ -954,7 +960,7 @@
                 setWebGLReloads(0);
                 showError(
                     "WebGL 2 is not available",
-                    "This app draws with WebGL 2, and this browser did not give it a WebGL 2 context. If the app ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the app, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
+                    "This app needs WebGL 2, and this browser did not give it a WebGL 2 context. If the app ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the app, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
                 return;
             }
             setWebGLReloads(0);
@@ -992,6 +998,9 @@
                 printErr: function () {
                     console.error(Array.prototype.slice.call(arguments).join(" "));
                 },
+
+                // Called by the WebGPU renderer when the browser takes its device (src/Modules/WebGpu/)
+                bagiGraphicsLost: showGraphicsLost,
 
                 // Called with texts such as "Downloading data... (1048576/5242880)", "Running..." and, when the runtime is up, ""
                 setStatus: function (text) {
@@ -1051,10 +1060,9 @@
                 }
             };
 
-            // A lost WebGL context cannot be brought back by the game
             canvas.addEventListener("webglcontextlost", function (event) {
                 event.preventDefault();
-                showError("The graphics context was lost", "Reload the page to start again.");
+                showGraphicsLost();
             }, false);
 
             canvas.addEventListener("contextmenu", function (event) {

@@ -78,6 +78,21 @@ namespace BECore {
         _afterWait = false;
     }
 
+    Time::State Time::GetState() const {
+        return {_totalTime, _frameCount, _accumulator, _fixedDeltaTime, _timeScale};
+    }
+
+    void Time::SetState(const State& state) {
+        _totalTime = state.totalTime;
+        _frameCount = state.frameCount;
+        _accumulator = state.accumulator;
+        _fixedDeltaTime = state.fixedDeltaTime;
+        _timeScale = state.timeScale;
+        _deltaTime = 0.0f;
+        _fixedStepCount = 0;
+        _afterWait = false;
+    }
+
     void Time::SetTimeScale(double scale) {
         if (!std::isnan(scale)) {
             _timeScale = std::clamp(scale, kMinTimeScale, kMaxTimeScale);

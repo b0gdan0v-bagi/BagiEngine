@@ -61,7 +61,8 @@ namespace BECore::BinaryFormat {
     inline constexpr size_t HeaderSize = PayloadSizeOffset + sizeof(uint32_t);
 
     /// The fixed part of a pool section: count, bytes, hashFunction, reserved, checksum
-    inline constexpr size_t PoolSectionHeadSize = 4 * sizeof(uint32_t) + sizeof(uint64_t);
+    inline constexpr size_t PoolSectionChecksumOffset = 4 * sizeof(uint32_t);  ///< Of the u64 checksum from the start of the head, its last field
+    inline constexpr size_t PoolSectionHeadSize = PoolSectionChecksumOffset + sizeof(uint64_t);
 
     /// Objects and arrays nested deeper than this are rejected when loading (bounds the validation recursion).
     inline constexpr size_t MaxDepth = 128;
@@ -453,13 +454,28 @@ namespace BECore::BinaryFormat {
         section.bytes = Load<uint32_t>(data + position + sizeof(uint32_t));
         section.hashFunction = Load<uint32_t>(data + position + 2 * sizeof(uint32_t));
         const uint32_t reserved = Load<uint32_t>(data + position + 3 * sizeof(uint32_t));
-        section.checksum = Load<uint64_t>(data + position + 4 * sizeof(uint32_t));
+        section.checksum = Load<uint64_t>(data + position + PoolSectionChecksumOffset);
         if (reserved != 0 || section.bytes % Details::kPoolEntryAlignment != 0 || section.bytes > limit - section.entriesOffset) {
             return false;
         }
 
         outSection = section;
         return true;
+    }
+
+    /// One entry of a pool section, read in place
+    struct PoolEntryView {
+        StringView text;  ///< Over the data it was read from, its NUL included in neither view nor size
+        uint64_t hash = 0;
+        size_t next = 0;  ///< The offset of the entry that follows, from the same base
+    };
+
+    /// The entry at @p offset of @p data, of a section that ParsePoolEntries has walked: nothing is checked here
+    inline PoolEntryView PoolEntryAt(const uint8_t* data, size_t offset) {
+        const uint8_t* entry = data + offset;
+        const size_t size = Load<uint32_t>(entry + offsetof(Details::PoolStringEntry, size));
+        return {StringView(reinterpret_cast<const char*>(entry + offsetof(Details::PoolStringEntry, data)), size), Load<uint64_t>(entry + offsetof(Details::PoolStringEntry, hash)),
+                offset + Details::PoolEntryBytes(size)};
     }
 
     /**

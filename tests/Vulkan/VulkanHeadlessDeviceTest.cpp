@@ -75,6 +75,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(VulkanHeadlessDeviceTest, EveryAdapterGivesADeviceWithAGraphicsQueueAgainAfterDestroy) {
+        KeepVulkanDriversLoaded();
         // One object for every round: Destroy() has to leave it ready for the next instance
         VulkanDevice device;
         size_t adapterCount = 1;

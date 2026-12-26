@@ -7,6 +7,8 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Mcp/McpHowtoLive.h>
+#include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
 
 namespace BECore {
@@ -36,6 +38,7 @@ namespace BECore {
         constexpr StringView kRpcVersion = "2.0";
         constexpr StringView kDefaultTopic = "start";
         constexpr StringView kImageMember = "png_base64";
+        constexpr StringView kNoteMember = "note";
         constexpr StringView kTextMember = "text";
         constexpr StringView kQueryMember = "query";
         constexpr StringView kNextMember = "next";
@@ -92,8 +95,9 @@ namespace BECore {
             });
         }
 
-        String MakeImageResult(StringView id, StringView base64) {
-            return MakeResponse(id, [base64](JsonWriter& writer) {
+        /// The picture, then @p note as a text content when it is not empty
+        String MakeImageResult(StringView id, StringView base64, StringView note) {
+            return MakeResponse(id, [base64, note](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Key("content");
                 writer.BeginArray();
@@ -102,6 +106,12 @@ namespace BECore {
                 writer.Member("mimeType", "image/png");
                 writer.Member("type", "image");
                 writer.EndObject();
+                if (!note.empty()) {
+                    writer.BeginObject();
+                    writer.Member("text", note);
+                    writer.Member("type", "text");
+                    writer.EndObject();
+                }
                 writer.EndArray();
                 writer.EndObject();
             });
@@ -161,7 +171,10 @@ namespace BECore {
             const JsonView value = result ? *result : JsonView();
             if (run == McpToolRun::Image) {
                 const String base64 = GetParamString(value, kImageMember).value_or(String());
-                return base64.empty() ? MakeTextResult(id, "the picture of the editor could not be read", true) : MakeImageResult(id, base64);
+                if (base64.empty()) {
+                    return MakeTextResult(id, "the picture of the editor could not be read", true);
+                }
+                return MakeImageResult(id, base64, GetParamString(value, kNoteMember).value_or(String()));
             }
             if (run == McpToolRun::ScriptGuide) {
                 const Optional<String> text = GetParamString(value, kTextMember);
@@ -228,9 +241,6 @@ namespace BECore {
         constexpr int kScoreInTitle = 3;
         constexpr int kScoreInKeyword = 2;
         constexpr int kScoreInText = 1;
-        /// The top two bits of a UTF-8 byte that continues a character are `10`
-        constexpr uint8_t kUtf8ContinuationMask = 0xC0;
-        constexpr uint8_t kUtf8ContinuationBits = 0x80;
 
         bool IsWordByte(char c) {
             return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
@@ -248,7 +258,7 @@ namespace BECore {
                 word.clear();
             };
             for (const char c : query) {
-                const char lower = AsciiLower(c);
+                const char lower = AsciiText::ToLower(c);
                 if (IsWordByte(lower)) {
                     word.push_back(lower);
                 } else {
@@ -263,14 +273,14 @@ namespace BECore {
         int ScoreRecipe(const McpRecipe& recipe, const Vector<String>& words) {
             int score = 0;
             for (const String& word : words) {
-                int best = ContainsLowered(recipe.text, word) ? kScoreInText : 0;
+                int best = AsciiText::ContainsIgnoreCase(recipe.text, word) ? kScoreInText : 0;
                 for (const String& keyword : recipe.keywords) {
-                    if (ContainsLowered(keyword, word)) {
+                    if (AsciiText::ContainsIgnoreCase(keyword, word)) {
                         best = std::max(best, kScoreInKeyword);
                         break;
                     }
                 }
-                if (ContainsLowered(recipe.title, word)) {
+                if (AsciiText::ContainsIgnoreCase(recipe.title, word)) {
                     best = kScoreInTitle;
                 }
                 score += best;
@@ -291,11 +301,7 @@ namespace BECore {
                 if (blank) {
                     continue;
                 }
-                size_t cut = std::min(line.size(), kHowtoSnippetBytes);
-                while (cut > 0 && cut < line.size() && (static_cast<uint8_t>(line[cut]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
-                    --cut;
-                }
-                return line.substr(0, cut);
+                return Utf8::CutToBytes(line, kHowtoSnippetBytes);
             }
             return {};
         }

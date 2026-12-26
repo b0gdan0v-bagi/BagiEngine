@@ -5,12 +5,12 @@
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Cook/ContentVerify.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Shader/GlslEsProgram.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <algorithm>
 
 namespace BECore::Tests {
 
@@ -77,19 +77,26 @@ namespace BECore::Tests {
         /// Cookers that no file of the engine's `config/` feeds: a game's file or a library the engine ships none of
         constexpr Array<StringView, 2> kWithoutShippedFile = {"AppsConfig", "TextureLibrary"};
 
-        /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock sprite materials
-        constexpr Array<StringView, 29> kShippedShaders = {"Draw2D",
+        /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock materials
+        constexpr Array<StringView, 63> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
                                                            "Lit3DInstanced",
                                                            "Lit3DShadowedInstanced",
                                                            "ShadowDepth3DInstanced",
+                                                           "ShadowDepth3DCutoutInstanced",
+                                                           "ShadowDepth3DWindInstanced",
                                                            "Lit3DSurfaceInstanced",
                                                            "Lit3DSurfaceShadowedInstanced",
+                                                           "Lit3DSurfaceFadeInstanced",
+                                                           "Lit3DSurfaceShadowedFadeInstanced",
+                                                           "ShadowDepth3DFadeInstanced",
                                                            "Lit3DSkinned",
                                                            "Lit3DSkinnedShadowed",
                                                            "ShadowDepth3DSkinned",
+                                                           "Lit3DSkinnedFade",
+                                                           "Lit3DSkinnedShadowedFade",
                                                            "Sky",
                                                            "Particle3D",
                                                            "TonemapAces",
@@ -97,16 +104,43 @@ namespace BECore::Tests {
                                                            "BloomThreshold",
                                                            "BloomDownsample",
                                                            "BloomUpsample",
+                                                           "DepthOfFieldPrefilter",
+                                                           "DepthOfFieldGather",
+                                                           "DepthOfFieldFill",
+                                                           "DepthOfFieldComposite",
+                                                           "MotionBlurTileX",
+                                                           "MotionBlurTileY",
+                                                           "MotionBlurNeighbors",
+                                                           "MotionBlurGather",
                                                            "Fxaa",
                                                            "ColorGradeLut",
                                                            "ColorGradeVignette",
                                                            "ColorGradeLutVignette",
+                                                           "SceneDepthView",
+                                                           "SceneNormalView",
+                                                           "SceneMotionView",
+                                                           "CameraMotion",
+                                                           "TemporalResolve",
+                                                           "TemporalSharpen",
+                                                           "ObjectMotion",
+                                                           "ObjectMotionSkinned",
+                                                           "ObjectMotionWind",
+                                                           "MotionReactive",
+                                                           "MotionReactiveSkinned",
+                                                           "MotionReactiveBillboard",
+                                                           "Upscale",
+                                                           "AmbientOcclusion",
+                                                           "AmbientOcclusionBlur",
                                                            "ImGui",
                                                            "EmptyFragment",
                                                            "SpriteFlash",
                                                            "SpriteOutline",
                                                            "SpriteDissolve",
-                                                           "SpriteGrayscale"};
+                                                           "SpriteGrayscale",
+                                                           "Terrain",
+                                                           "TerrainShadowed",
+                                                           "Decal3D",
+                                                           "Decal3DShadowed"};
 
         Path EngineConfig() {
             return Path(__FILE__).Parent().Parent().Parent() / "config";
@@ -138,6 +172,23 @@ namespace BECore::Tests {
                 EXPECT_FALSE(reader->HasErrors());
             }
             return object;
+        }
+
+        /// The distinct type names of the uniform blocks in the GLSL ES text of both stages of @p shader
+        Vector<StringView> UniformBlockNames(const CompiledShader& shader) {
+            constexpr StringView kBlock = "layout(std140) uniform ";
+            Vector<StringView> names;
+            for (const ShaderStage stage : {ShaderStage::Vertex, ShaderStage::Fragment}) {
+                const StringView glsl = shader.blobs.Text(ShaderForm::GlslEs, stage);
+                for (size_t at = glsl.find(kBlock); at != StringView::npos; at = glsl.find(kBlock, at + 1)) {
+                    const size_t start = at + kBlock.size();
+                    const StringView name = glsl.substr(start, glsl.find_first_of("\r\n", start) - start);
+                    if (std::find(names.begin(), names.end(), name) == names.end()) {
+                        names.push_back(name);
+                    }
+                }
+            }
+            return names;
         }
 
     }  // namespace
@@ -193,6 +244,57 @@ namespace BECore::Tests {
         EXPECT_GE(verified.Count(CookOutcome::Cooked), 6u);
     }
 
+    TEST_F(ContentCookEngineConfigTest, EveryShippedShadersWgslKeepsToTwoBindGroups) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.LoadCooked(cooked.Files(), findings);
+
+        constexpr StringView kGroup = "@group(";
+        size_t groups = 0;
+        for (const StringView name : kShippedShaders) {
+            const CompiledShader& shader = Require(library.Find(PoolString::Intern(name)));
+            for (const ShaderStage stage : {ShaderStage::Vertex, ShaderStage::Fragment}) {
+                const StringView wgsl = shader.blobs.Text(ShaderForm::Wgsl, stage);
+                for (size_t at = wgsl.find(kGroup); at != StringView::npos; at = wgsl.find(kGroup, at + 1)) {
+                    const StringView group = wgsl.substr(at + kGroup.size(), 2);
+                    EXPECT_TRUE(group == "0)" || group == "1)") << String(name).c_str() << " names group " << String(group).c_str();
+                    ++groups;
+                }
+            }
+        }
+        EXPECT_GT(groups, 0u);
+    }
+
+    // A block that WebGL puts into the wrong slot shows only in a browser. Every cooked shader, so that a new descriptor is covered
+    TEST_F(ContentCookEngineConfigTest, EveryShippedShadersGlslEsBlocksAreFoundInTheirSlots) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.LoadCooked(cooked.Files(), findings);
+
+        size_t blocks = 0;
+        for (const ShaderId id : library.GetNames()) {
+            const CompiledShader& shader = Require(library.Find(id));
+            const ShaderInterface declared = shader.reflection.ToInterface();
+            size_t drawBlocks = 0;
+            size_t frameBlocks = 0;
+            testing::Message listed;
+            for (const StringView block : UniformBlockNames(shader)) {
+                ++(GlslEsBlockSlot(block) == ConstantsSlot::Draw ? drawBlocks : frameBlocks);
+                listed << ' ' << String(block).c_str();
+            }
+            EXPECT_EQ(drawBlocks, declared.drawConstantsSize > 0 ? 1u : 0u) << shader.name.c_str() << ": blocks of the Draw slot among" << listed;
+            EXPECT_LE(frameBlocks, declared.frameConstantsSize > 0 ? 1u : 0u) << shader.name.c_str() << ": blocks of the Frame slot among" << listed;
+            blocks += drawBlocks + frameBlocks;
+        }
+        EXPECT_GT(blocks, 0u);
+    }
+
     TEST_F(ContentCookEngineConfigTest, EveryShippedShaderIsCookedAndItsSourcesAreLeftOut) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
@@ -201,8 +303,11 @@ namespace BECore::Tests {
             EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "shaders" / Format("{}.shaderbin", name))) << String(name).c_str();
         }
         for (const StringView source :
-             {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "SpriteFlash.slang", "SpriteOutline.slang", "SpriteDissolve.slang", "SpriteGrayscale.slang",
-              "Fxaa.slang", "ColorGrade.slang", "Srgb.slangh", "ShaderBindings.slangh", "LocalLights.slangh", "Pbr.slangh", "Skinning.slangh", "Sprite2D.slangh", "Shadows.slangh"}) {
+             {"Draw2D.slang",         "Lit3D.slang",           "ShadowDepth3D.slang", "ImGui.slang",        "EmptyFragment.slang",   "SpriteFlash.slang",     "SpriteOutline.slang",
+              "SpriteDissolve.slang", "SpriteGrayscale.slang", "Fxaa.slang",          "ColorGrade.slang",   "Srgb.slangh",           "ShaderBindings.slangh", "LocalLights.slangh",
+              "Pbr.slangh",           "Skinning.slangh",       "Sprite2D.slangh",     "Shadows.slangh",     "SceneDepthView.slang",  "SceneDepth.slangh",     "DepthOfField.slang",
+              "DepthOfField.slangh",  "CameraMotion.slang",    "Motion.slangh",       "ObjectMotion.slang", "TemporalResolve.slang", "TemporalSharpen.slang", "Temporal.slangh",
+              "MotionBlur.slang",     "MotionBlur.slangh",     "Decal3D.slang",       "LitShading.slangh"}) {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
         }
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());

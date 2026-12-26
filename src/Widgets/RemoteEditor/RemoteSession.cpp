@@ -171,6 +171,8 @@ namespace BECore {
         _components.clear();
         _componentsDueAt.reset();
         ++_selectionVersion;
+        // Also those of the node selected next: a write may have been answered while another node was shown
+        _writes.DropAnsweredFields();
     }
 
     std::expected<UniquePtr<IRoomTransport>, String> RemoteSession::Dial(StringView address) {
@@ -426,7 +428,9 @@ namespace BECore {
             _writes.Accept(sent->writeId, _lastRequestId);
             ++_acceptedWrites;
         } else {
-            _writes.Refuse(sent->writeId, GetParamString(answer.error, "code").value_or(String{}), GetParamString(answer.error, "message").value_or(String{}));
+            RemoteCallError error;
+            error.Read(answer.error);
+            _writes.Refuse(sent->writeId, error.code, error.message);
         }
         _sentWrites.erase(sent);
         return true;

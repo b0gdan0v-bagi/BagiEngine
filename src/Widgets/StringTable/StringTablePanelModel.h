@@ -51,6 +51,8 @@ namespace BECore {
         BE_REFLECT_FIELD String keyInput;
         BE_REFLECT_FIELD bool hasSelection = false;
         BE_REFLECT_FIELD String selectedKey;
+        /// The selected key is plain, so `stringTable.makePlural` has something to do
+        BE_REFLECT_FIELD bool canMakePlural = false;
         /// The places that name the selected key in the files as they are now
         BE_REFLECT_FIELD Vector<StringTablePlaceRow> references;
         BE_REFLECT_FIELD bool hasReferences = false;
@@ -62,9 +64,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasLeftPlaces = false;
     };
 
-    /// A row of the table that the search and the filters let through
+    /// A row of the table that the search and the filters let through: a plain key once, a plural one once per form its languages take
     struct StringTableShownRow {
         size_t row = 0;  ///< of StringTablePanelModel::GetDocument()
+        Optional<UIPluralCategory> form;
         bool missing = false;
         bool differs = false;
     };
@@ -75,8 +78,8 @@ namespace BECore {
      * What reaches the running table and when, what Save refuses and what a change of the file does: `CLAUDE.md` of this
      * folder, "The panel". Commands, which the widget passes only while the panel is open: `stringTable.select` (the argument is
      * a key), `stringTable.save`, `stringTable.revert`, `stringTable.addKey` and `stringTable.renameKey` (the name is the view's
-     * `keyInput`), `stringTable.deleteKey`; the last two act on the selected key, and a deletion of a key that content files name
-     * asks first (`stringTable.deleteConfirm`, `stringTable.deleteCancel`). The cells are the slot `stringTable`
+     * `keyInput`), `stringTable.deleteKey`, `stringTable.makePlural`; the last three act on the selected key, and a deletion of a
+     * key that content files name asks first (`stringTable.deleteConfirm`, `stringTable.deleteCancel`). The cells are the slot `stringTable`
      * (`StringTableSlot`). A settled frame allocates nothing.
      */
     class StringTablePanelModel : public IPanelModel, public SubscriptionHolder {
@@ -107,8 +110,13 @@ namespace BECore {
             return _shownRows;
         }
 
-        /// The commit of a cell: @p row and @p language are of GetDocument()
-        void SetText(size_t row, size_t language, StringView text);
+        /// What the running table got from the file and the edits, each (language, key) once
+        [[nodiscard]] const Vector<Pair<PoolString, String>>& GetTableStrings() const {
+            return _tableStrings;
+        }
+
+        /// The commit of a cell: @p row and @p language are of GetDocument(), @p form that of the shown row
+        void SetText(size_t row, size_t language, StringView text, Optional<UIPluralCategory> form = std::nullopt);
 
     private:
         /// Reads the file into the document, dropping every edit. @p showInTable puts what was read into the running table
@@ -122,6 +130,7 @@ namespace BECore {
         void Revert();
         void AddKey();
         void RenameSelected();
+        void MakeSelectedPlural();
         /// DeleteSelected() at once for a key no content file names, else the view asks
         void RequestDelete();
         void DeleteSelected();
@@ -133,7 +142,8 @@ namespace BECore {
 
         /// The name the running table has the row's strings under; nothing while a renamed key still holds that name there
         [[nodiscard]] Optional<StringView> RunningKey(size_t row) const;
-        void Preview(size_t row, size_t language, StringView text);
+        /// Puts the cell into the running table as the document has it now
+        void Preview(size_t row, size_t language);
         /// Takes the strings of @p file as what the running table holds of it, and puts them there when @p set
         void TakeFileStrings(const StringTableDocument& file, bool set);
         /// Removes what the running table got from the file and the edits, then puts @p file there
@@ -156,7 +166,7 @@ namespace BECore {
         String _loadedText;
         StringTablePanelView _view;
         String _selected;
-        /// The strings the running table holds that came from the file or the edits
+        /// The list behind GetTableStrings()
         Vector<Pair<PoolString, String>> _tableStrings;
 
         Vector<StringTableShownRow> _shownRows;

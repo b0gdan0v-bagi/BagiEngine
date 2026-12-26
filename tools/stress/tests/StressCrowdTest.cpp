@@ -154,6 +154,7 @@ namespace BECore::Stress::Tests {
             EXPECT_NE(shader, ShaderIds::tonemapAces);
         }
         EXPECT_EQ(Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>()->_tonemap, Tonemap::None);
+        EXPECT_EQ(Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>()->_ambientOcclusionStrength, 0.0f);
     }
 
     TEST_F(StressCrowdTest, UnderThePostFlagTheCameraDrawsThroughEveryStepInTheOrderOfThePostChain) {
@@ -167,10 +168,30 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(_device->errors.empty());
         ASSERT_GE(shaders.size(), 6u);
         const size_t firstPost = shaders.size() - 6;
+        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::motionBlurGather) << "the camera's fields ask for it";
+        EXPECT_EQ(shaders[firstPost - 5], ShaderIds::depthOfFieldComposite) << "and for the depth of field";
+        EXPECT_NE(std::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::temporalResolve)), shaders.end()) << "and so for the anti-aliasing";
         EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
         EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);
         EXPECT_EQ(shaders[firstPost + 4], ShaderIds::colorGradeLutVignette);
         EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa);
+    }
+
+    TEST_F(StressCrowdTest, UnderTheAntiAliasingFlagEveryAnimatedCharacterWritesItsOwnMotion) {
+        StartCrowd({"--stress-post=taa"});
+        ShaderRunsOfAFrame();
+        const size_t before = _device->draws.size();
+
+        ShaderRunsOfAFrame();
+
+        EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+        size_t moved = 0;
+        for (size_t draw = before; draw < _device->draws.size(); ++draw) {
+            if (_device->draws[draw].pipeline->GetDesc().shader == PoolString(ShaderIds::objectMotionSkinned)) {
+                moved += _device->draws[draw].instanceCount;
+            }
+        }
+        EXPECT_EQ(moved, kCount);
     }
 
     TEST_F(StressCrowdTest, TheTonemapAloneIsOnePassAfterTheLitOne) {
@@ -181,6 +202,27 @@ namespace BECore::Stress::Tests {
         ASSERT_FALSE(shaders.empty());
         EXPECT_EQ(shaders.back(), ShaderIds::tonemapAces);
         EXPECT_EQ(std::count(shaders.begin(), shaders.end(), ShaderIds::tonemapAces), 1);
+    }
+
+    TEST_F(StressCrowdTest, TheViewOfThePostFlagIsDrawnThoughNoCameraHasAFieldForIt) {
+        StartCrowd({"--stress-post=normals"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        ASSERT_FALSE(shaders.empty());
+        EXPECT_EQ(shaders.back(), ShaderIds::sceneNormalView);
+    }
+
+    TEST_F(StressCrowdTest, TheOcclusionFlagIsTheCamerasAndItsPassesAreRecorded) {
+        StartCrowd({"--stress-ao=low"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        const auto camera = Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>();
+        EXPECT_GT(camera->_ambientOcclusionStrength, 0.0f);
+        EXPECT_EQ(camera->_ambientOcclusionQuality, AmbientOcclusionQuality::Low);
+        EXPECT_TRUE(_device->errors.empty());
+        EXPECT_NE(std::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::ambientOcclusionBlur)), shaders.end());
     }
 
     TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {

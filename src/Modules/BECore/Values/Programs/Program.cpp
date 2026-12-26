@@ -1,6 +1,7 @@
 #include "Program.h"
 
 #include <BECore/Memory/Immortal.h>
+#include <BECore/Memory/LinearArena.h>
 #include <BECore/Values/Programs/Domain/ProgramDomain.h>
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/Lists/ListImage.h>

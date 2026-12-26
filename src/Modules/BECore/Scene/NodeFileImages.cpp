@@ -52,4 +52,14 @@ namespace BECore {
         changes.clear();
     }
 
+    Optional<NodeFileImages::Change> NodeFileImages::CopyImage(StringView ref) const {
+        const auto found = _images.find(ref);
+        if (found == _images.end()) {
+            return {};
+        }
+        auto document = MakeUnique<pugi::xml_document>();
+        document->reset(*found->second.document);
+        return Change{String(ref), eastl::move(document)};
+    }
+
 }  // namespace BECore

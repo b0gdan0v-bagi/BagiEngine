@@ -22,11 +22,12 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 
 ## The values
 
-- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor`, `emissiveFactor` (linear, no colour mark) and `occlusionStrength` (default 1), which the instanced lit shaders draw with: GGX specular, an ambient specular term, emission and a metal's lack of diffuse (`Pbr.slangh`, `Render3D/PbrShading.h` is its CPU form), and the textures `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the first two are data textures, the third a colour one; the surface shaders read them: `rendering-module.md`, "Surface shaders").
+- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor`, `emissiveFactor` (linear, no colour mark), `occlusionStrength` (default 1) and `translucency` (0 to 1, the share of the sun that passes through: a leaf), which the instanced lit shaders draw with: GGX specular, an ambient specular term, emission, a metal's lack of diffuse and light from behind (`Pbr.slangh`, `Render3D/PbrShading.h` is its CPU form), and the textures `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the first two are data textures, the third a colour one; the surface shaders read them: `rendering-module.md`, "Surface shaders").
 - `x y z w` are read as far as the parameter has components. An unwritten `x y z` is 0 and `w` is 1.
 - A parameter the file does not set takes the default of the shader's descriptor, else zero.
 - A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.
 - A name the shader does not have is a finding of `PackMaterial`, and stays in the asset: changing the shader of a material and back loses no value.
+- `wrapU` / `wrapV` of a texture item say what a mesh shows past UV 0 to 1: `Clamp` (the default), `Repeat` or `Mirror`, each axis apart. Tiling is by the mesh's own UVs over the whole texture, so a road repeats along the axis its UVs run past 1 on. `Apply` gives a surface the wraps of the maps it takes, and `SetTexture` takes them for a picture given in memory. They are not read on an item with a `spriteId` (a repeat would tile the whole atlas) or by a sprite shader (2D keeps one sampler).
 
 ## The resource
 
@@ -41,17 +42,20 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **Reload in place:** `Reload` hands the object a new asset (a `Failed` one becomes `Loaded`), so no holder has to load again, and a prepared one is ready when the call returns. Values and state are packed anew without asking for the shader or a texture; a finding already said is not said again. A texture it lets go stays in the resource cache, so a draw recorded this frame keeps it. What `Apply` copied onto a surface follows at the next `Apply`.
 - **Shader replaced** (`../Shader/CLAUDE.md`, "Reload"): a prepared material that names the shader, one drawn as the lit surface for want of it too, takes the new block and textures within the event. Values go by name, the file's and those `SetParameter` wrote; a new name takes the shader's default, a lost one is a finding and keeps its value for a shader that has it again. A `Reload` of the asset still drops what `SetParameter` wrote.
 - **Put:** `MaterialEdits::Put` applies `doc_put` to a copy of the asset: a scalar by `Set`, an item (`PutParameter`, `PutTexture`) built whole and put by `PutItem`, so the rules of the leaf writes hold for the items; a material has no list.
+- **A new file** (`doc_open {create: "material"}`, `MaterialDocumentSource::Create`): a root with at most a `shader`, below `assets/`, so every value is the shader's default.
 - **Who reloads:** `MaterialDocumentSource` gives an open document's resource every form the document takes, unsaved ones too, and re-reads the resource of a watched file that changed. `MaterialDocument::Preview` shows an asset there with no step of the document, as a drag in the material window does. So a material file is never evicted from the resource cache: the holders of the old object would be left with one that nothing reaches.
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
-`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. The three factors are the material's: `Apply` sets `metallic`, `roughness` and `emissive` of the surface from the file, replacing what the surface had. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. `occlusionStrength` is the material's like the factors. One `uvRect` serves every map: it is the colour's (the first map's when nothing gives a colour or a map), and a map lying in another part of its texture is left out.
+`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. The three factors are the material's: `Apply` sets `metallic`, `roughness` and `emissive` of the surface from the file, replacing what the surface had. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. `occlusionStrength` and `translucency` are the material's like the factors. One `uvRect` serves every map: it is the colour's (the first map's when nothing gives a colour or a map), and a map lying in another part of its texture is left out.
 
 ## Drawing
 
 `Renderer3D` draws an instance whose `Material::asset` has its own pipeline (`HasOwnPipeline()`: a shader, cull `Front`, a blend that adds or multiplies, a depth test or write off) as a batch of that material, and one without that like any surface.
 
+A decal takes of a material the lit surface's colour, normal and metallic-roughness and the `blend`, never a shader of its own (`Render3D/Decal.h`).
+
 - **Order:** blend `Add` or `Multiply`, or depth write off, keeps the instances in list order behind the opaque ones (`KeepsListOrder()`). A see-through surface of a shader of its own needs `depthWrite="false"` for that: the renderer does not read its alpha.
-- **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh. Cull `None` casts from both sides.
+- **Shadows:** the shadow map is drawn with the engine's depth shaders, so a shader that moves vertices or discards pixels casts the shadow of the plain mesh, solid even with a cutoff; without a shader of its own a static cutout casts a cut-out shadow. Cull `None` casts from both sides.
 - **Fallbacks:** a member that is missing, is no surface shader or is refused leaves the lit surface, in the material's state, with the instance's textures. A state the device refuses for the lit surface is drawn in the engine's own. Each is tried and logged once per shader and state.
 
 ## A surface shader
@@ -67,15 +71,29 @@ A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the mater
 
 Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
 
-- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or without the shadow's cascades at its end (`kLitFrameBytesWithoutCascades`), or also without the environment and the fog before them (`kLitFrameBytesWithoutEnvironment`), or also without the camera position (`kLitFrameBytesWithoutCamera`); a family is not lit by the scene's environment and not fogged (`Scene3D::environment`, `fog`): the tail of the block holds their numbers for a family that declares it, but the environment's texture is bound only to the engine's own instanced shaders. It follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or without the ambient occlusion at its end (`kLitFrameBytesWithoutAmbientOcclusion`), or also without the wind before it (`kLitFrameBytesWithoutWind`), or also without the shadow's cascades before that (`kLitFrameBytesWithoutCascades`), or also without the environment and the fog before them (`kLitFrameBytesWithoutEnvironment`), or also without the camera position (`kLitFrameBytesWithoutCamera`); the scene's environment and fog (`Scene3D::environment`, `fog`) reach a family only as its shader applies them: their numbers are at the tail of the block, and the environment's texture is `environmentMap`. It follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
-- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white. A shader that declares none of these names still draws.
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map, `environmentMap` the environment's radiance (white without one) and `ambientOcclusionMap` the frame's ambient occlusion (white where the draw takes none; read `.r` at the own pixel times `ambientOcclusion.xy` of the whole block, while `.z` is above 0, and leave a see-through pixel alone), which no material names; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white; a map the instance gave is read with the instance's wraps, a texture the material names with its item's. A shader that declares none of these names still draws.
 
-With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of tiles. A `Shadowed` member that reads it declares `LitFrameConstants` whole and calls the `ShadowShare()` of `config/shaders/Shadows.slangh` that takes the block's `cascades`; one that declares less is passed over with a warning while the light has cascades, and the member without the shadow draws.
+With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of tiles. A `Shadowed` member that reads it declares `LitFrameConstants` up to the cascades at least and calls the `ShadowShare()` of `config/shaders/Shadows.slangh` that takes the block's `cascades`; one that declares less is passed over with a warning while the light has cascades, and the member without the shadow draws.
 
 `tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.
+
+### The stock `Terrain` family
+
+`Terrain` and `TerrainShadowed` (`Lit3D.slang` with `TERRAIN`, so they are lit, shadowed, fogged, lit by the environment and ambient-occluded as the engine's surfaces are) mix four tiled layers over a tile of ground (`../../Terrain/CLAUDE.md` has a material file). Static meshes only.
+
+| Name | What it is |
+|------|------------|
+| `weightMap` | red, green and blue are the weights of layers 1 to 3 over the mesh's UVs, layer 0 takes the rest; alpha is not read. Leave it clamped |
+| `layer0` to `layer3` | the layers' colours, tiled: their items take `wrapU` and `wrapV` `Repeat` |
+| `repeats` | how many times each layer (`x y z w`) repeats over the UVs' 0 to 1 |
+| `tint0` to `tint3` | the colour each layer is multiplied by |
+| `roughness` | that of each layer |
+
+With the shadow map the family takes every numbered texture slot (`kMaxNumberedTextureSlots`), so no layer has a normal map. A sprite's part of an atlas cannot be a layer: a layer is read over its whole texture.
 
 ## A sprite shader
 

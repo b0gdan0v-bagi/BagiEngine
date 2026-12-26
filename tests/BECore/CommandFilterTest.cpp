@@ -2,6 +2,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 
 namespace BECore::Tests {
@@ -125,6 +126,16 @@ namespace BECore::Tests {
         }
     }
 
+    // Enter on a palette just opened runs the first row
+    TEST(CommandFilterTest, TheFirstRowOfTheEmptyQueryNeverEndsTheEditorOnAnyHost) {
+        for (const EditorHostKind host : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+            const ScopedEditorHost scoped(host);
+            const Vector<const EditorCommand*> found = FilterCommands("", GetEditorCommands());
+            ASSERT_FALSE(found.empty());
+            EXPECT_EQ(FindEndingRow(found.front()->id.ToStringView(), {}), nullptr) << found.front()->title.data();
+        }
+    }
+
     TEST(CommandFilterTest, IntoGivesTheListOfFilterCommands) {
         const auto commands = MakeCommands();
         const Span<const EditorCommand> span{commands.data(), commands.size()};
@@ -158,27 +169,6 @@ namespace BECore::Tests {
         FilterCommandsInto("save", span, out);
         ExpectNoAllocations([&] { FilterCommandsInto("lay", span, out); });
         EXPECT_EQ(Titles(out), "Reset Layout|Save Layout As");
-    }
-
-    TEST(CommandFilterTest, MatchListRefiltersOnlyWhenTheInputChanges) {
-        const auto commands = MakeCommands();
-        const Span<const EditorCommand> span{commands.data(), commands.size()};
-        CommandMatchList list;
-        EXPECT_TRUE(list.Update("lay", span));
-        const String first = Titles(list.GetMatches());
-        EXPECT_EQ(first, "Reset Layout|Save Layout As");
-
-        EXPECT_FALSE(list.Update("lay", span));
-        EXPECT_EQ(Titles(list.GetMatches()), first);
-
-        EXPECT_TRUE(list.Update("quit", span));
-        EXPECT_EQ(Titles(list.GetMatches()), "Quit");
-
-        list.Invalidate();
-        EXPECT_TRUE(list.Update("quit", span));
-        EXPECT_FALSE(list.Update("quit", span));
-
-        EXPECT_TRUE(list.Update("quit", span.subspan(0, 3)));
     }
 
     TEST(CommandFilterTest, MoveSelectionWrapsAndHandlesEmptyList) {

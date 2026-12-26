@@ -30,6 +30,12 @@ namespace BECore {
         float maxPushForce = 100.0f;
     };
 
+    /// What a character carries from one step into the next beside its place
+    struct CharacterMotion {
+        Vec3 velocity;           ///< scene units per second
+        float jumpSpeed = 0.0f;  ///< of a Jump() not stepped yet, 0 for none
+    };
+
     /**
      * @brief Makes its node a character of the 3D physics world of the scene: a shape that the game walks, which stops at what is solid, climbs
      * slopes and steps and pushes dynamic bodies, and which no force turns or throws (`Physics/Jolt/Character/CLAUDE.md`)
@@ -60,24 +66,36 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] Vec3 GetMoveVelocity() const {
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
+
+        BE_CPP_ONLY("a script reads the field moveVelocity") [[nodiscard]] Vec3 GetMoveVelocity() const {
             return _moveVelocity;
         }
         /// Kept until it is written again; the next step walks with it
-        void SetMoveVelocity(const Vec3& velocity);
+        BE_CPP_ONLY("a script writes the field moveVelocity") void SetMoveVelocity(const Vec3& velocity);
         /// The next step throws the character up at @p speed, in scene units per second, if it stands on ground then; else the call does nothing
-        void Jump(float speed);
+        BE_FUNCTION void Jump(float speed);
 
         /// How fast the last step moved the character, in scene units per second: zero against a wall whatever the move velocity says
-        [[nodiscard]] Vec3 GetVelocity() const;
-        [[nodiscard]] CharacterGroundState GetGroundState() const;
+        BE_FUNCTION [[nodiscard]] Vec3 GetVelocity() const;
+        BE_FUNCTION [[nodiscard]] CharacterGroundState GetGroundState() const;
         /// The normal of what it stands on or touches, zero in the air
-        [[nodiscard]] Vec3 GetGroundNormal() const;
+        BE_FUNCTION [[nodiscard]] Vec3 GetGroundNormal() const;
         /// The node of the collider it stands on or touches, null in the air; valid until the next step
-        [[nodiscard]] SceneNode* GetGroundNode() const;
+        BE_FUNCTION [[nodiscard]] SceneNode* GetGroundNode() const;
 
-        [[nodiscard]] CharacterSettings GetSettings() const {
+        BE_CPP_ONLY("engine: the 3D physics world builds the character from them") [[nodiscard]] CharacterSettings GetSettings() const {
             return {_moveVelocity, _maxSlope, _stepHeight, _gravityScale, _mass, _maxPushForce};
+        }
+
+        /// What a load of a state dump left for a character that is not made yet; the world that makes it takes it once, and a switch off drops it
+        BE_CPP_ONLY("engine: the 3D physics world takes what a dump load left") [[nodiscard]] const Optional<CharacterMotion>& GetHeldMotion() const {
+            return _heldMotion;
+        }
+        BE_CPP_ONLY("engine: the 3D physics world drops it once taken") void DropHeldMotion() {
+            _heldMotion.reset();
         }
 
     protected:
@@ -95,6 +113,8 @@ namespace BECore {
         BE_REFLECT_FIELD float _maxPushForce = 100.0f;
         PhysicsWorld3D* _world3D = nullptr;
         uint32_t _physicsRecord3D = 0;  // its record in _world3D
+        // A detached component of a state dump keeps here what it read
+        Optional<CharacterMotion> _heldMotion;
     };
 
 }  // namespace BECore

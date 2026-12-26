@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <atomic>
 #include <cstdint>
 #include <expected>
 
@@ -16,6 +17,8 @@ namespace BECore {
         uint32_t timeoutMs = kDefaultToolTimeoutMs;
         /// Of standard output and of standard error each; a tool that writes more is stopped and refused
         size_t maxOutputBytes = kDefaultToolOutputBytes;
+        /// Looked at while the tool runs: once another thread sets it, the tool is killed and the run is an error. Null: nothing cancels it
+        const std::atomic<bool>* cancel = nullptr;
     };
 
     struct ToolResult {
@@ -32,8 +35,8 @@ namespace BECore {
      * one pipe never blocks the other.
      *
      * A non-zero exit code is a result, not an error: the caller reads the exit code and the text of the tool. An error is a program that could not
-     * be started, one that ran past @p limits.timeoutMs or wrote more than @p limits.maxOutputBytes (either is killed first), and a platform
-     * without processes (the web, a phone).
+     * be started, one that ran past @p limits.timeoutMs, wrote more than @p limits.maxOutputBytes or was cancelled (killed first in all
+     * three), and a platform without processes (the web, a phone).
      *
      * Main thread or a worker; blocks the caller until the tool ends.
      */
@@ -46,6 +49,18 @@ namespace BECore {
      * processes.
      */
     [[nodiscard]] std::expected<void, String> StartDetachedProgram(Span<const String> argv);
+
+    struct EnvironmentVariable {
+        String name;
+        String value;
+    };
+
+    /// StartDetachedProgram() of a program whose environment is this one's with @p variables set. A value may be a secret: the error names no value
+    [[nodiscard]] std::expected<void, String> StartDetachedProgramWith(Span<const String> argv, Span<const EnvironmentVariable> variables);
+
+    /// The value of the environment variable @p name, which is removed, so that no process started afterwards inherits it. Nothing when it is not set.
+    /// Only before the program has a second thread
+    [[nodiscard]] Optional<String> TakeEnvironmentVariable(const char* name);
 
     /**
      * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is.

@@ -36,6 +36,9 @@ namespace BECore {
     class HotkeyMap {
     public:
         HotkeyMap();
+        HotkeyMap(const HotkeyMap&) = default;
+        /// Takes the chords of @p other; the revision rises above both, so a cache that read either map sees the change
+        HotkeyMap& operator=(const HotkeyMap& other);
 
         /// The chord of @p commandId; empty when it is unbound or unknown
         [[nodiscard]] Optional<KeyChord> GetChord(PoolString commandId) const;
@@ -63,7 +66,7 @@ namespace BECore {
         /// Puts every default back
         void ResetAll();
 
-        /// Changes with every change of a chord, and differs between maps made at different times, so a cache of chord texts is valid while it holds
+        /// Rises with every change of a chord and with an assignment, so a cache of chord texts that knows its map is valid while it holds
         [[nodiscard]] uint64_t Revision() const {
             return _revision;
         }

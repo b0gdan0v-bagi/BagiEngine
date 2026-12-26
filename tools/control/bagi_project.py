@@ -168,7 +168,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None =
     files = {
         PROJECT_MANIFEST: _manifest(name, scenes[0]),
         SCENE_CONFIG: f'{_DECLARATION}<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
-        BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context app="ProjectGame"/>\n</Bindings>\n',
+        BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context ui="BindingUi" app="ProjectGame"/>\n</Bindings>\n',
         **AGENT_FILES,
     }
     root = _write_project(folder, {path: text.encode() for path, text in files.items()})

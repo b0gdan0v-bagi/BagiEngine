@@ -9,6 +9,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/algorithm.h>
+#include <TextureCook/CookedPlace.h>
 
 namespace BECore {
 
@@ -141,25 +142,6 @@ namespace BECore {
             return EnvironmentSourceFromCube(Span<const EnvironmentSource, kCubeFaceCount>(faces.data(), kCubeFaceCount));
         }
 
-        /// What stands where the cooked file of a source goes
-        struct CookedPlace {
-            String path;
-            Vector<uint8_t> bytes;
-            bool taken = false;  ///< something is there
-            bool own = false;    ///< it is a file of the cook
-
-            explicit CookedPlace(String cookedPath) : path(std::move(cookedPath)) {
-                if (!GetFileInfo(path)) {
-                    return;
-                }
-                taken = true;
-                if (auto read = ReadFileBytes(path)) {
-                    bytes = std::move(*read);
-                    own = HasEnvironmentSourceKey(View(bytes));
-                }
-            }
-        };
-
         /// The data of a source: the bake with the default limits, but with no more levels than a small sky has
         std::expected<EnvironmentData, String> BakeSource(const EnvironmentSource& source) {
             BakeOptions options;
@@ -183,7 +165,7 @@ namespace BECore {
             }
             const String key = EnvironmentSourceKey({views.data(), views.size()});
 
-            const CookedPlace place(CookedEnvironmentPath(source));
+            const CookedPlace place(CookedEnvironmentPath(source), &HasEnvironmentSourceKey);
             if (place.taken && !place.own) {
                 fail(Format("{} is not a file of the cook and is left as it is: remove it", place.path));
                 return;
@@ -238,15 +220,7 @@ namespace BECore {
             if (!IsEnvironmentSourceName(sourceName) || eastl::binary_search(names.begin(), names.end(), String(sourceName.data(), sourceName.size()))) {
                 continue;
             }
-            const CookedPlace place(String((assets / name).View()));
-            if (!place.own) {
-                continue;
-            }
-            if (const auto removed = RemoveFile(place.path); !removed) {
-                report({TextureCookAction::Failed, place.path, removed.error()});
-            } else {
-                report({TextureCookAction::Removed, place.path, "its source is gone"});
-            }
+            RemoveOwnCooked(CookedPlace(String((assets / name).View()), &HasEnvironmentSourceKey), "its source is gone", report);
         }
     }
 

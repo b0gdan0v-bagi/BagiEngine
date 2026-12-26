@@ -16,9 +16,24 @@ class Refused(ArenaError):
     """Wrong arguments, an invalid task or a refused command, with nothing changed: exit code 2."""
 
 
+def described(error: BaseException) -> str:
+    """The words of the runner for a caught error: an `ArenaError` is written for a person and stands as it is, anything else is
+    named by its type too."""
+    return str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
+
+
+@dataclass(frozen=True)
+class Case:
+    """A deterministic case a run plays instead of seeds: its name, unique in the task, and its parameters."""
+
+    name: str
+    params: dict  # parameter name to a string, a finite number or a boolean
+
+
 @dataclass(frozen=True)
 class Call:
-    """One portion: the same participants on the seeds `first .. first + seeds - 1`."""
+    """One portion: the same participants on the seeds `first .. first + seeds - 1`, or on one case. A case call has `case`
+    set, `first` and `seeds` 0 and `others` None."""
 
     participants: tuple[str, ...]
     first: int
@@ -27,11 +42,13 @@ class Call:
     threads: int
     fields: dict  # the game's fields of the task, then those of the range over them
     root: Path  # the folder the portion runs in, laid out like the checkout
+    case: Case | None = None
 
 
 @dataclass(frozen=True)
 class Cell:
-    """One metric over `seeds` seeds: the mean and the half-width of its 95 % interval."""
+    """One metric over `seeds` seeds: the mean and the half-width of its 95 % interval. Of a case it is the value itself, with
+    no half-width and 1 for the seeds (`case_cells`)."""
 
     mean: float
     half: float
@@ -64,8 +81,8 @@ class Cells:
     def __iter__(self):
         return iter(self.entries)
 
-    def check(self, participants: tuple[str, ...]) -> None:
-        """Raises `ArenaError` naming the field that does not answer a call of `participants`."""
+    def check(self, participants: tuple[str, ...], case: bool = False) -> None:
+        """Raises `ArenaError` naming the field that does not answer a call of `participants`, on seeds or on a `case`."""
         if len(self.entries) != len(participants):
             raise ArenaError(f"cells: {len(self.entries)} entries for {len(participants)} participants")
         for index, entry in enumerate(self.entries):
@@ -73,11 +90,20 @@ class Cells:
             if not isinstance(entry, Entry):
                 raise ArenaError(f"{where} is not an Entry")
             _check_metrics(entry.own, f"{where}.own")
-            if index == 0:
+            if case:
+                if entry.paired is not None or any(cell.half != 0 or cell.seeds != 1 for cell in entry.own.values()):
+                    raise ArenaError(f"{where} of a case must be values only, as `case_cells` makes them: no half-width, 1 for the seeds and no paired")
+            elif index == 0:
                 if entry.paired is not None:
                     raise ArenaError(f"{where}.paired must be None: the first participant is what the others are paired with")
             else:
                 _check_metrics(entry.paired, f"{where}.paired")
+
+
+def case_cells(values: list[dict[str, float]]) -> Cells:
+    """The answer of a case call from the metrics of each participant, in the call's order. A metric a case has no value for
+    (a solution that diverged) is left out of its dict."""
+    return Cells(Entry({name: Cell(value, 0.0, 1) for name, value in metrics.items()}) for metrics in values)
 
 
 def _check_metrics(metrics, where: str) -> None:
@@ -184,9 +210,15 @@ class Kind(abc.ABC):
     def ranges(self, task: dict) -> list[Range]:
         """Every seed range the task can play."""
 
+    def cases(self, task: dict) -> list[Case]:
+        """Every case of the task, deterministic like `run`; a kind that returns any plays them with `context.play_case` and
+        has no seed ranges."""
+        return []
+
     @abc.abstractmethod
     def work(self, task: dict, ranges: list[Range]) -> int:
-        """Participant x seed pairs of the whole run, for progress and the estimate; an upper estimate is fine."""
+        """Participant x seed pairs of the whole run, for progress and the estimate; an upper estimate is fine. A kind with
+        cases counts participant x case pairs over all of them and gets no ranges."""
 
     @abc.abstractmethod
     def run(self, context) -> None:
@@ -197,12 +229,14 @@ class Arena(abc.ABC):
     """The base of the class `Arena` a game's adapter defines.
 
     `portion_cells` is the number of participant x seed pairs of one portion, sized by the game for about 5 seconds;
-    `unit` is the unit of the speed of a run. No path here is derived from the adapter's `__file__`: a run works on a copy
-    of the adapter and of the game's files.
+    `unit` is the unit of the speed of a run on seeds. No path here is derived from the adapter's `__file__`: a run works on a copy
+    of the adapter and of the game's files. `sweeps` turns on the engine's kind `sweep`, for an adapter whose `command` and
+    `read` handle a case call.
     """
 
     portion_cells: int
     unit: str = "plays/s"
+    sweeps: bool = False
 
     @abc.abstractmethod
     def program(self) -> Path:

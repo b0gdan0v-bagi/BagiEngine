@@ -277,10 +277,9 @@ namespace BECore::Tests {
         changed = Require(ReadShaderBinary(Span<const uint8_t>(bytes.data(), bytes.size())));
         changed.reflection.fragmentStage = false;
         changed.blobs = {};
-        changed.blobs.Set(ShaderForm::VulkanSpirv, ShaderStage::Vertex, {1});
-        changed.blobs.Set(ShaderForm::SdlSpirv, ShaderStage::Vertex, {1});
-        changed.blobs.Set(ShaderForm::Metal, ShaderStage::Vertex, {1});
-        changed.blobs.Set(ShaderForm::GlslEs, ShaderStage::Vertex, {1});
+        for (const ShaderForm form : kAllShaderForms) {
+            changed.blobs.Set(form, ShaderStage::Vertex, {1});
+        }
         const Vector<uint8_t> depthOnly = WriteShaderBinary(changed);
         WriteFile(cooked, StringView(reinterpret_cast<const char*>(depthOnly.data()), depthOnly.size()));
         EXPECT_TRUE(Contains(MessageOf(VerifyCooked(_tree.Sources(), _tree.Out(), _registry), 0, "shaders/Tiny.shader"), "fragment stage"));

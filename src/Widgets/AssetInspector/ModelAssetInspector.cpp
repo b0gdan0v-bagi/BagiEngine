@@ -4,6 +4,8 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <EASTL/algorithm.h>
+#include <Widgets/AssetBrowser/AssetFileOps.h>
+#include <Widgets/AssetBrowser/AssetModelLods.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/PreviewPicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -21,16 +23,44 @@ namespace BECore {
         constexpr float kClipsHeightLines = 7.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
-        /// A name of a file may be of any length; this much of it is a clip's label
-        constexpr size_t kClipNameInLabel = 96;
-        constexpr size_t kClipLabelCapacity = kClipNameInLabel + 32;
+        constexpr float kLevelCountWidthEm = 8.0f;
+        /// One level is the model alone, which "Remove levels" asks for
+        constexpr int kMinLevelsToMake = 2;
 
     }  // namespace
 
-    ModelAssetInspector::ModelAssetInspector(const AssetInspectorContext& context) : _preview(context.path) {}
+    ModelAssetInspector::ModelAssetInspector(const AssetInspectorContext& context) : _preview(context.path), _fileSystem(context.fileSystem), _path(context.path) {
+        ReadOwnership();
+    }
 
     void ModelAssetInspector::OnFileChanged() {
         _preview.Reload();
+        _levels.clear();
+        _lodRefusal.clear();
+        ReadOwnership();
+    }
+
+    bool ModelAssetInspector::TakeFileWritten() {
+        return eastl::exchange(_isFileWritten, false);
+    }
+
+    void ModelAssetInspector::ReadOwnership() {
+        const auto own = CheckAssetChange(_fileSystem, _path.ToStringView());
+        _locked = own ? String() : own.error();
+    }
+
+    void ModelAssetInspector::MakeLevels(uint32_t levels) {
+        ModelLodSettings settings;
+        settings.levels = levels;
+        auto made = MakeAssetModelLods(_fileSystem, _path.ToStringView(), settings);
+        _lodRefusal.clear();
+        _lodWarnings.clear();
+        if (!made) {
+            _lodRefusal = std::move(made.error().message);
+            return;
+        }
+        _lodWarnings = std::move(made->warnings);
+        _isFileWritten = true;
     }
 
     void ModelAssetInspector::Draw() {
@@ -43,6 +73,7 @@ namespace BECore {
         _preview.Advance(ImGui::GetIO().DeltaTime);
         DrawSummary(*data);
         DrawWarnings(*data);
+        DrawLevels(*data);
         DrawClips(*data);
         DrawPlayback(*data);
         DrawPicture();
@@ -53,7 +84,7 @@ namespace BECore {
         for (const ModelSkin& skin : data.skins) {
             joints += skin.joints.size();
         }
-        ImGui::Text("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
+        ImGui::TextWrapped("Meshes: %zu   Joints: %zu   Images: %zu   Clips: %zu", data.meshes.size(), joints, data.images.size(), data.clips.size());
     }
 
     void ModelAssetInspector::DrawWarnings(const ModelData& data) {
@@ -68,8 +99,45 @@ namespace BECore {
         ImGui::EndChild();
     }
 
+    void ModelAssetInspector::DrawLevels(const ModelData& data) {
+        if (_levels.empty()) {
+            _levels = CountModelLevels(data);
+        }
+        ImGui::SeparatorText("Levels of detail");
+        for (size_t i = 0; i < _levels.size(); ++i) {
+            const ModelLevel& level = _levels[i];
+            if (level.screenSize > 0.0f) {
+                ImGui::Text("Level %zu: %zu triangles, down to %.3g of the picture's height", i, level.triangles, level.screenSize);
+            } else {
+                ImGui::Text("Level %zu: %zu triangles", i, level.triangles);
+            }
+        }
+
+        const bool isOwn = _locked.empty();
+        ImGui::BeginDisabled(!isOwn);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * kLevelCountWidthEm);
+        ImGui::SliderInt("##levelCount", &_levelCount, kMinLevelsToMake, static_cast<int>(kMaxModelLodLevels), "%d levels", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SameLine();
+        if (IconTextButton(ICON_LC_LAYERS, "Make levels of detail###makeLods", isOwn ? "Write coarser copies of the meshes into the file, the model itself counted as one level" : _locked.c_str())) {
+            MakeLevels(static_cast<uint32_t>(_levelCount));
+        }
+        ImGui::BeginDisabled(_levels.size() == 1);
+        if (IconTextButton(ICON_LC_TRASH_2, "Remove levels###removeLods", isOwn ? "Take the levels made here out of the file" : _locked.c_str())) {
+            MakeLevels(1);
+        }
+        ImGui::EndDisabled();
+        ImGui::EndDisabled();
+
+        if (!_lodRefusal.empty()) {
+            DrawAssetWarning(_lodRefusal);
+        }
+        for (const String& warning : _lodWarnings) {
+            DrawAssetWarning(warning);
+        }
+    }
+
     void ModelAssetInspector::DrawClips(const ModelData& data) {
-        ImGui::SeparatorText("Animation");
+        SectionTitle("Animation");
         if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Rest pose", !selected)) {
@@ -78,8 +146,8 @@ namespace BECore {
             for (uint32_t i = 0; i < data.clips.size(); ++i) {
                 const ModelClip& clip = data.clips[i];
                 const StringView name = clip.name.ToStringView();
-                char label[kClipLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", static_cast<int>(eastl::min(name.size(), kClipNameInLabel)), name.data(), clip.duration);
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
                 // Two clips may share a name
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::Selectable(label, selected == i)) {

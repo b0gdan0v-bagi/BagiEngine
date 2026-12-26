@@ -9,13 +9,18 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -110,6 +115,8 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _session.Reset();
+            CoreManager::GetScriptStore().Clear(ScriptStoreSide::Person);
+            CoreManager::GetScriptStore().Clear(ScriptStoreSide::Test);
             History().Clear();
             CoreManager::GetControlService().SetManualClock(false);
             CoreManager::GetPause().SetPaused(false);
@@ -247,6 +254,92 @@ namespace BECore::Tests {
         EXPECT_TRUE(_session.IsSaveBlocked());
     }
 
+    TEST_F(PlaySessionTest, APlayOnTheTestValuesLeavesTheStoreOnThePersonsAfterItsStop) {
+        /// A game whose script writes as it stops
+        struct SavingHost : IPlayHost {
+            void StartPlay() override {}
+
+            void StopPlay() override {
+                EXPECT_TRUE(CoreManager::GetScriptStore().Set("stopped", true).has_value());
+            }
+        };
+        SavingHost host;
+        ScriptStore& store = CoreManager::GetScriptStore();
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+        _session.SetHost(&host);
+        _session.BeginEditing();
+
+        _session.RequestPlay(ScriptStoreSide::Test);
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test);
+        _session.RestartRun(SceneStateSnapshot::Capture(*_manager));
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test) << "a restart is the same Play";
+        _session.Stop();
+
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Person);
+        EXPECT_EQ(store.Get("stopped"), nullptr);
+        EXPECT_NE(store.Get("best"), nullptr);
+        store.UseSide(ScriptStoreSide::Test);
+        EXPECT_NE(store.Get("stopped"), nullptr);
+        store.UseSide(ScriptStoreSide::Person);
+
+        _session.RequestPlay();
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Person) << "the side is of the request, not of the last Play";
+    }
+
+    TEST_F(PlaySessionTest, TheStopOfAPlayOnTheTestValuesPutsTheAudioLevelsBack) {
+        /// A game that saves its levels as it stops
+        struct SavingHost : IPlayHost {
+            void StartPlay() override {}
+
+            void StopPlay() override {
+                mutedAtStop = CoreManager::GetAudio().GetSettings()._master._muted;
+            }
+
+            bool mutedAtStop = false;
+        };
+        SavingHost host;
+        AudioManager& audio = CoreManager::GetAudio();
+        const AudioSettings before = audio.GetSettings();
+        audio.SetMasterVolume(0.5f);
+        _session.SetHost(&host);
+        _session.BeginEditing();
+
+        _session.Play(true, ScriptStoreSide::Test);
+        audio.SetMasterMuted(true);
+        audio.SetBusVolume(AudioBus::Music, 0.25f);
+        _session.Stop();
+
+        EXPECT_FALSE(host.mutedAtStop) << "the levels are back before the game stops";
+        EXPECT_FALSE(audio.GetSettings()._master._muted);
+        EXPECT_EQ(audio.GetSettings()._master._volume, 0.5f) << "as at the start of the Play, not the config's";
+        EXPECT_EQ(audio.GetSettings()._music._volume, before._music._volume);
+
+        _session.Play(true);
+        audio.SetMasterMuted(true);
+        _session.Stop();
+
+        EXPECT_TRUE(audio.GetSettings()._master._muted) << "what the person set in a Play of their own stays";
+        audio.ApplySettings(before);
+    }
+
+    TEST_F(PlaySessionTest, TheStopOfAPlayPutsTheQualityLevelBack) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel before = quality.GetLevel();
+        const ScopeGuard restore([&quality, before] { quality.SetLevel(before); });
+        quality.SetLevel(QualityLevel::Medium);
+        _session.BeginEditing();
+
+        for (const ScriptStoreSide side : {ScriptStoreSide::Person, ScriptStoreSide::Test}) {
+            _session.Play(true, side);
+            quality.SetLevel(QualityLevel::Low);
+            _session.Stop();
+
+            EXPECT_EQ(quality.GetLevel(), QualityLevel::Medium) << "as at the start of the Play, not the platform's default";
+        }
+    }
+
     TEST_F(PlaySessionTest, TheHistoryOfAPlayIsThrownAwayWithIt) {
         _session.BeginEditing();
         ASSERT_TRUE(History().SetNodeLayer(Main(), Node(), 3));
@@ -275,7 +368,7 @@ namespace BECore::Tests {
         EngineEnvironment::UseSceneManager({});
     }
 
-    TEST_F(PlaySessionTest, StopEndsTheTweensTheSoundsTheUIVariablesAndThePause) {
+    TEST_F(PlaySessionTest, StopEndsTheTweensTheSoundsTheUIDataAndThePause) {
         const IntrusivePtr<FakeAudioBackend> backend = New<FakeAudioBackend>();
         CoreManager::GetAudio().SetBackend(backend);
         _session.BeginEditing();
@@ -283,6 +376,7 @@ namespace BECore::Tests {
         int32_t callbacks = 0;
         CoreManager::GetTweens().Delay(kTweenSeconds, [&] { ++callbacks; }, [&] { ++callbacks; });
         CoreManager::GetUIVars().Set("score"_intern, "7");
+        CoreManager::GetUIChartData().Add("score"_intern, 0.0, 7.0);
         const IntrusivePtr<AudioClip> clip = MakeTestClip();
         const AudioHandle sound = CoreManager::GetAudio().Play(*clip, AudioBus::Sfx);
         ASSERT_TRUE(CoreManager::GetAudio().IsPlaying(sound));
@@ -295,6 +389,7 @@ namespace BECore::Tests {
         EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
         EXPECT_EQ(callbacks, 0);
         EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        EXPECT_FALSE(CoreManager::GetUIChartData().Has("score"_intern));
         EXPECT_FALSE(CoreManager::GetAudio().IsPlaying(sound));
         EXPECT_FALSE(CoreManager::GetPause().IsPaused());
     }
@@ -308,6 +403,51 @@ namespace BECore::Tests {
         _session.Stop();
 
         EXPECT_TRUE(CoreManager::GetPause().IsPaused());
+    }
+
+    TEST_F(PlaySessionTest, ARestartOfTheRunBringsBackItsStartAndTheStopStillTheScenesOfThePlay) {
+        _session.BeginEditing();
+        _session.Play(true);
+        MoveToX(Transform(), kPlayedX);
+        const SceneStateSnapshot runStart = SceneStateSnapshot::Capture(*_manager);
+        MoveToX(Transform(), kStoppingX);
+        CoreManager::GetUIVars().Set("score"_intern, "7");
+        ASSERT_TRUE(History().RenameNode(Main(), Node(), "Played"_intern));
+
+        _session.RestartRun(runStart);
+
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_FALSE(_session.IsRestarting());
+        EXPECT_TRUE(_session.IsSaveBlocked());
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kPlayedX);
+        EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u) << "the steps of the run name what it threw away";
+
+        _session.Stop();
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kAuthoredX);
+    }
+
+    TEST_F(PlaySessionTest, AStopAndARestartOfTheRunGiveTheCursorBack) {
+        CursorCapture& capture = CoreManager::GetCursorCapture();
+        _session.BeginEditing();
+        _session.Play(true);
+        capture.Request(true);
+        _session.RestartRun(SceneStateSnapshot::Capture(*_manager));
+        EXPECT_FALSE(capture.IsRequested());
+
+        capture.Request(true);
+        _session.Stop();
+        EXPECT_FALSE(capture.IsRequested());
+    }
+
+    TEST_F(PlaySessionTest, NoRunIsRestartedWhileTheScenesAreEdited) {
+        const SceneStateSnapshot runStart = SceneStateSnapshot::Capture(*_manager);
+        _session.BeginEditing();
+        MoveToX(Transform(), kPlayedX);
+
+        _session.RestartRun(runStart);
+
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kPlayedX);
     }
 
     TEST_F(PlaySessionTest, TheGameGetsNoInputWhileEditingOrPaused) {

@@ -29,7 +29,8 @@ namespace BECore {
     public:
         /**
          * @param pool null or without workers: everything runs on the stepping thread; otherwise it must outlive the job system
-         * @param maxJobs jobs alive at once: a step with more waits for a job to be freed
+         * @param maxJobs jobs alive at once, those of overlapping steps together: a done job stays in the run queue until a task of the pool
+         * pops it or a wait for a barrier ends. Short of jobs, AllocateJob() reports and spins until one is freed
          */
         explicit JoltJobSystem(ThreadPool* pool, JPH::uint maxJobs = JPH::cMaxPhysicsJobs, JPH::uint maxBarriers = JPH::cMaxPhysicsBarriers);
 
@@ -43,8 +44,8 @@ namespace BECore {
 
         void WaitForJobs(Barrier* barrier) override;
 
-        JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& function, JPH::uint32 numDependencies = 0) override;
-        void CreateJobs(const char* name, JPH::ColorArg color, const JobFunction& function, JobHandle* outJobs, JPH::uint32 numJobs, JPH::uint32 numDependencies = 0) override;
+        JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& function, JPH::uint32 numDependencies) override;
+        void CreateJobs(const char* name, JPH::ColorArg color, const JobFunction& function, JobHandle* outJobs, JPH::uint32 numJobs, JPH::uint32 numDependencies) override;
 
         /// Jobs handed to the pool since the job system was built. Never counts a job that ran inline
         [[nodiscard]] uint64_t GetQueuedJobCount() const {

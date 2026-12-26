@@ -124,6 +124,15 @@ namespace BECore {
         return manifest;
     }
 
+    Path FindManifestRoot(const Vector<Path>& roots) {
+        for (auto root = roots.rbegin(); root != roots.rend(); ++root) {
+            if (IsFileOfKind(*root / kProjectManifestFile, FileKind::File)) {
+                return *root;
+            }
+        }
+        return {};
+    }
+
     ProjectContentVersions ReadProjectContentVersions(const Path& folder, const ProjectManifest& manifest) {
         ProjectContentVersions versions;
         if (manifest._contentVersion) {

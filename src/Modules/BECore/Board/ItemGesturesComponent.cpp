@@ -30,10 +30,10 @@ namespace BECore {
         }
 
         /// Reports a tap or a drop and emits its action. A listener may destroy the owner of @p event, so @p gesture must be none of its members
-        void ReportWithAction(ObjectEvent<ItemGesture>& event, const ItemGesture& gesture) {
+        void ReportWithAction(ObjectEvent<ItemGesture>& event, const ItemGesture& gesture, NodeId board) {
             event.Emit(gesture);
             if (!gesture.action.Empty()) {
-                InputEvents::ActionEvent::Emit(gesture.action);
+                InputEvents::ActionEvent::Emit(gesture.action, PoolString{}, board);
             }
         }
 
@@ -213,7 +213,7 @@ namespace BECore {
         const Optional<BoardHit> under = press.board->HitTest(BoardRay::ThroughScenePoint(point), 0, [this](const BoardHit& hit) { return TakesPress(hit); });
         // An item is the same wherever a view has put it meanwhile
         if (under && (press.hit.key != 0 ? under->key == press.hit.key : *under == press.hit)) {
-            ReportWithAction(_tapped, MakeGesture(*under, *press.tapAction));
+            ReportWithAction(_tapped, MakeGesture(*under, *press.tapAction), GetNode().GetNodeId());
         }
     }
 
@@ -233,7 +233,7 @@ namespace BECore {
             return;
         }
         _press.reset();
-        ReportWithAction(_dropped, MakeGesture(press.hit, press.dragAction, *target));
+        ReportWithAction(_dropped, MakeGesture(press.hit, press.dragAction, *target), GetNode().GetNodeId());
         // Nothing where a listener published the item's new slot: that view ended the grab
         press.board->ReleaseItem(press.hit.key);
     }

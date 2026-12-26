@@ -1,6 +1,6 @@
 # WebGl Module
 
-`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2**, and of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the browser's renderer on **WebGL 2**, the fallback of the engine's web overlay where WebGPU cannot start, and the renderer of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 stays beside WebGPU (`../WebGpu/CLAUDE.md`): `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
 ## `WebGlRendererBackend`
 
@@ -9,6 +9,7 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **One context:** a page has one canvas, and a canvas hands a later context the very object of the one before, with the state it was left in. So a start sets every state the backend relies on, and `Destroy()` deletes every object it made. `InitializeOffscreen(width, height)` needs the canvas too, through a window of its own.
 - **Back buffer:** a framebuffer of the backend's own (`SRGB8_ALPHA8`), so blending is linear as on the other GPU backends. The canvas has no sRGB form and starts its rows at the bottom: `Present()` draws the back buffer into it with a pass that encodes and turns it over.
 - **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
+- **GPU time** (`WebGlFrameTimer`, a browser only): a `TIME_ELAPSED` query of `EXT_disjoint_timer_query_webgl2` from `BeginFrame()` to the end of the present pass, read in a later frame and given to `FrameStats::gpuMs`. Only one such query can be open in a context, so nothing else may time the GPU inside a frame. Times that the browser marks disjoint are dropped; without the extension `gpuMs` stays 0.
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 - **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).
@@ -46,6 +47,7 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 - A caller's buffer is held while bound: GL has no deferred release, and a deleted buffer is none for the next draw.
 - WebGL 2 always restarts the primitive at the largest index of a type, so 16-bit indices name vertices up to 65534.
 - A viewport is rounded to whole pixels.
+- **Texture sampling:** a texture keeps the parameters of the default sampling; a binding with another one puts a sampler object over its unit, made at its first use and kept by the device. A sampler object overrides the parameters of whatever texture the unit holds, so it is unbound when the slot takes the default, a depth or target texture, and at the end of the pass: ImGui and the present rely on their textures' own (the storage texture's unit never takes one). Anisotropy is `EXT_texture_filter_anisotropic`, asked at every context as the other extensions are (the device, and so its samplers, is made anew with the context); without it the limit is 1.
 - **Frame geometry** (`WebGlFrameGeometry`): a vertex and an index buffer per frame, two pairs taken in turn.
 - A depth texture is attached to the output's framebuffer for the length of a pass, which holds it; a depth-only pass has a framebuffer of the device without a colour attachment (draw buffer `NONE`).
 - A sampled depth texture (or target) is unbound when its pass ends: left in a unit, it would make a later pass into it a feedback loop.
@@ -56,7 +58,7 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 
 - **Release:** a resource keeps its GL names in a `WebGlOwnedHandles` member; the `WebGlObjects` of the backend deletes those of the live resources at `Destroy()`, from then on they read 0. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused: the context object is the same one after a restart, so its old names must not reach it.
 - **Checked before GL:** a size past `GL_MAX_TEXTURE_SIZE` or without pixels is refused by the backend, since a GL error fails the test run. Nothing asks `glGetError()` after an allocation: it stalls the browser.
-- **Textures** are `SRGB8_ALPHA8` (`RGBA8` for a data texture) with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on the other GPU backends. Their native handle, like a target's ImGui id, is the GL name.
+- **Textures** are `SRGB8_ALPHA8` (`RGBA8` for a data texture) with the levels of `MipChain`, made to be sampled trilinear and clamped to the edge, as on the other GPU backends (another sampling is a binding's, "`WebGlDevice`"). Their native handle, like a target's ImGui id, is the GL name.
 - **Half-float textures:** `CreateHdrTexture()` makes a `GL_RGBA16F` texture of the levels as given (`GL_HALF_FLOAT` texels, one `glTexSubImage2D` per level; trilinear, clamp). WebGL 2 filters it linearly without an extension. A context the browser takes does not bring it back: it holds no source to remake it from, like a data texture.
 - **Cooked blocks:** the file loader asks for the blocks of a cooked file in the format the context samples (`GetSampledBlockFormat()`), else for RGBA8. Each context, a remade one too, is asked anew: in a page a format is an extension that is off until turned on, and on OpenGL ES only ETC2 is certain. `CreateFileTexture()` refuses blocks of a format that is not on, which GL would answer with an error. A page has no encoder, so the tests draw the cooked pictures of `tests/WebGl/CookedSample/`.
 - **Files:** `WebGlTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.

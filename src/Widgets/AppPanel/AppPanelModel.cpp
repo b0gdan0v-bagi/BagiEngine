@@ -11,6 +11,7 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
 
 namespace BECore {
@@ -19,26 +20,6 @@ namespace BECore {
 
         constexpr int kStateIndent = 2;
         constexpr StringView kOk = "ok";
-
-        char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool ContainsIgnoreCase(StringView text, StringView needle) {
-            if (needle.size() > text.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + needle.size() <= text.size(); ++start) {
-                size_t i = 0;
-                while (i < needle.size() && ToLowerAscii(text[start + i]) == ToLowerAscii(needle[i])) {
-                    ++i;
-                }
-                if (i == needle.size()) {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         String FormatError(const ControlError& error) {
             return Format("{}: {}", error.code, error.message);
@@ -192,7 +173,7 @@ namespace BECore {
         _visible.clear();
         const StringView filter(_filter.data(), _filter.size());
         for (size_t i = 0; i < _actions.size(); ++i) {
-            if (filter.empty() || ContainsIgnoreCase(StringView(_actions[i].label.data(), _actions[i].label.size()), filter)) {
+            if (filter.empty() || AsciiText::ContainsIgnoreCase(StringView(_actions[i].label.data(), _actions[i].label.size()), filter)) {
                 _visible.push_back(i);
             }
         }

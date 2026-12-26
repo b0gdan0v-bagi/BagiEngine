@@ -28,12 +28,22 @@ namespace BECore {
         static constexpr auto lit3DInstanced = "Lit3DInstanced"_intern;
         static constexpr auto lit3DShadowedInstanced = "Lit3DShadowedInstanced"_intern;
         static constexpr auto shadowDepth3DInstanced = "ShadowDepth3DInstanced"_intern;
+        // ShadowDepth3D.slang compiled with CUTOUT, INSTANCED and WIND: depth-only, with a fragment stage that discards below the alpha cutoff; bends its casters too
+        static constexpr auto shadowDepth3DCutoutInstanced = "ShadowDepth3DCutoutInstanced"_intern;
+        // The same compiled with WIND and INSTANCED: the casters the wind bends
+        static constexpr auto shadowDepth3DWindInstanced = "ShadowDepth3DWindInstanced"_intern;
         // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the last texture slot), an alpha cutoff, both sides lit
         static constexpr auto lit3DSurfaceInstanced = "Lit3DSurfaceInstanced"_intern;
         static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
+        // The two compiled with FADE, and ShadowDepth3D.slang with FADE, CUTOUT, INSTANCED and WIND: the passes of a fading instance set
+        static constexpr auto lit3DSurfaceFadeInstanced = "Lit3DSurfaceFadeInstanced"_intern;
+        static constexpr auto lit3DSurfaceShadowedFadeInstanced = "Lit3DSurfaceShadowedFadeInstanced"_intern;
+        static constexpr auto shadowDepth3DFadeInstanced = "ShadowDepth3DFadeInstanced"_intern;
         // Lit3D.slang compiled with SKINNED, SURFACE and INSTANCED: the vertices follow the joint matrices of the frame storage block
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
+        static constexpr auto lit3DSkinnedFade = "Lit3DSkinnedFade"_intern;
+        static constexpr auto lit3DSkinnedShadowedFade = "Lit3DSkinnedShadowedFade"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
         // The sky of the lit pass (Renderer3D): config/shaders/Sky.slang, a full-screen triangle that reads the environment texture by direction
         static constexpr auto sky = "Sky"_intern;
@@ -51,6 +61,46 @@ namespace BECore {
         static constexpr auto colorGradeLut = "ColorGradeLut"_intern;
         static constexpr auto colorGradeVignette = "ColorGradeVignette"_intern;
         static constexpr auto colorGradeLutVignette = "ColorGradeLutVignette"_intern;
+        // The views of the lit pass's depth (PostChain): config/shaders/SceneDepthView.slang compiled with SCENE_VIEW_DEPTH or SCENE_VIEW_NORMALS
+        static constexpr auto sceneDepthView = "SceneDepthView"_intern;
+        static constexpr auto sceneNormalView = "SceneNormalView"_intern;
+        // The view of the motion vectors (PostChain): SceneDepthView.slang compiled with SCENE_VIEW_MOTION
+        static constexpr auto sceneMotionView = "SceneMotionView"_intern;
+        // The motion of each pixel by the camera (MotionPass): config/shaders/CameraMotion.slang, a full-screen triangle over the lit depth
+        static constexpr auto cameraMotion = "CameraMotion"_intern;
+        // The temporal anti-aliasing of the post chain (TemporalChain): config/shaders/TemporalResolve.slang and TemporalSharpen.slang, each a
+        // full-screen triangle
+        static constexpr auto temporalResolve = "TemporalResolve"_intern;
+        static constexpr auto temporalSharpen = "TemporalSharpen"_intern;
+        // The motion of what moved by itself (MotionPass): config/shaders/ObjectMotion.slang, and the same compiled with SKINNED
+        static constexpr auto objectMotion = "ObjectMotion"_intern;
+        static constexpr auto objectMotionSkinned = "ObjectMotionSkinned"_intern;
+        // The motion of the instance sets the wind bends (MotionPass): ObjectMotion.slang compiled with WIND
+        static constexpr auto objectMotionWind = "ObjectMotionWind"_intern;
+        // The reactive share of the see-through instances and the billboards (MotionPass): config/shaders/MotionReactive.slang, its SKINNED and
+        // BILLBOARD forms
+        static constexpr auto motionReactive = "MotionReactive"_intern;
+        static constexpr auto motionReactiveSkinned = "MotionReactiveSkinned"_intern;
+        static constexpr auto motionReactiveBillboard = "MotionReactiveBillboard"_intern;
+        // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
+        static constexpr auto upscale = "Upscale"_intern;
+        // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang
+        static constexpr auto ambientOcclusion = "AmbientOcclusion"_intern;
+        static constexpr auto ambientOcclusionBlur = "AmbientOcclusionBlur"_intern;
+        // The depth of field passes (DepthOfFieldChain): config/shaders/DepthOfField.slang compiled with DOF_PREFILTER, DOF_GATHER, DOF_FILL or DOF_COMPOSITE
+        static constexpr auto depthOfFieldPrefilter = "DepthOfFieldPrefilter"_intern;
+        static constexpr auto depthOfFieldGather = "DepthOfFieldGather"_intern;
+        static constexpr auto depthOfFieldFill = "DepthOfFieldFill"_intern;
+        static constexpr auto depthOfFieldComposite = "DepthOfFieldComposite"_intern;
+        // The motion blur passes (MotionBlurChain): config/shaders/MotionBlur.slang compiled with MOTION_BLUR_TILE_X, _TILE_Y, _NEIGHBORS or _GATHER
+        static constexpr auto motionBlurTileX = "MotionBlurTileX"_intern;
+        static constexpr auto motionBlurTileY = "MotionBlurTileY"_intern;
+        static constexpr auto motionBlurNeighbors = "MotionBlurNeighbors"_intern;
+        static constexpr auto motionBlurGather = "MotionBlurGather"_intern;
+        // The decals over the lit depth (DecalPass): config/shaders/Decal3D.slang, the back faces of a box per decal, and the same compiled with
+        // SHADOWED
+        static constexpr auto decal3D = "Decal3D"_intern;
+        static constexpr auto decal3DShadowed = "Decal3DShadowed"_intern;
     };
 
     /// The type of one vertex attribute
@@ -97,7 +147,7 @@ namespace BECore {
     constexpr uint32_t kMaxDrawConstantsBytes = 128;
     constexpr uint32_t kConstantsAlignment = 16;
     constexpr size_t kMaxVertexAttributes = 10;
-    constexpr uint32_t kMaxTextureSlots = 7;
+    constexpr uint32_t kMaxTextureSlots = 8;
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);
     constexpr uint32_t kUnorm8x4Bytes = 4;

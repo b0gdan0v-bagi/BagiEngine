@@ -66,7 +66,23 @@ namespace BECore {
         }
 
         UIWebReport report;
-        const String xml = UIWebCompiler::Compile(*html, [&](StringView href) { return ReadVirtualFile(SiblingPath(path.ToStringView(), href)); }, report);
+        Vector<String> links;
+        const String xml = UIWebCompiler::Compile(
+            *html,
+            [&](StringView href) -> Optional<String> {
+                String linked = SiblingPath(path.ToStringView(), href);
+                if (linked.empty()) {
+                    return std::nullopt;
+                }
+                Optional<String> text = ReadVirtualFile(linked);
+                links.push_back(std::move(linked));  // also a missing one: it counts when it appears
+                return text;
+            },
+            report);
+        document->SetLinks(std::move(links));
+        if (report.broken || report.elements == 0) {
+            document->SetBroken();
+        }
         for (const UIWebIssue& issue : report.issues) {
             LOG_WARNING("UIWebDocumentLoader: '{}' {} line {}: {}", path.ToStringView(), issue.source, issue.line, issue.message);
         }

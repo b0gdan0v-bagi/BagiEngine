@@ -38,6 +38,11 @@ namespace BECore {
             return zone != nullptr ? zone->name : kNoZone;
         }
 
+        /// The name for a report, empty for an allocation made without one
+        [[nodiscard]] const char* NameLabel() const {
+            return name != nullptr ? name : "";
+        }
+
         static constexpr const char* kNoZone = "(no zone)";
     };
 

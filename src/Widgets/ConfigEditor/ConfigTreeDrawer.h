@@ -18,7 +18,7 @@ namespace BECore {
     /**
      * @brief Draws the XML tree of one config as ImGui tree nodes with a text field per attribute and text
      *
-     * The text mode of the Config Editor (the slot `configTree`): the tree is as deep as the file, which a format of elements cannot say. A field
+     * The text mode of a config's view: the tree is as deep as the file, which a format of elements cannot say. A field
      * shows the staged value or else the file's, and a value the person confirms with Enter is handed to the caller: the drawer stages nothing, and text
      * left without Enter is gone with the focus.
      * Every ImGui id comes from the path of the node, so the ids of its controls sit under whatever the caller pushed.

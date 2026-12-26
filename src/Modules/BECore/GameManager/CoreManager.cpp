@@ -25,9 +25,14 @@
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
+#include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/ImGuiInputControl.h>
 #include <BECore/Input/InputControl.h>
+#include <BECore/Input/InputMap.h>
+#include <BECore/Input/InputMapControl.h>
+#include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LoggerManager.h>
@@ -42,6 +47,8 @@
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Renderer/Render3D/ShaderReplacementCheck.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
@@ -49,13 +56,16 @@
 #include <BECore/Renderer/Shader/ShaderReloader.h>
 #include <BECore/Resource/AssetControl.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Scene/SceneControlImport.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -77,15 +87,19 @@
 #include <BECore/Tutorial/TutorialControl.h>
 #include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/UI/UIBoxTextureCache.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIControl.h>
+#include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -101,6 +115,19 @@ namespace BECore {
         /// Longest wait of an idle cycle: how late the window events and the requests of a client are looked at
         constexpr std::chrono::milliseconds kIdleWait{8};
 
+        /// The saver of a source of `editor_state` whose rows are the open documents of @p source
+        [[nodiscard]] EditorDocuments::Saver SaverOf(ContentDocumentSource& source) {
+            return [&source](StringView id) {
+                ContentDocument* const document = source.Find(id);
+                if (document == nullptr) {
+                    return;
+                }
+                if (const auto saved = document->Save(); !saved) {
+                    LOG_WARNING("Editor: {} not saved: {}", id, saved.error().message);
+                }
+            };
+        }
+
 #if !PLATFORM_WEB
         /// @p wait, or the @p seconds in which a service wants the loop back, if that is sooner
         [[nodiscard]] std::chrono::steady_clock::duration AtMost(std::chrono::steady_clock::duration wait, double seconds) {
@@ -112,19 +139,21 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _frameDemand(MakeUnique<FrameDemand>()),  //
-          _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
-          _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
-          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
-          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })), _widgetManager(MakeUnique<WidgetManager>()),
-          _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
-          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _remoteContent(MakeUnique<RemoteContent>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)),
+          _editorDocuments(MakeUnique<EditorDocuments>()), _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()),
+          _playSession(MakeUnique<PlaySession>()), _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)),
+          _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
+          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
+          _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _uiDocumentHotReload(MakeUnique<UIDocumentHotReload>(*_fileSystem, *_resourceManager)),
+          _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
+          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _renderQuality(MakeUnique<RenderQuality>()), _uiInput(MakeUnique<UIInput>()),
+          _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiChartData(MakeUnique<UIChartData>()), _uiWindows(MakeUnique<UIWindows>()), _uiStrings(MakeUnique<UIStrings>()),
+          _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _inputMap(MakeUnique<InputMap>()),
+          _cursorCapture(MakeUnique<CursorCapture>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()) {}
+          _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -174,6 +203,8 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
+        _uiDocumentHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
@@ -187,6 +218,16 @@ namespace BECore {
     UniquePtr<ConfigManager> CoreManager::SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>) {
         std::swap(_configManager, manager);
         return manager;
+    }
+
+    UniquePtr<ScriptStore> CoreManager::SwapScriptStoreForTest(UniquePtr<ScriptStore> store, PassKey<Tests::EngineEnvironment>) {
+        std::swap(_scriptStore, store);
+        return store;
+    }
+
+    UniquePtr<RemoteContent> CoreManager::SwapRemoteContentForTest(UniquePtr<RemoteContent> content, PassKey<Tests::EngineEnvironment>) {
+        std::swap(_remoteContent, content);
+        return content;
     }
 
     void CoreManager::UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>) {
@@ -205,6 +246,7 @@ namespace BECore {
             auto stackTraceHandler = New<BECore::StackTraceHandler>();
             stackTraceHandler->Initialize();
 
+            _remoteContent->Initialize();  // first: the folders it makes have to be there for the mounts
             _fileSystem->Initialize();
             TaskManager::GetInstance().Initialize(PassKey<CoreManager>{});
             _configManager->Initialize();
@@ -229,7 +271,9 @@ namespace BECore {
         _uiEnvironment->Initialize();
         _uiStrings->Initialize();
         _uiThemes->Initialize();
+        _inputMap->Reload();
         _audioManager->Initialize();
+        _renderQuality->Initialize();
 
         _controlService->SetPause(_pause.get());
         RegisterControlBuiltins(*_controlService);
@@ -247,7 +291,8 @@ namespace BECore {
         RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
-        RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
+        RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory, authoring);
+        RegisterSceneImportControl(*_controlService, activeScene, authoring, *_sceneEditHistory, *_fileSystem);
         const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
@@ -264,12 +309,15 @@ namespace BECore {
         RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, _contentDocuments.get(), _editorDocuments.get(),
                                                           editorRuns, listScenes, [] { return &GetFontAtlasLibrary().GetSettings(); }});
         RegisterInputControl(*_controlService);
+        RegisterInputMapControl(*_controlService, *_inputMap);
+        RegisterInputSequenceControl(*_controlService, *_inputMap);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
         RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterRenderQualityControl(*_controlService, *_renderQuality);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
@@ -280,19 +328,23 @@ namespace BECore {
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
         _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);
         _materialDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_materialDocuments));
-        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_materialDocuments)));
         _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
         _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
         // No panel holds these documents, so their unsaved edits reach editor_state from here
-        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_nodeFileDocuments)));
         _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
         _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
-        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        _uiFileRowsHandle =
+            MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_uiFileDocuments)));
         // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
-        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
+        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem, XmlShapeRegistry::GetInstance(), [] { return &GetConfigManager(); });
         _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
-        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
-        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
+        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(
+            _editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_xmlShapeDocuments)));
+        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {
@@ -309,6 +361,8 @@ namespace BECore {
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
             _modelHotReload->StartWatching(*_fileWatcher);
+            _textureHotReload->StartWatching(*_fileWatcher);
+            _uiDocumentHotReload->StartWatching(*_fileWatcher);
             _materialDocuments->StartWatching(*_fileWatcher);
             _shaderReloader->StartWatching(*_fileWatcher);
         }
@@ -339,6 +393,7 @@ namespace BECore {
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             _nodeFileSync->Update();                                 // and neither here, after a Stop too
             _resourceManager->Update();                              // in every frame kind, before the logic reads what a background load delivered
+            _remoteContent->Update(_resourceManager->GetPendingCount() == 0);
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)
@@ -364,6 +419,7 @@ namespace BECore {
             BE_PROFILE_SCOPE("Draw widgets");
             _widgetManager->DrawAll();  // ImGui::Render; the present follows in Application (RenderPresentEvent)
         }
+        _scriptStore->Flush(WriteDurability::Flushed);  // no disk sync in a frame
         _poolStringMonitor->EndFrame();
     }
 
@@ -377,6 +433,8 @@ namespace BECore {
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }
+        // Here and not with the input stage, so what was added during a pause or in the render stage reaches one game frame whole
+        _inputMap->LatchMouseMovement();
         // The game clock of the delayed tasks gets the same frame delta as the tweens below (the clamp and the manual clock apply)
         TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, _time->GetDeltaTime());
         {
@@ -403,6 +461,7 @@ namespace BECore {
         _controlService->Drain();
         _nodeFileSync->Update();
         _audioManager->Update(0.0f);  // the manual clock between steps: the music is still fed, its fades wait for game time
+        _scriptStore->Flush(WriteDurability::Flushed);
 #if !PLATFORM_WEB
         // Not in a page: it posts its requests from this very thread, so a wait could not be woken and would only hold the page up
         if (!_controlService->IsStepDue()) {
@@ -435,8 +494,9 @@ namespace BECore {
         sources.eventsPending = waiter != nullptr && waiter->HasPending();
         sources.workPending = _pause->IsStepDue() || _controlService->HasQueuedRequests() || _clipboard->HasPending() || (tasksRun && tasks.HasQueuedWork());
         // A fade moves by the frame time, of which a paused game has none
-        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic());
         sources.gamePaused = editing || paused;
+        // A game that polls a held input moves with no event to wake the loop
+        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic()) || (!sources.gamePaused && _inputMap->IsAnyHeld());
         if (tasksRun) {
             sources.wallDeadline = tasks.GetNextWallDeadline();
         }
@@ -475,7 +535,12 @@ namespace BECore {
 
     CoreManager::ShownState CoreManager::GetShownState() const {
         const SceneManager* scenes = _sceneManager.Get();
-        return {.strings = _uiStrings->GetVersion(), .themes = _uiThemes->GetVersion(), .vars = _uiVars->GetVersion(), .scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr};
+        return {.strings = _uiStrings->GetVersion(),
+                .themes = _uiThemes->GetVersion(),
+                .vars = _uiVars->GetVersion(),
+                .charts = _uiChartData->GetVersion(),
+                .windows = _uiWindows->GetVersion(),
+                .scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr};
     }
 
     void CoreManager::BeginDemandedFrame(std::chrono::steady_clock::time_point now) {
@@ -495,10 +560,13 @@ namespace BECore {
         _tweenManager->Clear();     // no callbacks: the scenes and what the setters point at may be going away
         _drawWriteLedger->Clear();  // it holds elements of canvases
         _audioManager->Shutdown();  // a backend still open here (none closed it at the clean-up) is closed before the task system goes
+        _scriptStore->Flush(WriteDurability::Synced);
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
+        _uiDocumentHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();

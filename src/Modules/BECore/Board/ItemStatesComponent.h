@@ -12,7 +12,7 @@ namespace BECore {
     struct ItemStateOverride {
         BE_CLASS(ItemStateOverride)
 
-        BE_REFLECT_FIELD PoolString node;       ///< the names of the children on the way from the root of the item, with `/` between them; empty: the root
+        BE_REFLECT_FIELD PoolString node;       ///< a node path below the root of the item (`SceneNodePath.h`); empty: the root
         BE_REFLECT_FIELD PoolString component;  ///< the type name; empty: the override says whether the node is visible
         BE_REFLECT_FIELD PoolString property;   ///< a reflection path in the component (`color`, `color.a`); empty for the visibility
         BE_REFLECT_FIELD String value;          ///< as a file writes it; `true` or `false` for the visibility, `r,g,b,a` for a color
@@ -47,12 +47,12 @@ namespace BECore {
         ItemStatesComponent() = default;
         ~ItemStatesComponent() override = default;
 
-        [[nodiscard]] const Vector<ItemState>& GetStates() const {
+        BE_CPP_ONLY("engine: ItemStateRun") [[nodiscard]] const Vector<ItemState>& GetStates() const {
             return _states;
         }
 
         /// The paths of the nodes that are invisible while no state shows them
-        [[nodiscard]] const Vector<PoolString>& GetHiddenNodes() const {
+        BE_CPP_ONLY("engine: ItemStateRun") [[nodiscard]] const Vector<PoolString>& GetHiddenNodes() const {
             return _hidden;
         }
 

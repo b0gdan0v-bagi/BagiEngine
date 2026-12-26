@@ -13,6 +13,7 @@ namespace BECore {
 
         constexpr StringView kNameAttribute = "name";
         constexpr StringView kElementsList = "elements";
+        constexpr StringView kVariantsList = "variants";
         constexpr StringView kElementName = "element";
 
         /// The list @p name of @p node; one that is missing is made where a save writes it: `<components>` ahead of `<children>`, which is last
@@ -107,14 +108,24 @@ namespace BECore {
         pugi::xml_node ElementListOf(pugi::xml_node canvas, Span<const PoolString> ownerNames, bool make) {
             if (ownerNames.empty()) {
                 const pugi::xml_node list = canvas.child(kElementsList.data());
-                return list || !make ? list : canvas.append_child(kElementsList.data());
+                if (list || !make) {
+                    return list;
+                }
+                // Where a save of the canvas writes them
+                const pugi::xml_node variants = canvas.child(kVariantsList.data());
+                return variants ? canvas.insert_child_before(kElementsList.data(), variants) : canvas.append_child(kElementsList.data());
             }
             pugi::xml_node owner = ElementByNames(canvas, ownerNames);
             if (!owner) {
                 return {};
             }
             const pugi::xml_node list = owner.child(kChildrenElementName.data());
-            return list || !make ? list : owner.append_child(kChildrenElementName.data());
+            if (list || !make) {
+                return list;
+            }
+            // A save writes the children of an element ahead of its components, the other way round than of a node
+            const pugi::xml_node components = owner.child(kComponentsElementName.data());
+            return components ? owner.insert_child_before(kChildrenElementName.data(), components) : owner.append_child(kChildrenElementName.data());
         }
 
         String PathText(Span<const PoolString> names) {
@@ -130,7 +141,7 @@ namespace BECore {
 
     StructureEdit InsertComponent(pugi::xml_node node, const IComponent& live, size_t at) {
         const StringView type = TypeNameOf(live);
-        if (FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, 0).element) {
+        if (!live.AllowsSeveral() && FindComponentElement(node, type, 0)) {
             return std::unexpected(Format("a component of the class '{}' is there", type));
         }
         const pugi::xml_document written = ElementOf(live);
@@ -138,9 +149,9 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit RemoveComponent(pugi::xml_node node, StringView type) {
+    StructureEdit RemoveComponent(pugi::xml_node node, StringView type, size_t ordinal) {
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }
@@ -149,10 +160,10 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live) {
+    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live, size_t ordinal) {
         const StringView type = TypeNameOf(live);
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }
@@ -195,10 +206,20 @@ namespace BECore {
             ++position;
         }
         for (size_t before = position; before-- > 0;) {
-            const StringView type = TypeNameOf(*components[before]);
-            size_t ordinal = 0;
-            for (size_t earlier = 0; earlier < before; ++earlier) {
-                ordinal += TypeNameOf(*components[earlier]) == type ? 1 : 0;
+            const IComponent& partner = *components[before];
+            const StringView type = TypeNameOf(partner);
+            const auto isOfType = [type](const IntrusivePtr<IComponent>& other) { return TypeNameOf(*other) == type; };
+            size_t ordinal = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before), isOfType));
+            // The n-th of an identity: InstanceOverrides may pair another twin of it, which here only moves the place of the insert among them
+            if (partner.AllowsSeveral() && (eastl::count_if(components.begin(), components.end(), isOfType) > 1 || FindComponentElement(node, type, 1))) {
+                const PoolString identity = SeveralIdentityOf(partner);
+                const size_t nth = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before),
+                                                                       [&](const IntrusivePtr<IComponent>& other) { return isOfType(other) && SeveralIdentityOf(*other) == identity; }));
+                const Optional<size_t> held = FindIdentityOrdinal(node, type, identity.ToStringView(), nth);
+                if (!held) {
+                    continue;
+                }
+                ordinal = *held;
             }
             if (const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal); found.element) {
                 return found.place + 1;
@@ -234,6 +255,29 @@ namespace BECore {
         return FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, ordinal).element;
     }
 
+    Optional<size_t> FindIdentityOrdinal(pugi::xml_node node, StringView type, StringView identity, size_t nth) {
+        for (size_t ordinal = 0;; ++ordinal) {
+            const pugi::xml_node component = FindComponentElement(node, type, ordinal);
+            if (!component) {
+                return {};
+            }
+            if (StringView(component.attribute(kSeveralIdentityAttribute.data()).value()) == identity && nth-- == 0) {
+                return ordinal;
+            }
+        }
+    }
+
+    size_t CountIdentityAhead(pugi::xml_node node, StringView type, StringView identity, size_t place) {
+        size_t count = 0;
+        pugi::xml_node component = node.child(kComponentsElementName.data()).child(kComponentElementName.data());
+        for (; component && place > 0; component = component.next_sibling(kComponentElementName.data()), --place) {
+            if (StringView(component.attribute(kComponentTypeAttribute.data()).value()) == type && StringView(component.attribute(kSeveralIdentityAttribute.data()).value()) == identity) {
+                ++count;
+            }
+        }
+        return count;
+    }
+
     pugi::xml_node FindCanvasElement(pugi::xml_node canvas, Span<const PoolString> names) {
         return ElementByNames(canvas, names);
     }
@@ -255,9 +299,7 @@ namespace BECore {
         }
         pugi::xml_node list = element.parent();
         list.remove_child(element);
-        if (!list.first_child() && list.parent() == canvas) {
-            canvas.remove_child(list);
-        }
+        DropIfEmpty(list.parent(), list.name());
         return {};
     }
 
@@ -292,6 +334,7 @@ namespace BECore {
             return std::unexpected(Format("the element '{}' holds no component of the class '{}'", PathText(names), type));
         }
         list.remove_child(found.element);
+        DropIfEmpty(element, kComponentsElementName);
         return {};
     }
 

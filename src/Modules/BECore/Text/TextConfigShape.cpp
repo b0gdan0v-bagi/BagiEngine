@@ -10,6 +10,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kStem = "TextConfig";
+        constexpr StringView kNewText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<TextConfig>\n</TextConfig>\n";
 
         const XmlShape& FaceShape() {
             static const XmlShape shape{
@@ -21,7 +22,8 @@ namespace BECore {
         }
 
         const XmlShape& FamilyShape() {
-            static const XmlShape shape{.attributes = {{.name = "name", .required = true}}, .lists = {{.name = "faces", .element = "face", .shape = &FaceShape()}}};
+            static const XmlShape shape{.attributes = {{.name = "name", .required = true}, {.name = "fallback"}, {.name = "baselineShift"}},
+                                        .lists = {{.name = "faces", .element = "face", .shape = &FaceShape()}}};
             return shape;
         }
 
@@ -81,6 +83,74 @@ namespace BECore {
             }
         }
 
+        [[nodiscard]] Vector<StringView> FamilyListOf(const XmlShapeElement& element) {
+            Vector<StringView> names;
+            if (const String* list = element.FindAttribute("fallback")) {
+                for (const StringView name : SplitFamilyList(StringView(*list))) {
+                    names.push_back(name);
+                }
+            }
+            return names;
+        }
+
+        void AddOnce(Vector<StringView>& names, StringView name) {
+            if (eastl::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
+        }
+
+        /// Every name of a `fallback` is a family of the table, and no chain that TextSettings::ResolveFontChain makes loses a font for lack of room
+        void CheckFallbacks(const XmlShapeElement& root, Vector<String>& problems) {
+            const Vector<XmlShapeElement>* families = root.FindList("families");
+            Vector<StringView> table;
+            for (size_t i = 0; families != nullptr && i < families->size(); ++i) {
+                if (const String* name = (*families)[i].FindAttribute("name")) {
+                    table.push_back(StringView(*name));
+                }
+            }
+            const auto checkNames = [&table, &problems](const Vector<StringView>& names, StringView where) {
+                for (const StringView name : names) {
+                    if (eastl::find(table.begin(), table.end(), name) == table.end()) {
+                        problems.push_back(Format("{}fallback: '{}' is no family of the table", where, name));
+                    }
+                }
+            };
+
+            const Vector<StringView> everyText = FamilyListOf(root);
+            checkNames(everyText, "");
+            // A text of a `fontPath`: the path, then the root fallbacks
+            Vector<StringView> ofPath;
+            for (const StringView name : everyText) {
+                AddOnce(ofPath, name);
+            }
+            if (ofPath.size() + 1 > FontChain::kMaxFonts) {
+                problems.push_back(Format("fallback: a chain of a font path holds {} fonts, at most {}", ofPath.size() + 1, FontChain::kMaxFonts));
+            }
+
+            for (size_t i = 0; families != nullptr && i < families->size(); ++i) {
+                const XmlShapeElement& family = (*families)[i];
+                if (const String* shift = family.FindAttribute("baselineShift"); shift && !StringUtils::ParseNumber<float>(StringView(*shift))) {
+                    problems.push_back(Format("families[{}]: baselineShift '{}' is not a number", i, *shift));
+                }
+                const String* name = family.FindAttribute("name");
+                if (IsBlank(name)) {
+                    continue;
+                }
+                const Vector<StringView> own = FamilyListOf(family);
+                checkNames(own, Format("families[{}].", i));
+                Vector<StringView> chain{StringView(*name)};
+                for (const StringView other : own) {
+                    AddOnce(chain, other);
+                }
+                for (const StringView other : everyText) {
+                    AddOnce(chain, other);
+                }
+                if (chain.size() > FontChain::kMaxFonts) {
+                    problems.push_back(Format("families[{}]: its chain holds {} fonts, at most {}", i, chain.size(), FontChain::kMaxFonts));
+                }
+            }
+        }
+
         void CheckPreload(const XmlShapeElement& root, Vector<String>& problems) {
             const Vector<XmlShapeElement>* ranges = root.FindList("preload");
             if (ranges == nullptr) {
@@ -104,7 +174,8 @@ namespace BECore {
     const XmlShape& GetTextConfigShape() {
         static const XmlShape shape{.attributes = {{.name = "defaultFont"},
                                                    {.name = "defaultFamily"},
-                                                   {.name = "pageSize", .kind = XmlAttributeKind::Unsigned, .range = XmlShapeRange{FontAtlas::kMinPageSize, TextSettingsLimits::kMaxPageSize}}},
+                                                   {.name = "pageSize", .kind = XmlAttributeKind::Unsigned, .range = XmlShapeRange{FontAtlas::kMinPageSize, TextSettingsLimits::kMaxPageSize}},
+                                                   {.name = "fallback"}},
                                     .lists = {{.name = "families", .element = "family", .wrapper = "families", .shape = &FamilyShape()},
                                               {.name = "preload", .element = "range", .wrapper = "preload", .shape = &RangeShape()}}};
         return shape;
@@ -117,13 +188,14 @@ namespace BECore {
             problems.push_back(Format("pageSize: {} is outside {} to {}", *pageSize, FontAtlas::kMinPageSize, TextSettingsLimits::kMaxPageSize));
         }
         CheckFamilies(root, problems);
+        CheckFallbacks(root, problems);
         CheckPreload(root, problems);
         return problems;
     }
 
     void AddTextConfigShape(XmlShapeRegistry& registry) {
         if (registry.FindByStem(kStem) == nullptr) {
-            registry.Register({.stem = kStem, .projectFile = {}, .rootElement = "TextConfig", .shape = &GetTextConfigShape(), .check = CheckTextConfig});
+            registry.Register({.stem = kStem, .projectFile = {}, .rootElement = "TextConfig", .shape = &GetTextConfigShape(), .check = CheckTextConfig, .newText = kNewText});
         }
     }
 

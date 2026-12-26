@@ -2,15 +2,12 @@
 
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/AnimatorComponent.h>
-#include <BECore/Scene/Spatial/Camera3DComponent.h>
-#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
-#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Events/SceneEvents.h>
 #include <Generated/StressCrowdComponent.gen.hpp>
 #include <Stress/CrowdField.h>
 #include <Stress/StressContext.h>
-#include <Stress/StressPost.h>
+#include <Stress/StressViewFlags.h>
 
 namespace BECore::Stress {
 
@@ -43,13 +40,7 @@ namespace BECore::Stress {
             return;
         }
         if (_builtVersion == 0) {
-            if (context->GetSettings().noShadow) {
-                DropShadow();
-            }
-            if (context->GetSettings().noCulling) {
-                DropCulling();
-            }
-            ApplyPost(context->GetSettings().post);
+            ApplyStressViewFlags(GetScene(), context->GetSettings(), _lut);
             if (context->GetSettings().lod) {
                 _model = _lodModel;
             }
@@ -104,43 +95,6 @@ namespace BECore::Stress {
             animator->SetTime(placement.startTime, CrowdNames::upperBody);
         }
         _characters.push_back(std::move(character));
-    }
-
-    void StressCrowdComponent::DropCulling() {
-        // The system is there: the camera of the scene file made it
-        if (SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>()) {
-            spatial->SetCullingEnabled(false);
-        }
-    }
-
-    void StressCrowdComponent::ApplyPost(const StressPost& post) {
-        if (!post.tonemap) {
-            return;  // no step: the camera keeps what the scene file says
-        }
-        const PostSettings settings = MakePostSettings(post);
-        for (const auto& node : GetScene().GetRootNode().GetChildren()) {
-            if (const auto camera = node->GetComponent<Camera3DComponent>()) {
-                camera->_tonemap = settings.tonemap;
-                camera->_exposure = settings.exposure;
-                camera->_bloomStrength = settings.bloom.strength;
-                camera->_bloomThreshold = settings.bloom.threshold;
-                camera->_bloomKnee = settings.bloom.knee;
-                camera->_bloomLevels = settings.bloom.levels;
-                camera->_fxaa = settings.ldr.fxaa;
-                camera->_lutTexture = post.lut ? _lut : PoolString();
-                camera->_lutStrength = settings.ldr.grade.strength;
-                camera->_vignetteStrength = settings.ldr.vignette.strength;
-                camera->_vignetteRadius = settings.ldr.vignette.radius;
-            }
-        }
-    }
-
-    void StressCrowdComponent::DropShadow() {
-        for (const auto& node : GetScene().GetRootNode().GetChildren()) {
-            if (const auto light = node->GetComponent<DirectionalLightComponent>()) {
-                light->_castShadow = false;
-            }
-        }
     }
 
 }  // namespace BECore::Stress

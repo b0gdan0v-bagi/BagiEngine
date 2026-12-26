@@ -19,6 +19,7 @@ from app_process import free_port
 
 TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
+NOTED_SCREENSHOT_SIZE = 65  # the fake game's picture of this size comes with a note
 
 
 def answered(result) -> dict:
@@ -43,7 +44,10 @@ def echo_handler(method: str, params: dict | None):
     if method in ("play", "stop"):
         return {"playState": "Play" if method == "play" else "Edit"}
     if method == "screenshot":
-        return {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
+        picture = {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
+        if (params or {}).get("maxSize") == NOTED_SCREENSHOT_SIZE:
+            picture["note"] = "no 3D here"
+        return picture
     if method == "ui_tree":
         return {"scene": "Fake", "canvases": []}
     if method in ("scene_tree", "scene_get"):
@@ -58,6 +62,8 @@ def echo_handler(method: str, params: dict | None):
         if (params or {}).get("name") == "Nothing":
             raise FakeError("not_found", "no element named 'Nothing'")
         return {"clicked": (params or {}).get("name"), "params": params}
+    if method == "ui_back":
+        return {"taken": True}
     if method == "ui_type":
         if (params or {}).get("name") == "Nothing":
             raise FakeError("not_text_field", "'Nothing' is not a text field")
@@ -66,6 +72,8 @@ def echo_handler(method: str, params: dict | None):
         if not isinstance((params or {}).get("x"), (int, float)):
             raise FakeError("invalid_params", "'x' and 'y' have to be finite numbers")
         return {"consumed": False, "params": params}
+    if method in ("key_down", "key_up", "input_action", "mouse_move", "input_state"):
+        return {"actions": [], "axes": [], "params": params}
     if method == "scene_click":
         if (params or {}).get("node") == "Hidden":
             raise FakeError("not_clickable", "node 'Hidden' cannot be clicked: its meshes are hidden")
@@ -278,13 +286,13 @@ def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_ex
     description = session.launch(str(fake_game_exe))
     assert description["activeApp"] == "Fake"
     assert description["status"]["manualClock"] is True
-    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock", "--test-values"]
     assert "listening on" in session.app_log()
 
 
 def test_launch_can_ask_for_a_window_on_the_real_clock(session, fake_game_exe):
     session.launch(str(fake_game_exe), headless=False, manual_clock=False)
-    assert session.call("get_state")["state"]["flags"] == ["--control"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--test-values"]
     assert session.call("status")["manualClock"] is False
 
 
@@ -293,7 +301,7 @@ def test_launch_starts_the_window_at_a_size_and_a_density(session, fake_game_exe
     window = description["status"]["window"]
     assert (window["width"], window["height"], window["density"]) == (390, 844, 3.0)
     assert (window["outputWidth"], window["outputHeight"]) == (1170, 2532)
-    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock", "--test-values"]
 
 
 def test_launch_without_a_window_flag_leaves_the_size_of_the_game(session, fake_game_exe):
@@ -377,18 +385,19 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
-    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "app_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
-    "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
+    "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window", "state_dump", "state_load",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
     "scene_tree", "scene_find", "scene_get", "scene_set", "play", "stop",
-    "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_duplicate_node", "scene_add_component", "scene_remove_component",
+    "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_duplicate_node", "scene_add_component", "scene_remove_component", "scene_move_component",
+    "scene_import_layout",
     "scene_list_insert", "scene_list_remove", "scene_snapshot", "scene_put", "undo", "redo", "history", "edit_begin", "edit_commit", "edit_rollback",
     "scene_pick", "scene_save",
     "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "doc_snapshot", "doc_save",
     "get_property", "set_property", "call_method", "list_types", "describe_type", "schema",
     "guide", "project_new",
-    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile",
+    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile", "script_state",
 }
 
 
@@ -414,10 +423,14 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             refused = await client.call_tool("perform_action", {"action": {"type": "bad"}})
             assert refused.is_error and "illegal_action" in refused.content[0].text
 
+            noted = await client.call_tool("screenshot", {"max_size": NOTED_SCREENSHOT_SIZE})
+            assert [part.type for part in noted.content] == ["image", "text"] and noted.content[1].text == "no 3D here"
+
             picture = await client.call_tool("screenshot", {"max_size": 64})
             assert not picture.is_error
             assert picture.content[0].type == "image" and picture.content[0].mime_type == "image/png"
             assert base64.b64decode(picture.content[0].data) == b"\x89PNG-fake"
+            assert len(picture.content) == 1
 
             stepped = await client.call_tool("step", {"frames": 2})
             assert not stepped.is_error
@@ -455,6 +468,9 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             missing = await client.call_tool("ui_click", {"name": "Nothing"})
             assert missing.is_error and "not_found" in missing.content[0].text
 
+            back = await client.call_tool("ui_back", {})
+            assert not back.is_error and answered(back)["taken"] is True
+
             typed = await client.call_tool("ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"], "clear": True, "canvas": "Debug"})
             assert not typed.is_error
             assert not (await client.call_tool("ui_type", {"text": "a"})).is_error
@@ -467,6 +483,14 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             assert not right.is_error
             badpoint = await client.call_tool("click_at", {"x": "left", "y": 2})
             assert badpoint.is_error
+
+            held = await client.call_tool("key_down", {"key": "Space"})
+            assert not held.is_error and "actions" in held.content[0].text
+            assert not (await client.call_tool("key_up", {"key": "Space"})).is_error
+            assert not (await client.call_tool("input_action", {"name": "Jump"})).is_error
+            assert not (await client.call_tool("input_action", {"name": "MoveX", "value": 0})).is_error
+            assert not (await client.call_tool("mouse_move", {"dx": 0, "capture": False})).is_error
+            assert not (await client.call_tool("input_state", {})).is_error
 
             named = await client.call_tool("scene_click", {"node": "Hand/Tile"})
             assert not named.is_error and "takenBy" in named.content[0].text
@@ -521,6 +545,9 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
         {"frames": 5, "limit": 0, "query": "ui", "source": "adopted", "record": False, "reset": True},
     ]
     assert requests_of(server, "click_at")[:2] == [{"x": 10, "y": 20}, {"x": 1.5, "y": 2, "space": "scene", "button": "right", "which": 3}]
+    assert requests_of(server, "key_down") == requests_of(server, "key_up") == [{"key": "Space"}]
+    assert requests_of(server, "input_action") == [{"name": "Jump"}, {"name": "MoveX", "value": 0}]
+    assert requests_of(server, "mouse_move") == [{"dx": 0, "capture": False}]
     assert requests_of(server, "scene_click")[:2] == [{"node": "Hand/Tile"}, {"node": 7, "button": "right", "which": 3}]
     assert requests_of(server, "log_since")[0] == {"mark": 5, "level": "error"}
     assert requests_of(server, "log_subscribe") == [{"enabled": True, "level": "warning"}]

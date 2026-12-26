@@ -64,8 +64,8 @@ namespace BECore::Tests {
             shader.name = kShader;
             shader.reflection.drawConstantsSize = 32;
             shader.reflection.parameters = {{.name = "tint", .offset = 0, .components = 4, .color = true}, {.name = "speed", .offset = 16, .components = 1, .defaultValue = {3.0f}}};
-            shader.reflection.textureNames = {"baseColor", "foam", "shadowMap"};
-            shader.reflection.textureSlots = 3;
+            shader.reflection.textureNames = {"baseColor", "foam", "shadowMap", "ambientOcclusionMap"};
+            shader.reflection.textureSlots = 4;
             _shaders.Add(std::move(shader));
 
             _document = MakeUnique<MaterialDocument>(_fileSystem, _shaders, "assets/water.material.xml"_intern);
@@ -151,6 +151,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("parameters.speed.y"), "not_found");
         EXPECT_EQ(Get("parameters.unheardOf"), "not_found");
         EXPECT_EQ(Get("textures.shadowMap.texturePath"), "not_found");
+        EXPECT_EQ(Get("textures.ambientOcclusionMap.texturePath"), "not_found");
         EXPECT_EQ(Get("textures.foam.name"), "not_found");
         EXPECT_EQ(Get("name"), "not_found");
         EXPECT_EQ(Get("parameters[0]"), "not_found");
@@ -318,6 +319,39 @@ namespace BECore::Tests {
         EXPECT_EQ(saved, expected);
     }
 
+    TEST_F(MaterialDocumentTest, AWrapIsSavedAsItsOwnAttributeAndLeftOutAtClamp) {
+        ASSERT_EQ(Set("textures.foam.wrapU", "Repeat"), "");
+        String expected = kFile;
+        expected.replace(expected.find(R"(spriteId="Foam")"), 15, R"(spriteId="Foam" wrapU="Repeat")");
+        EXPECT_EQ(Saved(), expected);
+
+        ASSERT_EQ(Set("textures.foam.wrapU", "Clamp"), "");
+        EXPECT_EQ(Saved(), kFile);
+    }
+
+    TEST_F(MaterialDocumentTest, AWrapStaysOverAChangeOfThePictureAndGoesWithTheItem) {
+        EXPECT_EQ(Get("textures.baseColor.wrapV"), R"("Clamp")");
+        EXPECT_EQ(Set("textures.foam.wrapV", "Tile"), "out_of_range");
+        // No picture, so there is no item to keep it
+        ASSERT_EQ(Set("textures.baseColor.wrapV", "Mirror"), "");
+        EXPECT_EQ(Get("textures.baseColor.wrapV"), R"("Clamp")");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+
+        ASSERT_EQ(Set("textures.foam.wrapV", "Mirror"), "");
+        ASSERT_EQ(Set("textures.foam.texturePath", "assets/foam.png"), "");
+        ASSERT_EQ(Set("textures.foam.spriteId", ""), "");
+        EXPECT_EQ(Get("textures.foam.wrapV"), R"("Mirror")");
+
+        // A put replaces the item whole
+        ASSERT_EQ(Put("textures.foam", R"({"texturePath":"assets/foam.png","wrapU":"Repeat"})"), "changed");
+        EXPECT_EQ(Snapshot("textures.foam"), R"({"set":true,"spriteId":"","texturePath":"assets/foam.png","wrapU":"Repeat","wrapV":"Clamp"})");
+        EXPECT_EQ(Put("textures.foam", R"({"texturePath":"assets/foam.png","wrapU":"Tile"})"), "out_of_range");
+        EXPECT_EQ(Get("textures.foam.wrapU"), R"("Repeat")");
+
+        ASSERT_EQ(Set("textures.foam.texturePath", ""), "");
+        EXPECT_EQ(Get("textures.foam.wrapU"), R"("Clamp")");
+    }
+
     TEST_F(MaterialDocumentTest, TheSnapshotIsTheInterfaceOfTheShaderAndWhatTheFileAddsToIt) {
         const JsonDoc whole(Snapshot());
         const JsonView root = whole.Root();
@@ -337,7 +371,7 @@ namespace BECore::Tests {
         const JsonDoc speed(Snapshot("parameters.speed"));
         EXPECT_EQ(Snapshot("parameters.speed"), "3.0");
         EXPECT_EQ(Snapshot("parameters.tint"), R"({"color":true,"components":4,"set":true,"x":0.25,"y":0.5,"z":0.75,"w":0.5})");
-        EXPECT_EQ(Snapshot("textures.foam"), R"({"set":true,"spriteId":"Foam","texturePath":""})");
+        EXPECT_EQ(Snapshot("textures.foam"), R"({"set":true,"spriteId":"Foam","texturePath":"","wrapU":"Clamp","wrapV":"Clamp"})");
         EXPECT_EQ(Snapshot("textures.shadowMap"), "not_found");
     }
 

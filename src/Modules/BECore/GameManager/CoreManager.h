@@ -22,6 +22,7 @@ namespace BECore {
     class ContentDocuments;
     class ContentDocumentsHandle;
     class ControlService;
+    class CursorCapture;
     class DrawWriteLedger;
     class EventsProviderManager;
     class FileSystem;
@@ -33,6 +34,7 @@ namespace BECore {
     struct FramePlan;
     struct FrameSources;
     class FrameStatsCollector;
+    class InputMap;
     class PlayPause;
     class AppLifecycle;
     class Device;
@@ -42,6 +44,8 @@ namespace BECore {
     class MainWindowManager;
     class PlaySession;
     class PoolStringMonitor;
+    class RemoteContent;
+    class RenderQuality;
     class RendererManager;
     class ResourceManager;
     class Scene;
@@ -49,12 +53,15 @@ namespace BECore {
     class NodeFileImages;
     class NodeFileSync;
     class ModelHotReload;
+    class TextureHotReload;
+    class UIDocumentHotReload;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
     class MaterialDocumentSource;
     class SceneEditHistory;
     class SceneManager;
+    class ScriptStore;
     class ShaderCache;
     class ShaderLibrary;
     class ShaderReloader;
@@ -65,11 +72,13 @@ namespace BECore {
     class Time;
     class TutorialHub;
     class TweenManager;
+    class UIChartData;
     class UIEnvironment;
     class UIInput;
     class UIStrings;
     class UIThemes;
     class UIVars;
+    class UIWindows;
     class WidgetManager;
 
     namespace Tests {
@@ -103,6 +112,11 @@ namespace BECore {
             return *GetInstance()._fileSystem;
         }
 
+        /// The files a web page downloads when somebody needs them (`FileSystem/CLAUDE.md`, "Files a page does not carry"). Main thread only
+        static RemoteContent& GetRemoteContent() {
+            return *GetInstance()._remoteContent;
+        }
+
         static ConfigManager& GetConfigManager() {
             return *GetInstance()._configManager;
         }
@@ -132,6 +146,11 @@ namespace BECore {
         }
 
         static const IntrusivePtr<IRenderer>& GetRenderer();
+
+        /// The quality level of the 3D picture, which limits what a scene asks for (`Renderer/Render3D/RenderQuality.h`). Main thread only
+        static RenderQuality& GetRenderQuality() {
+            return *GetInstance()._renderQuality;
+        }
 
         static SceneManager& GetSceneManager() {
             return *GetInstance()._sceneManager;
@@ -241,7 +260,7 @@ namespace BECore {
             return *GetInstance()._nodeFileImages;
         }
 
-        /// Takes changed node files into the loaded scenes while those are edited (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
+        /// Takes changed node files into the loaded scenes, edited or running (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
         static NodeFileSync& GetNodeFileSync() {
             return *GetInstance()._nodeFileSync;
         }
@@ -251,13 +270,38 @@ namespace BECore {
             return *GetInstance()._modelHotReload;
         }
 
+        /// Takes changed images of `assets` into the cached textures (`Resource/CLAUDE.md`, "Reload of a changed image"). Main thread only
+        static TextureHotReload& GetTextureHotReload() {
+            return *GetInstance()._textureHotReload;
+        }
+
+        /// Takes changed screen files of `assets` into the canvases that show them (`UI/CLAUDE.md`, "A changed screen file"). Main thread only
+        static UIDocumentHotReload& GetUIDocumentHotReload() {
+            return *GetInstance()._uiDocumentHotReload;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
         }
 
+        /// The values scripts keep between launches (`Save/CLAUDE.md`, "The script store"); in memory only until the application says where. Main thread only
+        static ScriptStore& GetScriptStore() {
+            return *GetInstance()._scriptStore;
+        }
+
         static UIInput& GetUIInput() {
             return *GetInstance()._uiInput;
+        }
+
+        /// The held actions and axes of the keys, the mouse and the gamepads (`Input/InputMap.h`). Main thread only
+        static InputMap& GetInputMap() {
+            return *GetInstance()._inputMap;
+        }
+
+        /// Whether the cursor is captured for mouse look (`Input/CursorCapture.h`). Main thread only
+        static CursorCapture& GetCursorCapture() {
+            return *GetInstance()._cursorCapture;
         }
 
         /// The action names of the components (`Input/ActionsLibrary.h`). Main thread only
@@ -277,6 +321,16 @@ namespace BECore {
         /// The variables that UI text is bound to (`text="Score: {score}"`)
         static UIVars& GetUIVars() {
             return *GetInstance()._uiVars;
+        }
+
+        /// The series of points that charts draw (`UIChartData`)
+        static UIChartData& GetUIChartData() {
+            return *GetInstance()._uiChartData;
+        }
+
+        /// The window stack and the pop-up queue of the app (`UIWindowLayer` shows them)
+        static UIWindows& GetUIWindows() {
+            return *GetInstance()._uiWindows;
         }
 
         /// The string table of the UI (`text="{#menu.start}"`), loaded from `config/UIStrings.xml` when the game ships one
@@ -309,6 +363,9 @@ namespace BECore {
         // A test reads a config of its own (a clip by name) through CoreManager::GetConfigManager(): it hands its manager over here and gets the one
         // it replaced, which it hands back at the end. Nothing keeps a pointer to the manager in the test executable (no file watcher)
         UniquePtr<ConfigManager> SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>);
+        UniquePtr<ScriptStore> SwapScriptStoreForTest(UniquePtr<ScriptStore> store, PassKey<Tests::EngineEnvironment>);
+        // A test puts an index and a backend of its own in place of a page's
+        UniquePtr<RemoteContent> SwapRemoteContentForTest(UniquePtr<RemoteContent> content, PassKey<Tests::EngineEnvironment>);
 
         // The part of OnGameCycle that a pause skips (game time of the tasks, tasks, tweens, scene update), so a test can run it without a window and the widgets
         void UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>);
@@ -345,7 +402,7 @@ namespace BECore {
 
     private:
         // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ShaderLibrary, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the
-        // builtin control methods
+        // render quality, the builtin control methods
         void InitializeCoreServices();
 
         // `FileWatcher::Update` and what takes its changes outside the callbacks, asking for a frame when either did something
@@ -361,6 +418,8 @@ namespace BECore {
             uint64_t strings = 0;
             uint64_t themes = 0;
             uint64_t vars = 0;
+            uint64_t charts = 0;
+            uint64_t windows = 0;
             const Scene* scene = nullptr;
 
             bool operator==(const ShownState&) const = default;
@@ -375,6 +434,7 @@ namespace BECore {
         UniquePtr<FrameDemand> _frameDemand;  // first, so destroyed last: what holds a token of it (a tween, a widget, a component) goes before
         UniquePtr<CommandLine> _commandLine;
         UniquePtr<FileSystem> _fileSystem;
+        UniquePtr<RemoteContent> _remoteContent;        // before the scenes and their components, which hold its files
         UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
         UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
         UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
@@ -387,21 +447,28 @@ namespace BECore {
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
         UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
-        UniquePtr<ModelHotReload> _modelHotReload;  // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<ModelHotReload> _modelHotReload;            // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<TextureHotReload> _textureHotReload;        // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<UIDocumentHotReload> _uiDocumentHotReload;  // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<WidgetManager> _widgetManager;
         UniquePtr<EventsProviderManager> _eventsProviderManager;
         UniquePtr<Clipboard> _clipboard;
         UniquePtr<AudioManager> _audioManager;
         UniquePtr<MainWindowManager> _mainWindowManager;
         UniquePtr<RendererManager> _rendererManager;
+        UniquePtr<RenderQuality> _renderQuality;
         // Declared before _sceneManager, so they outlive the scenes: a canvas unregisters from UIInput when its scene is destroyed
         UniquePtr<UIInput> _uiInput;
         UniquePtr<UIEnvironment> _uiEnvironment;
         UniquePtr<UIVars> _uiVars;
+        UniquePtr<UIChartData> _uiChartData;
+        UniquePtr<UIWindows> _uiWindows;
         UniquePtr<UIStrings> _uiStrings;
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;
         UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
+        UniquePtr<InputMap> _inputMap;              // after _actionsLibrary, which its names go into, and before _sceneManager, whose components read it
+        UniquePtr<CursorCapture> _cursorCapture;
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it
@@ -420,6 +487,7 @@ namespace BECore {
         UniquePtr<FrameStatsCollector> _frameStats;
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
+        UniquePtr<ScriptStore> _scriptStore;
         UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
         UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods

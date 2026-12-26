@@ -4,7 +4,7 @@
     python tools/control/tests/mcp_smoke.py --exe build/macos-debug/bin/BagiStress
 
 The client connects in its default mode with the token the editor wrote into its user folder, reads the tool list of `assets/mcp/editor.json`, adds
-a node and undoes it, and takes a screenshot. It finds a command row, runs it and is refused one that starts a program or ends the editor, plays,
+a node and undoes it, and takes a screenshot. It finds a command row, runs it and is refused one of the terminal, plays,
 steps, takes the window's picture and the log since a mark, and stops. It writes a script, attaches it to a node and reads in the script log what it
 printed once the game plays. A request with no token, or with an `Origin`, is turned away. The editor runs with a content overlay, so the scripts
 stay out of the checkout.
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
-from schema_to_luals import class_block  # noqa: E402
+from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
@@ -58,8 +58,8 @@ KEY_PANEL_COMMAND = "view.stringTable"
 KEY_BIND = "strings.keyInput"
 KEY_ADD_COMMAND = "stringTable.addKey"
 KEY_NAME = "mcp.smoke.key"
-DENIED_PANEL = "McpConnectPanel"
-DENIED_COMMAND = "file.quit"
+DENIED_PANEL = "NewChatPanel"
+DENIED_COMMAND = "terminal.newChat"
 LONG_COMMAND = "export.start"  # read, never run
 STEP_FRAMES = 3
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -132,6 +132,14 @@ def check_annotations(client: BagiControlClient) -> None:
             check(text == expected, f"script_guide of {name} differs from schema_to_luals.py:\n{text}\n--- expected ---\n{expected}")
             compared += 1
     check(compared > 0, "script_guide gave no annotation to compare")
+    index = client.call("script_guide", {})["text"]
+    check(INPUT_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `input`:\n{index}")
+    check(STORE_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.store`:\n{index}")
+    check(VARS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.vars`:\n{index}")
+    check(NODE_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on the scene nodes:\n{index}")
+    check(SCRIPT_CALLS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on script events, calls and elements:\n{index}")
+    check(APP_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.audio`, `bagi.quality`, `bagi.theme` and `bagi.takeBack`:\n{index}")
+    check(TURN_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.turn`:\n{index}")
 
 
 async def check_scripts(call, overlay: Path) -> None:

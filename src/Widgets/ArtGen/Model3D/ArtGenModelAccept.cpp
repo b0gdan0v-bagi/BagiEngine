@@ -34,6 +34,7 @@ namespace BECore {
         void WriteAccepted(JsonWriter& writer, const Path& source, const ArtGenModelWritten& written) {
             writer.BeginObject();
             writer.Member("clips", written.counts.clips);
+            writer.Member("collisionParts", written.counts.collisionParts);
             writer.Member("images", written.counts.images);
             writer.Member("joints", written.counts.joints);
             writer.Member("materials", written.counts.materials);
@@ -91,6 +92,7 @@ namespace BECore {
             reply.skins = static_cast<uint32_t>(counts.skins);
             reply.joints = static_cast<uint32_t>(counts.joints);
             reply.clips = static_cast<uint32_t>(counts.clips);
+            reply.collisionParts = static_cast<uint32_t>(counts.collisionParts);
         }
 
     }  // namespace
@@ -116,7 +118,7 @@ namespace BECore {
 
         ArtGenModelWritten written;
         written.modelPath = ArtGenGameFile(name, kKindModel);
-        written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}.glb", name);
+        written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, kArtGenModelExtension);
         written.provenanceFile = ProvenanceFileOf(written.modelFile);
         written.counts = CountModel(*model);
 

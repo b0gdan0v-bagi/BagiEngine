@@ -20,6 +20,8 @@ namespace BECore {
         inline constexpr StringView kCommandDenied = "command_denied";
         /// `editor_command`: this editor's host does not offer the row (`EditorHost.h`)
         inline constexpr StringView kCommandUnavailable = "command_unavailable";
+        /// `editor_command`: the row ends the editor and there are unsaved edits; the message lists their ids
+        inline constexpr StringView kUnsavedChanges = "unsaved_changes";
         /// `editor_command`: the row is a button of a panel that is closed, which would not hear it; the message names the command that opens it
         inline constexpr StringView kPanelClosed = "panel_closed";
     }  // namespace EditorCommandControlErrors
@@ -112,6 +114,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArenaVector<EditorCommandInputAnswer>> inputs;
         BE_REFLECT_FIELD TextView label;
         BE_REFLECT_FIELD Optional<EditorCommandPanelAnswer> panel;
+        /// Why the host does not offer the row and what to do instead (`FindEditorCommandUnavailableReason`); absent when it does
+        BE_REFLECT_FIELD Optional<TextView> unavailable;
         /// The bindings of the panel that show how far a long row has come (`EditorLongRow`), `editor_panels {id, bind}` reads them; present for a row that is long for some
         /// argument, absent for any other
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> watch;
@@ -133,22 +137,34 @@ namespace BECore {
         BE_CLASS(EditorCommandRanAnswer)
 
         BE_REFLECT_FIELD Optional<TextView> argument;
+        /// Of an ending row that asked to end the editor: what ends with it, and how to reach one again (@ref reconnect)
+        BE_REFLECT_FIELD Optional<TextView> closing;
         BE_REFLECT_FIELD TextView command;
         BE_REFLECT_FIELD Optional<EditorCommandRanPanelAnswer> panel;
         BE_REFLECT_FIELD bool ran = true;
+        BE_REFLECT_FIELD Optional<TextView> reconnect;
     };
 
     /// The rows of the command table and of the active game, read at each call
     using EditorCommandProvider = MoveOnlyFunction<Span<const EditorCommand>()>;
 
+    /// The ids of the documents with unsaved edits, collected when a row would end the editor
+    using EditorUnsavedProvider = MoveOnlyFunction<Vector<String>()>;
+
+    /// Whether the editor has drawn its first frame, which sets its panels; empty: from the start
+    using EditorReadyProvider = MoveOnlyFunction<bool()>;
+
     /**
      * @brief Registers `editor_commands` and `editor_command` on @p service (`.claude/rules/control-editor-api.md`)
      *
      * They are the agent's door to the command table: a row the access list denies (`EditorCommandAccess.h`) is not listed and not run. @p provider is called on the
-     * main thread at each call, so a row the game registers later shows with no change here. `UnregisterEditorCommandControl` ends the registration.
+     * main thread at each call, so a row the game registers later shows with no change here. An `editor_command` waits while @p ready says no.
+     * `UnregisterEditorCommandControl` ends the registration.
      */
-    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider);
+    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved, EditorReadyProvider ready = {});
 
+    /// Ends the registration and leaves an `editor_command` that runs `mode.toggle` alone (any other id is `not_editor`): the widget that answers the commands dies
+    /// at a switch to the Play run mode, and this is an agent's way back
     void UnregisterEditorCommandControl(ControlService& service);
 
 }  // namespace BECore

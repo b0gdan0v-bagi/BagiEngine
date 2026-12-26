@@ -165,7 +165,7 @@ namespace BECore {
             result.reserve(names.size());
             for (const String& name : names) {
                 TypeSchemaRoot& entry = result.emplace_back();
-                entry.name = ArenaString(name.data(), name.size());
+                entry.name = ToArenaString(name);
                 const TypedRef object = roots.Resolve(name);
                 if (object) {
                     entry.type = ToText(object.type->Name());
@@ -256,18 +256,6 @@ namespace BECore {
             return names;
         }
 
-        bool ContainsIgnoreCase(StringView text, StringView needle) {
-            if (needle.size() > text.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + needle.size() <= text.size(); ++start) {
-                if (AsciiText::EqualsIgnoreCase(text.substr(start, needle.size()), needle)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// Where a `list_types` query was found in a type, in the order of preference: the order of the rows
         CORE_ENUM(QueryMatch, uint8_t, Name, Field, Help)
 
@@ -279,17 +267,17 @@ namespace BECore {
         };
 
         Optional<QueryHit> FindQuery(const TypeInfo& info, StringView query, const FieldHelpLookup& help) {
-            if (ContainsIgnoreCase(info.Name(), query)) {
+            if (AsciiText::ContainsIgnoreCase(info.Name(), query)) {
                 return QueryHit{&info, QueryMatch::Name, nullptr};
             }
             for (const FieldDesc& field : info.fields) {
-                if (ContainsIgnoreCase(field.name, query)) {
+                if (AsciiText::ContainsIgnoreCase(field.name, query)) {
                     return QueryHit{&info, QueryMatch::Field, &field};
                 }
             }
             if (help) {
                 for (const FieldDesc& field : info.fields) {
-                    if (ContainsIgnoreCase(help(info.Name(), field.name), query)) {
+                    if (AsciiText::ContainsIgnoreCase(help(info.Name(), field.name), query)) {
                         return QueryHit{&info, QueryMatch::Help, &field};
                     }
                 }
@@ -360,6 +348,7 @@ namespace BECore {
                 break;
             case TypeKind::Object:
             case TypeKind::Pointer:
+            case TypeKind::Component:
                 if (!desc.ObjectName().empty()) {
                     result->object = ToText(desc.ObjectName());
                 }
@@ -377,6 +366,15 @@ namespace BECore {
                 if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
                     result->object = ToText(*math);
                 }
+                if (const Optional<MathType> math = MathTypeOf(desc)) {
+                    const Span<const StringView> names = MathMemberNames(*math);
+                    ArenaVector<TextView> members;
+                    members.reserve(names.size());
+                    for (const StringView name : names) {
+                        members.push_back(ToText(name));
+                    }
+                    result->members = std::move(members);
+                }
                 break;
             case TypeKind::List:
             case TypeKind::Map:
@@ -393,6 +391,12 @@ namespace BECore {
             }
             default:
                 break;
+        }
+        if (desc.nodeId) {
+            result->object = TextView("NodeId");  // a `uint64` that a script holds as a node
+        }
+        if (desc.constPointee) {
+            result->constPointee = true;
         }
         if (desc.element != nullptr) {
             result->element = MakeTypeSchemaDesc(*desc.element);

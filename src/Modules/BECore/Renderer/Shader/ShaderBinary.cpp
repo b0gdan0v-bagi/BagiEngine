@@ -187,6 +187,7 @@ namespace BECore {
         PutU32(out, reflection.textureSlots);
         PutU32(out, reflection.storageStride);
         out.push_back(reflection.fragmentStage ? 1 : 0);
+        out.push_back(reflection.screenTexture ? 1 : 0);
         PutU32(out, static_cast<uint32_t>(reflection.vertexLocations.size()));
         for (const uint32_t location : reflection.vertexLocations) {
             PutU32(out, location);
@@ -267,17 +268,28 @@ namespace BECore {
 
         ShaderReflection& reflection = shader.reflection;
         uint8_t fragmentStage = 0;
+        uint8_t screenTexture = 0;
         uint32_t locationCount = 0;
         if (!cursor.ReadU32(reflection.frameConstantsSize) || !cursor.ReadU32(reflection.drawConstantsSize) || !cursor.ReadU32(reflection.textureSlots) || !cursor.ReadU32(reflection.storageStride) ||
-            !cursor.ReadU8(fragmentStage) || !cursor.ReadU32(locationCount)) {
+            !cursor.ReadU8(fragmentStage) || !cursor.ReadU8(screenTexture) || !cursor.ReadU32(locationCount)) {
             return Refuse(kTruncated);
         }
         if (fragmentStage > 1) {
             return Refuse("the fragment stage flag is neither 0 nor 1");
         }
         reflection.fragmentStage = fragmentStage == 1;
+        if (screenTexture > 1) {
+            return Refuse("the screen texture flag is neither 0 nor 1");
+        }
+        reflection.screenTexture = screenTexture == 1;
         if (reflection.textureSlots > kMaxShaderTextureSlots) {
             return Refuse("the shader declares more texture slots than the engine has");
+        }
+        if (reflection.screenTexture && reflection.textureSlots == 0) {
+            return Refuse("the shader has a screen texture and no texture slot");
+        }
+        if (reflection.ToInterface().NumberedTextureSlots() > kMaxNumberedTextureSlots) {
+            return Refuse("the shader declares more numbered texture slots than the engine has");
         }
         if (reflection.drawConstantsSize > kMaxDrawConstantsBytes) {
             return Refuse("the draw block is larger than a draw may have");

@@ -11,7 +11,7 @@ import pytest
 import bagi_guide
 import bagi_scripts
 
-PROSE = bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip())
+PROSE = bagi_guide.without_keywords(bagi_guide.load(bagi_guide.GUIDE_DIR / "scripts.md"))
 
 
 class FakeProgram:
@@ -25,10 +25,11 @@ class FakeProgram:
         return {"text": f"the API of '{params.get('type')}'\n"}
 
 
-def test_with_no_type_the_guide_is_the_prose_and_then_the_programs_text():
+def test_with_no_type_the_guide_is_one_line_that_names_the_topic_and_then_the_programs_text():
     program = FakeProgram()
 
-    assert bagi_scripts.script_guide(program.call) == f"{PROSE}\n\nthe API of ''\n"
+    assert bagi_scripts.script_guide(program.call) == f"{bagi_scripts.INDEX_HEAD}\n\nthe API of ''\n"
+    assert 'guide("scripts")' in bagi_scripts.INDEX_HEAD and "\n" not in bagi_scripts.INDEX_HEAD
     assert program.calls == [("script_guide", {"type": ""})]
 
 
@@ -40,9 +41,28 @@ def test_a_type_is_the_programs_text_alone():
 
 
 def test_the_prose_names_the_hooks_and_the_calls_of_a_script():
-    for word in ("start()", "update(dt)", "fixedUpdate(dt)", "stop()", "save()", "restore(state)", "self:component", "self:find", "self:on", "vector", "script_log"):
+    for word in ("start()", "update(dt)", "fixedUpdate(dt)", "stop()", "save()", "restore(state)", "self:component", "self:find", "self:on", "self:node", "self:spawn", "self:clone", ":remove()", "vector", "script_log"):
         assert word in PROSE, word
     assert re.findall(r"```lua\n", PROSE), "a worked mechanic"
+
+
+@pytest.mark.parametrize("profile", (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.NATIVE))
+def test_a_search_for_spawning_finds_the_recipes_of_nodes(profile):
+    for query, recipe in (("spawn", "spawn-and-remove-nodes"), ("bullet", "spawn-and-remove-nodes"), ("clone a template", "many-spawned-nodes-clone-and-pool")):
+        first = bagi_guide.howto(profile, query)["hits"][0]
+        assert (first["topic"], first["recipe"]) == ("scripts", recipe), query
+
+
+@pytest.mark.parametrize("profile", (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.NATIVE))
+def test_a_search_for_what_outlives_the_program_finds_the_recipe_of_the_store(profile):
+    recipe = ("scripts", "save-a-best-score-and-settings")
+
+    def hits(query):
+        return [(hit["topic"], hit["recipe"]) for hit in bagi_guide.howto(profile, query)["hits"]]
+
+    assert recipe in hits("save")  # "save" alone is the scene's Save too
+    for query in ("save settings", "best score", "persist between launches"):
+        assert hits(query)[0] == recipe, query
 
 
 def test_both_servers_answer_from_the_one_file_of_the_topic(monkeypatch):

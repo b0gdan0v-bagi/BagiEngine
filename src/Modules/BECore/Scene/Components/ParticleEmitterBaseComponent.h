@@ -41,15 +41,16 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString _burstAction;   ///< an `InputEvents::ActionEvent` of this name bursts the effect's `burstCount` at the node; empty is none
 
         void OnAttached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /// Restart the schedule (a one-shot effect fires at the next update); the live particles stay and finish
-        void Play();
+        BE_FUNCTION void Play();
 
         /// No new particles; the live ones finish
-        void Stop();
+        BE_FUNCTION void Stop();
 
         /// Stop and remove every live particle
-        void Clear();
+        BE_FUNCTION void Clear();
 
         /**
          * @brief Advance the emitter by @p dt seconds with no scene update (the editor's preview)
@@ -58,7 +59,7 @@ namespace BECore {
          * pool is reserved, the simulation steps) and nothing the update does for the main loop: it asks for no frame, and a decorative effect is stepped
          * also while the frame loop holds decorative loops. A disabled emitter does nothing, as it is frozen in a scene.
          */
-        void AdvancePreview(float dt);
+        BE_CPP_ONLY("tools and tests: the preview of the Particle Editor") void AdvancePreview(float dt);
 
         /**
          * @brief Put the emitter back in the state `OnAttached` leaves: no live particle, and `Play()` when `_playOnStart`, else `Stop()`
@@ -66,28 +67,28 @@ namespace BECore {
          * Not `Clear()`: that one leaves a one-shot consumed, and a Play session that starts on these objects (they go on as the game) must fire it as
          * an untouched scene would. The editor calls it when a preview ends.
          */
-        void ResetPreview();
+        BE_CPP_ONLY("tools and tests: the preview of the Particle Editor") void ResetPreview();
 
         /**
          * The picture is built through `TaskManager::ParallelFor` when at least @p minParticles are alive, on the calling thread below
          * that. 0 never goes parallel. The picture is byte-equal either way; a game's switch and a test hook.
          */
-        void SetParallelMinParticles(size_t minParticles);
+        BE_CPP_ONLY("tools and tests: the threshold of the parallel build") void SetParallelMinParticles(size_t minParticles);
 
-        [[nodiscard]] bool IsEmitting() const {
+        BE_FUNCTION [[nodiscard]] bool IsEmitting() const {
             return _simulation.IsEmitting();
         }
 
-        [[nodiscard]] size_t GetLiveCount() const {
+        BE_CPP_ONLY("a call carries no size_t") [[nodiscard]] size_t GetLiveCount() const {
             return _simulation.GetLiveCount();
         }
 
         /// Whether the frame loop has to keep running for this emitter (`ParticleSimulation::NeedsFrames`); never while it is disabled, which freezes it
-        [[nodiscard]] bool NeedsFrames() const {
+        BE_CPP_ONLY("engine: the emitter's update and the editor's viewport") [[nodiscard]] bool NeedsFrames() const {
             return IsEnabled() && _simulation.NeedsFrames();
         }
 
-        [[nodiscard]] const ParticleSimulation& GetSimulation() const {
+        BE_CPP_ONLY("a call carries no ParticleSimulation") [[nodiscard]] const ParticleSimulation& GetSimulation() const {
             return _simulation;
         }
 
@@ -98,7 +99,7 @@ namespace BECore {
          * whole texture. A change of `spriteId` or `texturePath` of the effect loads the sprite again and drops this texture. This texture is never
          * replaced by an evict of the cache.
          */
-        void SetTexture(IntrusivePtr<ITexture> texture);
+        BE_CPP_ONLY("a call carries no ITexture") void SetTexture(IntrusivePtr<ITexture> texture);
 
     protected:
         void OnEnabledChanged() override;

@@ -35,15 +35,13 @@ namespace BECore {
             if (!info) {
                 return false;
             }
-            bool empty = info->kind == FileKind::Directory;
-            if (empty) {
-                const auto walked = WalkDirectory(target.View(), WalkMode::Folder, [&empty](StringView, FileKind) {
-                    empty = false;
-                    return false;
-                });
-                if (!walked) {
-                    return std::unexpected(walked.error());
+            bool empty = false;
+            if (info->kind == FileKind::Directory) {
+                const auto listed = IsEmptyDirectory(target.View());
+                if (!listed) {
+                    return std::unexpected(listed.error());
                 }
+                empty = *listed;
             }
             if (!empty) {
                 return std::unexpected(Format("'{}' is not an empty folder: a new project goes into a folder of its own", target.View()));
@@ -57,9 +55,9 @@ namespace BECore {
                 return std::unexpected(String("the manifest could not be made"));
             }
             pugi::xml_node root = document.GetRoot().GetPugiNode();
-            root.append_attribute("name").set_value(String(name).c_str());
-            root.append_attribute("startScene").set_value(startScene.CStr());
-            root.append_attribute("engineVersion").set_value(kEngineVersion.data());
+            root.append_attribute(kProjectNameAttribute.data()).set_value(String(name).c_str());
+            root.append_attribute(kProjectStartSceneAttribute.data()).set_value(startScene.CStr());
+            root.append_attribute(kEngineVersionAttribute.data()).set_value(kEngineVersion.data());
             root.append_attribute(kContentVersionAttribute.data()).set_value(kContentVersion);
             return WriteFileAtomically((target / kProjectManifestFile).View(), document.ToText());
         }

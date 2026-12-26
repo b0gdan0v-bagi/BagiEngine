@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 #include <Stress/StressNames.h>
 #include <Stress/StressPost.h>
@@ -58,7 +59,7 @@ namespace BECore::Stress {
     void StressStage3D::Make(IRenderer& renderer) {
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
-            LOG_ERROR("{}: cannot draw in 3D: {}", _owner, device.error());
+            LogNoGpuDevice(_owner, renderer);
             return;
         }
         const Vector<uint8_t> pixels = MakeCheckerPixels();
@@ -90,8 +91,11 @@ namespace BECore::Stress {
 
     void StressStage3D::Render(IRenderer& renderer, PoolString passName) {
         PassDesc pass;
-        pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with and what the nodes before drew
+        pass.colorLoadOp = PassLoadOp::Load;  // over what the frame starts with and what the nodes before drew; a scaled or tonemapped picture replaces it
         pass.debugName = passName;
+        // The game's frame is the moment drawn, as in a scene: a picture drawn again while the clock stands has the same bytes
+        _scene.temporal.frame = CoreManager::GetTime().GetFrameCount();
+        _scene.temporal.seconds = CoreManager::GetTime().GetTotalTime();
         if (const std::expected<void, String> drawn = _renderer3D.Render(renderer, _scene, pass); !drawn) {
             LOG_ERROR("{}: cannot draw in 3D: {}", _owner, drawn.error());
             Release();  // the renderer's id is kept, so it is not tried again
@@ -106,6 +110,7 @@ namespace BECore::Stress {
             renderer->WaitIdle();
         }
         _scene.instances.clear();
+        _scene.decals.clear();  // their materials hold textures of the renderer
         _mesh = {};
         _checker = {};
         _lut = {};

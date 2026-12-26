@@ -2,7 +2,7 @@
 
 ## Overview
 
-Every file under `config/` (the engine's and the app's layers) is loaded once at start-up and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
+Every file under `config/` (the engine's and the app's layers) is loaded at start-up, a new one also while watched ("Hot reload"), and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
 
 ## Components
 
@@ -21,7 +21,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 - A node file (under `nodes/` of its layer, `Scene/CLAUDE.md`, "Node files") loads as a config too but **yields its stem** to any file outside `nodes/`, since a looked-up name means a config. One that yields is not in `GetAllConfigNames()`, so prefix node files with the app name.
 - `SaveConfig` writes to the file the config was read from, the layer that won; with a content overlay into `FileSystem::WriteTarget` of it (`FileSystem/CLAUDE.md`), the original copied there first to keep the layout.
 - `GetConfig` returns an invalid `XmlNode` for an unknown name: check it.
-- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
+- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. `CreateContentDocument` is the same for a document of a content root. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
 
 ## Binary configs
 
@@ -29,19 +29,20 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 - A `.bin` that fails validation or the stamp check is one `LOG_ERROR` and the config is absent (cook again).
 - A binary read reports no findings, so `--strict-config` does not reach a `.bin`: typos are found in the XML, and the cook (`Cook/CLAUDE.md`) fails on every finding.
-- **XML-only, by design:** `GetConfig` and so every reader that parses by hand (such a config stays XML until reflected), the save and reload calls (`false`), the hot reload (a changed `.bin` is ignored) and the editors. A cooked file is read-only.
+- **XML-only, by design:** `GetConfig` and so every reader that parses by hand (such a config stays XML until reflected), the save and reload calls (`false`), the hot reload (a new `.bin` is loaded, a changed one is ignored) and the editors. A cooked file is read-only.
 - A `SceneConfig.bin` and node `.bin` files are read by the scene loader with no `kContentVersion` check: the stamp stands for it, the cook checked the XML. Node files are read by the hashed `LoadFromFile`, because an adopted block is never freed and a node file is read at every instantiation.
 
 ## Content root documents
 
-`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The Config Editor calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk.
+`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The config editor's model calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk. `CreateContentDocument` writes a new one into the top layer of its root's mount and adds it, refusing a name that either form holds in any layer and a folder spelled in another case than the disk's, which the next start would list under another name. `GetContentDocumentPath` is its virtual path, since the file lies outside the `config` mount.
 
 ## Hot reload and `ConfigChangedEvent`
 
 `StartWatching(FileWatcher&)` (only when `fileWatch` says so, `FileSystem/CLAUDE.md`, "FileWatcher") watches the `config` mount point. The manager keeps a **hash of the file text each document reflects** and reloads only when the text differs, which stops the echo of its own `SaveConfig` and the duplicate posts of one save.
 
-- **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. A new file, or one no loaded config owns (a lower layer's), is ignored.
-- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
+- **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. The same holds for a new file that cannot be used: the name stays absent and the next change tries again.
+- **A new file** (a `.xml` or `.bin` that no loaded config owns, of a stem that is not loaded; a config that failed at start and was fixed is one) is loaded on the main thread, chosen by the rules of `Initialize()`, so it need not be the file that changed. A new file of a loaded stem is not read: the layers are read again at the next start. A removed file leaves its config loaded.
+- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `CreateContentDocument`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`, `Added` for a new file) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
 
 ## Reading values
 
@@ -57,9 +58,9 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 ## Adding a config
 
-1. Drop `config/<Name>.xml`; it is found by name at the next start.
+1. Drop `config/<Name>.xml`; it is found by name at the next start, and a running watcher loads it at once.
 2. Read it with `MakeFromConfig<T>` or `GetConfig`; a name the engine reads in more than one place goes into `ConfigNames.h`.
-3. For typed editing in the Config Editor, register its type with `CookableConfig<T>` (`Cook/CLAUDE.md`, "Registering a config"); without it the editor shows the file as text.
+3. For typed editing in the editor, register its type with `CookableConfig<T>` (`Cook/CLAUDE.md`, "Registering a config"); without it the editor shows the file as text.
 
 ## Field help
 
@@ -69,7 +70,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 A **content file** is a `config/` file whose root is `SceneManager` or `node` (`IsContentRoot`, `ContentVersion.h`). Its root carries `contentVersion="N"`; no attribute is version 1. The engine reads exactly one number, `kContentVersion`: a format change old files cannot satisfy adds a step to `Migrate/Steps/` and bumps it (`Migrate/CLAUDE.md`). Other files carry no version; a step that rewrites some takes them as documents (`Migrate/CLAUDE.md`, "Steps").
 
-- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, an app's together with the engine's.
+- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, an app's together with the engine's. The refusal names the file, both versions and what to do: `python3 engine/tools/migrate/migrate.py <your app folder>` for an older file, "update the engine" for a newer one.
 - `LoadSceneManagerFromConfig()` gives an older, newer or malformed `SceneConfig` one `LOG_ERROR` and an empty `SceneManager`; `MakeFileSystemNodeLoader` drops such a node file. `LoadSceneManager(XmlNode, ...)` and `MakeDirectoryNodeLoader` do not check, so inline XML of tests needs no stamp; `CheckContentVersion` is the pure check.
 - The stamp is not part of the scene: node expansion removes it from the inserted copy, and the editor's save keeps the `SceneConfig` root as it is.
 - An app's own steps use `contentVersion.<track>`, which no engine loader reads; its test runs the tool with `--check`, and `ExpectContentFilesAtCurrentVersion` (`tests/Common/ContentFilesCheck.h`) checks a folder.

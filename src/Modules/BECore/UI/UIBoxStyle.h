@@ -52,8 +52,16 @@ namespace BECore {
             return {gradientDirection, end};
         }
 
+        /// The layers of the box in the colours a state gives it: @p fill and @p gradientEnd stand for the authored colour and `gradientColor`
+        [[nodiscard]] UIBoxPaint MakePaint(const Color& fill, const Color& gradientEnd) const {
+            return {cornerRadius, shadow, glow, fill, MakeGradient(gradientEnd), borderWidth, borderColor, highlight};
+        }
+
         /// Writes the current theme's colours into every colour that is a token, the shadow's and the glow's included (UIElement::ApplyTheme)
         void ResolveTheme(UIThemes& themes);
+
+        /// The colour of a shadow or glow spec from its token (a spec holds a plain Color); no token, no change
+        static void ResolveShadowColor(UIThemes& themes, PoolString token, Color& color);
 
         void Serialize(ISerializer& s) const;
         void Deserialize(IDeserializer& d);

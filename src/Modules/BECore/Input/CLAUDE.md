@@ -1,6 +1,6 @@
 # Input
 
-`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
+`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `drag_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
 
 ## The walk
 
@@ -16,6 +16,10 @@
 - **A 3D target** (`PointerTarget3DComponent`, `Scene/Spatial/CLAUDE.md`, "Pointer targets") is the exception to the order key: it registers at `Scene::kSpatialInputOrder`, under every 2D handler, and asks the camera's pick instead of its clip and shape. `GetDispatchSerial()` numbers the dispatch in progress, so that pick is made once per event and not once per target.
 - A handler answers `true` only for what it used. `OnPointerLeave(which)` is called once when the pointer it was over (the last motion it consumed) goes to another handler or to nothing.
 
+## Back
+
+`DispatchBack()` has no position: it asks every handler's `OnBack()`, topmost first, until one answers `true` (default `false`) or `BlocksBack()` (a modal canvas). A canvas answers for the windows it shows (`.claude/rules/ui-windows.md`, "Back"). Its callers are `AppLifecycle::OfferBack()` and, for Escape, `InputMap::DispatchKeyDown`; nothing raw is emitted when nobody takes it.
+
 ## Capture and hover
 
 `PointerTracker` keeps, per pointer (`which` of the event) and button, the handler that consumed a press, and per pointer the hover. The up of a held press goes to its holder first, wherever the pointer is and whatever `ContainsPoint` says, and is consumed whatever the holder answers (a release never leaks to the app or to a handler that did not see the press); the motion of a pointer that holds a press goes to the holder first, and the walk goes on without it when it answers `false`. A handler therefore needs no pressed state of its own for the release (a canvas keeps its own for its elements; the capture is the second line). `Unregister` forgets the handler's captures and hover at once, so a handler that re-registers to change its order loses a held press: do it only when the order moved.
@@ -26,38 +30,64 @@
 
 ## Text focus
 
-`UITextInput` (`GetUIInput().GetTextInput()`) holds the one text focus of the program; an `IUITextHandler` (a text field) takes it with `Focus`. While one holds it the main window has text input on (`IMainWindow::StartTextInput`), and typed text, the composition of an input method, key downs and pastes are the holder's: `SDLEventsProvider` hands them to the `Dispatch*` first and keeps a consumed one from app code, under the same gates as keys (pause, ImGui capture). Key ups always pass, so a key held since before the focus is released. Android Back blurs and goes no further. Without a holder nothing changes.
+`UITextInput` (`GetUIInput().GetTextInput()`) holds the one text focus of the program; an `IUITextHandler` (a text field) takes it with `Focus`. While one holds it the main window has text input on (`IMainWindow::StartTextInput`), and typed text, the composition of an input method, key downs and pastes are the holder's: `SDLEventsProvider` hands them to the `Dispatch*` first (key downs through `InputMap::DispatchKeyDown`) and keeps a consumed one from app code, under the same gates as keys (pause, ImGui capture). Key ups always pass, so a key held since before the focus is released. Android Back blurs and goes no further. Without a holder nothing changes.
 
 - The focus ends by `Blur` or another `Focus` (the old holder gets `OnTextFocusLost`), by `Release` (no callback: a destructor), by a left press through `UIInput` that neither the holder claims (`Claim`) nor anything focuses during its walk ("a click outside", whoever takes it, also nobody) and by `Update` (once a frame) when `KeepsTextFocus()` is false.
 - `Update` gives the window the holder's area (output pixels there, window units to the window; whoever shows the output inside the window, as the editor's viewport does, says where with `SetOutputPlacement`) when it moved. A text input that ended by itself is started again under ImGui (its SDL backend stops the window's text input with its own text boxes); without ImGui the person closed the keyboard, so it blurs. A window that never said text input was on is not read that way. A blur leaves it on while an ImGui text box types.
 - A callback may destroy the holder or move the focus: `UITextInput` reads nothing of a handler after an `On*` call. A steady `Update` allocates nothing.
 
+## Input actions
+
+`InputMap` (`CoreManager::GetInputMap()`, `InputMap.h`) turns keys, mouse buttons and gamepads into named **actions** (down or up) and **axes** (-1 to 1; a mouse axis apart). An action is the one currency: whatever pressed it, the map emits the `InputEvents::ActionEvent` a button sends, with an empty `value`.
+
+`config/InputActions.xml` (`InputActions.h`) holds one source per row; an app's file replaces the engine's whole. `<actions>`: `action` plus one of `key` (SDL scancode name, so a place on the keyboard whatever its layout), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` with `threshold`, whose sign is the direction. `<axes>`: `axis` plus `negativeKey` / `positiveKey`, `negativeButton` / `positiveButton`, `gamepadAxis` with `deadzone`, the rest of the travel rescaled to the full range, or `mouse` (`x`, `y`; +y down) with `sensitivity`. Of the rows of one axis the largest magnitude wins. A bad row is one `LOG_ERROR` and is skipped. The map is rebuilt on `ConfigChangedEvent` of the config, releasing all, and its action names go into `ActionsLibrary`.
+
+- **A mouse axis** (mouse rows only: a movement and a deflection do not compare) reads how far the mouse moved for the last game frame, in SDL's window units (never times the pixel density or a zoom) times `sensitivity`: not clamped and never times `dt`, so it is read in `update` (each fixed step of a frame would see all of it). Feeders call `AddMouseMovement`, which only sums; `LatchMouseMovement` in `CoreManager::UpdateGame` hands the sum to one game frame, so what is added in a pause or in the render stage waits for it. A finger's own motion never does (which motion does: "Cursor capture"); a look area on a canvas (`UITouchLookComponent`) does, by `AddMouseMovement`, and `SetInjectedAxis` leaves it alone.
+- Held state is per physical input and holder (the keyboard apart from the control API, the mouse apart from each finger and from the synthesized touch, each gamepad), so one release does not drop another. All gamepads feed the same actions.
+- `ActionEvent` is emitted when an action goes from up to down: not for a second input of a held one, not on release. Poll `IsDown` for the held state.
+- A feed changes the state first and emits after, so a handler may feed, release or rebuild the map. The map applies no gate: whoever feeds it does.
+- `SetInjectedAction`, `PressAction` and `SetInjectedAxis` work by name, beside the bindings.
+- **On-screen controls** hold by name per pointer (`SetPointerAction`, `SetPointerAxis`), apart from the bindings and the injected state, so a client's release never drops a finger's. A pointer's holds end by `ReleasePointer`, by its left up in `SetMouseButton` (every lifted or cancelled finger gets there, so a control that lost track of it leaves nothing stuck), by `ReleaseAll` and, all at once, by a change of the active scene.
+- Scripts poll it as the global `input` (`LuauHost/CLAUDE.md`, "Script API").
+
+**The doors.** A key goes through `DispatchKeyDown` / `DispatchKeyUp`: the text focus is asked first, then an Escape goes to `UIInput::DispatchBack()`, then the map, then `SDLEvents::KeyDownEvent`, so a handler of the raw key sees the new state. The mouse comes from `UIInput`: a down that nobody consumed (not while the scenes are edited) and every up, so a click on a button fires no binding.
+
+A game press the editor viewport gives up on (a pause, no picture to point at) is released at a point off the output (`ViewportPointer::Release`): its holder and app code hear the up, so nothing stays held, and nothing is clicked.
+
+**The control API** (`InputMapControl.h`: `key_down`, `key_up`, `input_action`, `mouse_move`, `input_state`; `InputSequenceControl.h`: `input_play`) takes the key door as a holder of its own, so a client's release never drops a person's key. `mouse_move` adds to the mouse axes whether or not the cursor is captured, as other injected input does. A press is refused while the scenes are edited, a release never, and no pause gates either: the manual clock is one.
+
+**The gates** are the feeder's. The provider drops presses while the game is paused, the scenes are edited or ImGui has the device, but every release of a key, a mouse button or a finger still reaches the map, so nothing stays down. A gamepad is gated by the pause and the editing only, not by ImGui's capture: its releases pass too, and an axis motion under the gate puts that axis to rest. `PlaySession::Stop()` releases all. A control API click is not gated by a pause. In the editor the focused Viewport window gives its keys to a playing game (`ViewportWidget`): no ImGui navigation there while the scenes play and are not paused.
+
+## Cursor capture
+
+`CursorCapture` (`CoreManager::GetCursorCapture()`) is the state of mouse look: the game asks (`Request`), whoever shows it grants (`SetGranted`), the window has the focus, and it is **in effect** while all three hold and the game gets input (`PlaySession::DropsGameInput`). A pause, a lost focus and a withdrawn grant suspend it and keep the request, so a game that asked once goes on after them; `Stop` and a restart of the run drop the request. A scene switch does not: the game releases before it shows a menu.
+
+It only holds the state. `SDLEventsProvider` puts the focused window into SDL's relative mouse mode (the cursor hidden and locked) after the events of each pass, the idle ones of the manual clock included, and takes back only a mode it set. While in effect:
+
+- the motion of a mouse or pen feeds the mouse axes only: no UI and no app code sees it, and ImGui's capture is not asked;
+- its buttons and wheel go through `UIInput` at `kOffTheOutput`, so no element under the frozen cursor is hit, a held press still gets its up (one the gates kept from the game, as the capturing click, gets none), and `InputMap` and app code hear them;
+- a finger points as ever.
+
+While requested and not in effect the motion feeds no axis (the view stands while the person has the cursor); with no request a motion `UIInput` did not consume does (drag to look around).
+
+The editor's Viewport holds the grant (`SetGranted`): a left click on the image in the Play input mode gives it, and Escape, a pause, a lost focus, the Edit mode or an image off the screen take it, so a game that captures at Play never takes the cursor from a person at the toolbar or one watching an agent play. While captured it sets `ImGuiConfigFlags_NoMouse` and keeps ImGui's mouse capture, so the provider keeps a finger from the game. The Escape of `imgui_key` takes the grant as a person's does.
+
 ## The point click
 
-`click_at {x, y, space?, button?, which?}` (`InputControl.h`) and `ui_click` move, press and release through `UIInput` at a point, with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`); `space` is `output` pixels or `scene` units mapped by the active scene's last draw. "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
+`click_at` and `ui_click` move, press and release through `UIInput` with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`). "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
+
+`drag_at` goes the same door (its contract is in `InputControl.h`). No frame runs between its moves, so what reads the pointer only in `Update` sees the end point; a canvas follows a held element only by the motion's `state`, app code reads `xrel` / `yrel`.
 
 ## The wheel
 
-`wheel_at {x, y, dx?, dy?, flipped?, which?}` (`InputControl.h`) sends one `SDL_MouseWheelEvent` through `DispatchMouseWheel` at an output pixel, `dx` / `dy` as SDL gives them (`dy` positive away from the user), `flipped` as `SDL_MOUSEWHEEL_FLIPPED`. It sends no motion first: the event carries its own position, and a handler that needs the pointer there (a document) moves it itself. "consumed" says whether a handler took it; otherwise app code gets the raw event. No `dx` and no `dy` is `invalid_params`.
-
-## The ImGui item index
-
-`ImGuiItemIndex` records the windows and items one ImGui frame submitted (id, label as given, window, rect in ImGui units, visible, hovered rect) for `imgui_find`; ImGui keeps no such list. It is filled by ImGui's test-engine hooks: `IMGUI_ENABLE_TEST_ENGINE` is a private define of the `imgui` target (`BECore/CMakeLists.txt`; the vendored sources stay untouched) and the hook functions are defined in `ImGuiItemIndex.cpp`, in BECore because every executable links it and a missing definition would be a link error. While no index is armed `TestEngineHookItems` is false and ImGui pays one branch per item. The list is cleared when the next frame starts, so a read after a frame is that frame's whole list (`Frame()` says which; an index armed mid-frame holds a partial one and reports `kNoFrame` until the next frame starts). An item exists only in a frame that drew it, and ImGui reports an item's label only when the widget gets that far: a clipped `Button` has a rect and no label (a clipped `Checkbox` has both). `Disarm()` is safe after the context was destroyed; the index never asserts on ImGui's state.
-
-## ImGui input events
-
-`ImGuiInputEvents` turns a list of events (move, click with a count, down, up, wheel, key by ImGui's key name, UTF-8 text) into `io.Add*Event` calls, a pure unit with no control types. A request is validated whole before the first event is queued, so a bad one leaves `ImGuiIO` untouched. Positions are output pixels (divided by `io.DisplayFramebufferScale`) or ImGui window units. `ctrl` and `super` are the modifiers the application sees (`ImGuiMod_Ctrl` is Cmd on macOS): `AddKeyEvent` takes physical keys and swaps the two on macOS, so the unit swaps them once more. **ImGui does not apply a queue at once:** with `ConfigInputTrickleEventQueue` one change of a mouse button, one change of a key or one wheel step comes out of the queue per frame, so a click takes several frames (move, down, up) and a double click twice the presses. A caller therefore runs frames until `ImGuiInputQueueEmpty` and one more before it answers, or the client sees the state before the click; a double click is read from the clock, which is why the clock of the frames matters.
+`wheel_at` (`InputControl.h`) sends one wheel event through `UIInput` and no motion first: the event carries its own position, and a handler that needs the pointer there (a document) moves it itself.
 
 ## The ImGui control methods
 
-`imgui_input` and `imgui_find` (`ImGuiInputControl.h`, `RegisterImGuiInputControl`) drive and read the editor's ImGui; they live here and not in `src/Widgets/` because BECore links ImGui and every executable links BECore. Both are `no_imgui` without an ImGui context (Play mode). Both defer frames of zero seconds (`ControlCall::DeferFrames(1, 0.0, ...)`, `imgui_timeout` after `kMaxImGuiWaitFrames`), so they work on the manual clock with no `step`.
-
-- `imgui_input` queues the whole request, then waits until `ImGuiInputQueueEmpty` and one frame more, and answers `wantCapture*` of that frame: a client sees whether ImGui took the pointer or it went on to the app. A bad event is `invalid_params` naming `events[i]`, with nothing queued.
-- `imgui_find` arms the `ImGuiItemIndex` and answers from the first frame that started after the arming (a handler runs inside a frame, after ImGui's `NewFrame` and before the widgets draw, so the frame it arms in is not a whole one), then disarms; the index is armed only for that wait, so a steady frame costs nothing. Rects in the answer are output pixels (ImGui units times `DisplayFramebufferScale`), the pixels of `screenshot` and `click_at`; windows come before items, each in submission order. Contract and traps: `.claude/rules/control-imgui-api.md`.
+`imgui_input` and `imgui_find` (`ImGuiInputControl.h`) drive and read the editor's ImGui. Their contract, the units behind them (`ImGuiItemIndex`, `ImGuiInputEvents`) and the traps: `.claude/rules/control-imgui-api.md`.
 
 ## Rules
 
 - Register and unregister inside a handler are safe: a registration joins after the dispatch in progress, an unregistered handler is not called again, not even by that dispatch, and is never called to leave. A handler that unregisters itself while answering `true` starts no capture.
 - **A dispatch allocates nothing:** no container per event; `PointerTracker` holds `kMaxEntries` captures and hovers inline (a further one is refused and the dispatcher then simply holds nothing).
 - `ActionsLibrary` (`CoreManager::GetActionsLibrary()`) is the one list of action names: a component that emits actions adds its own to it, and the editor's action pickers offer what it holds.
-- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`.

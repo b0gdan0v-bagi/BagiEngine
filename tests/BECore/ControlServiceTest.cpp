@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIControl.h>
 #include <Common/ControlTestSupport.h>
@@ -1418,6 +1419,7 @@ namespace BECore::Tests {
             RegisterClipboardControl(service);
             RegisterAppControl(service);
             RegisterScreenshotControl(service);
+            RegisterRenderQualityControl(service, CoreManager::GetRenderQuality());
         }
 
         Vector<String> RequiredParams(const Vector<ControlMethodListing>& methods, StringView name) {
@@ -1442,6 +1444,7 @@ namespace BECore::Tests {
 
         EXPECT_NE(FindListing(methods, "ui_click"), nullptr);
         EXPECT_NE(FindListing(methods, "ui_type"), nullptr);
+        EXPECT_NE(FindListing(methods, "ui_back"), nullptr);
         EXPECT_NE(FindListing(methods, "perform_action"), nullptr);
         EXPECT_NE(FindListing(methods, "screenshot"), nullptr);
         for (const ControlMethodListing& listing : methods) {
@@ -1893,6 +1896,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(responses.size(), 3u);
         EXPECT_EQ(IntOf(ResultOf(1), "frame").value_or(0), 4);
+        EXPECT_TRUE(BoolOf(ResultOf(1), "paused").value_or(false));
         EXPECT_EQ(IntOf(ResultOf(2), "frame").value_or(0), 4);
         EXPECT_TRUE(BoolOf(ResultOf(2), "paused").value_or(false));
     }

@@ -19,8 +19,10 @@ the hook is AppSession.call, so the file holds what was called and how the app a
 import base64
 import collections
 import copy
+import os
 import re
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +47,7 @@ QUIT_METHOD = "quit"
 STEP_METHOD = "step"
 BATCH_METHOD = "batch"
 RUN_UNTIL_METHOD = "run_until"
+INPUT_PLAY_METHOD = "input_play"
 DEFAULT_RUN_UNTIL_FRAMES = 600  # the app's default for maxFrames, which the timeout of a run_until counts when none is given
 LOG_LEVEL_WARNING = "warning"
 SET_WINDOW_METHOD = "set_window"
@@ -54,6 +57,10 @@ IMGUI_WAIT_FRAMES = 600  # kMaxImGuiWaitFrames: the frames the app's own wait ma
 WINDOW_FLAG = "--window="
 DENSITY_FLAG = "--density="
 EDITOR_FLAG = "--editor"
+EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # the folder of the editor's per-user files (preferences, layouts, sign-ins)
+EDITOR_DIR_PREFIX = "bagi-editor-dir-"
+# A launched app is a test run from start to end, the Play run mode too: what the person saved by playing stays as it was
+TEST_VALUES_FLAG = "--test-values"
 PROJECT_FLAG = "--project="
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_STATE_METHOD = "editor_state"
@@ -118,6 +125,7 @@ class AppSession:
         self._client: BagiControlClient | None = None
         self._app: AppProcess | None = None
         self._finished: AppProcess | None = None  # the app this session stopped last: its log is still there to read
+        self._editor_dir: tempfile.TemporaryDirectory | None = None  # of the running app, when the session made one
         self._flags: list[str] | None = None  # the start flags of a launched app; None for one only connected to
         self._calls_made = 0  # calls since the launch or connect, to tell a recording that started late
         self._events: collections.deque[dict[str, Any]] = collections.deque(maxlen=EVENT_BUFFER_SIZE)
@@ -130,6 +138,11 @@ class AppSession:
     @property
     def is_recording(self) -> bool:
         return self._recording is not None
+
+    @property
+    def finished_app(self) -> AppProcess | None:
+        """The app this session stopped last, None before that: its `exit_code` and the log at `log_path`, which lasts as long as the object."""
+        return self._finished
 
     def launch(
         self,
@@ -157,6 +170,11 @@ class AppSession:
         `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
         in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the app to run
         (`--project=`), not part of the header for the same reason. `extra` are more start flags for the app. `record` is the path of a scenario file to record the session to (start_recording).
+        The app keeps to the test values of `bagi.store` (`--test-values`) in either run mode: the person's are neither read nor changed.
+
+        An editor in a real window (`editor` without `headless`) would keep its files in the person's editor folder, so unless `BAGI_EDITOR_DIR` is
+        set already, it gets a folder of the session's own, removed when the app stops. A build without the editor keeps its layout in
+        `config/imgui.ini` under the root, which the variable does not move: that file is still read and written.
         """
         by_path = bool(exe)
         by_preset = bool(preset) or bool(app)
@@ -174,15 +192,22 @@ class AppSession:
             raise SessionError(f"there is no app executable at {exe_path}{hint}")
 
         port = free_port()
-        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
+        editor_dir: tempfile.TemporaryDirectory | None = None
+        env: dict[str, str] | None = None
+        if (editor or EDITOR_FLAG in extra) and not headless and not os.environ.get(EDITOR_DIR_VARIABLE):
+            editor_dir = tempfile.TemporaryDirectory(prefix=EDITOR_DIR_PREFIX, ignore_cleanup_errors=True)
+            env = {**os.environ, EDITOR_DIR_VARIABLE: editor_dir.name}
+        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (TEST_VALUES_FLAG, *window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent, env=env)
         try:
             process.start()
             client = process.connect(port, startup_timeout, self._client_name)
         except (AppLaunchError, ConnectionClosed, ControlError, OSError) as error:  # the last three: the hello of a named session
             process.stop(0)
+            if editor_dir is not None:
+                editor_dir.cleanup()
             raise SessionError(str(error)) from error
         client.timeout = CALL_TIMEOUT_SECONDS
-        self._app, self._client = process, client
+        self._app, self._client, self._editor_dir = process, client, editor_dir
         self._begin_session(["--headless"] * headless + ["--manual-clock"] * manual_clock + window_flags + list(extra))
         description = self._describe(port)
         if record is not None:
@@ -202,7 +227,11 @@ class AppSession:
         client = self._client_factory(host=host, port=port, timeout=CALL_TIMEOUT_SECONDS, name=self._client_name)
         try:
             client.connect()
+        except ControlError as error:  # only the hello is answered with one
+            raise SessionError(f"the app at {host}:{port} refused the client name '{self._client_name}' ({error})") from error
         except (ConnectionClosed, OSError) as error:
+            if client.hello_lost:
+                raise SessionError(f"the app at {host}:{port} closed the connection while it was told the client name ({error})") from error
             raise SessionError(f"nothing accepts a control connection at {host}:{port} ({error}); start the app with --control or use launch_app") from error
         self._client = client
         self._begin_session(None)
@@ -444,10 +473,13 @@ class AppSession:
             params["dt"] = dt
         return self.call(RUN_UNTIL_METHOD, params)
 
-    def screenshot(self, max_size: int | None = None) -> tuple[bytes, dict[str, int]]:
-        """The PNG of the next frame and its size. `max_size` shrinks the longer side of a bigger picture (the app's default is 1024)."""
+    def screenshot(self, max_size: int | None = None) -> tuple[bytes, dict[str, Any]]:
+        """The PNG of the next frame and the rest of the answer: `width`, `height` and, when the picture lacks something, `note`.
+
+        `max_size` shrinks the longer side of a bigger picture (the app's default is 1024).
+        """
         result = self.call("screenshot", None if max_size is None else {"maxSize": max_size})
-        return base64.b64decode(result["png_base64"]), {"width": result["width"], "height": result["height"]}
+        return base64.b64decode(result["png_base64"]), {key: result[key] for key in ("width", "height", "note") if key in result}
 
     def app_log(self, lines: int = LOG_LINES) -> str:
         """The end of the output of the app this session started; an app it only connected to has none."""
@@ -591,6 +623,9 @@ class AppSession:
             return max(cls._count(params.get("frames"), 1), 0)
         if method == RUN_UNTIL_METHOD:
             return max(cls._count(params.get("maxFrames"), DEFAULT_RUN_UNTIL_FRAMES), 0)
+        if method == INPUT_PLAY_METHOD:
+            steps = params.get("steps")
+            return sum(cls._step_frames(step) for step in steps if isinstance(step, dict)) if isinstance(steps, list) else 0
         if method in (IMGUI_INPUT_METHOD, IMGUI_FIND_METHOD):
             return IMGUI_WAIT_FRAMES
         if method == BATCH_METHOD:
@@ -623,6 +658,12 @@ class AppSession:
         if len(safe_area) != len(SAFE_AREA_SIDES):
             raise SessionError(f"safe_area is a dict or {len(SAFE_AREA_SIDES)} numbers in the order {', '.join(SAFE_AREA_SIDES)}, not {len(safe_area)}")
         return dict(zip(SAFE_AREA_SIDES, safe_area))
+
+    @classmethod
+    def _step_frames(cls, step: dict[str, Any]) -> int:
+        """The frames a step of input_play takes: the engine's (hold + wait) * times, each 1 when left out."""
+        frames = max(cls._count(step.get("hold"), 1), 0) + max(cls._count(step.get("wait"), 1), 0)
+        return frames * max(cls._count(step.get("times"), 1), 0)
 
     @staticmethod
     def _count(value: Any, default: int) -> int:
@@ -690,7 +731,11 @@ class AppSession:
         if app is None:
             return None
         self._finished = app
-        return app.stop(timeout)
+        exit_code = app.stop(timeout)
+        editor_dir, self._editor_dir = self._editor_dir, None
+        if editor_dir is not None:
+            editor_dir.cleanup()
+        return exit_code
 
     def _exit_note(self) -> str:
         if self._app is None:

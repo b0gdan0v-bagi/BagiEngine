@@ -90,27 +90,36 @@ namespace BECore {
             LOG_INFO("Headless: no window, drawing with {}", rendererTypeName);
         }
 
+        // A backend the command line asked for is a measurement of that backend: only the config's choice falls back
+        const StringView fallbackName = options.headless || explicitBackend ? StringView() : StringView(config._fallbackRenderer);
+        const bool canFallBack = !fallbackName.empty() && fallbackName != rendererTypeName;
+
         auto renderer = AbstractFactory<IRenderer>::GetInstance().Create(rendererTypeName);
-        if (!renderer) {
-            // A name that is not registered, e.g. VulkanRendererBackend in a build without ENGINE_WITH_VULKAN
+        // A name that is not registered, e.g. VulkanRendererBackend in a build without ENGINE_WITH_VULKAN
+        const bool registered = static_cast<bool>(renderer);
+        if (!registered && !canFallBack) {
             LOG_ERROR("ApplicationConfig: renderer '{}' is not available in this build", rendererTypeName);
             if (explicitBackend) {
                 LogBackendUnavailable(options.backend, Format("'{}' is not registered in this build", rendererTypeName));
             }
             return false;
         }
-        renderer->SetUncapped(options.hiddenWindow);
-        if (!renderer->Initialize(*window)) {
+        bool started = false;
+        if (registered) {
+            renderer->SetUncapped(options.hiddenWindow);
+            started = renderer->Initialize(*window);
+        }
+        if (!started) {
             if (explicitBackend) {
                 LogBackendUnavailable(options.backend, "the renderer cannot be created, the error above says why");
                 return false;
             }
-            // A backend the command line asked for is a measurement of that backend: only the config's choice falls back
-            const StringView fallbackName = options.headless ? StringView() : StringView(config._fallbackRenderer);
-            if (fallbackName.empty() || fallbackName == rendererTypeName) {
+            if (!canFallBack) {
                 return false;
             }
-            LOG_WARNING("ApplicationConfig: renderer '{}' cannot start on this machine, drawing with the fallback '{}'", rendererTypeName, fallbackName);
+            // No error line: a page that falls back is a healthy one, and the browser smoke fails on an error
+            LOG_WARNING("ApplicationConfig: renderer '{}' {}, drawing with the fallback '{}'", rendererTypeName, registered ? "cannot start on this machine" : "is not available in this build",
+                        fallbackName);
             renderer = AbstractFactory<IRenderer>::GetInstance().Create(fallbackName);
             if (!renderer) {
                 LOG_ERROR("ApplicationConfig: fallback renderer '{}' is not available in this build", fallbackName);
@@ -133,7 +142,7 @@ namespace BECore {
         // A headless run (the dummy driver) keeps the clipboard in the memory of SDL, so a control smoke does not touch the system one
         CoreManager::GetClipboard().SetBackend(MakePlatformClipboardBackend());
         if (!options.headless) {
-            CoreManager::GetDevice().SetBackend(New<SDLDeviceBackend>());  // a headless run has no screen and vibrates nothing
+            CoreManager::GetDevice().SetBackend(New<SDLDeviceBackend>(!options.hiddenWindow));  // a headless run has no screen and vibrates nothing
         }
 
         return true;

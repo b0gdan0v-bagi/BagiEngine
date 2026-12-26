@@ -1,19 +1,13 @@
 #include "PoolStats.h"
 
+#include <BECore/Memory/SlotSeqlock.h>
+
 namespace BECore {
 
     namespace {
 
-        enum SlotState : uint32_t {
-            Free,
-            Claiming,  // the claimer is filling the slot: readers skip it
-            Live,
-        };
-
         struct Slot {
-            std::atomic<uint32_t> state{Free};
-            // Bumped on every claim and release; a reader that sees it change while copying drops the entry (a slot reused mid-copy)
-            std::atomic<uint32_t> epoch{0};
+            SlotSeqlock seqlock;
             std::atomic<const char*> name{nullptr};
             std::atomic<uint64_t> blockSize{0};
             std::atomic<uint64_t> live{0};
@@ -41,19 +35,15 @@ namespace BECore {
 
         /// Copies the slot when it is live and stayed the same pool while copying
         bool TryCopy(const Slot& slot, PoolStatsEntry& entry) {
-            if (slot.state.load(std::memory_order_acquire) != Live) {
-                return false;
-            }
-            const uint32_t epoch = slot.epoch.load(std::memory_order_acquire);
-            entry.name = slot.name.load(std::memory_order_relaxed);
-            entry.blockSize = slot.blockSize.load(std::memory_order_relaxed);
-            entry.live = slot.live.load(std::memory_order_relaxed);
-            entry.peak = slot.peak.load(std::memory_order_relaxed);
-            entry.pages = slot.pages.load(std::memory_order_relaxed);
-            entry.pageBytes = slot.pageBytes.load(std::memory_order_relaxed);
-            entry.allocations = slot.allocations.load(std::memory_order_relaxed);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            return slot.epoch.load(std::memory_order_relaxed) == epoch && slot.state.load(std::memory_order_relaxed) == Live;
+            return slot.seqlock.TryRead([&slot, &entry] {
+                entry.name = slot.name.load(std::memory_order_relaxed);
+                entry.blockSize = slot.blockSize.load(std::memory_order_relaxed);
+                entry.live = slot.live.load(std::memory_order_relaxed);
+                entry.peak = slot.peak.load(std::memory_order_relaxed);
+                entry.pages = slot.pages.load(std::memory_order_relaxed);
+                entry.pageBytes = slot.pageBytes.load(std::memory_order_relaxed);
+                entry.allocations = slot.allocations.load(std::memory_order_relaxed);
+            });
         }
 
     }  // namespace
@@ -61,12 +51,9 @@ namespace BECore {
     PoolStatsSlot PoolStatsSlot::Claim(const char* name, uint64_t blockSize, bool concurrent) {
         for (uint32_t index = 0; index < PoolStats::kMaxPools; ++index) {
             Slot& slot = g_slots[index];
-            uint32_t expected = Free;
-            if (!slot.state.compare_exchange_strong(expected, Claiming, std::memory_order_acq_rel)) {
+            if (!slot.seqlock.TryClaim()) {
                 continue;
             }
-            slot.epoch.fetch_add(1, std::memory_order_relaxed);
-            std::atomic_thread_fence(std::memory_order_release);
             slot.name.store(name, std::memory_order_relaxed);
             slot.blockSize.store(blockSize, std::memory_order_relaxed);
             slot.live.store(0, std::memory_order_relaxed);
@@ -74,7 +61,7 @@ namespace BECore {
             slot.pages.store(0, std::memory_order_relaxed);
             slot.pageBytes.store(0, std::memory_order_relaxed);
             slot.allocations.store(0, std::memory_order_relaxed);
-            slot.state.store(Live, std::memory_order_release);
+            slot.seqlock.Publish();
             return PoolStatsSlot(index, concurrent);
         }
         return {};
@@ -85,8 +72,7 @@ namespace BECore {
             return;
         }
         Slot& slot = g_slots[_index];
-        slot.epoch.fetch_add(1, std::memory_order_release);
-        slot.state.store(Free, std::memory_order_release);
+        slot.seqlock.Release();
         _index = kNone;
     }
 
@@ -147,7 +133,7 @@ namespace BECore {
     uint32_t PoolStats::GetLiveCount() {
         uint32_t live = 0;
         for (const Slot& slot : g_slots) {
-            if (slot.state.load(std::memory_order_acquire) == Live) {
+            if (slot.seqlock.IsLive()) {
                 ++live;
             }
         }

@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import android_apk  # noqa: E402
+from app_permissions import Declarations, Feature, Permission  # noqa: E402  (android_apk puts tools/export on the path)
 
 
 def write(path: Path, text: str) -> Path:
@@ -122,6 +124,18 @@ def test_a_game_without_descriptors_and_without_a_cook_bundles_as_before(tmp_pat
     assert not [name for name in sources if "/shaders/" in name]
 
 
+def test_an_app_root_that_is_a_project_takes_its_project_file_along(tmp_path):
+    build = make_build(tmp_path)
+    write(build.app_root / "project.xml", "<project/>")
+    write(build.engine_root / "project.xml", "<not-the-engines/>")
+
+    android_apk.write_bundle(build, tmp_path / "bundle")
+
+    lines = (tmp_path / "bundle" / "bagi-files.txt").read_text().splitlines()
+    assert [name for name in lines if name.endswith("project.xml")] == ["content/app/project.xml"]
+    assert (tmp_path / "bundle" / "content" / "app" / "project.xml").read_text() == "<project/>"
+
+
 def test_index_names_the_marker_and_every_file_and_the_stamp_follows_the_content(tmp_path):
     build = make_build(tmp_path)
     folder = tmp_path / "bundle"
@@ -176,6 +190,242 @@ def test_manifest_tells_the_activity_whether_the_app_has_the_editor(editor, valu
 def test_manifest_refuses_a_bad_package_or_orientation(package, orientation):
     with pytest.raises(android_apk.ApkError):
         android_apk.manifest_text(package=package, library="BagiDemo", orientation=orientation)
+
+
+BLUETOOTH = Declarations(
+    permissions=(Permission("android.permission.BLUETOOTH", max_sdk=30), Permission("android.permission.BLUETOOTH_SCAN", never_for_location=True),
+                 Permission("android.permission.BLUETOOTH_CONNECT")),
+    features=(Feature("android.hardware.bluetooth_le", required=False), Feature("android.hardware.bluetooth")),
+)
+
+
+def app_manifest(declarations: Declarations) -> str:
+    return android_apk.manifest_text(package="dev.bagi.demo", library="BagiDemo", orientation="landscape", declarations=declarations)
+
+
+def test_manifest_has_the_apps_features_and_permissions_with_their_conditions():
+    lines = [line.strip() for line in app_manifest(BLUETOOTH).splitlines()]
+
+    start = lines.index('<uses-permission android:name="android.permission.VIBRATE" />') + 1
+    assert lines[start:lines.index("", start)] == [
+        '<uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />',
+        '<uses-feature android:name="android.hardware.bluetooth" android:required="true" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+    ]
+
+
+def test_manifest_without_declarations_is_the_template_with_the_values_of_the_arguments():
+    expected = (android_apk.ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
+    for name, value in {"@PACKAGE@": "dev.bagi.demo", "@LIBRARY@": "BagiDemo", "@ORIENTATION@": "sensorLandscape",
+                        "@EDITOR@": "false", "@APP_ELEMENTS@": ""}.items():
+        expected = expected.replace(name, value)
+
+    assert app_manifest(Declarations()) == expected
+    assert '"android.permission.VIBRATE" />\n\n    <application' in expected
+
+
+@pytest.mark.parametrize("declarations", [
+    Declarations(permissions=(Permission("android.permission.VIBRATE", max_sdk=30),)),
+    Declarations(features=(Feature("android.hardware.touchscreen"),)),
+    Declarations(features=(Feature("android.hardware.gamepad", required=False),)),
+])
+def test_manifest_refuses_a_name_the_engines_manifest_declares(declarations):
+    with pytest.raises(android_apk.ApkError, match=r"already declared by the engine's manifest.*permissions\.json"):
+        app_manifest(declarations)
+
+
+def fake_tools(root: Path) -> android_apk.Tools:
+    for name in ("d8", "d8.bat", "aapt2", "aapt2.exe", "zipalign", "zipalign.exe", "apksigner", "apksigner.bat"):
+        write(root / "build-tools" / name, "")
+    return android_apk.Tools(sdk=root, build_tools=root / "build-tools", android_jar=root / "android.jar", javac="javac", keytool="keytool")
+
+
+class FakeRunner:
+    """Remembers the commands; the one whose program name starts with `fail` fails."""
+
+    def __init__(self, fail: str = ""):
+        self.fail = fail
+        self.commands = []
+
+    def __call__(self, command):
+        self.commands.append(list(command))
+        code = 1 if self.fail and Path(command[0]).name.startswith(self.fail) else 0
+        return subprocess.CompletedProcess(command, code, "", "")
+
+    def java_sources(self) -> list[str]:
+        javac = next(command for command in self.commands if command[0] == "javac")
+        return [argument for argument in javac if argument.endswith(".java")]
+
+
+@pytest.fixture
+def java_folders(tmp_path, monkeypatch) -> tuple[Path, Path]:
+    """SDL's and the engine's Java sources, stood in for."""
+    sdl = write(tmp_path / "sdl" / "org" / "libsdl" / "SDLActivity.java", "class SDLActivity {}")
+    engine = write(tmp_path / "engine" / "mobile" / "android" / "java" / "BagiActivity.java", "class BagiActivity {}")
+    monkeypatch.setattr(android_apk, "SDL_JAVA", tmp_path / "sdl")
+    monkeypatch.setattr(android_apk, "ENGINE_ANDROID", tmp_path / "engine" / "mobile" / "android")
+    return sdl, engine
+
+
+def compiled_sources(tmp_path: Path, app_root: Path) -> list[str]:
+    runner = FakeRunner()
+    android_apk.compile_java(fake_tools(tmp_path / "sdk"), tmp_path / "work", 26, app_root, runner)
+    return runner.java_sources()
+
+
+def test_javac_takes_the_apps_java_sources_and_no_dot_file(tmp_path, java_folders):
+    folder = tmp_path / "game" / "mobile" / "android" / "java"
+    sensor = write(folder / "dev" / "game" / "Sensor.java", "class Sensor {}")
+    write(folder / "dev" / "game" / "._Sensor.java", "not Java")
+    write(folder / ".hidden" / "Old.java", "class Old {}")
+    write(folder / "dev" / "game" / "notes.txt", "not Java")
+
+    assert compiled_sources(tmp_path, tmp_path / "game") == sorted(str(path) for path in (*java_folders, sensor))
+
+
+@pytest.mark.parametrize("app_folder", ["game", "engine"])
+def test_javac_takes_each_source_once_without_a_folder_of_the_apps_own(tmp_path, java_folders, app_folder):
+    # `engine`: the app's root is the engine's, so its Java folder is the engine's
+    assert compiled_sources(tmp_path, tmp_path / app_folder) == sorted(str(path) for path in java_folders)
+
+
+def apk_build(tmp_path: Path, declarations: str) -> tuple[android_apk.AppBuild, android_apk.ApkOptions]:
+    """A build that looks ready to pack, its app declaring `declarations`."""
+    build = make_build(tmp_path)
+    write(build.notices, "notices")
+    write(build.libraries[0], "library")
+    write(build.app_root / "permissions.json", declarations)
+    options = android_apk.ApkOptions(out=tmp_path / "out" / "BagiDemo.apk", package="dev.bagi.demo", label="Demo", version_code=1,
+                                     version_name="0.1", orientation="landscape", strip=False)
+    return build, options
+
+
+def test_the_apk_takes_the_permissions_and_the_java_of_the_apps_root(tmp_path, java_folders):
+    build, options = apk_build(tmp_path, json.dumps({"android": {"permissions": [{"name": "android.permission.CAMERA"}]}}))
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest>@APP_ELEMENTS@</manifest>")
+    sensor = write(build.app_root / "mobile" / "android" / "java" / "Sensor.java", "class Sensor {}")
+    runner = FakeRunner(fail="aapt2")
+
+    # The first aapt2 command comes after the manifest is written and the Java compiled
+    with pytest.raises(android_apk.ApkError, match="aapt2"):
+        android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), signing=None, runner=runner, log=lambda line: None)
+
+    manifest = (options.out.parent / "BagiDemo.work" / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert '<uses-permission android:name="android.permission.CAMERA" />' in manifest
+    assert str(sensor) in runner.java_sources()
+
+
+class PackingRunner(FakeRunner):
+    """Writes the file each tool is asked for, so a build goes to its end."""
+
+    def __call__(self, command):
+        result = super().__call__(command)
+        program = Path(command[0]).name.split(".")[0]
+        if program == "d8":
+            write(Path(command[command.index("--output") + 1]) / "classes.dex", "dex")
+        elif program == "aapt2" and command[1] == "link":
+            write(Path(command[command.index("-o") + 1]), "")
+        elif program == "zipalign":
+            write(Path(command[-1]), "aligned")
+        elif program == "apksigner":
+            write(Path(command[command.index("--out") + 1]), "signed")
+        return result
+
+
+def packed(tmp_path: Path, **changes) -> tuple[android_apk.ApkOptions, list[str]]:
+    """An APK packed with fake tools, under `changes` to the options; what it logged."""
+    build, options = apk_build(tmp_path, "{}")
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest/>")
+    options = replace(options, **changes)
+    signing = android_apk.Signing(tmp_path / "key", "alias", "store", "key")
+    log: list[str] = []
+    android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), signing, runner=PackingRunner(), log=log.append)
+    return options, log
+
+
+def test_a_key_of_two_files_signs_with_no_password(tmp_path, java_folders):
+    build, options = apk_build(tmp_path, "{}")
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest/>")
+    key = android_apk.KeyFiles(tmp_path / "key.pk8", tmp_path / "cert.pem")
+    runner = PackingRunner()
+
+    android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), key, runner=runner, log=lambda line: None)
+
+    sign = runner.commands[-1]
+    aligned = options.out.parent / "BagiDemo.work" / "aligned.apk"
+    assert Path(sign[0]).name.startswith("apksigner")
+    assert sign[1:] == ["sign", "--key", str(key.key), "--cert", str(key.certificate), "--out", str(options.out), str(aligned)]
+
+
+@pytest.fixture
+def template_resources(tmp_path, monkeypatch) -> None:
+    for density in ("mdpi", "xxhdpi"):
+        write(tmp_path / "res" / f"mipmap-{density}" / "ic_launcher.png", "SDL's")
+    write(tmp_path / "res" / "values" / "strings.xml", "<resources/>")
+    monkeypatch.setattr(android_apk, "SDL_RES", tmp_path / "res")
+
+
+def icons(options: android_apk.ApkOptions) -> list[str]:
+    folder = options.out.parent / f"{options.out.stem}.work" / "res"
+    return [file.read_text() for file in sorted(folder.glob("mipmap-*/ic_launcher.png"))]
+
+
+@pytest.mark.parametrize("label, written", [
+    ("Sky Fort", "Sky Fort"),
+    ("@home", "\\@home"),
+    ("?!", "\\?!"),
+    ("a\\b's <\"c\">", "a\\\\b\\'s &lt;\\\"c\\\"&gt;"),
+])
+def test_a_label_is_written_so_that_aapt2_reads_it_as_it_is(tmp_path, template_resources, label, written):
+    android_apk.write_resources(tmp_path / "out", label)
+
+    assert f'<string name="app_name">{written}</string>' in (tmp_path / "out" / "values" / "strings.xml").read_text(encoding="utf-8")
+
+
+def test_an_apk_keeps_the_templates_icon_unless_one_is_given(tmp_path, java_folders, template_resources):
+    options, _ = packed(tmp_path)
+
+    assert icons(options) == ["SDL's", "SDL's"]
+
+
+def test_a_given_icon_takes_the_place_of_the_templates(tmp_path, java_folders, template_resources):
+    options, _ = packed(tmp_path, icon=write(tmp_path / "icon.png", "own"))
+
+    assert icons(options) == ["own", "own"]
+
+
+def test_an_icon_that_is_not_there_stops_the_apk_before_any_tool(tmp_path):
+    build, options = apk_build(tmp_path, "{}")
+    options = replace(options, icon=tmp_path / "missing.png")
+
+    with pytest.raises(android_apk.ApkError, match="missing.png does not exist"):
+        android_apk.build_apk(build, options, tools=None, signing=None, log=lambda line: None)
+
+
+@pytest.mark.parametrize("size_warning", [True, False])
+def test_the_sites_size_warning_can_be_left_out(tmp_path, java_folders, template_resources, monkeypatch, size_warning):
+    monkeypatch.setattr(android_apk, "MAX_APK_BYTES", 0)
+
+    _, log = packed(tmp_path, size_warning=size_warning)
+
+    assert any(line.startswith("warning:") for line in log) == size_warning
+
+
+@pytest.mark.parametrize("declarations, named", [
+    ('{"android": {"permision": []}}', "permissions.json.*'permision'"),
+    ('{"android": {"permissions": [{"name": "android.permission.VIBRATE"}]}}', "already declared"),
+])
+def test_a_wrong_declaration_stops_the_apk_before_any_tool(tmp_path, declarations, named):
+    build, options = apk_build(tmp_path, declarations)
+    runner = FakeRunner()
+
+    with pytest.raises(android_apk.ApkError, match=named):
+        android_apk.build_apk(build, options, tools=None, signing=None, runner=runner, log=lambda line: None)
+
+    assert not runner.commands
+    assert not options.out.parent.exists()
 
 
 def test_log_judge_finds_the_start_and_the_failures():

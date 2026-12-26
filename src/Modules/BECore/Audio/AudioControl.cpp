@@ -1,6 +1,7 @@
 #include "AudioControl.h"
 
 #include <BECore/Audio/AudioControlAnswers.h>
+#include <BECore/Audio/AudioLevels.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
@@ -11,40 +12,16 @@ namespace BECore {
 
     namespace {
 
-        /// The request-side name of the master level
-        constexpr StringView kMasterKey = "master";
-
-        /// The wire names of the buses
-        struct BusNames {
-            static constexpr auto sfx = "sfx"_intern;
-            static constexpr auto music = "music"_intern;
-            static constexpr auto ui = "ui"_intern;
-        };
-
-        /// The wire name of a bus: lower case, as the keys of `levels`
-        PoolString BusKey(AudioBus bus) {
-            // No default: a new bus is a -Wswitch warning here, not a bus that shows as "sfx"
-            switch (bus) {
-                case AudioBus::Sfx:
-                    return BusNames::sfx;
-                case AudioBus::Music:
-                    return BusNames::music;
-                case AudioBus::Ui:
-                    return BusNames::ui;
-            }
-            return BusNames::sfx;
-        }
-
         /// The list of valid `bus` values comes from `AudioBus`, so a new bus shows in the text without an edit here
         String BusErrorText() {
             String text;
-            AppendFormat(text, "'bus' has to be \"{}\"", kMasterKey);
+            AppendFormat(text, "'bus' has to be \"{}\"", kMasterLevelName);
             const auto& buses = EnumUtils<AudioBus>::Values();
             for (size_t i = 0; i < buses.size(); ++i) {
                 if (i + 1 == buses.size()) {
-                    AppendFormat(text, " or \"{}\"", BusKey(buses[i]).ToStringView());
+                    AppendFormat(text, " or \"{}\"", AudioBusKey(buses[i]).ToStringView());
                 } else {
-                    AppendFormat(text, ", \"{}\"", BusKey(buses[i]).ToStringView());
+                    AppendFormat(text, ", \"{}\"", AudioBusKey(buses[i]).ToStringView());
                 }
             }
             return text;
@@ -91,7 +68,7 @@ namespace BECore {
             answer.recent.reserve(records.size());
             for (const AudioPlayRecord& record : records) {
                 AudioRecentPlay item;
-                item.bus = BusKey(record.bus);
+                item.bus = AudioBusKey(record.bus);
                 item.clip = record.clip;
                 item.index = record.index;
                 item.played = record.played;
@@ -104,18 +81,8 @@ namespace BECore {
         void HandleSet(ControlCall& call, AudioManager& manager) {
             const JsonView params = call.Params();
             const auto busName = GetParamString(params, "bus");
-            Optional<AudioBus> bus;
-            bool master = false;
-            if (busName && StringView(*busName) == kMasterKey) {
-                master = true;
-            } else if (busName) {
-                for (const AudioBus candidate : EnumUtils<AudioBus>::Values()) {
-                    if (StringView(*busName) == BusKey(candidate).ToStringView()) {
-                        bus = candidate;
-                    }
-                }
-            }
-            if (!master && !bus) {
+            const Optional<AudioLevelId> level = busName ? FindAudioLevel(StringView(*busName)) : std::nullopt;
+            if (!level) {
                 call.Fail(ControlErrors::kInvalidParams, BusErrorText());
                 return;
             }
@@ -137,18 +104,10 @@ namespace BECore {
                 return;
             }
             if (volume) {
-                if (master) {
-                    manager.SetMasterVolume(static_cast<float>(*volume));
-                } else {
-                    manager.SetBusVolume(*bus, static_cast<float>(*volume));
-                }
+                SetAudioLevelVolume(manager, *level, static_cast<float>(*volume));
             }
             if (muted) {
-                if (master) {
-                    manager.SetMasterMuted(*muted);
-                } else {
-                    manager.SetBusMuted(*bus, *muted);
-                }
+                SetAudioLevelMuted(manager, *level, *muted);
             }
             call.ReplyObject(LevelsAnswer(manager.GetSettings()));
         }

@@ -128,7 +128,9 @@ namespace BECore {
                     } else if (StartsWith(kCommentOpen)) {
                         SkipComment();
                     } else if (StartsWith("<!") || StartsWith("<?")) {
-                        SkipTo('>');
+                        if (!SkipTo('>')) {
+                            Break(_line, "a declaration is cut off by the end of the file");
+                        }
                     } else if (StartsWith("</")) {
                         ReadEndTag();
                     } else if (_pos + 1 < _html.size() && IsAlpha(_html[_pos + 1])) {
@@ -140,14 +142,20 @@ namespace BECore {
                     }
                 }
                 if (!_stopped && _current != UIHtmlDocument::kRootIndex) {
-                    _report.AddOnce(kHtmlSource, _document.nodes[_current].line, Format("<{}> is never closed", _document.nodes[_current].tag.c_str()));
+                    Break(_document.nodes[_current].line, Format("<{}> is never closed", _document.nodes[_current].tag.c_str()));
                 }
             }
 
         private:
+            /// Reports @p why as a place where the markup is not whole
+            void Break(uint32_t line, String why) {
+                _report.AddOnce(kHtmlSource, line, std::move(why));
+                _report.broken = true;
+            }
+
             /// Reports @p why at the current line and ends the read: the rest of the document is left out
             void Stop(String why) {
-                _report.AddOnce(kHtmlSource, _line, std::move(why));
+                Break(_line, std::move(why));
                 _pos = _html.size();
                 _stopped = true;
             }
@@ -164,13 +172,18 @@ namespace BECore {
                 }
             }
 
-            void SkipTo(char terminator) {
+            /// False when the document ends before @p terminator
+            bool SkipTo(char terminator) {
                 const size_t end = _html.find(terminator, _pos);
                 Advance(end == StringView::npos ? _html.size() - _pos : end - _pos + 1);
+                return end != StringView::npos;
             }
 
             void SkipComment() {
                 const size_t end = _html.find(kCommentClose, _pos + kCommentOpen.size());
+                if (end == StringView::npos) {
+                    Break(_line, "a comment is never closed");
+                }
                 Advance(end == StringView::npos ? _html.size() - _pos : end + kCommentClose.size() - _pos);
             }
 
@@ -223,7 +236,9 @@ namespace BECore {
                     Advance(1);
                 }
                 const String name = AsciiText::ToLowerString(_html.substr(nameStart, _pos - nameStart));
-                SkipTo('>');
+                if (!SkipTo('>')) {
+                    Break(_line, Format("</{}> is cut off by the end of the file", name.c_str()));
+                }
                 // Close the nearest open element of that name
                 for (int node = _current; node != UIHtmlDocument::kRootIndex; node = _document.nodes[node].parent) {
                     if (_document.nodes[node].tag == name) {
@@ -267,7 +282,7 @@ namespace BECore {
                 while (_pos < _html.size()) {
                     SkipSpaces();
                     if (_pos >= _html.size()) {
-                        return;
+                        break;
                     }
                     const char c = _html[_pos];
                     if (c == '>') {
@@ -303,6 +318,7 @@ namespace BECore {
                         Advance(1);  // a character that is no name: skip it so the loop moves on
                     }
                 }
+                Break(_line, Format("<{}> is cut off by the end of the file", element.tag.c_str()));
             }
 
             String ReadAttributeValue() {
@@ -350,8 +366,13 @@ namespace BECore {
                 AppendText(raw, false);
                 _line = endLine;
                 _current = saved;
-                if (end != StringView::npos) {
-                    SkipTo('>');
+                if (_stopped) {
+                    return;
+                }
+                if (end == StringView::npos) {
+                    Break(startLine, Format("<{}> is never closed", tag.c_str()));
+                } else if (!SkipTo('>')) {
+                    Break(_line, Format("</{}> is cut off by the end of the file", tag.c_str()));
                 }
             }
 
@@ -403,6 +424,7 @@ namespace BECore {
         UIHtmlDocument document;
         if (html.size() > kMaxDocumentBytes) {
             report.AddOnce(kHtmlSource, 1, Format("the document is longer than {} bytes: the rest is left out", kMaxDocumentBytes));
+            report.broken = true;
             html = html.substr(0, kMaxDocumentBytes);
         }
         Reader(html, document, report).Run();

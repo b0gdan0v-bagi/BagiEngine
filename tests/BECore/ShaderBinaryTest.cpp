@@ -37,17 +37,18 @@ namespace BECore::Tests {
         constexpr size_t kDrawSizeAt = 20;
         constexpr size_t kTextureSlotsAt = 24;
         constexpr size_t kFragmentFlagAt = 32;
-        constexpr size_t kLocationCountAt = 33;
-        constexpr size_t kTextureCountAt = 49;
-        constexpr size_t kTextureNameLengthAt = 53;
-        constexpr size_t kParameterCountAt = 66;
-        constexpr size_t kParameterNameAt = 74;
-        constexpr size_t kParameterOffsetAt = 78;
-        constexpr size_t kComponentsAt = 82;
-        constexpr size_t kDefaultAt = 83;
-        constexpr size_t kColorAt = 99;
-        constexpr size_t kBlobCountAt = 100;
-        constexpr size_t kTableAt = 104;
+        constexpr size_t kScreenFlagAt = 33;
+        constexpr size_t kLocationCountAt = 34;
+        constexpr size_t kTextureCountAt = 50;
+        constexpr size_t kTextureNameLengthAt = 54;
+        constexpr size_t kParameterCountAt = 67;
+        constexpr size_t kParameterNameAt = 75;
+        constexpr size_t kParameterOffsetAt = 79;
+        constexpr size_t kComponentsAt = 83;
+        constexpr size_t kDefaultAt = 84;
+        constexpr size_t kColorAt = 100;
+        constexpr size_t kBlobCountAt = 101;
+        constexpr size_t kTableAt = 105;
         constexpr size_t kEntryBytes = 10;
 
         size_t EntryAt(size_t index) {
@@ -99,6 +100,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(back.blobs.Has(ShaderForm::GlslEs, ShaderStage::Fragment));
         EXPECT_EQ(back.blobs.Find(ShaderForm::VulkanSpirv, ShaderStage::Vertex), nullptr);
         EXPECT_EQ(back.blobs.Find(ShaderForm::Metal, ShaderStage::Fragment), nullptr);
+    }
+
+    TEST(ShaderBinaryTest, TheScreenTextureMarkSurvivesTheFile) {
+        CompiledShader shader = MakeTinyShader();
+        shader.reflection.screenTexture = true;
+        const auto read = Read(WriteShaderBinary(shader));
+        EXPECT_EQ(Require(read), shader);
     }
 
     TEST(ShaderBinaryTest, ADepthOnlyShaderHasNoFragmentBlob) {
@@ -173,6 +181,17 @@ namespace BECore::Tests {
         Vector<uint8_t> flag = TinyBytes();
         flag[kFragmentFlagAt] = 2;
         ExpectRefused(flag, "fragment stage flag");
+        Vector<uint8_t> screen = TinyBytes();
+        screen[kScreenFlagAt] = 2;
+        ExpectRefused(screen, "screen texture flag");
+        // The last slot is a screen texture's alone
+        Vector<uint8_t> numbered = TinyBytes();
+        SetU32(numbered, kTextureSlotsAt, kMaxNumberedTextureSlots + 1);
+        ExpectRefused(numbered, "numbered texture slots");
+        Vector<uint8_t> noSlot = TinyBytes();
+        noSlot[kScreenFlagAt] = 1;
+        SetU32(noSlot, kTextureSlotsAt, 0);
+        ExpectRefused(noSlot, "screen texture and no texture slot");
         Vector<uint8_t> locations = TinyBytes();
         SetU32(locations, kLocationCountAt, kMaxShaderVertexLocations + 1);
         ExpectRefused(locations, "vertex locations");

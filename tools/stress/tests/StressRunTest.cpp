@@ -66,16 +66,16 @@ namespace BECore::Stress::Tests {
             Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         }
 
-        /// A measuring run of the 3D scene `cubes` with @p mode (`--stress-ramp` or `--stress-frames=`)
-        void StartCubesRun(const String& mode) {
-            StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), mode});
+        /// A measuring run of the 3D scene `cubes`, or of @p scene, with @p mode (`--stress-ramp` or `--stress-frames=`)
+        void StartCubesRun(const String& mode, const char* scene = "cubes") {
+            StartGame({Format("--stress-scene={}", scene), Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), mode});
             Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         }
 
         /// The renderer of the fixture has no GPU device: no line, one error of the run and one quit
-        void ExpectCubesRunRefused(const String& mode) {
+        void ExpectRunRefused(const String& mode, const char* scene = "cubes") {
             BECore::Tests::LogRecorder log;
-            StartCubesRun(mode);
+            StartCubesRun(mode, scene);
 
             for (int frame = 0; frame < 3; ++frame) {
                 Frame(kFastMs);
@@ -156,11 +156,19 @@ namespace BECore::Stress::Tests {
     };
 
     TEST_F(StressRunTest, ARampOfCubesWithoutThreeDEndsWithoutANumber) {
-        ExpectCubesRunRefused("--stress-ramp");
+        ExpectRunRefused("--stress-ramp");
     }
 
     TEST_F(StressRunTest, AFixedRunOfCubesWithoutThreeDEndsWithoutANumber) {
-        ExpectCubesRunRefused(Format("--stress-frames={}", kFrames));
+        ExpectRunRefused(Format("--stress-frames={}", kFrames));
+    }
+
+    TEST_F(StressRunTest, AFixedRunOfVegetationWithoutThreeDEndsWithoutANumber) {
+        ExpectRunRefused(Format("--stress-frames={}", kFrames), "vegetation");
+    }
+
+    TEST_F(StressRunTest, AFixedRunOfTerrainWithoutThreeDEndsWithoutANumber) {
+        ExpectRunRefused(Format("--stress-frames={}", kFrames), "terrain");
     }
 
     TEST_F(StressRunTest, ACrowdRunWithoutThreeDEndsWithoutANumber) {
@@ -195,7 +203,7 @@ namespace BECore::Stress::Tests {
     }
 
     TEST_F(StressRunTest, ASceneWithoutThreeDSaysItDrewThroughNoStep) {
-        StartRun({"--stress-post=all"});
+        StartRun({"--stress-post=all", "--stress-ao=high"});
 
         FramesUntilDone(kFastMs);
 
@@ -203,10 +211,12 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::JsonDoc parsed(_lines[0]);
         ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "none");
+        EXPECT_EQ(GetParamString(parsed.Root(), "ao").value_or(""), "none");
     }
 
     TEST_F(StressRunTest, ACubesRunSaysTheStepsOfThePostChainItDrewThrough) {
-        StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), Format("--stress-frames={}", kFrames), "--stress-post=vignette,bloom"});
+        StartGame({"--stress-scene=cubes", Format("--stress-count={}", kCount), Format("--stress-warmup={}", kWarmup), Format("--stress-frames={}", kFrames), "--stress-post=vignette,bloom",
+                   "--stress-ao=low"});
         Run().SetLineSink([this](const String& line) { _lines.push_back(line); });
         _renderer->SetGpuDevice(New<BECore::Tests::RecordingGpuDevice>());
 
@@ -216,6 +226,7 @@ namespace BECore::Stress::Tests {
         const BECore::Tests::JsonDoc parsed(_lines[0]);
         ASSERT_TRUE(parsed.IsParsed()) << _lines[0].c_str();
         EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "tonemap,bloom,vignette");
+        EXPECT_EQ(GetParamString(parsed.Root(), "ao").value_or(""), "low");
     }
 
     TEST_F(StressRunTest, TheWarmUpAndTheBuildingFrameAreNotRecorded) {

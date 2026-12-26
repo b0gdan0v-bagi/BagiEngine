@@ -30,6 +30,7 @@ namespace BECore {
         uint32_t declarationsUnsupported = 0;  ///< declarations whose property or value is outside the subset
         uint32_t variants = 0;                 ///< variants written
         uint32_t issuesDropped = 0;            ///< issues past kMaxIssues that were not stored
+        bool broken = false;                   ///< the markup is not whole: a tag or block is never closed or cut off, or a limit ended the read
 
         /// The most issues a report keeps. A message repeats text of the file (a selector, a value, an href) and is cut by UIText::TidyMessage, and the check for a repeat is a
         /// scan of the list

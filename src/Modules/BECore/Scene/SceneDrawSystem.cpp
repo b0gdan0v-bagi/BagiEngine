@@ -10,6 +10,7 @@
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneEllipseMesh.h>
 
 namespace BECore {
 
@@ -129,10 +130,23 @@ namespace BECore {
             }
         }
 
+        // Built from the map of box space, so a turned, mirrored or sheared box needs no path of its own
+        void DrawEllipse(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box, const Color& color, float pixelsPerUnit) {
+            SceneEllipseMesh mesh;
+            mesh.Build(box.size, entry.transform->GetWorld2D(entry.rect), color, pixelsPerUnit);
+            if (!mesh.GetIndices().empty()) {
+                renderer.DrawGeometry(nullptr, mesh.GetVertices(), mesh.GetIndices(), 0.0f, 0.0f);
+            }
+        }
+
         // The blend mode is the quad's alone: the guard puts the previous one back.
-        void DrawQuad(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box) {
+        void DrawQuad(IRenderer& renderer, const SceneDrawEntry& entry, const NodeBoxValues& box, float pixelsPerUnit) {
             const auto& quad = static_cast<const QuadRendererComponent&>(*entry.component);
             const ScopedBlendMode blend(renderer, quad._blend);
+            if (quad._shape == QuadShape::Ellipse) {
+                DrawEllipse(renderer, entry, box, quad._color, pixelsPerUnit);
+                return;
+            }
             if (box.sheared) {
                 DrawSheared(renderer, nullptr, entry, {0.0f, 0.0f, box.size.x, box.size.y}, {}, quad._color);
                 return;
@@ -382,7 +396,7 @@ namespace BECore {
             switch (entry.kind) {
                 case SceneDrawKind::Quad:
                     if (renderer != nullptr) {
-                        DrawQuad(*renderer, entry, box);
+                        DrawQuad(*renderer, entry, box, view.scale);
                     }
                     break;
                 case SceneDrawKind::Sprite:

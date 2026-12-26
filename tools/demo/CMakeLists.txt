@@ -46,12 +46,14 @@ if(ENGINE_BUILD_TESTS)
     endif()
     # BagiDemoWindowsPlaySmoke: the game's Windows zip from the real release export (`export.py --config release --app --play`, a build of its own
     # in build/export/), run in a window as on a friend's PC (tools/export/CLAUDE.md, "An app's Windows package"). The first run is a full
-    # release build, hence the TIMEOUT. It starts the game with no control API and listens on nothing, so it takes no lock
+    # release build, hence the TIMEOUT. It starts the game with no control API and listens on nothing; the lock is the build folder it
+    # shares with BagiPlayerWindowsProjectSmoke
     if(WIN32 AND Python3_FOUND AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES)
         add_test(NAME BagiDemoWindowsPlaySmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_windows_play_smoke.py)
         set_tests_properties(BagiDemoWindowsPlaySmoke PROPERTIES
             SKIP_RETURN_CODE 77
             TIMEOUT 3000
+            RESOURCE_LOCK bagi_windows_export_build
             LABELS "smoke;extended"
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )

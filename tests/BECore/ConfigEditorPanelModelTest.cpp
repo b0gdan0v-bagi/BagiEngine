@@ -10,6 +10,8 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <EASTL/sort.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
@@ -29,9 +31,22 @@ namespace BECore::Tests {
         const PoolString kTypedConfig = "LoggerConfig"_intern;
         constexpr StringView kTypedText = "<root>\n    <!-- the console -->\n    <sinks>\n        <sink type=\"ConsoleSink\" priority=\"1\"/>\n    </sinks>\n</root>\n";
 
+        /// The files the model asked Files to show
+        struct RevealProbe : public SubscriptionHolder {
+            RevealProbe() {
+                Subscribe<AssetRevealRequestEvent, &RevealProbe::OnReveal>(this);
+            }
+
+            void OnReveal(const AssetRevealRequestEvent& event) {
+                paths.push_back(event.path);
+            }
+
+            Vector<PoolString> paths;
+        };
+
     }  // namespace
 
-    /// The Config Editor's model over a manager of its own on a `config` folder in a temporary directory: the engine's files are never written
+    /// The config editor's model over a manager of its own on a `config` folder in a temporary directory: the engine's files are never written
     class ConfigEditorPanelModelTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -50,7 +65,6 @@ namespace BECore::Tests {
             _model = New<ConfigEditorPanelModel>();
             _model->Initialize();
             _model->UseConfigManager(&_manager);
-            _model->Update();
         }
 
         void TearDown() override {
@@ -68,6 +82,10 @@ namespace BECore::Tests {
             return _model->RunCommand(PoolString(EditorCommandIds::kConfigEditorSelect).ToStringView(), name);
         }
 
+        PoolString Selected() const {
+            return _model->GetStore().GetSelectedName();
+        }
+
         void Select(PoolString name) {
             ASSERT_TRUE(SelectText(name.ToStringView()));
         }
@@ -79,7 +97,6 @@ namespace BECore::Tests {
         void StageNewValue(StringView value) {
             const XmlNode root = _manager.GetConfig(kPanelConfig);
             _model->GetStagedChanges().Set(String{kValueKey.data(), kValueKey.size()}, root.GetPugiNode().attribute("value"), value);
-            _model->Update();
         }
 
         String ValueOnDisk() const {
@@ -92,96 +109,39 @@ namespace BECore::Tests {
         IntrusivePtr<ConfigEditorPanelModel> _model;
     };
 
-    TEST_F(ConfigEditorPanelModelTest, WithNoSelectionTheViewListsTheConfigsAndShowsNoDetail) {
-        EXPECT_TRUE(View().noSelection);
-        EXPECT_FALSE(View().hasSelection);
-        EXPECT_FALSE(View().showTree);
-        EXPECT_FALSE(View().configMissing);
-        EXPECT_EQ(View().configsCount, "(2)");
-        ASSERT_EQ(View().configs.size(), 2u);
-        EXPECT_EQ(View().configs[0].name, "OtherPanelConfig");
-        EXPECT_EQ(View().configs[1].name, "PanelConfig");
-        EXPECT_FALSE(View().configs[0].selected);
-        EXPECT_FALSE(View().configs[1].selected);
-    }
+    TEST_F(ConfigEditorPanelModelTest, SelectByNameAsksFilesToShowTheFileOfTheConfig) {
+        RevealProbe probe;
 
-    TEST_F(ConfigEditorPanelModelTest, ASelectionShowsTheNameThePathAndTheTree) {
         Select(kPanelConfig);
 
-        EXPECT_TRUE(View().hasSelection);
-        EXPECT_FALSE(View().noSelection);
-        EXPECT_EQ(View().configName, "PanelConfig");
-        EXPECT_TRUE(View().hasPath);
-        EXPECT_TRUE(StringView(View().filePathText).starts_with("("));
-        EXPECT_NE(View().filePathText.find("PanelConfig.xml"), String::npos);
-        EXPECT_TRUE(View().showTree);
-        EXPECT_FALSE(View().configMissing);
-        EXPECT_FALSE(View().hasStaged);
-        EXPECT_TRUE(View().configs[1].selected);
-        EXPECT_FALSE(View().configs[0].selected);
-    }
-
-    TEST_F(ConfigEditorPanelModelTest, ASelectedConfigWithNoDocumentShowsTheEmptyStateInsteadOfTheTree) {
-        _model->SelectConfig(PoolString::Intern(FreshText("NoSuchConfig")));
-        _model->Update();
-
-        EXPECT_TRUE(View().configMissing);
-        EXPECT_FALSE(View().showTree);
-        EXPECT_FALSE(View().hasPath);
+        EXPECT_EQ(Selected(), kPanelConfig);
+        ASSERT_EQ(probe.paths.size(), 1u);
+        EXPECT_EQ(probe.paths.front(), "config/PanelConfig.xml"_intern);
     }
 
     TEST_F(ConfigEditorPanelModelTest, ANameThatIsNoLoadedConfigSelectsNothingAndIsNeverInterned) {
+        RevealProbe probe;
         const String stranger = FreshText("Stranger");
 
         EXPECT_TRUE(SelectText(stranger));
         EXPECT_FALSE(PoolString::Find(StringView(stranger)).has_value());
         EXPECT_TRUE(SelectText(""));
 
-        EXPECT_FALSE(View().hasSelection);
+        EXPECT_TRUE(Selected().Empty());
+        EXPECT_TRUE(probe.paths.empty());
     }
 
-    TEST_F(ConfigEditorPanelModelTest, SwitchingWithStagedEditsAsksFirstAndDiscardSwitches) {
+    TEST_F(ConfigEditorPanelModelTest, SelectingAnotherConfigAsksNothingAndKeepsTheEditsOfTheOneLeft) {
         Select(kPanelConfig);
         StageNewValue("two");
+        Run(EditorCommandIds::kConfigEditorReload);
+        ASSERT_TRUE(View().reloadConfirmOpen);
 
         Select(kOtherPanelConfig);
 
-        EXPECT_TRUE(View().switchConfirmOpen);
-        EXPECT_EQ(View().configName, "PanelConfig") << "the selection waits for the answer";
-        EXPECT_TRUE(View().hasStaged);
-
-        Run(EditorCommandIds::kConfigEditorSwitchDiscard);
-
-        EXPECT_FALSE(View().switchConfirmOpen);
-        EXPECT_EQ(View().configName, "OtherPanelConfig");
-        EXPECT_FALSE(View().hasStaged);
-        EXPECT_TRUE(_model->GetStagedChanges().IsEmpty());
-    }
-
-    TEST_F(ConfigEditorPanelModelTest, CancellingASwitchKeepsTheSelectionAndTheEdits) {
-        Select(kPanelConfig);
-        StageNewValue("two");
-        Select(kOtherPanelConfig);
-
-        Run(EditorCommandIds::kConfigEditorSwitchCancel);
-
-        EXPECT_FALSE(View().switchConfirmOpen);
-        EXPECT_EQ(View().configName, "PanelConfig");
-        EXPECT_TRUE(View().hasStaged);
-        Run(EditorCommandIds::kConfigEditorSwitchDiscard);
-        EXPECT_EQ(View().configName, "PanelConfig") << "a discard after a cancel has nothing pending";
-    }
-
-    TEST_F(ConfigEditorPanelModelTest, SwitchingFromAConfigAWindowShowsAsksNothingAndKeepsItsEdits) {
-        Select(kPanelConfig);
-        _model->GetStore().Show(kPanelConfig);
-        StageNewValue("two");
-
-        Select(kOtherPanelConfig);
-
-        EXPECT_FALSE(View().switchConfirmOpen);
-        EXPECT_EQ(View().configName, "OtherPanelConfig");
-        EXPECT_FALSE(View().hasStaged);
+        EXPECT_EQ(Selected(), kOtherPanelConfig);
+        EXPECT_FALSE(View().reloadConfirmOpen) << "the question was about the config left";
+        EXPECT_FALSE(_model->HasUnsavedEdits());
         const ConfigDocumentSession* const left = _model->GetStore().Find(kPanelConfig);
         ASSERT_NE(left, nullptr);
         EXPECT_TRUE(left->HasUnsavedEdits());
@@ -207,7 +167,7 @@ namespace BECore::Tests {
         _model->GetStore().Unshow(kPanelConfig);
         EXPECT_EQ(rows(), "config:OtherPanelConfig=false;config:PanelConfig=true;") << "left by a closed one";
         _model->GetStore().Find(kPanelConfig)->Reset();
-        EXPECT_EQ(rows(), "config:OtherPanelConfig=false;") << "a clean one the panel does not show is no document";
+        EXPECT_EQ(rows(), "config:OtherPanelConfig=false;") << "a clean one that nothing selects or shows is no document";
     }
 
     TEST_F(ConfigEditorPanelModelTest, AClaimedSaveIsLeftToTheClaimant) {
@@ -238,11 +198,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->RunCommand(PoolString(EditorCommandIds::kConfigSave).ToStringView(), ""));
         EXPECT_EQ(ValueOnDisk(), kPanelText);
 
-        _model->OnFocusGained();
-        Run(EditorCommandIds::kConfigSave);
-        EXPECT_NE(ValueOnDisk().find("two"), String::npos) << "the panel is the target again";
-        _model->GetStore().ReleaseSave(claimant);
         EditorUndoRegistry::GetInstance().FocusScene();
+        Run(EditorCommandIds::kConfigSave);
+        EXPECT_NE(ValueOnDisk().find("two"), String::npos) << "the claim counts only while the claimant is the undo target";
+        _model->GetStore().ReleaseSave(claimant);
     }
 
     TEST_F(ConfigEditorPanelModelTest, ReloadWithNothingStagedReadsTheFileAgain) {
@@ -269,8 +228,8 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kConfigEditorReloadDiscard);
 
         EXPECT_FALSE(View().reloadConfirmOpen);
-        EXPECT_FALSE(View().hasStaged);
-        EXPECT_FALSE(View().changedOnDisk) << "the panel's own reload is not news to it";
+        EXPECT_FALSE(_model->HasUnsavedEdits());
+        EXPECT_FALSE(_model->ShowsChangedOnDiskNotice()) << "its own reload is not news to it";
         EXPECT_EQ(_manager.GetConfig(kPanelConfig).GetPugiNode().attribute("value").as_string(), String("changed"));
     }
 
@@ -282,19 +241,19 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kConfigEditorReloadCancel);
 
         EXPECT_FALSE(View().reloadConfirmOpen);
-        EXPECT_TRUE(View().hasStaged);
+        EXPECT_TRUE(_model->HasUnsavedEdits());
     }
 
     TEST_F(ConfigEditorPanelModelTest, SaveWritesTheStagedEditAndClearsTheFlag) {
         Select(kPanelConfig);
         StageNewValue("two");
-        ASSERT_TRUE(View().hasStaged);
+        ASSERT_TRUE(_model->HasUnsavedEdits());
 
         Run(EditorCommandIds::kConfigSave);
 
         EXPECT_NE(ValueOnDisk().find("two"), String::npos);
-        EXPECT_FALSE(View().hasStaged);
-        EXPECT_FALSE(View().changedOnDisk);
+        EXPECT_FALSE(_model->HasUnsavedEdits());
+        EXPECT_FALSE(_model->ShowsChangedOnDiskNotice());
     }
 
     TEST_F(ConfigEditorPanelModelTest, SaveWithNothingStagedWritesNothing) {
@@ -311,34 +270,41 @@ namespace BECore::Tests {
         StageNewValue("two");
 
         EXPECT_TRUE(_model->DropStagedForChange(kPanelConfig));
-        _model->Update();
 
-        EXPECT_TRUE(View().changedOnDisk);
-        EXPECT_FALSE(View().hasStaged);
+        EXPECT_TRUE(_model->ShowsChangedOnDiskNotice());
+        EXPECT_FALSE(_model->HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigEditorPanelModelTest, TheFileChosenInFilesIsTheSelectedConfig) {
+        AssetSelectedEvent::Emit("config/PanelConfig.xml"_intern, AssetKind::Config);
+
+        EXPECT_EQ(_model->GetStore().GetSelectedName(), kPanelConfig);
+
+        StageNewValue("two");
+        AssetSelectedEvent::Emit("config/OtherPanelConfig.xml"_intern, AssetKind::Config);
+
+        EXPECT_EQ(_model->GetStore().GetSelectedName(), kOtherPanelConfig);
+        const ConfigDocumentSession* const left = _model->GetStore().Find(kPanelConfig);
+        ASSERT_NE(left, nullptr);
+        EXPECT_TRUE(left->HasUnsavedEdits());
+
+        // A scene file is a loaded config too, but the file chosen is no config then
+        AssetSelectedEvent::Emit("config/PanelConfig.xml"_intern, AssetKind::Scene);
+        EXPECT_TRUE(_model->GetStore().GetSelectedName().Empty());
+
+        // Selected by name, such a file keeps it: Files shows it under its own kind
+        Select(kPanelConfig);
+        AssetSelectedEvent::Emit("config/PanelConfig.xml"_intern, AssetKind::Scene);
+        EXPECT_EQ(_model->GetStore().GetSelectedName(), kPanelConfig);
+
+        AssetSelectedEvent::Emit("config/OtherPanelConfig.xml"_intern, AssetKind::Config);
+        AssetSelectedEvent::Emit("config/Gone.xml"_intern, AssetKind::Config);
+        EXPECT_TRUE(_model->GetStore().GetSelectedName().Empty());
     }
 
     TEST_F(ConfigEditorPanelModelTest, ACommandOfAnotherPanelIsNotTheModels) {
         EXPECT_FALSE(_model->RunCommand("appPanel.reset", ""));
         EXPECT_FALSE(_model->RunCommand("", ""));
-    }
-
-    TEST_F(ConfigEditorPanelModelTest, TheTreeSlotLivesAsLongAsTheModel) {
-        EXPECT_NE(PanelSlots::GetInstance().Find("configTree"), nullptr);
-
-        _model.Reset();
-
-        EXPECT_EQ(PanelSlots::GetInstance().Find("configTree"), nullptr);
-    }
-
-    TEST_F(ConfigEditorPanelModelTest, ASteadyUpdateAllocatesNothing) {
-        Select(kPanelConfig);
-        StageNewValue("two");
-
-        ExpectNoAllocations([&] {
-            for (int frame = 0; frame < 20; ++frame) {
-                _model->Update();
-            }
-        });
     }
 
     class ConfigEditorTypedModelTest : public ConfigEditorPanelModelTest {
@@ -358,7 +324,6 @@ namespace BECore::Tests {
         void SetSinkPriority(int priority) {
             Sink().SetPriority(priority);
             _model->GetDocument()->NoteChange();
-            _model->Update();
         }
 
         bool ReportsDirty() {
@@ -376,29 +341,30 @@ namespace BECore::Tests {
         Select(kTypedConfig);
 
         EXPECT_NE(_model->GetDocument(), nullptr);
-        EXPECT_TRUE(View().showTree);
-        EXPECT_FALSE(View().textMode);
-        EXPECT_TRUE(View().textModeNote.empty());
+        const ConfigDocumentSession* const typed = _model->GetStore().GetSelected();
+        ASSERT_NE(typed, nullptr);
+        EXPECT_TRUE(typed->GetTextModeNote().empty());
 
         Select(kPanelConfig);
 
         EXPECT_EQ(_model->GetDocument(), nullptr);
-        EXPECT_TRUE(View().textMode);
-        EXPECT_NE(View().textModeNote.find("no reflected type"), String::npos);
+        const ConfigDocumentSession* const text = _model->GetStore().GetSelected();
+        ASSERT_NE(text, nullptr);
+        EXPECT_NE(text->GetTextModeNote().find("no reflected type"), String::npos);
     }
 
     TEST_F(ConfigEditorTypedModelTest, AnEditedObjectIsUnsavedAndSaveWritesIt) {
         Select(kTypedConfig);
         SetSinkPriority(4);
 
-        EXPECT_TRUE(View().hasStaged);
+        EXPECT_TRUE(_model->HasUnsavedEdits());
         EXPECT_TRUE(ReportsDirty());
 
         Run(EditorCommandIds::kConfigSave);
 
         EXPECT_NE(TypedOnDisk().find("priority=\"4\""), String::npos);
         EXPECT_NE(TypedOnDisk().find("<!-- the console -->"), String::npos);
-        EXPECT_FALSE(View().hasStaged);
+        EXPECT_FALSE(_model->HasUnsavedEdits());
         EXPECT_FALSE(ReportsDirty());
         EXPECT_EQ(Sink().GetPriority(), 4);
     }
@@ -415,7 +381,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kConfigEditorReloadDiscard);
 
         EXPECT_EQ(Sink().GetPriority(), 1);
-        EXPECT_FALSE(View().hasStaged);
+        EXPECT_FALSE(_model->HasUnsavedEdits());
         EXPECT_EQ(TypedOnDisk(), kTypedText);
     }
 
@@ -427,10 +393,9 @@ namespace BECore::Tests {
         WriteFile(_dir / "LoggerConfig.xml", changed);
 
         _manager.ReloadConfig(kTypedConfig);
-        _model->Update();
 
-        EXPECT_TRUE(View().changedOnDisk);
-        EXPECT_FALSE(View().hasStaged);
+        EXPECT_TRUE(_model->ShowsChangedOnDiskNotice());
+        EXPECT_FALSE(_model->HasUnsavedEdits());
         EXPECT_EQ(Sink().GetPriority(), 9);
     }
 
@@ -443,7 +408,7 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kConfigSave);
 
-        EXPECT_TRUE(View().hasStaged);
+        EXPECT_TRUE(_model->HasUnsavedEdits());
         EXPECT_TRUE(ReportsDirty());
     }
 

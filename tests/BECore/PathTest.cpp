@@ -259,10 +259,10 @@ namespace BECore::Tests {
     }
 
     TEST(PathTest, JoinOfAPathWithItselfDoublesIt) {
-        Path path("a/b");
+        Path path("a-first-directory/a-second-directory");
         path /= path;
 
-        EXPECT_EQ(path.View(), "a/b/a/b");
+        EXPECT_EQ(path.View(), "a-first-directory/a-second-directory/a-first-directory/a-second-directory");
     }
 
     TEST(PathTest, JoinOfAPathWithAViewOfItselfDoublesItWhenTheTextMustMove) {

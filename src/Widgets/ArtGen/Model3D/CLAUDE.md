@@ -11,7 +11,7 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 
 ## The contract
 
-`artgen_accept {seed, name, useOnSelected?}` of a model answers `{model (the virtual path), file, reloadedModels, meshes, vertices, triangles, materials, images, skins, joints, clips, usedOn?}`; the counts are `ModelCounts` (`BECore/Model/ModelCheckCommand.h`). `name` is a sprite name (`IsValidSpriteName`). A `sprite` or `clip` for a model, a bad name, a file the engine refuses and a selected node without a `ModelRendererComponent` are `artgen_accept_failed`; no `name` is `invalid_params`.
+`artgen_accept {seed, name, useOnSelected?}` of a model answers `{model (the virtual path), file, reloadedModels, meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, usedOn?}`; the counts are `ModelCounts` (`BECore/Model/ModelCheckCommand.h`). `name` is a sprite name (`IsValidSpriteName`). A `sprite` or `clip` for a model, a bad name, a file the engine refuses and a selected node without a `ModelRendererComponent` are `artgen_accept_failed`; no `name` is `invalid_params`.
 
 ## Accept
 
@@ -34,7 +34,7 @@ The panel's **Start the service** passes `--engine <the editor's own executable>
 
 ## The panel
 
-A preset is one of models by its workflow's `kind` (or its provider's only one): the reference, the size and the image Accept are not offered, and picking such a workflow drops from the form the keys a model preset refuses, since its Settings no longer show them.
+A preset is one of models by its workflow's `kind` (or its provider's only one): a preset's own reference (a run's `source` picture is offered, `Reference/CLAUDE.md`), the size and the image Accept are not offered, and picking such a workflow drops from the form the keys a model preset refuses, since its Settings no longer show them.
 
 - **A row per variant** with the verdict mark, the dice and the counts. The counts are of `ImportGlb` on the variant's file, read once as it arrives, so a run with no `checks` has them too; a file the engine refuses says so.
 - **The preview** is a `ModelPreview` (`Widgets/AssetInspector/CLAUDE.md`, "Model") of the picked variant over the bytes just imported, turned by a drag, with no asset written and nothing in the resource cache. It is made and dropped in the model's `Update`, before the frame's draw data names its target; closing the panel keeps it. Without 3D it says why, and the rows and Accept work.

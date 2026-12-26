@@ -32,6 +32,18 @@ namespace BECore {
 
         [[nodiscard]] bool Has(PoolString name) const;
 
+        /// How many names are set
+        [[nodiscard]] size_t GetCount() const {
+            return _values.size();
+        }
+
+        /// Every name that is set, in the order of the texts: a walk that is the same in every run
+        [[nodiscard]] Vector<PoolString> GetSortedNames() const;
+
+        /// What a badge counts: the sum over @p name and every `name.*` of the whole part of each value that is a finite number of 1 or more; any other value counts 0.
+        /// Saturates at the largest uint32_t; an empty name is 0. One walk of the variables, no allocation
+        [[nodiscard]] uint32_t CountUnder(PoolString name) const;
+
         /// @return true when the variable existed
         bool Remove(PoolString name);
 

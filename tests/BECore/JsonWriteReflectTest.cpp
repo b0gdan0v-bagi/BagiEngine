@@ -429,6 +429,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(JsonWriteReflectTest, AnEventWithAReflectedParentWritesBothAndTheParentsWriteOfASharedKeyWins) {
+        JsonWriteTestData::JsonWriteChildEvent event;
+        JsonWriteTestData::JsonWriteInner& parent = event;
+        parent.name = "parent";
+        parent.count = 1;
+        event.aaa = "own";
+        event.count = 2;
+
+        ExpectWrites(event, R"({"aaa":"own","count":1,"name":"parent"})");
+    }
+
     TEST(JsonWriteReflectTest, TheBridgeWritesNestedValuesInByteOrderWithoutADom) {
         // Written in reverse order on purpose: the stream serializer keeps the order of the writes, the bridge sorts every object
         const Inner inner{7, "in"};
@@ -1079,28 +1090,24 @@ namespace BECore::Tests {
         constexpr StringView kLongText = "a text well past the small-string buffer of twenty-three bytes";
         constexpr StringView kLongWord = "another word that is longer than the inline buffer";
 
-        ArenaString ArenaText(StringView text) {
-            return ArenaString(text.data(), text.size());
-        }
-
         /// The same content in both shapes; every text is over the small-string limit so it takes a block
         ArenaTwin MakeArenaTwin() {
             ArenaTwin value;
-            value.text = ArenaText(kLongText);
-            value.maybeText = ArenaText(kLongWord);
+            value.text = ToArenaString(kLongText);
+            value.maybeText = ToArenaString(kLongWord);
             value.words.reserve(2);
-            value.words.push_back(ArenaText(kLongText));
-            value.words.push_back(ArenaText("q\"uote\n"));
+            value.words.push_back(ToArenaString(kLongText));
+            value.words.push_back(ToArenaString("q\"uote\n"));
             value.numbers.push_back(7);
             value.numbers.push_back(4000000000U);
             value.items.reserve(2);
             for (int32_t index = 0; index < 2; ++index) {
                 ArenaItem& item = value.items.emplace_back();
-                item.label = ArenaText(kLongWord);
+                item.label = ToArenaString(kLongWord);
                 item.rank = index;
             }
             value.maybeWords.emplace();
-            value.maybeWords->push_back(ArenaText(kLongWord));
+            value.maybeWords->push_back(ToArenaString(kLongWord));
             value.pools.reserve(2);
             value.pools.push_back("ArenaPoolOne"_intern);
             value.pools.push_back("ArenaPoolTwo"_intern);

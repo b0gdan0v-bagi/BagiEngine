@@ -22,6 +22,9 @@ namespace BECore {
         /// What a key cannot hold: it could not be told from the rest of a selector
         constexpr StringView kNoKeyCharacters = "[]=";
 
+        /// What the value of a selector that names its attribute cannot hold
+        constexpr StringView kNoValueCharacters = "[]";
+
         /// The element that alone holds the field @p name of @p fields, empty when it has no such field; nullopt when the field is
         /// an attribute or several elements, which no path step names
         Optional<pugi::xml_node> SoleFieldElement(pugi::xml_node fields, const char* name) {
@@ -170,29 +173,128 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// The components of a node, paired by type. A selector reaches only the first of a type, so those a node holds more than once have to be as they were
-        std::expected<ItemPairs, String> PairComponents(const KeyedItems& base, const KeyedItems& live) {
-            for (const KeyedItems* side : {&base, &live}) {
-                for (const StringView type : side->keys) {
-                    const bool repeated = CountKey(base, type, base.keys.size()) > 1 || CountKey(live, type, live.keys.size()) > 1;
-                    if (repeated && TextOfKey(base, type) != TextOfKey(live, type)) {
-                        return std::unexpected(Format("it holds the component '{}' more than once and they differ from the node file", type));
+        /// What a path names each item of a list by; nullopt for one that no path names alone
+        using ItemSelectors = Vector<Optional<NodeOverrideSelector>>;
+
+        ItemSelectors SelectorsByKey(const KeyedItems& list, StringView attribute) {
+            ItemSelectors selectors;
+            selectors.reserve(list.keys.size());
+            for (const StringView key : list.keys) {
+                selectors.push_back(NodeOverrideSelector{attribute, key});
+            }
+            return selectors;
+        }
+
+        StringView IdentityOf(pugi::xml_node component) {
+            return component.attribute(kSeveralIdentityAttribute.data()).value();
+        }
+
+        /// The components of one side of a diff, keyed by type, and the other side: what says whether a type is held several times
+        struct ComponentSide {
+            const KeyedItems& own;
+            const KeyedItems& other;
+
+            /// Only a type that allows several is ever held more than once
+            bool IsSeveral(StringView type) const {
+                return CountKey(own, type, own.keys.size()) > 1 || CountKey(other, type, other.keys.size()) > 1;
+            }
+
+            /// The places of the items that stand for one another with item @p at of @p list: of its type and, when that is held several times, of its identity
+            Vector<size_t> Group(const KeyedItems& list, size_t at) const {
+                const StringView type = list.keys[at];
+                const bool several = IsSeveral(type);
+                Vector<size_t> places;
+                for (size_t i = 0; i < own.items.size(); ++i) {
+                    if (own.keys[i] == type && (!several || IdentityOf(own.items[i]) == IdentityOf(list.items[at]))) {
+                        places.push_back(i);
+                    }
+                }
+                return places;
+            }
+
+            /// Item @p at by its type, or by its identity when its type is held several times; nullopt when no path reaches it alone
+            Optional<NodeOverrideSelector> Selector(size_t at) const {
+                if (!IsSeveral(own.keys[at])) {
+                    return NodeOverrideSelector{kComponentTypeAttribute, own.keys[at]};
+                }
+                const StringView identity = IdentityOf(own.items[at]);
+                const auto holds = [identity](pugi::xml_node item) { return IdentityOf(item) == identity; };
+                if (identity.empty() || identity.find_first_of(kNoValueCharacters) != StringView::npos || eastl::count_if(own.items.begin(), own.items.end(), holds) != 1) {
+                    return std::nullopt;
+                }
+                return NodeOverrideSelector{kSeveralIdentityAttribute, identity};
+            }
+        };
+
+        String TextOf(const KeyedItems& list, Span<const size_t> places) {
+            String text;
+            for (const size_t place : places) {
+                text += XmlFieldDiff::CompactText(list.items[place]);
+            }
+            return text;
+        }
+
+        /// How the components of a node stand to those of the file, and what a path names each one by
+        struct ComponentPairs {
+            ItemPairs items;
+            ItemSelectors base;
+            ItemSelectors live;
+        };
+
+        std::unexpected<String> Unnamed(StringView type) {
+            return std::unexpected(Format("no path names the component '{}': its '{}' is empty or another component holds the same", type, kSeveralIdentityAttribute));
+        }
+
+        /**
+         * @brief The components of a node, paired by type, those of a type held several times by their identity too
+         *
+         * Components of one identity are told apart by nothing a path can say, so they have to be as they were. Refused as well: kept
+         * ones in another order, and one that is removed, changed or added and that no path names alone.
+         */
+        std::expected<ComponentPairs, String> PairComponents(const KeyedItems& base, const KeyedItems& live) {
+            const ComponentSide was{base, live};
+            const ComponentSide is{live, base};
+            for (const ComponentSide* side : {&was, &is}) {
+                for (size_t i = 0; i < side->own.items.size(); ++i) {
+                    const Vector<size_t> ofBase = was.Group(side->own, i);
+                    const Vector<size_t> ofLive = is.Group(side->own, i);
+                    if ((ofBase.size() > 1 || ofLive.size() > 1) && TextOf(base, ofBase) != TextOf(live, ofLive)) {
+                        return std::unexpected(Format("it holds the component '{}' more than once with one '{}' and they differ from the node file", side->own.keys[i], kSeveralIdentityAttribute));
                     }
                 }
             }
-            ItemPairs pairs{Vector<Optional<size_t>>(live.items.size()), Vector<bool>(base.items.size(), false)};
+
+            ComponentPairs pairs{{Vector<Optional<size_t>>(live.items.size()), Vector<bool>(base.items.size(), false)}, {}, {}};
+            for (size_t i = 0; i < base.items.size(); ++i) {
+                pairs.base.push_back(was.Selector(i));
+            }
             size_t next = 0;
             for (size_t i = 0; i < live.items.size(); ++i) {
-                const Optional<size_t> was = NthOfKey(base, live.keys[i], CountKey(live, live.keys[i], i));
-                if (!was) {
+                pairs.live.push_back(is.Selector(i));
+                const Vector<size_t> ofBase = was.Group(live, i);
+                const Vector<size_t> ofLive = is.Group(live, i);
+                const size_t ordinal = static_cast<size_t>(eastl::find(ofLive.begin(), ofLive.end(), i) - ofLive.begin());
+                if (ordinal >= ofBase.size()) {
+                    if (!pairs.live[i]) {
+                        return Unnamed(live.keys[i]);
+                    }
                     continue;
                 }
-                if (*was < next) {
+                const size_t from = ofBase[ordinal];
+                if (from < next) {
                     return std::unexpected(String("its components changed their order"));
                 }
-                next = *was + 1;
-                pairs.keptFrom[i] = was;
-                pairs.baseKept[*was] = true;
+                next = from + 1;
+                pairs.items.keptFrom[i] = from;
+                pairs.items.baseKept[from] = true;
+                if (!pairs.live[i] && XmlFieldDiff::CompactText(base.items[from]) != XmlFieldDiff::CompactText(live.items[i])) {
+                    return Unnamed(live.keys[i]);
+                }
+            }
+            for (size_t i = 0; i < base.items.size(); ++i) {
+                if (!pairs.items.baseKept[i] && !pairs.base[i]) {
+                    return Unnamed(base.keys[i]);
+                }
             }
             return pairs;
         }
@@ -280,26 +382,29 @@ namespace BECore {
                 }
                 const KeyedItems base = ListItems(lists.base, kComponentTypeAttribute);
                 const KeyedItems live = ListItems(lists.live, kComponentTypeAttribute);
-                const std::expected<ItemPairs, String> pairs = PairComponents(base, live);
-                if (!pairs) {
-                    return std::unexpected(pairs.error());
+                const std::expected<ComponentPairs, String> paired = PairComponents(base, live);
+                if (!paired) {
+                    return std::unexpected(paired.error());
                 }
 
+                const ItemPairs& pairs = paired->items;
                 const char* field = kComponentsElementName.data();
-                AppendRemovedItems(base, kComponentTypeAttribute, *pairs, field);
+                AppendRemovedItems(paired->base, pairs, field);
                 for (size_t i = 0; i < live.items.size(); ++i) {
-                    const Optional<size_t> was = pairs->keptFrom[i];
+                    const Optional<size_t> was = pairs.keptFrom[i];
                     if (!was || XmlFieldDiff::CompactText(base.items[*was]) == XmlFieldDiff::CompactText(live.items[i])) {
                         continue;
                     }
                     const StringView type = live.keys[i];
-                    const NodeOverrideTrees item{base.items[*was], live.items[i], FindSelectedElement(lists.target, {kComponentTypeAttribute, type})};
+                    const NodeOverrideSelector& selector = *paired->live[i];
+                    const NodeOverrideTrees item{base.items[*was], live.items[i], FindSelectedElement(lists.target, selector)};
                     const TypeInfo* info = TypeRegistry::GetInstance().Find(type);
                     std::expected<void, String> diffed;
-                    if (_path.empty()) {
+                    // A `<component type>` override means the first of its type, so one of several is patched by its identity
+                    if (_path.empty() && selector.attribute == kComponentTypeAttribute) {
                         diffed = AppendComponentOverride(item, info, type);
                     } else {
-                        PushItem(field, kComponentTypeAttribute, type);
+                        PushItem(field, selector);
                         diffed = DiffObject(item, info);
                         _path.pop_back();
                     }
@@ -308,7 +413,9 @@ namespace BECore {
                     }
                 }
                 const Vector<pugi::xml_node> added = ListItems(node.added.child(field), kComponentTypeAttribute).items;
-                AppendAddedItems(live, kComponentTypeAttribute, *pairs, field, [&added](size_t item, pugi::xml_node patch) { patch.append_copy(added[item]); });
+                if (!AppendAddedItems(paired->live, pairs, field, [&added](size_t item, pugi::xml_node patch) { patch.append_copy(added[item]); })) {
+                    return std::unexpected(String("no path names the component that a new one stands next to"));
+                }
                 return {};
             }
 
@@ -330,7 +437,7 @@ namespace BECore {
 
                 const char* field = kChildrenElementName.data();
                 const Vector<pugi::xml_node> added = ListItems(node.added.child(field), kOverrideKeyAttribute).items;
-                AppendRemovedItems(keyed->base, kOverrideKeyAttribute, *pairs, field);
+                AppendRemovedItems(SelectorsByKey(keyed->base, kOverrideKeyAttribute), *pairs, field);
                 for (size_t i = 0; i < keyed->live.items.size(); ++i) {
                     const Optional<size_t> was = pairs->keptFrom[i];
                     if (!was || XmlFieldDiff::CompactText(keyed->base.items[*was]) == XmlFieldDiff::CompactText(keyed->live.items[i])) {
@@ -339,7 +446,7 @@ namespace BECore {
                     const StringView key = keyed->live.keys[i];
                     const NodeOverrideNodes child{keyed->base.items[*was], keyed->live.items[i], added[i], keyed->target.items[keyed->target.places.find(key)->second]};
                     const pugi::xml_node last = _patches.last_child();
-                    PushItem(field, kOverrideKeyAttribute, key);
+                    PushItem(field, {kOverrideKeyAttribute, key});
                     const std::expected<void, String> diffed = DiffNode(child, writeNew);
                     if (!diffed) {
                         if (!keyed->live.items[i].attribute(kNodeSourceAttribute.data())) {
@@ -355,7 +462,10 @@ namespace BECore {
                     }
                     _path.pop_back();
                 }
-                AppendAddedItems(keyed->live, kOverrideKeyAttribute, *pairs, field, [&added, writeNew](size_t item, pugi::xml_node patch) { writeNew(added[item], patch); });
+                // Every name is a selector, so every place can be said
+                [[maybe_unused]] const bool placed =
+                    AppendAddedItems(SelectorsByKey(keyed->live, kOverrideKeyAttribute), *pairs, field, [&added, writeNew](size_t item, pugi::xml_node patch) { writeNew(added[item], patch); });
+                ASSERT(placed);
                 return {};
             }
 
@@ -396,11 +506,11 @@ namespace BECore {
                 return {};
             }
 
-            /// A `patch-remove` per item of the file that the live list does not keep
-            void AppendRemovedItems(const KeyedItems& base, StringView attribute, const ItemPairs& pairs, const char* name) {
-                for (size_t i = 0; i < base.items.size(); ++i) {
+            /// A `patch-remove` per item of the file that the live list does not keep; each of those has its selector
+            void AppendRemovedItems(const ItemSelectors& base, const ItemPairs& pairs, const char* name) {
+                for (size_t i = 0; i < base.size(); ++i) {
                     if (!pairs.baseKept[i]) {
-                        PushItem(name, attribute, base.keys[i]);
+                        PushItem(name, *base[i]);
                         AppendPatch(kPatchRemoveElementName);
                         _path.pop_back();
                     }
@@ -481,7 +591,7 @@ namespace BECore {
                     return false;
                 }
 
-                AppendRemovedItems(keyed->base, keyed->attribute, *pairs, name);
+                AppendRemovedItems(SelectorsByKey(keyed->base, keyed->attribute), *pairs, name);
                 for (size_t i = 0; i < keyed->live.items.size(); ++i) {
                     const Optional<size_t> was = pairs->keptFrom[i];
                     if (!was || XmlFieldDiff::CompactText(keyed->base.items[*was]) == XmlFieldDiff::CompactText(keyed->live.items[i])) {
@@ -489,21 +599,23 @@ namespace BECore {
                     }
                     const StringView key = keyed->live.keys[i];
                     const NodeOverrideTrees item{keyed->base.items[*was], keyed->live.items[i], keyed->target.items[keyed->target.places.find(key)->second]};
-                    PushItem(name, keyed->attribute, key);
+                    PushItem(name, {keyed->attribute, key});
                     const std::expected<void, String> diffed = DiffObject(item, ItemType(access, item.live));
                     _path.pop_back();
                     if (!diffed) {
                         return std::unexpected(diffed.error());
                     }
                 }
-                AppendAddedItems(keyed->live, keyed->attribute, *pairs, name, [&keyed](size_t item, pugi::xml_node patch) { patch.append_copy(keyed->live.items[item]); });
+                [[maybe_unused]] const bool placed =
+                    AppendAddedItems(SelectorsByKey(keyed->live, keyed->attribute), *pairs, name, [&keyed](size_t item, pugi::xml_node patch) { patch.append_copy(keyed->live.items[item]); });
+                ASSERT(placed);
                 return true;
             }
 
             /// A `patch-add` per new item, in the order of the live list: one that a kept item follows is placed, the others go to the end.
-            /// @p writeItem puts into the patch the element the live item of the given place is written as
-            void AppendAddedItems(const KeyedItems& live, StringView attribute, const ItemPairs& pairs, const char* name, FunctionRef<void(size_t, pugi::xml_node)> writeItem) {
-                const size_t count = live.items.size();
+            /// @p writeItem puts into the patch the element the live item of the given place is written as. False when no selector says where one of them goes
+            bool AppendAddedItems(const ItemSelectors& live, const ItemPairs& pairs, const char* name, FunctionRef<void(size_t, pugi::xml_node)> writeItem) {
+                const size_t count = live.size();
                 for (size_t i = 0; i < count; ++i) {
                     if (pairs.keptFrom[i]) {
                         continue;
@@ -512,22 +624,27 @@ namespace BECore {
                     while (kept < count && !pairs.keptFrom[kept]) {
                         ++kept;
                     }
-                    PushItem(name, attribute, live.keys[i]);
+                    PushItem(name, *live[i]);
                     pugi::xml_node patch = AppendPatch(kPatchAddElementName);
                     _path.pop_back();
                     if (kept < count) {
                         // The item before it is there when this patch applies; the first one has none, and only a kept one follows it for sure
-                        const StringView anchorKey = live.keys[i > 0 ? i - 1 : kept];
+                        const bool after = i > 0 && live[i - 1];
+                        const Optional<NodeOverrideSelector>& place = after ? live[i - 1] : live[kept];
+                        if (!place) {
+                            return false;
+                        }
                         String anchor;
-                        AppendNodeOverrideSelector(anchor, {attribute, anchorKey});
-                        patch.append_attribute((i > 0 ? kPatchAfterAttribute : kPatchBeforeAttribute).data()).set_value(anchor.c_str());
+                        AppendNodeOverrideSelector(anchor, *place);
+                        patch.append_attribute((after ? kPatchAfterAttribute : kPatchBeforeAttribute).data()).set_value(anchor.c_str());
                     }
                     writeItem(i, patch);
                 }
+                return true;
             }
 
-            void PushItem(const char* field, StringView attribute, StringView key) {
-                _path.push_back(NodeOverrideStep{.field = field, .selector = NodeOverrideSelector{attribute, key}});
+            void PushItem(const char* field, const NodeOverrideSelector& selector) {
+                _path.push_back(NodeOverrideStep{.field = field, .selector = selector});
             }
 
             NodeOverrideDepth _depth;

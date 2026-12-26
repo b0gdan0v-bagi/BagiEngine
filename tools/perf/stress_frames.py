@@ -19,13 +19,13 @@ before it exits: that is not an error here but the line `skip: <the app's own wo
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the app checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene and `--world` of `cubes` too), and `--physics-mode` and
-`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
+`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, and `--decals` of `cubes`, are passed only when given and checked by the
 app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
-`--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
-`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all` passes
-`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap). An app that finds no 3D on a
-backend that should have it quits without a line, which is an error with its words.
+`--scene cubes`, `crowd`, `vegetation` and `terrain` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
+`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all|depth|normals|motion` passes
+`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap; `--ao low|medium|high` passes
+`--stress-ao=<it>`, their ambient occlusion). An app that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -40,8 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from app_process import BACKEND_UNAVAILABLE_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d")
-SCENES_3D = ("cubes", "crowd")
+SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain")
+SCENES_3D = ("cubes", "crowd", "vegetation", "terrain")
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 BACKENDS_3D = ("sdl-gpu-api", "vulkan")
 NO_3D_MARKER = "no measurement without 3D"  # the refusal of StressRunComponent
@@ -52,7 +52,9 @@ MEASURES = ("work", "cpu")
 PHYSICS_MODES = ("settled", "shaken")
 PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
 PHYSICS_FLOORS = ("box", "mesh")
-POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one
+POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one of them
+POST_VIEWS = ("depth", "normals", "motion")  # the other names of the flag: a view replaces the picture, the app takes one at a time
+AO_QUALITIES = ("low", "medium", "high")  # the values of `--stress-ao`
 PHYSICS_SCENES = ("physics", "physics3d")
 STEP_DT = 1.0 / 60.0
 DEFAULT_CHUNK = 60  # frames per `step`: a second of game time
@@ -84,10 +86,10 @@ class BackendUnavailable(Exception):
 
 
 def post_list(text: str) -> str:
-    """An argparse type: a comma list of the post steps or `all`, as typed (the app takes any order)."""
+    """An argparse type: a comma list of the post steps and views or `all`, as typed (the app takes any order)."""
     names = [name.strip() for name in text.split(",")]
-    if not text or any(name not in (*POST_STEPS, "all") for name in names):
-        raise argparse.ArgumentTypeError(f"takes a comma list of {', '.join(POST_STEPS)} or all, not {text!r}")
+    if not text or any(name not in (*POST_STEPS, *POST_VIEWS, "all") for name in names):
+        raise argparse.ArgumentTypeError(f"takes a comma list of {', '.join((*POST_STEPS, *POST_VIEWS))} or all, not {text!r}")
     return ",".join(names)
 
 
@@ -108,6 +110,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-sprite-size={args.sprite_size}")
     if args.world is not None:
         flags.append(f"--stress-world={args.world}")
+    if args.decals is not None:
+        flags.append(f"--stress-decals={args.decals}")
     if args.churn is not None:
         flags.append(f"--stress-churn={args.churn}")
     if args.mix:
@@ -128,6 +132,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append("--stress-lod")
     if args.post is not None:
         flags.append(f"--stress-post={args.post}")
+    if args.ao is not None:
+        flags.append(f"--stress-ao={args.ao}")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -136,7 +142,7 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
 def app_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if args.backend == DEFAULT_BACKEND:
-        return build_app_command(exe, port, extra=stress_flags(args))
+        return build_app_command(exe, port, extra=["--draw-steps", *stress_flags(args)])
     return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
 
 
@@ -252,6 +258,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the app's default: 16..48 by sprite)")
     parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera, and of the cubes scene (the app's default: 1)")
     parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the app's default: none)")
+    parser.add_argument("--decals", help="decals laid in a grid on the floor of the cubes scene, most of a large count off screen (the app's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
     parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the app's default: shaken)")
     parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the app's default: the engine's setting)")
@@ -260,7 +267,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
-    parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette or all (--stress-post)")
+    parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur or all, or a view: depth, normals, motion (--stress-post)")
+    parser.add_argument("--ao", choices=AO_QUALITIES, help="draw a 3D scene with an ambient occlusion of this quality (--stress-ao)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")

@@ -14,9 +14,9 @@ build/macos-debug/bin/BagiDemo --physics3d
 
 The first opens a field of 2D physics: slanted planks, pegs, a turning windmill, a pendulum and a hanging chain. The second opens a 3D field: a terrain of low hills with a ramp up to a shelf at the back, four walls and a camera above. At one side a figure of jointed parts hangs by a rope from a gallows: it swings, and objects that reach it push it. In both, **a click on the field pours a portion of objects** at the point you pressed, and the button on the panel pours one at a fixed place. The objects drop one at a time, and past a limit the oldest one goes. The dropdown at the top left switches between all the scenes of the demo, these two included.
 
-The 3D scene pours balls, crates, capsules and crystals. The demo's ball and capsule are models, because the engine has no sphere or capsule shape to draw; their colliders are the exact sphere and capsule, and do not read the model, so the picture and the shape are two separate things that you keep equal by hand. The crystal is a model too, and its collider is made from that model. A ball of your own can be a model, or a rounded box whose radius is half its side.
+The 3D scene pours balls, crates, capsules and crystals. The demo's ball and capsule are models; their colliders are the exact sphere and capsule, and do not read the model, so the picture and the shape are two separate things that you keep equal by hand. The crystal is a model too, and its collider is made from that model. A ball of your own can be a model, or a `MeshRendererComponent` whose `shape` is `Sphere`.
 
-**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** A headless app draws no 3D at all: the 3D scene still runs there, and the log says once that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
+**3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.** A headless app draws no 3D at all: the 3D scene still runs there, and the log says once, in an Info line, that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
 
 ## A ball is a body and a collider
 
@@ -120,8 +120,17 @@ world: {'awakeBodies': 14, 'bodies': 28, 'built': True, 'contacts': 27, 'paused'
 
 A box, a sphere and a capsule are made from a few numbers. A model is made from its points, and there are two shapes for it:
 
-- A **hull** (`ConvexHullColliderComponent`) wraps the model in the smallest convex solid, as if it were shrink-wrapped. It is solid and cheap, and it can sit on any body, moving ones too. A crystal or a rock is a good hull. A hollow or concave model is filled in: a bowl as a hull is a lump.
+- A **hull** (`ConvexHullColliderComponent`) wraps the model in the smallest convex solid, as if it were shrink-wrapped. It is solid and cheap, and it can sit on any body, moving ones too. A crystal or a rock is a good hull. A hollow or concave model is filled in, unless it has collision parts (below): a bowl as one hull is a lump.
 - A **mesh** (`MeshColliderComponent`) is the triangles of the model themselves, hollow and concave, for ground and scenery. A mesh has no mass, so it goes on a **Static or Kinematic** body only, never a moving one, and it cannot be a sensor.
+
+A model can bring **collision parts**: nodes of the `.glb` whose name starts with `UCX_`, each the mesh of one convex piece. The hull collider then builds one hull for each part, and they collide as one collider, so a bowl stays hollow and a chair keeps the room between its legs. A part is never drawn, and the mesh collider leaves it out. You can make the parts by hand in Blender, or the model cleanup makes them for you. It needs Blender installed:
+
+<!-- command -->
+```bash
+python3 tools/artgen/artgen.py clean tools/demo/assets/models/demo_crystal.glb --out $HOME/crystal-with-parts.glb
+```
+
+`--collision-parts` says how many parts it may make at most (`0` for none). A file that already has `UCX_` nodes keeps them as they are.
 
 Both read the model **at rest**: the file's own nodes are applied, and an animation moves nothing of the shape. The scale of the nodes is baked into the shape. A mesh is **one-sided**: a triangle holds what is on the side it faces, and a body that gets behind it passes through, so the triangles of a floor must face up. A model that does not load, or has nothing to build a shape from, gives no shape and one error in the log. A mesh also reports its contacts one triangle at a time: a ball that rolls over an edge ends one touch and begins another with the same collider.
 
@@ -261,11 +270,11 @@ The child is the reason it works. A body whose own transform is written is telep
 
 ## What a scene shows on a screen with no 3D
 
-A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless app, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
+A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless app, the software renderer) the engine logs one line for the scene, "cannot draw in 3D", and draws nothing of it. In a headless app the line is Info; behind a window it is an error. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
 
 The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, where they touch and, once the world has stepped, the joints between bodies, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
 
-The script of this page runs headless for that reason, and it keeps the one error out of its count of problems.
+The script of this page runs headless for that reason.
 
 ## What you did
 

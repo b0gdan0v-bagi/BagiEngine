@@ -25,6 +25,8 @@ namespace BECore {
         constexpr const char* kTexturesName = "textures";
         constexpr const char* kItemName = "item";
         constexpr const char* kNameName = "name";
+        /// The fields of a texture item a save takes out of the file when a change brings them back to their default
+        constexpr Array<const char*, 2> kOptionalTextureFields = {"wrapU", "wrapV"};
         constexpr StringView kNoListMessage =
             "a material has no list: parameters and textures are items by name; doc_put parameters.<name> or textures.<name> adds or replaces one, null takes one out";
 
@@ -65,8 +67,18 @@ namespace BECore {
             }
         }
 
+        void LeaveOutDefaults(Span<const char* const> fields, pugi::xml_node now, pugi::xml_node was, pugi::xml_node defaults, pugi::xml_node item) {
+            for (const char* field : fields) {
+                const XmlFieldDiff::Field value = XmlFieldDiff::ReadField(now, field);
+                if (value != XmlFieldDiff::ReadField(was, field) && value == XmlFieldDiff::ReadField(defaults, field)) {
+                    item.remove_attribute(field);
+                    item.remove_child(field);
+                }
+            }
+        }
+
         /// Edits the list @p listName of @p root by the items that differ between the lists @p current and @p base of two forms
-        void PatchItems(pugi::xml_node root, const char* listName, pugi::xml_node current, pugi::xml_node base, pugi::xml_node defaults) {
+        void PatchItems(pugi::xml_node root, const char* listName, pugi::xml_node current, pugi::xml_node base, pugi::xml_node defaults, Span<const char* const> optional = {}) {
             pugi::xml_node list = root.child(listName);
             for (const pugi::xml_node was : base.children()) {
                 if (!FindByName(current, NameOf(was))) {
@@ -75,7 +87,9 @@ namespace BECore {
             }
             for (const pugi::xml_node now : current.children()) {
                 if (const pugi::xml_node was = FindByName(base, NameOf(now))) {
-                    XmlFieldDiff::PatchChangedFields(now, was, FindByName(list, NameOf(now)));
+                    const pugi::xml_node item = FindByName(list, NameOf(now));
+                    XmlFieldDiff::PatchChangedFields(now, was, item);
+                    LeaveOutDefaults(optional, now, was, defaults, item);
                     continue;
                 }
                 if (!list) {
@@ -134,7 +148,7 @@ namespace BECore {
         PatchItems(root, kParametersName, now.child(kParametersName), was.child(kParametersName), parameterDefaults.GetRootNode());
         XmlSerializer textureDefaults;
         WriteDefaults<MaterialTexture>(nullptr, textureDefaults);
-        PatchItems(root, kTexturesName, now.child(kTexturesName), was.child(kTexturesName), textureDefaults.GetRootNode());
+        PatchItems(root, kTexturesName, now.child(kTexturesName), was.child(kTexturesName), textureDefaults.GetRootNode(), {kOptionalTextureFields.data(), kOptionalTextureFields.size()});
 
         // The root's own fields: the lists are patched above, by name
         for (const char* list : {kParametersName, kTexturesName}) {

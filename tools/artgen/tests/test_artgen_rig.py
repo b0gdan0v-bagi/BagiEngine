@@ -13,8 +13,9 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
 from glb_reader import Glb  # noqa: E402
-from test_artgen_blender import WEIGHT_ERROR, blender, engine_metrics  # noqa: E402
+from test_artgen_blender import WEIGHT_ERROR, blender, clean, engine_metrics  # noqa: E402
 from test_artgen_rig_fit import HUMANOIDS, make_figures  # noqa: E402
+from test_blender_collision import parts_of  # noqa: E402
 
 sys.path.insert(0, str(ARTGEN_DIR / "model3d" / "rig"))
 import rig_fit  # noqa: E402
@@ -107,6 +108,25 @@ def test_the_geometry_and_the_materials_stay(rigs, name):
     assert report["triangles"] == result.triangles() == source.triangles()
     assert result.material_slots() == source.material_slots()
     assert len(result.images) == len(source.images) and result.images_embedded
+
+
+def test_collision_parts_stay_where_they_were_and_are_bound_to_nothing(figures, tmp_path):
+    cleaned, rigged = tmp_path / "cleaned.glb", tmp_path / "rigged.glb"
+    report, code = clean(figures / "scaled.glb", cleaned)
+    assert code == 0 and report["collision"]["parts"] > 0, report
+    report, code = rig(cleaned, rigged)
+    assert code == 0, report
+    before, after = parts_of(cleaned), parts_of(rigged)
+    assert [part.name for part in after] == [part.name for part in before]
+    for old, new in zip(before, after):
+        assert [v for point in sorted(new.points) for v in point] == pytest.approx([v for point in sorted(old.points) for v in point], abs=1e-3)
+    result = Glb(rigged)
+    for node in result.json["nodes"]:
+        if "mesh" in node:
+            part = node["name"].startswith("UCX_")
+            attributes = result.json["meshes"][node["mesh"]]["primitives"][0]["attributes"]
+            assert ("skin" in node, "WEIGHTS_0" in attributes) == (not part, not part), node["name"]
+    assert report["triangles"] == result.triangles()
 
 
 def test_the_meshes_come_out_in_world_space(rigs, figures):

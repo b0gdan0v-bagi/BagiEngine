@@ -19,7 +19,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 4. [A prefab and its overrides](prefab.md): write a node once as a node file, use it three times with their own changes, see and take back those changes in the editor, and see Save write back only what differs.
 5. [A tween and a timeline](tween-and-timeline.md): make three nodes move from data, change the curve and the delay, then read the C++ that starts a run and a timeline that fades, moves and calls back.
 6. [Config and reflection](config-and-reflection.md): follow one field from its C++ class to the file, the inspector and the control API, write a config file of your own, change one while the app runs, and make configs from the sheets of a spreadsheet.
-7. [Input actions](input-actions.md): make a click send a named action and an emitter listen for it with no C++, then read the C++ that listens and press the pad from a Python script.
+7. [Input actions](input-actions.md): make a click, a key and a gamepad button send a named action and an emitter listen for it with no C++, then read the C++ that listens and press the pad from a Python script.
 8. [A save](save-game.md): give an app a state class, a schema and a slot on disk, read it back into a temporary, and see what a refused file does.
 9. [The editor](editor.md): what each panel is for, one small task across four of them, the hotkeys, what a change does to the files, and how the editor differs in a browser.
 10. [The web build](web-build.md): build the demo for a browser, serve it on your own machine, and see why the page needs two headers and what the single-thread build changes.
@@ -41,10 +41,13 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 24. [A 2D skeleton](skeleton.md): play a puppet of parts that walks and waves, put a skin on it, hear its steps and switch its clip on a click, and bring a character of your own from Spine or Blender.
 26. [What the agent can change in your files](agent-edits-files.md): add an element to a screen, a string, a font face, a logger sink, a sprite and a component to a node file as documents, see and undo each step, and which way each file is edited.
 27. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
+28. [A level from Blender](blender-level.md): lay a level out from repeating pieces, export each piece once with a layout of their places, import it into a scene, and import it again after you moved things.
+29. [Plants in the wind](vegetation.md): build a field of plants that sway and let the sun through their leaves, make such a plant in Blender, add the wind, keep the stones still, and grow a field in your own app.
+30. [Decals](decals.md): lay a mark on the floor or a wall of a 3D scene, say what takes it, order two that overlap, and fade it by angle and by distance.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your app has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your app has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene, with "A level from Blender" when you lay it out there and "Plants in the wind" when it has grass or trees, and "Decals" for road markings, stains and signs.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the app you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test an app", and "Where the data lives" when you touch content.
 

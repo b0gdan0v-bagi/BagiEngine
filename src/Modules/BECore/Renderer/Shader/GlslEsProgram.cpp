@@ -7,15 +7,14 @@ namespace BECore {
 
     namespace {
 
-        Optional<StringView> FindStageText(const CompiledShader& shader, ShaderStage stage) {
-            const Vector<uint8_t>* blob = shader.blobs.Find(ShaderForm::GlslEs, stage);
-            if (blob == nullptr || blob->empty()) {
-                return {};
-            }
-            return StringView(reinterpret_cast<const char*>(blob->data()), blob->size());
-        }
+        // The translator puts a suffix of the layout behind the type name
+        constexpr StringView kDrawBlockPrefix = "DrawConstants_";
 
     }  // namespace
+
+    ConstantsSlot GlslEsBlockSlot(StringView blockName) {
+        return blockName.starts_with(kDrawBlockPrefix) ? ConstantsSlot::Draw : ConstantsSlot::Frame;
+    }
 
     Optional<GlslEsProgram> FindGlslEsProgram(ShaderLibrary& library, ShaderId id) {
         const CompiledShader* shader = library.Resolve(id);
@@ -23,14 +22,14 @@ namespace BECore {
             return {};
         }
         const ShaderInterface declared = shader->reflection.ToInterface();
-        const Optional<StringView> vertex = FindStageText(*shader, ShaderStage::Vertex);
+        const StringView vertex = shader->blobs.Text(ShaderForm::GlslEs, ShaderStage::Vertex);
         const CompiledShader* fragmentOwner = declared.fragmentStage ? shader : library.Resolve(ShaderId(BackendShaderIds::emptyFragment));
-        const Optional<StringView> fragment = fragmentOwner != nullptr ? FindStageText(*fragmentOwner, ShaderStage::Fragment) : Optional<StringView>{};
-        if (!vertex || !fragment) {
-            LOG_ERROR("Shader '{}' has no GlslEs {} stage: the form is made by a cook, a desktop run does not make it", id.ToStringView(), vertex ? "Fragment" : "Vertex");
+        const StringView fragment = fragmentOwner != nullptr ? fragmentOwner->blobs.Text(ShaderForm::GlslEs, ShaderStage::Fragment) : StringView();
+        if (vertex.empty() || fragment.empty()) {
+            LOG_ERROR("Shader '{}' has no GlslEs {} stage: the form is made by a cook, a desktop run does not make it", id.ToStringView(), vertex.empty() ? "Vertex" : "Fragment");
             return {};
         }
-        return GlslEsProgram{.declared = declared, .vertex = *vertex, .fragment = *fragment};
+        return GlslEsProgram{.declared = declared, .vertex = vertex, .fragment = fragment};
     }
 
 }  // namespace BECore

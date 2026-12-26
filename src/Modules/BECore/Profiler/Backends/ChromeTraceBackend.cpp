@@ -260,7 +260,7 @@ namespace BECore {
                 out.append(written++ == 0 ? "\n{\"zone\":" : ",\n{\"zone\":");
                 AppendJsonString(out, stats.ZoneLabel());
                 out.append(",\"name\":");
-                AppendJsonString(out, stats.name != nullptr ? stats.name : "");
+                AppendJsonString(out, stats.NameLabel());
                 AppendFormat(out, ",\"allocs\":{},\"bytes\":{}}}", stats.count, stats.bytes);
             }
             out.append("],\"allocSizes\":[");

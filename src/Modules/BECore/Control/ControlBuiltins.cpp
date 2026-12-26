@@ -14,6 +14,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Values/Explain/ValueExplainControl.h>
@@ -85,21 +86,29 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        bool IsPaused(const ControlService& service) {
+            const PlayPause* pause = service.GetPause();
+            return pause != nullptr && pause->IsPaused();
+        }
+
         void HandleStatus(ControlCall& call, const ControlService& service) {
             // A line logged earlier in this frame is still in the ring buffer: handlers run outside Flush(), on the thread that flushes
             LogEvent::Flush();
-            const PlayPause* pause = service.GetPause();
             ControlStatusAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
             answer.engineVersion = TextView(kEngineVersion);
             answer.log.errors = service.Log().GetErrors();
             answer.log.warnings = service.Log().GetWarnings();
             answer.manualClock = service.IsManualClock();
-            answer.paused = pause != nullptr && pause->IsPaused();
+            answer.paused = IsPaused(service);
             answer.playState = EnumUtils<PlayState>::ToPoolString(CoreManager::GetPlaySession().GetState());
             answer.runMode = EnumUtils<RunMode>::ToPoolString(CoreManager::GetWidgetManager().GetMode());
             answer.timeScale = CoreManager::GetTime().GetTimeScale();
             answer.window = ControlWindowStatus::Read();
+            if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+                answer.renderer = TextView(renderer->GetTypeMeta().typeName);
+                answer.draws3D = renderer->GetGpuDevice() != nullptr;
+            }
             call.ReplyObject(answer);
         }
 
@@ -114,7 +123,12 @@ namespace BECore {
                 call.Fail(seconds.error());
                 return;
             }
-            service.DeferSteppedFrames(call, *frames, *seconds, [](ControlCall& done) { done.ReplyObject(ControlClock::Read()); });
+            service.DeferSteppedFrames(call, *frames, *seconds, [&service](ControlCall& done) {
+                ControlStepAnswer answer;
+                static_cast<ControlClock&>(answer) = ControlClock::Read();
+                answer.paused = IsPaused(service);
+                done.ReplyObject(answer);
+            });
         }
 
         /// `pause` and `resume`: the pause is the one the editor drives too. The manual clock is a pause that only `step` lifts frames out of, so it is always paused
@@ -416,10 +430,7 @@ namespace BECore {
                 if (done) {
                     row.result = JsonPayload::Text(*done);
                 } else {
-                    ControlErrorAnswer error;
-                    error.code = TextView(done.error().code);
-                    error.message = TextView(done.error().message);
-                    row.error = std::move(error);
+                    row.error = MakeControlErrorAnswer(done.error());
                 }
             }
             if (batch->stopped) {
@@ -470,14 +481,16 @@ namespace BECore {
                                                 {{"name", "string", true, Format("1 to {} bytes without control characters", kMaxControlClientNameBytes)}},
                                                 /*quiet=*/true});
         service.DescribeMethod("ping", {"Answers pong and the protocol version", {}, /*quiet=*/true});
-        service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the app is paused, the totals of warnings and errors logged since the start, the window (size, "
-                                          "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state and engineVersion",
-                                          {},
-                                          /*quiet=*/true});
-        service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",
+        service.DescribeMethod("status",
+                               {"The frame clock, whether the clock is manual, whether the app is paused, the totals of warnings and errors logged since the start, the window (size, "
+                                "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state, the renderer and whether it draws 3D (draws3D), and engineVersion",
+                                {},
+                                /*quiet=*/true});
+        service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one and whether the app is paused",
                                         {{"frames", "integer", false, Format("Frames to run, 1 to {} (default 1)", kMaxStepFrames)},
                                          {"dt", "number", false, Format("Seconds each frame lasts, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},
-                                        /*quiet=*/true});
+                                        /*quiet=*/true,
+                                        /*movesApp=*/true});
         service.DescribeMethod("pause", {"Holds the app from the next frame", {}});
         service.DescribeMethod("resume", {"Lets the app run again (refused with the manual clock)", {}});
         service.DescribeMethod("list_methods", {"Lists the methods with their summaries and parameters", {}, /*quiet=*/true});
@@ -497,7 +510,8 @@ namespace BECore {
                  kMaxBatchCalls),
              {{"calls", "array", true, "Objects {method, params?}; `batch` and `quit` are refused inside"},
               {"continueOnError", "boolean", false, "Keep running after a call that fails (default false)"}},
-             /*quiet=*/true});
+             /*quiet=*/true,
+             /*movesApp=*/true});
         service.DescribeMethod("quit", {"Answers, then stops the application at the end of the frame", {}});
     }
 

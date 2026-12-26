@@ -1,13 +1,12 @@
 #include "SkeletonSkinning.h"
 
+#include <BECore/Math/Angles.h>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
         constexpr uint32_t kDefaultSkin = 0;
 
         const SkeletonAttachment* FindInSkin(const SkeletonSkin& skin, uint32_t slot, PoolString name) {

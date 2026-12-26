@@ -1,6 +1,8 @@
 #include "XmlFieldDiff.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Widgets/XmlListPatch.h>
 
 namespace BECore::XmlFieldDiff {
 
@@ -10,7 +12,8 @@ namespace BECore::XmlFieldDiff {
         constexpr StringView kMapElement = "entry";
         constexpr const char* kMapKey = "key";
         // The attributes that name the type the rest of a list element is read into (a factory element, a variant)
-        constexpr Array<const char*, 2> kElementTypeAttributes{"type", "index"};
+        constexpr const char* kClassAttribute = "type";
+        constexpr Array<const char*, 2> kElementTypeAttributes{kClassAttribute, "index"};
 
         void AddName(Vector<String>& names, const char* name) {
             if (eastl::find(names.begin(), names.end(), name) == names.end()) {
@@ -78,6 +81,76 @@ namespace BECore::XmlFieldDiff {
             return true;
         }
 
+        pugi::xml_node FirstElement(pugi::xml_node list) {
+            return list.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
+        }
+
+        /// Whether all that the form @p list holds are elements @p name that say their class; true for a list the form leaves out
+        bool HoldsOnlyClassElements(pugi::xml_node list, StringView name) {
+            if (list.first_attribute()) {
+                return false;
+            }
+            for (const pugi::xml_node child : list.children()) {
+                if (child.type() != pugi::node_element || name != child.name() || !child.attribute(kClassAttribute)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// What two forms of a list are aligned by: each element as a whole, and its class and name
+        struct ListForm {
+            Vector<pugi::xml_node> nodes;
+            Vector<String> texts;
+            Vector<String> keys;
+        };
+
+        ListForm ReadListForm(pugi::xml_node list, StringView name) {
+            ListForm form;
+            form.nodes = ListElements(list, name);
+            for (const pugi::xml_node node : form.nodes) {
+                form.texts.push_back(CompactText(node));
+                form.keys.push_back(Format("{}\n{}", node.attribute(kClassAttribute).value(), node.attribute("name").value()));
+            }
+            return form;
+        }
+
+        /// Patches the factory list @p field of @p target; false, with nothing changed, when it is no factory list or @p target does not hold that of @p baseList
+        bool PatchFactoryList(pugi::xml_node currentList, pugi::xml_node baseList, pugi::xml_node target, const char* field) {
+            const pugi::xml_node sample = FirstElement(currentList) ? FirstElement(currentList) : FirstElement(baseList);
+            const StringView name = sample.name();
+            if (!sample || name == kMapElement || !HoldsOnlyClassElements(currentList, name) || !HoldsOnlyClassElements(baseList, name)) {
+                return false;
+            }
+            const ListForm now = ReadListForm(currentList, name);
+            const ListForm was = ReadListForm(baseList, name);
+            pugi::xml_node holder = target.child(field);
+            Vector<pugi::xml_node> files = ListElements(holder, name);
+            files.erase(eastl::remove_if(files.begin(), files.end(), [](pugi::xml_node file) { return !LoadsAsListElement(file); }), files.end());
+            if (files.size() != was.nodes.size()) {
+                return false;
+            }
+            PatchListRuns(
+                {now.texts, was.texts, files, now.keys, was.keys}, holder, [&] { return holder = target.append_child(field); },
+                [&](size_t wasIndex, size_t nowIndex) {
+                    const pugi::xml_node file = files[wasIndex];
+                    if (SameAttribute(now.nodes[nowIndex], was.nodes[wasIndex], kClassAttribute)) {
+                        PatchChangedFields(now.nodes[nowIndex], was.nodes[wasIndex], file);
+                    } else {
+                        // What the new class leaves out would load as its own defaults, not as the old class's values: made anew
+                        pugi::xml_node parent = file.parent();
+                        parent.insert_copy_before(now.nodes[nowIndex], file);
+                        parent.remove_child(file);
+                    }
+                },
+                [&](pugi::xml_node piece, size_t nowIndex) { piece.append_copy(now.nodes[nowIndex]); });
+            // A list the form leaves out is the default, empty one; what is left in the file (a comment, a switched off element) stays
+            if (!currentList && !holder.first_child()) {
+                target.remove_child(holder);
+            }
+            return true;
+        }
+
         /// Gives the elements of @p list, written anew in place of @p old, the name of the first element of @p old when any name loads
         void KeepElementName(pugi::xml_node old, pugi::xml_node list) {
             const pugi::xml_node first = old.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; });
@@ -117,8 +190,11 @@ namespace BECore::XmlFieldDiff {
 
             const pugi::xml_node field = current.child(name);
             const pugi::xml_node baseField = base.child(name);
-            const bool single = field && !field.next_sibling(name) && !baseField.next_sibling(name);
-            if (!single || !PatchList(field, baseField, target.child(name))) {
+            const bool single = !field.next_sibling(name) && !baseField.next_sibling(name);
+            if (single && PatchFactoryList(field, baseField, target, name)) {
+                return;
+            }
+            if (!single || !field || !PatchList(field, baseField, target.child(name))) {
                 // Removes the elements of the target when the object no longer has any
                 ReplaceElements(current, target, name);
             }
@@ -130,6 +206,15 @@ namespace BECore::XmlFieldDiff {
         StringXmlWriter writer;
         node.print(writer, "", pugi::format_raw);
         return writer.text;
+    }
+
+    bool LoadsAsListElement(pugi::xml_node element) {
+        XmlDeserializer deserializer;
+        bool enabled = true;
+        if (deserializer.LoadFromXmlNode(XmlNode{element})) {
+            deserializer.ReadAttribute("enabled", enabled);
+        }
+        return enabled;
     }
 
     Field ReadField(pugi::xml_node fields, const char* name) {

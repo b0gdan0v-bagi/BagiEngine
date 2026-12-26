@@ -4,9 +4,12 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 
 **Run mode.** The overlay's `ApplicationConfig.xml` replaces every app's `config/` file and says `mode="Play"`. A page built with the editor (preset `web-editor`) uses the same overlay and adds `--editor` to its arguments (`src/main.cpp`): a page has no command line, and a second overlay would replace an app's file twice. Its `LoggerConfig.xml` replaces an app's `config/` one too, so it carries the `LogHistorySink` the editor's Console reads.
 
-**An app's overlay.** A file of `<app root>/web/config/` goes into that app's page over the engine's `web/config/` and over its own `config/`; no other platform reads it. As in every layer it replaces the whole file, so a copy keeps what the engine's says: an `ApplicationConfig.xml` keeps `type`, `renderer="WebGlRendererBackend"` (the engine's WebGL 2 renderer; a copy that still names `SDLRendererBackend` draws 2D alone), `path` and `mode="Play"` and adds what the page needs (`clearColor`, `framePacing`); a `LoggerConfig.xml` keeps the `LogHistorySink`, or the Console of the editor page stays empty. Only `config/` is packed: `web/` also holds `app.json`, icons and node files, which a page must not carry. The layer stays XML in a page with cooked content.
+**An app's overlay.** A file of `<app root>/web/config/` goes into that app's page over the engine's `web/config/` and over its own `config/`; no other platform reads it. As in every layer it replaces the whole file, so a copy keeps what the engine's says: an `ApplicationConfig.xml` keeps `type`, `renderer="WebGpuRendererBackend"` and `fallbackRenderer="WebGlRendererBackend"` (a copy that names WebGL alone never uses WebGPU; one with `SDLRendererBackend` draws 2D alone), `path` and `mode="Play"` and adds what the page needs (`clearColor`, `framePacing`); a `LoggerConfig.xml` keeps the `LogHistorySink`, or the Console of the editor page stays empty. Only `config/` is packed: `web/` also holds `app.json`, icons and node files, which a page must not carry. The layer stays XML in a page with cooked content.
 
-**A packed project.** A page may carry one project folder (`tools/player/CLAUDE.md`) at `/bagi/project` (`be_web_preload_project` in its target's CMake). `src/main.cpp` opens it as `--project` would when it holds a `project.xml`. It is part of the package: what an editor page saves goes to the edit layer ("`edits.js`"), which wins over it.
+**A packed project.** `src/main.cpp` opens the folder `/bagi/project` of a page as `--project` would when it holds a `project.xml` (`tools/player/CLAUDE.md`). A target's CMake fills it in one of two ways:
+
+- **Linked in** (`be_web_preload_project`): part of the `.data` package. What an editor page saves goes to the edit layer ("`edits.js`"), which wins over it.
+- **From beside the page** (`be_web_load_project_pack`, `project_pack.js`): the page is built once with no project, because the index of `.data` is compiled into its script. `project.json` is `{"format": 1, "name": <the manifest's name>, "files": [{"path", "size"}]}` and `project.data` the bytes of those files, one after another in that order. A path is below `/bagi/project/`, or `/bagi/streamed/index.xml` for a project with streamed files. A pack that is not so, or has no `project.xml`, never starts the program: the shell says why. The script store names its file by `name` there (`Save/CLAUDE.md`).
 
 **Control API.** A page cannot listen on a port, so a Debug page (`web-debug`, `web-editor`) dials `tools/control/bagi_bridge.py` on the same machine when its address asks for it: `?controlToken=<token>` (the bridge prints it; without it nothing is dialled), `control=<port or loopback ws:// address>` when the bridge is not on its default port, `controlClock=manual` for the manual clock. Clients then talk to the bridge as to a desktop app. `?control=host` makes a hosted page dial the gateway of its own host instead, with the user's session in place of a token. A release page has no such code. Protocol, security and limits: `.claude/rules/control-web-link.md`.
 
@@ -15,6 +18,9 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload), "Report a problem" where the host takes reports (`tools/web/CLAUDE.md`, "Problem reports") |
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
+| `streamed.js` | The downloads of the files a page does not preload (`--pre-js`): `tools/web/CLAUDE.md`, "Streamed folders" |
+| `webgpu_device.js` | The WebGPU device asked for before `main()` (`--pre-js`, only with `ENGINE_WITH_WEBGPU`): "`webgpu_device.js`" |
+| `project_pack.js` | The project of a page built with none, downloaded from beside it (`--pre-js`, only where the target asks): "A packed project" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
 | `edits_package.js` | The writer of the edits package of an editor page (`--pre-js`, only in a build with the editor, before `edits.js`): the files of the layer in, the bytes of the zip out; byte for byte `tools/webedit/edits_package.py`'s. "`edits_package.js`" |
 | `edits.js` | The edit layer of an editor page (`--pre-js`, only in a build with the editor, after `edits_package.js`): a folder of the page kept in IndexedDB that the editors write into above the shipped content, and its export as a zip. The C++ side is `src/Modules/BECore/FileSystem/EditLayer.*` (`FileSystem/CLAUDE.md`, "Content overlay") |
@@ -39,6 +45,14 @@ One factory, `bagiKeptFolder.create({label, runDependencyId, folderName})`, for 
 **Limits:** the quota is the browser's (per site); clearing the site data clears the saves; a private window or a browser that refuses IndexedDB (Firefox private mode) gives `"memory"`; Safari may evict the data of a site not visited for a week; two tabs of one origin share the database, the last flush wins and a tab sees the other's writes only after a reload.
 
 `tools/web/tests/test_saves_js.py` runs both files under node with a fake `FS` and timers (the rules above are its cases); the real reload round trip is check (8) of the browser smoke.
+
+## `webgpu_device.js`
+
+The renderer cannot wait for a browser's promise, so the page asks before `main()`: a `preRun` function holds the start with `addRunDependency`, asks `navigator.gpu` for a high-performance adapter and a device, and releases the start with the answer. The device gets the compressed texture features and `timestamp-query` where the adapter has them: it has only what was asked for.
+
+`Module.bagiWebGpu` is the contract with C++ (`src/Modules/WebGpu/`): `device` (a `GPUDevice` or `null`), `reason` (one line saying why there is none), `errorCount` (the errors of the device that no error scope took; the first ones are a `console.warn`) and `lost` (non-empty once the browser took the device; C++ then calls the shell's `Module.bagiGraphicsLost`). Every way to have no device releases the start: no `navigator.gpu` (also an insecure context), no adapter, a refused device, no answer within `kRequestTimeoutMs` (a late device is destroyed). The script prints no line of its own for them: a page whose renderer is WebGL is a healthy page, and the WebGPU backend warns with the reason when it is chosen. `?webgpu=0` in the address skips the request.
+
+`tools/web/tests/test_webgpu_device_js.py` runs it under node with a fake `navigator.gpu` and timers.
 
 ## `edits.js`
 

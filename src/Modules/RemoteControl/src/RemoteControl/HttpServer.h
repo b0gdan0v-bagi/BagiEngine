@@ -1,6 +1,9 @@
 #pragma once
 
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Threading/ConditionVariable.h>
+#include <BECore/Threading/LockGuards.h>
+#include <BECore/Threading/Mutex.h>
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -27,6 +30,9 @@ namespace BECore {
         /// How long a client has to take its answer before the connection is cut
         std::chrono::milliseconds sendTimeout{10'000};
 
+        /// How long Stop() waits for the answers under way to reach their clients
+        std::chrono::milliseconds stopGrace{2'000};
+
         /// The prefix of the log lines
         String logName = "HTTP";
 
@@ -51,11 +57,12 @@ namespace BECore {
     };
 
     /**
-     * @brief A small HTTP/1.1 server on 127.0.0.1 for the tools of this machine: an accept thread, a bounded number of
+     * @brief A small HTTP/1.1 server on 127.0.0.1 for the tools and the browser of this machine: an accept thread, a bounded number of
      * connections, one request per connection, which is closed after its answer.
      *
      * A request is read by HttpRequestReader under the policy of the server, so handler.answer() only sees requests the policy
-     * admits. Start() and Stop() belong to one thread. It binds the loopback only.
+     * admits. The answer to a `HEAD` is its head alone, whatever body handler.answer() gave. Start() and Stop() belong to one
+     * thread. It binds the loopback only.
      */
     class HttpServer {
     public:
@@ -69,8 +76,9 @@ namespace BECore {
         /// Starts listening on @p port of 127.0.0.1 (0 picks a free port) and returns the port in use. The error is a message for the log
         [[nodiscard]] std::expected<uint16_t, ControlError> Start(uint16_t port);
 
-        /// Wakes the waiting handlers, closes the listener and every connection and joins the threads; an answer under way may be
-        /// lost. No handler runs after it returns. Safe to call twice and when never started
+        /// Wakes the waiting handlers, closes the listener and every connection and joins the threads. A request that is read gets its answer
+        /// first, within HttpServerSettings::stopGrace: the editor that ends itself has just answered the call that asked for it. No handler runs
+        /// after it returns. Safe to call twice and when never started
         void Stop();
 
         [[nodiscard]] bool IsRunning() const {
@@ -90,6 +98,8 @@ namespace BECore {
             bool busy = false;
             /// When the accept thread cuts the connection; the latest time there is while no answer is being sent
             std::atomic<std::chrono::steady_clock::time_point> cutAt{std::chrono::steady_clock::time_point::max()};
+            /// Its request is read: the handler has it, or its answer is on the way
+            std::atomic<bool> answering{false};
             std::atomic<bool> finished{false};
         };
 
@@ -98,7 +108,7 @@ namespace BECore {
         void ReapAndCutConnections();
         void RunConnection(Connection& connection);
         void ServeRequest(Connection& connection);
-        void SendResponse(Connection& connection, const HttpResponse& response);
+        void SendResponse(Connection& connection, HttpResponse response, bool headOnly = false);
 
         const HttpServerSettings _settings;
         const HttpLocalPolicy _policy;
@@ -106,6 +116,9 @@ namespace BECore {
         Socket _listener;
         uint16_t _port = 0;
         std::atomic<bool> _stopping{false};
+        /// Stop() waits on it for the answers under way
+        Mutex _finishedMutex{BE_LOCK_SITE("HTTP connections")};
+        ConditionVariable _finishedChanged;
         Thread _acceptThread;
         /// The accept thread's own; Stop() takes it after it joined that thread, so it needs no lock
         Vector<UniquePtr<Connection>> _connections;

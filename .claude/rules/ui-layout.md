@@ -26,7 +26,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`.
 - **Offsets** `x` / `y` are units or a percent of the parent's width / height on that axis (`x="-5%"`).
 - **Stack:** `direction`, `spacing`, `padding`, `wrap`, `crossAlign`; `flex` shares what is left on a line (clamped, not redistributed). A stack ignores children's anchor, offset and margin; a fixed child (no `flex`) with an `aspectRatio` that gives exactly one side (a percent or a non-zero size) gets the other from the ratio, then the limits (an icon square next to a caption); both sides, none or `flex` lay out as the spec says. **`crossAlign="Stretch"` overrides a child's explicit cross size**: a row holding a thin control (slider, progress bar) uses `Center`.
 - **Hidden elements** get an empty rect and take no room.
-- **Variants:** a condition on canvas `bounds` in units (`orientation` (a square is portrait), aspect, width, height ranges) and overrides of `visible`, `anchor`, `anchorMin`, `anchorMax`, `pivot`, `x`, `y`, `width`, `height`, `margin`, `direction`, `fontSize`, `region` (`UIElementStyle`: what a variant can change). Applied in order (later wins), always from `style`; re-chosen only when the bounds change. Under `extendToOutput` they are conditioned on the output's shape in scene units.
+- **Variants:** a condition on canvas `bounds` in units (`orientation` (a square is portrait), aspect, width, height ranges) and on named states (`state:hinted`, `ui-states.md`), and overrides of `visible`, `anchor`, `anchorMin`, `anchorMax`, `pivot`, `x`, `y`, `width`, `height`, `margin`, `direction`, `fontSize`, `region` (`UIElementStyle`: what a variant can change in the layout) and of the look: `color`, `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, `gradientColor`, `borderColor`, `borderWidth`, `highlight`, `shadow`, `glow`, `opacity`, `textColor`, `tint` (`UIPaintOverride`, into `activePaint`). Applied in order (later wins), always from `style`; re-chosen only when the bounds change or a state that a variant of those bounds names does. Under `extendToOutput` they are conditioned on the output's shape in scene units.
 
 ## Edge anchors
 
@@ -40,7 +40,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`.
 
 ## Validator and the size matrix
 
-Issues: `OutsideCanvas`, `OutsideSafeArea`, `SiblingsOverlap` (in a stack), `TouchTargetTooSmall` (`min(w, h) * scale / pixelDensity` < `minTouchSize`), `TextDoesNotFit` (only content that cannot shrink), `OverlapsSceneView` (below), `MissingRegion`, `OutsideRegion`, `RegionIgnored` ("Named regions" below; `UILayoutIssue::other` holds the region name).
+Issues: `OutsideCanvas`, `OutsideSafeArea`, `SiblingsOverlap` (in a stack), `TouchTargetTooSmall` (`min(w, h) * scale / pixelDensity` < `minTouchSize`), `TextDoesNotFit` (only content that cannot shrink), `OverlapsSceneView` (below), `MissingRegion`, `OutsideRegion`, `RegionIgnored` ("Named regions" below; `UILayoutIssue::other` holds the region name), `OutsideScrollView` (below a scroll view the canvas checks give way to it, `ui-scroll.md`, "Clipping").
 
 `tests/Common/UILayoutMatrix.h` runs a canvas over the matrix of aspects, insets, scale modes and user scales. A canvas from a scene needs one draw first (its parameters come from the component). One line: `EXPECT_TRUE(ValidateOnMatrix(canvas).empty()) << DescribeMatrixFailures(failures)`.
 

@@ -1,4 +1,5 @@
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UIScrollView.h>
 #include <Common/Printers.h>
 #include <Common/UILayoutMatrix.h>
 #include <Common/UITestSupport.h>
@@ -96,6 +97,13 @@ namespace BECore::Tests {
         canvas.Update(Output(1000.0f, 500.0f));
 
         EXPECT_TRUE(canvas.Validate({}).empty());
+    }
+
+    TEST(UILayoutValidatorTest, TheTouchSizeIsTheShorterSideInWindowUnitsAndFiniteWithNoDensity) {
+        const Rect rect{0.0f, 0.0f, 100.0f, 40.0f};
+
+        EXPECT_FLOAT_EQ(UILayoutValidator::TouchTargetSize(rect, 3.0f, 2.0f), 60.0f);
+        EXPECT_TRUE(std::isfinite(UILayoutValidator::TouchTargetSize(rect, 3.0f, 0.0f)));
     }
 
     TEST(UILayoutValidatorTest, AnElementOutsideTheCanvasIsReportedWithItsNameAndRect) {
@@ -660,6 +668,14 @@ namespace BECore::Tests {
         AddBox(*row, "Cell", 0.0f, 0.0f, 20.0f, 20.0f)->style.rect.region = "board"_intern;
         AddBox(*canvas.root, "Plate", 500.0f, 100.0f, 50.0f, 50.0f)->style.rect.region = "gone"_intern;
         AddBox(*canvas.root, "Wide", 0.0f, 0.0f, 120.0f, 60.0f)->style.rect.region = "board"_intern;
+        auto view = New<UIScrollView>();
+        view->name = "View"_intern;
+        view->style.rect.x = UILength::Px(700.0f);
+        view->style.rect.y = UILength::Px(100.0f);
+        view->style.rect.width = UILength::Px(100.0f);
+        view->style.rect.height = UILength::Px(100.0f);
+        canvas.root->children.push_back(view);
+        AddBox(*view, "Sideways", 0.0f, 0.0f, 150.0f, 20.0f);
         UICanvasLayout extended = MakeExtendedCanvas();
         AddBottomRow(*extended.root, "Bar", 200.0f);
         canvas.Update(context);
@@ -682,6 +698,56 @@ namespace BECore::Tests {
         for (size_t kind = 0; kind < UILayoutIssueKindCount; ++kind) {
             EXPECT_TRUE(seen[kind]) << "no issue of kind " << String(EnumUtils<UILayoutIssueKind>::ToString(static_cast<UILayoutIssueKind>(kind))).c_str();
         }
+    }
+
+    TEST(UILayoutValidatorTest, WhatAScrollViewCutsIsCheckedAcrossItsAxisOnly) {
+        UICanvasLayout canvas = MakeCanvas();
+        auto view = New<UIScrollView>();
+        view->name = "View"_intern;
+        view->style.rect.width = UILength::Px(200.0f);
+        view->style.rect.height = UILength::Px(300.0f);
+        canvas.root->children.push_back(view);
+        AddBox(*view, "far", 0.0f, 900.0f, 200.0f, 50.0f);
+        auto wide = AddBox(*view, "wide", 0.0f, 0.0f, 260.0f, 50.0f);
+        AddBox(*wide, "deep", 0.0f, 600.0f, 50.0f, 50.0f)->style.rect.region = "board"_intern;
+        auto inner = New<UIScrollView>();
+        inner->name = "Inner"_intern;
+        inner->scrollAxis = UIScrollAxis::Horizontal;
+        inner->style.rect.y = UILength::Px(100.0f);
+        inner->style.rect.width = UILength::Px(200.0f);
+        inner->style.rect.height = UILength::Px(60.0f);
+        view->children.push_back(inner);
+        AddBox(*inner, "right", 900.0f, 0.0f, 50.0f, 60.0f);
+        AddBox(*inner, "tall", 0.0f, 0.0f, 50.0f, 90.0f);
+        canvas.regions.Set("board"_intern, Rect{0.0f, 0.0f, 10.0f, 10.0f});
+        canvas.Update(Output(1000.0f, 500.0f));
+
+        const Vector<UILayoutIssue> issues = canvas.Validate({});
+
+        ASSERT_EQ(issues.size(), 3u);
+        EXPECT_EQ(issues[0].kind, UILayoutIssueKind::OutsideScrollView);
+        EXPECT_EQ(issues[0].element, "wide"_intern);
+        EXPECT_EQ(issues[0].other, "View"_intern);
+        EXPECT_EQ(issues[1].kind, UILayoutIssueKind::RegionIgnored);
+        EXPECT_EQ(issues[1].element, "deep"_intern);
+        EXPECT_EQ(issues[2].kind, UILayoutIssueKind::OutsideScrollView);
+        EXPECT_EQ(issues[2].element, "tall"_intern);
+        EXPECT_EQ(issues[2].other, "Inner"_intern) << "the nearest view cuts it";
+    }
+
+    TEST(UILayoutValidatorTest, TheScrollViewItselfHasToBeOnTheCanvas) {
+        UICanvasLayout canvas = MakeCanvas();
+        auto view = New<UIScrollView>();
+        view->name = "View"_intern;
+        view->style.rect.width = UILength::Px(200.0f);
+        view->style.rect.height = UILength::Px(900.0f);
+        canvas.root->children.push_back(view);
+        canvas.Update(Output(1000.0f, 500.0f));
+
+        const Vector<UILayoutIssue> issues = canvas.Validate({});
+
+        ASSERT_EQ(issues.size(), 1u);
+        EXPECT_EQ(issues[0].kind, UILayoutIssueKind::OutsideCanvas);
     }
 
 }  // namespace BECore::Tests

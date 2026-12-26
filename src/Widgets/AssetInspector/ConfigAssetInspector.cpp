@@ -11,40 +11,49 @@
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TextureEditor/SpriteDetail.h>
 #include <imgui.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kNoPanel = "Read only: this editor has no Config Editor panel, which keeps the edits of the configs";
-        constexpr StringView kSpriteLibrary = "Read only: the sprites are edited in the Sprite Library panel";
+        constexpr StringView kNoPanel = "Read only: this editor has no ConfigEditorPanel widget, which keeps the edits of the configs";
+        constexpr StringView kSpritesUnderTheFile = "Read only: the sprites are edited under the file in Files";
+        constexpr StringView kNoSpritesWidget = "Read only: this editor has no SpriteLibraryPanel widget, which edits the sprites";
         constexpr StringView kNotLoaded = "Read only: this file is not the loaded config of its name (another file of that name wins, or it was made after the start)";
 
     }  // namespace
 
-    ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context)
-        : _path(context.path), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
+    ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role)
+        : _path(context.path), _role(role), _detail(context.detail), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
         // Marked at once, so the window has its session before it is drawn
-        if (ConfigDocumentStore* const store = FindStore()) {
-            store->Show(_config);
+        if (ConfigDocumentStore* const store = role == ConfigAssetRole::Main ? FindStore() : nullptr) {
+            store->Show(_config, this);
         }
     }
 
     ConfigAssetInspector::~ConfigAssetInspector() {
-        // The undo target is given back by `~IUndoTarget`
-        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
-            store->ReleaseSave(*this);
-            if (!_config.Empty()) {
-                store->Unshow(_config);
-            }
+        Release();
+    }
+
+    void ConfigAssetInspector::Release() {
+        GiveBackUndoTarget();
+        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get(); store != nullptr && !_config.Empty()) {
+            store->Unshow(_config, this);
         }
+    }
+
+    bool ConfigAssetInspector::RefusesLibrary() const {
+        FindStore();
+        return _library;
     }
 
     ConfigDocumentStore* ConfigAssetInspector::FindStore() const {
         ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get();
         if (store == nullptr) {
             _config = PoolString{};
+            _library = false;
             _refusal = kNoPanel;
             _epoch = 0;
             return nullptr;
@@ -60,19 +69,19 @@ namespace BECore {
 
     void ConfigAssetInspector::FindConfig(const ConfigManager& manager) const {
         _config = PoolString{};
+        _library = false;
         _refusal = kNotLoaded;
-        for (const PoolString name : manager.GetAllConfigNames()) {
-            // A config is known by its stem, so only the file it was loaded from may be edited as it
-            if (StringView(MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), false, name).path) != _path.ToStringView()) {
-                continue;
-            }
-            if (name == ConfigNames::textureLibrary) {
-                _refusal = kSpriteLibrary;
-            } else if (manager.GetConfig(name)) {
-                _config = name;
-                _refusal = {};
-            }
+        const PoolString name = FindConfigOfFile(manager, _path.ToStringView());
+        if (name.Empty()) {
             return;
+        }
+        if (name == ConfigNames::textureLibrary && _role == ConfigAssetRole::Main) {
+            _library = true;
+            _refusal = _detail ? kNoSpritesWidget : kSpritesUnderTheFile;
+            // A cooked config has no document: its session shows that it is read-only
+        } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {
+            _config = name;
+            _refusal = {};
         }
     }
 
@@ -96,11 +105,16 @@ namespace BECore {
         if (ConfigDocumentStore* const store = FindStore()) {
             store->ClaimSave(*this);
             EditorUndoRegistry::GetInstance().Focus(*this);
+        } else if (_detail && RefusesLibrary()) {
+            FocusSpriteDetail();
         }
     }
 
     void ConfigAssetInspector::OnHidden() {
         GiveBackUndoTarget();
+        if (_detail && RefusesLibrary()) {
+            HideSpriteDetail();
+        }
     }
 
     void ConfigAssetInspector::GiveBackUndoTarget() {
@@ -174,7 +188,7 @@ namespace BECore {
             ImGui::TextColored(GetImGuiPalette().warning, "(unsaved changes)");
         }
         if (session.ShowsChangedOnDiskNotice()) {
-            DrawAssetLine(GetImGuiPalette().warning, "changed on disk, unsaved edits dropped");
+            DrawAssetWarning("changed on disk, unsaved edits dropped");
         }
         if (!session.GetTextModeNote().empty()) {
             DrawAssetLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
@@ -205,11 +219,13 @@ namespace BECore {
         ConfigDocumentStore* const store = FindStore();
         if (store == nullptr) {
             GiveBackUndoTarget();
-            DrawAssetLine(GetImGuiPalette().warning, _refusal);
+            if (!(_detail && RefusesLibrary() && DrawSpriteDetail({}))) {
+                DrawAssetWarning(_refusal);
+            }
             return;
         }
         // Every frame: a store that is new since the window opened has to hear of it
-        ConfigDocumentSession& session = store->Show(_config);
+        ConfigDocumentSession& session = store->Show(_config, this);
         if (EditorUndoRegistry::GetInstance().IsTarget(*this)) {
             store->ClaimSave(*this);
         }

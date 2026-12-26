@@ -10,7 +10,10 @@ namespace BECore {
     void VisitSpatialBoxes(const MeshRendererComponent& component, FunctionRef<void(const SpatialBox&)> visit) {
         const SpatialMeshKey key = component.GetMeshKey();
         if (key.HasGeometry()) {
-            visit({GetSpatialWorld(component.GetNode()), {}, key.size * 0.5f, key.shape == MeshShape::Plane});
+            const Vec3 half = key.size * 0.5f;
+            // As MakeRoundedBox() clamps the radius; a key of another shape holds none
+            const float rounding = std::clamp(key.radius, 0.0f, std::min({half.x, half.y, half.z}));
+            visit({GetSpatialWorld(component.GetNode()), {}, half, key.shape == MeshShape::Plane, rounding, key.shape == MeshShape::Sphere});
         }
     }
 
@@ -38,7 +41,7 @@ namespace BECore {
                 return std::nullopt;
             }
         }
-        return local.EnterBox(box.halfExtents);
+        return box.isEllipsoid ? local.EnterEllipsoid(box.halfExtents) : local.EnterRoundedBox(box.halfExtents, box.rounding);
     }
 
 }  // namespace BECore

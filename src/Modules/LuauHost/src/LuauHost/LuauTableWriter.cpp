@@ -12,21 +12,51 @@ namespace BECore {
 
         /// How deep objects and lists may nest; what lies deeper is left out
         constexpr size_t kMaxDepth = 16;
-        /// The stack slots a scope and a value written into it take
-        constexpr int kScopeSlots = 4;
+        /// The stack slots a scope and a value written into it take, what pushes a link among them
+        constexpr int kScopeSlots = 8;
         /// The key of an element that is no object or list: a serializer writes it as this attribute of the element
         constexpr StringView kElementValue = "value";
 
         /**
          * Builds tables on the stack of a state: the table of the innermost scope on top, under it its key and its parent's table.
          * The type of each scope, where it is known, says what a written object stands for.
+         *
+         * Over the fields of an object the table that takes them is on the stack already. Over a method result the serializer makes
+         * one under the first object or list, which `TakeResult` replaces with what was written into it.
          */
         class TableSerializer final : public ISerializer {
         public:
             using ISerializer::Write;
             using ISerializer::WriteAttribute;
 
-            TableSerializer(lua_State* state, const TypeInfo& type, const TypeRegistry& registry) : _state(state), _root(type), _registry(registry) {}
+            TableSerializer(lua_State* state, const TypeInfo& type, const TypeRegistry& registry, FunctionRef<bool(const LuauLink&)> pushLink)
+                : _state(state), _root(&type), _registry(registry), _pushLink(pushLink) {}
+
+            TableSerializer(lua_State* state, const TypeDesc& result, const TypeRegistry& registry, FunctionRef<bool(const LuauLink&)> pushLink)
+                : _state(state), _result(&result), _registry(registry), _pushLink(pushLink) {}
+
+            /// Leaves the result on top of the stack in place of the table it was written into; false when nothing was written
+            bool TakeResult() {
+                if (_holder == 0) {
+                    return false;
+                }
+                lua_settop(_state, _holder);
+                lua_rawgetfield(_state, _holder, Detail::kMethodResultKey.data());
+                lua_remove(_state, _holder);
+                return true;
+            }
+
+            void WriteNodeLink(StringView name, const SceneNode* node) override {
+                if (node != nullptr && _pushLink(LuauLink(node))) {
+                    Set(name);
+                }
+            }
+
+            void WriteComponentLink(StringView name, const IComponent* component) override {
+                if (component != nullptr && _pushLink(LuauLink(component))) {
+                    Set(name);
+                }
+            }
 
             bool BeginObject(StringView name) override {
                 return Open(name, FieldType(name));
@@ -68,6 +98,11 @@ namespace BECore {
                     lua_rawgetfield(_state, -1, kElementValue.data());
                     lua_remove(_state, -2);
                     _scopes.pop_back();
+                    // An element that left nothing, a link to what a script may not reach, would be a hole
+                    if (_result != nullptr && lua_isnil(_state, -1)) {
+                        lua_pop(_state, 1);
+                        return;
+                    }
                 } else {
                     Close();
                 }
@@ -99,7 +134,11 @@ namespace BECore {
                 SetNumber(name, static_cast<double>(value));
             }
             void Write(StringView name, uint64_t value) override {
-                SetNumber(name, static_cast<double>(value));
+                if (const TypeDesc* const type = FieldType(name); type == nullptr || !type->nodeId) {
+                    SetNumber(name, static_cast<double>(value));
+                } else if (value != 0 && _pushLink(LuauLink(NodeId{value}))) {
+                    Set(name);
+                }
             }
             void Write(StringView name, float value) override {
                 SetNumber(name, value);
@@ -189,7 +228,10 @@ namespace BECore {
             /// The type of what is written under @p name in the innermost scope
             const TypeDesc* FieldType(StringView name) const {
                 if (_scopes.empty()) {
-                    return FieldOf(&_root, name);
+                    if (_result != nullptr) {
+                        return name == Detail::kMethodResultKey ? Unwrapped(_result) : nullptr;
+                    }
+                    return FieldOf(_root, name);
                 }
                 const Scope& scope = _scopes.back();
                 const TypeDesc* type = scope.type;
@@ -207,6 +249,10 @@ namespace BECore {
             bool Open(StringView name, const TypeDesc* type) {
                 if (_scopes.full() || lua_checkstack(_state, kScopeSlots) == 0) {
                     return false;
+                }
+                if (_result != nullptr && _holder == 0) {
+                    lua_createtable(_state, 0, 1);
+                    _holder = lua_gettop(_state);
                 }
                 _scopes.push_back({type, 0, false});
                 lua_pushlstring(_state, name.data(), name.size());
@@ -257,20 +303,39 @@ namespace BECore {
             }
 
             lua_State* _state;
-            const TypeInfo& _root;
+            /// One of the two is set: the object whose fields are written, or the type of the result
+            const TypeInfo* _root = nullptr;
+            const TypeDesc* _result = nullptr;
             const TypeRegistry& _registry;
+            FunctionRef<bool(const LuauLink&)> _pushLink;
+            /// The stack slot of the table a result is written into, 0 while none is
+            int _holder = 0;
             /// The scopes under the root's, innermost last
             FixedVector<Scope, kMaxDepth> _scopes;
         };
 
     }  // namespace
 
-    void PushLuauTable(lua_State* state, const TypeInfo& type, const void* object, const TypeRegistry& registry) {
+    void PushLuauTable(lua_State* state, const TypeInfo& type, const void* object, const TypeRegistry& registry, FunctionRef<void(uint64_t)> pushNode) {
         lua_createtable(state, 0, 0);
         if (type.serialize != nullptr) {
-            TableSerializer serializer(state, type, registry);
+            // An event holds no link that a script is given, so only its node numbers are
+            const auto pushLink = [pushNode](const LuauLink& link) {
+                const NodeId* const node = std::get_if<NodeId>(&link);
+                if (node != nullptr) {
+                    pushNode(node->value);
+                }
+                return node != nullptr;
+            };
+            TableSerializer serializer(state, type, registry, pushLink);
             type.serialize(object, serializer);
         }
+    }
+
+    bool PushLuauResult(lua_State* state, const TypeDesc& type, const TypeRegistry& registry, FunctionRef<bool(const LuauLink&)> pushLink, FunctionRef<void(ISerializer&)> write) {
+        TableSerializer serializer(state, type, registry, pushLink);
+        write(serializer);
+        return serializer.TakeResult();
     }
 
 }  // namespace BECore

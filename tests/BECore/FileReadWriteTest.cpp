@@ -1,11 +1,17 @@
 #include <BECore/File/File.h>
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Threading/Thread.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_timer.h>
 #include <array>
+#include <atomic>
 #include <cstring>
 
 namespace BECore::Tests {
@@ -174,6 +180,65 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(FileReadWriteTest, AtomicWriteReplacesAFileThatAReaderOfTheLayerHolds) {
+        const String path = _folder.Write("target.txt", "old");
+        auto held = File::Open(path, FileMode::Read);
+        ASSERT_TRUE(held.has_value()) << held.error();
+
+        const auto written = WriteFileAtomically(path, StringView{"new"});
+
+        ASSERT_TRUE(written.has_value()) << written.error();
+        Array<char, 8> buffer{};
+        const auto count = held->Read(buffer.data(), buffer.size());
+        ASSERT_TRUE(count.has_value()) << count.error();
+        EXPECT_EQ(String(buffer.data(), *count), "old");
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+    }
+
+#ifdef _WIN32
+    // SDL_IOFromFile does not let the file be replaced while it is open, like a scanner or another program that polls it
+    TEST_F(FileReadWriteTest, AtomicWriteWaitsForAHolderThatLetsGo) {
+        constexpr uint32_t kHoldMs = 20;  // longer than the first tries of the replace, far below the time it goes on trying
+        const String path = _folder.Write("target.txt", "old");
+        const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
+        SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
+        ASSERT_NE(held, nullptr) << SDL_GetError();
+
+        std::expected<void, String> written;
+        std::atomic<bool> done{false};
+        Thread writer("FileReadWriteTestWriter", [&] {
+            written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
+            done = true;
+        });
+        const bool started = WaitUntil([&] { return done.load() || Exists(tempPath); });
+        SDL_Delay(kHoldMs);
+        const bool doneWhileHeld = done.load();
+        SDL_CloseIO(held);
+        writer.join();
+
+        EXPECT_TRUE(started);
+        EXPECT_FALSE(doneWhileHeld) << "the write did not wait for the holder";
+        ASSERT_TRUE(written.has_value()) << written.error();
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+        EXPECT_FALSE(Exists(tempPath));
+    }
+
+    TEST_F(FileReadWriteTest, AtomicWriteGivesUpOnATargetThatStaysOpenAndKeepsItsContent) {
+        const String path = _folder.Write("target.txt", "old");
+        SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
+        ASSERT_NE(held, nullptr) << SDL_GetError();
+
+        const auto written = WriteFileAtomically(path, StringView{"new"});
+        SDL_CloseIO(held);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_NE(written.error().find(path.c_str()), String::npos) << written.error();
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "old");
+        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+    }
+#endif
+
     TEST_F(FileReadWriteTest, WriteMakesTheFoldersAboveTheFile) {
         const String path = Format("{}/{}", _folder.PathOf("a"), "b/c/file.txt");
 
@@ -191,6 +256,22 @@ namespace BECore::Tests {
     }
 
 #ifndef _WIN32
+    TEST_F(FileReadWriteTest, AWriteThroughALinkKeepsTheLinkAndRefusesOneThatLeadsNowhere) {
+        const String target = _folder.Write("target.txt", "old");
+        const String link = _folder.PathOf("link.txt");
+        CreateSymlink(Path(link), Path(target));
+
+        ASSERT_TRUE(WriteFileAtomicallyThroughLink(link, "new").has_value());
+
+        EXPECT_TRUE(IsSymbolicLink(link));
+        EXPECT_EQ(BECore::ReadTextFile(target).value_or(String{"<error>"}), "new");
+
+        ASSERT_TRUE(RemoveFile(target).has_value());
+        EXPECT_FALSE(WriteFileAtomicallyThroughLink(link, "lost").has_value());
+        EXPECT_TRUE(IsSymbolicLink(link));
+        EXPECT_FALSE(Exists(target));
+    }
+
     // The temp name leads into a pipe, which takes the bytes and cannot be synced: only a write that syncs before its rename fails here
     TEST_F(FileReadWriteTest, AtomicWriteSyncsTheTempFileBeforeTheRename) {
         ScopedPipe pipe;

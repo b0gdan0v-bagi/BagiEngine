@@ -3,12 +3,15 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlEnvelope.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/Control/ControlScriptErrors.h>
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Time/FrameWake.h>
@@ -80,7 +83,8 @@ namespace BECore {
     };
 
     ControlService::ControlService()
-        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()), _jobs(MakeUnique<ControlJobs>()) {
+        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()),
+          _fileTouches(MakeUnique<ControlFileTouches>()), _jobs(MakeUnique<ControlJobs>()) {
         _freeBuffers.reserve(kMaxFreeBuffers);
         SetFrameEndHook("jobs", [this] { _jobs->Poll(); });
     }
@@ -257,6 +261,8 @@ namespace BECore {
         const std::expected<void, ControlError> written = TryAppendOkResponse(lease.Text(), call._id, writeResult);
         if (!written) {
             AppendErrorResponse(lease.Text(), call._id, written.error());
+        } else if (call._client && !_scriptErrorCategory.empty() && MovesApp(call.GetMethod())) {
+            AppendScriptErrors(lease.Text(), *_log, _scriptErrorCategory, call._client->_scriptErrorMark);
         }
         RecordCall(call, written ? StringView() : StringView(written.error().code));  // before the reply: whoever gets the answer finds the entry
         call._reply(lease.Text());
@@ -268,8 +274,22 @@ namespace BECore {
         reply(lease.Text());
     }
 
+    uint64_t ControlService::GetScriptErrorMark() {
+        LogEvent::Flush();  // what was logged before now is not new
+        return _log->GetNextSequence();
+    }
+
+    bool ControlService::HasScriptErrorsSince(uint64_t mark) {
+        return !_scriptErrorCategory.empty() && HasScriptErrors(*_log, _scriptErrorCategory, mark);
+    }
+
+    bool ControlService::MovesApp(const String& method) const {
+        const auto description = _descriptions.find(method);
+        return description != _descriptions.end() && description->second.movesApp;
+    }
+
     void ControlService::RecordCall(const ControlCall& call, StringView error) {
-        if (error == ControlErrors::kShuttingDown) {
+        if (error == ControlErrors::kShuttingDown || call.IsQuiet()) {
             return;
         }
         const auto description = _descriptions.find(call.GetMethod());
@@ -283,7 +303,7 @@ namespace BECore {
         return _currentCall != nullptr ? _currentCall->GetClient() : nullptr;
     }
 
-    void ControlService::ReportTouch(uint64_t nodeId, StringView component, StringView field) {
+    void ControlService::ReportTouch(uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         ControlClient* client = GetCurrentClient();
         if (client == nullptr || nodeId == 0) {
             return;
@@ -291,12 +311,19 @@ namespace BECore {
         if (_currentCall->_touchedNode == 0) {
             _currentCall->_touchedNode = nodeId;
         }
-        ReportTouch(client, nodeId, component, field);
+        ReportTouch(client, nodeId, component, field, index);
     }
 
-    void ControlService::ReportTouch(ControlClient* client, uint64_t nodeId, StringView component, StringView field) {
+    void ControlService::ReportTouch(ControlClient* client, uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         if (client != nullptr && nodeId != 0) {
-            _touches->Record(PassKey<ControlService>{}, *client, nodeId, component, field);
+            _touches->Record(PassKey<ControlService>{}, *client, nodeId, component, field, index);
+        }
+    }
+
+    void ControlService::ReportFileTouch(StringView path, ControlFileChange change) {
+        ControlClient* const client = GetCurrentClient();
+        if (client != nullptr && !path.empty()) {
+            _fileTouches->Record(PassKey<ControlService>{}, *client, path, change);
         }
     }
 

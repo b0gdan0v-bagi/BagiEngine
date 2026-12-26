@@ -30,7 +30,7 @@ The light profiler for a shipped build, the web page included: a Release build w
 - Each thread records into its own buffer, taken with `std::malloc`, never `new`, so recording does not enter the operator new it may count. A buffer is freed only with its recorder, so a thread may end at any time.
 - Writing is safe at any moment from the main thread: zones still open are closed at their thread's last event, so the file always nests. `MarkTraceStart` starts a session: what was recorded before is left out and time restarts at 0.
 - Events: `B` / `E` per zone (`args`: `file`, `line`; with `ENGINE_PROFILER_ALLOC` the `E` carries `allocs` and `bytes`, inclusive of inner zones), `C` counters, `i` frame marks, `M` thread names. Time in microseconds.
-- A full thread buffer or too many threads drop events; `otherData.dropped` counts them. With `ENGINE_PROFILER_ALLOC`, `otherData.allocNames` and `otherData.allocSizes` hold the allocations per zone x name and per zone x size (`Alloc/CLAUDE.md`, "Names" and "Sizes").
+- A full thread buffer or too many threads drop events; `otherData.dropped` counts them. With `ENGINE_PROFILER_ALLOC`, `otherData.allocNames` and `otherData.allocSizes` hold the allocations per zone x name and per zone x size (`Alloc/CLAUDE.md`, "Names" and "Sizes") since the last reset of the zone statistics (`reset` of `zone_allocs` or `memory_stats`), not since the trace start.
 
 ## The ring
 
@@ -54,12 +54,13 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 - **Stages nest** (`SceneUpdate` in `Update`, `SceneDraw` in `Render`). `Wait` (the Vulkan fence and swapchain acquire) is a sibling inside `cpuMs`; SDL and web have no such stage, so their vsync wait stays in `Present`. `Submit` (`SubmitBatch()`) is nested in whichever stage flushed, so a sum of stages leaves it out.
 - `gpuMs` is the one source of GPU time: the newest frame the GPU finished, so some frames old; 0 means no value.
 - A held frame of a paused app is marked `paused`: it is not a game frame, so averages leave it out.
+- `FrameReport` reduces the frames after a warm-up to one line of percentiles, for a page that no view or control call can ask: `?frame-report=N` (`src/Application/FrameReportPage.h`).
 
 **Control methods** (`ProfilerControl.cpp`): `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`, each an MCP tool of the same name. The answers are reflected structs (`ProfilerAnswers.h`) except `frame_stats`, streamed by hand because its frames hold objects keyed by names a module chooses, which a reflected map cannot write.
 
 ## The views
 
-- **Ctrl+Shift+P** is read from the raw `SDLEventWrapper` by the panel's model and the overlay themselves, so it works over an ImGui text field. Ctrl+P is the editor's command palette.
+- **Ctrl+Shift+P** is read from the raw `SDLEventWrapper` by the panel's model and the overlay themselves, so it works over an ImGui text field. Both ignore it, and the overlay its touch gesture and Ctrl+Shift+T, where `WidgetManager::AllowsDeveloperChords` is false (a package marked `no-editor-switch`). Ctrl+P is the editor's command palette.
 - **Play mode:** `ProfilerOverlayWidget` (`src/Widgets/`), listed in `config/PlayWidgetsConfig.xml`; an app with its own file adds the entry itself. It is compiled in every build, so a config that lists it never fails; a plain Release ignores the chord, and a build without `BE_PROFILER` shows frame lines and no zones. It runs the ring only while visible.
 - **The overlay keeps its own cost out of its numbers:** its draws are under `ScopedRenderCountersPause`, its allocations under `ScopedAllocCountersPause` (`Alloc/CLAUDE.md`, "Pause"), and its draw is one zone `Profiler overlay` with a `ScopedRingPause` inside, which the top-zones list skips.
 - **Export:** Ctrl+Shift+T or a click on `Save trace` saves the last seconds of the ring (a file in the working folder on the desktop, a download in the browser). The click goes through `UIInput`, so the press does not reach the app.

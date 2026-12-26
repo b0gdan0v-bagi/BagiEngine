@@ -3,11 +3,13 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
+#include <CoreSDL/ScopedHint.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuShaderTable.h>
 #include <CoreSdlGpu/SdlGpuSwapchainPolicy.h>
@@ -25,9 +27,7 @@ namespace BECore {
     namespace {
 
         constexpr uint8_t kOpaqueAlpha = 255;
-        // SDL checks the calls of the device (and Metal's own layer is on): a broken one stops the process instead of drawing something else.
-        // A game in a window pays for that only in a build with asserts
-        constexpr bool kOffscreenDebugMode = true;
+        // A game in a window pays for SDL's debug mode only in a build with asserts
 #if defined(NDEBUG)
         constexpr bool kWindowDebugMode = false;
 #else
@@ -42,37 +42,11 @@ namespace BECore {
         constexpr uint32_t kMinimizedSleepMs = 16;
         // The same after a back buffer that could not be made, so that a lasting failure does not log at every frame
         constexpr uint32_t kResizeFailedSleepMs = 100;
-        constexpr const char* kHintEnabled = "1";
         // What a target is cleared with when no Clear() named a colour
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 #if !defined(SDL_PLATFORM_APPLE)
         constexpr const char* kOffscreenVideoDriver = "offscreen";
 #endif
-
-        /// Sets an SDL hint for the length of a scope and puts the previous value back
-        class ScopedHint {
-        public:
-            ScopedHint(const char* name, const char* value) : _name(name) {
-                if (const char* previous = SDL_GetHint(name)) {
-                    _previous = String(previous);
-                }
-                SDL_SetHint(name, value);
-            }
-            ~ScopedHint() {
-                if (_previous) {
-                    SDL_SetHint(_name, _previous->c_str());
-                } else {
-                    SDL_ResetHint(_name);
-                }
-            }
-
-            ScopedHint(const ScopedHint&) = delete;
-            ScopedHint& operator=(const ScopedHint&) = delete;
-
-        private:
-            const char* _name;
-            Optional<String> _previous;
-        };
 
     }  // namespace
 
@@ -133,7 +107,7 @@ namespace BECore {
         return true;
     }
 
-    std::expected<void, SdlGpuError> SdlGpuRendererBackend::InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver) {
+    std::expected<void, SdlGpuError> SdlGpuRendererBackend::InitializeOffscreen(uint32_t width, uint32_t height, SdlGpuDriver driver, bool debugMode) {
         BE_PROFILE_SCOPE("SdlGpu::InitializeOffscreen");
         if (_device) {
             LOG_ERROR("SdlGpuRendererBackend: already started");
@@ -146,7 +120,7 @@ namespace BECore {
         if (!StartVideo()) {
             return std::unexpected(SdlGpuError::NoDriver);
         }
-        if (const std::expected<void, SdlGpuError> device = CreateDevice(driver, kOffscreenDebugMode); !device) {
+        if (const std::expected<void, SdlGpuError> device = CreateDevice(driver, debugMode); !device) {
             if (device.error() == SdlGpuError::NoDriver) {
                 LOG_INFO("SdlGpuRendererBackend: SDL offers no {} device: {}", DriverName(driver), SDL_GetError());
             }
@@ -208,7 +182,10 @@ namespace BECore {
         const bool running = (SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) != 0;
         // The hints are read while the subsystem starts, so they matter only when nothing has started it
         Optional<ScopedHint> hint;
+        Optional<ScopedHint> screenSaver;
         if (!running) {
+            // SDL forbids the display to sleep otherwise, and an offscreen run shows nothing
+            screenSaver.emplace(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
 #if defined(SDL_PLATFORM_APPLE)
             // Only Cocoa has Metal. As a background app the process gets no Dock icon and does not take the focus
             hint.emplace(SDL_HINT_MAC_BACKGROUND_APP, kHintEnabled);
@@ -372,7 +349,10 @@ namespace BECore {
                 return;
             }
             WaitForSlot(_currentFrame);
-            _commands = SDL_AcquireGPUCommandBuffer(_device);
+            {
+                BE_MEM_TAG(Driver);
+                _commands = SDL_AcquireGPUCommandBuffer(_device);
+            }
             if (!_commands) {
                 LOG_ERROR("SdlGpuRendererBackend: no command buffer for the frame: {}", SDL_GetError());
                 return;
@@ -404,7 +384,11 @@ namespace BECore {
         target.clear_color = SDL_FColor{linearColor.x, linearColor.y, linearColor.z, linearColor.w};
         target.load_op = loadOp == PassLoadOp::Load ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
         target.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(_commands, &target, 1, nullptr);
+        SDL_GPURenderPass* pass = nullptr;
+        {
+            BE_MEM_TAG(Driver);
+            pass = SDL_BeginGPURenderPass(_commands, &target, 1, nullptr);
+        }
         if (!pass) {
             LOG_ERROR("SdlGpuRendererBackend: cannot begin a pass on a colour target: {}", SDL_GetError());
         }
@@ -483,7 +467,11 @@ namespace BECore {
         }
 
         _gpuDevice->SubmitFrameGeometry();
-        SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(_commands);
+        SDL_GPUFence* fence = nullptr;
+        {
+            BE_MEM_TAG(Driver);
+            fence = SDL_SubmitGPUCommandBufferAndAcquireFence(_commands);
+        }
         _commands = nullptr;
         if (!fence) {
             LOG_ERROR("SdlGpuRendererBackend: submitting the frame failed: {}", SDL_GetError());
@@ -534,6 +522,7 @@ namespace BECore {
         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
         // The sizes differ only while a resize is on its way to the back buffer
         blit.filter = width == _width && height == _height ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+        BE_MEM_TAG(Driver);
         SDL_BlitGPUTexture(_commands, &blit);
     }
 
@@ -691,6 +680,10 @@ namespace BECore {
 
     std::expected<PixelBuffer, String> SdlGpuRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
         return DecodePngOrJpegImage(encoded, maxSide);
+    }
+
+    ImageDecodeFunction SdlGpuRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
     }
 
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {

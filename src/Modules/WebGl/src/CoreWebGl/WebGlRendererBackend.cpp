@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -12,6 +13,7 @@
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/ImageLoadJob.h>
 #include <CoreSDL/SDLMainWindow.h>
+#include <CoreSDL/ScopedHint.h>
 #include <CoreWebGl/WebGlProgram.h>
 #include <CoreWebGl/WebGlStorage.h>
 #include <CoreWebGl/WebGlTexture.h>
@@ -174,6 +176,8 @@ void main() {
     }
 
     bool WebGlRendererBackend::StartVideo() {
+        // Read only when this call starts the subsystem: an offscreen run shows nothing, so the display may sleep
+        const ScopedHint screenSaver(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             LOG_ERROR("WebGlRendererBackend: cannot start the video system: {}", SDL_GetError());
             return false;
@@ -211,6 +215,8 @@ void main() {
             _blockFormats[static_cast<size_t>(format)] = EnableWebGlBlockFormat(format);
         }
         _floatTargets = EnableWebGlFloatTargets();
+        _maxAnisotropy = EnableWebGlAnisotropy();
+        _frameTimer.Create();
         return true;
     }
 
@@ -224,7 +230,7 @@ void main() {
 
     void WebGlRendererBackend::CreateGpuDevice() {
         _gpuDevice = New<WebGlDevice>();
-        _gpuDevice->Initialize(*this, _objects, _maxTextureSide);
+        _gpuDevice->Initialize(*this, _objects, _maxTextureSide, _maxAnisotropy);
     }
 
     bool WebGlRendererBackend::CreateBackBuffer(uint32_t width, uint32_t height) {
@@ -279,6 +285,7 @@ void main() {
         _boundTarget = {};
         _capture.target = {};
         if (_context) {
+            _frameTimer.Destroy();
             _objects.Destroy();
             glDeleteProgram(_presentProgram);
             glDeleteVertexArrays(1, &_presentVertexArray);
@@ -327,6 +334,10 @@ void main() {
             _backBufferWritten = false;
             EndDrawPass();
             _gpuDevice->BeginFrame();
+            if (const Optional<double> gpuMs = _frameTimer.Take()) {
+                CoreManager::GetFrameStats().SetGpuTime(*gpuMs);
+            }
+            _frameTimer.Begin();
         }
         _frameClearColor = ColorToLinear(clearColor);
         _frameClear = clearColor;
@@ -386,6 +397,9 @@ void main() {
         }
         if (_window) {
             DrawToCanvas();
+        }
+        _frameTimer.End();
+        if (_window) {
             SDL_GL_SwapWindow(_window);
             if (_loseContextAtFrame != 0 && ++_presentedFrames == _loseContextAtFrame) {
                 LoseContextForCheck();
@@ -600,6 +614,10 @@ void main() {
 
     std::expected<PixelBuffer, String> WebGlRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {
         return DecodePngOrJpegImage(encoded, maxSide);
+    }
+
+    ImageDecodeFunction WebGlRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
     }
 
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {

@@ -15,6 +15,7 @@ namespace BECore {
     class ColliderShapeBuilder3D;
     class PhysicsWorld2D;
     class PhysicsWorld3D;
+    class TerrainComponent;
 
     /**
      * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
@@ -25,7 +26,8 @@ namespace BECore {
      * is made. Two shapes meet when the layer of each is in the mask of the other.
      *
      * The shapes of sizes are the sphere, box and capsule (both worlds), the 2D polygon and chain, and in 3D alone the convex hull and the mesh of a
-     * model (`ModelColliderComponent`). A shape of a world the scene has not gets an error and no shape.
+     * model (`ModelColliderComponent`) and the ground of a terrain (`TerrainColliderComponent`). A shape of a world the scene has not gets an error and
+     * no shape.
      *
      * With `reportContacts` the collider is told of its contacts by a PhysicsContactEvent (`Physics/PhysicsContacts.h`).
      *
@@ -45,64 +47,69 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
+        /// In a 3D scene: a body there is a place in the world, so an origin shift moves its node whatever box is on it
+        bool IsSpatial() const override;
         bool HasOnDraw() const override {
             return false;
         }
 
-        [[nodiscard]] Vec3 GetOffset() const {
+        BE_CPP_ONLY("a script reads the field offset") [[nodiscard]] Vec3 GetOffset() const {
             return _offset;
         }
         /// In kilograms per square metre in a 2D world and per cubic metre in a 3D one: what the mass of a dynamic body is made of
-        [[nodiscard]] float GetDensity() const {
+        BE_CPP_ONLY("a script reads the field density") [[nodiscard]] float GetDensity() const {
             return _density;
         }
         /// In a 3D world a body has one friction and one restitution, those of its first collider that has a shape
-        [[nodiscard]] float GetFriction() const {
+        BE_CPP_ONLY("a script reads the field friction") [[nodiscard]] float GetFriction() const {
             return _friction;
         }
-        [[nodiscard]] float GetRestitution() const {
+        BE_CPP_ONLY("a script reads the field restitution") [[nodiscard]] float GetRestitution() const {
             return _restitution;
         }
         /// True for a shape that pushes nothing and nothing pushes; a 3D world makes no shape of one yet, and warns
-        [[nodiscard]] bool IsSensor() const {
+        BE_CPP_ONLY("a script reads the field sensor") [[nodiscard]] bool IsSensor() const {
             return _sensor;
         }
         /// True for a collider whose contacts are sent as events; the arrays of the world hold them either way
-        [[nodiscard]] bool ReportsContacts() const {
+        BE_CPP_ONLY("a script reads the field reportContacts") [[nodiscard]] bool ReportsContacts() const {
             return _reportContacts;
         }
         /// Empty is no action, here and for the two below
-        [[nodiscard]] PoolString GetEnterAction() const {
+        BE_CPP_ONLY("a script reads the field enterAction") [[nodiscard]] PoolString GetEnterAction() const {
             return _enterAction;
         }
-        [[nodiscard]] PoolString GetExitAction() const {
+        BE_CPP_ONLY("a script reads the field exitAction") [[nodiscard]] PoolString GetExitAction() const {
             return _exitAction;
         }
-        [[nodiscard]] PoolString GetHitAction() const {
+        BE_CPP_ONLY("a script reads the field hitAction") [[nodiscard]] PoolString GetHitAction() const {
             return _hitAction;
         }
         /// In scene units per second
-        [[nodiscard]] float GetHitActionMinSpeed() const {
+        BE_CPP_ONLY("a script reads the field hitActionMinSpeed") [[nodiscard]] float GetHitActionMinSpeed() const {
             return _hitActionMinSpeed;
         }
         /// Empty is the layer "Default"
-        [[nodiscard]] PoolString GetCollisionLayer() const {
+        BE_CPP_ONLY("a script reads the field collisionLayer") [[nodiscard]] PoolString GetCollisionLayer() const {
             return _collisionLayer;
         }
         /// The layers the shape meets; empty is every one
-        [[nodiscard]] Span<const PoolString> GetCollisionMask() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const PoolString> GetCollisionMask() const {
             return {_collisionMask.data(), _collisionMask.size()};
         }
 
         /// Gives @p builder the geometry of the shape
-        virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
+        BE_CPP_ONLY("engine: the physics worlds and the debug draw build the shape") virtual void BuildShape(ColliderShapeBuilder& builder) const = 0;
         /// Gives @p builder the geometry of the shape in a 3D world; the default gives none, for a shape that only a 2D world has
-        virtual void BuildShape(ColliderShapeBuilder3D& builder) const;
+        BE_CPP_ONLY("engine: the physics worlds and the debug draw build the shape") virtual void BuildShape(ColliderShapeBuilder3D& builder) const;
         /// The file the shape of @p node (this collider's node) is made from: empty for a shape of sizes, the model of a ModelColliderComponent. The
         /// 3D sync compares it at every step, so a collider made from a model is made anew when it changes
-        [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
+        BE_CPP_ONLY("engine: the physics worlds make the shape from this file") [[nodiscard]] virtual PoolString GetModelPath(const SceneNode& node) const;
+        /// The terrain the shape of @p node (this collider's node) is made from: null for every collider but a TerrainColliderComponent. The 3D sync
+        /// compares it and its revision at every step
+        BE_CPP_ONLY("engine: the 3D physics world builds the ground from it") [[nodiscard]] virtual const TerrainComponent* FindTerrain(const SceneNode& node) const;
         /// True for a shape that only a 3D world makes: with no world to ask (a node file) its findings are those of a 3D one
-        [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
+        BE_CPP_ONLY("engine: the problem report asks which world the shape needs") [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
 
     private:
         template <typename Record, bool kIn3D>

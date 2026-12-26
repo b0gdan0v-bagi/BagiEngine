@@ -607,6 +607,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kSaveFolder, "save-too-old.bin", MakeSaveFileBytes(kSaveGame, kSaveVersionTooOld)});
         seeds.push_back({kSaveFolder, "save-too-new.bin", MakeSaveFileBytes(kSaveGame, kSaveVersionTooNew)});
         seeds.push_back({kSaveFolder, "save-other-game.bin", MakeSaveFileBytes("OtherGame", kSaveVersionCurrent)});
+        seeds.push_back({kSaveFolder, "save-script-store.bin", MakeScriptStoreFileBytes()});
 
         seeds.push_back({kSceneFolder, "scene-overrides.bin", SceneAndNode(kSceneWithOverrides, kBoxNodeFile)});
         seeds.push_back({kSceneFolder, "scene-nesting.bin", SceneAndNode(kSceneWithNesting, kNestingNodeFile, kInnerNodeFile)});
@@ -625,6 +626,8 @@ namespace BECore::Fuzz {
         AddScriptSeeds(seeds);
         AddEnvironmentSeeds(seeds);
         AddHttpResponseSeeds(seeds);
+        AddLayoutSeeds(seeds);
+        AddStateDumpSeeds(seeds);
         return seeds;
     }
 

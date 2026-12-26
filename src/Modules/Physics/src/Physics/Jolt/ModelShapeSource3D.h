@@ -20,6 +20,8 @@
  * rest transform composed with those of its parents. A node with a skin adds them as stored: glTF ignores the transform of a skinned node, and a
  * file's rest pose is its bind pose. A mesh that no node carries adds nothing, as it is not drawn. Normals, texture coordinates, materials and
  * skin influences are not read. The unit is the model's.
+ *
+ * A collision part (ModelNode::collision) is no part of that geometry: CollectModelParts3D() gives each of them by itself.
  */
 
 namespace BECore {
@@ -29,6 +31,15 @@ namespace BECore {
         Vector<JPH::Float3> vertices;
         Vector<uint32_t> indices;
     };
+
+    /// The points of one collision part, placed as the drawn meshes are
+    struct ModelPart3D {
+        PoolString node;  ///< the name of the part's node, for a message
+        Vector<JPH::Float3> points;
+    };
+
+    /// The collision parts of the model in the order of its nodes; none for a model without them
+    [[nodiscard]] Vector<ModelPart3D> CollectModelParts3D(const ModelData& model);
 
     /// Appends the vertices of the model to @p points, in the order of its nodes and primitives; nothing for a model with none
     void AppendModelPoints3D(const ModelData& model, Vector<JPH::Float3>& points);

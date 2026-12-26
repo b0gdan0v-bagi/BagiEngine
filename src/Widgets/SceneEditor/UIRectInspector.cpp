@@ -7,6 +7,7 @@
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIRectEdit.h>
 #include <Widgets/FieldDrawers/AnchorGrid.h>
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -26,29 +27,24 @@ namespace BECore {
         constexpr char kNotPublished[] = " (not published)";
         constexpr size_t kButtonLabelSize = 64;  // "Anchor: " with the longest preset name and the button's id
 
-        /// Drag fields in the mono font with their name after them in the UI font (ImGui draws the label of a drag field with
-        /// the font of the field, so @p id is hidden: it starts with `##`). One to four floats; the width is the next item width.
+        /// Drag fields in the mono font with their name in the UI font after them, or in its column with names on the left (ImGui draws
+        /// the label of a drag field with the font of the field, so @p id is hidden: it starts with `##`). One to four floats; the width
+        /// is the next item width, or all that the column leaves.
         bool DragFloatsNamed(const char* name, const char* id, float* values, int count, float speed, const char* format) {
+            const bool namesOnLeft = AreNamesOnLeft();
+            if (namesOnLeft) {
+                BeginNamedValue(name);
+            }
             bool changed = false;
             {
                 const ScopedMonoFont mono;
                 changed = ImGui::DragScalarN(id, ImGuiDataType_Float, values, count, speed, nullptr, nullptr, format);
             }
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-            ImGui::TextUnformatted(name);
-            return changed;
-        }
-
-        const UIElement* FindParent(const UIElement& root, const UIElement& target) {
-            for (const auto& child : root.children) {
-                if (child.Get() == &target) {
-                    return &root;
-                }
-                if (const UIElement* found = FindParent(*child.Get(), target)) {
-                    return found;
-                }
+            if (!namesOnLeft) {
+                ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+                ImGui::TextUnformatted(name);
             }
-            return nullptr;
+            return changed;
         }
 
         bool Contains(const UIElement& root, const UIElement* target) {
@@ -64,7 +60,14 @@ namespace BECore {
         bool InspectLength(const char* label, UILength& length, float parentExtent) {
             bool changed = false;
             ImGui::PushID(label);
-            ImGui::SetNextItemWidth(kFieldWidth);
+            const bool namesOnLeft = AreNamesOnLeft();
+            float width = kFieldWidth;
+            if (namesOnLeft) {
+                BeginNamedValue(label);
+                const float unitSwitch = ImGui::CalcTextSize("px").x + 2.0f * ImGui::GetStyle().FramePadding.x + kUnitSwitchSpacing;
+                width = ImGui::CalcItemWidth() - unitSwitch;
+            }
+            ImGui::SetNextItemWidth(width);
             const float speed = length.unit == UIUnit::Percent ? kPercentDragSpeed : kUnitDragSpeed;
             {
                 const ScopedMonoFont mono;
@@ -81,8 +84,10 @@ namespace BECore {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                 ImGui::SetTooltip("Switch px / %% (the layout stays); needs a parent with a size");
             }
-            ImGui::SameLine();
-            ImGui::TextUnformatted(label);
+            if (!namesOnLeft) {
+                ImGui::SameLine();
+                ImGui::TextUnformatted(label);
+            }
             ImGui::PopID();
             return changed;
         }
@@ -112,7 +117,7 @@ namespace BECore {
         bool InspectRegion(const UICanvasComponent& canvas, const UIElement& element, UIRectSpec& spec) {
             bool changed = false;
             ImGui::SetNextItemWidth(kPairWidth);
-            if (ImGui::BeginCombo("Region##region", spec.region.Empty() ? "(none)" : spec.region.CStr())) {
+            if (ImGui::BeginCombo(BeginNamedLabel("##Region##region"), spec.region.Empty() ? "(none)" : spec.region.CStr())) {
                 if (ImGui::Selectable("(none)", spec.region.Empty())) {
                     spec.region = PoolString{};
                     changed = true;
@@ -145,7 +150,7 @@ namespace BECore {
             }
             ImGui::PushID(&element);
             ImGui::SetNextItemWidth(kPairWidth);
-            ImGui::InputText("Name##region_name", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::InputText(BeginNamedLabel("##Name##region_name"), buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue);
             if (ImGui::IsItemDeactivatedAfterEdit()) {
                 const PoolString typed = PoolString::Intern(StringView(buffer));
                 if (typed != spec.region) {
@@ -211,7 +216,7 @@ namespace BECore {
     }
 
     bool InspectUIRect(UICanvasComponent& canvas, UIElement& element, IntrusivePtr<UIElement>& inexactElement) {
-        const UIElement* parent = FindParent(canvas.GetRoot(), element);
+        const UIElement* parent = canvas.GetRoot().FindParentOf(element);
         if (!parent) {
             ImGui::TextDisabled("The element is not in this canvas");
             return false;

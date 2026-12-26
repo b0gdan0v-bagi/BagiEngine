@@ -44,7 +44,7 @@ namespace BECore::Stress {
         ++_result.frames;
         if (_result.frames > _maxFrames) {
             _result.aborted = true;
-            Finish(_lo, false);
+            Finish(_lo, false, _loMeans);
             return {_count, true};
         }
         if (_settleLeft > 0) {
@@ -62,12 +62,8 @@ namespace BECore::Stress {
         ++_result.steps;
         Array<double, kMeasureFrames> sorted = _window;
         eastl::sort(sorted.begin(), sorted.end());
-        _stepCount = _count;
         _stepMeans = _stepSum.Mean();
         OnStepEnd(NearestRank(sorted, kRampPercentile) <= _budgetMs);
-        if (_stepCount == _lo) {
-            _loMeans = _stepMeans;
-        }
         return {_count, _phase == RampPhase::Done};
     }
 
@@ -75,15 +71,15 @@ namespace BECore::Stress {
         switch (_phase) {
             case RampPhase::Growing:
                 if (passed) {
-                    _lo = _count;
+                    RaiseLo();
                     if (_count == kMaxCount) {
                         _result.capped = true;
-                        Finish(_count, true);
+                        Finish(_count, true, _stepMeans);
                     } else {
                         Show(Grown(_count));
                     }
                 } else if (_lo == 0) {
-                    Finish(0, true);  // even the start does not fit
+                    Finish(0, true, _stepMeans);  // even the start does not fit
                 } else {
                     _hi = _count;
                     _phase = RampPhase::Bisecting;
@@ -91,16 +87,20 @@ namespace BECore::Stress {
                 }
                 break;
             case RampPhase::Bisecting:
-                (passed ? _lo : _hi) = _count;
+                if (passed) {
+                    RaiseLo();
+                } else {
+                    _hi = _count;
+                }
                 Narrow();
                 break;
             case RampPhase::Verifying:
                 if (passed) {
-                    Finish(_count, true);
+                    Finish(_count, true, _stepMeans);
                 } else if (_stepDowns >= kMaxStepDowns) {
-                    Finish(_count, false);
+                    Finish(_count, false, _stepMeans);
                 } else if (_count <= _stepDown) {
-                    Finish(0, false);  // stepped down to nothing: no count was verified
+                    Finish(0, false, _stepMeans);  // stepped down to nothing: no count was verified
                 } else {
                     ++_stepDowns;
                     Show(_count - _stepDown);
@@ -109,6 +109,11 @@ namespace BECore::Stress {
             case RampPhase::Done:
                 break;
         }
+    }
+
+    void RampController::RaiseLo() {
+        _lo = _count;
+        _loMeans = _stepMeans;
     }
 
     void RampController::Narrow() {
@@ -128,13 +133,12 @@ namespace BECore::Stress {
         _stepSum = {};
     }
 
-    void RampController::Finish(uint32_t count, bool verified) {
+    void RampController::Finish(uint32_t count, bool verified, const SampleMeans& means) {
         _phase = RampPhase::Done;
         _result.objectsAt60fps = count;
         _result.verified = verified;
         if (count != 0) {
-            // A published count is either that of the last full step or `_lo`
-            static_cast<SampleMeans&>(_result) = count == _stepCount ? _stepMeans : _loMeans;
+            static_cast<SampleMeans&>(_result) = means;
         }
     }
 
@@ -151,6 +155,7 @@ namespace BECore::Stress {
         line.AddInteger("churn", context.load.churn);
         line.AddNumber("contacts", result.physics.contacts);
         line.AddBool("culling", context.target.culling);
+        line.AddInteger("decals", context.load.decals);
         line.AddNumber("drawMs", result.stages.drawMs);
         line.AddInteger("frames", result.frames);
         line.AddNumber("gpuMs", result.stages.gpuMs);

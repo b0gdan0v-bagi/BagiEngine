@@ -3,16 +3,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import itertools
 import json
+import math
 import os
 import shutil
 import subprocess
+import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Callable, Iterator
 
 import arena_api
 import arena_host
@@ -20,7 +24,7 @@ import arena_project
 import arena_schema
 import arena_seeds
 import arena_tasks
-from arena_api import ArenaError, Call, Cell, Cells, Entry, Kind, Range, Refused, Table
+from arena_api import ArenaError, Call, Case, Cell, Cells, Entry, Kind, Range, Refused, Table
 
 RUN_FORMAT = "arena-run"
 RUN_VERSION = 1
@@ -40,6 +44,8 @@ TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
 ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
 GIT_SECONDS = 5
 STDERR_TAIL_CHARACTERS = 2000
+# How often a run that answers from its journal lets its `Control` act
+REPLAY_LOOK_SECONDS = 0.25
 
 
 class Stopped(BaseException):
@@ -51,8 +57,8 @@ class RunFailed(ArenaError):
 
 
 class _PortionFailed(BaseException):
-    """A failure inside `Context.play`, on its way past the kind: a kind that went on would ask for other portions than the
-    same run does when it is resumed and the portion succeeds."""
+    """A failure inside `Context.play` or `Context.play_case`, on its way past the kind: a kind that went on would ask for other
+    portions than the same run does when it is resumed and the portion succeeds."""
 
 
 class Control:
@@ -68,20 +74,19 @@ class Control:
         """Called before a portion that is not in the journal: may wait, raises `Stopped`, returns the portion's threads."""
         return self.threads
 
+    def replaying(self) -> None:
+        """Called now and then while the journal answers the portions: may wait, raises `Stopped`."""
+
     def stop_requested(self) -> bool:
         """Asked again and again while a portion plays; true kills it."""
         return False
 
     def played(self, context: Context, pairs: int, seconds: float) -> None:
-        """A portion of `pairs` participant x seed pairs was played in `seconds` and kept; never one the journal answers."""
+        """A portion of `pairs` participant x seed (or case) pairs was played in `seconds` and kept; never one the journal answers."""
 
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _described(error: BaseException) -> str:
-    return str(error) if isinstance(error, ArenaError) else f"{type(error).__name__}: {error}"
 
 
 def append_log(folder: Path, text: str) -> None:
@@ -106,7 +111,7 @@ def _program_and_files(catalog: arena_tasks.Catalog, task: arena_tasks.Task) -> 
         program = arena_project.relative_path(catalog.adapter.program(), "program()")
         named = [arena_project.relative_path(path, "files()") for path in catalog.adapter.files(task.data)]
     except Exception as error:  # whatever a game's methods raise is reported with its file
-        raise ArenaError(f"{catalog.project.adapter}: {_described(error)}") from error
+        raise ArenaError(f"{catalog.project.adapter}: {arena_api.described(error)}") from error
     if not (root / program).is_file():
         raise Refused(f"the program is not built: {program.as_posix()}")
     files = [path.relative_to(root) for pattern in LIBRARY_PATTERNS for path in sorted((root / program).parent.glob(pattern)) if path.is_file()]
@@ -221,6 +226,18 @@ def read_info(folder: Path) -> dict:
     return info
 
 
+@contextlib.contextmanager
+def run_adapter(folder: Path, info: dict) -> Iterator[arena_api.Arena]:
+    """The run's own copy of the adapter, for a command that leaves the run as it is and prints only its own lines: inside the
+    block no import writes byte code into the run's folder and what is printed to stdout goes to stderr."""
+    written, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            yield arena_project.load_adapter(folder / ADAPTER_DIR / info["adapter"])
+    finally:
+        sys.dont_write_bytecode = written
+
+
 # The journal
 
 
@@ -237,7 +254,7 @@ def _encoded(cells: Cells) -> list:
     return [{"own": metrics(entry.own), "paired": None if entry.paired is None else metrics(entry.paired)} for entry in cells]
 
 
-def _decoded(record: dict) -> tuple[str, Cells]:
+def decoded(record: dict) -> tuple[str, Cells]:
     """The key and the cells of a line of the journal; raises for anything that is not such a line."""
     key, portion = record["key"], record["portion"]
     if key != portion_key(portion):
@@ -247,7 +264,7 @@ def _decoded(record: dict) -> tuple[str, Cells]:
         return {name: Cell(**cell) for name, cell in held.items()}
 
     cells = Cells(Entry(metrics(one["own"]), None if one["paired"] is None else metrics(one["paired"])) for one in record["cells"])
-    cells.check(tuple(portion["participants"]))
+    cells.check(tuple(portion["participants"]), case="case" in portion)
     return key, cells
 
 
@@ -268,9 +285,9 @@ class Journal:
                 os.fsync(file.fileno())
         for number, line in enumerate(whole.split(b"\n")[:-1], 1):
             try:
-                key, cells = _decoded(arena_schema.parse(line.decode("utf-8")))
+                key, cells = decoded(arena_schema.parse(line.decode("utf-8")))
             except Exception as error:  # never skipped: its portion would be played twice, or the file is not this journal
-                raise ArenaError(f"{path}:{number}: a broken line of the journal: {_described(error)}") from error
+                raise ArenaError(f"{path}:{number}: a broken line of the journal: {arena_api.described(error)}") from error
             self._cells[key] = cells
 
     def get(self, key: str) -> Cells | None:
@@ -285,7 +302,7 @@ class Journal:
             file.write(line.encode("utf-8") + b"\n")
             file.flush()
             os.fsync(file.fileno())
-        key, kept = _decoded(json.loads(line))
+        key, kept = decoded(json.loads(line))
         self._cells[key] = kept
         return kept
 
@@ -293,10 +310,46 @@ class Journal:
 # Executing a run
 
 
+def _check_participants(participants) -> None:
+    if isinstance(participants, str) or not participants or not all(isinstance(name, str) for name in participants):
+        raise ArenaError(f"the participants of a portion must be a list of names, not {participants!r}")
+
+
+def portion_call(portion: dict, root: Path, threads: int) -> Call:
+    """The call of a portion as the journal holds it, played in `root` on `threads` threads."""
+    participants = tuple(portion["participants"])
+    if "case" in portion:
+        return Call(participants, 0, 0, None, threads, portion["fields"], root, Case(**portion["case"]))
+    return Call(participants, portion["first"], portion["seeds"], portion["others"], threads, portion["fields"], root)
+
+
+def play_call(adapter: arena_api.Arena, program: str, call: Call, stop_requested: Callable[[], bool]) -> tuple[Cells, float]:
+    """The cells the program, `program` below `call.root`, answers `call` with, and the seconds it ran. Raises `Stopped` when
+    `stop_requested` says so, and `ArenaError` with the end of the program's stderr when it fails or its answer cannot be read."""
+    argv = arena_project.program_argv(call.root / program, adapter.command(call))
+    started = time.monotonic()
+    finished = arena_host.run_portion(argv, call.root, stop_requested)
+    seconds = time.monotonic() - started
+    if finished is None:
+        raise Stopped()
+    tail = finished.errors.decode("utf-8", errors="replace").strip()[-STDERR_TAIL_CHARACTERS:]
+    said = f"\n{tail}" if tail else ""
+    if finished.returncode:
+        raise ArenaError(f"the program exited with {finished.returncode}{said}")
+    try:
+        cells = adapter.read(call, finished.output.decode("utf-8"))
+        if not isinstance(cells, Cells):
+            raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
+        cells.check(call.participants, call.case is not None)
+    except Exception as error:
+        raise ArenaError(f"the answer of the program cannot be read: {arena_api.described(error)}{said}") from error
+    return cells, seconds
+
+
 class Context:
     """What a kind runs in. `task` is the task's object, `portion_cells` the participant x seed pairs of a portion, `scale`
-    the run's. `current_stage`, `current_tables`, `progress`, `remaining` and `unit`, that of the speed, are what the run
-    shows of itself."""
+    the run's, `has_cases` true for a kind that plays cases. `current_stage`, `current_tables`, `progress`, `remaining` and
+    `unit`, that of the speed, are what the run shows of itself."""
 
     def __init__(self, folder: Path, info: dict, adapter: arena_api.Arena, kind: Kind, control: Control):
         self.folder = folder
@@ -317,8 +370,17 @@ class Context:
         self._register = arena_seeds.Register(folder.parent / arena_seeds.LOCAL_NAME, game_list)
         self._journal = Journal(folder / JOURNAL_FILE)
         self._asked: set[str] = set()
+        self._looked = -math.inf
         self._pairs_asked = 0
-        self._work = kind.work(self.task, [self.range(held.name) for held in self._ranges])
+        self._cases = list(kind.cases(self.task))
+        self.has_cases = bool(self._cases)
+        if self.has_cases:
+            # A case counts once per participant, so the speed is not one of cases.
+            self.unit = "case plays/s"
+            # The share of the cases this run plays, so that a rehearsal's progress reaches 1.
+            self._work = kind.work(self.task, []) * len(self.cases()) // len(self._cases)
+        else:
+            self._work = kind.work(self.task, [self.range(held.name) for held in self._ranges])
 
     @property
     def progress(self) -> float:
@@ -329,7 +391,7 @@ class Context:
 
     @property
     def remaining(self) -> int:
-        """The participant x seed pairs of the kind's work that have not been asked for."""
+        """The participant x seed (or case) pairs of the kind's work that have not been asked for."""
         return max(0, self._work - self._pairs_asked)
 
     def range(self, name: str) -> Range:
@@ -342,29 +404,59 @@ class Context:
             return found
         return dataclasses.replace(found, first=found.first + self._info["scaleShift"], seeds=max(2, round(found.seeds * self.scale)))
 
+    def cases(self) -> list[Case]:
+        """The cases this run plays: the task's, or for a scaled run fewer of them, spread evenly over the task's order."""
+        count = len(self._cases)
+        if self.scale >= 1 or not count:
+            return list(self._cases)
+        kept = max(1, round(count * self.scale))
+        return [self._cases[index * count // kept] for index in range(kept)]
+
     def play(self, participants, first: int, seeds: int, others: str | None = None, fields: dict | None = None) -> Cells:
         """The cells of one portion: from the journal when the run has played it, else from the program. `fields` are the
         range's fields of the game."""
         try:
-            if isinstance(participants, str) or not participants or not all(isinstance(name, str) for name in participants):
-                raise ArenaError(f"the participants of a portion must be a list of names, not {participants!r}")
+            _check_participants(participants)
             if type(first) is not int or type(seeds) is not int or first < 0 or seeds < 1:
                 raise ArenaError(f"a portion needs a first seed of at least 0 and at least 1 seed, not {first!r} and {seeds!r}")
             if others is not None and not isinstance(others, str):
                 raise ArenaError(f"'others' of a portion must be a string or None, not {others!r}")
-            # Through JSON, so the adapter gets the same values the journal's key is made of.
-            portion = json.loads(json.dumps({"participants": list(participants), "first": first, "seeds": seeds, "others": others,
-                                             "fields": {**self._task_fields, **(fields or {})}}, allow_nan=False))
-            key = portion_key(portion)
-            cells = self._journal.get(key)
-            if cells is None:
-                cells = self._play_new(portion)
+            key, cells = self._answer({"participants": list(participants), "first": first, "seeds": seeds, "others": others,
+                                       "fields": {**self._task_fields, **(fields or {})}})
         except Exception as error:
-            raise _PortionFailed(f"the portion of {seeds} seeds from {first}: {_described(error)}") from error
+            raise _PortionFailed(f"the portion of {seeds} seeds from {first}: {arena_api.described(error)}") from error
+        self._count(key, len(participants) * seeds)
+        return cells
+
+    def play_case(self, participants, case: Case, fields: dict | None = None) -> Cells:
+        """The cells of one case, like `play`'s; no seed is claimed for it. `fields` are the game's fields of the case."""
+        try:
+            _check_participants(participants)
+            key, cells = self._answer({"participants": list(participants), "case": {"name": case.name, "params": case.params},
+                                       "fields": {**self._task_fields, **(fields or {})}})
+        except Exception as error:
+            raise _PortionFailed(f"the portion of the case '{getattr(case, 'name', case)}': {arena_api.described(error)}") from error
+        self._count(key, len(participants))
+        return cells
+
+    def _answer(self, portion: dict) -> tuple[str, Cells]:
+        """The portion's key and its cells, from the journal or played now."""
+        # Through JSON, so the adapter gets the same values the journal's key is made of.
+        portion = json.loads(json.dumps(portion, allow_nan=False))
+        key = portion_key(portion)
+        cells = self._journal.get(key)
+        if cells is None:
+            return key, self._play_new(portion)
+        # A replay plays nothing, so only here can a long one be paused or stopped.
+        if time.monotonic() - self._looked >= REPLAY_LOOK_SECONDS:
+            self._looked = time.monotonic()
+            self._control.replaying()
+        return key, cells
+
+    def _count(self, key: str, pairs: int) -> None:
         if key not in self._asked:
             self._asked.add(key)
-            self._pairs_asked += len(participants) * seeds
-        return cells
+            self._pairs_asked += pairs
 
     def _claim(self, first: int, seeds: int) -> None:
         if self.scale >= 1:
@@ -375,30 +467,16 @@ class Context:
 
     def _play_new(self, portion: dict) -> Cells:
         threads = self._control.before_portion()
-        first, seeds = portion["first"], portion["seeds"]
-        self._claim(first, seeds)
-        root = self.folder / FILES_DIR
-        call = Call(tuple(portion["participants"]), first, seeds, portion["others"], threads, portion["fields"], root)
-        argv = arena_project.program_argv(root / self._info["program"], self._adapter.command(call))
-        started = time.monotonic()
-        finished = arena_host.run_portion(argv, root, self._control.stop_requested)
-        seconds = time.monotonic() - started
-        if finished is None:
-            raise Stopped()
-        tail = finished.errors.decode("utf-8", errors="replace").strip()[-STDERR_TAIL_CHARACTERS:]
-        said = f"\n{tail}" if tail else ""
-        if finished.returncode:
-            raise ArenaError(f"the program exited with {finished.returncode}{said}")
-        try:
-            cells = self._adapter.read(call, finished.output.decode("utf-8"))
-            if not isinstance(cells, Cells):
-                raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
-            cells.check(call.participants)
-        except Exception as error:
-            raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
+        call = portion_call(portion, self.folder / FILES_DIR, threads)
+        if call.case is None:
+            self._claim(call.first, call.seeds)
+            asked, played_on = call.seeds, f"{call.seeds} seeds from {call.first}"
+        else:
+            asked, played_on = 1, f"the case '{call.case.name}'"
+        cells, seconds = play_call(self._adapter, self._info["program"], call, self._control.stop_requested)
         cells = self._journal.append(portion, cells, seconds, threads)
-        self.log(f"played {','.join(call.participants)} on {seeds} seeds from {first} in {seconds:.1f} s")
-        self._control.played(self, len(call.participants) * seeds, seconds)
+        self.log(f"played {','.join(call.participants)} on {played_on} in {seconds:.1f} s")
+        self._control.played(self, len(call.participants) * asked, seconds)
         return cells
 
     def stage(self, name: str, index: int, count: int) -> None:
@@ -421,7 +499,8 @@ class Context:
         append_log(self.folder, line)
 
 
-def _check_copies(folder: Path, info: dict) -> None:
+def check_copies(folder: Path, info: dict) -> None:
+    """Raises `ArenaError` when a file the run copied is gone or changed."""
     for name, digest in info["copies"].items():
         path = folder / name
         if not path.is_file() or _digest(path) != digest:
@@ -435,7 +514,7 @@ def execute(folder: Path, control: Control | None = None) -> Context:
     info = read_info(folder)
     control = control or Control()
     try:
-        _check_copies(folder, info)
+        check_copies(folder, info)
         adapter = arena_project.load_adapter(folder / ADAPTER_DIR / info["adapter"])
         kind = arena_tasks.kinds_of(adapter)[info["task"]["kind"]]
         context = Context(folder, info, adapter, kind, control)
@@ -446,7 +525,7 @@ def execute(folder: Path, control: Control | None = None) -> Context:
         append_log(folder, "stopped")
         raise
     except (_PortionFailed, Exception) as error:
-        reason = str(error) if isinstance(error, _PortionFailed) else _described(error)
+        reason = str(error) if isinstance(error, _PortionFailed) else arena_api.described(error)
         trace = "" if isinstance(error, (_PortionFailed, ArenaError)) else f"\n{traceback.format_exc()}"
         append_log(folder, f"failed: {reason}{trace}")
         raise RunFailed(reason) from error

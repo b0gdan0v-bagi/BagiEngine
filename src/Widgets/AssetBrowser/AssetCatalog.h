@@ -7,10 +7,11 @@
 
 namespace BECore {
 
+    class ContentRootRegistry;
     class FileSystem;
 
     /// What the browser's type filter lets through: every kind, or one. The values after `All` are those of `AssetKind`
-    CORE_ENUM(AssetTypeFilter, uint8_t, All, Texture, Font, Sound, Scene, Node, UiDocument, Config, Model, Material, Other)
+    CORE_ENUM(AssetTypeFilter, uint8_t, All, Texture, Font, Sound, Scene, Node, UiDocument, Config, Model, Material, Other, HeightMap)
 
     /// A listed content file
     struct AssetFile {
@@ -41,27 +42,23 @@ namespace BECore {
     /**
      * @brief The kind the name of a file says, or `None` for a file the browser does not list
      *
-     * A `.xml` under `config` reads as `Config` here: whether it is a scene or a node file is decided by `AssetCatalog::Rebuild`.
+     * A `.xml` under `config` reads as `Config` here: whether it is a scene or a node file is decided by `AssetCatalog::Rebuild`. A source document
+     * of a content root is `Config` on any mount.
      */
     [[nodiscard]] AssetKind AssetKindOfName(StringView virtualPath);
+
+    /// As above, with the content roots of @p roots and not the process's
+    [[nodiscard]] AssetKind AssetKindOfName(StringView virtualPath, const ContentRootRegistry& roots);
 
     /// The kind of a `.xml` under `config`, from its name and its document element (empty for a file that does not parse)
     [[nodiscard]] AssetKind AssetKindOfConfigXml(StringView virtualPath, StringView rootElementName);
 
-    /// Whether the file is the Generate panel's record beside a picture or a sound, `<name>.artgen.json`: part of that file, not an asset of its own
+    /// Whether the file is a record beside a content file, the Generate panel's `<name>.artgen.json` or a published model's `<stem>.blendsource.json`:
+    /// part of that file, not an asset of its own
     [[nodiscard]] bool IsAssetSidecar(StringView virtualPath);
 
     /// The kind of the listed file at @p virtualPath: what `AssetKindOfName` says, and for a `.xml` under `config` what the file of the top layer holds (read here)
     [[nodiscard]] AssetKind AssetKindOfFile(const FileSystem& fileSystem, StringView virtualPath);
-
-    /// Whether the texts differ at most in the case of ASCII letters, which names the same file on macOS and Windows
-    [[nodiscard]] bool EqualsIgnoreAsciiCase(StringView left, StringView right);
-
-    /// Whether @p text ends in @p suffix, ASCII case ignored
-    [[nodiscard]] bool EndsWithIgnoreAsciiCase(StringView text, StringView suffix);
-
-    /// Whether @p text holds @p part, ASCII case ignored; every text holds an empty part
-    [[nodiscard]] bool ContainsIgnoreAsciiCase(StringView text, StringView part);
 
     /**
      * @brief The content files of the asset mounts, their kinds and their folder tree, as of the last `Rebuild`
@@ -70,10 +67,10 @@ namespace BECore {
      */
     class AssetCatalog {
     public:
-        /// Lists every layer of the asset mounts again; reads the `.xml` files under `config` to tell their kinds
+        /// Lists every layer of the asset mounts again, then the files of `AssetConfigFilesRegistry`; reads the `.xml` files under `config` to tell their kinds
         void Rebuild(const FileSystem& fileSystem);
 
-        /// The mounts in the order of `GetAssetMounts`, each in the order of `FileSystem::EnumerateFiles`
+        /// The mounts in the order of `GetAssetMounts`, each in the order of `FileSystem::EnumerateFiles`, then the config files that listing misses
         [[nodiscard]] Span<const AssetFile> GetFiles() const {
             return {_files.data(), _files.size()};
         }
@@ -97,6 +94,11 @@ namespace BECore {
         void CollectShown(StringView folder, StringView search, AssetTypeFilter filter, Vector<uint32_t>& out) const;
 
     private:
+        /// Makes a `Config` of each registered config file: an `Other` one is retagged, a file no mount or extension lists is added
+        void AppendConfigFiles(const FileSystem& fileSystem);
+        /// Adds the folders above @p path; the repeats are dropped by the sort of `Rebuild`
+        void AppendFoldersOf(StringView path);
+
         Vector<AssetFile> _files;
         Vector<AssetFolder> _folders;
     };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec3.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
@@ -31,14 +32,26 @@ namespace BECore {
      * A physics component makes it as it is attached, as it does the PhysicsWorld2D, so the order of the nodes of a scene does not matter. It steps for
      * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
      * only.
+     *
+     * Scripts get it by the name of the type and call its queries, the methods marked for them, and nothing else.
      */
-    class PhysicsWorld3D final : public SceneSystem, public SubscriptionHolder {
+    class PhysicsWorld3D : public SceneSystem, public SubscriptionHolder {
+        BE_CLASS(PhysicsWorld3D)
+
     public:
         explicit PhysicsWorld3D(Scene& scene);
         ~PhysicsWorld3D() override;
 
+        TypedRef GetScriptObject() override {
+            return TypedRef::Of(*this);
+        }
+
         /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
         void DrawOverlay(IRenderer& renderer) override;
+
+        /// The bodies of a built world move with their nodes, asleep or awake, and what it keeps of contacts with them (`Scene/Origin/CLAUDE.md`)
+        void BeforeOriginShift(const OriginShift& shift) override;
+        void OnOriginShift(const OriginShift& shift) override;
 
         /// Every collider, for a pick of the scene, when the scene is simulated in 3D
         void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) override;
@@ -49,14 +62,14 @@ namespace BECore {
         [[nodiscard]] bool IsBuilt() const;
 
         /// The nearest collider on the segment from @p from to @p to, both in scene units (`Jolt/Query/CLAUDE.md`)
-        [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage
-        void RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+        BE_FUNCTION void RayCastAll(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The first collider that @p shape meets as its centre goes from @p from to @p to
-        [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider that @p shape touches with its centre at @p center, into @p out as RayCastAll() fills it
-        void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+        BE_FUNCTION void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
@@ -89,6 +102,8 @@ namespace BECore {
         /// After the field was written through its setter: the live body takes it
         void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// Gives a body that exists and is switched on the velocities a load left in the component
+        void ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         /// After a field of the body was written, @p field its name, empty when the writer does not say which
         void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
         /// In scene units per second; empty while the component has no Jolt body that is switched on
@@ -108,6 +123,10 @@ namespace BECore {
         /// After a field of the character was written: the next step takes it
         void ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         void Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>);
+        /// Gives a character that exists what a load left in the component
+        void ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        /// What the character carries into its next step; empty while there is no character
+        [[nodiscard]] Optional<CharacterMotion> FindMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         /// The four below answer for a component with no character as for one in the air that does not move
         [[nodiscard]] Vec3 FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         [[nodiscard]] CharacterGroundState FindGroundState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;

@@ -66,6 +66,10 @@ namespace BECore {
         [[nodiscard]] bool IsAlive() const {
             return _alive;
         }
+        /// True while a `ClipMixer::Fade` of the weight runs
+        [[nodiscard]] bool IsFading() const {
+            return _fade && !_fade->IsFinished();
+        }
         /// The number of this layer's start in its mixer: of two equal votes the later layer wins
         [[nodiscard]] uint64_t GetOrder() const {
             return _order;
@@ -125,6 +129,9 @@ namespace BECore {
         ClipMixer(const ClipMixer&) = delete;
         ClipMixer& operator=(const ClipMixer&) = delete;
         ~ClipMixer();
+
+        /// Whether a layer takes @p weight: a finite number in 0..1
+        [[nodiscard]] static bool IsValidWeight(float weight);
 
         /**
          * @brief Plays @p clip below @p root as a layer of weight @p weight

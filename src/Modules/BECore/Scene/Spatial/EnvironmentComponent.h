@@ -1,11 +1,11 @@
 #pragma once
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Scene/IComponent.h>
-#include <numbers>
 
 namespace BECore {
 
@@ -16,7 +16,7 @@ namespace BECore {
     class EnvironmentComponent : public IComponent {
         BE_CLASS(EnvironmentComponent, ICON = cloud, CATEGORY = render)
     public:
-        static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+        [[deprecated("use kDegreesToRadians")]] static constexpr float kRadiansPerDegree = kDegreesToRadians;
         /// A fog that is seen at tens of world units
         static constexpr float kDefaultFogDensity = 0.02f;
 
@@ -36,10 +36,10 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// The fog of the fields; a density of 0 (no fog) unless `_fogEnabled`
-        [[nodiscard]] Fog3D MakeFog() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Fog3D MakeFog() const;
 
-        [[nodiscard]] float GetYawRadians() const {
-            return _yawDegrees * kRadiansPerDegree;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] float GetYawRadians() const {
+            return _yawDegrees * kDegreesToRadians;
         }
 
         /// The virtual path of the source image, a `.hdr` or a `.skybox.xml`; the loader reads the `.env` the cook (`BagiTextureCook`) made of it. Empty:

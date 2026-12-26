@@ -358,6 +358,21 @@ namespace BECore::Stress::Tests {
         EXPECT_DOUBLE_EQ(run.result.physics.contacts, StepMark(337, 1));
     }
 
+    TEST(StressRampTest, TheStagesOfARampAbortedInAStepDownAreOfTheStepThatPassedItsCount) {
+        constexpr double kMsPerObject = 0.05;
+        const RampRun plain = Drive(Linear(kMsPerObject));
+        const uint32_t found = plain.result.objectsAt60fps;
+
+        // The re-measure of the found count fails, and the frame limit falls in the step below it
+        const RampRun run =
+            DriveMarked([&](uint32_t count, uint32_t visit) { return (count == found && visit >= 2) ? 50.0 : kMsPerObject * count; }, plain.result.frames + (kSettleFrames + kMeasureFrames) / 2);
+
+        ASSERT_TRUE(run.result.aborted);
+        ASSERT_EQ(run.result.objectsAt60fps, found);
+        EXPECT_DOUBLE_EQ(run.result.stages.updateMs, StepMark(found, 1)) << "not the re-measure that failed";
+        EXPECT_DOUBLE_EQ(run.result.physics.contacts, StepMark(found, 1));
+    }
+
     TEST(StressRampTest, ACountOfZeroHasNoStages) {
         const RampRun failed = DriveMarked([](uint32_t, uint32_t) { return 20.0; });
         ASSERT_EQ(failed.result.objectsAt60fps, 0u);
@@ -446,11 +461,10 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(line.front(), '{');
         EXPECT_EQ(line.find('\n'), String::npos);
         const Vector<String> keys = KeysInOrder(line);
-        const Vector<String> expected = {"aborted",        "allocTracking", "atlases",   "awakeBodies", "backend",        "budgetMs",     "capped",      "churn",
-                                         "contacts",       "culling",       "drawMs",    "frames",      "gpuMs",          "interleave",   "lod",         "manualClock",
-                                         "measure",        "measureFrames", "mix",       "mode",        "objectsAt60fps", "physicsFloor", "physicsMode", "physicsShape",
-                                         "physicsThreads", "platform",      "presentMs", "scene",       "settleFrames",   "shadow",       "spriteSize",  "stepMs",
-                                         "steps",          "submitMs",      "updateMs",  "verified",    "waitMs",         "world"};
+        const Vector<String> expected = {
+            "aborted",  "allocTracking", "atlases", "awakeBodies",  "backend", "budgetMs",      "capped", "churn", "contacts",       "culling",      "decals",      "drawMs",       "frames",
+            "gpuMs",    "interleave",    "lod",     "manualClock",  "measure", "measureFrames", "mix",    "mode",  "objectsAt60fps", "physicsFloor", "physicsMode", "physicsShape", "physicsThreads",
+            "platform", "presentMs",     "scene",   "settleFrames", "shadow",  "spriteSize",    "stepMs", "steps", "submitMs",       "updateMs",     "verified",    "waitMs",       "world"};
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "stepMs").value_or(0.0), 7.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "contacts").value_or(0.0), 8.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "awakeBodies").value_or(0.0), 9.0);

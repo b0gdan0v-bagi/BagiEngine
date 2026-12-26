@@ -25,6 +25,14 @@ namespace BECore {
         return nullptr;
     }
 
+    size_t CountSubtreeNodes(const SceneNode& root) {
+        size_t count = 1;
+        for (const auto& child : root.GetChildren()) {
+            count += CountSubtreeNodes(*child);
+        }
+        return count;
+    }
+
     SceneNode::~SceneNode() {
         // Only a node with a scene has a cached place, and then _transform is current
         if (_scene != nullptr && _transform != nullptr) {
@@ -49,6 +57,22 @@ namespace BECore {
 
     Scene* SceneNode::TryGetScene() const {
         return IsTakenOut() ? nullptr : _scene;
+    }
+
+    Scene* SceneNode::IndexingScene() const {
+        if (_scene != nullptr) {
+            return _scene;
+        }
+        return _parent != nullptr && !IsTakenOut() ? _parent->IndexingScene() : nullptr;
+    }
+
+    bool SceneNode::IsPendingRemoval() const {
+        for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
+            if (node->_pendingRemoval) {
+                return true;
+            }
+        }
+        return false;
     }
 
     bool SceneNode::IsDescendantOf(const SceneNode& ancestor) const {
@@ -85,8 +109,8 @@ namespace BECore {
                 (*it)->NotifyDetachedSubtree();
             }
             // The draw list must not outlive the removed subtree, and its components leave the update lists
-            if (_scene) {
-                _scene->NodeRemoved(**it, {});
+            if (Scene* const scene = IndexingScene()) {
+                scene->NodeRemoved(**it, {});
             }
             (*it)->_parent = nullptr;
             (*it)->_takenOut = (*it)->_scene != nullptr;
@@ -115,8 +139,9 @@ namespace BECore {
             return;
         }
 
-        auto typeName = PoolString::Intern(component->GetTypeMeta().typeName);
-        RemoveComponent(typeName);
+        if (!component->AllowsSeveral()) {
+            RemoveComponent(PoolString::Intern(component->GetTypeMeta().typeName));
+        }
 
         component->_node = this;
         _components.push_back(component);
@@ -127,10 +152,13 @@ namespace BECore {
         }
         component->Initialize();
         component->OnAttached();
+        if (component->AllowsSeveral()) {
+            OrderUpdaters();
+        }
     }
 
     bool SceneNode::InsertComponent(IntrusivePtr<IComponent> component, size_t index) {
-        if (!component || component->_node != nullptr || GetComponent(component->GetTypeMeta().typeName)) {
+        if (!component || component->_node != nullptr || (!component->AllowsSeveral() && GetComponent(component->GetTypeMeta().typeName))) {
             return false;
         }
         IComponent& inserted = *component;
@@ -143,43 +171,104 @@ namespace BECore {
             _scene->ComponentsChanged(inserted, {});
         }
         inserted.OnAttached();
+        if (inserted.AllowsSeveral()) {
+            OrderUpdaters();
+        }
         return true;
     }
 
     bool SceneNode::AppendLoadedComponent(IntrusivePtr<IComponent> component) {
-        if (_scene != nullptr || _parent != nullptr || !component || component->_node != nullptr || GetComponent(component->GetTypeMeta().typeName)) {
+        if (_scene != nullptr || _parent != nullptr || !component || component->_node != nullptr || (!component->AllowsSeveral() && GetComponent(component->GetTypeMeta().typeName))) {
             return false;
         }
         _components.push_back(eastl::move(component));
         return true;
     }
 
-    void SceneNode::RemoveComponent(PoolString typeName) {
-        auto it = eastl::find_if(_components.begin(), _components.end(), [name = typeName.ToStringView()](const IntrusivePtr<IComponent>& comp) { return comp->GetTypeMeta().typeName == name; });
+    SceneNode::ChildList SceneNode::TakeLoadedChildren() {
+        if (_scene != nullptr) {
+            return {};
+        }
+        ChildList taken = eastl::move(_children);
+        _children.clear();
+        for (const auto& child : taken) {
+            child->_parent = nullptr;
+        }
+        return taken;
+    }
 
-        if (it != _components.end()) {
-            // The component may die with the list's reference, and its destructor must find the node as it is after the removal
-            const IntrusivePtr<IComponent> removed = *it;
-            // First, while the node and the update lists are as they were
-            if (TryGetScene() != nullptr) {
-                NotifyDetached(*removed);
-            }
-            if (_scene) {
-                _scene->RemoveUpdaters(*removed, {});
-            }
-            // While the transform still knows the node: those below lose it as their parent
-            if (removed.Get() == _transform) {
-                _transform->InvalidateWorld();
-            }
-            const bool wasRect = removed.Get() == _rect;
-            Detach(*removed);
-            _components.erase(it);
-            RefreshGeometry();
-            if (wasRect && _transform != nullptr) {
-                _transform->InvalidateWorld();
-            }
-            if (_scene) {
-                _scene->ComponentsChanged(*removed, {});
+    void SceneNode::RemoveComponent(PoolString typeName) {
+        if (IComponent* const found = SearchComponent(typeName.ToStringView())) {
+            RemoveComponent(*found);
+        }
+    }
+
+    void SceneNode::RemoveComponent(IComponent& component) {
+        const auto it = FindPlace(component);
+        if (it == _components.end()) {
+            return;
+        }
+        // The component may die with the list's reference, and its destructor must find the node as it is after the removal
+        const IntrusivePtr<IComponent> removed = *it;
+        // First, while the node and the update lists are as they were
+        if (TryGetScene() != nullptr) {
+            NotifyDetached(*removed);
+        }
+        if (_scene) {
+            _scene->RemoveUpdaters(*removed, {});
+        }
+        // While the transform still knows the node: those below lose it as their parent
+        if (removed.Get() == _transform) {
+            _transform->InvalidateWorld();
+        }
+        const bool wasRect = removed.Get() == _rect;
+        Detach(*removed);
+        _components.erase(it);
+        RefreshGeometry();
+        if (wasRect && _transform != nullptr) {
+            _transform->InvalidateWorld();
+        }
+        if (_scene) {
+            _scene->ComponentsChanged(*removed, {});
+        }
+    }
+
+    bool SceneNode::MoveComponent(IComponent& component, size_t index) {
+        const auto it = FindPlace(component);
+        if (it == _components.end()) {
+            return false;
+        }
+        const size_t place = eastl::min(index, _components.size() - 1);
+        if (place == static_cast<size_t>(it - _components.begin())) {
+            return true;  // ordering the updates anew would move the node's ahead of the others
+        }
+        const IntrusivePtr<IComponent> moved = *it;
+        _components.erase(it);
+        _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), moved);
+        RefreshGeometry();
+        if (_scene) {
+            _scene->ComponentsChanged(*moved, {});
+        }
+        if (moved->AllowsSeveral()) {
+            OrderUpdaters();
+        }
+        return true;
+    }
+
+    SceneNode::ComponentList::iterator SceneNode::FindPlace(const IComponent& component) {
+        return eastl::find_if(_components.begin(), _components.end(), [&component](const IntrusivePtr<IComponent>& held) { return held.Get() == &component; });
+    }
+
+    void SceneNode::OrderUpdaters() {
+        const auto allowsSeveral = [](const IntrusivePtr<IComponent>& component) { return component->AllowsSeveral(); };
+        // One alone has no order to keep
+        if (_scene == nullptr || eastl::count_if(_components.begin(), _components.end(), allowsSeveral) < 2) {
+            return;
+        }
+        // A run calls the last registered first, so the first of the node goes to the end last
+        for (auto it = _components.rbegin(); it != _components.rend(); ++it) {
+            if (allowsSeveral(*it)) {
+                _scene->MoveUpdatersToEnd(**it, {});
             }
         }
     }
@@ -237,6 +326,7 @@ namespace BECore {
             comp->_node = this;
             comp->OnAttached();
         }
+        OrderUpdaters();
 
         // Components add, insert and remove children here and further down. Whoever adds one wires it, so those without a scene are the ones still
         // waiting. When the child just attached has left its place, an earlier one is gone and a waiting one may have moved below the index
@@ -365,22 +455,22 @@ namespace BECore {
 
     void SceneNode::SetSourceRef(PoolString sourceRef) {
         // It moves the ids below to another scope
-        if (_scene && sourceRef != _sourceRef) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && sourceRef != _sourceRef) {
+            scene->NodeIdsChanged({});
         }
         _sourceRef = sourceRef;
     }
 
     void SceneNode::SetRefId(PoolString id) {
-        if (_scene && id != _refId) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && id != _refId) {
+            scene->NodeIdsChanged({});
         }
         _refId = id;
     }
 
     void SceneNode::SetInstanceId(PoolString id) {
-        if (_scene && id != _instanceId) {
-            _scene->NodeIdsChanged({});
+        if (Scene* const scene = IndexingScene(); scene != nullptr && id != _instanceId) {
+            scene->NodeIdsChanged({});
         }
         _instanceId = id;
     }
@@ -406,6 +496,14 @@ namespace BECore {
 
     void SceneNode::SetGenerated(bool generated) {
         _generated = generated;
+    }
+
+    bool SceneNode::IsSpawned() const {
+        return _spawned;
+    }
+
+    void SceneNode::SetSpawned(bool spawned) {
+        _spawned = spawned;
     }
 
     const SceneNode::ComponentList& SceneNode::GetComponents() const {

@@ -12,7 +12,7 @@ namespace BECore {
         /// inspector, which knows the parent's box
         bool EditAnchor(const FieldDrawerContext& context, UIAnchor& anchor) {
             char label[kLabelSize];
-            snprintf(label, sizeof(label), "%.*s##%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
+            WriteFieldLabel(label, context);
             if (!ImGui::BeginCombo(label, EnumUtils<UIAnchor>::ToString(anchor).data(), ImGuiComboFlags_HeightLargest)) {
                 return false;
             }

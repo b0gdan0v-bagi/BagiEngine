@@ -5,6 +5,7 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MutableCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -13,6 +14,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Physics/Components/ColliderComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <cmath>
 
@@ -21,6 +23,9 @@ namespace BECore {
     namespace {
 
         constexpr float kHalfRoot = 0.70710678f;
+
+        /// How far Jolt's compressed samples of a height field may be off those the ground is drawn with
+        constexpr float kMaxHeightErrorMetres = 0.002f;
 
         /// The turn that takes Jolt's capsule, which stands along Y, onto @p axis
         JPH::Quat CapsuleTurn(CapsuleAxis axis) {
@@ -38,6 +43,13 @@ namespace BECore {
             return Format("'{}' gives a {} of {} m, and the least Jolt holds here is {} m: no shape is made", field, shape, metres, PhysicsLimits::kMinShapeMetres);
         }
 
+        /// True where @p centre of a body and what reaches @p extent metres from it are near enough and numbers
+        bool IsNear(JPH::Vec3Arg centre, float extent) {
+            // Written so that a number that is not one fails the test
+            return std::abs(centre.GetX()) + extent <= PhysicsLimits::kMaxMetres && std::abs(centre.GetY()) + extent <= PhysicsLimits::kMaxMetres &&
+                   std::abs(centre.GetZ()) + extent <= PhysicsLimits::kMaxMetres;
+        }
+
         String OutOfReach(StringView field) {
             return Format("with this '{}', the offset and the scales the shape reaches farther than {} m from its body, or is not a number: no shape is made", field, PhysicsLimits::kMaxMetres);
         }
@@ -45,8 +57,8 @@ namespace BECore {
     }  // namespace
 
     bool ColliderPlacement3D::operator==(const ColliderPlacement3D& other) const {
-        return hasBox == other.hasBox && onDynamicBody == other.onDynamicBody && unitsPerMeter == other.unitsPerMeter && bodyScale == other.bodyScale && boxSize == other.boxSize &&
-               offset == other.offset && node == other.node;
+        return hasBox == other.hasBox && onDynamicBody == other.onDynamicBody && onKinematicBody == other.onKinematicBody && unitsPerMeter == other.unitsPerMeter && bodyScale == other.bodyScale &&
+               boxSize == other.boxSize && offset == other.offset && node == other.node && bodyTurn == other.bodyTurn;
     }
 
     JPH::Vec3 ColliderPlacement3D::Centre() const {
@@ -71,6 +83,21 @@ namespace BECore {
         return placement;
     }
 
+    ColliderGround3D ReadColliderGround3D(const ColliderComponent& collider) {
+        const TerrainComponent* const terrain = collider.FindTerrain(collider.GetNode());
+        if (terrain == nullptr) {
+            return {};
+        }
+        return {IntrusivePtr<const TerrainComponent>(terrain), terrain->GetRevision(), terrain->IsEnabled()};
+    }
+
+    void PlaceOnGround3D(ColliderPlacement3D& placement, const ColliderGround3D& ground, RigidBodyType type, const JPH::Quat& bodyTurn) {
+        if (ground.terrain != nullptr) {
+            placement.onKinematicBody = type == RigidBodyType::Kinematic;
+            placement.bodyTurn = bodyTurn;
+        }
+    }
+
     void ReportUnevenPlacement3D(ComponentProblems& problems) {
         problems.Add(ContentSeverity::Error, {}, "a scale from the collider up to the body, the body's own included, is not even and positive: no shape is made");
     }
@@ -91,17 +118,18 @@ namespace BECore {
     }
 
     bool ColliderShapeBuilder3D::IsWithinReach(float extent) const {
-        const JPH::Vec3 centre = _placement.Centre();
-        // Written so that a number that is not one fails the test
-        return std::abs(centre.GetX()) + extent <= PhysicsLimits::kMaxMetres && std::abs(centre.GetY()) + extent <= PhysicsLimits::kMaxMetres &&
-               std::abs(centre.GetZ()) + extent <= PhysicsLimits::kMaxMetres;
+        return IsNear(_placement.Centre(), extent);
+    }
+
+    void ColliderShapeBuilder3D::Dress(JPH::Shape& shape) const {
+        if (shape.GetType() == JPH::EShapeType::Convex) {
+            static_cast<JPH::ConvexShape&>(shape).SetDensity(_density);
+        }
+        shape.SetUserData(_userData);
     }
 
     void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner) {
-        if (shape->GetType() == JPH::EShapeType::Convex) {
-            static_cast<JPH::ConvexShape&>(*shape).SetDensity(_density);
-        }
-        shape->SetUserData(_userData);
+        Dress(*shape);
         const JPH::Quat turn = (_placement.node.rotation * inner).Normalized();
         const JPH::Vec3 centre = _placement.Centre();
         if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {
@@ -177,7 +205,7 @@ namespace BECore {
             });
             return;
         }
-        ModelShapeCache3D::Result cooked = _cache->Find(_model, kind, _placement.MetresPerUnit());
+        ModelShapeCache3D::Result cooked = _cache->Find(_model, kind, _placement.MetresPerUnit(), [this](JPH::Shape& leaf) { Dress(leaf); });
         if (!cooked) {
             Refuse("model", [&] { return Format("'{}': {}: no shape is made", _modelPath.CStr(), cooked.error()); });
             return;
@@ -188,6 +216,7 @@ namespace BECore {
             Refuse("model", [] { return OutOfReach("model"); });
             return;
         }
+        _madeOfParts = (*cooked)->GetType() == JPH::EShapeType::Compound;
         Place(*cooked, JPH::Quat::sIdentity());
     }
 
@@ -205,6 +234,72 @@ namespace BECore {
 
     void ColliderShapeBuilder3D::RefuseMeshSensor() {
         Refuse("sensor", [] { return String("a mesh has no inside, so a sensor of it cannot be told what is in it: no shape is made"); });
+    }
+
+    void ColliderShapeBuilder3D::AddHeightField(const TerrainComponent* terrain) {
+        _asked = true;
+        if (terrain == nullptr) {
+            Refuse({}, [] { return String("the node has no TerrainComponent to take the ground from: no shape is made"); });
+            return;
+        }
+        if (_placement.onDynamicBody || _placement.onKinematicBody) {
+            Refuse({}, [] { return String("a terrain takes a Static body only: no shape is made"); });
+            return;
+        }
+        const HeightField& field = terrain->GetHeightField();
+        if (!terrain->IsEnabled() || field.IsEmpty()) {
+            return;
+        }
+        const float metresPerUnit = 1.0f / _placement.unitsPerMeter;
+        const uint32_t side = field.Side();
+        const Vec2 spacing = field.Spacing();
+        float highest = 0.0f;
+        for (const float height : field.Samples()) {
+            highest = eastl::max(highest, std::abs(height));
+        }
+        // The node's position alone: the offset and the scale of the node's own are not read
+        const JPH::Vec3 centre = _placement.node.position * (_placement.bodyScale * metresPerUnit);
+        const float extent = JPH::Vec3(0.5f * field.Size().x, highest, 0.5f * field.Size().y).Length() * metresPerUnit;
+        if (!std::isfinite(extent) || !IsNear(centre, extent)) {
+            Refuse({}, [] { return Format("the terrain reaches farther than {} m from its body, or is not a number: no shape is made", PhysicsLimits::kMaxMetres); });
+            return;
+        }
+        if (eastl::min(spacing.x, spacing.y) * metresPerUnit < PhysicsLimits::kMinShapeMetres) {
+            Refuse({}, [] { return Format("the samples of the terrain are nearer than {} m to each other: no shape is made", PhysicsLimits::kMinShapeMetres); });
+            return;
+        }
+
+        // Jolt takes whole blocks of 2 samples, and a side is odd: one row and one column of holes, which neither the offset nor the scale counts
+        const uint32_t padded = side + 1;
+        JPH::HeightFieldShapeSettings settings;
+        settings.mSampleCount = padded;
+        settings.mOffset = JPH::Vec3(-0.5f * field.Size().x, 0.0f, -0.5f * field.Size().y) * metresPerUnit;
+        settings.mScale = JPH::Vec3(spacing.x, 1.0f, spacing.y) * metresPerUnit;
+        settings.mHeightSamples.resize(size_t{padded} * padded, JPH::HeightFieldShapeConstants::cNoCollisionValue);
+        for (uint32_t row = 0; row < side; ++row) {
+            for (uint32_t column = 0; column < side; ++column) {
+                settings.mHeightSamples[size_t{row} * padded + column] = field.Sample(column, row);
+            }
+        }
+        // In the units of the samples, which Jolt scales afterwards
+        settings.mBitsPerSample = settings.CalculateBitsPerSampleForError(kMaxHeightErrorMetres * _placement.unitsPerMeter);
+        const JPH::ShapeSettings::ShapeResult result = settings.Create();
+        if (result.HasError()) {
+            Refuse({}, [&] { return Format("Jolt makes no height field of the terrain: {}: no shape is made", result.GetError().c_str()); });
+            return;
+        }
+        const JPH::Ref<JPH::Shape> shape = result.Get();
+        Dress(*shape);
+        const JPH::Quat turn = _placement.bodyTurn.Conjugated();
+        if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {
+            _shape = shape.GetPtr();
+        } else {
+            _shape = new JPH::RotatedTranslatedShape(centre, turn, shape.GetPtr());
+        }
+    }
+
+    void ColliderShapeBuilder3D::RefuseTerrainSensor() {
+        Refuse("sensor", [] { return String("a terrain has no inside, so a sensor of it cannot be told what is in it: no shape is made"); });
     }
 
     JPH::ShapeRefC CombineShapes3D(Span<const JPH::ShapeRefC> shapes) {

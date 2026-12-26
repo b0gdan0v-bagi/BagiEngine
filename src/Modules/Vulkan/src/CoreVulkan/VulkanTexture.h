@@ -1,18 +1,19 @@
 #pragma once
 
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/TextureSampling.h>
+#include <BECore/Types/Containers.h>
+#include <CoreVulkan/VulkanTexturePipeline.h>
 #include <cstdint>
 #include <vulkan/vulkan.h>
 
 namespace BECore {
 
-    class VulkanTexturePipeline;
-
     /**
      * Vulkan implementation of ITexture.
-     * Image, view and descriptor set (set 0) of one texture, all destroyed in the destructor: the GPU must be
-     * idle before the last reference is released. The sampler is the texture pipeline's one. A texture may outlive
-     * the backend: the pipeline's Destroy() takes its Vulkan objects, and it has no descriptor set from then on.
+     * Image, view and descriptor sets of one texture, all destroyed in the destructor: the GPU must be idle before the
+     * last reference is released. The samplers are the texture pipeline's. A texture may outlive the backend: the
+     * pipeline's Destroy() takes its Vulkan objects, and it has no descriptor set from then on.
      */
     class VulkanTexture : public ITexture {
         BE_CLASS(VulkanTexture)
@@ -34,13 +35,18 @@ namespace BECore {
         void* GetNativeHandle() const override {
             return static_cast<void*>(_descriptorSet);
         }
+        bool TakeContent(ITexture& fresh) override;
 
         VkImageView GetImageView() const {
             return _imageView;
         }
+        /// The set of the default sampling
         VkDescriptorSet GetDescriptorSet() const {
             return _descriptorSet;
         }
+        /// The set that reads the texture as @p sampling says (its level 1 to what the device allows), made at its first use: a set is never
+        /// rewritten, a frame in flight may hold it. Where none can be made (logged, once for this sampling) it is GetDescriptorSet()
+        [[nodiscard]] VkDescriptorSet FindDescriptorSet(const TextureSampling& sampling);
 
     private:
         friend class VulkanTexturePipeline;
@@ -52,6 +58,12 @@ namespace BECore {
         void SetFailed(PoolString path);
         void DestroyGpuObjects();
 
+        /// The set of a sampling that is not the default one
+        struct SampledSet {
+            TextureSampling sampling;
+            VulkanTexturePipeline::DescriptorAllocation allocation;  ///< a null set: it could not be made
+        };
+
         // The one that keeps track of this texture; null before SetLoaded() and once it took the objects
         VulkanTexturePipeline* _pipeline = nullptr;
 
@@ -62,6 +74,7 @@ namespace BECore {
         VkDeviceMemory _memory = VK_NULL_HANDLE;
         VkImageView _imageView = VK_NULL_HANDLE;
         VkDescriptorSet _descriptorSet = VK_NULL_HANDLE;
+        Vector<SampledSet> _sampledSets;  // of the samplings it was bound with
 
         PoolString _path;
         ResourceState _state = ResourceState::Unloaded;

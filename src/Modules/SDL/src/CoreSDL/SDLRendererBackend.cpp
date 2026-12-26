@@ -31,7 +31,6 @@ namespace BECore {
         constexpr float kChannelMax = 255.0f;
         constexpr int kFloatsPerColor = 4;
         constexpr uint8_t kOpaqueAlpha = 255;
-        constexpr Color kOpaqueBlack{0, 0, 0, 255};  // the colour of a target pass that no Clear() named
 
         bool SpansLessThanATexel(float span, uint32_t side, uint32_t level) {
             return span > 0.0f && span * static_cast<float>(MipChain::LevelSide(side, level)) < static_cast<float>(side);
@@ -220,6 +219,7 @@ namespace BECore {
     }
 
     void SDLRendererBackend::RemakeTextures() {
+        CoreManager::GetResourceManager().FreeReleased();  // while no new texture exists
         CoreManager::GetFontAtlasLibrary().Clear();
         CoreManager::GetUIBoxTextureCache().Clear();
         const bool imgui = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().BackendRendererUserData != nullptr;
@@ -272,13 +272,33 @@ namespace BECore {
             _software = false;
         }
         _frameOpen = false;
+        _pictureSkipped = false;
+    }
+
+    void SDLRendererBackend::SetPictureSkipped(bool skipped) {
+        const bool backBufferAsked = _capture.callback && !_capture.target;
+        _pictureSkipped = skipped && !backBufferAsked;
+        _drawDropped = false;
+    }
+
+    bool SDLRendererBackend::Rasterises() {
+        if (!IsBackBufferSkipped()) {
+            return true;
+        }
+        _drawDropped = true;
+        return false;
+    }
+
+    void SDLRendererBackend::FillOutput(const Color& color) {
+        SDL_SetRenderDrawColor(_renderer, color.r, color.g, color.b, color.a);
+        SDL_RenderClear(_renderer);
     }
 
     void SDLRendererBackend::BeginFrame(const Color& clearColor) {
         Flush();
-        if (_renderer) {
-            SDL_SetRenderDrawColor(_renderer, clearColor.r, clearColor.g, clearColor.b, clearColor.a);
-            SDL_RenderClear(_renderer);
+        _frameColor = clearColor;
+        if (_renderer && !IsBackBufferSkipped()) {
+            FillOutput(clearColor);
         }
         _frameOpen = true;
     }
@@ -290,9 +310,8 @@ namespace BECore {
     void SDLRendererBackend::Clear(const Color& color) {
         Flush();  // what was drawn before the clear must not land after it
         _nextTargetClear = color;
-        if (_renderer && !_frameOpen) {  // inside a frame the back buffer keeps the colour of BeginFrame()
-            SDL_SetRenderDrawColor(_renderer, color.r, color.g, color.b, color.a);
-            SDL_RenderClear(_renderer);
+        if (_renderer && !_frameOpen && !IsBackBufferSkipped()) {  // inside a frame the back buffer keeps the colour of BeginFrame()
+            FillOutput(color);
         }
     }
 
@@ -397,10 +416,10 @@ namespace BECore {
         } else {
             SDL_SetRenderDrawBlendMode(_renderer, SDLUtils::ToSDLBlendMode(blend));
         }
-        const bool drawn =
-            SDL_RenderGeometryRaw(_renderer, handle, _geometryPositions.data() + firstVertex * 2, 2 * sizeof(float),
-                                  reinterpret_cast<const SDL_FColor*>(_geometryColors.data() + firstVertex * kFloatsPerColor), kFloatsPerColor * sizeof(float),
-                                  _geometryTexCoords.data() + firstVertex * 2, 2 * sizeof(float), static_cast<int>(vertexCount), indices.data(), static_cast<int>(indices.size()), sizeof(int));
+        const bool drawn = !Rasterises() || SDL_RenderGeometryRaw(_renderer, handle, _geometryPositions.data() + firstVertex * 2, 2 * sizeof(float),
+                                                                  reinterpret_cast<const SDL_FColor*>(_geometryColors.data() + firstVertex * kFloatsPerColor), kFloatsPerColor * sizeof(float),
+                                                                  _geometryTexCoords.data() + firstVertex * 2, 2 * sizeof(float), static_cast<int>(vertexCount), indices.data(),
+                                                                  static_cast<int>(indices.size()), sizeof(int));
         if (!drawn) {
             LOG_ERROR("SDLRendererBackend: DrawGeometry failed: {}", SDL_GetError());
         }
@@ -422,10 +441,10 @@ namespace BECore {
         if (BatchesEverything()) {
             return true;
         }
-        // A turned rect is geometry either way
         if (quad.texture) {
             return false;
         }
+        // A turned rect is geometry either way
         return quad.IsTransformed() || BatchesRect(quad);
     }
 
@@ -438,7 +457,9 @@ namespace BECore {
             SDL_SetRenderDrawBlendMode(_renderer, SDLUtils::ToSDLBlendMode(GetBlendMode()));
             SDL_SetRenderDrawColor(_renderer, quad.color.r, quad.color.g, quad.color.b, quad.color.a);
             const SDL_FRect rect{quad.destination.x, quad.destination.y, quad.destination.w, quad.destination.h};
-            SDL_RenderFillRect(_renderer, &rect);
+            if (Rasterises()) {
+                SDL_RenderFillRect(_renderer, &rect);
+            }
             CountDraw(nullptr, kQuadTriangles);
             return;
         }
@@ -463,8 +484,10 @@ namespace BECore {
             if (quad.flipY) {
                 flip |= SDL_FLIP_VERTICAL;
             }
-            SDL_RenderTextureRotated(_renderer, source.handle, source.GetPart(), &dst, static_cast<double>(quad.rotation), &center, static_cast<SDL_FlipMode>(flip));
-        } else {
+            if (Rasterises()) {
+                SDL_RenderTextureRotated(_renderer, source.handle, source.GetPart(), &dst, static_cast<double>(quad.rotation), &center, static_cast<SDL_FlipMode>(flip));
+            }
+        } else if (Rasterises()) {
             SDL_RenderTexture(_renderer, source.handle, source.GetPart(), &dst);
         }
         CountDraw(quad.texture, kQuadTriangles);
@@ -550,8 +573,7 @@ namespace BECore {
             return;
         }
         _currentTarget = sdlTarget;
-        SDL_SetRenderDrawColor(_renderer, _nextTargetClear.r, _nextTargetClear.g, _nextTargetClear.b, _nextTargetClear.a);
-        SDL_RenderClear(_renderer);
+        FillOutput(_nextTargetClear);
         _nextTargetClear = kOpaqueBlack;
     }
 
@@ -574,7 +596,7 @@ namespace BECore {
     }
 
     String SDLRendererBackend::GetNoGpuDeviceReason() const {
-        return String("the SDL 2D renderer has no depth buffer and no shaders (use a renderer with a GPU device)");
+        return String("the SDL 2D renderer has no depth buffer and no shaders (for 3D start with --control --hidden-window --backend=vulkan in place of --headless)");
     }
 
     float SDLRendererBackend::GetOutputWidth() const {
@@ -603,9 +625,18 @@ namespace BECore {
         BE_PROFILE_SCOPE("SDLRenderer::PresentFrame");
         Flush();  // before the capture reads the pixels and before the present
         _frameOpen = false;
+        const bool skipped = std::exchange(_pictureSkipped, false);  // after the flush: what was still gathered is dropped too
         if (_renderer) {
             // The window is what is presented and what RequestCapture() reads: a pass left open on a target ends here
             UnsetRenderTarget();
+            if (skipped) {
+                if (_capture.target) {
+                    ServeCapture();
+                }
+                // No present empties SDL's command queue here, and every clip change still adds to it
+                SDL_FlushRenderer(_renderer);
+                return;
+            }
             ServeCapture();  // the pixels have to be read before the present: after it the back buffer is undefined
             // The software renderer has no driver below: what SDL's rasterizer allocates stays in the frame's count
             const MemTagScope tag(_software ? AllocTracker::GetCurrentTag() : MemTag::Driver);
@@ -615,6 +646,14 @@ namespace BECore {
 
     void SDLRendererBackend::RequestCapture(CaptureCallback callback) {
         _capture.Replace(std::move(callback), {});
+        if (!_pictureSkipped || _drawDropped || _currentTarget) {
+            return;  // a frame drawn as usual, or one already short of a draw: its present leaves the request for the next
+        }
+        // Still whole, so this very frame is drawn after all. No Flush(): a gathered batch has not reached SDL and has to land on the clear
+        _pictureSkipped = false;
+        if (_frameOpen && _renderer) {
+            FillOutput(_frameColor);
+        }
     }
 
     void SDLRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
@@ -684,6 +723,17 @@ namespace BECore {
     void SDLRendererBackend::DrawImGui(ImDrawData& data) {
         Flush();
         if (!_renderer) {
+            return;
+        }
+        if (!Rasterises()) {
+            // ImGui asks for its font pages through the draw data, and the draw that would serve them is not made
+            if (data.Textures != nullptr) {
+                for (ImTextureData* texture : *data.Textures) {
+                    if (texture->Status != ImTextureStatus_OK) {
+                        ImGui_ImplSDLRenderer3_UpdateTexture(texture);
+                    }
+                }
+            }
             return;
         }
         // ImGui's backend leaves the vertices in window units and expects SDL to scale them: without this a high density window shows ImGui in a corner

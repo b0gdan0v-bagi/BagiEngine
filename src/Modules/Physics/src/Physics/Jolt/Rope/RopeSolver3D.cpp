@@ -48,6 +48,14 @@ namespace BECore {
         _inverseMasses[particle] = 1.0f;
     }
 
+    void RopeSolver3D::Translate(const JPH::Vec3& by) {
+        for (Vector<JPH::Vec3>* const places : {&_positions, &_previous, &_targets, &_sources}) {
+            for (JPH::Vec3& place : *places) {
+                place += by;
+            }
+        }
+    }
+
     size_t RopeSolver3D::EndSlot(uint32_t particle) const {
         ASSERT(particle == 0 || particle + 1 == _positions.size());
         return particle == 0 ? 0 : 1;

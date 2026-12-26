@@ -66,10 +66,16 @@ def lock_path(checkout_dir: Path) -> Path:
 @contextlib.contextmanager
 def lock(checkout_dir: Path) -> Iterator[None]:
     """Holds the lock of the checkout for the whole run; a second run at the same time is refused with the pid of the first."""
-    held = alltests.Lock(lock_path(checkout_dir))
+    path = lock_path(checkout_dir)
+    held = alltests.Lock(path)
     try:
         held.__enter__()
-    except (alltests.RunError, OSError, ValueError) as error:
+    except alltests.RunError as error:
+        # The lock is the class of `alltests`, whose own text would blame a test run
+        pid = alltests.read_lock(path)[0]
+        holder = f"another deploy run (pid {pid})" if pid else "another deploy run"
+        raise CheckoutError(f"{holder} holds {path}") from error
+    except (OSError, ValueError) as error:
         raise CheckoutError(str(error)) from error
     try:
         yield
@@ -117,7 +123,8 @@ def _prepare(project: Path, base: str, checkout_dir: Path, dry_run: bool, git: C
     step(checkout_dir, "submodule", "sync", "--recursive", "--quiet")
     step(checkout_dir, "submodule", "update", "--init", "--recursive", "--force", "--quiet")
     if dry_run:
-        engine = checkout_dir / ENGINE_SUBMODULE if (project / ENGINE_SUBMODULE / ENGINE_MARKER).is_file() else checkout_dir
+        # The checkout is not made, so where its engine sits is read off the project
+        engine = checkout_dir / engine_dir_of(project).relative_to(project)
         return Checkout(checkout_dir, commit, engine, commit)
     alltests.link_venvs(project, checkout_dir)
     engine = engine_dir_of(checkout_dir)

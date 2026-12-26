@@ -1,5 +1,6 @@
 #include "ArtGenLaunch.h"
 
+#include <BECore/File/File.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
@@ -11,6 +12,20 @@ namespace BECore {
         return FindEngineScript(configLayers, kArtGenBridgeScript);
     }
 
+    Path FindArtGenEngineFolder(const Vector<Path>& configLayers) {
+        for (const Path& layer : configLayers) {
+            Path folder = layer.Parent() / kArtGenEngineFolder;
+            if (IsDirectory((folder / "workflows").View())) {
+                return folder;
+            }
+        }
+        return {};
+    }
+
+    Path ArtGenBridgeLogPath(const Path& userFolder) {
+        return userFolder.Empty() ? Path() : userFolder / kArtGenBridgeLog;
+    }
+
     Vector<String> BuildBridgeLaunch(StringView python, StringView script, uint16_t port, StringView log, StringView engine) {
         Vector<String> arguments;
         arguments.push_back(String(python));
@@ -18,8 +33,10 @@ namespace BECore {
         arguments.push_back(String("--port"));
         arguments.push_back(Format("{}", port));
         arguments.push_back(String("--exit-with-editor"));
-        arguments.push_back(String("--log"));
-        arguments.push_back(String(log));
+        if (!log.empty()) {
+            arguments.push_back(String("--log"));
+            arguments.push_back(String(log));
+        }
         if (!engine.empty()) {
             arguments.push_back(String("--engine"));
             arguments.push_back(String(engine));

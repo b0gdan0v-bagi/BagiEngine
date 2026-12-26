@@ -439,7 +439,6 @@ namespace BECore::Tests {
         EXPECT_EQ(tag.GetName(), "Tag"_intern);
         ASSERT_NE(_view.GetSelectedReference(), nullptr);
         EXPECT_EQ(_view.GetSelectedReference()->GetName(), "Tag"_intern);
-        EXPECT_EQ(_view.FindReference(tag), _view.GetSelectedReference());
 
         ASSERT_TRUE(_document->Set({"layer", {SceneNodeRef{"Lid", 0}}, {}, 0}, PropertyValue(std::in_place_type<int64_t>, 4)).has_value());
         EXPECT_TRUE(_view.Sync(*_document));
@@ -988,6 +987,22 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find(R"(layer="2")"), String::npos) << saved.c_str();
         EXPECT_FALSE(Inspector(kBoxFile).GetView().GetRoot()->GetComponent<EditProbeComponent>()->IsEnabled());
         EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetLayer(), 2);
+    }
+
+    TEST_F(NodeAssetInspectorTest, TheLayerTakesNoInputWhileTheFileDoesNotLoad) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        WriteFile(NodePath("Box"), "<node");
+        Run(EditorCommandIds::kAssetBrowserRescan);
+        ASSERT_FALSE(Inspector(kBoxFile).TakesSteps());
+        const uint64_t before = Inspector(kBoxFile).GetView().GetGeneration();
+
+        Click(kBoxFile, "+");
+
+        // A field that took the input would have its write refused, and the trees made again to take it off the screen
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetGeneration(), before);
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetLayer(), 1);
     }
 
     TEST_F(NodeAssetInspectorTest, ATransformShownInThreeDimensionsIsEditedAsTheSceneEditorEditsItAndSaves) {

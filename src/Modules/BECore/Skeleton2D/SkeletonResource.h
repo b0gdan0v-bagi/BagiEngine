@@ -25,6 +25,8 @@ namespace BECore {
         PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
+        /// The files of the sprites of its skins, which the first component that shows it loads
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /// Empty for a failed skeleton
         [[nodiscard]] const SkeletonData& GetData() const {

@@ -5,6 +5,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
@@ -31,10 +32,11 @@ namespace BECore {
      *
      * `Void` is the result of a method that returns nothing and the empty alternative of a Variant (`std::monostate`).
      * `Unknown` is a type of a method signature the reflection cannot read or write (a pointer, an interface reference).
-     * `Value` is a `Value<T>` field (`Values/Value.h`): `element` is `T`. It is appended after `Unknown` so no ordinal of the older kinds moves.
+     * `Value` is a `Value<T>` field (`Values/Value.h`): `element` is `T`. `Node` and `Component` are links (`LinkTraits.h`).
+     * A new kind is appended at the end, so no ordinal of the older kinds moves.
      */
     CORE_ENUM(TypeKind, uint8_t, Bool, Int8, Int16, Int32, Int64, UInt8, UInt16, UInt32, UInt64, Float, Double, String, Enum, Object, List, Map, Optional, Variant, Pair, Pointer, Opaque, Void,
-              Unknown, Value)
+              Unknown, Value, Node, Component)
 
     /// The lower-case name of a kind in the schema (`int32`, `string`, `list`, ...).
     StringView TypeKindName(TypeKind kind);
@@ -68,6 +70,10 @@ namespace BECore {
         ReferenceTarget referenceTarget = ReferenceTarget::None;
         /// A reference that a load does not check
         bool softReference = false;
+        /// UInt64: the value is a `NodeId`, read by offset as its number
+        bool nodeId = false;
+        /// Node and Component: the pointee is `const`
+        bool constPointee = false;
         /// List: the element. Optional: the value. Map: the value. Pair: the second member. Value: the `T` of `Value<T>`.
         const TypeDesc* element = nullptr;
         /// Map: the key. Pair: the first member.
@@ -79,7 +85,7 @@ namespace BECore {
         /// Enum: `sizeof` of the enum (its underlying type); 0 for every other kind. Part of the identity: two enums of the same
         /// names and different underlying types are two types, and a reader of the field by offset needs the width.
         size_t enumBytes = 0;
-        /// Object and Pointer: the `ClassMeta` of the (pointee) type, null for an Opaque type or a pointee that is no `BE_CLASS`.
+        /// Object, Pointer and Component: the `ClassMeta` of the (pointee) type, null for an Opaque type or a pointee that is no `BE_CLASS`.
         /// A component or asset reference: that of the class it names.
         /// A function, not a value: the type's own `.gen.hpp` may be in another translation unit than the field's, so a value
         /// read here could differ between translation units. For the same reason a Pointer does not say whether its pointee has an
@@ -324,7 +330,7 @@ namespace BECore {
     /**
      * @brief The types `DescribeType` knows: the ones `Ser::DataAccessor` has an accessor for
      *
-     * A type of another kind (`HashSet`, `UniquePtr`, an unreflected enum, a raw pointer) is not describable.
+     * A type of another kind (`HashSet`, `UniquePtr`, an unreflected enum, a raw pointer that is no link) is not describable.
      */
     template <typename T>
     concept Describable = std::is_arithmetic_v<T> || Detail::IsTextType<T> || IsReflectedEnum<T> || Detail::IsListType<T> || Detail::IsMapType<T> || Detail::IsOptionalType<T> ||
@@ -337,6 +343,10 @@ namespace BECore {
             TypeDesc desc;
             if constexpr (std::is_arithmetic_v<T>) {
                 desc.kind = ArithmeticKind<T>();
+            } else if constexpr (std::is_same_v<T, NodeId>) {
+                static_assert(std::is_standard_layout_v<T> && sizeof(T) == sizeof(uint64_t), "A UInt64-kind field is read by offset as its number");
+                desc.kind = TypeKind::UInt64;
+                desc.nodeId = true;
             } else if constexpr (IsTextType<T>) {
                 desc.kind = TypeKind::String;
                 desc.capacity = TextTraits<T>::kCapacity;
@@ -369,6 +379,13 @@ namespace BECore {
             } else if constexpr (IsVariantType<T>) {
                 desc.kind = TypeKind::Variant;
                 desc.alternatives = VariantAlternatives<T>::Get();
+            } else if constexpr (IsNodeLink<T>) {
+                desc.kind = TypeKind::Node;
+                desc.constPointee = std::is_const_v<std::remove_pointer_t<T>>;
+            } else if constexpr (IsComponentLink<T>) {
+                desc.kind = TypeKind::Component;
+                desc.constPointee = std::is_const_v<std::remove_pointer_t<T>>;
+                desc.objectMeta = &std::remove_cv_t<std::remove_pointer_t<T>>::GetStaticTypeMeta;
             } else if constexpr (IsPointerType<T>) {
                 using Pointee = typename PointerTraits<T>::Pointee;
                 desc.kind = TypeKind::Pointer;

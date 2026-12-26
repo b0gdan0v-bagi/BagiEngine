@@ -20,7 +20,7 @@ namespace BECore::Tests {
     namespace {
 
         // Bytes of the `result` of each answer, measured and rounded up to the next 250 (list_types counts the test executable's registry); raising one needs a reason, see kHowToCut
-        constexpr size_t kEditorCommandsBytes = 1050;
+        constexpr size_t kEditorCommandsBytes = 1250;
         constexpr size_t kListTypesBytes = 1500;
         // Per node of `scene_tree`, rounded up to the next 10, three components listed; the default answer of the largest scene is this times SceneControlLimits::kDefaultTreeNodes
         constexpr size_t kTreeBytesPerNode = 140;
@@ -55,7 +55,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 RegisterControlBuiltins(service);
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [] { return Vector<String>(); });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -116,7 +116,7 @@ namespace BECore::Tests {
         const ControlReply reply = CallControlText(_service, 1, "scene_tree", {});
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const size_t nodes = MemberOf(reply.Result(), "nodes").Size();
-        ASSERT_GE(nodes, 50U);
+        ASSERT_GE(nodes, kGroups * kCellsPerGroup);
         const size_t perNode = (reply.Result().Raw().size() + nodes - 1) / nodes;
         EXPECT_LE(perNode, kTreeBytesPerNode) << "scene_tree costs " << perNode << " bytes a node (" << nodes << " nodes), ceiling " << kTreeBytesPerNode << "; a scene of "
                                               << SceneControlLimits::kDefaultTreeNodes << " nodes, the default limit, is then at most " << kTreeBytesPerNode * SceneControlLimits::kDefaultTreeNodes

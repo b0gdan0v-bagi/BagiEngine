@@ -6,16 +6,18 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 
 | File | Purpose |
 |------|---------|
-| `package.py` | A web build's `<app>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`) |
+| `package.py` | A web build's `<app>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`; `--no-compressed` makes neither), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`). `<app>.streamed/` of the build becomes `streamed/` ("Streamed folders"), written anew on each run |
+| `streamed_split.py` | Run by the web build: copies the files of the `streamed/` folders into `<bin>/<app>.streamed/` and writes their index ("Streamed folders") |
 | `serve.py` | The static server of the Railway service. **One file that imports nothing of this repository** (the image copies only it; a test checks it). Settings from options and the environment (`PORT`, `COOP_COEP`, `BASIC_AUTH_*`, the sign-in of `ACCESS.md`, `MATCH_*`): "The headers of `serve.py`, and why", "Match logs" |
 | `build_and_deploy.py` | The one command of a deploy: build the preset, `package.py` (with the app's `web/app.json`), and with `--deploy` the staging and `railway up`, or the upload of a site page: `DEPLOY.md` |
 | `shader_cook.py` | The cook of the shaders a page takes: the release preset of this OS configures and builds `<App>Cook`, and the folder `build/<preset>/cooked/<App>` goes to the page's configure as `-DENGINE_WEB_SHADER_DIR=`. `build_and_deploy.py`, `web_target.py` and `tools/export/export.py` call it; `--shader-dir <folder>` leaves the cook out (the folder is made absolute and checked: `check_cooked`). `<App>` is the `app` of `web/targets.json`, which has to be the name of its desktop target too |
 | `web_target.py` | The commands of the jobs `web`, `preview`, `publish-workplace`, `publish-web` of pipeline `demo` (`pipelines.toml`), or a hand run: builds this folder as it is into `build/web-target/<name>.tar`; `--publish-file` sends exactly that tar behind the test gate: `DEPLOY.md` |
 | `site_upload.py` | The upload of a package to a site page, of an APK or of a macOS app zip to an app page through the Google Drive: `bagi-ci drive put`, then a JSON POST (`DEPLOY.md`). The token goes into one header and into no message; only the POST is retried (502/503/504 or a broken connection, about 2 minutes), never `put`. `upload_put` is the old PUT, kept until the site drops it |
 | `web_app.py` | A packaged web Debug page started like an app executable (`BAGI_WEB_DIST`): control bridge plus headless Chromium or WebKit, so the control tools drive a browser app (`.claude/rules/control-web-link.md`) |
+| `web_frames.py` | CPU and GPU time per frame of a packaged release page on the real GPU: `python3 tools/web/web_frames.py --dist dist` opens it at 1920 x 1080, ratio 1, in Playwright's Chromium (new headless; `--headed`, `--browser-channel chrome` where that has no GPU), has the page print its `FrameReport` (`?frame-report=N`) and prints one JSON object with p50 and p95 of `cpuMs`, `gpuMs`, `frameMs` and draw calls, `backend` (the renderer that started, `webgpu` or `webgl2`: a page that could have fallen back is compared only by it; `--query webgpu=0` asks for WebGL 2), the renderer string and the machine's load. `frameMs` follows the display unless `--uncapped`, which also keeps the GPU at one clock and, on WebGL 2, puts the wait for it into `cpuMs` (WebGPU does not wait, so its uncapped `frameMs` is no throughput). Exit 77 without Playwright, a browser or a GPU |
 | `wasm_size/` | What takes the size of a `.wasm` by section, namespace, class and function: `wasm_size/wasm_size.py tree`, `report`, `compare`, `size`. Own `CLAUDE.md`; its tests are pytest |
 | `Dockerfile` | `python:3.12-slim` with `serve.py` and `dist/`, no isolation switch (the default decides), user `nobody`. Railway settings are not here (`DEPLOY.md`) |
-| `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke and the WebGL renderer's gtest page in a headless browser (`tests/CLAUDE.md`) |
+| `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke, and the gtest pages of the WebGL 2 and WebGPU renderers, in a headless browser (`tests/CLAUDE.md`) |
 
 ## The package
 
@@ -26,13 +28,23 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.
 
+## Streamed folders
+
+`config/streamed/` and `assets/streamed/` of the engine's and the app's content roots are **not** in `.data`: what only a piece of a `WorldStreamingComponent` needs goes there, and the page fetches it then. The place declares it, because nothing can tell from the content what a script or app code names by text. Desktop, phone and editor pages have every file, so only a web page without the editor tells a mistake. A web overlay's `streamed/` and a packed project folder are preloaded whole.
+
+- **The build** (`streamed_split.py`, a custom command of `cmake/BagiWeb.cmake`) publishes `<bin>/<app>.streamed/<layer>/...` and preloads its `index.xml` at `/bagi/streamed/index.xml`. It **fails** when the `SceneConfig.xml` the page reads, or a node file it nests, names a streamed node file or an `assets/streamed/` path: the scene would load without it.
+- **The index**, `<streamed>` with two kinds of elements:
+  - `<file path="assets/streamed/a.png" root="/bagi/app" url="streamed/app/assets/streamed/a.png" size="12"/>` for each file: `path` is the virtual path with the extension of the shipped file (`.bin` of a cooked config), `root` the virtual root of the highest layer that has it, `url` relative to the page and percent-encoded.
+  - `<node ref="streamed/road"><file path="config/streamed/road.xml"/>...</node>` for each node file, preloaded or not, that needs streamed ones: its own file when streamed and every one it nests, at any depth. Assets are not listed per node: the running engine asks for those from what nodes and resources name.
+- **The page** (`web/streamed.js`, `Module.bagiStreamed`, asked by `BECore/FileSystem/RemoteContent`): `fetch` with same-origin credentials, a bounded number at once in the order asked, a time limit per try and a few tries; an answer that is not OK or not of the listed size is a failure. A file goes into the page's file system as the fetched bytes, with no second copy.
+
 ## The headers of `serve.py`, and why
 
 | Rule | Why |
 |------|-----|
 | `Content-Type` from a table in the file, the file's type also for a compressed copy | A wasm streams only as `application/wasm`; `mimetypes` reads the Windows registry and has said `text/plain` for `.js` |
 | `name.br`, then `name.gz` by `Accept-Encoding`, with `Vary`; the variants are never served as files | The wasm and the package are the large downloads |
-| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page |
+| `Cache-Control: no-cache` plus `ETag`, 304 on `If-None-Match` | The names are **not hashed**: with `max-age` a browser ran an old `.wasm` beside a new page. Hashed names would need `package.py` and the loader to rewrite every reference |
 | `GET /healthz` -> 200 `ok` | Railway's health check |
 | Access: open, Basic (both `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`, else no start) or sign-in (`ACCESS.md`); everything but `/healthz` is behind it; no secret is printed | Railway puts no password on a service; secrets are service variables, never files, so every service gets the same image |
 | `..`, encoded separators, backslash, NUL, a link out of the root -> 404 | The path is checked in segments before the file system is touched |
@@ -41,7 +53,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 
 ## The editor page
 
-A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<app>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
+A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<app>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. For the server a root is an editor page also by the `.editor` marker alone and when its `manifest.json` cannot be read (`serve.manifest_editor`). **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
 
 ## Match logs (`/matches/`)
 
@@ -90,4 +102,4 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 
 ## Tests
 
-`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too). Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; node and browser cases skip when those are missing. `docker build` of the staging is a manual check.
+`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too); in the engine the default `ctest` preset runs them as `BagiWebToolsScript`. Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; the cases that need cmake, ninja, node or a browser skip when those are missing. `docker build` of the staging is a manual check.

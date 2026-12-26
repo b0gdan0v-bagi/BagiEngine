@@ -18,6 +18,24 @@ namespace BECore {
     /// The largest sign-in file that is read: a file of three short keys is far below it
     inline constexpr size_t kMaxTodoLoginFileBytes = 16 * 1024;
 
+    /// The schemes an address of the store or of its sign-in page may have
+    inline constexpr StringView kTodoHttps = "https://";
+    inline constexpr StringView kTodoHttp = "http://";
+
+    /// An address split at its origin; the views borrow from the split text
+    struct TodoOrigin {
+        /// `kTodoHttps` or `kTodoHttp`, whatever the case of the text
+        StringView scheme;
+        /// `host[:port]` as written
+        StringView authority;
+        /// As written; an IPv6 literal keeps its brackets
+        StringView host;
+        /// Empty when there is none
+        StringView port;
+        /// What follows the authority: empty, or from the first `/`, `?` or `#` on. Nothing in it is checked
+        StringView tail;
+    };
+
     /**
      * @brief A secret text that formats as `<token>`, so a log line or an error text that is given the value cannot leak it.
      *
@@ -66,6 +84,14 @@ namespace BECore {
     /// A token (or the secret of a sign-in code) goes into a header or a body: visible ASCII only, non-empty, within kMaxTodoTokenBytes, so no
     /// blank, control character or line break can end it early
     [[nodiscard]] bool IsTodoHeaderToken(StringView token);
+
+    /// The one reading of where an address goes: none unless the scheme is `http://` or `https://` in any case and the authority is a host
+    /// (ASCII letters, digits, `-`, `.`, `_`, or an IPv6 literal in brackets) with an optional port of 1..65535. A user name or a backslash (a
+    /// browser reads it as `/`) in the authority is none
+    [[nodiscard]] Optional<TodoOrigin> SplitTodoOrigin(StringView text);
+
+    /// `localhost` or `127.0.0.1`, the only hosts a token may reach in clear text
+    [[nodiscard]] bool IsTodoThisMachine(StringView host);
 
     /**
      * @brief The address of the store: `https://host[:port]`, or `http://` to this machine only (`localhost`, `127.0.0.1`), with no path, query,

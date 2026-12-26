@@ -1,5 +1,6 @@
 #include "UIElementDrag.h"
 
+#include <BECore/UI/UIScrollView.h>
 #include <cmath>
 
 namespace BECore {
@@ -8,18 +9,6 @@ namespace BECore {
 
         constexpr float kHalf = 0.5f;
         constexpr Array<float, 3> kAnchorSnapValues = {0.0f, 0.5f, 1.0f};
-
-        const UIElement* FindParent(const UIElement& node, const UIElement& target) {
-            for (const auto& child : node.children) {
-                if (child.Get() == &target) {
-                    return &node;
-                }
-                if (const UIElement* found = FindParent(*child, target)) {
-                    return found;
-                }
-            }
-            return nullptr;
-        }
 
         bool Contains(const Rect& rect, const Vec2& point) {
             return point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
@@ -43,6 +32,16 @@ namespace BECore {
 
         bool MovesBottom(UIDragHandle handle) {
             return handle == UIDragHandle::BottomLeft || handle == UIDragHandle::Bottom || handle == UIDragHandle::BottomRight;
+        }
+
+        /// Whether @p element or anything above it is a scroll view
+        bool IsInScrollView(const UIElement& root, const UIElement& element) {
+            for (const UIElement* at = &element; at; at = root.FindParentOf(*at)) {
+                if (at->AsScrollView()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         bool IsCorner(UIDragHandle handle) {
@@ -108,7 +107,7 @@ namespace BECore {
         if (!canvas.HasLayout() || !canvas.root) {
             return {};
         }
-        const UIElement* parent = FindParent(*canvas.root, element);
+        const UIElement* parent = canvas.root->FindParentOf(element);
         if (!parent) {
             return {};
         }
@@ -116,13 +115,15 @@ namespace BECore {
     }
 
     Rect UIElementDrag::BoxOf(const UICanvasLayout& canvas, const UIElement& parent, const UIElement& element, PoolString region) {
-        if (const Rect* published = canvas.regions.Find(region)) {
+        if (const Rect* published = canvas.regions.Find(region); published && !IsInScrollView(*canvas.root, parent)) {
             return *published;
         }
-        if (&parent == canvas.root.Get() && element.ignoreSafeArea) {
-            return canvas.GetResolved().bounds;
+        Rect box = &parent == canvas.root.Get() && element.ignoreSafeArea ? canvas.GetResolved().bounds : parent.rect;
+        if (const UIScrollView* view = parent.AsScrollView()) {
+            // The layout places a direct child in the unscrolled box and then shifts it
+            (view->scrollAxis == UIScrollAxis::Vertical ? box.y : box.x) -= view->GetOffset();
         }
-        return parent.rect;
+        return box;
     }
 
     CanDragReason UIElementDrag::CanDrag(const UICanvasLayout& canvas, const UIElement& element) {

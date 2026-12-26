@@ -73,14 +73,93 @@ def test_only_the_ascii_blanks_of_a_tooltip_are_folded(script_schema):
 
 
 def test_only_what_a_script_can_call_has_a_stub(stubs):
-    # Reset is a field of the parent, Equip takes an object, Rebase a Mat4d, Inventory gives a list, Hidden is not callable
-    for name in ("Reset", "Equip", "Rebase", "Inventory", "Hidden"):
+    # Reset is a field of the parent, Rebase takes a Mat4d, Hidden is not callable
+    for name in ("Reset", "Rebase", "Hidden"):
         assert f":{name}(" not in stubs
 
 
-@pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type) end", "function ScriptSelf:find(path, type) end", "function ScriptSelf:on(event, handler) end"])
+def test_a_struct_and_a_list_cross_to_a_script(stubs):
+    assert "    ---@param weapon Weapon\n    function Player:Equip(weapon) end\n" in stubs
+    assert "    ---@return string[]\n    function Player:Inventory() end\n" in stubs
+
+
+def test_links_and_the_types_that_hold_them_follow_the_rule_of_the_host():
+    node = {"kind": "node"}
+    const_node = {"kind": "node", "constPointee": True}
+
+    def held(name: str) -> dict:
+        return {"kind": "object", "object": name}
+
+    def listed(element: dict) -> dict:
+        return {"kind": "list", "element": element}
+
+    def method(name: str, params: dict, result: dict) -> dict:
+        return {"name": name, "callable": True, "params": [{"name": key, "type": desc} for key, desc in params.items()], "result": result}
+
+    def entry(name: str, fields: dict, methods: list | None = None) -> dict:
+        return {"name": name, "fields": [{"name": key, "type": desc} for key, desc in fields.items()], "methods": methods or []}
+
+    door = {"kind": "component", "object": "DoorComponent"}
+    void = {"kind": "void"}
+    methods = [
+        method("Cast", {"skip": const_node}, listed(held("Hit"))),
+        method("Open", {"by": {"kind": "uint64", "object": "NodeId"}}, door),
+        method("Grow", {"from": held("Branch")}, node),
+        method("Owner", {}, const_node),
+        method("Owners", {}, listed(held("Seen"))),
+        method("Pack", {"sack": held("Sack")}, void),
+        method("Lost", {"what": held("Nowhere")}, void),
+    ]
+    types = [
+        entry("Hit", {"node": node, "trail": listed(node), "near": {"kind": "optional", "element": node}}),
+        entry("Branch", {"children": listed(held("Branch"))}),
+        entry("Bag", {"counts": {"kind": "map", "key": {"kind": "string"}, "element": {"kind": "int32"}}}),
+        entry("Sack", {"bags": listed(held("Bag"))}),
+        entry("Seen", {"by": const_node}),
+        entry("DoorComponent", {}),
+        entry("World", {}, methods),
+    ]
+
+    text = luals.build_stubs({"version": 1, "types": types})
+
+    assert "    ---@param skip ScriptNode\n    ---@return Hit[]\n    function World:Cast(skip) end\n" in text
+    assert "    ---@param by ScriptNode\n    ---@return DoorComponent|nil\n    function World:Open(by) end\n" in text
+    assert "    ---@param from Branch\n    ---@return ScriptNode|nil\n    function World:Grow(from) end\n" in text
+    for name in ("Owner", "Owners", "Pack", "Lost"):
+        assert f":{name}(" not in text
+    assert "---@field node ScriptNode|nil\n" in text
+    assert "---@field trail ScriptNode[] # " in text
+    assert "---@field near ScriptNode|nil\n" in text
+
+
+@pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type, script) end", "function ScriptSelf:find(path, type, script) end", "function ScriptSelf:on(event, handler) end"])
 def test_the_methods_of_a_script_instance_are_named(stubs, line):
     assert line in lines_of(stubs)
+
+
+def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    lines = lines_of(stubs)
+    for line in ("---@class ScriptNode", "function ScriptNode:component(type, script) end", "function ScriptNode:node(path) end", "function ScriptNode:exists() end", "function ScriptNode:remove() end"):
+        assert line in lines
+    for line in ("function ScriptSelf:node(path) end", "function ScriptSelf:spawn(file, parent, name) end", "function ScriptSelf:clone(source, parent, name) end"):
+        assert line in lines
+    assert lines.index("local ScriptSelf = {}") < lines.index("function ScriptSelf:spawn(file, parent, name) end")
+
+
+def test_the_calls_between_scripts_and_the_element_by_name_are_declared(stubs):
+    lines = lines_of(stubs)
+    for line in ("function ScriptSelf:listen(name, handler) end", "function ScriptSelf:emit(name, ...) end", "function ScriptNode:call(method, ...) end", "function ScriptNode:callScript(script, method, ...) end",
+                 "function ScriptNode:element(name) end", "function ScriptSelf:element(name) end", "function ScriptSelf:sceneSystem(name) end"):
+        assert line in lines
+    assert lines.index("local ScriptNode = {}") < lines.index("function ScriptNode:call(method, ...) end")
+
+
+def test_the_ui_element_class_has_the_component_call_without_a_reflected_method(script_schema):
+    script_schema["types"] = [{"name": "UIElement", "fields": [], "methods": []}]
+    stubs = luals.build_stubs(script_schema)
+    assert "    local UIElement = {}\n\n    ---The component of that type of the element, nil when it has none.\n" in stubs
+    assert "    function UIElement:component(type) end\nend\n" in stubs
 
 
 def test_a_type_without_methods_declares_no_local(stubs):
@@ -91,6 +170,73 @@ def test_a_type_without_methods_declares_no_local(stubs):
 def test_every_root_is_an_overload_of_bagi_root(stubs):
     expected = '---@overload fun(name: "game"): Player\n---@overload fun(name: "world"): userdata\n---@param name string\n---@return userdata\nfunction bagi.root(name) end\n'
     assert expected in stubs
+
+
+def test_the_input_library_is_declared(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    methods = ("down(action)", "axis(axis)", "captureCursor()", "releaseCursor()")
+    for line in ("---@class inputlib", "input = {}", *(f"function input:{method} end" for method in methods)):
+        assert line in lines_of(stubs)
+
+
+def test_the_store_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    lines = lines_of(stubs)
+    for line in ("function bagi.store.get(name, default) end", "function bagi.store.set(name, value) end", "function bagi.store.clear() end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.store = {}")
+
+
+def test_the_vars_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.vars.get(name, default) end", "function bagi.vars.set(name, value) end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.vars = {}")
+
+
+def test_the_app_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.audio.volume(bus) end", "function bagi.audio.setVolume(bus, level) end", "function bagi.audio.muted(bus) end",
+                 "function bagi.audio.setMuted(bus, muted) end", "function bagi.theme.get() end", "function bagi.theme.set(name) end",
+                 "function bagi.quality.get() end", "function bagi.quality.set(name) end",
+                 "function bagi.takeBack() end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.audio = {}")
+    assert lines.index("bagi = {}") < lines.index("bagi.theme = {}")
+    assert lines.index("bagi = {}") < lines.index("bagi.quality = {}")
+
+
+def test_the_turn_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.turn.of(degrees) end", "function bagi.turn.about(axis, degrees) end", "function bagi.turn.mul(a, b) end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.turn = {}")
+
+
+def test_a_field_of_a_turn_takes_degrees_unless_it_is_read_only(script_schema):
+    quat = {"kind": "opaque", "object": "Quat"}
+    fields = [{"name": "rotation", "type": quat}, {"name": "rest", "type": quat, "attributes": {"readonly": True}}]
+    script_schema["types"].append({"name": "Spinner", "fields": fields, "methods": []})
+    lines = lines_of(luals.build_stubs(script_schema))
+    assert "---@field rotation Quat|number|vector" in lines
+    assert "---@field rest Quat # read-only" in lines
+
+
+def test_the_charts_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in (
+        "function bagi.charts.add(name, x, y) end",
+        "function bagi.charts.limit(name, n) end",
+        "function bagi.charts.clear(name) end",
+        "function bagi.charts.grid(name, columns, rows, x0, x1, y0, y1) end",
+        "function bagi.charts.cell(name, column, row, value) end",
+    ):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.charts = {}")
 
 
 def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):

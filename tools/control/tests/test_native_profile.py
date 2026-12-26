@@ -31,7 +31,7 @@ def test_the_committed_table_serves_the_commands_topic_and_the_instructions_name
     assert "ask the person to press Play" not in text and "running the app" not in text
 
 
-# Four proposed tools of the umbrella that the existing tools already answer ("The one door", tools/control/CLAUDE.md)
+# Four proposed tools of the umbrella that the existing tools already answer ("The MCP server", tools/control/CLAUDE.md)
 CONTEXT_NAMES_NOT_SERVED = ("get_selection", "get_viewport_screenshot", "get_recent_errors", "get_editor_context", "editor_context")
 CONTEXT_TOOLS_SERVED = ("editor_selection", "viewport_screenshot", "log_since", "log_mark", "editor_state", "editor_panels", "status")
 

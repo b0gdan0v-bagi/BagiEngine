@@ -146,6 +146,8 @@ namespace BECore::Tests {
         // The shadowed surface shaders have seven (the environment's map is the last), so they need eight bound sets
         EXPECT_TRUE(VulkanTextureSlotsFit(7, 8));
         EXPECT_FALSE(VulkanTextureSlotsFit(7, 7));
+        // A screen texture is an eighth slot and no set of its own
+        EXPECT_TRUE(VulkanTextureSlotsFit(ShaderInterface{.textureSlots = 8, .screenTexture = true}.NumberedTextureSlots(), 8));
     }
 
     TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {
@@ -178,7 +180,7 @@ namespace BECore::Tests {
         });
     }
 
-    TEST(VulkanGpuResourceTest, ADepthOnlyPipelineIsMadeOfAShaderWithoutAFragmentStage) {
+    TEST(VulkanGpuResourceTest, ADepthOnlyPipelineTakesAShaderWithOrWithoutAFragmentStage) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeShadowDepthPipelineDesc());
             PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
@@ -190,9 +192,10 @@ namespace BECore::Tests {
             withColor.colorAttachment = true;
             ExpectRefusal(resources, withColor, "no fragment stage");
 
-            PipelineDesc withoutColor = Renderer3D::MakeLitPipelineDesc();
-            withoutColor.colorAttachment = false;
-            ExpectRefusal(resources, withoutColor, "no colour attachment");
+            // The alpha test: a fragment stage that reads a texture and writes no colour
+            const PipelineDesc cutout = Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc();
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(cutout);
+            EXPECT_TRUE(made.has_value()) << (made ? "" : made.error().c_str());
         });
     }
 
@@ -215,11 +218,12 @@ namespace BECore::Tests {
             read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
             ExpectPipeline(resources, read);
 
-            // The colour texture and the environment's
-            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 2);
+            // The colour texture, the environment's and the ambient occlusion's
+            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 3);
             const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
             EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
+            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedWindShadowDepthPipelineDesc());
         });
     }
 

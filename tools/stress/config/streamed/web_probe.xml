@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- A piece a web page downloads: the fixture of tools/web/tests/web_stream_smoke.py. It nests two streamed node files. -->
+<node contentVersion="9" name="WebProbe">
+  <components>
+    <component type="TransformComponent" />
+  </components>
+  <children>
+    <node ref="streamed/web_probe_part" />
+    <node ref="streamed/web_probe_ground" />
+  </children>
+</node>

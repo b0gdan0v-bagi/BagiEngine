@@ -5,6 +5,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -219,6 +220,22 @@ namespace BECore::Tests {
                 const std::expected<ContentDocument*, ControlError> opened = _documents.Open(Format("config/nodes/{}.xml", name));
                 EXPECT_TRUE(opened.has_value());
                 return opened ? static_cast<NodeFileDocument*>(*opened) : nullptr;
+            }
+
+            /// Fills the history of @p document to its cap with writes that leave it as it was
+            static void FillHistory(NodeFileDocument& document) {
+                for (size_t i = 0; i < CommandHistory::kMaxSteps; ++i) {
+                    const auto toggle = [i](NodeFormEdit& edit) -> StructureEdit {
+                        edit.node.remove_attribute("layer");
+                        if (i % 2 == 0) {
+                            edit.node.append_attribute("layer").set_value(1);
+                        }
+                        return {};
+                    };
+                    ASSERT_TRUE(document.ChangeForm({}, toggle, "Fill").has_value());
+                }
+                ASSERT_EQ(document.PeekHistory().GetPosition(), CommandHistory::kMaxSteps);
+                ASSERT_FALSE(document.HasUnsavedEdits());
             }
 
             static bool Mentions(const Vector<String>& lines, StringView text) {
@@ -498,9 +515,9 @@ namespace BECore::Tests {
             const PrefabApplyResult row = Apply(PrefabApplyRequest::OfItem(ItemOf(twin, "ClickableComponent removed")));
 
             EXPECT_EQ(all.applied, 0u);
-            EXPECT_TRUE(Mentions(all.skipped, "second component of one type"));
+            EXPECT_TRUE(Mentions(all.skipped, "a second one that the node file holds"));
             EXPECT_EQ(row.applied, 0u);
-            EXPECT_TRUE(Mentions(row.skipped, "second component of one type"));
+            EXPECT_TRUE(Mentions(row.skipped, "a second one that the node file holds"));
             EXPECT_EQ(Text("Twin"), before);
         }
 
@@ -523,6 +540,22 @@ namespace BECore::Tests {
             EXPECT_EQ(Text("Badge"), before);
             EXPECT_EQ(XOf(Node("Two")), kBadgeX);
             EXPECT_EQ(XOf(Node("One")), kNewX);
+        }
+
+        TEST_F(PrefabApplyTest, AFailedSaveLeavesADocumentWithAFullHistoryAsItWas) {
+            NodeFileDocument* const document = DocumentOf("Badge");
+            ASSERT_NE(document, nullptr);
+            ASSERT_NO_FATAL_FAILURE(FillHistory(*document));
+            EditX(Node("One"), kNewX);
+            const String before = Text("Badge");
+            ASSERT_TRUE(_fileSystem.SetContentOverlay(_folder / "overlay").has_value());
+            MakeDirectory(_folder / "overlay" / "config" / "nodes" / "Badge.xml");
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfItem(ItemOf(Node("One"), "TransformComponent.x")));
+
+            EXPECT_TRUE(Mentions({result.error}, "what was written is taken back")) << result.error.c_str();
+            EXPECT_FALSE(document->HasUnsavedEdits());
+            EXPECT_EQ(Text("Badge"), before);
         }
 
         TEST_F(PrefabApplyTest, UnsavedEditsOfTheNodeFileWindowAreSavedWithTheApplyAndTheResultSaysSo) {

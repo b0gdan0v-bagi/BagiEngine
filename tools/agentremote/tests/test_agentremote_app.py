@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
@@ -19,7 +20,7 @@ import agentremote_app  # noqa: E402
 import httpx2  # noqa: E402
 from bagi_mcp_tools import REMOTE_TOOLS  # noqa: E402
 from agentremote_link import WINDOW_S  # noqa: E402
-from agentremote_tokens import TokenStore  # noqa: E402
+from agentremote_tokens import TokenRecord, TokenStore  # noqa: E402
 from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
 
 HANDSHAKE_METHODS = ("status", "list_apps", "client_hello")
@@ -267,6 +268,17 @@ def test_no_log_line_holds_a_token_or_a_body_and_no_other_header_reaches_the_mcp
     assert token not in caplog.text
     logged = [line.getMessage() for line in caplog.records if line.name == "agentremote"]
     assert logged == [f"token {record.id} tool scene_remove_node: error", f"token {record.id} tool (unknown): error", f"token {record.id} tool scene_add_node: error"]
+
+
+@pytest.mark.parametrize("host, port", [("192.0.2.1", 17017), ("editor.example", 17017), ("127.0.0.1", None)])
+def test_a_record_of_a_verify_hook_that_names_more_than_this_machine_opens_no_link(serve_app, host, port):
+    record = TokenRecord("t1", "alice", host, port, "2026-01-01T00:00:00Z", None, "0" * 64)
+    url = serve_app(agentremote_app.create_app(lambda token: record))
+
+    with mock.patch.object(agentremote_app.bagi_mcp_profiles, "EditorLink") as link:
+        assert post(url, "bagi_any").status_code == 403
+
+    link.assert_not_called()
 
 
 def test_the_gateway_imports_no_model_backend():

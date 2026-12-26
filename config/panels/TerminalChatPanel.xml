@@ -9,7 +9,7 @@
       <elements>
         <element type="PanelText" id="client" bind="chat.clientText" style="Disabled" visible="chat.hasClient"/>
         <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this chat's calls" visible="chat.hasClient"/>
-        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="chat.canRevert" tooltip="Take back what this chat's agent changed, if nothing else was done after it" visible="chat.hasClient"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="chat.canRevert" tooltip="Take back what this chat's agent changed, if nothing else was done after it. What you changed while it worked goes with it" visible="chat.hasClient"/>
         <element type="PanelButton" id="insertNode" icon="box" command="terminal.insertNode" enableWhen="chat.canInsertNode" tooltip="Paste the path of the selected scene node into the program (no Enter)"/>
         <element type="PanelButton" id="insertAsset" icon="image" command="terminal.insertAsset" enableWhen="chat.canInsertAsset" tooltip="Paste the path of the selected asset into the program (no Enter)"/>
         <element type="PanelButton" id="insertContext" icon="info" command="terminal.insertContext" enableWhen="chat.canInsertContext" tooltip="Paste the editor's context (the selected node, asset and scene, the git branch) into the program (no Enter)"/>
@@ -26,6 +26,13 @@
         <element type="PanelText" id="failed" bind="chat.statusText" style="Error" wrap="true" visible="chat.failed"/>
         <element type="PanelText" id="exited" bind="chat.statusText" style="Disabled" wrap="true" visible="chat.exited"/>
         <element type="PanelButton" id="restart" icon="rotate-cw" text="Restart" command="terminal.begin" tooltip="Start the program again with a new MCP connection (the server starts first when it is off)"/>
+      </elements>
+    </element>
+    <element type="PanelSlot" id="changes" name="agentChanges"/>
+    <element type="PanelRow" id="attachment" visible="chat.showAttachment">
+      <elements>
+        <element type="PanelButton" id="detach" icon="x" command="terminal.detach" enableWhen="chat.hasAttachment" tooltip="Do not send it with your message; choosing another node or file attaches again"/>
+        <element type="PanelText" id="attached" icon="paperclip" bind="chat.attachmentText" style="Disabled"/>
       </elements>
     </element>
     <element type="PanelSlot" id="screen" name="terminalScreen" visible="chat.started"/>

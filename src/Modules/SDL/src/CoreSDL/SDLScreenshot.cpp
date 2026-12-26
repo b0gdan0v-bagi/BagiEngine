@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Utils/Base64.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <Generated/SDLScreenshot.gen.hpp>
@@ -73,27 +74,30 @@ namespace BECore {
                 return;
             }
 
-            call.DeferFrames(1, 0.0, [capture, maxSize](ControlCall& done) {
-                if (!capture->result) {
-                    done.Fail(ScreenshotErrors::kCaptureFailed, "no frame was presented");
-                    return;
-                }
-                if (!*capture->result) {
-                    done.Fail(ScreenshotErrors::kCaptureFailed, capture->result->error());
-                    return;
-                }
-                const auto png = EncodePng(**capture->result, maxSize);
-                if (!png) {
-                    done.Fail(ScreenshotErrors::kCaptureFailed, png.error());
-                    return;
-                }
+            DeferUntilCaptured(
+                call, renderer->GetMaxCaptureDelayFrames(), [capture]() { return capture->result.has_value(); },
+                [capture, maxSize](ControlCall& done) {
+                    if (!capture->result) {
+                        done.Fail(ScreenshotErrors::kCaptureFailed, "no frame was presented");
+                        return;
+                    }
+                    if (!*capture->result) {
+                        done.Fail(ScreenshotErrors::kCaptureFailed, capture->result->error());
+                        return;
+                    }
+                    const auto png = EncodePng(**capture->result, maxSize);
+                    if (!png) {
+                        done.Fail(ScreenshotErrors::kCaptureFailed, png.error());
+                        return;
+                    }
 
-                ScreenshotAnswer answer;
-                answer.height = png->height;
-                answer.png_base64 = Base64Encode(Span<const uint8_t>(png->bytes.data(), png->bytes.size()));
-                answer.width = png->width;
-                done.ReplyObject(answer);
-            });
+                    ScreenshotAnswer answer;
+                    answer.height = png->height;
+                    answer.note = FindUndrawn3DNote();
+                    answer.png_base64 = Base64Encode(Span<const uint8_t>(png->bytes.data(), png->bytes.size()));
+                    answer.width = png->width;
+                    done.ReplyObject(answer);
+                });
         }
 
     }  // namespace
@@ -145,6 +149,16 @@ namespace BECore {
             return std::unexpected(String("the PNG encoder produced no bytes"));
         }
         return png;
+    }
+
+    void DeferUntilCaptured(ControlCall& call, uint32_t lateFrames, MoveOnlyFunction<bool()> answered, ControlCall::DoneFn done) {
+        call.DeferFrames(1, 0.0, [lateFrames, answered = std::move(answered), done = std::move(done)](ControlCall& next) mutable {
+            if (lateFrames > 0 && !answered()) {
+                DeferUntilCaptured(next, lateFrames - 1, std::move(answered), std::move(done));
+                return;
+            }
+            done(next);
+        });
     }
 
     void RegisterScreenshotControl(ControlService& service) {

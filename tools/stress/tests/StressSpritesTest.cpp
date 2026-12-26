@@ -1,7 +1,11 @@
+#include <BECore/Dump/AppDump.h>
+#include <BECore/Dump/StateDumpFile.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Text/TextComponent.h>
 #include <Common/AllocCheck.h>
+#include <Common/Require.h>
 #include <Stress/Components/StressLifeComponent.h>
 #include <Stress/Components/StressShapeComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
@@ -12,7 +16,9 @@
 
 namespace BECore::Stress::Tests {
 
+    using BECore::Tests::At;
     using BECore::Tests::DrawCall;
+    using BECore::Tests::Require;
 
     namespace {
 
@@ -41,14 +47,12 @@ namespace BECore::Stress::Tests {
         }
 
         StressSpritesComponent& Component() const {
-            auto component = Field().GetComponent<StressSpritesComponent>();
-            EXPECT_TRUE(component);
-            return *component;
+            return Require(Field().GetComponent<StressSpritesComponent>());
         }
 
         Vec2 PositionOf(size_t i) const {
-            const auto transform = Field().GetChildren()[i]->GetComponent<TransformComponent>();
-            return transform->GetPosition2D();
+            SceneNode& node = Require(At(Field().GetChildren(), i));
+            return Require(node.GetComponent<TransformComponent>()).GetPosition2D();
         }
 
         Vector<IntrusivePtr<SceneNode>> Nodes() const {
@@ -63,9 +67,40 @@ namespace BECore::Stress::Tests {
             return GetScene("StressSprites").GetUpdaterCount(SceneUpdateKind::Frame);
         }
 
+        String Dump() const {
+            const auto text = SerializeStateDump(CaptureStateDump("Stress", *_manager));
+            EXPECT_TRUE(text.has_value());
+            return text.value_or(String{});
+        }
+
+        void Load(const String& text) {
+            const auto dump = ParseStateDump({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "Stress");
+            ASSERT_TRUE(dump.has_value()) << dump.error().detail.c_str();
+            PlaySession session;
+            const auto loaded = LoadStateDump(*dump, session);
+            ASSERT_TRUE(loaded.has_value()) << loaded.error().detail.c_str();
+        }
+
+        /// @p dump without the rotations: a turn read back from its quaternion differs from the summed degrees in the last digits
+        static String WithoutRotations(String dump) {
+            for (size_t at = dump.find("<rotation "); at != String::npos; at = dump.find("<rotation ", at)) {
+                dump.erase(at, dump.find("/>", at) + 2 - at);
+            }
+            return dump;
+        }
+
+        Vector<float> Turns() const {
+            Vector<float> turns;
+            for (const IntrusivePtr<SceneNode>& node : Field().GetChildren()) {
+                const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>();
+                turns.push_back(transform ? transform->GetRotationDegrees() : 0.0f);
+            }
+            return turns;
+        }
+
         /// The age of the life of the sprite node @p i; negative when it has none
         float AgeOf(size_t i) const {
-            const SceneNode& node = *Field().GetChildren()[i];
+            const SceneNode& node = Require(At(Field().GetChildren(), i));
             if (node.GetChildren().size() != 1) {
                 return -1.0f;
             }
@@ -665,6 +700,41 @@ namespace BECore::Stress::Tests {
         Update();
         Draw();
         EXPECT_LE(TextureSwitches(_renderer->calls), size_t{kDefaultAtlases});
+    }
+
+    // The scene's component makes the field's nodes in its update: a load that did not give them back would double them
+    TEST_F(StressSpritesTest, AFieldOfALoadedStateDumpIsNotMadeASecondTime) {
+        constexpr uint32_t kDumped = 60;
+        constexpr int kFrames = 3;
+        constexpr float kTurnTolerance = 1e-3f;
+        StartSprites({"--stress-mix", "--stress-churn=7", "--stress-world=2"});
+        SetCount(kDumped);
+        for (int frame = 0; frame < kFrames; ++frame) {
+            Update();
+        }
+        const String first = Dump();
+        for (int frame = 0; frame < kFrames; ++frame) {
+            Update();
+        }
+        const String second = Dump();
+        const Vector<float> turns = Turns();
+
+        for (int load = 0; load < 2; ++load) {
+            Load(first);
+            for (int frame = 0; frame < kFrames; ++frame) {
+                Update();
+            }
+            Draw();
+
+            EXPECT_EQ(Field().GetChildren().size(), kDumped);
+            EXPECT_EQ(Component().GetObjectCount(), kDumped);
+            EXPECT_EQ(WithoutRotations(Dump()), WithoutRotations(second));
+            const Vector<float> loaded = Turns();
+            ASSERT_EQ(loaded.size(), turns.size());
+            for (size_t i = 0; i < turns.size(); ++i) {
+                EXPECT_NEAR(loaded[i], turns[i], kTurnTolerance) << "node " << i;
+            }
+        }
     }
 
 }  // namespace BECore::Stress::Tests

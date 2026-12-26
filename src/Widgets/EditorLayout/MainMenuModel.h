@@ -38,10 +38,14 @@ namespace BECore {
         /// An app of this build has a document (Widgets/AppDocuments); the document items are shown only then
         BE_REFLECT_FIELD bool hasDocumentKinds = false;
         BE_REFLECT_FIELD bool documentOpen = false;
+        /// The host does not offer `view.export`: the Build menu shows `noExportReason` where the row would be
+        BE_REFLECT_FIELD bool cannotExport = false;
+        BE_REFLECT_FIELD String noExportReason;
     };
 
     /**
-     * @brief The model of the editor's menu bar (an asset of the window kind `Bar`): what the Edit menu can do, the saved layouts and the commands on them
+     * @brief The model of the editor's main menu (an asset of the window kind `Bar`, drawn in the popup of `MainToolbar`'s menu button): what the Edit menu can do, the saved layouts and the commands
+     * on them
      *
      * The folder is read when the first `Update` finds a layouts folder and again on `layouts.menuOpened`, the `openCommand` of the two layout menus, so an open menu
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host
@@ -66,6 +70,8 @@ namespace BECore {
         void Rescan(IEditorLayoutHost& host);
         /// Reads the layout choice from the host's preferences
         void ReadLayoutChoice();
+        /// Asks the host once why it offers no export: the check reads the content roots and allocates
+        void ReadExportOffer();
         /// Asks for a newer release at the first call of the program and shows the answer
         void FollowReleaseCheck();
         /// Hands a newer release to the updater and shows where the update stands
@@ -73,6 +79,7 @@ namespace BECore {
 
         MainMenuView _view;
         bool _scanned = false;
+        bool _exportAsked = false;
     };
 
 }  // namespace BECore

@@ -1,4 +1,6 @@
 #include <BECore/Utils/ScopeGuard.h>
+#include <Common/GpuSamplingCases.h>
+#include <CoreVulkan/VulkanTexture.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <Vulkan/VulkanTestSupport.h>
 
@@ -43,6 +45,36 @@ namespace BECore::Tests {
             }
             EXPECT_EQ(fromOlder, kFreed);
             EXPECT_EQ(pipeline.GetPoolCount(), 2u);
+        });
+    }
+
+    // A reload swaps the image under the sets of a texture, so a set that stayed behind would sample the old view. The validation layer also
+    // tells of a sampler Destroy() forgets, here with a texture that outlives the backend
+    TEST(VulkanTexturePipelineTest, TheSetsOfEverySamplingGoWithTheImageOfTheirTexture) {
+        IntrusivePtr<ITexture> picture;
+        ForEachOffscreenBackend(GpuSampling::kWidth, GpuSampling::kHeight, [&picture](VulkanRendererBackend& backend) {
+            const GpuSampling::Painter painter(backend);
+            picture = GpuSampling::MakeTexelPicture(backend);
+            const Color purple{255, 0, 255, 255};
+            const Array<uint8_t, kPixelChannels> pixel{purple.r, purple.g, purple.b, purple.a};
+            IntrusivePtr<ITexture> fresh = backend.CreateTexture(pixel.data(), 1, 1);
+            ASSERT_TRUE(painter.pipeline && picture && fresh);
+            const TextureWrapping repeat{TextureWrap::Repeat, TextureWrap::Repeat};
+            const auto draw = [&] {
+                return CaptureFrame(backend, GpuSampling::kBackground, [&] {
+                    painter.BeginPass();
+                    for (const TextureSampling sampling : {TextureSampling{{TextureWrap::Mirror, TextureWrap::Mirror}}, TextureSampling{{}, 4}, TextureSampling{}, TextureSampling{repeat}}) {
+                        painter.device->SetTexture(0, *picture, sampling);
+                        painter.DrawTiles(0);
+                    }
+                    painter.device->EndPass();
+                });
+            };
+
+            GpuSampling::ExpectTiles(draw(), 0, repeat);
+            ASSERT_TRUE(static_cast<VulkanTexture&>(*picture).TakeContent(*fresh));
+            fresh = {};  // with the old image, which no frame reads any more
+            ExpectPixel(draw(), 0, 0, purple);
         });
     }
 

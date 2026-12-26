@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Types/Types.h>
 #include <Events/EventBase.h>
 
 namespace BECore {
@@ -15,6 +16,14 @@ namespace BECore {
         struct StartMcpServerRequestEvent : public EventBase<StartMcpServerRequestEvent> {};
         /// The editor asks to end its MCP server: its issued tokens are dropped and its journal file is closed. Nothing when it is off
         struct StopMcpServerRequestEvent : public EventBase<StopMcpServerRequestEvent> {};
+        /// The editor asks to end itself: to quit, or with `relaunch` to start again, for the project in `projectFolder` or, when that is empty, the one it
+        /// has. The application does it once the control call that asked has been answered
+        struct EndEditorRequestEvent : public EventBase<EndEditorRequestEvent> {
+            explicit EndEditorRequestEvent(bool relaunch, String projectFolder = {}) : relaunch(relaunch), projectFolder(std::move(projectFolder)) {}
+
+            bool relaunch;
+            String projectFolder;
+        };
 
     }  // namespace ApplicationEvents
 }  // namespace BECore

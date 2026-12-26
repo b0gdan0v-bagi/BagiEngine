@@ -1,5 +1,9 @@
 #include "JsonDeserializer.h"
 
+#include <BECore/Control/DegreeTurn.h>
+#include <BECore/Math/QuatDegrees.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
 #include <cmath>
 
 namespace BECore {
@@ -7,6 +11,11 @@ namespace BECore {
     namespace {
 
         constexpr StringView kElementValueKey = "value";
+        constexpr StringView kNodeKey = "node";
+        constexpr StringView kComponentKey = "component";
+
+        constexpr StringView kNodeForm = "a node id";
+        constexpr StringView kComponentForm = R"({"node": id, "component": "TypeName"})";
 
         constexpr char kReplacementChar = '?';
         constexpr uint8_t kFirstPrintable = 0x20;
@@ -58,6 +67,8 @@ namespace BECore {
         }
         ClearPathSegments();
         _errors.clear();
+        _expectedForm = {};
+        _form = {};
         ForgetRefusedName();
         ClearWarnings();
         Scope root;
@@ -142,6 +153,7 @@ namespace BECore {
 
     Optional<JsonView> JsonDeserializer::FindForRead(StringView name) {
         NoteAsked(name);
+        _form = eastl::exchange(_expectedForm, StringView());
         if (_scopes.size() == 1 && !_scopes.front().node.IsObject()) {
             ReportError(name, "Document root is not an object");
             return std::nullopt;
@@ -160,6 +172,131 @@ namespace BECore {
         return member && !member->IsObject() && !member->IsArray();
     }
 
+    bool JsonDeserializer::IsTurnMember(StringView name) const {
+        return _degreeTurns && IsScalarMember(name);
+    }
+
+    bool JsonDeserializer::ReadTurn(StringView name, Quat& outValue) {
+        const Optional<JsonView> value = FindForRead(name);
+        if (!value) {
+            return false;
+        }
+        Optional<Quat> turn;
+        if (const Optional<double> degrees = value->IsNumber() ? value->AsDouble() : std::nullopt) {
+            turn = QuatFromFiniteZDegrees(*degrees);
+        } else if (value->ReadText(_decoded)) {
+            turn = ParseTurnText(StringView(_decoded));
+        }
+        if (!turn) {
+            ReportError(name, kDegreeTurnForms);
+            return false;
+        }
+        outValue = *turn;
+        return true;
+    }
+
+    // =============================================================================
+    // Links
+    // =============================================================================
+
+    bool JsonDeserializer::IsElementItself(StringView name) const {
+        const Scope& scope = _scopes.back();
+        uint32_t cursor = scope.cursor;
+        return scope.kind == ScopeKind::Element && name == kElementValueKey && scope.node.IsObject() && !scope.node.Find(name, cursor);
+    }
+
+    SceneNode* JsonDeserializer::ResolveNode(StringView name, uint64_t id) {
+        if (!_resolveNode) {
+            ReportError(name, "This reader carries no link to a node");
+            return nullptr;
+        }
+        SceneNode* const node = _resolveNode(id);
+        if (node == nullptr) {
+            ReportError(name, Format("There is no node {}", id));
+        }
+        return node;
+    }
+
+    bool JsonDeserializer::ReadNodeLink(StringView name, SceneNode*& outNode) {
+        const Optional<JsonView> value = FindForRead(name);
+        if (!value) {
+            // A field may be left out, but an empty element of a list of links would be dropped and the list arrive shorter than it was sent
+            if (IsElementItself(name) && _scopes.back().node.Size() == 0) {
+                RejectValue(name, kNodeForm, _scopes.back().node, false);
+            }
+            return false;
+        }
+        const Optional<uint64_t> id = value->IsInteger() ? value->AsUint64() : std::nullopt;
+        if (!id) {
+            RejectValue(name, kNodeForm, *value, false);
+            return false;
+        }
+        SceneNode* const node = ResolveNode(name, *id);
+        if (node == nullptr) {
+            return false;
+        }
+        outNode = node;
+        return true;
+    }
+
+    IComponent* JsonDeserializer::ReadComponentMembers(StringView typeName) {
+        // Noted first: a refusal below is not to be followed by a finding about the member it never reached
+        NoteKnownKey(kComponentKey);
+        if (!HasKey(kNodeKey)) {
+            ReportError(kNodeKey, "Member is missing");
+            return nullptr;
+        }
+        uint64_t id = 0;
+        if (!ReadAttribute(kNodeKey, id)) {
+            return nullptr;
+        }
+        String given;
+        StringView wanted = typeName;
+        if (HasKey(kComponentKey)) {
+            if (!ReadAttribute(kComponentKey, given)) {
+                return nullptr;
+            }
+            wanted = StringView(given);
+        }
+        if (wanted.empty()) {
+            ReportError(kComponentKey, "Member is missing: the class of the component");
+            return nullptr;
+        }
+        const SceneNode* const node = ResolveNode(kNodeKey, id);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        // The node keeps the component alive
+        IComponent* const component = node->GetComponent(wanted).Get();
+        if (component == nullptr) {
+            ReportError(kComponentKey, Format("Node {} has no component '{}'", id, Printable(CutText(wanted, ReaderLimits::kMaxQuotedValueBytes))));
+        }
+        return component;
+    }
+
+    bool JsonDeserializer::ReadComponentLink(StringView name, StringView typeName, IComponent*& outComponent) {
+        // A struct element that only lacks a field of this name has neither member of a component
+        const bool itself = IsElementItself(name) && (_scopes.back().node.Size() == 0 || HasKey(kNodeKey) || HasKey(kComponentKey));
+        if (!itself) {
+            if (!HasKey(name)) {
+                return false;
+            }
+            ExpectForm(kComponentForm);
+            if (!BeginObject(name)) {
+                return false;
+            }
+        }
+        IComponent* const component = ReadComponentMembers(typeName);
+        if (!itself) {
+            EndObject();
+        }
+        if (component == nullptr) {
+            return false;
+        }
+        outComponent = component;
+        return true;
+    }
+
     void JsonDeserializer::NoteKnownKey(StringView name) {
         NoteAsked(name);
     }
@@ -168,36 +305,39 @@ namespace BECore {
         _scopes.back().checked = true;
     }
 
-    void JsonDeserializer::RejectValue(StringView name, StringView kind, JsonView value, bool outOfRange) {
-        String shown;
+    void JsonDeserializer::RejectValue(StringView name, StringView wanted, JsonView value, bool outOfRange) {
+        const auto quoted = [](StringView text) {
+            const StringView content = CutText(text, ReaderLimits::kMaxQuotedValueBytes);
+            String shown = Printable(content);
+            if (content.size() < text.size()) {
+                shown += "...";
+            }
+            return shown;
+        };
+        String given;
         switch (value.Kind()) {
             case JsonKind::Object:
-                shown = "<object>";
+                given = "an object";
                 break;
             case JsonKind::Array:
-                shown = "<array>";
+                given = "an array";
                 break;
-            case JsonKind::String: {
+            case JsonKind::String:
                 value.ReadText(_decoded);
-                const StringView content = CutText(StringView(_decoded), ReaderLimits::kMaxQuotedValueBytes);
-                shown = Printable(content);
-                if (content.size() < _decoded.size()) {
-                    shown += "...";
-                }
+                given = Format("the string '{}'", quoted(StringView(_decoded)));
                 break;
-            }
-            default: {
-                // A number, a bool or null, as the document wrote it
-                const StringView text = value.Raw();
-                const StringView content = CutText(text, ReaderLimits::kMaxQuotedValueBytes);
-                shown = Printable(content);
-                if (content.size() < text.size()) {
-                    shown += "...";
-                }
+            case JsonKind::Bool:
+                given = Format("the boolean {}", value.Raw());
                 break;
-            }
+            case JsonKind::Integer:
+            case JsonKind::Number:
+                given = Format("the number {}", quoted(value.Raw()));
+                break;
+            default:
+                given = "null";
+                break;
         }
-        ReportError(name, Format("Invalid {} value '{}'{}", kind, shown, outOfRange ? " (out of range)" : ""));
+        ReportError(name, Format("wants {}; got {}{}", _form.empty() ? wanted : _form, given, outOfRange ? " (out of range)" : ""));
     }
 
     // =============================================================================
@@ -211,7 +351,7 @@ namespace BECore {
         }
         const Optional<bool> flag = value->AsBool();
         if (!flag) {
-            RejectValue(name, "boolean", *value, false);
+            RejectValue(name, "a boolean", *value, false);
             return false;
         }
         outValue = *flag;
@@ -226,21 +366,21 @@ namespace BECore {
         }
         // Only a JSON integer: 3.0 and 1.5 are numbers of another kind
         if (!value->IsInteger()) {
-            RejectValue(name, "integer", *value, false);
+            RejectValue(name, "an integer", *value, false);
             return false;
         }
         if (const Optional<int64_t> number = value->AsInt64()) {
             if constexpr (std::is_unsigned_v<T>) {
                 if (*number < 0) {
-                    RejectValue(name, "integer", *value, false);
+                    RejectValue(name, "an integer", *value, true);
                     return false;
                 }
                 if (static_cast<uint64_t>(*number) > std::numeric_limits<T>::max()) {
-                    RejectValue(name, "integer", *value, true);
+                    RejectValue(name, "an integer", *value, true);
                     return false;
                 }
             } else if (*number < std::numeric_limits<T>::min() || *number > std::numeric_limits<T>::max()) {
-                RejectValue(name, "integer", *value, true);
+                RejectValue(name, "an integer", *value, true);
                 return false;
             }
             outValue = static_cast<T>(*number);
@@ -249,7 +389,7 @@ namespace BECore {
         // Past int64: only a positive number that fits uint64 can still be a value
         const Optional<uint64_t> big = value->AsUint64();
         if (!big || *big > static_cast<uint64_t>(std::numeric_limits<T>::max())) {
-            RejectValue(name, "integer", *value, true);
+            RejectValue(name, "an integer", *value, true);
             return false;
         }
         outValue = static_cast<T>(*big);
@@ -263,13 +403,13 @@ namespace BECore {
             return false;
         }
         if (!value->IsNumber()) {
-            RejectValue(name, "number", *value, false);
+            RejectValue(name, "a number", *value, false);
             return false;
         }
         const Optional<double> number = value->AsDouble();
         // A number that is infinite, or beyond the target's type, has no value to keep; the check comes before the cast, which is undefined for a value out of range
         if (!number || !std::isfinite(*number) || std::fabs(*number) > static_cast<double>(std::numeric_limits<T>::max())) {
-            RejectValue(name, "number", *value, true);
+            RejectValue(name, "a number", *value, true);
             return false;
         }
         outValue = static_cast<T>(*number);
@@ -282,7 +422,7 @@ namespace BECore {
             return false;
         }
         if (!value->ReadText(outValue)) {
-            RejectValue(name, "string", *value, false);
+            RejectValue(name, "a string", *value, false);
             return false;
         }
         return true;
@@ -294,7 +434,7 @@ namespace BECore {
             return false;
         }
         if (!value->IsString()) {
-            RejectValue(name, "string", *value, false);
+            RejectValue(name, "a string", *value, false);
             return false;
         }
         // A string with no escape is interned from the text itself; one with escapes is decoded into the buffer the reader keeps
@@ -438,7 +578,7 @@ namespace BECore {
             return false;
         }
         if (!member->IsObject()) {
-            RejectValue(name, "object", *member, false);
+            RejectValue(name, "an object", *member, false);
             return false;
         }
         if (IsNestedTooDeep(name)) {
@@ -467,7 +607,7 @@ namespace BECore {
             return false;
         }
         if (!member->IsArray()) {
-            RejectValue(name, "array", *member, false);
+            RejectValue(name, "an array", *member, false);
             return false;
         }
         if (IsNestedTooDeep(name)) {

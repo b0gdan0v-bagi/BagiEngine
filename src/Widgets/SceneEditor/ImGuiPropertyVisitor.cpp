@@ -6,6 +6,7 @@
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -18,7 +19,7 @@
 #include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
-#include <Widgets/SceneEditor/NumberField.h>
+#include <cfloat>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -49,17 +50,13 @@ namespace BECore {
             return draft;
         }
 
-        void MakeLabel(char* buf, size_t bufSize, StringView name, int id) {
-            snprintf(buf, bufSize, "%.*s##%d", static_cast<int>(name.size()), name.data(), id);
-        }
-
         /// Ahead of the text field of a content file, unless it is `readonly`: the picker, which the field makes room for. @p tooltip is the field's
         Optional<PoolString> PickAsset(const FieldAttributes& attributes, StringView name, int id, StringView current, const char* tooltip) {
             if (attributes.asset == AssetKind::None || attributes.readOnly) {
                 return {};
             }
             char button[128];
-            snprintf(button, sizeof(button), "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+            WritePickerButtonId(button, name, id);
             const float width = ImGui::CalcItemWidth();
             const Optional<PoolString> picked = DrawAssetPicker(button, attributes.asset, current);
             // Appends to the picture in the button's tooltip
@@ -146,6 +143,7 @@ namespace BECore {
             return;
         }
         _fields.pop_back();
+        _presenceName.reset();
         if (!_fields.empty() || _fieldName.empty()) {
             return;
         }
@@ -155,7 +153,7 @@ namespace BECore {
             return;
         }
         if (_fieldEdited) {
-            _touches->highlights.Dismiss(_touches->nodeId, _touches->component, _fieldName);
+            _touches->highlights.Dismiss(_touches->nodeId, _touches->component, _fieldName, _touches->index);
         }
         ShowTouch();
     }
@@ -173,6 +171,22 @@ namespace BECore {
             _fieldName = name;
         }
         return _idCounter++;
+    }
+
+    float ImGuiPropertyVisitor::TrailingRoom() const {
+        return _lists.empty() ? 0.0f : ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+    }
+
+    void ImGuiPropertyVisitor::NameValue(StringView name, const char* tooltip) {
+        if (!AreNamesOnLeft()) {
+            return;
+        }
+        if (_presenceName) {
+            _presenceName.reset();
+            ImGui::SetNextItemWidth(-(TrailingRoom() + FLT_MIN));
+            return;
+        }
+        BeginNamedValue(name, TrailingRoom(), tooltip);
     }
 
     bool ImGuiPropertyVisitor::Edited(bool changed) {
@@ -208,6 +222,8 @@ namespace BECore {
         // The pushed id keeps apart what a drawer labels alike in two values; the group is the one item the tooltip is shown over
         ImGui::PushID(id);
         ImGui::BeginGroup();
+        // The group's tooltip below covers the name too
+        NameValue(name, nullptr);
         changed = Edited((*drawer)(context, value));
         ImGui::EndGroup();
         ImGui::PopID();
@@ -242,14 +258,39 @@ namespace BECore {
         if (const char* const help = HelpText()) {
             presentation.tooltip = help;
         }
-        return Edited(DrawNumber(name, id, presentation, value, dataType));
+        const NumberNamePlace place{.drawn = _presenceName, .trailing = TrailingRoom()};
+        _presenceName.reset();
+        return Edited(DrawNumber(name, id, presentation, value, dataType, place));
     }
 
     void ImGuiPropertyVisitor::ShowTouch() const {
         const float bottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y;
-        const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName);
+        const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName, _touches->index);
         FillRectWithTouchFlash({_fieldLeft, _fieldTop}, {_fieldLeft + _fieldWidth, bottom}, alpha);
-        if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName)) {
+        // A pending change says more than who touched the field, so the field has its lines alone
+        bool pending = false;
+        if (_touches->changes != nullptr) {
+            _touches->changes->ForEachFieldChange(_touches->nodeId, _touches->component, _touches->index, [this, bottom, &pending](const AgentChangeRow& row) {
+                const StringView path(row.field);
+                if (AgentTopField(path) != _fieldName) {
+                    return;
+                }
+                if (!pending) {
+                    DrawRowMark(RowMark::Agent, _fieldTop, bottom);
+                    pending = true;
+                }
+                StringView inside = path.substr(_fieldName.size());
+                if (inside.starts_with(".")) {
+                    inside.remove_prefix(1);
+                }
+                DrawPendingMark(row, inside);
+            });
+        }
+        if (pending) {
+            return;
+        }
+        if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName, _touches->index)) {
+            DrawRowMark(RowMark::Agent, _fieldTop, bottom);
             DrawTouchMark(*client, _fieldName);
         }
     }
@@ -261,7 +302,8 @@ namespace BECore {
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        WriteFieldLabel(label, name, NextId(name));
+        NameValue(name, TooltipText(attributes));
         const bool changed = ImGui::Checkbox(label, &value);
         FieldTooltip(attributes);
         return Edited(changed);
@@ -318,7 +360,8 @@ namespace BECore {
         const DisabledScope disabled(attributes);
         const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, id);
+        WriteFieldLabel(label, name, id);
+        NameValue(name, TooltipText(attributes));
         const Optional<PoolString> picked = PickAsset(attributes, name, id, value.ToStringView(), TooltipText(attributes));
 
         // The pool takes a name when it is committed, never what is typed on the way
@@ -359,11 +402,12 @@ namespace BECore {
         const DisabledScope disabled(attributes);
         const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, id);
+        WriteFieldLabel(label, name, id);
         const bool wantsComponent = info.target == ReferenceTarget::Component;
         const StringView componentType = wantsComponent ? info.typeName : StringView{};
         const SceneNode* const target = text.Empty() ? nullptr : FindReferencedNode(_references->owner, text.ToStringView());
 
+        NameValue(name, TooltipText(attributes));
         Optional<SceneNode*> picked;
         if (!attributes.readOnly) {
             const SceneNode* root = &_references->owner;
@@ -371,7 +415,7 @@ namespace BECore {
                 root = root->GetParent();
             }
             char button[128];
-            snprintf(button, sizeof(button), "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+            WritePickerButtonId(button, name, id);
             const float width = ImGui::CalcItemWidth();
             picked = DrawNodeReferencePicker(button, *root, target, componentType);
             WrappedItemTooltip(TooltipText(attributes));
@@ -383,6 +427,9 @@ namespace BECore {
         bool cleared = false;
         if (!text.Empty()) {
             const ImVec4& warning = GetImGuiPalette().warning;
+            if (AreNamesOnLeft()) {
+                BeginNamedValue({});
+            }
             ImGui::AlignTextToFramePadding();
             if (target == nullptr) {
                 ImGui::TextColored(warning, "Missing: no node has this id");
@@ -428,7 +475,8 @@ namespace BECore {
         const DisabledScope disabled(attributes);
         const int id = NextId(name);
         char label[128];
-        MakeLabel(label, sizeof(label), name, id);
+        WriteFieldLabel(label, name, id);
+        NameValue(name, TooltipText(attributes));
         const Optional<PoolString> picked = PickAsset(attributes, name, id, value, TooltipText(attributes));
 
         const bool changed = InputGrowingText(label, value);
@@ -448,7 +496,9 @@ namespace BECore {
 
     bool ImGuiPropertyVisitor::BeginCompound(StringView name) {
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        // A tree node shows its name itself, unless the name already stands left of the presence check box before it
+        snprintf(label, sizeof(label), "%s%.*s##%d", _presenceName ? "##" : "", static_cast<int>(name.size()), name.data(), NextId(name));
+        _presenceName.reset();
         const FieldAttributes& attributes = CurrentField();
         const bool open = ImGui::TreeNode(label);
         FieldTooltip(attributes);
@@ -470,7 +520,7 @@ namespace BECore {
             return;
         }
         char label[kIdSize];
-        MakeLabel(label, sizeof(label), "Explain", _idCounter++);
+        snprintf(label, sizeof(label), "Explain##%d", _idCounter++);
         if (!ImGui::TreeNode(label)) {
             return;
         }
@@ -488,9 +538,10 @@ namespace BECore {
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[128];
-        MakeLabel(label, sizeof(label), name, NextId(name));
+        WriteFieldLabel(label, name, NextId(name));
         const char* preview = selectedIndex < enumCount ? enumNames[selectedIndex].data() : "";
         bool changed = false;
+        NameValue(name, TooltipText(attributes));
         if (ImGui::BeginCombo(label, preview)) {
             for (size_t i = 0; i < enumCount; ++i) {
                 bool isSelected = (i == selectedIndex);
@@ -519,6 +570,7 @@ namespace BECore {
         // `###id`: the id leaves out the size, so the node stays open when an element is added or removed
         char label[kListLabelSize];
         snprintf(label, sizeof(label), "%.*s (%zu)###%d", static_cast<int>(name.size()), name.data(), info.size, NextId(name));
+        _presenceName.reset();
         const FieldAttributes& attributes = CurrentField();
         const bool open = ImGui::TreeNode(label);
         FieldTooltip(attributes);
@@ -598,13 +650,23 @@ namespace BECore {
         const DisabledScope disabled(attributes);
         char id[kIdSize];
         snprintf(id, sizeof(id), "##present%d", NextId(name));
+        const bool namesOnLeft = AreNamesOnLeft();
+        if (namesOnLeft) {
+            BeginNamedValue(name, TrailingRoom(), TooltipText(attributes));
+            _presenceName = NumberNameRect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+        }
         const bool changed = Edited(ImGui::Checkbox(id, &present));
         ItemTooltip(present ? "Holds a value: clear to remove it" : "Holds no value: check to add one");
-        // The value, when there is one, is drawn on this row after the checkbox; without one the name stands there
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        // The value, when there is one, is drawn on this row after the checkbox; without one the name stands there, unless it has its column
+        if (present || !namesOnLeft) {
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        }
         if (!present) {
-            ImGui::TextDisabled("%.*s", static_cast<int>(name.size()), name.data());
-            FieldTooltip(attributes);
+            _presenceName.reset();
+            if (!namesOnLeft) {
+                ImGui::TextDisabled("%.*s", static_cast<int>(name.size()), name.data());
+                FieldTooltip(attributes);
+            }
         }
         return changed;
     }
@@ -613,7 +675,8 @@ namespace BECore {
         const FieldAttributes& attributes = CurrentField();
         const DisabledScope disabled(attributes);
         char label[kIdSize];
-        snprintf(label, sizeof(label), "alternative##%d", _idCounter++);
+        WriteFieldLabel(label, "alternative", _idCounter++);
+        NameValue("alternative", TooltipText(attributes));
         char preview[kIdSize];
         snprintf(preview, sizeof(preview), "%zu", index);
         bool changed = false;

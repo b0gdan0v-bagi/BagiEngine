@@ -71,8 +71,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(AssetCatalogTest, TheNameOfAFileSaysItsKind) {
-        for (const char* name : {"assets/a.png", "assets/b.JPG", "assets/c.jpeg", "assets/d.bmp", "assets/e.ttf", "assets/f.otf", "assets/g.wav", "assets/h.ogg", "assets/i.flac", "assets/hud.ui.xml",
-                                 "assets/page.ui.html", "assets/data.xml", "assets/page.css", "assets/page.rcss", "assets/page.rml", "assets/sheet.json", "assets/hero.glb", "assets/BOSS.GLB"}) {
+        for (const char* name :
+             {"assets/a.png", "assets/b.JPG", "assets/c.jpeg", "assets/d.bmp", "assets/e.ttf", "assets/f.otf", "assets/g.wav", "assets/h.ogg", "assets/i.flac", "assets/hud.ui.xml",
+              "assets/page.ui.html", "assets/data.xml", "assets/page.css", "assets/page.rcss", "assets/page.rml", "assets/sheet.json", "assets/hero.glb", "assets/BOSS.GLB", "assets/hill.R16"}) {
             Engine(name);
         }
         Engine("config/menu.ui.xml");
@@ -100,6 +101,7 @@ namespace BECore::Tests {
         EXPECT_EQ(KindOf("assets/sheet.json"), AssetKind::Other);
         EXPECT_EQ(KindOf("assets/hero.glb"), AssetKind::Model);
         EXPECT_EQ(KindOf("assets/BOSS.GLB"), AssetKind::Model);
+        EXPECT_EQ(KindOf("assets/hill.R16"), AssetKind::HeightMap);
         EXPECT_EQ(KindOf("assets/water.material.xml"), AssetKind::Material);
         EXPECT_EQ(KindOf("config/Stone.MATERIAL.xml"), AssetKind::Material);
     }
@@ -123,6 +125,7 @@ namespace BECore::Tests {
         Engine("config/nodes/Hud.bin");
         Engine("assets/fonts/OFL.txt");
         Engine("assets/art/rook.png.artgen.json");
+        Engine("assets/models/crate.blendsource.json");
         Engine("assets/art/rook.png.tmp");
 
         Rebuild();

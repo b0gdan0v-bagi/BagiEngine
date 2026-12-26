@@ -87,8 +87,14 @@ namespace BECore {
     [[nodiscard]] uint64_t FileSyncCount() noexcept;
 
     /// The kind, size and modification time of @p path; nullopt for a path that is missing or cannot be read.
-    /// Allocates nothing on POSIX; on Windows SDL's UTF-16 conversion of the path allocates.
+    /// Allocates nothing for a path of a usual length.
     [[nodiscard]] Optional<FileInfo> GetFileInfo(StringView path);
+
+    /// Whether there is a folder at @p path, a link to one included; false also for what cannot be read
+    [[nodiscard]] bool IsDirectory(StringView path);
+
+    /// Whether the folder @p path has no entry, hidden ones included; the error of a folder that cannot be listed, as of WalkDirectory
+    [[nodiscard]] std::expected<bool, String> IsEmptyDirectory(StringView path);
 
     /// Whether @p path is itself a symbolic link (on Windows also a reparse point such as a junction), which GetFileInfo cannot tell: it follows links.
     /// False for a path that is missing.
@@ -214,12 +220,22 @@ namespace BECore {
      * failure after the temp file was opened it is removed and the first error is returned; the old target is untouched until the
      * rename succeeds.
      *
+     * On Windows a target that another program holds open can refuse the rename: it is tried again for a bounded time, so the call
+     * can block that long before it fails. On a file system with a POSIX-semantics rename (NTFS) a File open for reading never blocks it.
+     *
      * The rename itself is not synced. After a power loss or a kernel crash a Synced write leaves the old file or the whole new one.
      * A Flushed write promises nothing there: the file may be old, new or damaged, also when the file it replaced had been synced.
      * A caller that needs a fallback keeps a synced copy under another name.
      */
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes, WriteDurability durability = WriteDurability::Synced);
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability = WriteDurability::Synced);
+
+    /**
+     * @brief WriteFileAtomically for a file a person may reach through a symbolic link: the link stays and the file it names is replaced
+     *
+     * A rename over a link would put a plain file in its place. A link that leads nowhere is an error, and nothing is written.
+     */
+    [[nodiscard]] std::expected<void, String> WriteFileAtomicallyThroughLink(StringView path, StringView text);
 
     /**
      * Writes @p path so that only the user who runs the program can read it, for a secret such as a token: the folder above is made, the bytes

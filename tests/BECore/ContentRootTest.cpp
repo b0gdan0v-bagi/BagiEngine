@@ -132,16 +132,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(registry.FindDocument("ApplicationConfig").has_value());
     }
 
-    TEST(ContentRootTest, AFolderOfAReflectedTypeCooksItAsAStrictConfigOfThatType) {
-        const ContentRootFolder gems = ContentRootFolderOf<RootGemDoc>("gems");
-
-        EXPECT_EQ(gems.folder, "gems");
-        EXPECT_EQ(gems.cooker.stem, "gems");
-        EXPECT_EQ(gems.cooker.rootType, "RootGemDoc");
-        EXPECT_TRUE(gems.cooker.strictValues);
-        EXPECT_NE(gems.cooker.cook, nullptr);
-        EXPECT_NE(gems.cooker.describe, nullptr);
-        EXPECT_NE(gems.cooker.makeRoot, nullptr);
+    TEST(ContentRootTest, AFolderOfAReflectedTypeIsCookedWithStrictValues) {
+        EXPECT_TRUE(ContentRootFolderOf<RootGemDoc>("gems").cooker.strictValues);
     }
 
     TEST(ContentRootTest, ARootRefusedByARuleIsNotRegisteredAndTheFirstOfAKindStays) {

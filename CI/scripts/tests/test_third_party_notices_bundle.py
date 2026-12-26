@@ -163,6 +163,20 @@ def test_verify_passes_on_a_fresh_bundle_and_fails_when_a_path_or_a_text_is_cut(
     assert bundle.verify(tmp_path, out, None, None) == ["external/SDL/LICENSE.txt: the licence text is not in out.txt"]
 
 
+def test_verify_finds_a_cut_section_whose_first_line_another_licence_shares(tmp_path):
+    vorbis = "| `src/Modules/stb/stb_vorbis.c` | stb_vorbis | 1 | MIT | `src/Modules/stb/stb_vorbis.c` (end of file) | ships |\n"
+    make_tree(tmp_path, ROWS + vorbis)
+    write(tmp_path, "src/Modules/stb/stb_vorbis.c", STB_TAIL)
+    out = tmp_path / "out.txt"
+    assert bundle.build(tmp_path, out, None, None) == []
+    text = out.read_text()
+    heading = "Licence file: src/Modules/stb/stb_image.h (end of file)\n"
+    start = text.index(heading)
+    out.write_text(text[:start] + text[text.index("Licence file:", start + len(heading)):])
+    assert bundle.verify(tmp_path, out, None, None) == [
+        "src/Modules/stb/stb_image.h (end of file): the licence text is not in out.txt"]
+
+
 def test_a_row_with_the_wrong_count_of_cells_is_an_error(tmp_path):
     make_tree(tmp_path, ROWS + "| `external/x` | X | 1 |\n")
     assert bundle.build(tmp_path, tmp_path / "out.txt", None, None) == ["THIRD_PARTY_NOTICES.md: external/x: 3 cells, expected 6"]

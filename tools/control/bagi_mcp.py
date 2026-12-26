@@ -100,6 +100,7 @@ def launch_app(
     project: str = "",
 ) -> dict[str, Any]:
     """Starts an app executable with the control API and connects to it (an app started earlier by this server is stopped).
+    Its whole run, in either mode, has values of `bagi.store` of its own: the person's saved values are neither read nor changed.
 
     exe: path of the built app, relative to where this server runs (the repository root) or absolute.
     preset, app: instead of exe, the CMake preset that built it and the name of the program (build/<preset>/bin/<app>). Give exe or both of these.
@@ -204,7 +205,7 @@ def reset(options: dict[str, Any] | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
-    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them.
+    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them and paused.
 
     The scene follows the state only through frames, so step after perform_action, reset or set_state before a screenshot.
     On the real clock it waits for that many frames instead and ignores dt.
@@ -214,13 +215,14 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def play() -> dict[str, Any]:
-    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
+def play(paused: bool | None = None) -> dict[str, Any]:
+    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {paused, playState: "Play", testValues}.
 
-    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. An app in the Play run mode answers
-    not_editor: it always plays.
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. paused=True holds the app, paused=False
+    releases it (manual_clock on the manual clock), also one that plays already. An app in the Play run mode answers not_editor: it always plays.
+    `unsaved` names documents with unsaved edits, which the game reads as saved (doc_save).
     """
-    return session.call("play")
+    return session.call("play", given(paused=paused))
 
 
 @server.tool()
@@ -347,13 +349,14 @@ def run_until(
 
 @server.tool()
 @reports_errors
-def screenshot(max_size: int | None = None) -> Image:
-    """A PNG of the app after one more frame (needs an app launched headless on the software renderer).
+def screenshot(max_size: int | None = None) -> list[str | Image]:
+    """A PNG of the app after one more frame (needs an app launched headless on the software renderer), then a note when the picture lacks something (3D).
 
     max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024).
     """
-    png, _size = session.screenshot(max_size)
-    return Image(data=png, format="png")
+    png, about = session.screenshot(max_size)
+    image = Image(data=png, format="png")
+    return [image, about["note"]] if "note" in about else [image]
 
 
 @server.tool()
@@ -392,6 +395,26 @@ def ui_tree() -> dict[str, Any]:
     name. An element deeper than 100 levels has `truncated` and no children.
     A text field has text (its value), bind, action, disabled, focused, caret (in code points) and anchor (with a selection), and composition,
     placeholder and maxLength when set.
+    A scroll view (type UIScrollView) has scroll: {axis, offset, maxOffset, contentExtent, viewExtent, moving, snap}; an element cut away whole by it
+    has clipped: true. ui_click refuses such an element: turn wheel_at over the view, step and ask again.
+    A list (type UIListView) is a scroll view and has list: {bind, count, first, shown, columns}. Only the items near the view exist: its children are
+    those, each with index (which item it shows); wheel_at over the list, step and ui_tree shows others.
+    A tree view (type UITreeView) is a list of its visible rows and also has treeView: {multiSelect, renaming?}; each row has node (its key), depth,
+    selected and, with children, expanded. ui_click with node reaches any node.
+    A table (type UITable) has table: {columns: [{name, width, resizable, sortKey?, sort?: asc|desc}]}; its children are the header row and a list of
+    the rows. A header cell and a row cell have column (the column's name). ui_click with index presses inside that row, without it a header cell;
+    drag_at from just inside the right edge of a header cell resizes its column.
+    A chart (an element with a UIChartComponent) has chart: {series: [{data, label, count, last?: {x, y}}], x: {min, max}, y: {min, max}, moved, heatmap?,
+    pointer?}: the points of each series, its newest one and the ranges of the axes, as the data is at the call; moved is true while the ranges are what a
+    zoom or a drag left. heatmap: {data, columns, rows, min?, max?}: the grid drawn (0 columns while there is none) and the values of the ends of its
+    colours. pointer, while the pointer is over the plot: {x, y, points: [{data, x, y}], cell?: {column, row, value}}: what the readout shows, in data
+    units; column and row count from 0 (a script counts from 1). click_at shows it at a point, wheel_at zooms and drag_at pans a chart with zoom;
+    step, then ask.
+    Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
+    {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
+    windows at the top is the window stack of the app: {stack: [ids, the top last], queue: [{window, value}]}, as it is now. A layer of windows
+    (type UIWindowLayer) lists them in draw order, visible says which are open, and WindowDim is its dim under the top one. An element whose click opens or
+    closes a window has window: {open, close}, "" for the one it leaves alone; ui_click presses it by its name.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")
@@ -399,12 +422,27 @@ def ui_tree() -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> dict[str, Any]:
+def ui_click(
+    name: str,
+    canvas: str | None = None,
+    at: float | None = None,
+    index: int | None = None,
+    node: str | None = None,
+    expand: bool | None = None,
+    select: str | None = None,
+    rename: bool | None = None,
+) -> dict[str, Any]:
     """Presses the left mouse button on the middle of the visible button, toggle or slider called `name`, like a user, and answers where it clicked.
 
     canvas: the scene node of the canvas, when several canvases have an element of that name.
+    index: the item of a list (see ui_tree) to look for `name` in; the name may be the item's own. An item the list does not show is not_clickable (turn
+    wheel_at over the list, step, ask again), an index past the count not_found. Without it the first clickable element of the name is pressed.
     at: a number from 0 to 1, where along the element's width to press (default 0.5, the middle; anything else is invalid_params and nothing is pressed). This is
     how to set a slider: 0 asks for its minimum, 1 for its maximum, in between a value on its step grid; the answer's `value` is the text that came out.
+    node: the key of a node of the tree view called `name`: expands its ancestors, scrolls its row into view and presses the row right of its indent. With one
+    of expand (true or false: sets the expansion), select ("add", "remove", "toggle" or "range", as a modified click) and rename (true: then step() and
+    ui_type() with no name) it does that and presses nothing. The answer adds node, index (the row) and expanded; action and value are the choice's. Not with
+    index; a node the tree does not have is not_found, a hidden or disabled tree not_clickable.
     An element that cannot be pressed is an error:
     not_found (no such element), not_clickable (hidden, not a button, covered by another element, or its canvas takes no input; the message says
     which), no_scene, no_active_app (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
@@ -419,18 +457,40 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
         params["canvas"] = canvas
     if at is not None:
         params["at"] = at
+    if index is not None:
+        params["index"] = index
+    if node is not None:
+        params["node"] = node
+    if expand is not None:
+        params["expand"] = expand
+    if select is not None:
+        params["select"] = select
+    if rename is not None:
+        params["rename"] = rename
     return session.call("ui_click", params)
 
 
 @server.tool()
 @reports_errors
-def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool = False, canvas: str | None = None) -> dict[str, Any]:
+def ui_back() -> dict[str, Any]:
+    """Presses Back as a phone does, and answers {taken}: the top window that the screen shows closes, else the app's own Back handlers are asked.
+
+    taken false: there was nothing to close, and the app does not quit as a phone's would. Step a frame after it, then read ui_tree.
+    Errors: no_active_app (the scenes are edited: play() first).
+    """
+    return session.call("ui_back")
+
+
+@server.tool()
+@reports_errors
+def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool = False, canvas: str | None = None, index: int | None = None) -> dict[str, Any]:
     """Types into a text field like a person, and answers {canvas, element, focused, text}: the field after the last key.
 
     name: the field to click first (the caret then goes to its end); without it the field that has the focus is typed into.
     clear: empties the field first. text: typed at the caret. keys: pressed after the text, in order: Backspace, Delete, Left, Right, Home, End, Enter
     (submits: the field's action is emitted), Escape, SelectAll, Shift+Left, Shift+Right, Shift+Home, Shift+End. What follows the loss of the focus is
     ignored. The field's filter and length limit apply, so read `text` in the answer. canvas: the scene node of the canvas, when the name is not unique.
+    index: with name, the item of a list to look for the field in (as for ui_click).
     Errors: no_scene, not_found, not_clickable (hidden, covered, disabled...; the message says which), not_text_field, no_focus, invalid_params.
     """
     params: dict[str, Any] = {}
@@ -438,6 +498,8 @@ def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | 
         params["name"] = name
     if canvas is not None:
         params["canvas"] = canvas
+    if index is not None:
+        params["index"] = index
     if clear:
         params["clear"] = True
     if text is not None:
@@ -450,8 +512,9 @@ def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | 
 @server.tool()
 @reports_errors
 def scene_tree(node: OptionalNodeRef = None, limit: int | None = None) -> dict[str, Any]:
-    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.
+    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated, view?}.
 
+    view is {width, height}: the default view of the scene in scene units, absent for a scene with none (then a unit is an output pixel).
     A path is the names from below the scene root joined by '/' ("Board/Cell[2]"): a segment that ends in [n] is the n-th (from 0) child of that name, without
     it the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it
     may name another node, so list the tree again.
@@ -491,6 +554,8 @@ def scene_find(
 def scene_get(node: NodeRef, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
+    A RigidBodyComponent with a simulated body also answers `live` {angularVelocity, awake, linearVelocity}: what it has reached, while `fields` keeps what was written.
+
     node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
     `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").
@@ -512,10 +577,12 @@ def scene_set(node: NodeRef, component: str, path: str, value: bool | int | floa
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
+    A vector of three (a script's vector field too) takes "x,y,z"; a rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a
+    NodeRef, a script's node field) takes the node's path or id, "" clears it.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,
-    out_of_range, read_only, hidden, interning. A refused write changes nothing.
+    out_of_range, read_only, hidden, interning, generated_node (a reference to a node made at run time). A refused write changes nothing.
     """
     params: dict[str, Any] = {"node": node, "component": component, "path": path, "value": value}
     if index is not None:
@@ -543,13 +610,16 @@ def scene_set_node(node: NodeRef, layer: int) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_add_node(name: str, parent: OptionalNodeRef = None, index: int | None = None) -> dict[str, Any]:
-    """Adds an empty node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
+def scene_add_node(
+    name: str, parent: OptionalNodeRef = None, index: int | None = None, layer: int | None = None, components: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Adds a node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
 
+    layer is its draw layer; components are entries as scene_snapshot writes them ({type, ...fields}; a field left out has its default), all or nothing.
     One step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
-    Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
+    Errors: no_scene, node_not_found, generated_node, interning, invalid_params, bad_snapshot, unknown_type, component_exists, read_only, hidden.
     """
-    return session.call("scene_add_node", given(name=name, parent=parent, index=index))
+    return session.call("scene_add_node", given(name=name, parent=parent, index=index, layer=layer, components=components))
 
 
 @server.tool()
@@ -587,22 +657,33 @@ def scene_rename_node(node: NodeRef, name: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_duplicate_node(node: NodeRef, name: str | None = None) -> dict[str, Any]:
+def scene_duplicate_node(
+    node: NodeRef,
+    name: str | None = None,
+    count: int | None = None,
+    step: dict[str, float] | None = None,
+    columns: int | None = None,
+    rowStep: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
 
-    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives it that name instead (the rules of scene_rename_node), inside the same step.
-    One step of the scene edit history: undo removes the copy, redo brings it back with the same ids. Instead of scene_add_node, scene_add_component and
-    scene_set for each field. The root cannot be copied. Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params.
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on, and the answer's node is its path; `name` gives every copy that name instead (the
+    rules of scene_rename_node).
+    count: that many copies (1 to 256), in order after the node; the answer adds copies: [{id, node}]. step {x, y, z?} is added to the place of the
+    TransformComponent for each next copy. columns with step and rowStep fill a grid, the node itself in its first cell.
+    One step of the scene edit history: undo removes the copies, redo brings them back with the same ids. The root cannot be copied.
+    Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params (also a step for a node with no TransformComponent).
     """
-    return session.call("scene_duplicate_node", given(node=node, name=name))
+    return session.call("scene_duplicate_node", given(node=node, name=name, count=count, step=step, columns=columns, rowStep=rowStep))
 
 
 @server.tool()
 @reports_errors
 def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
-    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
+    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, index, node}.
 
-    A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
+    A node that holds the type already is component_exists, unless the type allows several (ScriptComponent): the new one comes after those, `index` being
+    its place among them. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
     return session.call("scene_add_component", {"node": node, "type": component})
 
@@ -610,11 +691,23 @@ def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_remove_component(node: NodeRef, component: str, index: int | None = None) -> dict[str, Any]:
-    """Removes the first component of a type from a node. Answers {component, id, node}.
+    """Removes a component from a node: the one `index` names among those of its type (from 0; none: the first). Answers {component, id, node}.
 
-    An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    Only a type that allows several (ScriptComponent) takes another index than 0 (invalid_params). Errors: no_scene, node_not_found, component_not_found,
+    generated_node, invalid_params.
     """
     return session.call("scene_remove_component", given(node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def scene_move_component(node: NodeRef, component: str, to: int, index: int | None = None) -> dict[str, Any]:
+    """Moves a component to the place `to` (from 0) among those of its type on a node; the scripts of a node run in this order. Answers {component, id, index, node}.
+
+    `index` names the one that moves (from 0; none: the first). Only a type that allows several (ScriptComponent) has a place but 0. One step of the scene
+    edit history; the place it holds already is no step. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    """
+    return session.call("scene_move_component", given(node=node, component=component, to=to, index=index))
 
 
 @server.tool()
@@ -659,13 +752,26 @@ def scene_put(node: OptionalNodeRef, snapshot: dict[str, Any]) -> dict[str, Any]
     """Makes a node and what is below it match a snapshot entry (read with scene_snapshot, edit, put back), all or nothing, as one history step.
 
     A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default.
-    guide("content") shows the shape.
+    guide("content") shows the shape. A rotation also takes degrees: a number about Z or "x,y,z".
     `node` is required: pass null for the scene root. Answers {added, changed, id, node, scene}; changed false is no step. Errors: no_scene, node_not_found,
     generated_node, interning, read_only, hidden, unknown_type, component_exists, bad_snapshot, invalid_params.
     """
     params = given(snapshot=snapshot)
     params["node"] = node
     return session.call("scene_put", params)
+
+
+@server.tool()
+@reports_errors
+def scene_import_layout(file: str, parent: OptionalNodeRef = None, name: str | None = None) -> dict[str, Any]:
+    """Makes the nodes of a layout .glb (a level laid out in Blender) in the active scene, or updates them by name when imported again.
+
+    file: a virtual path under assets/ ending .glb, never a path of this machine. parent: a path or id (none: the scene root). name: the node below `parent` that
+    holds the layout (none: the file's name). Answers {added, changed, id, kept, node, skipped: [{name, reason}], updated}: read `skipped`; `kept` are nodes no
+    node of the file is, left alone. No node or component is removed. One step of the scene edit history; an unchanged file records none (changed false).
+    content_validate is yours to call. Errors: no_scene, node_not_found, generated_node, interning, bad_layout, invalid_params.
+    """
+    return session.call("scene_import_layout", given(file=file, parent=parent, name=name))
 
 
 @server.tool()
@@ -761,24 +867,27 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 
 @server.tool()
 @reports_errors
-def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
+def doc_list(kind: str | None = None, scope: str | None = None, creatable: bool | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
     kind keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). scope keeps `app` (the app's content, the default here), `editor` (the
-    editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
+    editor's own panel configs) or `all`. creatable=true lists instead the kinds of content file, {kinds: [{create?, path, of?, reason?}]}: a kind with `create` is
+    made by doc_open, the others say why not. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind)})
+    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind, creatable=creatable)})
 
 
 @server.tool()
 @reports_errors
-def doc_open(path: str) -> dict[str, Any]:
-    """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
+def doc_open(path: str, create: str | None = None, of: str | None = None) -> dict[str, Any]:
+    """Opens a content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
-    A file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,
-    unsupported_kind, invalid_params.
+    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "screen", "material",
+    "node", "bindings" or "config", as doc_list(creatable=true) pairs each with its path. `of` is a material's shader. It refuses a path or a config name that
+    is taken, and writes nothing then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind,
+    invalid_params, save_failed.
     """
-    return session.call("doc_open", {"path": path})
+    return session.call("doc_open", {"path": path, **given(create=create, of=of)})
 
 
 @server.tool()
@@ -787,7 +896,8 @@ def doc_get(document: str, path: str, node: OptionalNodeRef = None, component: s
     """Reads one value of a document: {document, path, value}.
 
     The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as scene_get
-    does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. Errors: not_editor, unknown_document,
+    does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. A listed document that is not open is
+    opened by the read, a scene that is not shown is not. Errors: not_editor, unknown_document,
     not_editable, invalid_params, not_found, not_a_value, node_not_found, component_not_found, invalid_path.
     """
     return session.call("doc_get", given(document=document, path=path, node=node, component=component, index=index))
@@ -900,7 +1010,7 @@ def set_property(root: str, path: str, value: bool | int | float | str) -> dict[
 @server.tool()
 @reports_errors
 def call_method(root: str, method: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments).
+    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments); a node is its scene_tree id, a component {node, component}.
 
     Errors: unknown_root, no_object, unknown_function, not_callable, const_object, bad_arguments, interning, invalid_params.
     """
@@ -934,7 +1044,8 @@ def describe_type(name: str, fields: list[str] | None = None) -> dict[str, Any]:
     """Describes one reflected type: {name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}.
 
     An allFields entry is {name, type, owner, attributes}: range, read only, hidden. fields adds members: methods, allEvents, derived (the direct derived
-    types) and help (the help text of the fields that have one). Errors: unknown_type, invalid_params (an unknown argument too).
+    types), help (the help text of the fields that have one) and example (of a component, UI element or UI component class: a new object with its default
+    values as scene_put and scene_add_node take it). Errors: unknown_type, invalid_params (an unknown argument too).
     """
     return session.call("describe_type", given(name=name, fields=fields))
 
@@ -968,8 +1079,8 @@ def script_read(path: str) -> dict[str, Any]:
 def script_guide(type: str = "") -> str:
     """The guide of the Luau script API of this app; read it before you write a script.
 
-    With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
-    to the elements of a UI canvas.
+    With no type: the index of the roots, global events and components this app has, with their fields, and the paths to the elements of a UI
+    canvas. How a script runs, with a worked example, is guide("scripts").
     type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
     """
     return bagi_scripts.script_guide(session.call, type)
@@ -977,16 +1088,17 @@ def script_guide(type: str = "") -> str:
 
 @server.tool()
 @reports_errors
-def script_write(path: str, text: str) -> dict[str, Any]:
-    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read script_guide first.
+def script_write(path: str, text: str, old: str | None = None) -> dict[str, Any]:
+    """Writes a Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read guide("scripts") and script_guide first.
 
-    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
+    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. old: change one piece instead:
+    text replaces the single place of the existing file that holds old, and the rest stays. The file is on disk at once:
     it is no edit of the scene, so no undo takes it back. created: there was no such file. swapped: a running or loaded script took
     the new code. error: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so
     fix it and write again. A script runs only when a ScriptComponent's field `script` names it (scene_add_component, scene_set) and the scene plays.
-    Errors: invalid_params (the path or the size; nothing is written), write_failed.
+    Errors: invalid_params (the path, the size, or an old that is not in the file exactly once; nothing is written), write_failed.
     """
-    return session.call("script_write", {"path": path, "text": text})
+    return session.call("script_write", given(path=path, text=text, old=old))
 
 
 @server.tool()
@@ -1027,6 +1139,26 @@ def script_profile(enable: bool | None = None, reset: bool | None = None, limit:
 
 @server.tool()
 @reports_errors
+def script_state(
+    node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None, index: int | None = None, script: str | None = None
+) -> dict[str, Any]:
+    """Reads or sets what the running script of a node keeps in `self`, while the app plays: how to check a mechanic and to set up a rare case.
+
+    node: a path or id of a node with a ScriptComponent. A node with several takes `index` (from 0, their order on the node) or `script` (the file, the first
+    of two), not both; with neither it is invalid_params, the message listing the files in order.
+    No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and the class defaults it has not written, functions left
+    out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an array; depth, entries and text are bounded. member: a path as
+    bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member, value}. With value it is written into `self` of this instance only
+    and the next frame runs with it; {x, y, z} over a vector stays a vector; a member that holds a node, component or function is refused; `created` says
+    that nothing was there before. remove=True takes the member out (a null value is
+    not sent). A `local` of the script is out of reach. Errors: no_active_app while the scenes are edited, node_not_found, component_not_found,
+    script_not_started (step a frame first), invalid_path, too_long, not_found, not_a_value, read_only, type_mismatch, out_of_range, invalid_params.
+    """
+    return session.call("script_state", given(node=node, member=member, value=value, remove=remove, index=index, script=script))
+
+
+@server.tool()
+@reports_errors
 def click_at(
     x: float, y: float, space: str = "output", button: str = "left", which: int | None = None
 ) -> dict[str, Any]:
@@ -1048,6 +1180,75 @@ def click_at(
     if which is not None:
         params["which"] = which
     return session.call("click_at", params)
+
+
+@server.tool()
+@reports_errors
+def key_down(key: str) -> dict[str, Any]:
+    """Holds a key as the keyboard does: its bindings of InputActions act and the app hears the key. Answers, in the shape of input_state, what the key is bound
+    to and what is held now.
+
+    key: an SDL scancode name, the one InputActions.xml takes ("Space", "Left", "A"): a place on the keyboard whatever its layout. No text is typed (that is
+    ui_type) and ImGui is not involved (imgui_key). The key stays down, through a pause too, until key_up or a stop. A name that is no key is invalid_params;
+    while the scenes are edited it is no_active_app.
+    """
+    return session.call("key_down", {"key": key})
+
+
+@server.tool()
+@reports_errors
+def key_up(key: str) -> dict[str, Any]:
+    """Releases a key that key_down holds and answers as key_down does. key: the name given to key_down."""
+    return session.call("key_up", {"key": key})
+
+
+@server.tool()
+@reports_errors
+def input_action(name: str, state: str | None = None, value: float | None = None) -> dict[str, Any]:
+    """Presses, holds or releases an action, or sets an axis, by its name, with no key. Answers, in the shape of input_state, that name and what is held now.
+
+    name: an action or axis of InputActions.xml (input_state lists them), or an action a button sends, which can only be pressed. state, for an action: "press"
+    (default: its ActionEvent once, nothing held), "down" or "up". value, for an axis: -1 to 1, held until another; 0 releases. An unknown name, or a member
+    the name does not take, is invalid_params; a press while the scenes are edited is no_active_app.
+    """
+    return session.call("input_action", given(name=name, state=state, value=value))
+
+
+@server.tool()
+@reports_errors
+def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str, Any]:
+    """Plays keys, actions and frames in one call, in order: the way to play a game through without a call per press and step.
+
+    steps: 1 to 256 objects. Each holds one key ({"key": "Space"}, as key_down) or one action or axis ({"name": "Jump"}, {"name": "MoveX", "value": -1}, as
+    input_action) or nothing, for hold frames (default 1), releases it, runs wait frames (default 1, 0 allowed), and does that times times (default 1); at most
+    1800 frames in all, (hold + wait) * times summed. dt as in step. Every step is checked before anything is pressed. Answers after the last frame {done,
+    played, frames, paused, the clock}; a script error or the end of the Play stops it with done false, stoppedAt (the index of the step) and scriptErrors.
+    scriptWarnings come in the answer too and stop nothing. Nothing it pressed stays held.
+    It clicks nothing: use ui_click or click_at between calls. To hold a key across it, call key_down before and key_up after; a step that plays that key
+    releases it. Errors: invalid_params, and no_active_app while the scenes are edited.
+    """
+    return session.call("input_play", given(steps=steps, dt=dt))
+
+
+@server.tool()
+@reports_errors
+def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool | None = None) -> dict[str, Any]:
+    """Moves the mouse for the mouse axes of InputActions.xml (mouse look) and captures or releases the cursor. Answers in the shape of input_state.
+
+    dx, dy: window units, +x right and +y down; the movement of the next game frame, added to what else waits for it, so step before reading what it turned.
+    capture: true asks to hide and lock the cursor, false gives it back. cursorCaptured of the answer says whether it is in effect: on the manual clock (the
+    default of launch_app) or in a pause it stays false while cursorRequested is true, and dx and dy reach the axes all the same. In the editor a left click
+    on the Viewport image in Play grants it, by a person or by imgui_click where this server has that tool. One of the three has to be given; a movement or
+    capture true while the scenes are edited is no_active_app.
+    """
+    return session.call("mouse_move", given(dx=dx, dy=dy, capture=capture))
+
+
+@server.tool()
+@reports_errors
+def input_state() -> dict[str, Any]:
+    """The mapped actions and axes and what is held now: {actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}."""
+    return session.call("input_state")
 
 
 @server.tool()
@@ -1142,8 +1343,9 @@ def frame_stats(frames: int = 1) -> dict[str, Any]:
     submissions, inside whichever stage flushed), gpuMs (the GPU time of the newest finished frame, some frames old; 0: no value, either
     a backend without GPU time or a frame its driver gave none for), drawCalls, triangles, textureSwitches (the engine's draws; ImGui's are the counters
     "ImGui draw calls" / "ImGui triangles"), culledInstances, culledShadowInstances (3D mesh instances culling left out of the picture and of the
-    shadow map), localLights, droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the
-    instances more lights reach than one takes), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
+    shadow map), groupedInstances (those of instance sets drawn into the picture; a set's culled groups count in the two above too), localLights,
+    droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the instances more lights reach
+    than one takes), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
     driver's, which are driverAllocCount and driverAllocBytes), liveBytes (0 unless the app was built with ENGINE_PROFILER_ALLOC,
     allocTracking says), arenaUsedBytes, arenaPeakBytes, arenaOverflows (the memory arenas, summed), poolLiveBlocks, poolPageBytes (the block
     pools, summed; a pool shared by threads lags by a few calls) and counters (named values set during the frame). arenas and pools list each arena (name, capacity, used, peak, overflows, chunks) and each block
@@ -1242,6 +1444,27 @@ def record_start(path: str, expect: str = "minimal") -> dict[str, Any]:
 def record_stop() -> dict[str, Any]:
     """Ends the recording and writes the scenario file: answers its path and the number of calls in it."""
     return session.stop_recording()
+
+
+@server.tool()
+@reports_errors
+def state_dump(path: str) -> dict[str, Any]:
+    """Saves the moment of the running app to a file, so that state_load returns to it: {app, path, unsaved: [{what, why}]}.
+
+    The file holds the scenes with the nodes made while playing, the clock, the UI variables and the windows; `unsaved` says what it does not
+    hold, which does not come back. path: a file on the app's machine ending in .state.xml; an existing one is replaced.
+    """
+    return session.call("state_dump", {"path": path})
+
+
+@server.tool()
+@reports_errors
+def state_load(path: str) -> dict[str, Any]:
+    """Loads a file of state_dump over the running app, which goes on from that moment: {app, unsaved: [{what, why}]}.
+
+    Only the build and the app that wrote it read it. A refused file leaves the app as it was. path: as given to state_dump.
+    """
+    return session.call("state_load", {"path": path})
 
 
 @server.tool(name="quit")

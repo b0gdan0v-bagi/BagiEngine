@@ -4,7 +4,10 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -91,6 +94,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetSceneEditHistory().Clear();
                 _manager.Reset();
                 RemoveDirectory(_folder);
             }
@@ -192,6 +196,18 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(box.GetComponent<TransformComponent>()).GetPosition2D().x, kEditedX);
         SceneNode& reloadedPanel = Require(FindNodeBelow(main.GetRootNode(), "Panel"));
         EXPECT_EQ(Require(Require(reloadedPanel.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Title"_intern)).style.rect.x, UILength::Px(kEditedTitleX));
+    }
+
+    TEST_F(SceneSaveControlTest, ASaveByAClientIsRecordedAsAWriteOfTheSceneFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+
+        _service.Post(MakeRequestText(1, "scene_save", {}), [](const String&) {}, agent);
+        _service.Drain();
+
+        ASSERT_EQ(_service.FileTouches().Size(), 1u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "config/SceneConfig.xml");
+        EXPECT_TRUE(_service.FileTouches().At(0).savedOnly) << "a save alone asks for no decision";
     }
 
     TEST_F(SceneSaveControlTest, ANodeElementUnderAnotherNameIsSavedAsOneNodeHoweverOftenItIsSaved) {

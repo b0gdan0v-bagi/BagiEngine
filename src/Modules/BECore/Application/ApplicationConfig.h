@@ -26,11 +26,15 @@ namespace BECore {
     /// The value of `taskFrameBudgetMs` that leaves the default frame budget of TaskManager as it is
     inline constexpr double kNoTaskFrameBudget = -1.0;
 
+    /// The colour a frame is opened with when the config has no `clearColor`
+    inline constexpr Color kDefaultClearColor{20, 20, 100, 255};
+
     /**
      * @brief The root attributes of config/ApplicationConfig.xml, read through the reflection.
      *
      * `type`, `renderer` and `path` say which ApplicationFabric starts, which renderer it creates and where its window config is;
-     * `fallbackRenderer` is the renderer a fabric creates when `renderer` cannot start on this machine (empty: the start fails);
+     * `fallbackRenderer` is the renderer a fabric creates when `renderer` cannot start on this machine or is not in the build (empty: the
+     * start fails);
      * `mode` asks for the run mode (RunMode.h); `control`, `controlPort`, `manualClock` and `headless` are the settings of the control
      * API (ControlSettings.h, the command line is applied over them); `taskFrameBudgetMs` is the time per frame, in milliseconds, that a
      * single-thread build gives to the background tasks (TaskManager::SetFrameBudget; a negative or missing value keeps the default of
@@ -55,7 +59,7 @@ namespace BECore {
         BE_REFLECT_FIELD double _taskFrameBudgetMs = kNoTaskFrameBudget;
         BE_REFLECT_FIELD uint32_t _physicsThreads = 0;
         BE_REFLECT_FIELD FileWatchSetting _fileWatch = FileWatchSetting::Auto;
-        BE_REFLECT_FIELD Color _clearColor{20, 20, 100, 255};
+        BE_REFLECT_FIELD Color _clearColor = kDefaultClearColor;
         BE_REFLECT_FIELD FramePacingSettings _framePacing;
         BE_REFLECT_FIELD AssetSettings _assets;
     };

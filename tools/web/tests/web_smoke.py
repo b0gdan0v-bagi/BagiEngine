@@ -87,6 +87,12 @@ The page is opened with `?fullscreen=0` (the switch of the shell, web/shell.html
 fullscreen and resize the canvas under checks 3 and 5. So the smoke does not exercise the first-tap request, the toggle button or the
 orientation lock (a real phone does).
 
+ 12. a page without a WebGPU device still draws: two more runs of a browser of their own, each in a fresh profile, with an init
+     script that leaves the page no `navigator.gpu`, or an adapter that refuses the device (web/webgpu_device.js). Each draws its
+     first frame and has no console error outside the allow-list. The report says whether the engine's line about the fallback
+     renderer was seen (a page whose config names WebGL has none to fall from, so that is no failure). The --selftest page has no
+     renderer, and --no-fallback-check leaves the check out.
+
 The report also prints `window.crossOriginIsolated`, `typeof SharedArrayBuffer`, `devicePixelRatio`, the CSS size and the backing
 store of the canvas, and whether the input was a click or a tap. The server is serve.py's own, with the isolation decision it
 makes for a real run (switch, then manifest.json `threads`, then on): a threaded dist/ is served with the two headers.
@@ -131,7 +137,7 @@ import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TypeVar
 
 TOOLS_DIR = Path(__file__).resolve().parents[2]
 SHELL_PATH = TOOLS_DIR.parent / "web" / "shell.html"
@@ -212,6 +218,18 @@ EDITS_APPLY_FIRST_VERDICT = "new"
 EDITS_APPLY_SECOND_VERDICT = "unchanged"
 EDITS_APPLY_CHECKOUT_NAME = "game"
 EDITS_EXPORT_ZIP_NAME = "export.zip"
+# Check 12: the two ways an init script leaves the page without a WebGPU device before web/webgpu_device.js asks for it, and the
+# warning of SDL3ApplicationFabric when a renderer gives way to the config's fallback
+FALLBACK_SCRIPTS = {
+    "no-webgpu": "Object.defineProperty(navigator, 'gpu', {configurable: true, get: () => undefined});",
+    "device-refused": """(() => {
+    const refuse = () => Promise.reject(new DOMException('refused on purpose', 'OperationError'));
+    const adapter = {features: new Set(), requestDevice: refuse};
+    const gpu = {requestAdapter: () => Promise.resolve(adapter)};
+    Object.defineProperty(navigator, 'gpu', {configurable: true, get: () => gpu});
+})();""",
+}
+FALLBACK_CONSOLE_PATTERN = r"drawing with the fallback '"
 # Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
 # holds. The export is tried again while the ring (which runs only while the overlay is open) has too few frames
 STATS_CONSOLE_PATTERN = r"Profiler: stats build"
@@ -232,8 +250,9 @@ SELFTEST_ANIMATION_FRAMES = 20  # the frames the click's animation of the on-dem
 # of the viewport the resize step keeps
 ON_DEMAND_REST_SECONDS = 3.0
 ON_DEMAND_SHRINK = 0.75
-# The init script of check 10: counts the calls that put something on a canvas (2d only for the --selftest page) and stands in for a
-# tab that is hidden and shown, which a headless browser has none of. Emscripten reads both properties when the event comes
+# The init script of check 10: counts the calls that put something on a canvas (WebGL; WebGPU with the passes it begins, since a
+# frame may only clear; 2d for the --selftest page) and stands in for a tab that is hidden and shown, which a headless browser has
+# none of. Emscripten reads both properties when the event comes
 ON_DEMAND_INIT_SCRIPT = """(() => {
     window.bagiDrawCalls = 0;
     const count = (type, names) => {
@@ -251,6 +270,8 @@ ON_DEMAND_INIT_SCRIPT = """(() => {
     const webgl = ["clear", "drawArrays", "drawElements"];
     count("WebGLRenderingContext", webgl);
     count("WebGL2RenderingContext", [...webgl, "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]);
+    count("GPURenderPassEncoder", ["draw", "drawIndexed", "drawIndirect", "drawIndexedIndirect"]);
+    count("GPUCommandEncoder", ["beginRenderPass"]);
     count("CanvasRenderingContext2D", ["fillRect"]);
     let hidden = false;
     Object.defineProperty(document, "hidden", {configurable: true, get: () => hidden});
@@ -529,6 +550,8 @@ class BrowserRun:
     stats_summary: str = ""  # what check 9 saw in the trace, for the report
     on_demand_problems: list[str] | None = None  # check 10, made by check_on_demand (None: not made)
     on_demand_summary: str = ""  # the draw calls of the steps of check 10, for the report
+    fallback_problems: list[str] | None = None  # check 12, made by check_fallback (None: not made)
+    fallback_summary: str = ""  # which runs of check 12 showed the engine's fallback line, for the report
 
 
 @dataclass
@@ -698,6 +721,16 @@ class OnDemandRun:
 
 
 @dataclass
+class FallbackRun:
+    """Check 12: one page left without a WebGPU device in the way `mode` names."""
+
+    mode: str
+    started: bool = False  # it drew a frame
+    console: list[ConsoleEntry] = field(default_factory=list)
+    page_errors: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Options:
     dist: Path | None
     selftest: bool
@@ -720,6 +753,7 @@ class Options:
     query: list[tuple[str, str]] = field(default_factory=list)
     click_check: bool = True
     edits: bool = False
+    fallback_check: bool = False
 
 
 # ----- command line -----
@@ -782,6 +816,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "'cannot judge'")
     parser.add_argument("--no-saves-check", action="store_true",
                         help="leave out check 8 (the save folder survives a reload): for a dist built without web/saves.js; the --selftest page has no module")
+    parser.add_argument("--no-fallback-check", action="store_true",
+                        help="leave out check 12 (a page without a WebGPU device still draws); the --selftest page has no renderer")
     parser.add_argument("--stats", action="store_true",
                         help="also run check 9 (the overlay and the trace download of a web-release-stats build; the --selftest page imitates them)")
     parser.add_argument("--on-demand", action="store_true",
@@ -824,7 +860,7 @@ def parse_options(argv: list[str] | None = None) -> Options:
     return Options(args.dist, args.selftest, args.click, args.viewport, args.timeout, args.settle, args.allow_console,
                    args.chromium_arg, args.selftest_fault, args.browser_channel, args.executable_path, args.device_scale_factor,
                    args.touch, args.expect_console, not args.no_upload_check, not args.no_saves_check and not args.selftest, args.stats,
-                   args.on_demand, args.query, not args.no_click_check, args.edits)
+                   args.on_demand, args.query, not args.no_click_check, args.edits, not args.no_fallback_check and not args.selftest)
 
 
 # ----- judging: no browser needed -----
@@ -933,6 +969,8 @@ def evaluate(run: BrowserRun, allow_console: list[str] | None = None, expect_con
         problems.extend(run.stats_problems)
     if run.on_demand_problems:
         problems.extend(run.on_demand_problems)
+    if run.fallback_problems:
+        problems.extend(run.fallback_problems)
     return problems
 
 
@@ -1336,6 +1374,24 @@ def check_stats(run: StatsRun, allow_console: list[str] | None = None) -> list[s
     return problems
 
 
+def check_fallback(runs: list[FallbackRun], allow_console: list[str] | None = None) -> list[str]:
+    """Check 12 on what the browser runs showed: the reasons, empty when every page left without a WebGPU device drew a frame with no
+    error. Whether the engine said it fell back is no part of the verdict (summarize_fallback)."""
+    problems = []
+    for run in runs:
+        label = f"(12, {run.mode})"
+        if not run.started:
+            problems.append(f"{label}: the page did not draw a frame: without a WebGPU device it has to draw with its other renderer")
+        problems.extend(console_error_problems(label + ":", run.console, run.page_errors, allow_console or []))
+    return problems
+
+
+def summarize_fallback(runs: list[FallbackRun]) -> str:
+    """For the report line: in which runs the engine's line about the fallback renderer was seen."""
+    return ", ".join(f"{run.mode}: the fallback line "
+                     f"{'not seen' if unmatched_patterns(run.console, [FALLBACK_CONSOLE_PATTERN]) else 'seen'}" for run in runs)
+
+
 def on_demand_steps(run: OnDemandRun) -> list[tuple[str, OnDemandStep | None, bool]]:
     """The steps of check 10 in their order: (when, what the page did, whether it had to draw)."""
     press_word = "tap" if run.touch else "click"
@@ -1482,8 +1538,11 @@ def fetch_from(base_url: str) -> Callable[[str], tuple[int, str, bytes]]:
     return fetch
 
 
-def poll(grab: Callable[[], bytes], accept: Callable[[bytes], bool], timeout: float, interval: float | None = None,
-         now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> tuple[bytes, bool]:
+Polled = TypeVar("Polled")
+
+
+def poll(grab: Callable[[], Polled], accept: Callable[[Polled], bool], timeout: float, interval: float | None = None,
+         now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> tuple[Polled, bool]:
     """Calls `grab` until `accept` likes its result or `timeout` seconds are gone (at least one call is made).
 
     Returns the last result and whether it was accepted."""
@@ -1729,10 +1788,10 @@ class BrowserMissing(Exception):
 CHANNEL_MISSING_PATTERN = r"is not found at|Executable doesn't exist|distribution '[^']*' is not found"
 
 
-def launch_browser(playwright, options: Options):
-    """Starts the browser the options name. Raises BrowserMissing when that browser is absent; a browser that is there and does not
-    start is an ordinary exception."""
-    args = [*DEFAULT_CHROMIUM_ARGS, *options.chromium_args]
+def launch_browser(playwright, options: Options, base_args: tuple[str, ...] = DEFAULT_CHROMIUM_ARGS):
+    """Starts the browser the options name, with `base_args` before their own. Raises BrowserMissing when that browser is absent; a
+    browser that is there and does not start is an ordinary exception."""
+    args = [*base_args, *options.chromium_args]
     if options.executable_path is not None:
         if not options.executable_path.is_file():
             raise BrowserMissing(f"no browser at '{options.executable_path}'")
@@ -1924,27 +1983,28 @@ def run_saves_persistence(browser, url: str, options: Options) -> SavesPersistRu
     """Check 8 (a): write a file, flush, reload, read it back."""
     run = SavesPersistRun(written=list(secrets.token_bytes(SAVES_FILE_SIZE)))
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
-    if not game_draws(page, canvas, options.timeout):
-        run.error = "the game did not draw a frame (the module may not have run), so the save folder was not tried"
-        return run
-    answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, run.written, SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
-    if "error" in answer:
-        run.error = answer["error"]
-        return run
-    run.state = answer.get("state")
-    run.flush = answer.get("flush")
-    if run.state != "persistent" or run.flush is not None:
-        return run
-    page.reload(wait_until="load", timeout=options.timeout * 1000)
-    run.restarted = game_draws(page, canvas, options.timeout)
-    if not run.restarted:
-        return run
-    answer = page.evaluate(SAVES_READ_SCRIPT, SAVES_FILE_PATH)
-    run.state_after = answer.get("state")
-    if "bytes" in answer:
-        run.read_back = answer["bytes"]
-    elif run.state_after is None:
-        run.error = answer.get("error")
+    with contextlib.closing(page):  # as in run_fallback
+        if not game_draws(page, canvas, options.timeout):
+            run.error = "the game did not draw a frame (the module may not have run), so the save folder was not tried"
+            return run
+        answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, run.written, SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
+        if "error" in answer:
+            run.error = answer["error"]
+            return run
+        run.state = answer.get("state")
+        run.flush = answer.get("flush")
+        if run.state != "persistent" or run.flush is not None:
+            return run
+        page.reload(wait_until="load", timeout=options.timeout * 1000)
+        run.restarted = game_draws(page, canvas, options.timeout)
+        if not run.restarted:
+            return run
+        answer = page.evaluate(SAVES_READ_SCRIPT, SAVES_FILE_PATH)
+        run.state_after = answer.get("state")
+        if "bytes" in answer:
+            run.read_back = answer["bytes"]
+        elif run.state_after is None:
+            run.error = answer.get("error")
     return run
 
 
@@ -1952,12 +2012,13 @@ def run_saves_refused(browser, url: str, options: Options, mode: str) -> SavesRe
     """Check 8 (b), (c): the page starts with IndexedDB failing as `mode` says and keeps its saves in memory."""
     run = SavesRefusedRun(mode)
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors, SAVES_REFUSED_SCRIPTS[mode])
-    run.started = game_draws(page, canvas, options.timeout)
-    if not run.started:
-        return run
-    answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, list(range(SAVES_FILE_SIZE)), SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
-    run.state = answer.get("state")
-    run.error = answer.get("error")
+    with contextlib.closing(page):  # as in run_fallback
+        run.started = game_draws(page, canvas, options.timeout)
+        if not run.started:
+            return run
+        answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, list(range(SAVES_FILE_SIZE)), SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
+        run.state = answer.get("state")
+        run.error = answer.get("error")
     return run
 
 
@@ -1971,6 +2032,26 @@ def run_saves_checks(playwright_api, url: str, options: Options) -> list[str]:
         finally:
             browser.close()
     return check_saves(persist, refused, options.allow_console)
+
+
+def run_fallback(browser, url: str, options: Options, mode: str) -> FallbackRun:
+    """Check 12: one page that the init script of `mode` leaves without a WebGPU device."""
+    run = FallbackRun(mode)
+    page, canvas = open_game_page(browser, url, options, run.console, run.page_errors, FALLBACK_SCRIPTS[mode])
+    run.started = game_draws(page, canvas, options.timeout)
+    page.close()  # a page left open goes on drawing in software and slows the start of the next one
+    return run
+
+
+def run_fallback_checks(playwright_api, url: str, options: Options) -> tuple[list[str], str]:
+    """Check 12 in a browser of its own: the reasons and the report text about the fallback line."""
+    with playwright_api.sync_playwright() as playwright:
+        browser = launch_browser(playwright, options)
+        try:
+            runs = [run_fallback(browser, url, options, mode) for mode in FALLBACK_SCRIPTS]
+        finally:
+            browser.close()
+    return check_fallback(runs, options.allow_console), summarize_fallback(runs)
 
 
 def edits_file_bytes() -> list[int]:
@@ -2426,6 +2507,8 @@ def run_smoke(options: Options, playwright_api) -> int:
                     run.stats_problems, run.stats_summary = run_stats_checks(playwright_api, url, options)
                 if options.on_demand:
                     run.on_demand_problems, run.on_demand_summary = run_on_demand_checks(playwright_api, url, options)
+                if options.fallback_check:
+                    run.fallback_problems, run.fallback_summary = run_fallback_checks(playwright_api, url, options)
             except BrowserMissing as error:
                 named = options.browser_channel or options.executable_path
                 print(f"SKIP: the browser is not installed ({'the one you named' if named else 'playwright install chromium'}): {error}")
@@ -2479,6 +2562,10 @@ def run_smoke(options: Options, playwright_api) -> int:
               "IndexedDB refused the page still starts, in state memory, with its folder")
         for note in run.edits_notes:
             print(f"note: {note}")
+    if options.fallback_check:
+        print(f"ok: (12) a page without a WebGPU device still draws ({run.fallback_summary})")
+    else:
+        print("skip: (12) the fallback from WebGPU (--no-fallback-check, or the --selftest page, which has no renderer)")
     print("PASS")
     return EXIT_PASSED
 

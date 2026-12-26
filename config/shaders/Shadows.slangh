@@ -1,6 +1,6 @@
-// How a shadowed shader reads the shadow map of the directional light. A shader whose Frame block is the whole LitFrameConstants passes its
-// cascades and reads either kind of shadow; one whose block ends before them reads the fixed box alone, and MaterialPipelines does not use it
-// while the light has cascades
+// How a shadowed shader reads the shadow map of the directional light. A shader whose Frame block is LitFrameConstants up to the cascades at
+// least passes them and reads either kind of shadow; one whose block ends before them reads the fixed box alone, and MaterialPipelines does not
+// use it while the light has cascades
 
 static const int kShadowFilterRadius = 1;  // the box of the filter, in texels to each side of the point
 static const float kMaxShadowSlope = 4.0;  // the bias grows no further on surfaces the light only grazes

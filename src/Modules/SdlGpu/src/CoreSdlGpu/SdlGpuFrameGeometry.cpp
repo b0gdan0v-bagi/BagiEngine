@@ -1,6 +1,7 @@
 #include "SdlGpuFrameGeometry.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <SDL3/SDL_gpu.h>
 
 namespace BECore {
@@ -94,6 +95,7 @@ namespace BECore {
             return _pass;
         }
         if (!_copies) {
+            BE_MEM_TAG(Driver);
             _copies = SDL_AcquireGPUCommandBuffer(_device);
         }
         _pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
@@ -111,11 +113,22 @@ namespace BECore {
     }
 
     void SdlGpuFrameGeometry::Submit() {
+        // A set waits only behind a first one, which opened the pass
+        if (_pass) {
+            RecordCopy(*_pass, _vertices, false);
+            RecordCopy(*_pass, _indices, false);
+            RecordCopy(*_pass, _instances, false);
+        }
         EndCopyPass();
         if (!_copies) {
             return;
         }
-        if (!SDL_SubmitGPUCommandBuffer(_copies)) {
+        bool submitted = false;
+        {
+            BE_MEM_TAG(Driver);
+            submitted = SDL_SubmitGPUCommandBuffer(_copies);
+        }
+        if (!submitted) {
             LOG_ERROR("SDL GPU: the frame geometry was not submitted: {}", SDL_GetError());
         }
         _copies = nullptr;
@@ -123,7 +136,7 @@ namespace BECore {
 
     Optional<uint32_t> SdlGpuFrameGeometry::Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes) {
         const uint64_t size = (bytes.size() + kAlignment - 1) / kAlignment * kAlignment;
-        if (stream.used + size > stream.capacity && !Grow(stream, usage, stream.used + size)) {
+        if (stream.used + size > stream.capacity && !Grow(pass, stream, usage, stream.used + size)) {
             return {};
         }
         // The first copy of a frame cycles, since earlier frames may still read. A later one goes beside it: cycling would have SDL keep a whole
@@ -137,14 +150,28 @@ namespace BECore {
         std::memcpy(mapped + stream.used, bytes.data(), bytes.size());
         SDL_UnmapGPUTransferBuffer(_device, stream.source);
         const uint32_t offset = stream.used;
-        const SDL_GPUTransferBufferLocation from{stream.source, offset};
-        const SDL_GPUBufferRegion to{stream.buffer, offset, static_cast<uint32_t>(size)};
-        SDL_UploadToGPUBuffer(&pass, &from, &to, cycle);
         stream.used += static_cast<uint32_t>(size);
+        if (cycle) {
+            stream.recorded = 0;
+            RecordCopy(pass, stream, true);
+        }
         return offset;
     }
 
-    bool SdlGpuFrameGeometry::Grow(Stream& stream, uint32_t usage, uint64_t needed) {
+    void SdlGpuFrameGeometry::RecordCopy(SDL_GPUCopyPass& pass, Stream& stream, bool cycle) {
+        if (stream.used <= stream.recorded) {
+            return;
+        }
+        const SDL_GPUTransferBufferLocation from{stream.source, stream.recorded};
+        const SDL_GPUBufferRegion to{stream.buffer, stream.recorded, stream.used - stream.recorded};
+        {
+            BE_MEM_TAG(Driver);
+            SDL_UploadToGPUBuffer(&pass, &from, &to, cycle);
+        }
+        stream.recorded = stream.used;
+    }
+
+    bool SdlGpuFrameGeometry::Grow(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, uint64_t needed) {
         BE_PROFILE_SCOPE("SdlGpuFrameGeometry::Grow");
         const uint64_t capacity = std::max({uint64_t{stream.capacity} * 2, needed, kFirstCapacity});
         if (capacity > UINT32_MAX) {
@@ -169,8 +196,9 @@ namespace BECore {
             Release(bigger);
             return false;
         }
-        // What is already in the old ones is still drawn: SDL destroys a released buffer only when no command buffer uses it, but it must not be
-        // bound after the release, which a block of instances may still be
+        // What is already in the old ones is still drawn, so what waits is copied before they go. SDL destroys a released buffer only when no
+        // command buffer uses it, but it must not be bound after the release, which a block of instances may still be
+        RecordCopy(pass, stream, false);
         if (&stream == &_instances && stream.buffer) {
             _outgrown.push_back(stream);
         } else {

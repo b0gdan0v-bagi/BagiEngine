@@ -24,4 +24,12 @@ namespace BECore {
         return config;
     }
 
+    WorkspaceId FindConfiguredWorkspace(const EditorConfig& config, const WorkspaceCatalog& catalog) {
+        if (const Optional<WorkspaceId> workspace = catalog.Find(config.workspace.ToStringView())) {
+            return *workspace;
+        }
+        LOG_WARNING("EditorConfig: there is no workspace '{}'; a first start shows Scene", config.workspace.ToStringView());
+        return EditorWorkspace::Scene;
+    }
+
 }  // namespace BECore

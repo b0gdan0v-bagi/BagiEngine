@@ -26,7 +26,7 @@ from smoke import approx, check, expect_error  # noqa: E402
 def check_page_only(client: BagiControlClient) -> None:
     """What the page's browser decides: the window is not the harness's to set, and no file of the desktop is in reach."""
     smoke.check_window_control(client, headless=False)
-    for method in ("record_start", "replay", "profiler_dump"):
+    for method in ("record_start", "replay", "profiler_dump", "state_dump", "state_load"):
         expect_error("unsupported", lambda method=method: client.call(method, {"path": "page.jsonl"}), f"{method} on a page")
 
 

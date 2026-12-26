@@ -104,3 +104,5 @@ Findings while writing B:
 **2026-11-02, the owner: A with B, and RmlUi for the screens that need scrolling, text input or animation.** HUDs and menus stay on the element tree, written as `.ui.xml` or as `.ui.html` + CSS (B is a second loader onto the same tree). A screen with a scrolling list, a text field or an animation is an `.rml` document in `RmlUiDocumentComponent`. The seam (a scene component, `UIInput`, `ActionEvent`, `UIVars`) lets one app use both.
 
 What this asks of the code, in the UI plan (local plan store), stage 6: the Vulkan `DrawGeometry` (RmlUi showed on the SDL backend only when this was written; done in stage 6.1), the font engine (FreeType from the system today), hot reload of documents, and on the element tree only the small controls that a screen asks for. `UIScrollView`, `UITextInput`, UI animation, grid layout and focus navigation are **not** built on the element tree: they are RmlUi's.
+
+**2026-12-22, entry `ui-scroll-view`:** scrolling on the element tree is built (`UIScrollView`, `overflow: auto` in HTML + CSS; `.claude/rules/ui-scroll.md`). RmlUi documents keep their own.

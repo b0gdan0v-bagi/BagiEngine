@@ -4,7 +4,6 @@ that says who made it and on what terms, and goes into the app through the edito
 library only.
 """
 
-import hashlib
 import json
 import re
 import shutil
@@ -58,17 +57,20 @@ def check(path, program):
     return verdict
 
 
-def clean(path, folder, blender, triangles=None):
-    """Cleans the file in Blender (artgen_blender.py) into `folder` and returns the new path and the `cleanup` record of its
-    provenance: the script's report and `raw`, the original's name, size and sha256, as the service writes them. The original is
-    only read. A PicksError with the sentence when the cleanup fails."""
+def clean(path, folder, blender, engine=None, triangles=None, collision_parts=None, lods=None):
+    """Cleans the file in Blender (artgen_blender.py) into `folder`, has `engine` make its levels of detail, and returns the new path
+    and the `cleanup` record of its provenance: the script's report, `lods` and `raw`, the original's name, size and sha256, as the
+    service writes them. The original is only read. A PicksError with the sentence when the cleanup fails; failing levels are only
+    recorded."""
     target = Path(folder) / path.name
-    answer = artgen_blender.clean_model(blender, path, target, triangles=triangles)
+    answer = artgen_blender.clean_model(blender, path, target, triangles=triangles, collision_parts=collision_parts)
     if not answer["ok"]:
         raise PicksError(f"the cleanup of {path.name} failed: {answer['error']}")
-    data = path.read_bytes()
-    raw = {"file": path.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    return target, {**answer["report"], "raw": raw}
+    record = {**answer["report"], "raw": artgen_blender.raw_record(path.name, path.read_bytes())}
+    made = artgen_model.cleanup_lods(engine, target, lods)
+    if made is not None:
+        record["lods"] = made
+    return target, record
 
 
 def pick_of(path, attribution, verdict=None, now=None, cleanup=None):
@@ -112,7 +114,7 @@ def describe(path, name, attribution, verdict, cleanup=None, blender=None):
     """The line of what is about to be taken: `cleanup` is the record of a cleanup made, `blender` the program that a dry run would
     clean with."""
     if cleanup is not None:
-        counts = f"cleaned, {artgen_blender.summary(cleanup)}"
+        counts = ", ".join(["cleaned", artgen_blender.summary(cleanup), *artgen_model.lods_lines(cleanup.get("lods"))])
     elif blender is not None:
         counts = f"not checked: it is cleaned first, with {blender}"
     elif verdict is None:

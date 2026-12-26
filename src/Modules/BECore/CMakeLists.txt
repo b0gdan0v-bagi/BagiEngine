@@ -47,6 +47,20 @@ set_source_files_properties(
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Migrate/Steps/S0006Transform3D.cpp"
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )
+# Physics reads the turns made from degrees
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Math/QuatDegrees.cpp"
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
+)
+# A seed places the same field on every platform
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Scene/Spatial/ScatterPlacement.cpp"
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
+)
+# The terrain's collider takes these heights
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Terrain/HeightField.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Terrain/TerrainStrips.cpp"
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
+)
 
 # Группировка файлов в IDE
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Core" FILES ${CORE_MODULE_SOURCES})

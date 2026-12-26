@@ -121,6 +121,43 @@ namespace BECore {
                 return WriteObject(members, node, levels);
             }
 
+            std::expected<void, ControlError> WriteComponent(const IComponent& component) {
+                const StringView typeName = component.GetTypeMeta().typeName;
+                String text;
+                JsonTape tape;
+                if (const auto saved = SaveToTape<JsonStreamSerializer>(component, text, tape); !saved) {
+                    return saved;
+                }
+                SnapshotMembers members;
+                for (const JsonMember& member : JsonView(tape, 0).Members()) {
+                    SnapshotMember entry{{}, SnapshotSource::Saved, member.value};
+                    member.key.ReadText(entry.key);
+                    if (!component.IsFieldSaved(entry.key)) {
+                        continue;
+                    }
+                    if (StringView(entry.key) == kTypeKey) {
+                        return NameTaken("component", typeName, kTypeKey);
+                    }
+                    members.push_back(std::move(entry));
+                }
+                members.push_back({String(kTypeKey), SnapshotSource::Type, {}});
+                if (!CanNest()) {
+                    return TooDeep();
+                }
+                Sort(members);
+                _writer.BeginObject();
+                for (const SnapshotMember& member : members) {
+                    _writer.Key(member.key);
+                    if (member.source == SnapshotSource::Type) {
+                        _writer.Value(typeName);
+                    } else if (const auto written = WriteValue(member.value); !written) {
+                        return written;
+                    }
+                }
+                _writer.EndObject();
+                return {};
+            }
+
         private:
             [[nodiscard]] bool CanNest() const {
                 return _writer.GetDepth() < JsonWriter::kMaxDepth;
@@ -215,43 +252,6 @@ namespace BECore {
                 return {};
             }
 
-            std::expected<void, ControlError> WriteComponent(const IComponent& component) {
-                const StringView typeName = component.GetTypeMeta().typeName;
-                String text;
-                JsonTape tape;
-                if (const auto saved = SaveToTape<JsonStreamSerializer>(component, text, tape); !saved) {
-                    return saved;
-                }
-                SnapshotMembers members;
-                for (const JsonMember& member : JsonView(tape, 0).Members()) {
-                    SnapshotMember entry{{}, SnapshotSource::Saved, member.value};
-                    member.key.ReadText(entry.key);
-                    if (!component.IsFieldSaved(entry.key)) {
-                        continue;
-                    }
-                    if (StringView(entry.key) == kTypeKey) {
-                        return NameTaken("component", typeName, kTypeKey);
-                    }
-                    members.push_back(std::move(entry));
-                }
-                members.push_back({String(kTypeKey), SnapshotSource::Type, {}});
-                if (!CanNest()) {
-                    return TooDeep();
-                }
-                Sort(members);
-                _writer.BeginObject();
-                for (const SnapshotMember& member : members) {
-                    _writer.Key(member.key);
-                    if (member.source == SnapshotSource::Type) {
-                        _writer.Value(typeName);
-                    } else if (const auto written = WriteValue(member.value); !written) {
-                        return written;
-                    }
-                }
-                _writer.EndObject();
-                return {};
-            }
-
             JsonWriter& _writer;
             bool _truncated = false;
         };
@@ -328,6 +328,11 @@ namespace BECore {
             return std::unexpected(written.error());
         }
         return snapshot.IsTruncated();
+    }
+
+    bool WriteSceneComponentSnapshot(JsonWriter& writer, const IComponent& component) {
+        SnapshotWriter snapshot(writer);
+        return snapshot.WriteComponent(component).has_value();
     }
 
     void RegisterSceneSnapshotControl(ControlService& service, SceneProvider activeScene) {

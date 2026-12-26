@@ -126,6 +126,9 @@ namespace BECore {
             return _client.Get();
         }
 
+        /// GetClient() as the log and the answers name it, the engine's own call included
+        [[nodiscard]] String GetStarterName() const;
+
         [[nodiscard]] ControlJobState GetState() const {
             return _reading.state;
         }

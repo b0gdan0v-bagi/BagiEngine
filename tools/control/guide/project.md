@@ -8,7 +8,7 @@ project_new(folder, name) makes it, since no other tool creates a content file:
 
 - `project.xml`: the name of the app and `startScene`, the scene it starts with.
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
-- `config/AppBindings.xml`: the bindings document, with no rule yet.
+- `config/AppBindings.xml`: the bindings document, with no rule yet; its context declares `ui` (the UI variables) and `app`, the roots a rule calls.
 
 project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays an app:
 
@@ -25,7 +25,7 @@ The bindings document holds the rules. Once the editor runs, doc_list_insert add
 
 ## Rules that compute
 
-A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the app plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `app`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this app's scripts can reach.
+A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the app plays. Give each thing that acts on its own a node (it takes several `ScriptComponent`s, one per side of it), and a rule of the whole app a node of its own. A script switches scenes by the method `ShowSceneNamed` of the root `app`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this app's scripts can reach.
 
 ## Steps
 

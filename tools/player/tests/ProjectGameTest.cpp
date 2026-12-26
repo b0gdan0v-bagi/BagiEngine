@@ -21,6 +21,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UIVars.h>
 #include <Common/ContentFilesCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -77,7 +78,7 @@ namespace BECore::Player::Tests {
             }
 
             /// A project running as BagiPlayer runs it: its assets over the engine's, its scenes, the bindings document @p bindings on the node `Bindings` of each of @p scenes, the game
-            /// standing for its manifest, the start scene shown
+            /// standing for its manifest, the start scene shown and the run started on it
             void Play(const Path& project, StringView bindings, Span<const PoolString> scenes) {
                 if (BECore::Tests::IsFolder(project / "assets")) {
                     _engineAssets = CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets);
@@ -98,7 +99,9 @@ namespace BECore::Player::Tests {
                 const auto manifest = ReadProjectManifest(project);
                 ASSERT_TRUE(manifest.has_value()) << manifest.error().c_str();
                 Game().UseManifest(*manifest);
-                Game().Reset();
+                // Initialize() started the game before it knew the project
+                Game().ShowScene(Game().GetSceneName());
+                Game().Start();
             }
 
             void PlaySample() {
@@ -444,6 +447,66 @@ namespace BECore::Player::Tests {
         session.Stop();
         EXPECT_EQ(ShownScene(), "Level"_intern);
         EXPECT_EQ(AppManager::GetInstance().GetActive(), nullptr);
+    }
+
+    TEST_F(ProjectGameTest, AResetBringsBackTheScenesTheRunStartedOn) {
+        ASSERT_NO_FATAL_FAILURE(PlaySample());
+        Click("Play");
+        const auto floorX = [this] { return BECore::Tests::Require(Node("Floor").GetComponent<TransformComponent>()).GetPosition2D().x; };
+        const float home = floorX();
+        BECore::Tests::Require(Node("Floor").GetComponent<TransformComponent>()).SetPosition2D({home + 100.0f, 0.0f});
+        CoreManager::GetUIVars().Set("score"_intern, "7");
+
+        AppManager::GetInstance().ResetActive();
+
+        EXPECT_EQ(ShownScene(), "Menu"_intern);
+        EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        Game().ShowScene("Level"_intern);
+        EXPECT_EQ(floorX(), home);
+    }
+
+    TEST_F(ProjectGameTest, AResetStartsTheScriptOver) {
+        ASSERT_NO_FATAL_FAILURE(PlayTemplate("echo-bells"));
+        const String start(TextOf("Status"));
+        Click("Start");
+        const Vector<int> heard = ListenToTheBells();
+        ASSERT_EQ(heard.size(), 1u);
+        Click(Format("Bell{}", heard.front()));
+        ASSERT_EQ(ListenToTheBells().size(), 2u);
+
+        AppManager::GetInstance().ResetActive();
+        Frames(1);
+
+        EXPECT_EQ(TextOf("Status"), StringView(start));
+        Click("Start");
+        EXPECT_EQ(ListenToTheBells(), heard);
+        EXPECT_EQ(ScriptError(), "");
+    }
+
+    TEST_F(ProjectGameTest, AResetInAPlayOfTheEditorGoesBackToTheOpenSceneAsPlayFoundItAndStopStillDoes) {
+        ASSERT_NO_FATAL_FAILURE(PlaySample());
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        AppManager::GetInstance().StopPlay();
+        _manager->SetActiveScene("Level"_intern);
+        const auto floor = [this]() -> TransformComponent& { return BECore::Tests::Require(Node("Floor").GetComponent<TransformComponent>()); };
+        const float unsaved = floor().GetPosition2D().x + 10.0f;
+        floor().SetPosition2D({unsaved, 0.0f});
+
+        session.Play(true);
+        floor().SetPosition2D({unsaved + 100.0f, 0.0f});
+        Game().ShowScene("Menu"_intern);
+        AppManager::GetInstance().ResetActive();
+
+        EXPECT_EQ(session.GetState(), PlayState::Play);
+        EXPECT_EQ(ShownScene(), "Level"_intern);
+        EXPECT_EQ(floor().GetPosition2D().x, unsaved);
+
+        floor().SetPosition2D({unsaved + 100.0f, 0.0f});
+        session.Stop();
+
+        EXPECT_EQ(ShownScene(), "Level"_intern);
+        EXPECT_EQ(floor().GetPosition2D().x, unsaved);
     }
 
     TEST_F(ProjectGameTest, AControlClientNamesTheSceneAsText) {

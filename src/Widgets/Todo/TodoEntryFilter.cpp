@@ -1,5 +1,6 @@
 #include "TodoEntryFilter.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Widgets/Todo/TodoLogin.h>
@@ -12,23 +13,10 @@ namespace BECore {
         constexpr StringView kStatusOpen = "open";
         constexpr StringView kStatusInProgress = "in progress";
         constexpr StringView kStatusReview = "review";
-        constexpr StringView kStatusDeferred = "deferred";
         constexpr StringView kFactsSeparator = " \xC2\xB7 ";
         constexpr StringView kDashboardPath = "/app/roadmap";
         /// The card's facts line is one line of short labels; a store with long ones is cut
         constexpr size_t kMaxFactsBytes = 1024;
-
-        bool EqualsNoCase(StringView left, StringView right) {
-            if (left.size() != right.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < left.size(); ++i) {
-                if (LowerTodoAscii(left[i]) != LowerTodoAscii(right[i])) {
-                    return false;
-                }
-            }
-            return true;
-        }
 
         /// @p needle is already lower case
         bool ContainsNoCase(StringView text, StringView needle) {
@@ -121,7 +109,7 @@ namespace BECore {
             return entry.status == kStatusReview;
         }
         if (choice == kTodoStatusDeferred) {
-            return entry.status == kStatusDeferred;
+            return entry.status == kTodoEntryStatusDeferred;
         }
         return false;
     }
@@ -142,7 +130,7 @@ namespace BECore {
     }
 
     bool IsTodoEntryMine(const TodoEntry& entry, StringView person) {
-        return !person.empty() && EqualsNoCase(entry.filedBy, person);
+        return !person.empty() && AsciiText::EqualsIgnoreCase(entry.filedBy, person);
     }
 
     String FormatTodoEntryFacts(const TodoEntry& entry) {

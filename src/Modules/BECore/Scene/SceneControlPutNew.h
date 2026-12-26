@@ -22,11 +22,14 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, ControlError> CheckElementEntries(JsonView entries, StringView path);
 
+    /// CheckElementEntries() of one entry that stands in no list: an element, or with @p isPart a UI component of one
+    [[nodiscard]] std::expected<void, ControlError> CheckSingleElementEntry(JsonView entry, bool isPart, StringView path);
+
     /**
      * @brief The refusal of the entry @p entry of an element that a canvas that is in the scene is to get (a UI component of one with @p isPart), under
      * the rules of LoadNewComponent()
      *
-     * CheckElementEntries() has passed the list it stands in.
+     * CheckElementEntries() has passed the list it stands in, or CheckSingleElementEntry() the entry.
      */
     [[nodiscard]] std::expected<void, ControlError> CheckNewElement(JsonView entry, bool isPart, StringView path, PoolNameMode names);
 

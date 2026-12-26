@@ -179,9 +179,10 @@ be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" COOKED_DIR "${
 check_equal("preload, cooked only" "${preload}"
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
 
-# --- be_web_exclude_args: the Slang sources stay out of the package
+# --- be_web_exclude_args: the Slang sources and the tools' records stay out of the package
 be_web_exclude_args(OUT excludes)
-check_equal("excluded sources" "${excludes}" "--exclude-file *.slang;--exclude-file *.slangh")
+check_equal("excluded files" "${excludes}"
+    "--exclude-file *.slang;--exclude-file *.slangh;--exclude-file *.artgen.json;--exclude-file *.blendsource.json")
 
 # A game's web/ without config/, or no web/ at all, adds nothing
 file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb-bare/icons")
@@ -192,6 +193,51 @@ foreach(root gameweb-bare gameweb-none)
         "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
     check_equal("preload, ${root}" "${preload}" "${expected}")
 endforeach()
+
+# --- streamed/: the folders of the ENGINE and APP layers are answered to be excluded and split, not those of the web layers
+set(s "${CHECK_DIR}/streamed")
+file(MAKE_DIRECTORY "${s}/engine/config" "${s}/engine/assets/streamed" "${s}/app/config/streamed" "${s}/app/assets"
+                    "${s}/web/config/streamed" "${s}/appweb/config" "${s}/cooked/layer0/config" "${s}/cooked/layer1/config/streamed")
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" WEB_ROOT "${s}/web" APP_WEB_ROOT "${s}/appweb"
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("streamed folders" "${streamed}" "${s}/engine/assets/streamed;${s}/app/config/streamed")
+set(expected
+    --split /bagi/engine config "${s}/engine/config" "${s}/engine/config"
+    --split /bagi/engine assets "${s}/engine/assets" "${s}/engine/assets"
+    --split /bagi/app config "${s}/app/config" "${s}/app/config"
+    --split /bagi/app assets "${s}/app/assets" "${s}/app/assets"
+    --keep /bagi/web config "${s}/web/config"
+    --keep /bagi/app-web config "${s}/appweb/config")
+check_equal("split arguments" "${split_args}" "${expected}")
+set(expected "${s}/engine/config" "${s}/engine/assets/streamed" "${s}/app/config/streamed" "${s}/app/config" "${s}/web/config" "${s}/appweb/config")
+check_equal("split inputs" "${split_inputs}" "${expected}")
+
+# A cooked config/ is split where it lies and read from the XML it was made of
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" COOKED_DIR "${s}/cooked"
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("streamed folders, cooked" "${streamed}" "${s}/engine/assets/streamed;${s}/cooked/layer1/config/streamed")
+set(expected
+    --split /bagi/engine config "${s}/cooked/layer0/config" "${s}/engine/config"
+    --split /bagi/engine assets "${s}/engine/assets" "${s}/engine/assets"
+    --split /bagi/app config "${s}/cooked/layer1/config" "${s}/app/config"
+    --split /bagi/app assets "${s}/app/assets" "${s}/app/assets")
+check_equal("split arguments, cooked" "${split_args}" "${expected}")
+foreach(input "${s}/cooked/layer1/config" "${s}/app/config" "${s}/engine/config")
+    list(FIND split_inputs "${input}" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "split inputs, cooked, lack ${input}: ${split_inputs}")
+    endif()
+endforeach()
+
+# A page with the editor carries everything
+be_web_preload_args(OUT preload ENGINE_ROOT "${s}/engine" APP_ROOT "${s}/app" EDITOR
+    STREAMED streamed SPLIT_ARGS split_args SPLIT_INPUTS split_inputs)
+check_equal("no streamed folders with the editor" "${streamed};${split_args};${split_inputs}" ";;")
+
+# The pattern is the folder's own, and a wildcard character of its path stays a match of that character
+be_web_exclude_args(OUT excludes STREAMED "/a/config/streamed" "/b[1]/x*?/assets/streamed")
+list(SUBLIST excludes 4 -1 excludes)
+check_equal("streamed excludes" "${excludes}" "--exclude-file /a/config/streamed/*;--exclude-file /b?1?/x??/assets/streamed/*")
 
 # --- be_web_content_inputs: the files of a folder plus a stamp with the sorted list of them, rewritten only when the list changes
 set(content "${CHECK_DIR}/content")
@@ -308,6 +354,37 @@ foreach(list_name options single_options)
     endif()
 endforeach()
 
+# --- the streamed files: web/streamed.js is linked as --pre-js in every page, and C++ reads the index where the build preloads it
+check_equal("streamed script" "${BE_WEB_STREAMED_JS}" "${BAGI_ENGINE_DIR}/web/streamed.js")
+if(NOT EXISTS "${BE_WEB_STREAMED_JS}")
+    message(FATAL_ERROR "a pre-js script does not exist: ${BE_WEB_STREAMED_JS}")
+endif()
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_STREAMED_JS}\"" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "${list_name} lacks web/streamed.js: ${${list_name}}")
+    endif()
+endforeach()
+file(STRINGS "${BAGI_ENGINE_DIR}/src/Modules/BECore/FileSystem/RemoteContent.cpp" index_path REGEX "kIndexPath = ")
+if(NOT index_path MATCHES "\"${BE_WEB_STREAMED_INDEX}\"")
+    message(FATAL_ERROR "RemoteContent.cpp reads the index elsewhere than ${BE_WEB_STREAMED_INDEX}: ${index_path}")
+endif()
+
+# --- the project pack: web/project_pack.js is linked only by be_web_load_project_pack, and writes where this build opens and reads
+check_equal("project pack script" "${BE_WEB_PROJECT_PACK_JS}" "${BAGI_ENGINE_DIR}/web/project_pack.js")
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_PROJECT_PACK_JS}\"" index)
+    if(NOT index EQUAL -1)
+        message(FATAL_ERROR "${list_name}: every page would load a project from beside it: ${${list_name}}")
+    endif()
+endforeach()
+file(STRINGS "${BE_WEB_PROJECT_PACK_JS}" pack_roots REGEX "var k(ProjectRoot|StreamedIndexPath) = ")
+foreach(path "${BE_WEB_PROJECT_ROOT}" "${BE_WEB_STREAMED_INDEX}")
+    if(NOT pack_roots MATCHES "\"${path}\"")
+        message(FATAL_ERROR "web/project_pack.js writes elsewhere than ${path}: ${pack_roots}")
+    endif()
+endforeach()
+
 # --- the edit layer: web/edits_package.js and then web/edits.js are linked after saves.js only for EDITOR, in both lists (edits.js reads the
 # name the writer defines), and a page without the editor has no trace of either
 check_equal("edits script" "${BE_WEB_EDITS_JS}" "${BAGI_ENGINE_DIR}/web/edits.js")
@@ -342,6 +419,29 @@ endforeach()
 set(editor_without_edits ${editor_options})
 list(REMOVE_ITEM editor_without_edits "SHELL:--pre-js \"${BE_WEB_EDITS_PACKAGE_JS}\"" "SHELL:--pre-js \"${BE_WEB_EDITS_JS}\"")
 check_equal("EDITOR adds only the edits scripts" "${editor_without_edits}" "${options}")
+
+# --- WebGPU: web/webgpu_device.js is linked as --pre-js only for WEBGPU, in both lists, and it adds nothing else
+check_equal("WebGPU device script" "${BE_WEB_WEBGPU_DEVICE_JS}" "${BAGI_ENGINE_DIR}/web/webgpu_device.js")
+if(NOT EXISTS "${BE_WEB_WEBGPU_DEVICE_JS}")
+    message(FATAL_ERROR "a pre-js script does not exist: ${BE_WEB_WEBGPU_DEVICE_JS}")
+endif()
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_WEBGPU_DEVICE_JS}\"" index)
+    if(NOT index EQUAL -1)
+        message(FATAL_ERROR "${list_name}: a build without WebGPU asks for a device: ${${list_name}}")
+    endif()
+endforeach()
+be_web_link_options(OUT webgpu_options WEBGPU)
+be_web_link_options(OUT webgpu_single_options SINGLE_THREAD WEBGPU)
+foreach(list_name webgpu_options webgpu_single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_WEBGPU_DEVICE_JS}\"" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "${list_name} lacks the WebGPU device script: ${${list_name}}")
+    endif()
+endforeach()
+set(webgpu_without_script ${webgpu_options})
+list(REMOVE_ITEM webgpu_without_script "SHELL:--pre-js \"${BE_WEB_WEBGPU_DEVICE_JS}\"")
+check_equal("WEBGPU adds only the device script" "${webgpu_without_script}" "${options}")
 
 # --- be_web_generate_shell: a copy of the shell with the placeholder replaced, 1 for a threaded build and 0 for a single-thread one
 file(READ "${BE_WEB_SHELL_FILE}" shell_source)

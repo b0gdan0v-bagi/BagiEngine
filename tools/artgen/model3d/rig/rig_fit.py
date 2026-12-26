@@ -21,6 +21,8 @@ LYING_EXTENT = 2.0
 SLICE_STEP = 0.005
 # A loop smaller than a square of this side is a crumb of the proxy, not a limb.
 MIN_LOOP_SIDE = 0.012
+# A loop enclosing less takes the centre of its box: its centroid divides by the area, which a sliver nearly lacks.
+MIN_CENTROID_AREA = MIN_LOOP_SIDE**2 * 0.25
 
 # Where two separate legs must be seen, and no other thing.
 LEG_LEVELS = (0.08, 0.1, 0.13)
@@ -105,7 +107,7 @@ class _Loop:
             x += (ax + bx) * cross
             y += (ay + by) * cross
         self.area = abs(area) * 0.5
-        if self.area > MIN_LOOP_SIDE**2 * 0.25:
+        if self.area > MIN_CENTROID_AREA:
             self.centre = (x / (3.0 * area), y / (3.0 * area))
         else:
             self.centre = tuple((self.low[i] + self.high[i]) * 0.5 for i in range(2))

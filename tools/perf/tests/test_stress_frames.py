@@ -46,6 +46,7 @@ def test_a_load_of_the_sprites_scene_is_passed_only_when_asked_for():
     assert "--stress-world=4" in stress_frames.stress_flags(make_args("--world=4"))
     assert "--stress-churn=100" in stress_frames.stress_flags(make_args("--churn=100"))
     assert "--stress-mix" in stress_frames.stress_flags(make_args("--mix"))
+    assert "--stress-decals=64" in stress_frames.stress_flags(make_args("--decals=64"))
     assert not any(flag.startswith(("--stress-sprite-size", "--stress-world", "--stress-churn", "--stress-mix")) for flag in stress_frames.stress_flags(make_args()))
 
 
@@ -65,7 +66,7 @@ def test_the_physics3d_scene_needs_no_gpu_backend():
     assert stress_frames.parse_args(["--exe", "BagiStress", "--scene", "physics3d"]).backend == stress_frames.DEFAULT_BACKEND
 
 
-@pytest.mark.parametrize("scene", ["cubes", "crowd"])
+@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain"])
 def test_a_3d_scene_runs_on_a_backend_with_3d_and_the_shadow_can_be_left_out(scene):
     for backend in stress_frames.BACKENDS_3D:
         flags = stress_frames.stress_flags(make_args(f"--scene={scene}", f"--backend={backend}", "--no-shadow"))
@@ -83,7 +84,7 @@ def test_the_levels_of_detail_of_the_crowd_are_asked_for():
     assert "--stress-lod" not in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan"))
 
 
-@pytest.mark.parametrize("scene", ["cubes", "crowd"])
+@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain"])
 @pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
 def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):
     with pytest.raises(SystemExit):
@@ -95,10 +96,11 @@ def test_the_software_backend_is_the_headless_run_and_a_gpu_backend_a_hidden_win
     exe = Path("BagiStress")
     software = stress_frames.app_command(exe, 7000, make_args())
     assert "--headless" in software and "--hidden-window" not in software and not any(arg.startswith("--backend") for arg in software)
+    assert "--draw-steps" in software, "a headless run draws no stepped frame by itself, and the frame is what is measured"
     for backend in ("sdl-gpu", "sdl-gpu-api", "vulkan"):
         command = stress_frames.app_command(exe, 7000, make_args(f"--backend={backend}"))
         assert "--hidden-window" in command and f"--backend={backend}" in command and "--headless" not in command
-        assert "--control" in command and "--manual-clock" in command
+        assert "--control" in command and "--manual-clock" in command and "--draw-steps" not in command
 
 
 def test_a_trace_is_an_absolute_flag_of_the_game(tmp_path):
@@ -222,7 +224,24 @@ def test_another_early_exit_stays_an_error(fake_stress_exe):
 def test_the_post_steps_are_passed_only_when_asked_for():
     assert "--stress-post=tonemap,bloom" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,bloom"))
     assert "--stress-post=all" in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=sdl-gpu-api", "--post", "all"))
+    assert "--stress-post=tonemap,normals" in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan", "--post=tonemap,normals"))
+    assert "--stress-post=depth" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=depth"))
+    assert "--stress-post=tonemap,dof" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,dof"))
+    assert "--stress-post=tonemap,taa" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,taa"))
+    assert "--stress-post=tonemap,motionblur" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=tonemap,motionblur"))
+    assert "--stress-post=motion" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--post=motion"))
     assert not any(flag.startswith("--stress-post") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
+
+
+def test_the_occlusion_is_passed_only_when_asked_for():
+    assert "--stress-ao=medium" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--ao=medium"))
+    assert not any(flag.startswith("--stress-ao") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
+
+
+def test_an_unknown_occlusion_quality_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        make_args("--scene=cubes", "--backend=vulkan", "--ao=ultra")
+    assert "--ao" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("value", ["", "tonemap,", "glow", "tonemap,glow"])

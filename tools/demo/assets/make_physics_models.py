@@ -11,10 +11,10 @@ two caps and the sides) carry three colours, so a turn of it can be seen. The sc
 The terrain is a one-sided heightfield over x and z from -HALF_EXTENT to HALF_EXTENT metres: low hills, and a ramp that climbs along -Z to a flat
 shelf. Every triangle faces up (Jolt ignores a mesh triangle seen from behind), so the static mesh collider catches what falls on it. It carries its
 picture, drawn from height(): grass on the plain, bare earth from the ramp up, a pale band at the ramp's two edges; the texture coordinates cover the
-whole field once (the engine's textures clamp, they never tile), the PNG is embedded in the .glb.
+whole field once and its sampler clamps, so no line of the opposite edge shows at a border; the PNG is embedded in the .glb.
 
 The ball is a UV sphere and the pill a capsule along Y (two hemispheres joined by a cylinder), both about the origin with smooth normals and texture
-coordinates. The engine has no sphere or capsule shape to draw, so these are the pictures of the scene's sphere and capsule colliders, whose sizes
+coordinates. These are the pictures of the scene's sphere and capsule colliders (the engine has no capsule shape to draw), whose sizes
 BALL_RADIUS, PILL_RADIUS and PILL_LENGTH repeat (nodes/DemoBall3D.xml, DemoPill3D.xml). The ball's four panels are an embedded texture, the pill's
 body and caps are two flat materials.
 
@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 
 FLOAT, UNSIGNED_SHORT = 5126, 5123
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
+CLAMP_TO_EDGE = 33071
 
 CRYSTAL_SIDES = 6
 CRYSTAL_RADIUS = 0.3
@@ -60,6 +61,12 @@ BALL_ORANGE, BALL_CREAM, BALL_SEAM, BALL_POLE = (240, 128, 40), (248, 234, 205),
 BALL_SEAM_WIDTH, BALL_POLE_CAP = 0.012, 0.07
 
 TERRAIN_TEXTURE = 512
+# A fine grain over the mottle (its strength, then radians per metre along x and z), how much the grass lightens per metre of height, the
+# grain of the earth and how far the ramp's edge band goes toward its colour
+TERRAIN_GRAIN_STRENGTH, TERRAIN_GRAIN_X, TERRAIN_GRAIN_Z = 0.25, 7.1, 5.3
+GRASS_HEIGHT_LIGHT = 0.35
+EARTH_GRAIN_STRENGTH = 0.05
+EDGE_BAND_STRENGTH = 0.6
 GRASS, GRASS_DARK = (98, 142, 72), (70, 112, 54)
 EARTH, EARTH_DARK, EARTH_EDGE = (152, 114, 78), (122, 90, 60), (200, 172, 130)
 
@@ -67,12 +74,24 @@ CRATE_TEXTURE = 128
 CRATE_PLANKS = 4
 CRATE_FRAME = 14
 CRATE_WOOD, CRATE_WOOD_DARK, CRATE_FRAME_WOOD, CRATE_GAP = (176, 128, 78), (150, 106, 62), (128, 88, 52), (82, 54, 30)
+CRATE_GAP_WIDTH = 1.5
+# The planks take their tones from this row of block_tone(), spread this far between the two woods
+CRATE_TONE_ROW, CRATE_TONE_SPREAD = 7, 0.35
+# Wood grain: a wave along the board (radians per pixel) that a slower wave across bends (radians per pixel, then by how many radians). Each
+# plank shifts its bend and has a second, finer ripple of its own
+CRATE_FRAME_GRAIN, CRATE_FRAME_BEND, CRATE_FRAME_BEND_BY = 0.45, 0.15, 2.0
+CRATE_PLANK_GRAIN, CRATE_PLANK_BEND, CRATE_PLANK_BEND_BY = 0.35, 0.11, 2.5
+CRATE_PLANK_SHIFT = 2.0
+CRATE_PLANK_RIPPLE, CRATE_PLANK_RIPPLE_STRENGTH = 0.9, 0.5
+CRATE_FRAME_CONTRAST, CRATE_PLANK_CONTRAST = 0.05, 0.04
 
 # One face of a wall is 13 by 4 m, so a block of 64 by 20 pixels is 3.25 by 1 m
 WALL_TEXTURE = (256, 80)
 WALL_BLOCK = (64, 20)
 WALL_SLATE, WALL_JOINT = (92, 102, 136), (72, 80, 110)
 WALL_TONE_SPREAD = 0.07
+# Uneven stone inside a block: how strong, and how much mottle() is stretched over the pixels
+WALL_MOTTLE_STRENGTH, WALL_MOTTLE_SCALE = 0.03, 0.1
 
 # Below this squared cross product a triangle has no area
 DEGENERATE_AREA = 1e-18
@@ -91,7 +110,8 @@ EDGE_BAND = 0.18
 class Primitive(NamedTuple):
     """One mesh primitive with its own material; `uvs` (one (u, v) per vertex, (0, 0) at the top left of a texture) and a PNG `image` that the
     material shows as its base colour (times `colour`) are written only when given. `emissive` (r, g, b, 0 to 1) is the colour the surface gives off, also
-    written only when given; `metallic` and `roughness` are the material's factors."""
+    written only when given; `metallic` and `roughness` are the material's factors. A `clamped` image does not repeat past its edges, which a glTF
+    texture does unless its sampler says otherwise."""
 
     positions: list
     normals: list
@@ -102,10 +122,11 @@ class Primitive(NamedTuple):
     metallic: float = 0.0
     roughness: float = 0.6
     emissive: tuple | None = None
+    clamped: bool = False
 
 
-def png(width: int, height: int, pixel) -> bytes:
-    """An 8-bit RGB PNG of `pixel(x, y)` -> (r, g, b), 0 to 255 (rounded and clamped here).
+def png(width: int, height: int, pixel, channels: int = 3) -> bytes:
+    """An 8-bit PNG of `pixel(x, y)` -> (r, g, b), or (r, g, b, a) with `channels` 4, 0 to 255 (rounded and clamped here).
 
     Each row takes the filter of the three simple ones (none, sub, up) that leaves the smallest bytes; the level of zlib is fixed.
     """
@@ -117,9 +138,9 @@ def png(width: int, height: int, pixel) -> bytes:
         return sum(abs(value - 256 if value > 127 else value) for value in row)
 
     raw = bytearray()
-    previous = bytes(width * 3)
+    previous = bytes(width * channels)
     for row in rows:
-        sub = bytes((row[i] - (row[i - 3] if i >= 3 else 0)) & 255 for i in range(len(row)))
+        sub = bytes((row[i] - (row[i - channels] if i >= channels else 0)) & 255 for i in range(len(row)))
         up = bytes((row[i] - previous[i]) & 255 for i in range(len(row)))
         kind, best = min(((0, row), (1, sub), (2, up)), key=lambda candidate: signed_sum(candidate[1]))
         raw.append(kind)
@@ -129,7 +150,7 @@ def png(width: int, height: int, pixel) -> bytes:
     def chunk(name: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2 if channels == 3 else 6, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
 
 
@@ -154,10 +175,10 @@ def block_tone(column: int, row: int) -> float:
 ACCESSOR_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 
 
-def glb(primitives: list, name: str) -> bytes:
+def glb(primitives: list, name: str, script: str = "make_physics_models.py") -> bytes:
     """One mesh on one node, one primitive per material."""
     binary = bytearray()
-    views, accessors, materials, meshes, textures, images = [], [], [], [], [], []
+    views, accessors, materials, meshes, textures, images, samplers = [], [], [], [], [], [], []
 
     def accessor(kind: str, component: int, rows: list, target: int, bounds: bool) -> int:
         width = ACCESSOR_WIDTH[kind]
@@ -193,14 +214,18 @@ def glb(primitives: list, name: str) -> bytes:
             views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(primitive.image)})
             binary.extend(primitive.image)
             images.append({"bufferView": len(views) - 1, "mimeType": "image/png"})
-            textures.append({"source": len(images) - 1})
+            texture = {"source": len(images) - 1}
+            if primitive.clamped:
+                texture["sampler"] = len(samplers)
+                samplers.append({"wrapS": CLAMP_TO_EDGE, "wrapT": CLAMP_TO_EDGE})
+            textures.append(texture)
             pbr["baseColorTexture"] = {"index": len(textures) - 1}
         material = {"pbrMetallicRoughness": pbr}
         if primitive.emissive is not None:
             material["emissiveFactor"] = list(primitive.emissive)
         materials.append(material)
     document = {
-        "asset": {"version": "2.0", "generator": "BagiEngine make_physics_models.py"},
+        "asset": {"version": "2.0", "generator": f"BagiEngine {script}"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"name": name, "mesh": 0}],
@@ -212,6 +237,8 @@ def glb(primitives: list, name: str) -> bytes:
     }
     if images:
         document["images"], document["textures"] = images, textures
+    if samplers:
+        document["samplers"] = samplers
     text = json.dumps(document, separators=(",", ":")).encode("ascii")
     chunks = [(0x4E4F534A, text + b" " * (-len(text) % 4)), (0x004E4942, bytes(binary) + bytes(-len(binary) % 4))]
     body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
@@ -367,12 +394,12 @@ def terrain_texture() -> bytes:
     def pixel(column: int, row: int) -> tuple:
         x = -HALF_EXTENT + 2.0 * HALF_EXTENT * (column + 0.5) / TERRAIN_TEXTURE
         z = -HALF_EXTENT + 2.0 * HALF_EXTENT * (row + 0.5) / TERRAIN_TEXTURE
-        pattern = mottle(x, z) + 0.25 * math.sin(x * 7.1 + z * 5.3)
-        grass = scale(mix(GRASS_DARK, GRASS, 0.5 + 0.5 * pattern), 1.0 + 0.35 * (height(x, z) - 0.5 * HILL_HEIGHT))
-        earth = scale(mix(EARTH_DARK, EARTH, 0.5 + 0.5 * pattern), 1.0 + 0.05 * pattern)
+        pattern = mottle(x, z) + TERRAIN_GRAIN_STRENGTH * math.sin(x * TERRAIN_GRAIN_X + z * TERRAIN_GRAIN_Z)
+        grass = scale(mix(GRASS_DARK, GRASS, 0.5 + 0.5 * pattern), 1.0 + GRASS_HEIGHT_LIGHT * (height(x, z) - 0.5 * HILL_HEIGHT))
+        earth = scale(mix(EARTH_DARK, EARTH, 0.5 + 0.5 * pattern), 1.0 + EARTH_GRAIN_STRENGTH * pattern)
         ground = mix(grass, earth, smoothstep(EARTH_FROM, EARTH_TO, z))
         band = math.exp(-(((z - RAMP_START) / EDGE_BAND) ** 2)) + math.exp(-(((z - RAMP_END) / EDGE_BAND) ** 2))
-        return mix(ground, EARTH_EDGE, 0.6 * min(band, 1.0))
+        return mix(ground, EARTH_EDGE, EDGE_BAND_STRENGTH * min(band, 1.0))
 
     return png(TERRAIN_TEXTURE, TERRAIN_TEXTURE, pixel)
 
@@ -394,7 +421,7 @@ def terrain() -> bytes:
             c = d + 1
             # Corners a (x0, z0), b (x1, z0), c (x1, z1), d (x0, z1): the triangles a d c and a c b face up
             indices += [a, d, c, a, c, b]
-    return glb([Primitive(positions, normals, indices, WHITE, uvs, terrain_texture())], "terrain")
+    return glb([Primitive(positions, normals, indices, WHITE, uvs, terrain_texture(), clamped=True)], "terrain")
 
 
 def crate_texture() -> bytes:
@@ -404,14 +431,17 @@ def crate_texture() -> bytes:
 
     def pixel(x: int, y: int) -> tuple:
         if min(x, y, size - 1 - x, size - 1 - y) < CRATE_FRAME:
-            grain = math.sin(y * 0.45 + math.sin(x * 0.15) * 2.0) if min(x, size - 1 - x) < CRATE_FRAME else math.sin(x * 0.45 + math.sin(y * 0.15) * 2.0)
-            return scale(CRATE_FRAME_WOOD, 1.0 + 0.05 * grain)
+            along, across = (y, x) if min(x, size - 1 - x) < CRATE_FRAME else (x, y)
+            grain = math.sin(along * CRATE_FRAME_GRAIN + math.sin(across * CRATE_FRAME_BEND) * CRATE_FRAME_BEND_BY)
+            return scale(CRATE_FRAME_WOOD, 1.0 + CRATE_FRAME_CONTRAST * grain)
         inside = y - CRATE_FRAME
-        if inside % plank < 1.5:
+        if inside % plank < CRATE_GAP_WIDTH:
             return CRATE_GAP
         index = int(inside // plank)
-        grain = math.sin(y * 0.35 + math.sin(x * 0.11 + index * 2.0) * 2.5) + 0.5 * math.sin(y * 0.9 + index)
-        return scale(mix(CRATE_WOOD_DARK, CRATE_WOOD, 0.5 + 0.35 * block_tone(index, 7)), 1.0 + 0.04 * grain)
+        bend = math.sin(x * CRATE_PLANK_BEND + index * CRATE_PLANK_SHIFT) * CRATE_PLANK_BEND_BY
+        grain = math.sin(y * CRATE_PLANK_GRAIN + bend) + CRATE_PLANK_RIPPLE_STRENGTH * math.sin(y * CRATE_PLANK_RIPPLE + index)
+        tone = 0.5 + CRATE_TONE_SPREAD * block_tone(index, CRATE_TONE_ROW)
+        return scale(mix(CRATE_WOOD_DARK, CRATE_WOOD, tone), 1.0 + CRATE_PLANK_CONTRAST * grain)
 
     return png(size, size, pixel)
 
@@ -427,7 +457,7 @@ def wall_texture() -> bytes:
         column = shifted // block_width
         if y % block_height == 0 or shifted % block_width == 0:
             return WALL_JOINT
-        tone = 1.0 + WALL_TONE_SPREAD * block_tone(column, course) + 0.03 * mottle(x * 0.1, y * 0.1)
+        tone = 1.0 + WALL_TONE_SPREAD * block_tone(column, course) + WALL_MOTTLE_STRENGTH * mottle(x * WALL_MOTTLE_SCALE, y * WALL_MOTTLE_SCALE)
         return scale(WALL_SLATE, tone)
 
     return png(width, height, pixel)

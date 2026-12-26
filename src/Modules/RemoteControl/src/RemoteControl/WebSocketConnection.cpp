@@ -144,6 +144,11 @@ namespace BECore {
         Abort();
     }
 
+    bool WebSocketConnection::HasUnsentFrames() const {
+        LockGuard lock(_mutex);
+        return !_aborted && (_sending || !_outbox.empty());
+    }
+
     IntrusivePtr<WebSocketSharedFrame> WebSocketSharedFrame::MakeText(StringView text) {
         BE_MEM_TAG(Network);
         BE_PROFILE_SCOPE("WS encode");
@@ -204,12 +209,17 @@ namespace BECore {
                 frame = std::move(_outbox.front());
                 _outbox.pop_front();
                 _outboxBytes -= frame.Bytes().size();
+                _sending = true;
             }
 
             bool sent = false;
             {
                 BE_PROFILE_SCOPE("WS write");
                 sent = _socket.SendAll(frame.Bytes());
+            }
+            {
+                LockGuard lock(_mutex);
+                _sending = false;
             }
             if (!sent) {
                 Abort();

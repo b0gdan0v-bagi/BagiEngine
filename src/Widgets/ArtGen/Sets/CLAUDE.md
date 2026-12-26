@@ -23,13 +23,15 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
  "count", "seed" (the first seed of every job), "processing" (an image set: null | {"settings", "frame"}),
  "reference" (null | {"mode", "image", "moreImages"?, "weight"?}), "atlas" (null | a group name),
  "jobs": [{"name", "subject", "state", "error", "variants": [{"seed", "file", "provenance", "kind"}],
-           "pick": seed|null, "accepted": null | {"as", "date", "kept"}, "more": null | {"seed", "count" (1..16)}}]}
+           "pick": seed|null, "accepted": null | {"as", "date", "kept"}, "more": null | {"seed", "count" (1..16)}}],
+ "target"? ("gpu")}
 ```
 
 - `processing` is the frame of an image set (`ArtGenSetProcessing`), null until the first Accept all ("Accept all"); a manifest without the key reads as null.
 - `atlas` is the group an image set's sprites join (`artgen_enqueue`'s, else the preset's; only an image set has one) and `reference` the picture every job's run starts from or is styled after (`Reference/CLAUDE.md`). Both are taken at enqueue, never changed, and additive, so the format stays: an older manifest reads as none, an older editor ignores the key. A malformed `reference` is an error that names it and its key.
 - A job with `accepted` and not `kept` is **live**: the app holds its pick and the other variants are alternatives to switch to. `kept` is written always; a manifest from before it existed has `accepted` without the key and reads as **kept**, so nothing becomes live by itself.
 - `file` and `provenance` are relative to the set folder with `/`, so the folder can be moved.
+- `target` is written only for a set whose jobs run on "My GPU machine" (`../Gpu/CLAUDE.md`, "In the session"), so the key is additive too; a value this editor does not know is an error.
 - Reading is checked: a wrong type, a bad or duplicate job name, an unknown job state, a `pick` that is not a seed of the job's variants or another `manifest` number is an error that says where, never an abort; unknown keys are ignored, so a later writer of the same format can add keys; of two equal keys the first is read, a UTF-8 BOM is skipped; a job without `more` reads as none.
 
 ## On disk
@@ -44,8 +46,9 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 
 The session runs the sets through the one run it already has; the service's poll gets the usual `request` with `outDir` and `name`.
 
-- **One job at a time, first in first out** (`PumpSets`; a retried set with nothing waiting goes behind the others). It runs from the poll and from the end of a run, never from `EnqueueSet`: **no poll, no job**. A set that waits for its provider (`ArtGen/Provider/CLAUDE.md`, "Readiness") keeps its place and holds back no other.
-- While any set is active, `Request`, `RequestSetup` and `artgen_generate` refuse; `EnqueueSet` does not.
+- A set of "My GPU machine" needs no service: its jobs start from `TickGpu`, one order each, and it waits for the sign-in as another waits for its provider.
+- **One job at a time, first in first out** (`PumpSets`; a retried set with nothing waiting goes behind the others). It runs from the poll, from `TickGpu` and from the end of a run, never from `EnqueueSet`: **no poll, no job of the service**. A set that waits for its provider (`ArtGen/Provider/CLAUDE.md`, "Readiness") keeps its place and holds back no other.
+- While a set is active, `Request`, `RequestSetup` and `artgen_generate` refuse (`IsBusy`); `EnqueueSet` does not. A set that only waits for a provider the polling service says is not ready refuses nothing, so a provider without a key or not installed locks nobody out: it goes once its provider is ready and no run or setup is in work.
 - **Cancel.** A `Pending` job is cancelled at once, the running job through `Cancel` (`ArtGen/CLAUDE.md`, "The contract"); cancelling a set cancels its pending jobs first, so the line moves on to the next set. **Disconnect** ends only the running job; the others stay `Pending`.
 - **Retry** forgets the earlier try: the new one writes the same files under the same seeds.
 - **More variants** (`artgen_more`) queues a set that is not active again: every `Done` row that is not kept and has room, so the new images are alternatives to the pick. One seed per call keeps the rows' look together: drawn from the service's range and free in every row that runs, so no file is overwritten. The cap (`kArtGenJobMaxVariants`) only gates this call: a row's extra images from `regenerate` can take it past.
@@ -62,7 +65,7 @@ The session runs the sets through the one run it already has; the service's poll
 
 Then the rows go in order. An image set runs inside the session's accept batch (`ArtGenLibraryBatch`): the library is saved once after the last file and the group's pack, only then does each row get its pick and `accepted`, and the manifest is written once, so it never names a row whose library entry a failed save rolled back (that failure marks no row). A sound set marks per row. A failure halfway names the row, its position and the rows done, and stops: the marks of the rows done stay, and **calling it again is the repair** (an accept replaces the same name). A **kept** or **replaced** row is skipped, not refused (`{job, kept: true}`, `{job, replacedBy: <set>}`), so the other rows still go in. A row already live is written again from its current pick.
 
-**An atlas group.** A set with `atlas` writes each row into the group loose and packs it once after the last row, **inside the open batch, before `EndAcceptBatch`**, so nothing reaches `TextureLibrary.xml` before the batch's one save; a pack that rewrote the atlas file calls `NoteRepacked`, so a failed save restores the library and says the rects no longer match the file. With no packer installed each row packs by itself. A failed pack still saves and marks the rows done (calling again, or Pack in the Sprite Library, repairs it); a failed row packs nothing. A switch of a live row repacks at once.
+**An atlas group.** A set with `atlas` writes each row into the group loose and packs it once after the last row, **inside the open batch, before `EndAcceptBatch`**, so nothing reaches `TextureLibrary.xml` before the batch's one save; a pack that rewrote the atlas file calls `NoteRepacked`, so a failed save restores the library and says the rects no longer match the file. With no packer installed each row packs by itself. A failed pack still saves and marks the rows done (calling again, or Pack under the library file in Files, repairs it); a failed row packs nothing. A switch of a live row repacks at once.
 
 **One frame for an image set.** The files of a set keep their relative size (a pawn smaller than a king), so one frame cuts and scales them all. At the **first Accept all** the session measures every variant of every Done job (the alternatives too), with the settings of the set's preset (a draft: its own `accept` or the defaults; by name: the saved preset's), and stores `processing` with the first row written (a refusal or a failed first row stores nothing). **From then on the frame never moves** (it survives Keep and a reload): Accept all again, a switch and Keep write through it, so every alternative has the same output size. Editing the preset does not reach the set; another frame takes a new set. A variant whose drawn box is outside the stored frame fails in the acceptor (More variants after the frame is fixed, or `frameOf`).
 
@@ -81,6 +84,6 @@ Then the rows go in order. An image set runs inside the session's accept batch (
 
 `ArtGenSetPanel` keeps no state of a set and calls the session functions the control methods call, so the two cannot differ.
 
-- **Queue** takes the preset of the form above the tabs (a draft unless saved and unchanged) with the Set tab's own count and seed, not the Generate tab's, and for an image preset the reference slot.
+- **Queue** takes the preset of the form above the tabs (a draft unless saved and unchanged) with the Set tab's own count and seed, not the Generate tab's, and the reference slot as `ArtGenSlotToSend` gives it for the preset's kind (with a model preset every job makes its model from that one picture, and the subjects only name the jobs).
 - **A click on a variant** picks it; on a live row it **switches** the app, so the scene follows at once. A kept or replaced row's cells ignore the click but stay drag sources (a drop never touches the manifest). A click on a model variant also shows it (`../Model3D/CLAUDE.md`, "Sets").
 - **Pictures live with the rows on screen.** A row loads them when the list clipper shows it and evicts them in the frame it is not drawn; all go when another set is selected, the tab is hidden or the panel dies. The clipper needs every row at the height of a full one.

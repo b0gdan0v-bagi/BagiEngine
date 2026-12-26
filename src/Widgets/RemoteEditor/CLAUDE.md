@@ -39,7 +39,7 @@ No edit is taken below a `readonly` or `hidden` field.
 
 ## Pending writes
 
-An edit overrides the received value until a read **sent after** the write was answered arrives: a read sent earlier may still carry the old value. The caller numbers its requests in the order sent, and releases by component (`scene_get`) or for the layers (`scene_tree`).
+An edit overrides the received value until a read **sent after** the write was answered arrives: a read sent earlier may still carry the old value. The caller numbers its requests in the order sent, and releases by component (`scene_get`) or for the layers (`scene_tree`). Only the selected node's components are read, so a change of selection drops the accepted field writes.
 
 One unsent write per target, a newer value replacing it, and at most one in flight. A text is held until the caller says no item is active: the visitor reports every keystroke, and a half typed name would be refused (`interning`: a name field of the app takes only a text it already knows). A refusal drops that write's override and is kept for the panel until the next edit.
 
@@ -93,7 +93,7 @@ What remote mode does to the local editor: `.claude/rules/widgets-module.md`, "S
 
 - Only a node's layer and its component fields take an edit, and only while `Attached`: the whole view is disabled otherwise, over what was read. A name would intern client text into the program's pool, and no method changes the structure.
 - Typed texts are released once a frame while no ImGui item is active, also while the window is closed.
-- The bars ask `ISceneEditorHost`, which answers from `Inspect`: the name is the tree's (never interned), the layer the pending one while there is one, and the last refusal is shown under the inspector's title.
+- The bars ask `ISceneEditorHost`, which answers from `Inspect`: the name is the tree's (never interned), the layer the pending one while there is one, and the last refusal is shown at the top of the inspector.
 - A component header comes from the tree and its fields from the last read, matched by type and namesake, since the tree may be the newer of the two.
 - Save (the toolbar's button and `scene.save`) is `RequestSave`, offered while `Attached` with an edit on its way or accepted and not saved, so a save right after an edit is not lost. A `RemoteSaveLine` under the link's line says where the program wrote, that a page's memory is lost on reload, or warns; the sentence of a save that worked is also an Info line of the log. The editor writes nothing, and `editor_state` still reports only its local documents.
 - A node picked in the Viewport is taken from the session also while the window is closed, which it opens; the next draw of the hierarchy opens the rows above it and scrolls to it once, and clears a filter that hides it.
@@ -132,4 +132,4 @@ python3 tools/web/serve.py --root build/web-control-dist/demo --host 127.0.0.1 &
 build/macos-debug/bin/BagiDemo --editor --attach=ws://127.0.0.1:8765
 ```
 
-ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the app, whose content overlay gets the file, and a quit of the app leaves the editor read-only. By hand, `--app-exe tools/web/web_app.py` with `BAGI_WEB_DIST` runs it against a page.
+ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`, registered only in a build with the editor) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the app, whose content overlay gets the file, and a quit of the app leaves the editor read-only. By hand, `--app-exe tools/web/web_app.py` with `BAGI_WEB_DIST` runs it against a page.

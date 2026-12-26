@@ -212,6 +212,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(Require(El("Off").GetComponent<UIInputClicker>()).disabled);
     }
 
+    TEST_F(UIInputClickerTest, TheActionNamesTheNodeOfTheCanvas) {
+        const ActionLog actions;
+
+        Click(El("Box"));
+
+        ASSERT_EQ(actions.Total(), 1u);
+        EXPECT_EQ(actions.LastNode(), _canvas->GetNode().GetNodeId());
+    }
+
     TEST_F(UIInputClickerTest, AnElementWithAClickerIsInteractiveAndAHitTargetAndAPlainPanelIsNotInteractive) {
         const Vec2 at = CenterOf(El("Box"));
         EXPECT_TRUE(El("Box").IsInteractive());

@@ -1,6 +1,7 @@
 #include "SceneEditorEdits.h"
 
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -49,7 +50,7 @@ namespace BECore {
         }
         const StringView type = component.GetTypeMeta().typeName;
         const String label = "Edit {} of {}"_format(type, node->GetName().CStr());
-        const String mergeTarget = "component:{}:{}"_format(_node, type);
+        const String mergeTarget = "component:{}:{}:{}"_format(_node, type, ComponentOrdinalOf(*node, component));
         History().CommitEdit(scene, _cards[card], label, mergeTarget);
         // A committed text is a whole edit; what the item held by now changes is not of it
         if (GetTextCommitCount() != _textCommits) {

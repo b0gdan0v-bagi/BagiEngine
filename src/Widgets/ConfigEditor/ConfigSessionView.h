@@ -12,7 +12,7 @@ namespace BECore {
     /**
      * @brief One view of a config session in ImGui: its objects or its XML tree, and what a view keeps between two frames
      *
-     * The slot of the Config Editor and the window of a config asset each have one, and several may draw one session. A view keeps no pointer to it:
+     * The detail of Files and the window of a config asset each have one, and several may draw one session. A view keeps no pointer to it:
      * the labels it made of the session are made again when the open count or the version of the history moved by anything but its own `Draw`, which
      * covers another view, an undo, a client and another session.
      */

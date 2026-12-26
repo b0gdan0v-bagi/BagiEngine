@@ -62,7 +62,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().actions[0].index, 0u);
         EXPECT_TRUE(Contains(View().stateText, "\"counter\": 0"));
         EXPECT_TRUE(View().showMethods);
-        EXPECT_FALSE(View().hasResult);
+        EXPECT_FALSE(View().resultOk || View().resultError);
     }
 
     TEST_F(AppPanelAssetModelTest, TheFilterTypedIntoTheViewNarrowsTheActions) {
@@ -88,7 +88,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelPerform, "0"));
 
         EXPECT_EQ(_game.counter, 1);
-        EXPECT_TRUE(View().hasResult);
         EXPECT_TRUE(View().resultOk);
         EXPECT_FALSE(View().resultError);
         EXPECT_EQ(View().lastResult, "{\"counter\":1}");
@@ -102,11 +101,11 @@ namespace BECore::Tests {
             EXPECT_TRUE(Run(EditorCommandIds::kAppPanelPerform, argument)) << argument;
         }
         EXPECT_EQ(_game.counter, 0);
-        EXPECT_FALSE(View().hasResult);
+        EXPECT_FALSE(View().resultOk || View().resultError);
 
         const size_t past = View().methods.size();
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelCall, IndexText(past)));
-        EXPECT_FALSE(View().hasResult);
+        EXPECT_FALSE(View().resultOk || View().resultError);
     }
 
     TEST_F(AppPanelAssetModelTest, ResetByCommandStartsTheGameOver) {
@@ -183,7 +182,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelPerform, "0"));
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelReset));
-        EXPECT_FALSE(View().hasResult);
+        EXPECT_FALSE(View().resultOk || View().resultError);
     }
 
     TEST_F(AppPanelAssetModelTest, ACommandOfAnotherModelIsNotTaken) {

@@ -15,7 +15,11 @@ namespace BECore {
         const CommandHistory& steps = history.GetSteps();
         const size_t position = steps.GetPosition();
         size_t count = 0;
-        while (count < position && StringView(steps.GetStep(position - 1 - count).author) == client) {
+        while (count < position) {
+            const EditStep& step = steps.GetStep(position - 1 - count);
+            if (step.kept || StringView(step.author) != client) {
+                break;
+            }
             ++count;
         }
         return count;

@@ -5,6 +5,12 @@
 
 namespace BECore {
 
+    /// A type that says `static constexpr bool kWriteOnly = true`: written for who reads the object, so its field has no `FieldDesc::load`
+    template <typename T>
+    concept IsWriteOnlyValue = requires {
+        requires T::kWriteOnly;
+    };
+
     /**
      * @brief A text field of a reflected answer that points at text kept elsewhere: written as a string, never copied.
      *
@@ -18,6 +24,8 @@ namespace BECore {
      */
     class TextView {
     public:
+        static constexpr bool kWriteOnly = true;
+
         TextView() = default;
         explicit TextView(StringView text) : _text(text) {}
 

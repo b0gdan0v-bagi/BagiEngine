@@ -34,6 +34,9 @@ namespace BECore {
      */
     [[nodiscard]] SaveStorageState GetSaveStorageState();
 
+    /// Whether the project of the page came as a pack beside it (web/project_pack.js). False outside a browser build. Main thread only.
+    [[nodiscard]] bool IsProjectFromPagePack();
+
     /**
      * @brief Tell the storage that a save file was written or removed, so it can flush it
      *

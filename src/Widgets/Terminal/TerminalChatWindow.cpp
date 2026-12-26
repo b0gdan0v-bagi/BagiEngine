@@ -2,6 +2,7 @@
 
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/Terminal/TerminalSlots.h>
 
@@ -9,7 +10,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr const char* kConsoleWindow = "Console###Console";
         constexpr StringView kSourceName = "chat";
         constexpr StringView kEndedMark = " (ended)";
         constexpr StringView kFailedMark = " (failed)";
@@ -27,6 +27,7 @@ namespace BECore {
         TerminalChatModel* const model = _model.Get();
         _handle = _sources.Register(kSourceName, [model] { return model->GetObject(); });
         _screen.Register(_panelSlots);
+        _changes.Register(_panelSlots);
         if (begin) {
             // Taken when the screen is first drawn, which is once the program has begun
             _screen.RequestFocus();
@@ -43,11 +44,12 @@ namespace BECore {
         }
         _model->Update();
         _screen.SetSession(_model->GetSession());
+        _screen.SetAttachment(_model->GetAttachment());
         if (_model->TakeScreenFocusRequest()) {
             _screen.RequestFocus();
         }
         if (_model->TakeConsoleFocusRequest() && ImGui::GetCurrentContext() != nullptr) {
-            ImGui::SetWindowFocus(kConsoleWindow);
+            ImGui::SetWindowFocus(EditorPanelIds::kConsoleWindow);
         }
     }
 

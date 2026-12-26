@@ -75,6 +75,9 @@ namespace BECore {
     /// Attribute of `<component>` that names its type (in the node file and in the override)
     inline constexpr StringView kComponentTypeAttribute = "type";
 
+    /// The field that tells apart the components of a type that allows several (IComponent::AllowsSeveral()), in a file and in a JSON entry
+    inline constexpr StringView kSeveralIdentityAttribute = "script";
+
     /// The attributes of an item of a list in a field that say what the rest of it is read into: its class, and the alternative of a variant
     inline constexpr Array<StringView, 2> kValueItemIdentity{kComponentTypeAttribute, "index"};
 
@@ -155,6 +158,13 @@ namespace BECore {
     bool IsValidNodeRef(StringView ref);
 
     /**
+     * @brief The reference of the node file at the virtual path @p path (`config/nodes/X.xml` gives `nodes/X`)
+     *
+     * Empty for a path that is no `.xml` (ASCII case ignored) under kNodeFilesMountPoint. A view into @p path, not checked by IsValidNodeRef.
+     */
+    [[nodiscard]] StringView NodeRefOfPath(StringView path);
+
+    /**
      * @brief Merges the overrides of a node reference into the `<node>` of its file
      *
      * - The attributes `name` and `layer` of @p reference replace (or add) the same attribute of @p node; `ref` is the
@@ -231,6 +241,19 @@ namespace BECore {
      * content version (`BECore/Config/ContentVersion.h`): tools and tests with a folder read files of any version.
      */
     NodeFileLoader MakeDirectoryNodeLoader(Path baseDirectory);
+
+    /// The file that stands for a node reference
+    struct NodeFileLocation {
+        Path file;            // empty when there is none
+        bool cooked = false;  // a `.bin`
+    };
+
+    /**
+     * @brief The file MakeFileSystemNodeLoader reads for @p ref, or why none can be read: a bad reference, both forms in one layer
+     *
+     * Reads nothing of the file. Safe on any thread while nothing mounts or unmounts.
+     */
+    std::expected<NodeFileLocation, String> FindNodeFile(const FileSystem& fs, StringView ref);
 
     /**
      * @brief Loader that finds `config/<ref>.xml` or `config/<ref>.bin` through the content layers

@@ -1,5 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocSiteTable.h>
-#include <cstdio>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <thread>
 

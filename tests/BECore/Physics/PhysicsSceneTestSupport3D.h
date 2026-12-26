@@ -134,6 +134,29 @@ namespace BECore::Tests {
         return MeshGlb(points, indices);
     }
 
+    /// A node of BoxNodesGlb(): the cube of 1 m scaled to @p size about @p centre
+    struct BoxNode3D {
+        StringView name;
+        Vec3 centre;
+        Vec3 size;
+    };
+
+    /// A `.glb` whose nodes are boxes of one mesh: a node named `UCX_*` is a collision part, any other is drawn
+    inline String BoxNodesGlb(Span<const BoxNode3D> boxes) {
+        constexpr float kCorners[] = {-0.5f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f, 0.5f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, -0.5f, 0.5f, 0.5f, -0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -0.5f, 0.5f, 0.5f};
+        constexpr uint16_t kIndices[] = {0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2};
+        GlbBuilder builder;
+        const uint32_t vertices = builder.Accessor<float>("VEC3", kCorners);
+        const uint32_t triangles = builder.Accessor<uint16_t>("SCALAR", kIndices);
+        String nodes;
+        for (const BoxNode3D& box : boxes) {
+            nodes += Format(R"({}{{"name":"{}","mesh":0,"translation":[{},{},{}],"scale":[{},{},{}]}})", nodes.empty() ? "" : ",", box.name, box.centre.x, box.centre.y, box.centre.z, box.size.x,
+                            box.size.y, box.size.z);
+        }
+        const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{}])", vertices, triangles, nodes));
+        return String(reinterpret_cast<const char*>(file.data()), file.size());
+    }
+
     /// Terrain of 20 by 20 metres facing up, 10 triangles: a 3 by 3 grid that rises toward +Z (0 at z = -10, 1.5 m at the far corner) and a separate 6 by 6 m pad 0.8 m above the
     /// ground at x and z from -8 to -2, whose edge is a step down
     inline String BumpsGlb() {

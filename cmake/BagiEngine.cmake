@@ -243,7 +243,7 @@ if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
 
-if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
     if(NOT EXISTS "${BAGI_ENGINE_DIR}/external/googletest/CMakeLists.txt")
         message(FATAL_ERROR "GoogleTest submodule is missing. Run: git submodule update --init external/googletest "
                             "(or configure with -DENGINE_BUILD_TESTS=OFF to skip the tests).")
@@ -534,6 +534,9 @@ function(be_link_engine TARGET_NAME)
         if(TARGET WebGlModule)
             target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,WebGlModule>)
         endif()
+        if(TARGET WebGpuModule)
+            target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,WebGpuModule>)
+        endif()
     endif()
 endfunction()
 
@@ -653,7 +656,7 @@ if(Python3_FOUND)
     set(REFLECTION_GENERATED_DIR "${CMAKE_BINARY_DIR}/Generated" CACHE PATH "Directory for generated reflection files")
     file(MAKE_DIRECTORY ${REFLECTION_GENERATED_DIR})
 
-    # Meta-Generator script path (regex-based, no external dependencies)
+    # Meta-Generator script path (regex-based parsing; it needs Jinja2 for its templates)
     set(META_GENERATOR_SCRIPT "${BAGI_ENGINE_DIR}/CI/meta_generator/meta_generator.py")
 
     # Runs meta_generator.py for TARGET_NAME with the given extra arguments, then adds the .gen.hpp files
@@ -784,8 +787,11 @@ endif()
 if(ENGINE_WITH_WEBGL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGl)
 endif()
+if(ENGINE_WITH_WEBGPU)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGpu)
+endif()
 
-# Game infrastructure (IApp, AppManager). Concrete games live outside the engine and register through it.
+# App infrastructure (IApp, AppManager). Concrete apps live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Apps)
 
 # The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable
@@ -1071,7 +1077,7 @@ endfunction()
 # Game tests
 # =============================================================================
 # BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
-if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
     add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
 endif()
 

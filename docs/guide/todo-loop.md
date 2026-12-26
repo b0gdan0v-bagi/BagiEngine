@@ -1,12 +1,12 @@
 # The todo loop
 
-You will see what the todo loop does with an entry you filed: who works on it, what each of them leaves behind, what you can see at each step, and the few things that are only yours. The agents' own rules are the source of truth and live in `.claude/skills/todo-loop/SPEC.md`; this page tells the same story for a person, and a page that the rules contradict is a bug of the page.
+You will see what the todo loop does with an entry you filed: who works on it, what each of them leaves behind, what you can see at each step, and the few things that are only yours. The agents' own rules are the source of truth and live in `.claude/skills/todo-loop/`, in `SPEC.md` and the mode files beside it; this page tells the same story for a person, and a page that the rules contradict is a bug of the page.
 
 You need an entry in the store ([Ask for a change](ask-for-a-change.md)) and the owner's access to it.
 
 ## The idea
 
-You file an entry. A loop takes it, works on it in a branch of its own, `todo/<id>`, and a fresh reviewer checks the whole result once. Then the entry waits for you in the status `review`. Nothing is pushed, and nothing reaches the base branch (`main`) until you say so. One entry is one branch, one review and one merge.
+You file an entry. A loop takes it, works on it in a branch of its own, `todo/<id>`, and a fresh reviewer checks the whole result once (a small change of docs only gets none, "Pipelines" below). Then the entry waits for you in the status `review`. Nothing is pushed, and nothing reaches the base branch (`main`) until you say so. One entry is one branch, one review and one merge.
 
 ## The roles
 
@@ -20,7 +20,25 @@ The loop is a session you start, the **conductor**. It writes no code: it runs g
 | Developer | does one run of consecutive WPs, tests green, one commit per WP | commits `WP k/M: <what>` on the branch |
 | Reviewer | reads the whole branch once, builds, runs the tests, answers `APPROVE` or `CHANGES` | a **review** in the store |
 
-Nobody reviews a work package on its own: the slice gets one review at the end. The reviewer cannot edit files: the reviewer's findings go back to a new developer, who commits `Review fixes: <what>`. The loop's text gives the roles and their models in its section "Roles and models"; the models change, so this page names none.
+Nobody reviews a work package on its own: the slice gets one review at the end (a `quick` change of docs only gets none, "Pipelines" below). The reviewer cannot edit files: the reviewer's findings go back to a new developer, who commits `Review fixes: <what>`. The loop's text gives the roles in its section "Roles and models", and `worker.py roles` gives the model of each step, from your presets; the models change, so this page names none.
+
+## Pipelines
+
+The pipeline says how much process an entry gets.
+
+| Pipeline | Who works on it |
+|----------|-----------------|
+| `quick` | no architect; one developer who runs targeted tests, then a cheap review, or none when only docs changed |
+| `standard` | the architect plans one slice |
+| `full` | the architect cuts stages and slices ("A big entry is cut" below) |
+
+The classifier picks the pipeline. You override it for one run, or set it on the entry. A `quick` change never holds a migration, authorization or deploy, and one that turns out larger goes on as `standard`.
+
+<!-- illustration: the argument of the skill todo-loop and the field of the store; shown, not run on this page, because they start a loop and write to the store -->
+```text
+/todo-loop <id> pipeline=quick                             this run only
+python3 tools/todo/todo.py edit <id> --pipeline full       the entry's own field
+```
 
 ## The life of an entry
 
@@ -28,7 +46,7 @@ Nobody reviews a work package on its own: the slice gets one review at the end. 
 |--------|---------------|--------------|
 | `open` | filed, nobody has taken it | the entry in the store |
 | `in progress` | a loop took it; the branch `todo/<id>` exists | the branch, and the status note (`parked: ...` or `stopped: ...` after a stop) |
-| `review` | the reviewer approved; the branch waits for you | the note says what was done and how it was checked |
+| `review` | the reviewer approved, or a `quick` change of docs only passed the doc checks; the branch waits for you | the note says what was done and how it was checked |
 | `closed` | you merged the branch and the entry was closed | the history of the entry |
 | `deferred` | set aside; the loop takes only `open` entries, so it waits | the entry, with that status |
 

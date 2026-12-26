@@ -21,6 +21,7 @@ namespace BECore {
         inline constexpr StringView kGeneratedNode = "generated_node";
         inline constexpr StringView kSnapshotTooLarge = "snapshot_too_large";
         inline constexpr StringView kBadSnapshot = "bad_snapshot";
+        inline constexpr StringView kBadLayout = "bad_layout";
     }  // namespace SceneControlErrors
 
     namespace SceneControlLimits {
@@ -28,6 +29,8 @@ namespace BECore {
         inline constexpr size_t kDefaultTreeNodes = 500;
         /// The largest `limit` of `scene_tree`
         inline constexpr size_t kMaxTreeNodes = 5000;
+        /// The largest `count` of `scene_duplicate_node`
+        inline constexpr size_t kMaxCopies = 256;
     }  // namespace SceneControlLimits
 
     /// The scene the methods work on, asked on every request; null while there is none
@@ -56,9 +59,9 @@ namespace BECore {
      * ControlService::ReportTouch, so outside a call and for a call with no client nothing is recorded; a change made after the call takes the
      * overload of ReportTouch() that names the client, with SceneNode::GetRuntimeId().
      */
-    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component = {}, StringView field = {});
+    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
     /// ReportNodeTouched() over the service of CoreManager
-    void ReportNodeTouched(const SceneNode& node, StringView component = {}, StringView field = {});
+    void ReportNodeTouched(const SceneNode& node, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
 }  // namespace BECore

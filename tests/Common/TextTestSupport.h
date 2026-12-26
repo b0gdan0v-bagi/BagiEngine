@@ -10,6 +10,12 @@ namespace BECore::Tests {
     /// The regular face that ships with the engine
     inline constexpr const char* kDefaultFontPath = "assets/fonts/PT_Sans-Web-Regular.ttf";
 
+    /// The icon font that ships with the engine (private use code points; `-`, digits and `a` to `z` map to blank ligature parts without advance, except `x`,
+    /// which is an icon; no space) and one of its icons, which PT Sans lacks
+    inline constexpr const char* kIconFontPath = "assets/fonts/lucide.ttf";
+    inline constexpr char32_t kIconCodePoint = U'\uE038';
+    inline constexpr const char* kIconText = "\uE038";
+
     /// The font at @p path loaded through the resource manager, as a game loads it; null when it does not load
     inline IntrusivePtr<Font> LoadTestFont(const char* path = kDefaultFontPath) {
         auto handle = CoreManager::GetResourceManager().Load<Font>(path);

@@ -1,6 +1,9 @@
+#include <BECore/File/File.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/Wait.h>
+#include <SDL3/SDL_stdinc.h>
 #include <chrono>
 #include <gtest/gtest.h>
 
@@ -74,6 +77,16 @@ namespace BECore::Tests {
         EXPECT_LT(elapsed, kStoppedWellBefore);
     }
 
+    TEST(ToolProcessTest, ACancelKillsTheToolAndSaysSo) {
+        const std::atomic<bool> cancel{true};
+        const auto begin = std::chrono::steady_clock::now();
+        const auto result = RunCommand({kTool, "-E", "sleep", kLongSleepSeconds}, ToolRunLimits{.cancel = &cancel});
+        const auto elapsed = std::chrono::steady_clock::now() - begin;
+        ASSERT_FALSE(result.has_value());
+        EXPECT_NE(result.error().find("was cancelled"), String::npos) << result.error().c_str();
+        EXPECT_LT(elapsed, kStoppedWellBefore);
+    }
+
     TEST(ToolProcessTest, TwoFullPipesDoNotBlockEachOther) {
         // A pipe holds some tens of kilobytes: a reader that drains one output to its end before the other would hang here
         TestTempFolder folder("ToolProcessTest");
@@ -110,6 +123,26 @@ namespace BECore::Tests {
         for (const StringView argument : arguments) {
             EXPECT_NE(tool.standardOutput.find(Format("<{}>", argument)), String::npos) << tool.standardOutput.c_str();
         }
+    }
+
+    TEST(ToolProcessTest, AVariableReachesTheProgramItIsGivenToAndATakenOneReachesNoProgram) {
+        TestTempFolder folder("ToolProcessTest");
+        folder.Write("say.cmake", "file(WRITE \"${OUT}\" \"[$ENV{BAGI_TEST_SECRET}]\")\n");
+        const auto command = [&folder](const char* out) { return Vector<String>{String(kTool.data(), kTool.size()), Format("-DOUT={}", folder.PathOf(out)), "-P", folder.PathOf("say.cmake")}; };
+
+        const Vector<String> given = command("given.txt");
+        const Vector<EnvironmentVariable> variables{{"BAGI_TEST_SECRET", "handed over"}};
+        ASSERT_TRUE(StartDetachedProgramWith({given.data(), given.size()}, {variables.data(), variables.size()}).has_value());
+        // Nothing tells when a detached program ends: its file does
+        EXPECT_TRUE(WaitUntil([&] { return ReadTextFile(folder.PathOf("given.txt")).value_or("") == "[handed over]"; }));
+
+        ASSERT_EQ(SDL_setenv_unsafe("BAGI_TEST_SECRET", "inherited", 1), 0);
+        EXPECT_EQ(TakeEnvironmentVariable("BAGI_TEST_SECRET"), Optional<String>("inherited"));
+        EXPECT_FALSE(TakeEnvironmentVariable("BAGI_TEST_SECRET").has_value());
+        const Vector<String> after = command("after.txt");
+        const Vector<StringView> argv(after.begin(), after.end());
+        ASSERT_TRUE(RunTool({argv.data(), argv.size()}).has_value());
+        EXPECT_EQ(ReadTextFile(folder.PathOf("after.txt")).value_or(""), "[]");
     }
 
     TEST(ToolProcessTest, FindShaderToolTakesAToolThatRunsAndRefusesOneThatDoesNot) {

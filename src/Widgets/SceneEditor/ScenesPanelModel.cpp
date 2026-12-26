@@ -17,6 +17,7 @@
 #include <EASTL/algorithm.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
@@ -34,6 +35,11 @@ namespace BECore {
         constexpr StringView kOpenMark = "Open";
         constexpr StringView kStartMark = "Start";
         constexpr StringView kOpenStartMark = "Open, Start";
+        constexpr StringView kOpenUnsavedMark = "Open, unsaved";
+        constexpr StringView kOpenStartUnsavedMark = "Open, Start, unsaved";
+
+        constexpr StringView kNoSceneLabel = "No scene";
+        constexpr StringView kUnsavedSuffix = " *";
 
         /// Model updates after a delete before the scene is let go: the first may run in the frame of the delete, behind the Scene Editor's
         constexpr uint32_t kRemovedHoldUpdates = 2;
@@ -93,10 +99,36 @@ namespace BECore {
             row.start = !_view.startScene.empty() && StringView(_view.startScene.data(), _view.startScene.size()) == name;
             row.canOpen = !row.active;
             row.canDelete = several && eastl::find(_startScenes.begin(), _startScenes.end(), scene->GetName()) == _startScenes.end();
-            const StringView mark = row.active ? (row.start ? kOpenStartMark : kOpenMark) : (row.start ? kStartMark : StringView());
-            row.mark.assign(mark.data(), mark.size());
         }
         _view.hasRows = !_view.rows.empty();
+        RefreshMarks();
+    }
+
+    void ScenesPanelModel::RefreshMarks() {
+        for (SceneRow& row : _view.rows) {
+            StringView mark = row.start ? kStartMark : StringView();
+            if (row.active) {
+                mark = row.start ? (_unsaved ? kOpenStartUnsavedMark : kOpenStartMark) : (_unsaved ? kOpenUnsavedMark : kOpenMark);
+            }
+            row.mark.assign(mark.data(), mark.size());
+        }
+        const StringView name = _rowActive != nullptr ? _rowActive->GetName().ToStringView() : kNoSceneLabel;
+        _view.label.clear();
+        if (_iconOnly) {
+            return;
+        }
+        _view.label.append(name.data(), name.size());
+        if (_rowActive != nullptr && _unsaved) {
+            _view.label.append(kUnsavedSuffix.data(), kUnsavedSuffix.size());
+        }
+    }
+
+    bool ScenesPanelModel::IsOpenSceneUnsaved() {
+        if (RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
+            return false;
+        }
+        const ISceneEditorHost* const host = Host();
+        return host != nullptr && host->GetInspected().dirty;
     }
 
     void ScenesPanelModel::ReadStartScenes() {
@@ -129,15 +161,27 @@ namespace BECore {
         if (!_removed.empty() && ++_updatesSinceDelete >= kRemovedHoldUpdates) {
             _removed.clear();
         }
+        const bool unsaved = IsOpenSceneUnsaved();
+        const bool iconOnly = IsPagedLayout(GetActiveEditorLayout());
+        const bool marksMoved = unsaved != _unsaved || iconOnly != _iconOnly;
+        _unsaved = unsaved;
+        _iconOnly = iconOnly;
         if (_rowsForced || RowsAreStale()) {
             RebuildRows();
+        } else if (marksMoved) {
+            RefreshMarks();
         }
         _view.canCreate = !_view.newName.empty();
+        _view.playing = CoreManager::GetPlaySession().IsSaveBlocked();
     }
 
     bool ScenesPanelModel::RunCommand(StringView id, StringView argument) {
         using namespace EditorCommandIds;
-        if (id == kSceneNew.View()) {
+        if (id == kViewScenes.View()) {
+            RequestList();
+        } else if (id == kSceneListOpened.View()) {
+            _rowsForced = true;
+        } else if (id == kSceneNew.View()) {
             RequestNew(argument);
         } else if (id == kSceneOpen.View()) {
             RequestOpen(argument);
@@ -183,6 +227,13 @@ namespace BECore {
         _view.hasError = false;
     }
 
+    void ScenesPanelModel::RequestList() {
+        // The list is a popup, and opening it would take the modal of the question off the screen
+        if (!_pending && !_pendingDelete) {
+            _view.openRequest = true;
+        }
+    }
+
     void ScenesPanelModel::RequestNew(StringView argument) {
         CancelQuestion();
         CancelDelete();
@@ -209,8 +260,12 @@ namespace BECore {
         Begin({true, *name});
     }
 
+    NodeFileLoader ScenesPanelModel::MakeNodeFileLoader() const {
+        return _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+    }
+
     std::expected<PoolString, String> ScenesPanelModel::CheckTemplate() {
-        const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+        const NodeFileLoader loader = MakeNodeFileLoader();
         const std::expected<PoolString, String> ref = ValidateSceneTemplate(loader, StringView(_view.templateRef.data(), _view.templateRef.size()));
         if (!ref) {
             _view.templateError = ref.error();
@@ -289,7 +344,7 @@ namespace BECore {
         String why;
         if (!templateRef->Empty()) {
             const PoolString path = PoolString::Intern(Format("{}/{}{}", MountPoints::config.ToPoolString().ToStringView(), templateRef->ToStringView(), kNodeFileExtension));
-            const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+            const NodeFileLoader loader = MakeNodeFileLoader();
             const std::expected<SceneNode*, String> placed = AddSceneNodeOfAsset(*made, SceneAssetDrop{AssetKind::Node, path, Vec2{}, Vec2{}, true}, loader);
             if (!placed) {
                 why = Format("The template '{}' could not be placed, so the scene '{}' was not made: {}", templateRef->ToStringView(), name.ToStringView(), placed.error());

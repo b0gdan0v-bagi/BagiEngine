@@ -168,6 +168,7 @@ namespace BECore::Tests {
         EXPECT_EQ(accepted("http://localhost"), "http://localhost");
         EXPECT_EQ(accepted("http://127.0.0.1:8000/"), "http://127.0.0.1:8000");
         EXPECT_EQ(accepted("https://[::1]:9000"), "https://[::1]:9000");
+        EXPECT_EQ(accepted("https://My_Store.example.org:65535"), "https://my_store.example.org:65535");
 
         for (const StringView bad : {"",
                                      "todo.example.org",
@@ -185,6 +186,7 @@ namespace BECore::Tests {
                                      "https://user:pass@todo.example.org",
                                      "https://todo.example.org:0",
                                      "https://todo.example.org:99999",
+                                     "https://todo.example.org:65536",
                                      "https://todo.example.org:abc",
                                      "https://todo.example.org:",
                                      "https://todo example.org",

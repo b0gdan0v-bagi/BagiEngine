@@ -64,14 +64,14 @@ namespace BECore {
 
     std::expected<ClipPathParts, String> ParseClipPath(StringView path) {
         ClipPathParts parts;
-        while (path.starts_with(ClipBinding::kChildPrefix)) {
-            path.remove_prefix(ClipBinding::kChildPrefix.size());
-            const size_t end = path.find('/');
-            if (end == StringView::npos || end == 0) {
-                return std::unexpected(String(end == 0 ? "a child name is empty" : "a child segment has no 'component/' after it"));
+        while (const Optional<ClipBinding::ChildSegment> segment = ClipBinding::TakeChildSegment(path)) {
+            if (!segment->closed) {
+                return std::unexpected(String("a child segment has no 'component/' after it"));
             }
-            parts.children.push_back(path.substr(0, end));
-            path.remove_prefix(end + 1);
+            if (segment->name.empty()) {
+                return std::unexpected(String("a child name is empty"));
+            }
+            parts.children.push_back(segment->name);
         }
         if (!path.starts_with(kComponentPrefix)) {
             return std::unexpected(String("the path must be '[child/<name>/]*component/<Type>/<property>'"));

@@ -18,7 +18,7 @@
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/ImGuiWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -29,7 +29,7 @@ namespace BECore::Tests {
 
         constexpr StringView kSeededPreferences = R"({"version":1,"fontScale":1.75})";
         constexpr StringView kSeededHotkeys = R"({"version":1,"bindings":{}})";
-        constexpr StringView kSeededWorkspaces = R"({"version":1,"active":"Animation","workspaces":{}})";
+        constexpr StringView kSeededPanels = R"({"version":1,"preset":"Animation"})";
 
         /// An ImGui context with no ini file, which the editor's layout widget needs
         class ScopedImGuiContext {
@@ -97,7 +97,7 @@ namespace BECore::Tests {
         void SeedPersonFolder() {
             WriteFile(_person / kPreferencesFileName, kSeededPreferences);
             WriteFile(_person / kHotkeysFileName, kSeededHotkeys);
-            WriteFile(_person / kWorkspacesFileName, kSeededWorkspaces);
+            WriteFile(_person / kPanelsFileName, kSeededPanels);
             WriteFile(_person / kLayoutsFolderName / "Mine.ini", kProbeLayoutText);
         }
 
@@ -129,7 +129,7 @@ namespace BECore::Tests {
             ASSERT_NE(widget->GetSettings(), nullptr);
             // Nothing of the seed was read
             EXPECT_EQ(widget->GetSettings()->GetPreferences(), EditorPreferences{});
-            EXPECT_EQ(widget->GetActiveWorkspace(), Optional<EditorWorkspace>(EditorWorkspace::Scene));
+            EXPECT_EQ(widget->GetActiveWorkspace(), Optional<WorkspaceId>(WorkspaceId(PoolString())));
             ConsoleCommandSubmittedEvent::Emit(String("help"));
             ViewportPreviewChangedEvent::Emit(PreviewSettings{});
             EditorCommandEvent::Emit(EditorCommandIds::kWorkspaceUI);
@@ -139,7 +139,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Snapshot(_person), before);
         EXPECT_TRUE(IsFile(run / kPreferencesFileName));
-        EXPECT_TRUE(IsFile(run / kWorkspacesFileName));
+        EXPECT_TRUE(IsFile(run / kPanelsFileName));
         EXPECT_TRUE(IsFile(run / kLayoutsFolderName / "Run.ini"));
     }
 

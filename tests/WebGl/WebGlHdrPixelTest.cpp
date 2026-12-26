@@ -27,8 +27,12 @@ namespace BECore::Tests {
         WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToBeSampledByTheSpriteShader(backend); });
     }
 
-    TEST(WebGlHdrPixelTest, ATargetNothingWroteOrThePassOwnIsNotSampled) {
-        WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
+    TEST(WebGlHdrPixelTest, ATargetNothingWroteIsNotSampled) {
+        WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteNotToBeSampled(backend); });
+    }
+
+    TEST(WebGlHdrPixelTest, TheTargetOfTheOpenPassIsNotSampled) {
+        WithHdrBackend([](WebGlRendererBackend& backend) { GpuHdr::ExpectTheTargetOfTheOpenPassNotToBeSampled(backend); });
     }
 
     TEST(WebGlHdrPixelTest, AcesTonemapsALitPictureAndSparesTheTwoD) {

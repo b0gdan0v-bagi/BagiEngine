@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 PERF_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PERF_DIR))
 
@@ -26,6 +28,11 @@ def make_frame(primitives: int, gpu_ms: float) -> dict:
     }
 
 
+def test_work_ms_leaves_out_the_present_and_the_wait() -> None:
+    frame = {**make_frame(1, 0.0), "cpuMs": 10.0, "stagesMs": {"Update": 2.0, "Present": 3.0, "Wait": 4.0}}
+    assert headless_frames.summarize_frames([frame])["workMs"] == pytest.approx(3.0)
+
+
 def test_the_gpu_time_is_the_mean_of_the_frames_that_have_one() -> None:
     result = headless_frames.summarize_frames([make_frame(10, 0.0), make_frame(20, 4.0), make_frame(30, 8.0)])
     assert result["gpuMs"] == 6.0
@@ -40,9 +47,9 @@ def test_the_batch_breaks_and_the_uploads_are_means() -> None:
 
 def test_a_gpu_backend_runs_in_a_hidden_window() -> None:
     exe = Path("game")
-    assert "--headless" in headless_frames.app_command(exe, 1, "software", ())
+    assert {"--headless", "--draw-steps"} <= set(headless_frames.app_command(exe, 1, "software", ()))
     command = headless_frames.app_command(exe, 1, "vulkan", ("--x",))
-    assert "--headless" not in command
+    assert "--headless" not in command and "--draw-steps" not in command
     assert {"--hidden-window", "--backend=vulkan", "--x", "--manual-clock"} <= set(command)
 
 

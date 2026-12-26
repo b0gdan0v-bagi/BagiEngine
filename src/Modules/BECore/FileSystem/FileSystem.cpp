@@ -15,6 +15,8 @@ namespace BECore {
         /// How many folders upward FindRootDirectory looks for the one that holds `config` before it gives up
         constexpr int kMaxRootSearchDepth = 10;
 
+        constexpr size_t kFirstListedFiles = 128;
+
         struct MountedName {
             StringView mountPoint;  ///< the first segment, whether such a mount point exists or not
             StringView remainder;   ///< what follows its separator
@@ -53,11 +55,6 @@ namespace BECore {
                 path /= remainder;
             }
             return path;
-        }
-
-        bool IsDirectory(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info.has_value() && info->kind == FileKind::Directory;
         }
 
         bool PathExists(const Path& path) {
@@ -357,6 +354,8 @@ namespace BECore {
         // and the backslash of a POSIX name is turned into a slash only after it. A file present in several layers is listed once.
         const StringView mountText = mountPoint.ToStringView();
         ArenaVector<ArenaString> files;
+        // The arena keeps every block a growth leaves behind, so the first one already holds an ordinary folder of assets
+        files.reserve(kFirstListedFiles);
 
         for (const Path& layer : it->second) {
             const auto listed = WalkDirectory(layer.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {

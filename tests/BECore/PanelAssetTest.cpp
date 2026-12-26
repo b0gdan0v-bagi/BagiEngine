@@ -373,7 +373,7 @@ namespace BECore::Tests {
         <element type="PanelText" id="service" bind="art.status" icon="plug"/>
         <element type="PanelInput" id="name" bind="art.name" text="Name" fill="false"/>
         <element type="PanelCombo" id="workflow" bind="art.workflow" items="art.workflows" itemField="name" enableField="usable" tooltipField="error" previewBind="art.workflowName" text="Workflow"/>
-        <element type="PanelNumber" id="padding" bind="art.padding" min="0" max="50" slider="true" unit=" %" decimals="2"/>
+        <element type="PanelNumber" id="padding" bind="art.padding" min="0" max="50" slider="true" unit="%" decimals="2"/>
         <element type="PanelProgress" id="download" bind="art.fraction" textBind="art.overlay" width="12"/>
         <element type="PanelDropdown" id="saveAs" icon="save-all" openCommand="art.saveAsOpened">
           <elements>
@@ -424,7 +424,7 @@ namespace BECore::Tests {
         EXPECT_EQ(workflow->text, "Workflow");
         const auto* padding = ElementAs<PanelNumber>(section->elements[3]);
         ASSERT_NE(padding, nullptr);
-        EXPECT_EQ(padding->unit, " %");
+        EXPECT_EQ(padding->unit, "%");
         EXPECT_EQ(padding->decimals, 2u);
         const auto* download = ElementAs<PanelProgress>(section->elements[4]);
         ASSERT_NE(download, nullptr);
@@ -485,9 +485,9 @@ namespace BECore::Tests {
     }
 
     TEST(PanelAssetTest, EveryKindIsMadeByItsClassName) {
-        for (const char* name : {"PanelSection", "PanelRow",    "PanelText",  "PanelField",     "PanelFields",     "PanelInput",    "PanelCheckbox", "PanelCombo",
-                                 "PanelNumber",  "PanelButton", "PanelTable", "PanelSeparator", "PanelEmptyState", "PanelSlot",     "PanelChild",    "PanelPopup",
-                                 "PanelTabs",    "PanelTab",    "PanelMenu",  "PanelMenuItem",  "PanelMenuItems",  "PanelDropdown", "PanelRadio",    "PanelProgress"}) {
+        for (const char* name : {"PanelSection", "PanelRow",      "PanelText",      "PanelField",      "PanelFields", "PanelInput",    "PanelCheckbox", "PanelCombo", "PanelNumber",
+                                 "PanelButton",  "PanelTable",    "PanelSeparator", "PanelEmptyState", "PanelSlot",   "PanelChild",    "PanelPopup",    "PanelTabs",  "PanelTab",
+                                 "PanelMenu",    "PanelMenuItem", "PanelMenuItems", "PanelDropdown",   "PanelRadio",  "PanelProgress", "PanelSpacer"}) {
             const IntrusivePtr<PanelElement> element = AbstractFactory<PanelElement>::GetInstance().Create(StringView{name});
             ASSERT_NE(element, nullptr) << name;
             EXPECT_EQ(element->GetTypeMeta().typeName, StringView{name});

@@ -23,6 +23,8 @@ namespace BECore {
         void SetUncapped(bool uncapped) override {
             _uncapped = uncapped;
         }
+        /// A back buffer capture asked during the skipped frame brings the frame back while nothing of it is dropped yet; after that it waits for the next one
+        void SetPictureSkipped(bool skipped) override;
         void Destroy() override;
         void BeginFrame(const Color& clearColor) override;
         void EndFrame() override;
@@ -86,7 +88,8 @@ namespace BECore {
         /// Only an SDLTexture with a live handle
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
 
-        /// The gate of SetBatchOnlyExactDraws()
+        /// The gate of SetBatchOnlyExactDraws(). A new class of quad is proved equal to its immediate form with `DifferingPixels()`
+        /// (tests/BECore/SDLCaptureTest.cpp) before this lets it through
         [[nodiscard]] bool MayGather(const RenderQuad& quad) const override;
 
         /// Geometry is gathered only where everything is: no class of it was proved exact on the software renderer
@@ -114,6 +117,14 @@ namespace BECore {
         SDL_Texture* MakeTargetTexture(uint32_t width, uint32_t height);
         void OnRenderPresent();
         void PresentFrame();
+        /// Whether pixels put down now would land on a back buffer nobody looks at
+        [[nodiscard]] bool IsBackBufferSkipped() const {
+            return _pictureSkipped && !_currentTarget;
+        }
+        /// Asked right at the SDL call of every draw: false drops it, and the frame is not whole from then on
+        [[nodiscard]] bool Rasterises();
+        /// SDL_RenderClear of what is bound, past the clip
+        void FillOutput(const Color& color);
         void ServeCapture();
         /// The pixels of @p target, which must be one of this renderer; the back buffer is bound again on return
         CaptureResult ReadTargetPixels(const IRenderTarget& target);
@@ -132,6 +143,10 @@ namespace BECore {
         bool _uncapped = false;  // SetUncapped(): vsync stays off
         bool _software = false;  // SDL's own software renderer: every blended triangle costs a surface and a blit
         bool _batchOnlyExact = true;
+        bool _pictureSkipped = false;  // SetPictureSkipped(), until the present
+        bool _drawDropped = false;     // a draw of the skipped frame is lost, so a capture cannot be served from it
+        static constexpr Color kOpaqueBlack{0, 0, 0, 255};
+        Color _frameColor = kOpaqueBlack;
 
         /// Whether a draw that the renderer batches only where it is exact may be appended: always on a GPU driver
         [[nodiscard]] bool BatchesEverything() const {
@@ -155,8 +170,8 @@ namespace BECore {
         PendingCapture _capture;
         Vector<SDLRenderTarget*> _targets;  // the live targets, not owned
         SDLRenderTarget* _currentTarget = nullptr;
-        Color _nextTargetClear{0, 0, 0, 255};
-        bool _frameOpen = false;  // between BeginFrame() and the present: Clear() then only names the colour of the next target
+        Color _nextTargetClear = kOpaqueBlack;  // of a target pass that no Clear() named
+        bool _frameOpen = false;                // between BeginFrame() and the present: Clear() then only names the colour of the next target
         bool _foreignTargetWarned = false;
     };
 

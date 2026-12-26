@@ -48,6 +48,10 @@ HOWTO_WORDS = 8
 HOWTO_MIN_WORD = 3
 HOWTO_HITS = 5
 HOWTO_SNIPPET_BYTES = 160
+# The bounds of a recipe of the editor's own server: keywords enough for howto to find it, and a text short enough to be read for one job
+MIN_RECIPE_KEYWORDS = 3
+MAX_RECIPE_KEYWORDS = 8
+MAX_RECIPE_BYTES = 2000
 _XML_PROLOGUE_AND_COMMENTS = re.compile(r"<\?xml.*?\?>|<!--.*?-->", re.DOTALL)
 
 
@@ -73,13 +77,15 @@ TOPICS = {
     "animation": Topic("a clip on a node: tracks and keys that move, fade or turn a field over time"),
     "particles": Topic("a burst of particles on a click, and the look of the effect"),
     "audio": Topic("a sound that plays on an action"),
+    "scene3d": Topic("3D: axes, camera, light and shadow, shapes, clicks, turning the camera from a script"),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the app: play, step, status, screenshot, log, stop", NATIVE),
     "scenes": Topic("the scenes of the app: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
     "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
-    "limits": Topic("what this server cannot do (an import, clicking the app, hearing, C++), and what to tell the person", NATIVE),
+    "limits": Topic("what is the person's alone (accounts, tokens, money), what nothing here does, and what to tell them", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
+    "art": Topic("pictures, sounds and 3D models ordered from a preset, followed and accepted into the app", NATIVE),
     "blender": Topic("a model from the person's open Blender: where to look first, the export settings, importing and placing it", NATIVE),
     "testing": Topic("playing an app, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
@@ -121,6 +127,22 @@ def recipes(profile: str) -> list[Recipe]:
     return [item for topic in topics(profile) for item in _recipes_of(topic, _compose(topic, profile))]
 
 
+def recipe_faults() -> list[str]:
+    """One line for each bound a recipe of the editor's own server breaks and for each of its topics that has no recipe; empty for a sound guide."""
+    found = recipes(NATIVE)
+    faults = []
+    for item in found:
+        name = f"{item.topic}/{item.recipe}"
+        if not MIN_RECIPE_KEYWORDS <= len(item.keywords) <= MAX_RECIPE_KEYWORDS:
+            faults.append(f"recipe {name} has {len(item.keywords)} keywords, the limit is {MIN_RECIPE_KEYWORDS} to {MAX_RECIPE_KEYWORDS}")
+        size = len(item.text.encode("utf-8"))
+        if size > MAX_RECIPE_BYTES:
+            faults.append(f"recipe {name} is {size} bytes, the limit is {MAX_RECIPE_BYTES}")
+    covered = {item.topic for item in found}
+    faults.extend(f"guide topic {topic} has no recipe (a `## ` section)" for topic in topics(NATIVE) if topic not in covered)
+    return faults
+
+
 def howto(profile: str, query: str) -> dict:
     """The recipes that answer a query, up to HOWTO_HITS of them, best first.
 
@@ -156,11 +178,11 @@ def _compose(topic: str, profile: str) -> str:
     served = topics(profile)
     if topic not in served:
         raise GuideError(f"there is no guide topic '{topic}'; the topics are: {', '.join(served)}")
-    parts = [_load(GUIDE_DIR / f"{topic}.md")]
+    parts = [load(GUIDE_DIR / f"{topic}.md")]
     endings = [path for path in (GUIDE_DIR / f"{topic}.{ending}.md" for ending in _ENDINGS[profile]) if path.is_file()]
     if profile in _FIRST_ENDING_ONLY:
         endings = endings[:1]
-    parts.extend(_load(path) for path in endings)
+    parts.extend(load(path) for path in endings)
     if topic == "errors":
         parts.append(_hint_list(profile))
     if topic == "start":
@@ -239,7 +261,8 @@ def built_apps(root: Path) -> dict[str, list[str]]:
     return {preset: sorted(names) for preset, names in sorted(found.items())}
 
 
-def _load(path: Path) -> str:
+def load(path: Path) -> str:
+    """The text of one file of the guide, its includes resolved and its keyword lines kept."""
     return _INCLUDE.sub(_include, path.read_text(encoding="utf-8")).strip()
 
 

@@ -5,23 +5,32 @@
 
 namespace BECore {
 
-    namespace {
+    String MakeAppPanelViewCommand(StringView prefix, StringView panelId) {
+        return Format("{}.view.{}", prefix, panelId);
+    }
 
-        String PanelViewCommand(StringView prefix, StringView panelId) {
-            return Format("{}.view.{}", prefix, panelId);
-        }
-
-    }  // namespace
+    PoolString MakeAppWorkspaceCommandId(PoolString name) {
+        const String id = Format("{}{}", kAppWorkspaceCommandPrefix, name.ToStringView());
+        return PoolString::Intern(StringView(id.data(), id.size()));
+    }
 
     IntrusivePtr<AppToolPanelEntry> FindPanelOfViewCommand(const AppEditorTools& tools, StringView id) {
         const String& prefix = tools.GetPrefix();
         for (const IntrusivePtr<AppToolPanelEntry>& entry : tools.GetPanels()) {
-            const String view = PanelViewCommand(StringView(prefix.data(), prefix.size()), StringView(entry->panel.id.data(), entry->panel.id.size()));
+            const String view = MakeAppPanelViewCommand(StringView(prefix.data(), prefix.size()), StringView(entry->panel.id.data(), entry->panel.id.size()));
             if (StringView(view.data(), view.size()) == id) {
                 return entry;
             }
         }
         return {};
+    }
+
+    void AppEditorCommands::SetWorkspaces(Span<const WorkspaceId> workspaces) {
+        _workspaces.clear();
+        for (const WorkspaceId& workspace : workspaces) {
+            _workspaces.push_back(workspace.name);
+        }
+        _workspacesChanged = true;
     }
 
     void AppEditorCommands::Sync(const AppEditorTools* tools) {
@@ -31,18 +40,23 @@ namespace BECore {
         if (documentsVersion == 0) {
             documents = nullptr;
         }
-        if (tools == _tools && toolsVersion == _toolsVersion && documents == _documents && documentsVersion == _documentsVersion) {
+        if (!_workspacesChanged && tools == _tools && toolsVersion == _toolsVersion && documents == _documents && documentsVersion == _documentsVersion) {
             return;
         }
         _tools = tools;
         _toolsVersion = toolsVersion;
         _documents = documents;
         _documentsVersion = documentsVersion;
+        _workspacesChanged = false;
         ++_version;
         _titles.clear();
         _rows.clear();
 
         Vector<PoolString> ids;
+        for (const PoolString name : _workspaces) {
+            ids.push_back(MakeAppWorkspaceCommandId(name));
+            _titles.push_back(Format("Workspace: {}", name.ToStringView()));
+        }
         if (documents != nullptr) {
             for (const UniquePtr<AppDocumentCommandEntry>& command : documents->GetCommands()) {
                 ids.push_back(command->id);
@@ -65,7 +79,7 @@ namespace BECore {
             }
             const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
             for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
-                add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
+                add(MakeAppPanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
             }
         }
         if (ids.empty()) {
@@ -77,7 +91,8 @@ namespace BECore {
         _rows.insert(_rows.end(), table.begin(), table.end());
         // Only now: a row views its title, and a growing _titles would move the text
         for (size_t i = 0; i < ids.size(); ++i) {
-            _rows.push_back(EditorCommand{ids[i], EditorCommandCategory::App, StringView(_titles[i].data(), _titles[i].size()), std::nullopt, false, false});
+            const EditorCommandCategory category = i < _workspaces.size() ? EditorCommandCategory::View : EditorCommandCategory::App;
+            _rows.push_back(EditorCommand{ids[i], category, StringView(_titles[i].data(), _titles[i].size()), std::nullopt, false, false});
         }
     }
 

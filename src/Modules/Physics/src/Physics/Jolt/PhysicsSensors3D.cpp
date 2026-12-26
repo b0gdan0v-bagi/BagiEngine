@@ -22,6 +22,9 @@ namespace BECore {
 
     namespace {
 
+        /// Above every sub shape id (PhysicsVisitor3D::shape)
+        constexpr uint64_t kFirstPartsShape = 1ull << 32;
+
         /// Gathers the shapes a sensor overlaps that its layer and mask let it see; runs on the thread that asked
         class SensorCollector final : public JPH::CollideShapeCollector {
         public:
@@ -33,9 +36,9 @@ namespace BECore {
                 if (tag == nullptr || tag->collider == nullptr) {
                     return;
                 }
-                // Each must be in the other's mask, as for solid shapes
-                if ((_sensor.category & tag->mask) != 0 && (tag->category & _sensor.mask) != 0) {
-                    _hits.push_back({result.mBodyID2.GetIndexAndSequenceNumber(), result.mSubShapeID2.GetValue(), tag->collider});
+                if (Meets(_sensor, *tag)) {
+                    const uint32_t sub = result.mSubShapeID2.GetValue();
+                    _hits.push_back({result.mBodyID2.GetIndexAndSequenceNumber(), tag->perCollider ? kFirstPartsShape + tag->serial : sub, sub, tag->collider});
                 }
             }
 
@@ -45,8 +48,8 @@ namespace BECore {
             Vector<PhysicsSensorHit3D>& _hits;
         };
 
-        bool IsBefore(uint32_t body, uint32_t sub, uint32_t otherBody, uint32_t otherSub) {
-            return body != otherBody ? body < otherBody : sub < otherSub;
+        bool IsBefore(uint32_t body, uint64_t shape, uint32_t otherBody, uint64_t otherShape) {
+            return body != otherBody ? body < otherBody : shape < otherShape;
         }
 
         void AddEnd(PhysicsWorld3DState& state, const PhysicsVisitor3D& visitor) {
@@ -76,7 +79,7 @@ namespace BECore {
             return body != nullptr && body->IsInBroadPhase() ? body : nullptr;
         }
 
-        /// The shapes of other bodies that the sensor of @p record overlaps, sorted by (body, sub shape), in `state.sensorHits`
+        /// The shapes of other bodies that the sensor of @p record overlaps, one of each, sorted by (body, shape), in `state.sensorHits`
         void FindHits(PhysicsWorld3DState& state, const PhysicsColliderRecord3D& record, const JPH::Body& owner) {
             state.sensorHits.clear();
             const JPH::Shape& shape = *record.sensorShape;
@@ -87,8 +90,11 @@ namespace BECore {
             state.world.GetSystem().GetNarrowPhaseQueryNoLock().CollideShape(&shape, JPH::Vec3::sReplicate(1.0f), transform, JPH::CollideShapeSettings(), JPH::RVec3::sZero(), collector,
                                                                              JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), ignoreOwner);
             Vector<PhysicsSensorHit3D>& hits = state.sensorHits;
-            eastl::sort(hits.begin(), hits.end(), [](const PhysicsSensorHit3D& left, const PhysicsSensorHit3D& right) { return IsBefore(left.body, left.sub, right.body, right.sub); });
-            hits.erase(eastl::unique(hits.begin(), hits.end(), [](const PhysicsSensorHit3D& left, const PhysicsSensorHit3D& right) { return left.body == right.body && left.sub == right.sub; }),
+            // The lowest sub shape of several parts stands for them, whatever order the query answered in
+            eastl::sort(hits.begin(), hits.end(), [](const PhysicsSensorHit3D& left, const PhysicsSensorHit3D& right) {
+                return left.body != right.body || left.shape != right.shape ? IsBefore(left.body, left.shape, right.body, right.shape) : left.sub < right.sub;
+            });
+            hits.erase(eastl::unique(hits.begin(), hits.end(), [](const PhysicsSensorHit3D& left, const PhysicsSensorHit3D& right) { return left.body == right.body && left.shape == right.shape; }),
                        hits.end());
         }
 
@@ -100,7 +106,7 @@ namespace BECore {
                 return false;
             }
             visitor.body = hit.body;
-            visitor.sub = hit.sub;
+            visitor.shape = hit.shape;
             visitor.sensor = {IntrusivePtr<ColliderComponent>(record.component), IntrusivePtr<SceneNode>(&record.component->GetNode()), IntrusivePtr<SceneNode>(&record.owner->GetNode()), true};
             return true;
         }
@@ -123,9 +129,9 @@ namespace BECore {
             size_t at = 0;
             size_t next = 0;
             while (at < record.visitors.size() || next < hits.size()) {
-                if (next == hits.size() || (at < record.visitors.size() && IsBefore(record.visitors[at].body, record.visitors[at].sub, hits[next].body, hits[next].sub))) {
+                if (next == hits.size() || (at < record.visitors.size() && IsBefore(record.visitors[at].body, record.visitors[at].shape, hits[next].body, hits[next].shape))) {
                     AddEnd(state, record.visitors[at++]);
-                } else if (at == record.visitors.size() || IsBefore(hits[next].body, hits[next].sub, record.visitors[at].body, record.visitors[at].sub)) {
+                } else if (at == record.visitors.size() || IsBefore(hits[next].body, hits[next].shape, record.visitors[at].body, record.visitors[at].shape)) {
                     begin(hits[next++]);
                 } else if (record.visitors[at].visitor.collider.Get() == hits[next].collider) {
                     kept.push_back(eastl::move(record.visitors[at++]));

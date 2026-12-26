@@ -27,6 +27,9 @@ namespace BECore {
         uint64_t node = 0;                   ///< Call: the runtime id of the node it touched first (ControlTouches.h), 0 for none
     };
 
+    /// The start of @p text of at most @p maxBytes, with no half of a UTF-8 character
+    [[nodiscard]] StringView CutControlText(StringView text, size_t maxBytes);
+
     /// Makes @p out the start of @p text as the journal and the touch record keep client text: on one line (control characters become spaces),
     /// ControlActivity::kMaxTextBytes at most and no half of a UTF-8 character
     void AssignControlRecordText(String& out, StringView text);

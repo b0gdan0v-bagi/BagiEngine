@@ -2,7 +2,6 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/FontAtlasLibrary.h>
@@ -17,19 +16,16 @@ namespace BECore {
 
     void TextComponent::ReloadFont() {
         _fontTried = true;
-        _font.Reset();
-        _layoutCache.Reset();  // the cached layout belongs to the old font
+        _layoutCache.Reset();  // the cached layout belongs to the old fonts
 
         _fontRequest = FontRequest{_fontPath, _fontFamily, _fontWeight};
         bool known = true;
-        const PoolString path = CoreManager::GetFontAtlasLibrary().ResolveFontPath(_fontRequest, &known);
+        const FontChainPaths paths = CoreManager::GetFontAtlasLibrary().ResolveFontChain(_fontRequest, &known);
         if (!known) {
             LOG_WARNING("TextComponent: no font family '{}' in TextConfig.xml, using the default font", _fontFamily.ToStringView());
         }
-        _font = CoreManager::GetResourceManager().Load<Font>(path.ToStringView());
-        if (!_font || _font->GetState() != ResourceState::Loaded) {
-            LOG_ERROR("TextComponent: cannot load the font '{}'", path.ToStringView());
-            _font.Reset();
+        if (!_fonts.Load(paths)) {
+            LOG_ERROR("TextComponent: cannot load the font '{}'", paths.fonts[0].path.ToStringView());
         }
     }
 
@@ -46,7 +42,7 @@ namespace BECore {
         if (!_fontTried || _fontRequest != FontRequest{_fontPath, _fontFamily, _fontWeight}) {
             ReloadFont();  // first draw, or the path, family or weight changed
         }
-        if (!_font) {
+        if (_fonts.GetChain().Empty()) {
             return;
         }
 
@@ -58,8 +54,8 @@ namespace BECore {
         }
         const Rect box = nodeBox ? nodeBox->GetUprightRect() : Rect{};
 
-        // The text is laid out and rasterized in output pixels, so that a glyph lands on the pixels it was drawn for
-        const float scale = renderer->GetViewTransform().scale;
+        // The text is laid out and rasterized in pixels of the raster scale, so that a glyph lands on the pixels it was drawn for (nearly so under a camera zoom)
+        const float scale = renderer->GetViewTransform().RasterScale();
         if (scale <= 0.0f) {
             return;
         }
@@ -72,14 +68,8 @@ namespace BECore {
         options.overflow = _overflow;
         options.wrap = _wrap;
         options.lineSpacing = _lineSpacing;
-        const TextLayoutResult& layout = _layoutCache.Get(*_font, _text, options);
+        const TextLayoutResult& layout = _layoutCache.Get(_fonts.GetChain(), _text, options);
         if (layout.glyphs.empty()) {
-            return;
-        }
-
-        const int pixelSize = FontAtlasLibrary::QuantizeSize(layout.fontSize);
-        auto atlas = CoreManager::GetFontAtlasLibrary().Get(*renderer, IntrusivePtr<Font>(_font.operator->()), pixelSize);
-        if (!atlas) {
             return;
         }
 
@@ -91,16 +81,14 @@ namespace BECore {
         }
         effects.shadowOffsetX = std::round(_shadowOffsetX * scale);
         effects.shadowOffsetY = std::round(_shadowOffsetY * scale);
-        IntrusivePtr<FontAtlas> outlineAtlas;
-        if (effects.HasOutline()) {
-            outlineAtlas = CoreManager::GetFontAtlasLibrary().Get(*renderer, IntrusivePtr<Font>(_font.operator->()), pixelSize, static_cast<int>(effects.outlineWidth));
-        }
+        const int outlinePixels = effects.HasOutline() ? static_cast<int>(effects.outlineWidth) : 0;
+        const TextAtlases atlases = _fonts.GetAtlases(*renderer, layout.fontMask, FontAtlasLibrary::QuantizeSize(layout.fontSize), outlinePixels);
 
         const bool clip = layout.overflowed && _overflow == TextOverflow::Clip;
         if (clip) {
             renderer->PushClipRect(renderer->GetViewTransform().ToOutput(box.x, box.y, box.w, box.h));
         }
-        TextRenderer::Draw(*renderer, *atlas, outlineAtlas.Get(), layout, box.x, box.y, _color, effects);
+        TextRenderer::Draw(*renderer, atlases, layout, box.x, box.y, _color, effects, scale);
         if (clip) {
             renderer->PopClipRect();
         }

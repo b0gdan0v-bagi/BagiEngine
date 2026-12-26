@@ -1,5 +1,8 @@
 #include "ViewportInput.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <EASTL/algorithm.h>
 #include <SDL3/SDL.h>
@@ -57,8 +60,39 @@ namespace BECore {
         return eastl::any_of(std::begin(_held), std::end(_held), [](ViewportPressTarget held) { return held == ViewportPressTarget::Game; });
     }
 
+    void ViewportPointer::Release(UIInput& uiInput) {
+        for (int i = 0; i < kViewportButtonCount; ++i) {
+            const bool game = _held[i] == ViewportPressTarget::Game;
+            _held[i] = ViewportPressTarget::None;  // ahead of the dispatch, whose handlers may come back here
+            if (game) {
+                SDL_MouseButtonEvent button{};
+                button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                button.which = _which[i];
+                button.button = kSDLButtons[i];
+                button.down = false;
+                button.x = kOffTheOutput;
+                button.y = kOffTheOutput;
+                uiInput.DispatchMouseButtonUp(button);
+            }
+        }
+    }
+
+    void ViewportPointer::PointAtNothing(UIInput& uiInput) {
+        Release(uiInput);
+        uiInput.EndHover(_hovering);
+    }
+
     void ViewportPointer::Reset() {
         eastl::fill(std::begin(_held), std::end(_held), ViewportPressTarget::None);
+    }
+
+    void ViewportPointer::Abandon(InputMap& inputMap) {
+        for (int i = 0; i < kViewportButtonCount; ++i) {
+            if (_held[i] == ViewportPressTarget::Game) {
+                inputMap.SetMouseButton(kSDLButtons[i], _which[i], false);
+            }
+        }
+        Reset();
     }
 
     void ViewportPointer::Forward(const ViewportPointerFrame& frame, ViewportInputMode mode, bool oneOffModifier, UIInput& uiInput, const EditClickSink& editClickSink) {
@@ -80,7 +114,14 @@ namespace BECore {
                     motion.state |= SDL_BUTTON_MASK(kSDLButtons[i]);
                 }
             }
-            uiInput.DispatchMouseMotion(motion);
+            const bool consumed = uiInput.DispatchMouseMotion(motion);
+            if (frame.source != ViewportPointerSource::Touch) {
+                _hovering = which;
+                // While a capture is asked for and not in effect the person has the cursor back, and the game's view stands
+                if (!consumed && !CoreManager::GetCursorCapture().IsRequested()) {
+                    CoreManager::GetInputMap().AddMouseMovement(frame.moveX, frame.moveY);
+                }
+            }
         }
 
         for (int i = 0; i < kViewportButtonCount; ++i) {
@@ -88,6 +129,7 @@ namespace BECore {
                 const ViewportInputTarget target = ResolveTarget(mode, oneOffModifier);
                 if (target == ViewportInputTarget::Game) {
                     _held[i] = ViewportPressTarget::Game;
+                    _which[i] = which;
                     SDL_MouseButtonEvent button{};
                     button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
                     button.which = which;

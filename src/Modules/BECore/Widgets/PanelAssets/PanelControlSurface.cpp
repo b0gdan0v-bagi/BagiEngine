@@ -241,6 +241,95 @@ namespace BECore {
             size_t _elementCount = 0;
         };
 
+        /// A condition that has to hold for an element to take a press
+        struct PressTerm {
+            StringView text;
+            bool whenUnreadable = true;
+        };
+
+        StringView PressConditionOf(const PanelElement& element) {
+            if (const PanelButton* button = element.Cast<PanelButton>()) {
+                return button->enableWhen;
+            }
+            if (const PanelMenuItem* item = element.Cast<PanelMenuItem>()) {
+                return item->enableWhen;
+            }
+            if (const PanelDropdown* dropdown = element.Cast<PanelDropdown>()) {
+                return dropdown->enableWhen;
+            }
+            if (const PanelMenu* menu = element.Cast<PanelMenu>()) {
+                return menu->enableWhen;
+            }
+            return {};
+        }
+
+        bool RunsOnClick(const PanelElement& element, StringView commandId) {
+            if (const PanelButton* button = element.Cast<PanelButton>()) {
+                return StringView(button->command) == commandId;
+            }
+            if (const PanelMenuItem* item = element.Cast<PanelMenuItem>()) {
+                return StringView(item->command) == commandId;
+            }
+            if (const PanelMenuItems* items = element.Cast<PanelMenuItems>()) {
+                return StringView(items->command) == commandId;
+            }
+            if (const PanelTable* table = element.Cast<PanelTable>()) {
+                return eastl::any_of(table->columns.begin(), table->columns.end(), [commandId](const PanelColumn& column) {
+                    return (column.type == PanelColumnType::Button || column.type == PanelColumnType::Selectable) && StringView(column.command) == commandId;
+                });
+            }
+            return false;
+        }
+
+        /// Walks as `Collector` does, looking for an element a click of which runs the command; its conditions are read only once one is found
+        class PressFinder {
+        public:
+            PressFinder(StringView commandId, FunctionRef<bool(const PressTerm&)> holds) : _commandId(commandId), _holds(holds) {}
+
+            bool Walk(const Vector<IntrusivePtr<PanelElement>>& list, size_t depth) {
+                if (depth > PanelAssetLimits::kMaxDepth) {
+                    return false;
+                }
+                for (const IntrusivePtr<PanelElement>& child : list) {
+                    const PanelElement* element = child.Get();
+                    if (element == nullptr) {
+                        continue;
+                    }
+                    if (++_elementCount > PanelAssetLimits::kMaxElements) {
+                        return false;
+                    }
+                    const size_t mark = _chain.size();
+                    Push(element->visible, true);
+                    Push(PressConditionOf(*element), true);
+                    if (const PanelPopup* popup = element->Cast<PanelPopup>()) {
+                        Push(popup->open, false);
+                    }
+                    const bool found = (RunsOnClick(*element, _commandId) && ChainHolds()) || Walk(element->elements, depth + 1);
+                    _chain.resize(mark);
+                    if (found) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+        private:
+            void Push(StringView text, bool whenUnreadable) {
+                if (!text.empty()) {
+                    _chain.push_back({text, whenUnreadable});
+                }
+            }
+
+            bool ChainHolds() const {
+                return eastl::all_of(_chain.begin(), _chain.end(), [this](const PressTerm& term) { return _holds(term); });
+            }
+
+            StringView _commandId;
+            FunctionRef<bool(const PressTerm&)> _holds;
+            Vector<PressTerm> _chain;
+            size_t _elementCount = 0;
+        };
+
         bool HasControlCharacter(StringView text, bool allowLayout) {
             for (const char c : text) {
                 const auto byte = static_cast<uint8_t>(c);
@@ -255,6 +344,24 @@ namespace BECore {
 
     Vector<PanelControlInfo> CollectPanelControls(const PanelAsset& asset) {
         return Collector().Run(asset);
+    }
+
+    bool HasPressFor(const PanelAsset& asset, StringView commandId) {
+        const auto holds = [](const PressTerm&) { return true; };
+        const FunctionRef<bool(const PressTerm&)> holdsRef(holds);
+        return !commandId.empty() && PressFinder(commandId, holdsRef).Walk(asset.elements, 1);
+    }
+
+    bool PanelControlSurface::CanPress(const PanelAsset& asset, const PanelDataSources& sources, StringView commandId) {
+        if (commandId.empty()) {
+            return false;
+        }
+        const auto holds = [this, &sources](const PressTerm& term) {
+            const auto condition = ParsePanelCondition(term.text);
+            return condition.has_value() ? EvaluatePanelCondition(_reader, sources, *condition, term.whenUnreadable, _scratch) : term.whenUnreadable;
+        };
+        const FunctionRef<bool(const PressTerm&)> holdsRef(holds);
+        return PressFinder(commandId, holdsRef).Walk(asset.elements, 1);
     }
 
     PanelWriteResult PanelControlSurface::Result(PanelReadStatus status) {
@@ -549,7 +656,12 @@ namespace BECore {
             if (RowFlag(info, sources, row, info.separatorField, false) || !RowFlag(info, sources, row, info.enableField, true)) {
                 continue;
             }
-            return Result(byIndex ? _writer.WriteNumber(sources, info.bind, static_cast<double>(row)) : _writer.WriteText(sources, info.bind, text));
+            if (byIndex) {
+                return Result(_writer.WriteNumber(sources, info.bind, static_cast<double>(row)));
+            }
+            const PanelReadStatus status = _writer.WriteText(sources, info.bind, text);
+            // An enum reads as its name but takes only an index
+            return status == PanelReadStatus::WrongType ? WriteEnumName(info, sources, text) : Result(status);
         }
         return {PanelWriteStatus::BadValue, PanelReadStatus::Ok};
     }

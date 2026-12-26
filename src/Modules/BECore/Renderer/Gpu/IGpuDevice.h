@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Gpu/IGpuBuffer.h>
 #include <BECore/Renderer/Gpu/IGpuDepthTexture.h>
 #include <BECore/Renderer/Gpu/IGpuPipeline.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <cstdint>
@@ -27,9 +28,10 @@ namespace BECore {
      * a multiple of kConstantsAlignment; the pipeline declares the size of each, and SetConstants() takes exactly that many bytes. Constants live until the pass
      * ends or the next SetPipeline() (the layouts of two pipelines may differ), and a draw needs every declared block set.
      *
-     * **Instances.** A pipeline with an instance layout reads a second vertex buffer, one element per instance, from a block of
-     * AddFrameInstances() that SetFrameInstances() binds. A block is added once and may be bound in every later pass of its frame. A draw takes
-     * no base instance (WebGL2 has none): where it starts in the block is part of the bind (ValidateInstancedDraw()).
+     * **Instances.** A pipeline with an instance layout reads a second vertex buffer, one element per instance. It is a block of
+     * AddFrameInstances() that SetFrameInstances() binds (added once, bound in every later pass of its frame), or a vertex buffer of
+     * CreateBuffer() that SetInstanceBuffer() binds, in any pass of any later frame: for instances that do not change. A draw takes no base
+     * instance (WebGL2 has none): where it starts is part of the bind (ValidateInstancedDraw()).
      *
      * **Frame storage.** A pipeline with a storageStride reads an array of such elements in its vertex stage, from a block of
      * AddFrameStorage() that SetFrameStorage() binds. A block is added once and may be bound in every later pass of its frame; the shader reads
@@ -88,12 +90,27 @@ namespace BECore {
         /// Binds the instances of @p instances from @p firstInstance on, until the pass ends or the next call; SetPipeline() keeps them. An empty
         /// block gives up what was bound. Refused and reported: a block of an earlier frame, a first instance the block does not hold.
         virtual void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) = 0;
+        /// Binds @p buffer, a vertex buffer of this device, as the instances from @p firstInstance on, elements @p stride bytes apart: it holds
+        /// size / stride of them. The binding is that of SetFrameInstances() and lasts as long: the later call of the two wins. The caller may
+        /// release the buffer at any time after the call. Refused and reported (ValidateInstanceBuffer(), a buffer of another device), which
+        /// leaves the binding as it was.
+        virtual void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) = 0;
         /// Binds @p storage for the vertex stage, until the pass ends or the next call; SetPipeline() keeps it. An empty block gives up what was
         /// bound. Refused and reported: a block of an earlier frame. A draw whose pipeline reads storage needs a block of that stride
         /// (ValidateStorageDraw()).
         virtual void SetFrameStorage(const GpuFrameStorage& storage) = 0;
-        /// Binds @p texture to @p slot (below kMaxTextureSlots); it stays bound until replaced or the pass ends
-        virtual void SetTexture(uint32_t slot, ITexture& texture) = 0;
+        /// Binds @p texture to @p slot (below kMaxTextureSlots), read as @p sampling says; it stays bound until replaced or the pass ends.
+        /// Filtering is linear and between mip levels. An anisotropy past GetMaxAnisotropy() is lowered to it (ClampAnisotropy()).
+        /// The sampling is the binding's alone: SetDepthTexture() and SetTargetTexture() take none, and a depth or target texture is read
+        /// through its own sampler whatever an earlier call left in the slot.
+        /// An implementer says `using IGpuDevice::SetTexture;`, or its override hides the form below
+        virtual void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) = 0;
+        /// SetTexture() with the default sampling: clamped to the edge, without anisotropy
+        void SetTexture(uint32_t slot, ITexture& texture) {
+            SetTexture(slot, texture, TextureSampling{});
+        }
+        /// The highest anisotropy level the device samples at; 1 means it has none. At most kMaxTextureAnisotropy
+        [[nodiscard]] virtual uint32_t GetMaxAnisotropy() const = 0;
         /// Binds what an earlier pass wrote into @p texture to @p slot, the slots of SetTexture(): the later call owns the slot, and the binding
         /// lasts as long. The shader reads the stored depth in `.r` through a nearest, clamp-to-edge sampler that compares nothing. Dropped and
         /// reported: a texture no earlier pass has written, and the depth attachment of the open pass.

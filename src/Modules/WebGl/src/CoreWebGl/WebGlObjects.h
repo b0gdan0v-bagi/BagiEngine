@@ -48,6 +48,15 @@ namespace BECore {
         }
         /// Names made in the context of now for a resource WebGlObjects::Lose() emptied, which its owner still holds
         void Adopt(const WebGlHandles& handles);
+        /// Exchanges the names with @p other of the same owner, both staying where they are. False, nothing changed, otherwise: the names
+        /// of one context mean nothing to another
+        [[nodiscard]] bool SwapHandles(WebGlOwnedHandles& other) {
+            if (!_objects || _objects != other._objects) {
+                return false;
+            }
+            std::swap(_handles, other._handles);
+            return true;
+        }
 
     private:
         friend class WebGlObjects;

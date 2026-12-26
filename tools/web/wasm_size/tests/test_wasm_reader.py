@@ -3,7 +3,6 @@
 import pytest
 import wasm_fixtures as fx
 
-import wasm_reader
 from wasm_reader import WasmError, read_module
 
 
@@ -200,7 +199,3 @@ def test_the_sections_of_a_valid_file_add_up_to_its_length():
 def test_the_module_reads_a_memoryview_like_bytes():
     raw = valid_file()
     assert read_module(memoryview(raw)).bodies == read_module(raw).bodies
-
-
-def test_the_reader_names_its_error_type_once():
-    assert wasm_reader.WasmError is WasmError

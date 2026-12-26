@@ -11,19 +11,23 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptComponent.h>
+#include <LuauHost/ScriptDeclarations.h>
 #include <LuauHost/ScriptGuide.h>
 #include <LuauHost/ScriptLog.h>
 #include <LuauHost/ScriptProfiler.h>
+#include <LuauHost/ScriptState.h>
 #include <LuauHost/ScriptSystem.h>
 
 namespace BECore {
@@ -39,6 +43,8 @@ namespace BECore {
 
         constexpr size_t kMaxScriptPathBytes = 256;
         constexpr size_t kMaxScriptBytes = 64 * 1024;
+        /// The warnings of one script past these are only counted: the copies a game spawned each hold the same stale value
+        constexpr size_t kMaxScriptWarnings = 32;
 
         /// The rows of each list of a `script_profile` answer
         constexpr int64_t kDefaultProfileRows = 30;
@@ -48,6 +54,9 @@ namespace BECore {
         struct ReloadedScript {
             StringView path;
             StringView error;
+            /// The declaration problems of the file, then the stored values on the nodes of this script that its declarations leave unused
+            Vector<String> warnings;
+            size_t omittedWarnings = 0;
             bool swapped = false;
         };
 
@@ -65,8 +74,10 @@ namespace BECore {
         };
 
         void CollectAttachedPaths(const SceneNode& node, Vector<String>& paths) {
-            if (const IntrusivePtr<ScriptComponent> script = node.GetComponent<ScriptComponent>(); script && !script->_script.empty()) {
-                paths.push_back(script->_script);
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (const ScriptComponent* const script = AsScript(*component); script != nullptr && !script->_script.empty()) {
+                    paths.push_back(script->_script);
+                }
             }
             for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
                 CollectAttachedPaths(*child, paths);
@@ -99,6 +110,61 @@ namespace BECore {
             }
         }
 
+        void AddWarning(ReloadedScript& script, String warning) {
+            if (script.warnings.size() < kMaxScriptWarnings) {
+                script.warnings.push_back(std::move(warning));
+            } else {
+                ++script.omittedWarnings;
+            }
+        }
+
+        /// A bad declaration has no stored value to be told by
+        void AddDeclarationProblems(ReloadedScript& script, const Vector<ScriptFieldProblem>& problems) {
+            for (const ScriptFieldProblem& problem : problems) {
+                AddWarning(script, FormatScriptFieldProblem(problem));
+            }
+        }
+
+        /// Gives the row of the file of @p script the values of its own that no declared field reads
+        void CollectWarningsOf(const ScriptComponent& script, const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
+            const StringView path(script._script);
+            const auto row = eastl::lower_bound(scripts.begin(), scripts.end(), path, [](const ReloadedScript& a, StringView b) { return a.path < b; });
+            if (row == scripts.end() || row->path != path || !row->error.empty()) {
+                return;
+            }
+            String nodePath;
+            AppendSceneNodePath(nodePath, node);
+            script._values.ForEachUnused([&](StringView line) { AddWarning(*row, "scene '{}', node '{}': {}"_format(scene, nodePath, line)); });
+        }
+
+        /// Gives the rows their warnings from @p node and what is below it; @p scripts is sorted by path. A row with an error gets none: its text is not in force
+        void CollectWarnings(const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (const ScriptComponent* const script = AsScript(*component)) {
+                    CollectWarningsOf(*script, node, scene, scripts);
+                }
+            }
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                CollectWarnings(*child, scene, scripts);
+            }
+        }
+
+        void WriteWarnings(JsonWriter& writer, const ReloadedScript& script) {
+            if (script.warnings.empty()) {
+                return;
+            }
+            writer.Key("warnings");
+            writer.BeginArray();
+            for (const String& warning : script.warnings) {
+                writer.Value(StringView(warning));
+            }
+            if (script.omittedWarnings != 0) {
+                const String omitted = "{} more"_format(script.omittedWarnings);
+                writer.Value(StringView(omitted));
+            }
+            writer.EndArray();
+        }
+
         /// Reads again the files of the classes the scenes hold, of @p path only when one is given; one entry per path, sorted
         ReloadedScripts ReloadScripts(Optional<StringView> path) {
             ReloadedScripts reloaded;
@@ -126,9 +192,21 @@ namespace BECore {
             }
             // `reloaded.unstarted` is complete, so these views stay put
             for (const UnstartedScript& script : reloaded.unstarted) {
+                ScriptDeclarations::GetInstance().Refresh(StringView(script.path));
                 reloaded.scripts.push_back({.path = script.path, .error = script.error});
             }
             eastl::sort(reloaded.scripts.begin(), reloaded.scripts.end(), [](const ReloadedScript& a, const ReloadedScript& b) { return a.path < b.path; });
+            for (ReloadedScript& script : reloaded.scripts) {
+                if (script.error.empty()) {
+                    AddDeclarationProblems(script, ScriptDeclarations::GetInstance().Get(script.path)->GetProblems());
+                }
+            }
+            // Asked again: a chunk that ran may have unloaded a scene
+            if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+                for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                    CollectWarnings(scene->GetRootNode(), scene->GetName().ToStringView(), reloaded.scripts);
+                }
+            }
             return reloaded;
         }
 
@@ -159,6 +237,7 @@ namespace BECore {
                     if (!script.error.empty()) {
                         writer.Member("error", script.error);
                     }
+                    WriteWarnings(writer, script);
                     writer.EndObject();
                 }
                 writer.EndArray();
@@ -223,21 +302,65 @@ namespace BECore {
             return eastl::any_of(layers.begin(), layers.end(), [&file](const Path& layer) { return file.IsUnder(layer); });
         }
 
+        /// The text of @p existing, the script @p path names, with its one occurrence of @p old replaced by @p piece
+        std::expected<String, ControlError> ReplacePiece(const Path& existing, StringView path, StringView old, StringView piece) {
+            if (existing.Empty()) {
+                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams), Format("there is no script file '{}' to change: write it whole, without 'old'", path)});
+            }
+            const auto source = ReadTextFile(existing.View());
+            if (!source) {
+                return std::unexpected(ControlError{String(kWriteFailed), Format("{}: {}", path, source.error())});
+            }
+            const StringView text(*source);
+            size_t at = 0;
+            size_t count = 0;
+            // Overlapping places count too: the caller may have meant any of them
+            for (size_t found = old.empty() ? StringView::npos : text.find(old); found != StringView::npos; found = text.find(old, found + 1)) {
+                at = found;
+                ++count;
+            }
+            if (count != 1) {
+                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams),
+                                                    Format("'old' has to be a non-empty text that '{}' holds exactly once, it was found {} times; nothing is written", path, count)});
+            }
+            return Format("{}{}{}", text.substr(0, at), piece, text.substr(at + old.size()));
+        }
+
         void HandleWrite(ControlCall& call, const FileSystem& files) {
             const auto path = ReadScriptPath(call.Params());
             if (!path) {
                 call.Fail(path.error());
                 return;
             }
-            const auto text = GetParamString(call.Params(), "text");
+            auto text = GetParamString(call.Params(), "text");
             if (!text || text->size() > kMaxScriptBytes) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'text' has to be a string of at most {} bytes", kMaxScriptBytes));
                 return;
+            }
+            Optional<String> old;
+            if (FindParam(call.Params(), "old")) {
+                old = GetParamString(call.Params(), "old");
+                if (!old) {
+                    call.Fail(ControlErrors::kInvalidParams, "'old' has to be a string, or left out to write the whole file");
+                    return;
+                }
             }
 
             // ResolvePath also finds a file relative to a content root or to the current directory, and WriteTarget would leave the write there
             const Path found = files.ResolvePath(*path);
             const Path existing = IsInLayer(files.GetMountLayers(MountPoints::assets), found) ? found : Path{};
+            if (old) {
+                auto changed = ReplacePiece(existing, *path, *old, *text);
+                if (!changed) {
+                    call.Fail(changed.error());
+                    return;
+                }
+                if (changed->size() > kMaxScriptBytes) {
+                    call.Fail(ControlErrors::kInvalidParams, Format("the file would be {} bytes, at most {}; nothing is written", changed->size(), kMaxScriptBytes));
+                    return;
+                }
+                *text = std::move(*changed);
+            }
             const Path target = existing.Empty() ? files.PathInTopLayer(*path) : files.WriteTarget(existing);
             if (target.Empty()) {
                 call.Fail(kWriteFailed, Format("{}: no content folder takes a new file", *path));
@@ -251,7 +374,11 @@ namespace BECore {
 
             const Optional<String> syntaxError = LuauVm::CheckSyntax(*path, *text);
             const ReloadedScripts reloaded = ReloadScripts(StringView(*path));
-            const ReloadedScript script = reloaded.scripts.empty() ? ReloadedScript{} : reloaded.scripts.front();
+            ReloadedScript script = reloaded.scripts.empty() ? ReloadedScript{} : reloaded.scripts.front();
+            // A file no node names has no row, and its declarations are checked all the same
+            if (reloaded.scripts.empty() && !syntaxError) {
+                AddDeclarationProblems(script, ParseScriptDeclarations(StringView(*text)).problems);
+            }
             // A text that compiles may still fail when the chunk of a held class runs
             const StringView error = syntaxError ? StringView(*syntaxError) : script.error;
 
@@ -264,6 +391,7 @@ namespace BECore {
                 writer.Member("file", target.View());
                 writer.Member("path", StringView(*path));
                 writer.Member("swapped", script.swapped);
+                WriteWarnings(writer, script);
                 writer.EndObject();
             });
         }
@@ -279,7 +407,8 @@ namespace BECore {
                 type = *given;
             }
 
-            const auto text = MakeScriptGuide(MakeSchemaAnswer(TypeRegistry::GetInstance(), service.Roots()), type);
+            const InputMap& input = CoreManager::GetInputMap();
+            const auto text = MakeScriptGuide(MakeSchemaAnswer(TypeRegistry::GetInstance(), service.Roots()), type, input.GetActions(), input.GetAxes());
             if (!text) {
                 call.Fail(text.error());
                 return;
@@ -449,6 +578,7 @@ namespace BECore {
     }  // namespace
 
     void RegisterScriptControl(ControlService& service, FileSystem& files) {
+        service.SetScriptErrorCategory(ScriptLog::kCategory);
         service.RegisterHandler("script_list", [&files](ControlCall& call) { HandleList(call, files); });
         service.RegisterHandler("script_read", [&files](ControlCall& call) { HandleRead(call, files); });
         service.RegisterHandler("script_write", [&files](ControlCall& call) { HandleWrite(call, files); });
@@ -460,11 +590,16 @@ namespace BECore {
 
         service.DescribeMethod("script_list", {"Lists the script files under assets/ as virtual paths", {}, /*quiet=*/true});
         service.DescribeMethod("script_read", {"Answers the text of a script file", {{"path", "string", true, "The virtual path of the script, assets/...luau"}}, /*quiet=*/true});
-        service.DescribeMethod("script_write", {"Writes a script file to disk (no undo), reloads it where it runs; answers whether it was created and swapped, and why it does not compile",
-                                                {{"path", "string", true, "The virtual path of the script, assets/...luau"},
-                                                 {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
-        service.DescribeMethod("script_reload", {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped and why it could not be",
-                                                 {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
+        service.DescribeMethod(
+            "script_write",
+            {"Writes a script file to disk (no undo), reloads it where it runs; answers whether it was created and swapped, why it does not compile and which field values on nodes it no longer uses",
+             {{"path", "string", true, "The virtual path of the script, assets/...luau"},
+              {"text", "string", true, Format("The whole text of the file, or what replaces 'old'; the file holds at most {} bytes", kMaxScriptBytes)},
+              {"old", "string", false, "The one place of the existing file that 'text' replaces; the whole file is written when omitted"}}});
+        service.DescribeMethod(
+            "script_reload",
+            {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped, why it could not be and which field values on nodes it no longer uses",
+             {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
         service.DescribeMethod("script_guide", {"The script API of this app: the roots, events and components; with a type its fields and methods, and those of its ancestors",
                                                 {{"type", "string", false, "A type of the app; the index of the API when omitted or empty"}},
                                                 /*quiet=*/true});
@@ -480,6 +615,10 @@ namespace BECore {
 
     void RegisterScriptControl(ControlService& service) {
         RegisterScriptControl(service, CoreManager::GetFileSystem());
+        RegisterScriptStateControl(service, [] {
+            const SceneManager* const scenes = CoreManager::FindSceneManager();
+            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        });
     }
 
 }  // namespace BECore

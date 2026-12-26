@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <EASTL/algorithm.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 
 namespace BECore {
@@ -16,7 +17,7 @@ namespace BECore {
 
     }  // namespace
 
-    ConfigDocumentStore::ConfigDocumentStore() : _epoch(NextEpoch()) {}
+    ConfigDocumentStore::ConfigDocumentStore(ConfigTypeRegistries types) : _types(types), _epoch(NextEpoch()) {}
 
     ConfigDocumentStore::~ConfigDocumentStore() {
         for (const auto& [name, entry] : _sessions) {
@@ -45,21 +46,21 @@ namespace BECore {
     ConfigDocumentStore::Entry& ConfigDocumentStore::FindOrOpen(PoolString name) {
         Entry& entry = _sessions[name];
         if (!entry.session) {
-            entry.session = MakeUnique<ConfigDocumentSession>(GetConfigManager(), name);
+            entry.session = MakeUnique<ConfigDocumentSession>(GetConfigManager(), name, _types.cookers, _types.roots, _types.editable);
         }
         return entry;
     }
 
     void ConfigDocumentStore::DropUnwanted(PoolString name) {
         const auto it = _sessions.find(name);
-        if (it != _sessions.end() && name != _selected && !it->second.held && !it->second.shown && !it->second.session->HasUnsavedEdits()) {
+        if (it != _sessions.end() && name != _selected && !it->second.held && !it->second.IsShown() && !it->second.session->HasUnsavedEdits()) {
             _sessions.erase(it);
         }
     }
 
     void ConfigDocumentStore::Select(PoolString name) {
         // The notice belongs to one look at a config, and a window that shows it is still looking
-        if (const auto it = _sessions.find(_selected); it != _sessions.end() && !it->second.shown) {
+        if (const auto it = _sessions.find(_selected); it != _sessions.end() && !it->second.IsShown()) {
             it->second.session->SetChangedOnDiskNotice(false);
         }
         const PoolString left = eastl::exchange(_selected, name);
@@ -90,22 +91,29 @@ namespace BECore {
         return std::unexpected(std::move(note));
     }
 
-    ConfigDocumentSession& ConfigDocumentStore::Show(PoolString name) {
+    ConfigDocumentSession& ConfigDocumentStore::Show(PoolString name, const void* viewer) {
         Entry& entry = FindOrOpen(name);
-        entry.shown = true;
+        if (eastl::find(entry.viewers.begin(), entry.viewers.end(), viewer) == entry.viewers.end()) {
+            entry.viewers.push_back(viewer);
+        }
         return *entry.session;
     }
 
-    void ConfigDocumentStore::Unshow(PoolString name) {
-        if (const auto it = _sessions.find(name); it != _sessions.end() && it->second.shown) {
-            it->second.shown = false;
+    void ConfigDocumentStore::Unshow(PoolString name, const void* viewer) {
+        const auto it = _sessions.find(name);
+        if (it == _sessions.end()) {
+            return;
+        }
+        Vector<const void*>& viewers = it->second.viewers;
+        if (auto* const found = eastl::find(viewers.begin(), viewers.end(), viewer); found != viewers.end()) {
+            viewers.erase(found);
             DropUnwanted(name);
         }
     }
 
     bool ConfigDocumentStore::IsShown(PoolString name) const {
         const auto it = _sessions.find(name);
-        return it != _sessions.end() && it->second.shown;
+        return it != _sessions.end() && it->second.IsShown();
     }
 
     ConfigDocumentSession* ConfigDocumentStore::Find(PoolString name) const {
@@ -130,7 +138,7 @@ namespace BECore {
             return false;
         }
         const bool selected = name == _selected;
-        const bool seen = selected || it->second.shown;
+        const bool seen = selected || it->second.IsShown();
         const bool lostEdits = it->second.session->HasUnsavedEdits();
         if (lostEdits && !selected) {
             LOG_WARNING("[ConfigDocumentStore] '{}' changed under the editor: its unsaved edits are dropped", name.ToStringView());

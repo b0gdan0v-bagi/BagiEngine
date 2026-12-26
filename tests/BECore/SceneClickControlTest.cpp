@@ -184,6 +184,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(byPath.Result(), "id"), static_cast<int64_t>(Node("Left").GetRuntimeId()));
         EXPECT_LT(NumberOf(byPath.Result(), "outputX"), kOutputWidth * 0.5);
         EXPECT_EQ(actions.LastAction().ToStringView(), "Left");
+        EXPECT_EQ(actions.LastNode(), Node("Left").GetNodeId());
 
         const ControlReply byId = Call(Format(R"({{"node":{}}})", id));
         ASSERT_TRUE(byId.IsOk()) << byId.Text().data();
@@ -217,6 +218,26 @@ namespace BECore::Tests {
         EXPECT_EQ(TakenBy(reply, text), "node");
         EXPECT_EQ(actions.LastAction().ToStringView(), "Take");
         EXPECT_EQ(actions.Total(), 1u);
+    }
+
+    TEST_F(SceneClickControlTest, APartlyCoveredBallIsClickedWhereItShows) {
+        // Two bars cross over the ball, so it shows only between them: toward what a box would have as corners
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", Tile("Ball", {}, "Take", {2.0f, 2.0f, 2.0f}), Tile("AlongX", {0.0f, 1.5f, 0.0f}, "Bar", {4.0f, 0.1f, 0.4f}),
+                                            Tile("AlongZ", {0.0f, 1.5f, 0.0f}, "Bar", {0.4f, 0.1f, 4.0f}))));
+        MeshRendererComponent& mesh = Require(Node("Ball").GetComponent<MeshRendererComponent>());
+        mesh._radius = 1.0f;
+        const ActionLog actions;
+
+        for (const MeshShape shape : {MeshShape::RoundedBox, MeshShape::Sphere}) {
+            mesh._shape = shape;
+            Draw();
+
+            const ControlReply reply = Click("Ball");
+
+            ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+            EXPECT_EQ(actions.LastAction().ToStringView(), "Take");
+        }
+        EXPECT_EQ(actions.Total(), 2u);
     }
 
     TEST_F(SceneClickControlTest, ANodeThatShowsNowhereIsRefusedAndNothingIsPressed) {

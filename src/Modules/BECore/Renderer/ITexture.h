@@ -25,6 +25,13 @@ namespace BECore {
         }
 
         [[nodiscard]] virtual void* GetNativeHandle() const = 0;
+
+        /// Gives this texture the picture of @p fresh, so that every holder of this object draws it: the GPU objects, size, levels and
+        /// state change places. @p fresh leaves with the old ones, and the caller keeps it until no frame draws from them.
+        /// @return False, and nothing changed, unless @p fresh is a Loaded texture of the same class
+        virtual bool TakeContent(ITexture& /*fresh*/) {
+            return false;
+        }
     };
 
 }  // namespace BECore

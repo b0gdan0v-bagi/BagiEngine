@@ -65,7 +65,7 @@ namespace BECore::Tests {
         class EditorLongRowTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+                RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
                 RegisterJobsControl(service);
             }
 
@@ -161,7 +161,7 @@ namespace BECore::Tests {
         service.Drain();
         service.EndFrame();
         ASSERT_TRUE(first.IsOk()) << first.Text().data();
-        const StringView job = StringOf(first.Result(), "job");
+        const String job = StringOf(first.Result(), "job");
         EXPECT_EQ(job, "export-1");
         EXPECT_EQ(BoolOf(first.Result(), "started"), true);
 
@@ -216,7 +216,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(longRow.IsOk()) << longRow.Text().data();
         const JsonView watch = MemberOf(longRow.Result(), "watch");
         ASSERT_TRUE(watch.IsValid());
-        EXPECT_EQ(watch.Size(), FindLongCommand("export.start", {})->watch.size());
+        EXPECT_EQ(watch.Size(), Require(FindLongCommand("export.start", {})).watch.size());
         EXPECT_TRUE(MemberOf(Call("editor_commands", R"({"id":"artgen.run"})").Result(), "watch").IsValid()) << "long for the argument generate";
         EXPECT_FALSE(MemberOf(Call("editor_commands", R"({"id":"play.play"})").Result(), "watch").IsValid());
     }

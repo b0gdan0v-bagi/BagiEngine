@@ -7,6 +7,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -322,22 +323,6 @@ namespace BECore::Tests {
             }
 
             Vector<PoolString> _names;
-        };
-
-        class ErrorToastRecorder : public SubscriptionHolder {
-        public:
-            ErrorToastRecorder() {
-                Subscribe<EditorToastEvent, &ErrorToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> errors;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Error) {
-                    errors.push_back(event.text);
-                }
-            }
         };
 
     }  // namespace

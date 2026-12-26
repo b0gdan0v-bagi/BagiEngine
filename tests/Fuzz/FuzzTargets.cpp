@@ -28,7 +28,7 @@ namespace BECore::Fuzz {
             {"UiGeometry", &FuzzUiGeometry, "ui_geometry", 8},
             {"AudioWav", &FuzzAudioWav, "audio_wav", 1},
             {"AudioFlac", &FuzzAudioFlac, "audio_flac", 1},
-            {"Glb", &FuzzGlb, "glb", 1},
+            {"Glb", &FuzzGlb, "glb", 2},
             {"JpegSides", &FuzzJpegSides, "jpeg", 1},
             {"Skeleton", &FuzzSkeleton, "skeleton", 2},
             {"ShaderBinary", &FuzzShaderBinary, "shader_binary", 1},
@@ -38,6 +38,8 @@ namespace BECore::Fuzz {
             {"CookedTexture", &FuzzCookedTexture, "cooked_texture", 2},
             {"EnvironmentFile", &FuzzEnvironmentFile, "environment_file", 1},
             {"RadianceImage", &FuzzRadianceImage, "radiance_image", 1},
+            {"GltfLayout", &FuzzGltfLayout, "gltf_layout", 1},
+            {"StateDump", &FuzzStateDump, "state_dump", 1},
         };
         return targets;
     }

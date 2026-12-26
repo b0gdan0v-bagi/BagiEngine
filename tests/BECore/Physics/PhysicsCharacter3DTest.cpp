@@ -73,14 +73,19 @@ namespace BECore::Tests {
         }
 
         /// A dynamic cube of side 0.6 at (@p x, @p y, 0)
-        String Crate(float x, float y, float density) {
-            return Format(R"(<node name="Crate"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent"/>
+        String Crate(float x, float y, float density, StringView name = "Crate") {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent"/>
                 <component type="BoxColliderComponent" density="{}"><size x="0.6" y="0.6" z="0.6"/></component></components></node>)",
-                          x, y, density);
+                          name, x, y, density);
         }
 
         class PhysicsCharacter3DTest : public PhysicsModelScene3DTest {
         protected:
+            void TearDown() override {
+                PhysicsModelScene3DTest::TearDown();
+                CoreManager::GetRendererManager().SetRenderer({});
+            }
+
             void LoadOnFloor(StringView nodes) {
                 ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), nodes)));
             }
@@ -572,6 +577,27 @@ namespace BECore::Tests {
         }
     }
 
+    // A character that leaves what rests on it faster than its contacts give pushes nothing, so only the wake of its move lets that fall too
+    TEST_F(PhysicsCharacter3DTest, WhatSleepsOnEveryCharacterThatFallsInAStepFallsWithIt) {
+        const String shape = R"(<component type="BoxColliderComponent"><size x="0.8" y="1.8" z="0.8"/></component>)";
+        const String other =
+            Format(R"(<node name="Other"><components><component type="TransformComponent" x="4" y="3.9"/><component type="CharacterControllerComponent"/>{}</components></node>)", shape);
+        ASSERT_NO_FATAL_FAILURE(
+            LoadOnFloor(Format("{}{}{}{}{}", Slab("Ledge", 2.0f, 2.75f, 6.0f, 0.5f), HeroNode(0.0f, 3.9f, {}, shape), other, Crate(0.0f, 5.15f, 10.0f), Crate(4.0f, 5.15f, 10.0f, "OtherCrate"))));
+        Step(3 * kStepsPerSecond);
+        for (const StringView crate : {"Crate", "OtherCrate"}) {
+            ASSERT_FALSE(JoltSystem().GetBodyInterface().IsActive(Physics3D().GetState().bodies.Get(Component<RigidBodyComponent>(crate)).body));
+        }
+
+        // So strong that the first step of the fall is faster than any contact pushes back
+        Component<PhysicsWorld3DComponent>("World3D").SetGravity({0.0f, -200.0f, 0.0f});
+        Require(Node("Ledge").FindTransform()).SetPosition({30.0f, 2.75f, 0.0f});
+        Step(2 * kStepsPerSecond);
+
+        EXPECT_LT(CrateHeight(), 2.5f);
+        EXPECT_LT(Require(Node("OtherCrate").FindTransform()).GetPosition().y, 2.5f);
+    }
+
     TEST_F(PhysicsCharacter3DTest, PushesACrateAsHardAsMaxPushForceAndNoHarder) {
         for (const float density : {10.0f, 2000.0f}) {
             ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}", HeroNode(), Crate(1.0f, 0.3f, density))));
@@ -596,7 +622,9 @@ namespace BECore::Tests {
         EXPECT_EQ(hit.bodyNode, &Node("Hero"));
         EXPECT_EQ(hit.collider, &Component<CapsuleColliderComponent>("Hero"));
         EXPECT_NEAR(hit.point.x, At().x - 0.3f, kNear);
-        EXPECT_FALSE(Physics3D().RayCast(from, to, {.ignoreBody = &Node("Hero")}));
+        PhysicsQueryFilter withoutHero;
+        withoutHero.ignoreBody = &Node("Hero");
+        EXPECT_FALSE(Physics3D().RayCast(from, to, withoutHero));
         Vector<PhysicsQueryHit> hits;
         Physics3D().Overlap(PhysicsQueryShape::Sphere(0.1f), At(), {}, hits);
         ASSERT_EQ(hits.size(), 1u);
@@ -666,7 +694,6 @@ namespace BECore::Tests {
         Hero().SetEnabled(false);
         EXPECT_TRUE(outline().empty());
         EXPECT_NE(ScenePick::PickAt(Main(), top.x, top.y).node, &Node("Hero"));
-        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests

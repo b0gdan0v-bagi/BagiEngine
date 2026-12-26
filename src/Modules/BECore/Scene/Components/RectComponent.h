@@ -38,11 +38,15 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] Vec2 GetSize() const {
+        bool KeepsPlaceOnOriginShift() const override {
+            return true;
+        }
+
+        BE_CPP_ONLY("a script reads the fields width, height") [[nodiscard]] Vec2 GetSize() const {
             return {_width, _height};
         }
 
-        void SetSize(Vec2 size) {
+        BE_CPP_ONLY("a script writes the fields width, height") void SetSize(Vec2 size) {
             if (size.x != _width || size.y != _height) {
                 _width = size.x;
                 _height = size.y;
@@ -50,11 +54,11 @@ namespace BECore {
             }
         }
 
-        [[nodiscard]] Vec2 GetPivot() const {
+        BE_CPP_ONLY("a script reads the fields pivotX, pivotY") [[nodiscard]] Vec2 GetPivot() const {
             return {_pivotX, _pivotY};
         }
 
-        void SetPivot(Vec2 pivot) {
+        BE_CPP_ONLY("a script writes the fields pivotX, pivotY") void SetPivot(Vec2 pivot) {
             if (pivot.x != _pivotX || pivot.y != _pivotY) {
                 _pivotX = pivot.x;
                 _pivotY = pivot.y;

@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Events/RenderEvents.h>
 #include <Generated/MaterialResource.gen.hpp>
 
@@ -38,6 +39,13 @@ namespace BECore {
         return "MaterialResource"_intern;
     }
 
+    void MaterialResource::CollectAssets(Vector<PoolString>& assets) const {
+        const TextureLibrary& library = CoreManager::GetTextureLibrary();
+        for (const MaterialTexture& texture : _asset.textures) {
+            assets.push_back(library.FindTexturePath(texture.spriteId, texture.texturePath));
+        }
+    }
+
     IntrusivePtr<MaterialResource> MaterialResource::Create(PoolString path, MaterialAsset asset) {
         IntrusivePtr<MaterialResource> resource = New<MaterialResource>();
         resource->SetLoaded(path, std::move(asset));
@@ -55,9 +63,9 @@ namespace BECore {
         _state = ResourceState::Failed;
     }
 
-    void MaterialResource::SetTexture(PoolString name, IntrusivePtr<ITexture> texture) {
+    void MaterialResource::SetTexture(PoolString name, IntrusivePtr<ITexture> texture, TextureWrapping wrap) {
         ASSERT(!_prepared, "a texture is given before the material is prepared");
-        _pictures.push_back({name, {ResourceHandle<ITexture>(std::move(texture))}, true});
+        _pictures.push_back({name, {ResourceHandle<ITexture>(std::move(texture))}, wrap, true});
     }
 
     const ShaderReflection& MaterialResource::Interface() const {
@@ -88,7 +96,8 @@ namespace BECore {
                 continue;
             }
             const String owner = Format("Material '{}'", _path.ToStringView());
-            _pictures.push_back({slot.name, LoadSurfacePicture(slot.spriteId, slot.texturePath, owner)});
+            const TextureWrapping wrap = slot.spriteId.Empty() ? TextureWrapping{slot.wrapU, slot.wrapV} : TextureWrapping{};
+            _pictures.push_back({slot.name, LoadSurfacePicture(slot.spriteId, slot.texturePath, owner), wrap});
         }
     }
 
@@ -208,18 +217,23 @@ namespace BECore {
         LoadTextures();
     }
 
-    const SurfacePicture* MaterialResource::FindPicture(StringView name) const {
+    const MaterialResource::NamedPicture* MaterialResource::FindPicture(StringView name) const {
         for (const NamedPicture& named : _pictures) {
             if (named.name.ToStringView() == name) {
-                return &named.picture;
+                return &named;
             }
         }
         return nullptr;
     }
 
     ITexture* MaterialResource::FindTexture(PoolString name) const {
-        const SurfacePicture* const picture = FindPicture(name.ToStringView());
-        return picture != nullptr ? picture->texture.Get() : nullptr;
+        const NamedPicture* const named = FindPicture(name.ToStringView());
+        return named != nullptr ? named->picture.texture.Get() : nullptr;
+    }
+
+    TextureWrapping MaterialResource::FindWrapping(PoolString name) const {
+        const NamedPicture* const named = FindPicture(name.ToStringView());
+        return named != nullptr ? named->wrap : TextureWrapping{};
     }
 
     const ShaderParameter* MaterialResource::FindParameter(StringView name) const {
@@ -263,31 +277,33 @@ namespace BECore {
         material.asset = this;
         material.doubleSided = material.doubleSided || _asset.cull == CullMode::None;
 
-        const SurfacePicture* const base = FindPicture(SurfaceTextureNames::baseColor.View());
-        if (!material.texture && base != nullptr && base->texture) {
-            material.texture = base->texture.GetPtr();
-            material.uvRect = base->uvRect;
+        const NamedPicture* const base = FindPicture(SurfaceTextureNames::baseColor.View());
+        if (!material.texture && base != nullptr && base->picture.texture) {
+            material.texture = base->picture.texture.GetPtr();
+            material.uvRect = base->picture.uvRect;
+            material.wraps.baseColor = base->wrap;
         }
         // One `uvRect` serves every map and the colour wins: a map in another part of its texture would be sampled at the wrong place. Without a
         // colour or a map the surface already has, the first map given sets the rect.
         bool rectIsSet = material.texture || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap;
-        const auto takeMap = [&](IntrusivePtr<ITexture>& map, PoolString name) {
-            const SurfacePicture* const picture = FindPicture(name.ToStringView());
-            if (map || picture == nullptr || !picture->texture) {
+        const auto takeMap = [&](IntrusivePtr<ITexture>& map, TextureWrapping& wrap, PoolString name) {
+            const NamedPicture* const named = FindPicture(name.ToStringView());
+            if (map || named == nullptr || !named->picture.texture) {
                 return;
             }
             if (!rectIsSet) {
-                material.uvRect = picture->uvRect;
+                material.uvRect = named->picture.uvRect;
                 rectIsSet = true;
             }
-            if (material.uvRect == picture->uvRect) {
-                map = picture->texture.GetPtr();
+            if (material.uvRect == named->picture.uvRect) {
+                map = named->picture.texture.GetPtr();
+                wrap = named->wrap;
             }
         };
-        takeMap(material.normalMap, SurfaceTextureNames::normalMap);
-        takeMap(material.metallicRoughnessMap, SurfaceTextureNames::metallicRoughnessMap);
-        takeMap(material.occlusionMap, SurfaceTextureNames::occlusionMap);
-        takeMap(material.emissiveMap, SurfaceTextureNames::emissiveMap);
+        takeMap(material.normalMap, material.wraps.normal, SurfaceTextureNames::normalMap);
+        takeMap(material.metallicRoughnessMap, material.wraps.metallicRoughness, SurfaceTextureNames::metallicRoughnessMap);
+        takeMap(material.occlusionMap, material.wraps.occlusion, SurfaceTextureNames::occlusionMap);
+        takeMap(material.emissiveMap, material.wraps.emissive, SurfaceTextureNames::emissiveMap);
 
         // Another shader reads its values from its own block
         if (!_shader.Empty()) {
@@ -307,6 +323,7 @@ namespace BECore {
         const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
         material.emissive = {emissive[0], emissive[1], emissive[2]};
         material.occlusionStrength = ReadValue(kOcclusionStrengthParameter)[0];
+        material.translucency = ReadValue(kTranslucencyParameter)[0];
     }
 
 }  // namespace BECore

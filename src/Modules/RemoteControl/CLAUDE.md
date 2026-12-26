@@ -2,7 +2,7 @@
 
 ## Overview
 
-The WebSocket transport, both halves, an HTTP client, a small HTTP server of the loopback, and the editor's MCP server over it. The transports do not know what a message means.
+The WebSocket transport, both halves, an HTTP client, a small HTTP server of the loopback, and over it the editor's MCP server and a server of the files of a page. The transports do not know what a message means.
 
 - **Server half:** `WebSocketListener` (accept thread, connections, limits, handshake policy). The control API's server (`WebSocketServer`) is a listener on `127.0.0.1` whose `onMessage` is `ControlService::Post()` (the text passes as it is; checking is the control service's, `BECore/Control/CLAUDE.md`), posted as the connection's `ControlClient` (opened in `onOpen`, closed in `onClosed`; `.claude/rules/control-activity.md`), and whose event sink is a broadcast. A loopback development tool, off by default: `--control` (`Control/CLAUDE.md`, "Starting the API").
 - **Client half:** `WebSocketClient` (`ws://`, and `wss://` through `Tls/`, `Tls/CLAUDE.md`).
@@ -31,6 +31,17 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 - **Who is admitted** is judged from the head, before a byte of the body is taken (`CheckLocalRequest()` in `HttpRequest.h` has the order and the statuses): `Host` of this machine, **no `Origin` at all**, loopback pages included (no page is a client), a bearer token the owner's `acceptsToken` takes (compare with `IsSameSecret()`), then `POST` of the one path. A token never appears in an error message or a log line.
 - **Framing is strict**, so that whatever follows the body is never read as another request: one connection carries one request.
 - **Stop with a waiting handler:** a handler usually waits for the main thread, which stops the server. So `Stop()` calls the handler's `wake()` before it joins (`HttpServerHandler`).
+- **Stop with an answer under way:** a request that is read is answered before its connection is cut, within `stopGrace`: the call that ends or restarts the editor was answered just before.
+
+## The page server
+
+`PageServer` serves one folder to the browsers of this machine, so that a web page can be tried before it is put on a host: `HttpServer` under the `Pages` kind of `HttpLocalPolicy`.
+
+- **A browser holds no token**, so it reads and nothing else: `GET` and `HEAD`, no body. `Host` must name this machine (DNS rebinding), and an `Origin`, when there is one, must be a loopback page. The `Tool` kind, the default, stays as strict as above.
+- **A path is judged before the disk is asked** (`PagePathOfTarget()`: each segment decoded alone), and then by its canonical form, so a link that leads out of the folder is a 404 like a `..`.
+- **A file is never read whole** (`HttpResponse::file`): a project's pack is as large as its content, and the send deadline is long for the same reason.
+- **Types** are those of `tools/web/serve.py`, so a page tried here behaves as on that server; `application/wasm` is what lets the browser compile while it downloads. `Cache-Control: no-cache`: the names are the same in every export.
+- **No isolation headers:** the carried player is single-thread. A threaded page needs `serve.py`.
 
 ## The HTTP client
 
@@ -47,9 +58,9 @@ For a tool of this machine that speaks HTTP (an agent's MCP client). Unlike the 
 
 - One `POST` is one message and its answer: 200 with the JSON, or 202 with nothing for a notification. No session and no event stream. `prompts/*` are answered from the table, as `guide` is: no editor call.
 - **A turn and an issued client** keep their changes in an edit group, one history step named after the client; when it opens and commits is in `McpServer.h`. Nothing in the editor calls turns now; a turn's calls are `agentchat`'s.
-- **Three kinds of token.** The **lasting** one (client `mcp`) is kept in `mcp-token` of the editor's user folder, readable by the user alone, so a setup a person writes by hand from that file survives a restart (the text the MCP panel copies holds an issued token, which does not). A deleted file, or one others can read, makes a new one. **Issued** ones (`IssueClient()`) live in memory only and are revoked by name; a **turn's** dies with the turn. None is ever logged.
+- **Three kinds of token.** The **lasting** one (client `mcp`) is kept in `mcp-token` of the editor's user folder, readable by the user alone, so a setup a person writes by hand from that file survives a restart (the text the MCP panel copies holds an issued token, which does not). A deleted file, or one others can read, makes a new one. **Issued** ones (`IssueClient()`) live in memory only and are revoked by name, but pass to the program of a relaunch (`ExportHandover()`, `RestoreClients()`; `.claude/rules/control-startup.md`, "Relaunch"), except those issued with `McpClientLifetime::EndsWithEditor` (the chat windows' `terminal-<n>`): their chats end with the old editor, so a handed over token would stay with no window to revoke it; a **turn's** dies with the turn. None is ever logged.
 - **What it serves** is `assets/mcp/editor.json` (`tools/control/CLAUDE.md`, "The tool profiles"); contracts: `.claude/rules/control-editor-api.md`.
-- **The journal** (`McpJournal.h`): each `tools/call` is a JSON line `{t, client, tool, params, ok, result|error, ms}` in a file of the run, and a Console line of the category `Agent`. A call that timed out or met a closing server is a failure there. No token is in it.
+- **The journal** (`McpJournal.h`): each `tools/call` is a JSON line `{t, client, tool, params, ok, result|error, ms}` in a file of the run, and a Console line of the category `Agent`. A call that timed out or met a closing server is a failure there. A revoked or evicted client leaves the per client tally; a call it has running at that moment may tally it once more. No token is in it. A failed call is an Info line, and so is the 405 a client's opening GET gets: the warnings and errors an agent counts with `log_since` are the app's own.
 
 ## Protocol
 
@@ -67,7 +78,7 @@ One text message is one request, one response is one text message, JSON (`Contro
 - **Per connection:** a reader thread (handshake, frames, then the handler) and, after the handshake, a writer thread sending from a queue; only the writer sends, and a client that does not read fills its queue and is dropped while nobody else slows down (`WebSocketConnection.h`). `WebSocketServer::GetClientCount()` is valid from any thread.
 - A response is queued by the `ReplyFn`, which holds an `IntrusivePtr` of the connection, so replying after the client left is safe.
 - **Zones** (profile build): `WS read` (the parser's `Feed` and `Pop` of one chunk, never the blocking `Receive`), `WS dispatch`, `WS encode` (a `Queue*` call and `WebSocketSharedFrame::MakeText`), `WS write` (one frame's `SendAll`: a slow client shows there). The writer's wait on its queue is outside every zone.
-- **Stop:** `Stop()` joins all threads and no handler runs after it, so **a handler never calls `Stop()`**, and a blocking handler is woken by its owner first. Call the control server's `Stop()` **before** `ControlService::Shutdown()` (`Application::Cleanup()` does; the event sink is removed first). `Start()` and `Stop()` belong to one thread (the control server's: the main one).
+- **Stop:** `Stop()` drops what is still queued, so an owner that has just answered calls `Flush()` first. It joins all threads and no handler runs after it, so **a handler never calls `Stop()`**, and a blocking handler is woken by its owner first. Call the control server's `Stop()` **before** `ControlService::Shutdown()` (`Application::Cleanup()` does; the event sink is removed first). `Start()` and `Stop()` belong to one thread (the control server's: the main one).
 - **Client:** a reader and a writer thread, and **nothing is called back: the owner polls the events with `PollEvent()` on its own thread**, so an app component needs no lock. Each queued event is followed by `WakeMainLoop()` (`BECore/Time/CLAUDE.md`, "Wakes"). The connection's life, limits and close rules: `WebSocketClient.h`.
 
 ## Using it
@@ -76,6 +87,6 @@ One text message is one request, one response is one text message, JSON (`Contro
 
 ## Tests
 
-`tests/BECore/`, a `<Name>Test` per class. `HttpClientTest` runs a scripted loopback server and, like the `wss://` cases of `WebSocketClientTest`, uses the fake TLS backend for `https`; `WebSocketServerTest`'s thread plays the main thread and calls `Drain()`. The TLS tests: `Tls/CLAUDE.md`.
+`tests/BECore/`, a `<Name>Test` per class; the rules of the page policy are in `HttpRequestTest`. `HttpClientTest` runs a scripted loopback server and, like the `wss://` cases of `WebSocketClientTest`, uses the fake TLS backend for `https`; `WebSocketServerTest`'s thread plays the main thread and calls `Drain()`. The TLS tests: `Tls/CLAUDE.md`.
 
 **Not yet run on Windows:** the client and `AnyAddress` / peer-address paths of `Socket.cpp`, `WebSocketClient`, `WebSocketListener` / `WebSocketConnection`, the room server and `HttpClient`; never checked there: `smoke.py --window`, the Vulkan backend.

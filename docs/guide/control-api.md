@@ -52,11 +52,13 @@ A node is named by its path from the scene's root, `Text/Title`, and a component
 
 A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_find` lists only the nodes with a given name, component or field value. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
 
-A picture, sound, font or model that is not in the app yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. A model goes through the engine's own import first, so one it would not load is refused with its sentence; `model_check` says the same of a `.glb` without importing it. `asset_list` lists the files the app has by kind.
+A picture, sound, font, model or height map (`.r16`, or a 16-bit grayscale PNG with `heightMap`) that is not in the app yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. A model goes through the engine's own import first, so one it would not load is refused with its sentence; `model_check` says the same of a `.glb` without importing it. `asset_list` lists the files the app has by kind. `terrain_edit` reshapes a height map and `terrain_paint` paints the weight map of a terrain from it.
 
 A write the app refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The app's refusal is always a `ControlError`; a `SessionError` is the session's own (no app, a lost connection, a missing executable).
 
-You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node` (a copy of a node and what is below it) edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. For many changes at once, `scene_snapshot` gives a node and everything below it as JSON, and `scene_put` makes the node match your edited copy: values, nodes, components and canvas elements. In the editor each of these changes is a step you can undo.
+You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node` (a copy of a node and what is below it) edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node, and `scene_move_component` reorders its scripts. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. For many changes at once, `scene_snapshot` gives a node and everything below it as JSON, and `scene_put` makes the node match your edited copy: values, nodes, components and canvas elements. In the editor each of these changes is a step you can undo.
+
+A level laid out in Blender comes in with `scene_import_layout`, which takes the virtual path of a layout `.glb` under `assets/` and makes its nodes under one node named after the file. Calling it again after you changed the file updates the nodes by name and removes none. The method answers what it added and updated, which nodes it left alone and what it skipped.
 
 A change can be taken back. `undo` and `redo` move along the edit history by `steps`, and `history` lists the steps with the name of the client that made each. To try a change and take it back whole, `edit_begin` opens a group: your writes until `edit_commit` are one step, and `edit_rollback` puts the scene back as it was. `undo`, `redo` and `history` also take a `document` (an id from `doc_list`), so a `doc_set` of a config, a screen, a node file or the sprite library is undone the same way. A group covers the scene only.
 
@@ -119,6 +121,28 @@ python3 docs/guide/scripts/drive_the_demo.py
 ```
 
 The app's path is its first argument and defaults to `build/macos-debug/bin/BagiDemo`.
+
+## Save the moment and return to it
+
+When you want to try something several times from the same point, save the moment of the running app and load it again. `state_dump` writes it to a file whose name ends in `.state.xml`, and `state_load` puts the app back:
+
+<!-- source: docs/guide/scripts/return_to_a_moment.py -->
+```python
+            saved = session.call("state_dump", {"path": moment})
+            frame = session.call("status")["frame"]
+            for row in saved["unsaved"]:
+                print(f"not saved: {row['what']} ({row['why']})")
+...
+            session.call("scene_set", {**TITLE, "value": "Changed"})
+            session.step(30, FRAME_SECONDS)
+            session.call("state_load", {"path": moment})
+            assert session.call("scene_get", TITLE)["value"] == title
+            assert session.call("status")["frame"] == frame
+```
+
+The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows, the velocities of physics bodies, where the animation clips are and the random generator of the scripts. A script keeps its own state when it has `save` and `restore`; without them it starts again from `start`. State that an app holds outside its nodes comes back only when its C++ code saves it (`IApp::SaveRunState`). Not everything is held, and both answers list what is missing under `unsaved`: particles, held input and the inner state of the physics solver among them. A fade between two animation clips is not held either. Look at that list before you trust a return to a moment.
+
+A dump is not a save of the player's game. Only the build and the app that wrote a file read it, and a file that cannot be taken whole is refused with a sentence that says why, the app left as it was. In the editor you can dump and load only while the app plays, also without a script: [Save State and Load State](editor.md#4-commands-and-hotkeys) of the `App` menu do it.
 
 ## An app you started by hand
 
@@ -278,6 +302,6 @@ The tools mirror the session's calls: `launch_app`, `step`, `screenshot`, `scene
 
 ## What you did
 
-You started the demo from a script on a clock that stands still, read and changed a node's text, saw the app refuse a write and read why, pressed a button, took a picture and closed the app in a `finally`. You connected to an app started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
+You started the demo from a script on a clock that stands still, read and changed a node's text, saw the app refuse a write and read why, pressed a button, took a picture, saved a moment and returned to it, and closed the app in a `finally`. You connected to an app started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
 
 Next: [Test an app](test-an-app.md), the same calls as a test of your own app.

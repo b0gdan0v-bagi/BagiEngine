@@ -1,0 +1,116 @@
+// The Frame block of the lit shaders and, with INSTANCED, how they light a point of a surface: shared by Lit3D.slang and Decal3D.slang, so a
+// decal is lit as the surface under it. Include ShaderBindings.slangh first and this before any other block, since Metal numbers the blocks in
+// declaration order. The textures are arguments: each shader declares its own, in the order of its own slots.
+
+#if defined(SHADOWED) || defined(INSTANCED)
+#include "Shadows.slangh"
+#endif
+#ifdef INSTANCED
+#include "Pbr.slangh"
+#include "Environment.slangh"
+#include "LocalLights.slangh"
+#endif
+
+// FrameConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
+struct FrameConstants {
+    float4x4 viewProjection;
+    float4 lightDirection;  // unit, world space, pointing TO the light
+    float4 lightColor;      // linear
+    float4 ambientColor;    // linear
+};
+
+// The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
+// camera, the environment, the fog, the shadow's cascades, the wind and the ambient occlusion last
+struct FrameBlock {
+    FrameConstants lit;
+#if defined(SHADOWED) || defined(INSTANCED)
+    float4x4 lightViewProjection;
+    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units, z: the number of cascades
+#endif
+#ifdef INSTANCED
+    LocalLightData localLights[kMaxLocalLights];
+    float4 cameraPosition;  // xyz: world space
+    float4 irradiance[9];   // xyz: the environment's spherical-harmonic coefficients
+    float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
+    float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
+    float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
+    float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
+    float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
+    float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
+    float4 ambientOcclusion;              // xy: one texel of the picture in UV, z: 1 with an ambient occlusion, else 0
+#endif
+};
+
+BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
+
+#ifdef INSTANCED
+static const float kOpaqueAlpha = 254.5 / 255.0;  // a filtered sample of an opaque texture may come out a hair below 1
+
+// The share of the ambient light the frame's ambient occlusion lets through at the pixel `at` of the picture, `map` the screen texture that
+// holds it. A see-through pixel takes all of it: the occlusion there is that of what lies behind
+float ScreenOcclusion(Sampler2D map, float2 at, float alpha) {
+    float share = 1.0;
+    if (frame.ambientOcclusion.z > 0.0 && alpha >= kOpaqueAlpha) {
+        share = map.SampleLevel(at * frame.ambientOcclusion.xy, 0.0).r;
+    }
+    return share;
+}
+
+// A point of a surface as the light reaches it
+struct LitPoint {
+    PbrSurface surface;
+    float3 world;
+    float3 normal;       // unit, the one that shades
+    float3 emission;     // linear light the point gives off by itself
+    float occlusion;     // the share of the ambient light that reaches it
+    float shadow;        // the share of the sun that reaches it
+    float translucency;  // of a SURFACE shader: the share of the sun that passes through from the far side
+    float4 lights;       // InstanceData::lights
+    float lightCount;
+};
+
+// What a point sends toward the camera before the fog. `environmentMap` is the environment's prefiltered radiance, not read without one
+float3 LitColor(Sampler2D environmentMap, LitPoint shaded) {
+    const PbrSurface pbr = shaded.surface;
+    const float3 toViewer = normalize(frame.cameraPosition.xyz - shaded.world);
+    // The shadow is the sun's alone
+    const float3 sun = PbrLightResponse(pbr, shaded.normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shaded.shadow);
+    float3 color;
+    if (frame.environment.x > 0.0) {
+        // The sky turns by the yaw: the directions it is asked for turn the other way
+        const float yawCosine = frame.environment.z;
+        const float yawSine = -frame.environment.w;
+        const float3 reflected = RotateAboutY(ReflectionVector(shaded.normal, toViewer), yawCosine, yawSine);
+        const float3 irradiance = EnvironmentIrradiance(frame.irradiance, RotateAboutY(shaded.normal, yawCosine, yawSine));
+        const float3 prefiltered = environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(pbr.roughness, frame.environment.y)).rgb;
+        color = shaded.emission + PbrEnvironmentResponse(pbr, shaded.normal, toViewer, irradiance, prefiltered, shaded.occlusion) * frame.environment.x + sun;
+    } else {
+        color = shaded.emission + PbrAmbientResponse(pbr, shaded.normal, toViewer) * (frame.lit.ambientColor.rgb * shaded.occlusion) + sun;
+    }
+#ifdef SURFACE
+    // The sun through a leaf: what reaches the side turned from the viewer
+    color += PbrTransmissionResponse(pbr, shaded.normal, frame.lit.lightDirection.xyz, shaded.translucency) * (frame.lit.lightColor.rgb * shaded.shadow);
+#endif
+    BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, shaded.lights, shaded.lightCount, shaded.world, pbr, toViewer, shaded.normal);
+    return color;
+}
+
+// The optical depth of the frame's fog between the camera and a point, 0 without fog
+float FrameFogDepth(float3 world) {
+    float depth = 0.0;
+    if (frame.fogColor.w > 0.0) {
+        const float3 fromCamera = world - frame.cameraPosition.xyz;
+        depth = FogOpticalDepth(frame.fogColor.w, frame.fogParams.x, frame.fogParams.y, frame.cameraPosition.y, world.y, length(fromCamera), frame.fogParams.z);
+    }
+    return depth;
+}
+
+// The colour of a point as it is seen through the frame's fog
+float3 ApplyFrameFog(float3 color, float3 world) {
+    float3 seen = color;
+    if (frame.fogColor.w > 0.0) {
+        seen = FogApply(color, frame.fogColor.rgb, FrameFogDepth(world));
+    }
+    return seen;
+}
+#endif

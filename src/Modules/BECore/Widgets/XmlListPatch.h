@@ -23,7 +23,7 @@ namespace BECore {
     /**
      * @brief Edits the elements of one list in a file so that they say what @p forms.now says, and nothing else
      *
-     * One algorithm for every hand-patched list (the shaped documents and the screens), so that a save keeps what the file holds besides the data
+     * One algorithm for every hand-patched list (the shaped documents, the screens, the factory lists of XmlFieldDiff), so that a save keeps what the file holds besides the data
      * (comments, the order of attributes, an element the form does not hold) the same way everywhere:
      * - the head and the tail that the two forms share are left as the file spells them, never rewritten;
      * - in the middle the elements both forms hold, kept in order (the longest run), are cuts, and between two cuts a run of one length on each

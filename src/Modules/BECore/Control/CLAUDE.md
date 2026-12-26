@@ -8,7 +8,11 @@ One service: `CoreManager::GetControlService()`. Not to be guessed from the name
 
 - **`ControlRoots`** are the named objects the by-name methods reach (`app` is the active app). Names are never interned (`allowInterning`, default off).
 - **`ControlJobs`** (`service.Jobs()`): long operations an agent follows. A panel model registers an `IControlJobKind`; `Adopt` makes a job only for an operation the call itself started.
-- Clients (`ControlClient`) and the journal of calls that act (`service.Activity()`): `.claude/rules/control-activity.md`.
+- Clients (`ControlClient`), the journal of calls that act (`service.Activity()`) and what they touched (`Touches()` nodes, `FileTouches()` files): `.claude/rules/control-activity.md`.
+
+## An agent does what a person does
+
+Whatever a person can do, in the editor or in an app, an agent can do too, through a control method or an MCP tool: a gap is a defect. The one exception is the border: the person's accounts (signing in, spending their money), issuing and revoking tokens, the terminal (and anything else that runs a program the caller names) and the program's update of itself. That something starts a program, ends the editor or needs a dialog is no reason to refuse it: a dialog takes its path as an argument. The editor's command table and panels hold the line in `.claude/rules/control-editor-api.md`, "What an agent may run".
 
 ## Protocol
 
@@ -49,7 +53,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 ## Manual clock and `step`
 
-`step {"frames": N, "dt": seconds}` is a deferred call: it answers when `N` frames (1 to `kMaxStepFrames`, default 1) have ended, with the clock as `status` reports it. `dt` is 0 to `Time::kMaxFrameTime` (default 1/60). Both are client data: out of range, fractional, mistyped or `null` is `invalid_params`.
+`step {"frames": N, "dt": seconds}` is a deferred call: it answers when `N` frames (1 to `kMaxStepFrames`, default 1) have ended, with the clock as `status` reports it and `paused`, whether the app is held afterwards. `dt` is 0 to `Time::kMaxFrameTime` (default 1/60). Both are client data: out of range, fractional, mistyped or `null` is `invalid_params`.
 
 | | Real clock (default) | Manual clock (`--manual-clock`) |
 |---|---|---|
@@ -59,12 +63,20 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery.
 
+**A headless run does not paint its stepped frames:** one is updated, laid out and counted as ever, but the software renderer rasterises nothing into the window, since nobody sees it (`SDL/CLAUDE.md`, "Headless and screenshots"). A `screenshot` draws its own frame, so no client has to do anything; `--draw-steps` paints every step.
+
+**A run that draws no 3D says so,** since its pictures look finished: `status` answers `renderer` (the backend's class) and `draws3D`, and `play`, `screenshot` and `viewport_screenshot` carry `note` while the active scene shows a mesh, a model or a particle emitter that renderer cannot draw.
+
 **The manual clock is a pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`). How a deferred call requests its frames, a `step` on a paused real clock, the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
 
 For a client of the manual clock, game time and the frame number stand still between steps:
 
 - A request that changes the state (`perform_action`, `reset`) applies at once, but the scene reacts (logic, render, the `state_changed` push) in the next frame: send a `step` after it.
 - Tasks, animations and fixed updates also move only with steps; `dt` 0 makes frames in which nothing moves.
+
+## Script errors and warnings in the answers
+
+A method described with `movesApp` (the app may have run by its answer) answers with `scriptErrors` / `moreScriptErrors` and `scriptWarnings` / `moreScriptWarnings` (a script's `warn`, the module's own warnings) when its client has not yet been told of such a line: `ControlScriptErrors.h`. So a client needs no `log_since` after each step. Only an error stops a call that waits for frames (`input_play`). The module that runs scripts names its log category (`SetScriptErrorCategory`), since BECore names no module. A refused call and a read carry none and take none; a call nested in a `batch` leaves them to the batch's answer.
 
 ## Starting the API
 
@@ -81,9 +93,11 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Control/PlayControl` | `play`, `stop`, `set_time_scale`; `PlayControl.h` |
 | `Control/ControlWindow` | `set_window` and the `window` object of `status`; `control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot`; `SDLScreenshot.h` |
-| `UI/UIControl` | `ui_tree`, `ui_click` (a real click), `ui_type`; `ui-control-api.md` |
+| `UI/UIControl` | `ui_tree`, `ui_click` (a real click), `ui_type`, `ui_back`; `ui-control-api.md` |
 | `Scene/Scene*Control` | `scene_*` (the active scene); `control-scene-api.md` |
 | `Input/InputControl` | `click_at`, `wheel_at`; `Input/CLAUDE.md` |
+| `Input/InputMapControl` | `key_down`, `key_up`, `input_action`, `mouse_move`, `input_state`; `InputMapControl.h` |
+| `Input/InputSequenceControl` | `input_play`; `InputSequenceControl.h` |
 | `Input/ImGuiInputControl` | `imgui_input`, `imgui_find`; `control-imgui-api.md` |
 | `Clipboard/ClipboardControl` | `clipboard_set`, `clipboard_get`, `clipboard_paste`; `Clipboard/CLAUDE.md` |
 | `Profiler/ProfilerControl` | `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`; `ProfilerControl.h` |
@@ -95,6 +109,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save`; `control-document-api.md` |
 | `Widgets/ContentValidateControl` | `content_validate`; `control-validate-api.md` |
 | `Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
+| `Renderer/Render3D/RenderQualityControl` | `render_quality_state`, `render_quality_set`; `RenderQualityControl.h` |
 | `Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Resource/AssetControl` | `asset_stats`; `Resource/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |
@@ -104,14 +119,16 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
 | `Apps/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Apps/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
+| `Apps/StateDumpControl` | `state_dump`, `state_load`; `Dump/CLAUDE.md`, "Control methods" |
 
 ## Adding a method
 
 1. Write a handler `void(ControlCall&)` in the module that owns the behaviour (BECore only for things that need nothing above it).
 2. Read the params ("JSON rules"); answer with `call.Reply(writer)`, `call.ReplyObject(answer)` or `call.Fail(code, message)`; an answer that needs frames to pass uses `call.DeferFrames(...)`.
 3. Register it with `RegisterHandler("name", handler)` where the owning module starts up. A method that lasts shorter than the service is taken away by `UnregisterHandler("name")`.
-4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal.
+4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal (a call whose params make it only a read says so itself, `ControlCall::MarkQuiet`); one after which the app may have run sets `movesApp`.
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
+7. A method that changes a content file calls `service.ReportFileTouch(path)` once that is done.
 
 An object a client may read or write by name is offered as a root: `service.Roots().Register("name", {provider})` where the owning module starts up. The provider is called on every request and its `TypedRef` is not kept past the handler.

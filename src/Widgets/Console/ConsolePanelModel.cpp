@@ -4,6 +4,7 @@
 #include <BECore/Logger/LogHistorySink.h>
 #include <BECore/Logger/LogRingBuffer.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Text/Utf8.h>
 #include <Generated/ConsolePanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 
@@ -41,20 +42,6 @@ namespace BECore {
                 }
             }
             return count;
-        }
-
-        /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
-        StringView CutAtBoundary(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            constexpr unsigned char kContinuationMask = 0xC0;
-            constexpr unsigned char kContinuation = 0x80;
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-                --end;
-            }
-            return text.substr(0, end);
         }
 
         bool SetIf(String& field, StringView value) {
@@ -168,7 +155,7 @@ namespace BECore {
         if (_view.category > 0) {
             category = static_cast<uint16_t>(_view.category - 1);
         }
-        const StringView text = CutAtBoundary(StringView(_view.filterText), kMaxConsoleFilterLength);
+        const StringView text = Utf8::CutToBytes(StringView(_view.filterText), kMaxConsoleFilterLength);
 
         bool changed = false;
         if (mask != _filter.levelMask) {

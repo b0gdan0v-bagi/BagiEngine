@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Text/Font.h>
+#include <BECore/Text/FontChain.h>
 #include <BECore/Text/Utf8.h>
 
 namespace BECore {
@@ -18,6 +19,7 @@ namespace BECore {
             char32_t codePoint = 0;
             uint32_t glyph = 0;
             float advance = 0.0f;
+            uint8_t font = 0;  // of the chain
             bool space = false;
             bool newline = false;
         };
@@ -35,11 +37,22 @@ namespace BECore {
             return width;
         }
 
-        ArenaVector<Item> BuildItems(const Font& font, StringView text, float fontSize) {
+        Item MakeItem(const FontChain& chain, char32_t codePoint, FontChain::Glyph glyph, float fontSize) {
+            Item item;
+            item.codePoint = codePoint;
+            item.font = glyph.font;
+            item.glyph = glyph.glyph;
+            item.advance = chain.GetFont(glyph.font).GetAdvance(glyph.glyph, fontSize);
+            return item;
+        }
+
+        /// The one place where the code points of a text become (font, glyph, advance), one for one: shaping would replace it
+        ArenaVector<Item> BuildItems(const FontChain& chain, StringView text, float fontSize) {
             ArenaVector<Item> items;
             items.reserve(text.size());  // a code point takes at least one byte
-            const uint32_t spaceGlyph = font.FindGlyph(U' ');
-            const float spaceAdvance = font.GetAdvance(spaceGlyph, fontSize);
+            const Font& primary = chain.Primary();
+            const FontChain::Glyph space{0, primary.ResolveGlyph(U' ')};
+            const FontChain::Glyph tab{0, primary.FindGlyph(U' ')};
             size_t pos = 0;
             while (pos < text.size()) {
                 const char32_t codePoint = Utf8::DecodeNext(text, pos);
@@ -47,24 +60,25 @@ namespace BECore {
                     continue;
                 }
                 Item item;
-                item.codePoint = codePoint;
                 if (codePoint == U'\n') {
+                    item.codePoint = codePoint;
                     item.newline = true;
                 } else if (codePoint == U'\t') {
+                    item = MakeItem(chain, codePoint, tab, fontSize);
                     item.space = true;
-                    item.glyph = spaceGlyph;
-                    item.advance = spaceAdvance * static_cast<float>(kTabWidthInSpaces);
+                    item.advance *= static_cast<float>(kTabWidthInSpaces);
+                } else if (codePoint == U' ') {
+                    item = MakeItem(chain, codePoint, space, fontSize);
+                    item.space = true;
                 } else {
-                    item.space = codePoint == U' ';
-                    item.glyph = font.ResolveGlyph(codePoint);
-                    item.advance = font.GetAdvance(item.glyph, fontSize);
+                    item = MakeItem(chain, codePoint, chain.Resolve(codePoint), fontSize);
                 }
                 items.push_back(item);
             }
-            // Kerning moves the second glyph of a pair, so it adds to the advance of the first
+            // Kerning moves the second glyph of a pair, so it adds to the advance of the first; a font knows nothing of another font's glyphs
             for (size_t i = 0; i + 1 < items.size(); ++i) {
-                if (!items[i].newline && !items[i + 1].newline) {
-                    items[i].advance += font.GetKerning(items[i].glyph, items[i + 1].glyph, fontSize);
+                if (!items[i].newline && !items[i + 1].newline && items[i].font == items[i + 1].font) {
+                    items[i].advance += chain.GetFont(items[i].font).GetKerning(items[i].glyph, items[i + 1].glyph, fontSize);
                 }
             }
             return items;
@@ -150,23 +164,17 @@ namespace BECore {
             return lines;
         }
 
-        /// The glyphs of an ellipsis: U+2026, or three dots when the font has no such character
-        ArenaVector<Item> BuildEllipsis(const Font& font, float fontSize) {
+        /// The glyphs of an ellipsis: U+2026, or three dots when no font of the chain has such a character
+        ArenaVector<Item> BuildEllipsis(const FontChain& chain, float fontSize) {
             ArenaVector<Item> ellipsis;
             ellipsis.reserve(static_cast<size_t>(kDotsInAnEllipsis));
-            Item item;
-            if (const uint32_t glyph = font.FindGlyph(kEllipsis); glyph != 0) {
-                item.codePoint = kEllipsis;
-                item.glyph = glyph;
-                item.advance = font.GetAdvance(glyph, fontSize);
-                ellipsis.push_back(item);
+            if (const Optional<FontChain::Glyph> glyph = chain.Find(kEllipsis)) {
+                ellipsis.push_back(MakeItem(chain, kEllipsis, *glyph, fontSize));
                 return ellipsis;
             }
-            item.codePoint = U'.';
-            item.glyph = font.ResolveGlyph(U'.');
-            item.advance = font.GetAdvance(item.glyph, fontSize);
+            const Item dot = MakeItem(chain, U'.', chain.Resolve(U'.'), fontSize);
             for (int i = 0; i < kDotsInAnEllipsis; ++i) {
-                ellipsis.push_back(item);
+                ellipsis.push_back(dot);
             }
             return ellipsis;
         }
@@ -189,14 +197,14 @@ namespace BECore {
             bool truncated = false;
         };
 
-        Laid LayoutLines(const Font& font, StringView text, float fontSize, const TextLayoutOptions& options, bool ellipsize) {
+        Laid LayoutLines(const FontChain& chain, StringView text, float fontSize, const TextLayoutOptions& options, bool ellipsize) {
             Laid laid;
-            laid.lines = BreakIntoLines(BuildItems(font, text, fontSize), options.maxWidth, options.wrap);
+            laid.lines = BreakIntoLines(BuildItems(chain, text, fontSize), options.maxWidth, options.wrap);
             if (!ellipsize) {
                 return laid;
             }
 
-            const FontVerticalMetrics metrics = font.GetVerticalMetrics(fontSize);
+            const FontVerticalMetrics metrics = chain.Primary().GetVerticalMetrics(fontSize);
             const float lineHeight = metrics.LineHeight() * options.lineSpacing;
             size_t maxLines = laid.lines.size();
             if (options.maxHeight > 0.0f && lineHeight > 0.0f) {
@@ -207,7 +215,7 @@ namespace BECore {
                 laid.lines.resize(maxLines);
             }
 
-            const ArenaVector<Item> ellipsis = BuildEllipsis(font, fontSize);
+            const ArenaVector<Item> ellipsis = BuildEllipsis(chain, fontSize);
             for (size_t i = 0; i < laid.lines.size(); ++i) {
                 Line& line = laid.lines[i];
                 const bool tooWide = options.maxWidth > 0.0f && line.width > options.maxWidth + kEpsilon;
@@ -229,7 +237,7 @@ namespace BECore {
             return options.maxHeight <= 0.0f || static_cast<float>(laid.lines.size()) * lineHeight <= options.maxHeight + kEpsilon;
         }
 
-        void Assemble(const Font& font, Laid laid, float fontSize, const TextLayoutOptions& options, TextLayoutResult& result) {
+        void Assemble(const FontChain& chain, Laid laid, float fontSize, const TextLayoutOptions& options, TextLayoutResult& result) {
             result.Clear();
             size_t glyphTotal = 0;
             for (const Line& line : laid.lines) {
@@ -237,7 +245,7 @@ namespace BECore {
             }
             result.glyphs.reserve(glyphTotal);
             result.lines.reserve(laid.lines.size());
-            const FontVerticalMetrics metrics = font.GetVerticalMetrics(fontSize);
+            const FontVerticalMetrics metrics = chain.Primary().GetVerticalMetrics(fontSize);
             result.fontSize = fontSize;
             result.lineHeight = metrics.LineHeight() * options.lineSpacing;
             result.truncated = laid.truncated;
@@ -266,7 +274,9 @@ namespace BECore {
                 }
                 float pen = textLine.x;
                 for (const Item& item : line.items) {
-                    result.glyphs.push_back({item.codePoint, item.glyph, pen, baseline});
+                    const float y = baseline + chain.GetBaselineShift(item.font) * fontSize;
+                    result.glyphs.push_back({item.codePoint, item.glyph, pen, y, item.font});
+                    result.fontMask |= static_cast<uint8_t>(1u << item.font);
                     pen += item.advance;
                 }
                 textLine.glyphCount = static_cast<uint32_t>(result.glyphs.size()) - textLine.firstGlyph;
@@ -279,15 +289,23 @@ namespace BECore {
 
     }  // namespace
 
-    TextLayoutResult TextLayout::Layout(const Font& font, StringView utf8, const TextLayoutOptions& options) {
+    TextLayoutResult TextLayout::Layout(const FontChain& chain, StringView utf8, const TextLayoutOptions& options) {
         TextLayoutResult result;
-        Layout(font, utf8, options, result);
+        Layout(chain, utf8, options, result);
         return result;
     }
 
+    TextLayoutResult TextLayout::Layout(const Font& font, StringView utf8, const TextLayoutOptions& options) {
+        return Layout(FontChain(font), utf8, options);
+    }
+
     void TextLayout::Layout(const Font& font, StringView utf8, const TextLayoutOptions& options, TextLayoutResult& into) {
+        Layout(FontChain(font), utf8, options, into);
+    }
+
+    void TextLayout::Layout(const FontChain& chain, StringView utf8, const TextLayoutOptions& options, TextLayoutResult& into) {
         BE_PROFILE_SCOPE("TextLayout::Layout");
-        if (font.GetState() != ResourceState::Loaded || options.fontSize <= 0.0f) {
+        if (chain.Empty() || options.fontSize <= 0.0f) {
             into.Clear();
             return;
         }
@@ -298,9 +316,9 @@ namespace BECore {
 
         if (options.overflow == TextOverflow::AutoFit && (options.maxWidth > 0.0f || options.maxHeight > 0.0f)) {
             const auto fitsAt = [&](float size) {
-                const float lineHeight = font.GetVerticalMetrics(size).LineHeight() * options.lineSpacing;
+                const float lineHeight = chain.Primary().GetVerticalMetrics(size).LineHeight() * options.lineSpacing;
                 const ScratchScope probe;  // each probe of the search gives its lines back
-                return Fits(LayoutLines(font, utf8, size, options, false), lineHeight, options);
+                return Fits(LayoutLines(chain, utf8, size, options, false), lineHeight, options);
             };
             const float smallest = std::min(std::max(kMinAutoFitSize, options.minFontSize), options.fontSize);
             if (!fitsAt(options.fontSize)) {
@@ -326,7 +344,7 @@ namespace BECore {
             }
         }
 
-        Assemble(font, LayoutLines(font, utf8, fontSize, options, ellipsize), fontSize, options, into);
+        Assemble(chain, LayoutLines(chain, utf8, fontSize, options, ellipsize), fontSize, options, into);
     }
 
 }  // namespace BECore

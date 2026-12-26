@@ -168,6 +168,10 @@ namespace BECore::Fuzz {
             return keepsHistory ? &history : nullptr;
         }
 
+        [[nodiscard]] CommandHistory* PeekSteps() override {
+            return keepsHistory ? &history : nullptr;
+        }
+
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
             const EditResult result = history.JumpTo(position, [this](IEditCommand& command, EditSide side) {
                 const auto& edit = static_cast<MemoryEdit&>(command);
@@ -265,6 +269,8 @@ namespace BECore::Fuzz {
         [[nodiscard]] EditorDocumentKind GetKind() const override {
             return _kind;
         }
+
+        void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
 
         void AppendFiles(Vector<EditorDocumentState>& out) override {
             for (const UniquePtr<MemoryDocument>& document : _documents) {

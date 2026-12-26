@@ -64,6 +64,20 @@ namespace BECore::Tests {
         EXPECT_EQ(highlights.FindMark(kNode + 1, kComponent, {}), nullptr);
     }
 
+    TEST_F(TouchHighlightsTest, ANodeHasAMarkWhileAnyFieldOfItHasOne) {
+        Touch(kNode);
+        Touch(kNode, kComponent);
+        EXPECT_FALSE(highlights.HasNodeMark(kNode)) << "no report has named a field";
+
+        Touch(kNode, kComponent, kField);
+        Touch(kNode, "TransformComponent", "position");
+        EXPECT_FALSE(highlights.HasNodeMark(kNode + 1));
+        highlights.Dismiss(kNode, kComponent, kField);
+        EXPECT_TRUE(highlights.HasNodeMark(kNode));
+        highlights.Dismiss(kNode, "TransformComponent", "position");
+        EXPECT_FALSE(highlights.HasNodeMark(kNode));
+    }
+
     TEST_F(TouchHighlightsTest, WhatTheRecordHeldAtTheConnectIsOldNews) {
         service.ReportTouch(agent.Get(), kNode, kComponent, kField);
 
@@ -172,6 +186,7 @@ namespace BECore::Tests {
                 static_cast<void>(highlights.ComponentAlpha(kNode, kComponent));
                 static_cast<void>(highlights.FieldAlpha(kNode, kComponent, kField));
                 static_cast<void>(highlights.FindMark(kNode, kComponent, kField));
+                static_cast<void>(highlights.HasNodeMark(kNode));
             }
         };
         ExpectNoAllocations(frames);

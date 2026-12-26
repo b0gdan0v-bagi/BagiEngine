@@ -70,7 +70,98 @@ namespace BECore::Tests {
             }
         };
 
+        class SceneControlPutRemovedTest : public ScenePutFixture {
+        protected:
+            void SetUp() override {
+                LoadScene(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Bindings"><components><component type="BindingsComponent" /></components></node>
+  <node name="Screen" layer="10" />
+</nodes></scene></scenes></SceneManager>
+)");
+            }
+        };
+
+        /// A node with several of a type that allows it: three scripts, two of one file
+        class SceneControlPutScriptsTest : public ScenePutFixture {
+        protected:
+            void SetUp() override {
+                LoadScene(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Actor"><components>
+    <component type="TransformComponent" />
+    <component type="ScriptComponent" script="a.luau" />
+    <component type="ScriptComponent" script="b.luau" />
+    <component type="ScriptComponent" script="a.luau" />
+  </components></node>
+</nodes></scene></scenes></SceneManager>
+)");
+            }
+
+            String PutOfActor(StringView list) {
+                return Format(R"({{"components":{}}})", list);
+            }
+
+            /// The components of the node as objects, to tell the ones that stayed from new ones
+            Vector<const IComponent*> Objects() {
+                Vector<const IComponent*> objects;
+                for (const auto& component : Node("Actor").GetComponents()) {
+                    objects.push_back(component.Get());
+                }
+                return objects;
+            }
+        };
+
     }  // namespace
+
+    TEST_F(SceneControlPutScriptsTest, AnEntryStandsForTheScriptOfItsFileAndAnyOfThemIsRemoved) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+        const Vector<const IComponent*> objects = Objects();
+        const uint64_t id = Node("Actor").GetRuntimeId();
+
+        // The middle one, then the first of the two of one file: what stays is the objects it was
+        const ControlReply middle = PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[1], loaded[3])));
+        EXPECT_EQ(Objects(), (Vector<const IComponent*>{objects[0], objects[1], objects[3]}));
+        EXPECT_EQ(RawOf(middle.Result(), "removedComponents"), Format(R"([{{"id":{},"path":"Actor","type":"ScriptComponent"}}])", id));
+        EXPECT_TRUE(IsTouched(id, "ScriptComponent"));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        _history.Clear();
+
+        const Vector<const IComponent*> restored = Objects();
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[2], loaded[3])));
+        EXPECT_EQ(Objects(), (Vector<const IComponent*>{restored[0], restored[2], restored[3]}));
+    }
+
+    TEST_F(SceneControlPutScriptsTest, ScriptsAreAddedAtTheirPlacesAndAChangedFileIsAWriteOfTheFieldThatStays) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+        const Vector<const IComponent*> objects = Objects();
+        const String other = With(loaded[2], "b.luau", "c.luau");
+
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[1], other, loaded[3])));
+        EXPECT_EQ(Objects(), objects);
+        EXPECT_EQ(ComponentsOf("Actor")[2], other);
+
+        // One before all and a second of a file that is there, with every other entry left
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], With(loaded[2], "b.luau", "d.luau"), loaded[1], other, loaded[3], loaded[3])));
+        const Vector<const IComponent*> added = Objects();
+        ASSERT_EQ(added.size(), 6u);
+        EXPECT_EQ(added[2], objects[1]);
+        EXPECT_EQ(added[3], objects[2]);
+        EXPECT_EQ(added[4], objects[3]);
+    }
+
+    TEST_F(SceneControlPutScriptsTest, AChangedOrderIsRefusedWithTheMethodThatMakesIt) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+
+        ExpectRefused("Actor", PutOfActor(ListOf(loaded[0], loaded[2], loaded[1], loaded[3])), "bad_snapshot", "scene_move_component");
+    }
+
+    TEST_F(SceneControlPutScriptsTest, ANewNodeTakesSeveralScripts) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+
+        PutStructure("", Format(R"({{"children":{}}})", ListOf(Snapshot("Actor"), NewNode("Twin", "[]", ListOf(loaded[1], loaded[1], loaded[2])))));
+
+        const Vector<String> twin = ComponentsOf("Twin");
+        EXPECT_EQ(twin, (Vector<String>{loaded[1], loaded[1], loaded[2]}));
+    }
 
     TEST_F(SceneControlPutStructureTest, NewNodesTakeTheirPlacesAndTheAnswerNamesThemParentsFirst) {
         SceneNode& group = Node("Group");
@@ -96,7 +187,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsTouched(Node("Wrap").GetRuntimeId()));
         EXPECT_TRUE(IsTouched(made.GetRuntimeId()));
         const String after = Snapshot("Group");
-        EXPECT_EQ(BoolOf(Put("Group", after).Result(), "changed"), false);
+        const ControlReply same = Put("Group", after);
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), false);
+        EXPECT_EQ(RawOf(same.Result(), "removed"), "[]");
+        EXPECT_EQ(RawOf(same.Result(), "removedComponents"), "[]");
         // The whole of the put list, without the braces of the entry that gave it
         const String put = WithoutIds(edited);
         EXPECT_NE(WithoutIds(after).find(put.substr(1, put.size() - 2)), String::npos) << WithoutIds(after).c_str();
@@ -120,8 +214,9 @@ namespace BECore::Tests {
         const String top = With(Snapshot("Group/Cell"), ListOf(Snapshot("Group/Cell/Deep")), ListOf(Snapshot("Group/Cell/Deep"), swapped));
         const String edited = RootOf(top, Snapshot("Pair"), Snapshot("Box"));
 
-        PutStructure("", edited);
+        const ControlReply reply = PutStructure("", edited);
 
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), "[]");
         EXPECT_EQ(Snapshot(), edited);
         EXPECT_EQ(&Node("Cell"), cell);
         EXPECT_EQ(&Node("Group"), group);
@@ -143,6 +238,28 @@ namespace BECore::Tests {
         EXPECT_EQ(WithoutIds(Snapshot()), WithoutIds(edited));
     }
 
+    TEST_F(SceneControlPutStructureTest, TheAnswerNamesEveryAuthoredNodeThatGoesAndNoneThatMoved) {
+        ASSERT_TRUE(_scene->CreateNode("Spawned"_intern, &Node("Group")));
+        const uint64_t group = Node("Group").GetRuntimeId();
+        const uint64_t cell = Node("Cell").GetRuntimeId();
+        const uint64_t other = Node("Other").GetRuntimeId();
+
+        const ControlReply reply = Put("", RootOf(Snapshot("Box"), Snapshot("Pair"), NewNode("Wrap", ListOf(Snapshot("Group/Cell/Deep")))));
+
+        EXPECT_EQ(RawOf(reply.Result(), "removed"),
+                  Format(R"([{{"components":[],"id":{},"path":"Group"}},{{"components":[],"id":{},"path":"Group/Cell"}},{{"components":[],"id":{},"path":"Group/Other"}}])", group, cell, other));
+    }
+
+    TEST_F(SceneControlPutRemovedTest, AChildEntryWithoutAnIdReplacesTheNodeAndTheAnswerSaysWhatWentWithIt) {
+        const uint64_t bindings = Node("Bindings").GetRuntimeId();
+        const uint64_t screen = Node("Screen").GetRuntimeId();
+
+        const ControlReply reply = Put("", R"({"children":[{"name":"Bindings"},{"name":"Screen","layer":10}]})");
+
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), Format(R"([{{"components":["BindingsComponent"],"id":{},"path":"Bindings"}},{{"components":[],"id":{},"path":"Screen"}}])", bindings, screen));
+        EXPECT_TRUE(Node("Bindings").GetComponents().empty());
+    }
+
     TEST_F(SceneControlPutStructureTest, ComponentsAreAddedAndRemovedAtTheirPlaces) {
         SceneNode& box = Node("Box");
         const IComponent* const probe = box.GetComponent<PutProbeComponent>().Get();
@@ -150,8 +267,10 @@ namespace BECore::Tests {
         const String edited = With(Snapshot("Box"), ListOf(entries[0], entries[1], entries[2], entries[3]),
                                    ListOf(With(entries[0], R"("x":10.0,)", R"("x":11.0,)"), entries[1], kClip, With(entries[3], R"("label":"probe")", R"("label":"kept")")));
 
-        PutStructure("Box", edited);
+        const ControlReply reply = PutStructure("Box", edited);
 
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), "[]");
+        EXPECT_EQ(RawOf(reply.Result(), "removedComponents"), Format(R"([{{"id":{},"path":"Box","type":"QuadRendererComponent"}}])", box.GetRuntimeId()));
         EXPECT_EQ(ComponentTypes(box), "TransformComponent RectComponent ClipRectComponent PutProbeComponent");
         EXPECT_EQ(Snapshot("Box"), edited);
         EXPECT_EQ(box.GetComponent<PutProbeComponent>().Get(), probe);

@@ -96,7 +96,7 @@ namespace BECore {
         /// Multiplies the duration of every move and every transition of a state, the running ones included: a game's animation speed. Zero (also a negative or no number): none takes time
         BE_FUNCTION void SetDurationScale(float scale);
 
-        [[nodiscard]] float GetDurationScale() const {
+        BE_CPP_ONLY("tools and tests: reads the scale back") [[nodiscard]] float GetDurationScale() const {
             return _durationScale;
         }
 
@@ -109,12 +109,12 @@ namespace BECore {
          */
         BE_FUNCTION void SetItemState(uint32_t key, PoolString name, bool marked);
 
-        [[nodiscard]] bool IsMoving() const {
+        BE_CPP_ONLY("overloaded: BE_FUNCTION cannot name it") [[nodiscard]] bool IsMoving() const {
             return !_moving.empty();
         }
 
         /// True while the item of @p key is on its way
-        [[nodiscard]] bool IsMoving(uint32_t key) const;
+        BE_CPP_ONLY("overloaded: BE_FUNCTION cannot name it") [[nodiscard]] bool IsMoving(uint32_t key) const;
 
         /**
          * @brief Takes the item of @p key out of the hold of its slot, to be carried (CarryItem()) until it is let go (ReleaseItem()): what a drag does
@@ -127,56 +127,56 @@ namespace BECore {
          * @return false, with nothing taken, for a key that is not shown, an item that cannot be seen or is held already, and a board that sleeps or
          * is in no scene
          */
-        bool GrabItem(uint32_t key);
+        BE_CPP_ONLY("engine: ItemGesturesComponent drags with it") bool GrabItem(uint32_t key);
 
         /// Puts the centre of the grabbed item of @p key @p sceneDelta, in scene space, from where it was grabbed; its turn and scale stay. Nothing for an item that is not held
-        void CarryItem(uint32_t key, const Vec3& sceneDelta);
+        BE_CPP_ONLY("engine: ItemGesturesComponent drags with it") void CarryItem(uint32_t key, const Vec3& sceneDelta);
 
         /// Ends the grab of @p key: the item goes back to its slot as the rule of its zone to itself says, and that landing is reported; without such a rule it is there at once. Nothing for an item
         /// that is not held
-        void ReleaseItem(uint32_t key);
+        BE_CPP_ONLY("engine: ItemGesturesComponent drags with it") void ReleaseItem(uint32_t key);
 
-        [[nodiscard]] bool IsGrabbed(uint32_t key) const;
+        BE_CPP_ONLY("engine: ItemGesturesComponent") [[nodiscard]] bool IsGrabbed(uint32_t key) const;
 
         /// The node file of the items that name none; the items are made anew from it
-        void SetPrefab(PoolString prefab);
+        BE_CPP_ONLY("a script writes the field prefab") void SetPrefab(PoolString prefab);
 
         /// Replaces the loader of the node files (ItemPrefabPool::SetNodeLoader()); before the first item is made
-        void UseNodeLoader(NodeFileLoader loader);
+        BE_CPP_ONLY("a call carries no NodeFileLoader") void UseNodeLoader(NodeFileLoader loader);
 
         /// The handle of the item of @p key, a default one while the board shows none
-        [[nodiscard]] ItemHandle FindItem(uint32_t key) const;
+        BE_CPP_ONLY("a call carries no ItemHandle") [[nodiscard]] ItemHandle FindItem(uint32_t key) const;
 
         /// The root node of the item of @p key, null while the board shows none; valid until the board or its tree changes
-        [[nodiscard]] SceneNode* FindItemNode(uint32_t key) const;
+        BE_FUNCTION [[nodiscard]] SceneNode* FindItemNode(uint32_t key) const;
 
         /// Where the item of @p key stands now in the box space the children of the board node are placed in, with its place in the draw order of its zone; what its states add is not in it
-        [[nodiscard]] Optional<ItemPlacement> FindPlacement(uint32_t key) const;
+        BE_CPP_ONLY("a call carries no ItemPlacement") [[nodiscard]] Optional<ItemPlacement> FindPlacement(uint32_t key) const;
 
         /// The items of the keys that are shown; an instance that waits for a move to land is none
-        [[nodiscard]] size_t GetItemCount() const {
+        BE_CPP_ONLY("a call carries no size_t") [[nodiscard]] size_t GetItemCount() const {
             return IsPreviewing() ? 0 : _byKey.size();
         }
 
         /// Calls @p visit for the item of every key that is shown, by ascending key; @p visit changes neither the board nor its tree
-        void VisitShownItems(FunctionRef<void(const BoardItemShown&)> visit) const;
+        BE_CPP_ONLY("a call carries no FunctionRef") void VisitShownItems(FunctionRef<void(const BoardItemShown&)> visit) const;
 
         /// Fills @p zones with the zones of the board as they are now (CollectBoardZones()); none for a board that is in no scene
-        void CollectZones(Vector<BoardZone>& zones) const;
+        BE_CPP_ONLY("a call carries no BoardZone") void CollectZones(Vector<BoardZone>& zones) const;
 
         [[nodiscard]] Optional<BoardHit> HitTest(const BoardRay& ray, uint32_t sizeAs, FunctionRef<bool(const BoardHit&)> accept) override;
 
         /// The size of the box of the root of an item that stands in the zone @p zone, one of a preview included; zero without one
-        [[nodiscard]] Vec2 FindItemSize(PoolString zone) const;
+        BE_CPP_ONLY("engine: the drop slots of a board") [[nodiscard]] Vec2 FindItemSize(PoolString zone) const;
 
         /// What SyncBoardPreviews() does for one board: while @p editing, a board that was never shown a view stands in the preview its zones ask for; otherwise a preview ends
-        void SyncPreview(bool editing);
+        BE_CPP_ONLY("engine: the preview of a board while scenes are edited") void SyncPreview(bool editing);
 
         /// The node of the zone in which the item of a preview with the root @p itemRoot stands; null for every other node
-        [[nodiscard]] SceneNode* FindPreviewZone(const SceneNode& itemRoot) const;
+        BE_CPP_ONLY("engine: the preview of a board while scenes are edited") [[nodiscard]] SceneNode* FindPreviewZone(const SceneNode& itemRoot) const;
 
         /// True for the root of an instance the board made, one that waits in the pool included
-        [[nodiscard]] bool IsItemNode(const SceneNode& node) const;
+        BE_CPP_ONLY("engine: the preview of a board while scenes are edited") [[nodiscard]] bool IsItemNode(const SceneNode& node) const;
 
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;

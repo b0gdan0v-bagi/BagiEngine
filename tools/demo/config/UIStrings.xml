@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the title and the hint of the showcase scene, of the object count of the stress scenes and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panels of the physics and the meadow scenes, of the title and the hint of the showcase scene, of the object count of the stress scenes and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
      English is the default. -->
 <UIStrings default="en">
     <language id="en">
@@ -17,6 +17,9 @@
         <string key="demo.physics.hint" text="Click the field to pour balls there."/>
         <string key="demo.physics3d.portion" text="Portion"/>
         <string key="demo.physics3d.hint" text="Click the field to pour balls, crates, capsules and crystals there."/>
+        <string key="demo.meadow.wind" text="Wind"/>
+        <string key="demo.meadow.density" text="Density"/>
+        <string key="demo.meadow.distance" text="Draw distance"/>
         <string key="demo.stress.objects" text="Objects"/>
         <string key="stress.label.0" text="Frame budget"/>
         <string key="stress.label.1" text="Draw calls"/>
@@ -50,6 +53,9 @@
         <string key="demo.physics.hint" text="Нажмите на поле, и туда посыплются шарики."/>
         <string key="demo.physics3d.portion" text="Порция"/>
         <string key="demo.physics3d.hint" text="Нажмите на поле, и туда посыплются шары, ящики, капсулы и кристаллы."/>
+        <string key="demo.meadow.wind" text="Ветер"/>
+        <string key="demo.meadow.density" text="Густота"/>
+        <string key="demo.meadow.distance" text="Дальность"/>
         <string key="demo.stress.objects" text="Объектов"/>
         <string key="stress.label.0" text="Бюджет кадра"/>
         <string key="stress.label.1" text="Вызовы отрисовки"/>

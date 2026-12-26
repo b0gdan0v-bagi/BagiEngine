@@ -1,5 +1,6 @@
 #include "ProjectGame.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
@@ -18,11 +19,12 @@ namespace BECore::Player {
     }  // namespace
 
     ProjectGame::ProjectGame() : _name(NoProjectNames::app), _startScene(NoProjectNames::scene) {
-        const Path& folder = CoreManager::GetFileSystem().GetProjectFolder();
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const Path folder = fileSystem.GetProjectFolder().Empty() ? FindManifestRoot(fileSystem.GetContentRoots()) : fileSystem.GetProjectFolder();
         if (folder.Empty()) {
             return;
         }
-        // The start-up has read it once already, so a failure here is a file that changed since
+        // The start-up has read an open project's manifest and the export a packaged one's, so a failure here is a file that changed since
         if (const auto manifest = ReadProjectManifest(folder)) {
             UseManifest(*manifest);
         } else {
@@ -42,8 +44,20 @@ namespace BECore::Player {
         return true;
     }
 
+    void ProjectGame::Start() {
+        if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+            _runStart = SceneStateSnapshot::Capture(*scenes);
+        }
+    }
+
+    void ProjectGame::Stop() {
+        _runStart.reset();
+    }
+
     void ProjectGame::Reset() {
-        CoreManager::GetSceneManager().SetActiveScene(_startScene);
+        if (_runStart) {
+            CoreManager::GetPlaySession().RestartRun(*_runStart);
+        }
     }
 
     void ProjectGame::ShowScene(PoolString name) {

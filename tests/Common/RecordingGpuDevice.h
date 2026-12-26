@@ -81,19 +81,20 @@ namespace BECore::Tests {
 
     /// DrawIndexed is a draw of any instance count
     CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetTargetTexture, SetConstants, SetViewport,
-              SetScissor, DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage)
+              SetScissor, DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage, SetInstanceBuffer)
 
     /// One call of AddFrameInstances() or AddFrameStorage(), or of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
         GpuCommandKind kind = GpuCommandKind::BeginPass;
         PassDesc pass;                                       ///< BeginPass
         const IGpuPipeline* pipeline = nullptr;              ///< SetPipeline
-        const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer
+        const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer, SetInstanceBuffer
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
         Vector<std::byte> frameVertices;                     ///< SetFrameGeometry
         Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
         uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture, SetTargetTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
+        TextureSampling sampling;                            ///< SetTexture, as it was asked for
         const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
         const IRenderTarget* targetTexture = nullptr;        ///< SetTargetTexture
         ConstantsSlot constantsSlot = ConstantsSlot::Frame;  ///< SetConstants
@@ -103,8 +104,8 @@ namespace BECore::Tests {
         uint32_t firstIndex = 0;                             ///< DrawIndexed
         int32_t vertexOffset = 0;                            ///< DrawIndexed
         uint32_t instanceCount = 0;                          ///< DrawIndexed
-        GpuFrameInstances instances;                         ///< AddFrameInstances, SetFrameInstances
-        uint32_t firstInstance = 0;                          ///< SetFrameInstances
+        GpuFrameInstances instances;                         ///< AddFrameInstances, SetFrameInstances; SetInstanceBuffer: the count and the stride
+        uint32_t firstInstance = 0;                          ///< SetFrameInstances, SetInstanceBuffer
         GpuFrameStorage storage;                             ///< AddFrameStorage, SetFrameStorage
     };
 
@@ -120,16 +121,19 @@ namespace BECore::Tests {
         Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture or a target holds the slot
         Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
         Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
-        Rect viewport;  ///< as set in the pass; empty when none was (the whole target)
+        Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the textures as they were asked for; default in the other slots
+        Rect viewport;                                         ///< as set in the pass; empty when none was (the whole target)
         Rect scissor;
         uint32_t indexCount = 0;
         uint32_t firstIndex = 0;
         int32_t vertexOffset = 0;
         uint32_t instanceCount = 0;
-        GpuFrameInstances instances;      ///< the block bound at the draw, empty when none was
-        Vector<std::byte> instanceBytes;  ///< what the draw read of it: instanceCount strides from the first instance, empty without an instance layout
-        GpuFrameStorage storage;          ///< the storage block bound at the draw, empty when none was
-        Vector<std::byte> storageBytes;   ///< the whole block, empty when the pipeline reads no storage
+        GpuFrameInstances instances;                 ///< what was bound at the draw, block or buffer, empty when neither was
+        const IGpuBuffer* instanceBuffer = nullptr;  ///< of SetInstanceBuffer(), null over a frame block
+        uint32_t firstInstance = 0;                  ///< of the bind the draw saw
+        Vector<std::byte> instanceBytes;             ///< what the draw read: instanceCount strides from the first instance, empty without an instance layout
+        GpuFrameStorage storage;                     ///< the storage block bound at the draw, empty when none was
+        Vector<std::byte> storageBytes;              ///< the whole block, empty when the pipeline reads no storage
 
         /// The instance @p index of the draw read back as a @p T (zero past the last)
         template <typename T>
@@ -189,6 +193,10 @@ namespace BECore::Tests {
 
         bool SupportsColorFormat(ColorFormat format) const override {
             return format == ColorFormat::Output || (format == ColorFormat::Rgba16Float && supportsRgba16Float);
+        }
+
+        uint32_t GetMaxAnisotropy() const override {
+            return maxAnisotropy;
         }
 
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override {
@@ -358,10 +366,34 @@ namespace BECore::Tests {
                 }
             }
             _state.instances = instances;
+            _state.instanceBuffer = {};
             _state.firstInstance = firstInstance;
             GpuCommand command;
             command.kind = GpuCommandKind::SetFrameInstances;
             command.instances = instances;
+            command.firstInstance = firstInstance;
+            commands.push_back(std::move(command));
+        }
+
+        void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override {
+            if (!RequirePass("SetInstanceBuffer")) {
+                return;
+            }
+            if (dynamic_cast<const RecordedGpuBuffer*>(&buffer) == nullptr) {
+                Fail("SetInstanceBuffer got no vertex buffer of this device");
+                return;
+            }
+            if (GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+                Fail(valid.error());
+                return;
+            }
+            _state.instances = {buffer.GetDesc().size / stride, stride};
+            _state.instanceBuffer = IntrusivePtr<IGpuBuffer>(&buffer);
+            _state.firstInstance = firstInstance;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetInstanceBuffer;
+            command.buffer = &buffer;
+            command.instances = _state.instances;
             command.firstInstance = firstInstance;
             commands.push_back(std::move(command));
         }
@@ -381,7 +413,8 @@ namespace BECore::Tests {
             commands.push_back(std::move(command));
         }
 
-        void SetTexture(uint32_t slot, ITexture& texture) override {
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override {
             if (!RequirePass("SetTexture")) {
                 return;
             }
@@ -390,12 +423,14 @@ namespace BECore::Tests {
                 return;
             }
             _state.textures[slot] = &texture;
+            _state.samplings[slot] = sampling;
             _state.depthTextures[slot] = nullptr;
             _state.targetTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetTexture;
             command.textureSlot = slot;
             command.texture = &texture;
+            command.sampling = sampling;
             commands.push_back(std::move(command));
         }
 
@@ -417,6 +452,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.depthTextures[slot] = &texture;
+            _state.samplings[slot] = {};
             _state.textures[slot] = nullptr;
             _state.targetTextures[slot] = nullptr;
             GpuCommand command;
@@ -436,6 +472,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.targetTextures[slot] = &target;
+            _state.samplings[slot] = {};
             _state.textures[slot] = nullptr;
             _state.depthTextures[slot] = nullptr;
             GpuCommand command;
@@ -526,8 +563,10 @@ namespace BECore::Tests {
             RecordedDraw draw;
             draw.instanceCount = instanceCount;
             draw.instances = _state.instances;
+            draw.instanceBuffer = _state.instanceBuffer.Get();
+            draw.firstInstance = _state.firstInstance;
             if (desc.IsInstanced()) {
-                const Vector<std::byte>& block = _instanceBlocks[_state.instances.index].bytes;
+                const Vector<std::byte>& block = _state.instanceBuffer ? static_cast<const RecordedGpuBuffer*>(_state.instanceBuffer.Get())->GetBytes() : _instanceBlocks[_state.instances.index].bytes;
                 const auto first = block.begin() + size_t{_state.firstInstance} * _state.instances.stride;
                 draw.instanceBytes.assign(first, first + size_t{instanceCount} * _state.instances.stride);
             }
@@ -545,6 +584,7 @@ namespace BECore::Tests {
             draw.textures = _state.textures;
             draw.depthTextures = _state.depthTextures;
             draw.targetTextures = _state.targetTextures;
+            draw.samplings = _state.samplings;
             draw.viewport = _state.viewport;
             draw.scissor = _state.scissor;
             draw.indexCount = indexCount;
@@ -591,6 +631,8 @@ namespace BECore::Tests {
         uint32_t depthTexturesCreated = 0;
         /// What SupportsColorFormat(Rgba16Float) answers: a test of the fallback of a device without float targets sets it false
         bool supportsRgba16Float = true;
+        /// What GetMaxAnisotropy() answers
+        uint32_t maxAnisotropy = kMaxTextureAnisotropy;
 
     private:
         /// What is bound in the open pass
@@ -606,9 +648,11 @@ namespace BECore::Tests {
             Array<const ITexture*, kMaxTextureSlots> textures{};
             Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
             Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
+            Array<TextureSampling, kMaxTextureSlots> samplings{};
             Rect viewport;
             Rect scissor;
             GpuFrameInstances instances;
+            IntrusivePtr<IGpuBuffer> instanceBuffer;  // held: a caller may release it before the draw
             uint32_t firstInstance = 0;
             GpuFrameStorage storage;
         };
@@ -653,12 +697,14 @@ namespace BECore::Tests {
         void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
         void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
         void SetViewport(const Rect&) override {}
-        void SetTexture(uint32_t, ITexture&) override {}
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t, ITexture&, const TextureSampling&) override {}
         void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
         void SetTargetTexture(uint32_t, IRenderTarget&) override {}
         void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
         void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
         void SetFrameStorage(const GpuFrameStorage&) override {}
+        void SetInstanceBuffer(IGpuBuffer&, uint32_t, uint32_t) override {}
         void DrawIndexedInstanced(uint32_t, uint32_t, int32_t, uint32_t) override {}
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
             return {static_cast<uint32_t>(bytes.size() / stride), stride};

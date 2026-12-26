@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/UI/UIVars.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -206,6 +207,19 @@ namespace BECore::Tests {
             EXPECT_EQ(document->path, "config/UIStrings.xml");
         }
 
+        TEST_F(StringTablePanelModelTest, ACellCommittedAgainIsListedOnceForTheRunningTable) {
+            StartWithFile();
+            const size_t listed = _model->GetTableStrings().size();
+
+            Type("menu.start", kEn, "Play");
+            Type("menu.start", kEn, "Go");
+            // The only cell the file did not have
+            Type("menu.quit", kRu, "Выход");
+            Type("menu.quit", kRu, "Уйти");
+
+            EXPECT_EQ(_model->GetTableStrings().size(), listed + 1);
+        }
+
         TEST_F(StringTablePanelModelTest, ARenameOrADeletionOfAKeyReachesTheTableAtSave) {
             WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
             StartWithFile();
@@ -368,6 +382,20 @@ namespace BECore::Tests {
             EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
+        TEST_F(StringTablePanelModelTest, SaveRefusesATextThatCannotBeDrawnAndNamesIt) {
+            StartWithFile();
+            Type("menu.start", kRu, "\u05D0");
+            Type("menu.quit", kEn, "\u4E2D");
+            const Toasts toasts;
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+            EXPECT_TRUE(View().dirty);
+            ASSERT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.texts[0], "Not saved: ru: the string 'menu.start' holds Hebrew (U+05D0), which needs shaping that the engine does not do (and 1 more)");
+        }
+
         TEST_F(StringTablePanelModelTest, ADeletionOfANamedKeyAsksFirst) {
             WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
             StartWithFile();
@@ -455,6 +483,82 @@ namespace BECore::Tests {
             EXPECT_TRUE(ShownKeys().empty()) << "only ASCII letters ignore their case";
             View().search = "START";
             EXPECT_EQ(ShownKeys(), (Vector<String>{"menu.start"}));
+        }
+
+        constexpr StringView kPluralFile = R"(<UIStrings default="en">
+  <language id="en">
+    <string key="points" one="{n} point" other="{n} points" />
+    <string key="menu.quit" text="Quit" />
+  </language>
+  <language id="ru">
+    <string key="points" one="{n} очко" other="{n} очка" />
+    <string key="menu.quit" text="Выход" />
+  </language>
+</UIStrings>
+)";
+
+        TEST_F(StringTablePanelModelTest, TheRunningTableFollowsAFormEditAndARevert) {
+            StartWithFile(kPluralFile);
+            ASSERT_TRUE(_table.SetLanguage("ru"_intern));
+            UIVars variables;
+            variables.Set("n"_intern, 3);
+            const auto shown = [&] { return variables.Expand(_table.Resolve("{#points|n}", variables)); };
+            EXPECT_EQ(shown(), "3 points") << "ru has no form for 3 yet";
+
+            _model->SetText(Row("points"), kRu, "{n} очка", UIPluralCategory::Few);
+            EXPECT_EQ(shown(), "3 очка");
+
+            Run(EditorCommandIds::kStringTableRevert);
+            EXPECT_EQ(shown(), "3 points");
+        }
+
+        TEST_F(StringTablePanelModelTest, APluralRowIsListedUnderMissingUntilItsFormsAreFilled) {
+            StartWithFile(kPluralFile);
+            View().onlyMissing = true;
+            const auto shownForms = [&] {
+                _model->Update();
+                Vector<String> rows;
+                for (const StringTableShownRow& shown : _model->GetShownRows()) {
+                    rows.push_back(Format("{} {}", _model->GetDocument().GetKey(shown.row), shown.form ? UIPlural::GetName(*shown.form) : StringView{"-"}));
+                }
+                return rows;
+            };
+            EXPECT_EQ(shownForms(), (Vector<String>{"points one", "points few", "points many", "points other"}));
+
+            _model->SetText(Row("points"), kRu, "{n} очка", UIPluralCategory::Few);
+            _model->SetText(Row("points"), kRu, "{n} очков", UIPluralCategory::Many);
+            EXPECT_TRUE(shownForms().empty());
+
+            Run(EditorCommandIds::kStringTableSelect, "menu.quit");
+            EXPECT_TRUE(View().canMakePlural);
+            Run(EditorCommandIds::kStringTableMakePlural);
+            EXPECT_FALSE(View().canMakePlural);
+            EXPECT_TRUE(View().dirty);
+            EXPECT_EQ(shownForms(), (Vector<String>{"menu.quit one", "menu.quit few", "menu.quit many", "menu.quit other"}));
+            EXPECT_EQ(Running("ru", "menu.quit"), "Выход") << "the text is the form other now";
+        }
+
+        TEST_F(StringTablePanelModelTest, AFormOfAnAddedKeyFollowsItsRenameAndGoesWithItsDeletion) {
+            StartWithFile(kPluralFile);
+            ASSERT_TRUE(_table.SetLanguage("ru"_intern));
+            UIVars variables;
+            variables.Set("n"_intern, 3);
+            const auto shown = [&](StringView reference) { return variables.Expand(_table.Resolve(reference, variables)); };
+            RunWithName(EditorCommandIds::kStringTableAddKey, "menu.coins");
+            Run(EditorCommandIds::kStringTableMakePlural);
+            _model->SetText(Row("menu.coins"), kRu, "{n} монеты", UIPluralCategory::Few);
+            _model->Update();
+            ASSERT_EQ(shown("{#menu.coins|n}"), "3 монеты");
+
+            RunWithName(EditorCommandIds::kStringTableRenameKey, "menu.money");
+
+            EXPECT_EQ(shown("{#menu.money|n}"), "3 монеты");
+            EXPECT_EQ(shown("{#menu.coins|n}"), "menu.coins") << "a key the table has not shows as itself";
+
+            Run(EditorCommandIds::kStringTableDeleteKey);
+
+            EXPECT_EQ(shown("{#menu.money|n}"), "menu.money");
+            EXPECT_EQ(shown("{#menu.coins|n}"), "menu.coins");
         }
 
         TEST_F(StringTablePanelModelTest, ASettledFrameAllocatesNothing) {

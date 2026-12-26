@@ -1,10 +1,9 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
-#include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
-#include <BECore/Text/Font.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextFonts.h>
 #include <BECore/Text/TextLayoutCache.h>
 
 namespace BECore {
@@ -13,7 +12,7 @@ namespace BECore {
      * @brief Draws text in the node's box (NodeBox.h): in its upright rect, so a scale sizes the box and not the letters, and a turn is not followed.
      *
      * A width of 0 means no limit: no wrap, no cut on the width; the same for the height. The font size is in scene
-     * units: the text is rasterized at that size times the scale of the view transform, so a scene fitted to a bigger
+     * units: the text is rasterized at that size times ViewTransform::RasterScale(), so a scene fitted to a bigger
      * output gets sharper text, not stretched text.
      *
      * The outline and the hard shadow are paint: the layout never counts them, and a Clip box cuts them.
@@ -44,20 +43,25 @@ namespace BECore {
         void OnAttached() override;
         void OnDraw() override;
 
-        void SetText(StringView text);
+        BE_CPP_ONLY("a script writes the field text") void SetText(StringView text);
 
-        /// Loads the font again. A changed path, family or weight is noticed by the next draw by itself; call this to read the file again
-        void ReloadFont();
+        /// Loads the fonts again. A changed path, family or weight is noticed by the next draw by itself; call this to read the file again
+        BE_CPP_ONLY("tools and tests: reads the font file again") void ReloadFont();
 
         /// The layout that the last draw used (empty before the first draw)
-        [[nodiscard]] const TextLayoutResult& GetLastLayout() const {
+        BE_CPP_ONLY("a call carries no TextLayoutResult") [[nodiscard]] const TextLayoutResult& GetLastLayout() const {
             return _layoutCache.GetLast();
         }
 
+        /// How many times the text was laid out
+        BE_CPP_ONLY("tools and tests: the count of layouts") [[nodiscard]] uint32_t GetLayoutCount() const {
+            return _layoutCache.GetLayoutCount();
+        }
+
     private:
-        ResourceHandle<Font> _font;
+        TextFonts _fonts;  // the face of the request and its fallbacks
         bool _fontTried = false;
-        FontRequest _fontRequest;  // what the loaded font (or the failed try) was asked for
+        FontRequest _fontRequest;  // what the loaded fonts (or the failed try) were asked for
         TextLayoutCache _layoutCache;
     };
 

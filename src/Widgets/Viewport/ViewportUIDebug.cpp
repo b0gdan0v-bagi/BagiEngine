@@ -7,8 +7,10 @@
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIStrings.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -51,6 +53,7 @@ namespace BECore {
             IM_COL32(120, 255, 120, 255),  // MissingRegion
             IM_COL32(40, 220, 180, 255),   // OutsideRegion
             IM_COL32(200, 200, 200, 255),  // RegionIgnored
+            IM_COL32(190, 140, 90, 255),   // OutsideScrollView
         };
         static_assert(std::size(kFindingColors) == EnumUtils<UILayoutIssueKind>::Count());
         constexpr uint32_t kFindingFillAlpha = 55;
@@ -108,22 +111,22 @@ namespace BECore {
             }
         }
 
-    }  // namespace
+        void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
+            const float dx = to.x - from.x;
+            const float dy = to.y - from.y;
+            const float length = std::sqrt(dx * dx + dy * dy);
+            if (length <= 0.0f) {
+                return;
+            }
+            const float stepX = dx / length;
+            const float stepY = dy / length;
+            for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
+                const float end = std::min(at + kDashLength, length);
+                drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
+            }
+        }
 
-    static void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
-        const float dx = to.x - from.x;
-        const float dy = to.y - from.y;
-        const float length = std::sqrt(dx * dx + dy * dy);
-        if (length <= 0.0f) {
-            return;
-        }
-        const float stepX = dx / length;
-        const float stepY = dy / length;
-        for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
-            const float end = std::min(at + kDashLength, length);
-            drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
-        }
-    }
+    }  // namespace
 
     void AddDashedRect(ImDrawList& drawList, const ImVec2& min, const ImVec2& max, ImU32 color) {
         AddDashedLine(drawList, min, {max.x, min.y}, color);
@@ -139,7 +142,7 @@ namespace BECore {
     }
 
     bool ViewportUIDebug::IsShown(const CanvasState& state) {
-        return state.enabled && state.canvas->IsEnabled() && state.canvas->_visible && state.canvas->GetLayout().HasLayout();
+        return state.enabled && state.canvas->IsEnabled() && state.canvas->IsShown() && state.canvas->GetLayout().HasLayout();
     }
 
     bool ViewportUIDebug::AnyOn(const PreviewOverlays& overlays) {
@@ -353,13 +356,18 @@ namespace BECore {
         }
     }
 
-    bool ViewportUIDebug::DrawFindingsWindow() {
+    bool ViewportUIDebug::DrawFindingsWindow(const Optional<ImVec2>& topRight) {
         bool open = true;
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         if (!BeginPhonePage(kFindingsWindowId, PhoneWindowRole::Floating, flags)) {
             return open;
         }
         SetNextDesktopWindowSize(kFindingsWindowSize);
+        if (topRight && !IsPagedLayout(GetActiveEditorLayout())) {
+            ImGui::SetNextWindowPos(*topRight, ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
+            // A position set on a docked window undocks it
+            ImGui::GetCurrentContext()->NextWindowData.PosUndock = false;
+        }
         if (!ImGui::Begin(kFindingsWindowTitle, &open, flags)) {
             ImGui::End();
             return open;
@@ -423,7 +431,9 @@ namespace BECore {
         const CanvasState& state = _states[_hoverElement->canvas];
         const UICanvasLayout& layout = state.canvas->GetLayout();
         const UIElement& element = *_hoverElement->element;
-        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources);
+        _path.clear();
+        layout.root->FindPathTo(element, _path);  // a state variant holds by the element's states and its ancestors'
+        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources, _path);
         UIVariants::DescribeSources({_sources.data(), _sources.size()}, _sourceText);
         const StringView name = element.name.Empty() ? StringView(kUnnamed) : element.name.ToStringView();
         ImGui::SetTooltip("%.*s\nx %g  y %g  w %g  h %g\nstyle: %s", static_cast<int>(name.size()), name.data(), element.rect.x, element.rect.y, element.rect.w, element.rect.h, _sourceText.c_str());

@@ -1,10 +1,13 @@
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlFileTouches.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
+#include <EASTL/sort.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/MemoryDocuments.h>
 #include <gtest/gtest.h>
@@ -54,6 +57,8 @@ namespace BECore::Tests {
                 out.push_back(_document.GetInfo());
             }
 
+            void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
             [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override {
                 return StringView(_document.GetInfo().path) == path ? &_document : nullptr;
             }
@@ -64,6 +69,37 @@ namespace BECore::Tests {
 
         private:
             BareDocument _document;
+        };
+
+        /// A source that declares a kind with choices and one with none made, and takes no path
+        class DeclaringSource final : public ContentDocumentSource {
+        public:
+            [[nodiscard]] EditorDocumentKind GetKind() const override {
+                return EditorDocumentKind::Material;
+            }
+
+            void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+                return nullptr;
+            }
+
+            [[nodiscard]] ContentDocument* Find(StringView /*id*/) override {
+                return nullptr;
+            }
+
+            void AppendNewKinds(Vector<NewContentKind>& out) override {
+                out.push_back({.create = "thing", .path = "assets/<name>.thing", .of = {"Lit"_intern}});
+                out.push_back({.create = "plain", .path = "config/<name>.plain"});
+                out.push_back({.path = "config/Hand.xml", .reason = "written by hand", .document = EditorDocumentKind::Config});
+            }
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request) override {
+                lastOf = String(request.of);
+                return nullptr;
+            }
+
+            String lastOf;
         };
 
         Vector<String> TextsOf(JsonView documents, StringView key) {
@@ -177,12 +213,45 @@ namespace BECore::Tests {
 
     TEST_F(DocumentControlTest, OpenAnswersTheRowAndMakesTheDocumentReachable) {
         AddConfig();
-        ASSERT_EQ(Call("doc_get", R"({"document":"config:App","path":"i32"})").ErrorCode(), "unknown_document");
+        ASSERT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
 
         const ControlReply reply = Call("doc_open", R"({"path":"config/App.xml"})");
 
         EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml","scope":"app"})");
         EXPECT_TRUE(Call("doc_get", R"({"document":"config:App","path":"i32"})").IsOk());
+    }
+
+    TEST_F(DocumentControlTest, AReadOpensAListedFileAndAWriteDoesNot) {
+        MemoryDocument& document = AddConfig();
+        MemoryDocument& other = _configs.Add("Other", Fuzz::MakeProbeRef(_state));
+        _configs.Add("Text", Fuzz::MakeProbeRef(_state)).openRefusal = MakeControlError(ControlErrors::kNotEditable, "edited as text");
+
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:App","path":"leaves"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "unknown_document");
+        EXPECT_FALSE(document.opened);
+
+        EXPECT_EQ(IntOf(Call("doc_get", R"({"document":"config:App","path":"i32"})").Result(), "value"), Optional<int64_t>(_state.i32));
+        EXPECT_TRUE(Call("doc_snapshot", R"({"document":"config:Other"})").IsOk());
+        EXPECT_TRUE(document.opened && other.opened);
+
+        const ControlReply text = Call("doc_get", R"({"document":"config:Text","path":"i32"})");
+        EXPECT_EQ(text.ErrorCode(), "not_editable");
+        EXPECT_EQ(text.ErrorMessage(), "edited as text");
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:Nowhere","path":"i32"})").ErrorCode(), "unknown_document");
+    }
+
+    // Every scene is listed with the file that opens the active one
+    TEST_F(DocumentControlTest, AReadOpensNoScene) {
+        MemoryDocumentSource scenes{EditorDocumentKind::Scene};
+        MemoryDocument& other = scenes.Add("Other", Fuzz::MakeProbeRef(_state));
+        const ContentDocumentsHandle handle = _documents.Add(scenes);
+
+        EXPECT_EQ(Call("doc_get", R"({"document":"scene:Other","path":"i32"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"scene:Other"})").ErrorCode(), "unknown_document");
+        EXPECT_FALSE(other.opened);
     }
 
     TEST_F(DocumentControlTest, ASetAnswersWhatTheDocumentHoldsAndASaveTheFileItWrote) {
@@ -200,6 +269,34 @@ namespace BECore::Tests {
 
         EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","notes":["a line the writer could not keep"],"persistent":true})");
         EXPECT_FALSE(document.info.dirty);
+    }
+
+    TEST_F(DocumentControlTest, AWriteByAClientIsRecordedUnderTheFileOfTheDocumentAndARefusedOneIsNot) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        document.info.path = "config/App.xml";
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        const auto written = [&] { return _service.FileTouches().GetVersion(); };
+        uint64_t version = written();
+
+        CallAs(agent, "doc_get", R"({"document":"config:App","path":"i32"})");
+        CallAs(agent, "doc_set", R"({"document":"config:App","path":"missing","value":2})");
+        CallAs(agent, "doc_list_remove", R"({"document":"config:App","path":"leaves","at":900})");
+        CallAs(agent, "doc_put", Format(R"({{"document":"config:App","path":"i32","value":{}}})", _state.i32));
+        EXPECT_EQ(written(), version);
+
+        constexpr Array<Array<StringView, 2>, 5> kWrites = {{{"doc_set", R"({"document":"config:App","path":"leaves[0].weight","value":2})"},
+                                                             {"doc_put", R"({"document":"config:App","path":"i32","value":41})"},
+                                                             {"doc_list_insert", R"({"document":"config:App","path":"leaves"})"},
+                                                             {"doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})"},
+                                                             {"doc_save", R"({"document":"config:App"})"}}};
+        for (const auto& [method, params] : kWrites) {
+            ASSERT_TRUE(CallAs(agent, method, params).IsOk()) << method.data();
+            EXPECT_NE(written(), version) << method.data();
+            version = written();
+        }
+        ASSERT_EQ(_service.FileTouches().Size(), 1u);
+        EXPECT_EQ(_service.FileTouches().At(0).path, "config/App.xml");
     }
 
     TEST_F(DocumentControlTest, ASnapshotTakesTheWholeDocumentOrWhatThePathNames) {
@@ -230,6 +327,47 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"name","value":"a text no pool holds yet"})").ErrorCode(), "interning");
         EXPECT_FALSE(document.info.dirty);
         EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "save_failed");
+    }
+
+    TEST_F(DocumentControlTest, TheCreatableListHasWhatIsMadeAndWhyTheRestIsNotSortedByPath) {
+        DeclaringSource source;
+        const ContentDocumentsHandle handle = _documents.Add(source);
+
+        // The MCP server always sends a scope
+        const ControlReply reply = Call("doc_list", R"({"creatable":true,"kind":"no kind","scope":"no scope"})");
+
+        const JsonView kinds = MemberOf(reply.Result(), "kinds");
+        const Vector<String> paths = TextsOf(kinds, "path");
+        EXPECT_TRUE(eastl::is_sorted(paths.begin(), paths.end()));
+        size_t fromSwitches = 0;
+        for (const JsonView row : kinds.Items()) {
+            EXPECT_NE(FindParam(row, "create").has_value(), FindParam(row, "reason").has_value()) << StringOf(row, "path").c_str();
+            fromSwitches += StringOf(row, "reason").find("asset_import") != String::npos ? 1 : 0;
+            if (StringOf(row, "create") == "thing") {
+                EXPECT_EQ(RawOf(row, "of"), R"(["Lit"])");
+            } else {
+                EXPECT_FALSE(FindParam(row, "of").has_value());
+            }
+        }
+        EXPECT_GT(fromSwitches, 0u) << "the kinds that are no document answer beside the sources";
+        EXPECT_TRUE(MemberOf(Call("doc_list", R"({"creatable":false})").Result(), "documents").IsArray());
+        EXPECT_EQ(Call("doc_list", R"({"creatable":"yes"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(DocumentControlTest, ACreateThatNothingMakesSaysWhatIsOrWhyNot) {
+        DeclaringSource source;
+        const ContentDocumentsHandle handle = _documents.Add(source);
+
+        const ControlReply unknown = Call("doc_open", R"({"path":"config/a.plain","create":"nothing"})");
+        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
+        EXPECT_NE(unknown.ErrorMessage().find("plain, thing"), String::npos) << unknown.ErrorMessage().c_str();
+        // By the name of the kind of a document and of an asset
+        EXPECT_NE(Call("doc_open", R"({"path":"config/Hand.xml","create":"config"})").ErrorMessage().find("written by hand"), String::npos);
+        EXPECT_NE(Call("doc_open", R"({"path":"assets/a.png","create":"texture"})").ErrorMessage().find("asset_make"), String::npos);
+        EXPECT_EQ(Call("doc_open", R"({"path":"config/a.plain","create":"plain","of":"Lit"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_open", R"({"path":"assets/a.thing","create":"thing","of":1})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_open", R"({"path":"assets/a.thing","create":"thing","of":"Lit"})").ErrorCode(), "unsupported_kind");
+        EXPECT_EQ(source.lastOf, "Lit");
     }
 
     TEST_F(DocumentControlTest, ADocumentOfAKindWithNoSourceIsUnsupported) {
@@ -343,6 +481,10 @@ namespace BECore::Tests {
         ASSERT_EQ(document.history.GetPosition(), 2u);
         EXPECT_EQ(document.history.GetStep(0).author, "tool");
         EXPECT_EQ(document.history.GetStep(1).author, "tool");
+        ASSERT_TRUE(document.history.GetStep(1).write.has_value());
+        EXPECT_FALSE(document.history.GetStep(1).write->hasValues);
+        ASSERT_EQ(_documents.GetClientDocuments().size(), 1u);
+        EXPECT_EQ(_documents.GetClientDocuments()[0], "config:App");
     }
 
     TEST_F(DocumentControlTest, APutOfTheValueHeldOrOneThatIsRefusedLeavesNoStep) {

@@ -12,7 +12,7 @@
 - **`VulkanDevice`:** without a window there is no swapchain extension, and of the `VulkanDeviceError`s only `NoDriver` lets a test skip.
 - **Uploads** are not batched with the frame: a copy cannot be recorded inside the open render pass. `EndSingleTimeCommands` waits on a fence of its own submit, which signals after every earlier submit on the graphics queue, so the frames in flight are waited for too; without a fence it falls back to `vkQueueWaitIdle`, since the caller frees its staging buffer at once.
 - **The swapchain's render pass is created once and kept:** ImGui's pipeline was built against it, the pipelines of `Gpu/` draw in it and the colour space follows its format. So a recreated swapchain must have the same image format; a surface that no longer offers it (another display) makes `Recreate` fail with a logged error, the frame is skipped and a later one tries again.
-- **Textures** are destroyed only when the GPU is idle. A cooked file's texture has the file's own levels and its block format (sRGB); pixels get the `MipChain` the caller built.
+- **Textures** are destroyed only when the GPU is idle. A cooked file's texture has the file's own levels and its block format (sRGB); pixels get the `MipChain` the caller built. On an Intel device an uncompressed one is made with colour attachment usage too (`GetSampledImageExtraUsage()`): the driver shows wrong mip levels of some widths without it.
 - **Pipelines** blend alpha as "over", so a translucent draw into an offscreen target, which `ImGui::Image` samples with blending, leaves no hole.
 
 ## Frame lifecycle
@@ -47,8 +47,8 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 - Maximize, restore, minimize and drag-resize (slowly and fast, both axes): the picture refills the window with no stretch, no frozen frame, no validation errors, no CPU spin while minimized, no crash on exit.
 - GPU time: on `BagiStress --control --hidden-window --backend=vulkan`, `frame_stats` has `gpuMs` above 0 in frames with a value, growing with `--stress-count`; a vsynced trivial scene stays far below the frame period.
-- HiDPI (also move the window between a Retina and another display): the swapchain is twice the window size in units and follows the display, the picture is sharp; a click on a board cell, a canvas button and, in an app with a view size, a tile hits the right target, also at the edges of the window.
-- Editor mode (Ctrl+Shift+E, Debug build): a docked panel and a floating window show the same `ImGuiTheme` colours, a viewport picture is as bright as in the app, and on Retina panels and fonts are not doubled.
+- HiDPI (also move the window between a Retina and another display): the swapchain is twice the window size in units and follows the display, the picture is sharp and the UI keeps its size in window units; a click on a board cell, a canvas button and, in an app with a view size, a tile hits the right target, also at the edges of the window.
+- Editor mode (Ctrl+Shift+E, Debug build): a docked panel and a floating window show the same `ImGuiTheme` colours, a viewport picture is as bright as in the app, and on Retina panels and fonts are not doubled, while the viewport stays one pixel per ImGui unit.
 
 ## Offscreen
 

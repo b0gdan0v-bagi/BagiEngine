@@ -19,7 +19,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kTypeKey = "type";
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kElementsKey = "elements";
         constexpr StringView kChildrenKey = "children";
         constexpr StringView kComponentsKey = "components";
@@ -185,6 +184,7 @@ namespace BECore {
                 JsonDeserializer reader;
                 reader.SetDiagnostics(DiagnosticsMode::Error);
                 reader.SetPoolNameMode(_names);
+                reader.SetDegreeTurns(true);
                 const auto load = [&reader](IComponent& component, JsonView entry) {
                     reader.Load(entry);
                     reader.NoteKnownKey(kTypeKey);
@@ -203,29 +203,27 @@ namespace BECore {
                 load(wanted, given);
                 // What stays in `expected` below is a fault of the live entry that the given one no longer has
                 const Vector<DeserializeError>& errors = reader.GetErrors();
-                const DeserializeError* fresh = nullptr;
+                Vector<DeserializeError> fresh;
                 for (const DeserializeError& error : errors) {
                     const auto found =
                         eastl::find_if(expected.begin(), expected.end(), [&error](const DeserializeError& other) { return other.path == error.path && other.errorMessage == error.errorMessage; });
                     if (found != expected.end()) {
                         expected.erase(found);
-                    } else if (fresh == nullptr) {
-                        fresh = &error;
+                    } else {
+                        fresh.push_back(error);
                     }
                 }
                 // A full list has dropped findings, so nothing says that the others are all known
-                if (fresh == nullptr && errors.size() >= ReaderLimits::kMaxRecordedErrors) {
-                    fresh = &errors.front();
-                }
+                const bool full = errors.size() >= ReaderLimits::kMaxRecordedErrors;
                 const bool refusedName = reader.HasRefusedName();
-                if (fresh == nullptr && !refusedName) {
+                if (fresh.empty() && !full && !refusedName) {
                     for (const DeserializeError& error : expected) {
                         const StringView path = error.path;
                         _unread.push_back(String(path.substr(0, path.find_first_of(".["))));
                     }
                     return {};
                 }
-                return std::unexpected(MakeLoadError(_path, fresh != nullptr ? fresh : errors.empty() ? nullptr : &errors.front(), refusedName));
+                return std::unexpected(MakeLoadError(_path, fresh.empty() ? errors : fresh, refusedName));
             }
 
             /**
@@ -243,7 +241,7 @@ namespace BECore {
                 }
                 for (const ReflectedFieldChange& change : changes) {
                     // The one hidden field a client writes
-                    if (component != nullptr && change.field->name == kEnabledField) {
+                    if (component != nullptr && change.field->name == IComponent::kEnabledFieldName) {
                         continue;
                     }
                     if (const auto writable = RequireWritable(*change.field, baseline, wanted, path); !writable) {

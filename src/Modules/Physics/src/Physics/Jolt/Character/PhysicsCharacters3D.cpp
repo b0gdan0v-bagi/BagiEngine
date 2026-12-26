@@ -11,9 +11,11 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 // clang-format on
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <EASTL/sort.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/TerrainColliderComponent.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/JoltLayers.h>
 #include <Physics/Jolt/PhysicsContacts3D.h>
@@ -37,7 +39,7 @@ namespace BECore {
             bool ShouldCollide(const JPH::Shape* /*shape1*/, const JPH::SubShapeID& /*sub1*/, const JPH::Shape* shape2, const JPH::SubShapeID& /*sub2*/) const override {
                 // Only the shape of a collider carries a tag, not what wraps or joins it
                 const ColliderTag3D* const tag = reinterpret_cast<const ColliderTag3D*>(static_cast<uintptr_t>(shape2->GetUserData()));
-                return tag == nullptr || ((_self.category & tag->mask) != 0 && (tag->category & _self.mask) != 0);
+                return tag == nullptr || Meets(_self, *tag);
             }
 
         private:
@@ -91,6 +93,7 @@ namespace BECore {
             record.shape = shape;
             record.seen = record.inputs;
             record.stale = true;
+            GiveHeldCharacterMotion3D(state, record);
         }
 
         /// Takes what was written to the node and the shape since the last step
@@ -188,7 +191,7 @@ namespace BECore {
                 return;
             }
             if (!character.GetInnerBodyID().IsInvalid()) {
-                WakePhysicsPartners(state, character.GetInnerBodyID());
+                state.movedCharacterBodies.push_back(character.GetInnerBodyID().GetIndexAndSequenceNumber());
             }
             if (transform != nullptr) {
                 WritePosition3D(record.seen.above, position * unitsPerMeter, *transform);
@@ -229,7 +232,7 @@ namespace BECore {
         if (check.collider == nullptr) {
             return refuse(HasSolidCollider(node) ? PhysicsCharacterRefusal::ColliderDisabled : PhysicsCharacterRefusal::NoCollider);
         }
-        if (dynamic_cast<const MeshColliderComponent*>(check.collider) != nullptr) {
+        if (dynamic_cast<const MeshColliderComponent*>(check.collider) != nullptr || dynamic_cast<const TerrainColliderComponent*>(check.collider) != nullptr) {
             return refuse(PhysicsCharacterRefusal::MeshCollider);
         }
         return check;
@@ -257,7 +260,7 @@ namespace BECore {
             case PhysicsCharacterRefusal::NoCollider:
                 return "the node has no collider that is no sensor to take its shape from";
             case PhysicsCharacterRefusal::MeshCollider:
-                return "a mesh cannot be the shape of a character: use a sphere, box, capsule or convex hull";
+                return "a mesh cannot be the shape of a character, nor can a terrain: use a sphere, box, capsule or convex hull";
             case PhysicsCharacterRefusal::SecondController:
                 return "the node holds another CharacterControllerComponent ahead of this one, and a node is one character";
         }
@@ -317,6 +320,23 @@ namespace BECore {
             }
             record.jumpSpeed = 0.0f;
         }
+        // Once for all of them: a pass over the pairs for each would cost characters times pairs
+        eastl::sort(state.movedCharacterBodies.begin(), state.movedCharacterBodies.end());
+        WakePhysicsPartners(state, state.movedCharacterBodies);
+        state.movedCharacterBodies.clear();
+    }
+
+    void GiveHeldCharacterMotion3D(const PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {
+        const Optional<CharacterMotion>& held = record.component->GetHeldMotion();
+        if (!held) {
+            return;
+        }
+        ComponentProblems problems;
+        record.character->SetLinearVelocity(ToJolt(CheckLinearVelocity3D(held->velocity, state.built.unitsPerMeter, problems)));
+        // As Jump() takes it, which refuses what is not above 0
+        record.jumpSpeed = held->jumpSpeed > 0.0f ? held->jumpSpeed : 0.0f;
+        record.component->DropHeldMotion();
+        LogPhysicsProblems(*record.component, problems);
     }
 
     void DropPhysicsCharacter3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {

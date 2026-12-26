@@ -14,22 +14,6 @@ namespace BECore {
         constexpr StringView kOverrideItem = "set";
         constexpr StringView kVariantItem = "variant";
 
-        /// A set optional is written even when it equals T{}: an override "x is 0" must survive
-        template <typename T>
-        void SaveOptional(ISerializer& s, StringView key, const Optional<T>& value) {
-            if (value) {
-                Ser::DataAccessor<T>::Save(s, *value, key);
-            }
-        }
-
-        template <typename T>
-        void LoadOptional(IDeserializer& d, StringView key, Optional<T>& out) {
-            T value{};
-            if (Ser::DataAccessor<T>::Load(d, value, key)) {
-                out = value;
-            }
-        }
-
         template <typename T>
         void SaveItems(ISerializer& s, const Vector<T>& items, StringView key, StringView itemName) {
             size_t count = items.size();
@@ -65,18 +49,46 @@ namespace BECore {
 
         void ResetActive(UIElement& element) {
             element.active = element.style;
+            element.activePaint = {};
             for (const auto& child : element.children) {
                 ResetActive(*child);
             }
         }
 
-        void ApplyOverride(UIElement& element, const UIElementOverride& override) {
+        bool IsOnFor(const UIStateLineage& lineage, PoolString state) {
+            for (const UIStateLineage* at = &lineage; at; at = at->parent) {
+                if (at->element.IsStateOn(state)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool AreAllOn(const UIStateLineage& lineage, const Vector<PoolString>& states) {
+            return std::all_of(states.begin(), states.end(), [&lineage](PoolString state) { return IsOnFor(lineage, state); });
+        }
+
+        bool HasElement(const UIElement& element, PoolString name) {
+            return element.name == name || std::any_of(element.children.begin(), element.children.end(), [name](const auto& child) { return HasElement(*child, name); });
+        }
+
+        /// Marks the elements a paint of @p override can reach and, when the size condition @p matches, applies it to those the states hold for. @return whether some element took it
+        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, bool matches, const UIStateLineage* parent) {
+            const UIStateLineage lineage{element, parent};
+            bool applied = false;
             if (element.name == override.element) {
-                override.ApplyTo(element.active);
+                if (!override.paint.IsEmpty()) {
+                    element.MarkRepaintable();
+                }
+                if (matches && AreAllOn(lineage, states)) {
+                    override.ApplyTo(element);
+                    applied = true;
+                }
             }
             for (const auto& child : element.children) {
-                ApplyOverride(*child, override);
+                applied = ApplyOverride(*child, override, states, matches, &lineage) || applied;
             }
+            return applied;
         }
 
     }  // namespace
@@ -123,6 +135,14 @@ namespace BECore {
         }
     }
 
+    void UIElementOverride::ApplyTo(UIElement& element) const {
+        ApplyTo(element.active);
+        if (!paint.IsEmpty()) {
+            paint.MergeInto(element.activePaint);
+            element.ResetTheme();  // a token among the new values has no channels yet
+        }
+    }
+
     UIOverrideMask UIElementOverride::Properties() const {
         UIOverrideMask mask = 0;
         const auto add = [&mask](bool isSet, UIOverrideProperty property) {
@@ -143,13 +163,27 @@ namespace BECore {
         add(region.has_value(), UIOverrideProperty::Region);
         add(direction.has_value(), UIOverrideProperty::Direction);
         add(fontSize.has_value(), UIOverrideProperty::FontSize);
+        add(paint.color.has_value(), UIOverrideProperty::Color);
+        add(paint.hoverColor.has_value(), UIOverrideProperty::HoverColor);
+        add(paint.pressedColor.has_value(), UIOverrideProperty::PressedColor);
+        add(paint.disabledColor.has_value(), UIOverrideProperty::DisabledColor);
+        add(paint.selectedColor.has_value(), UIOverrideProperty::SelectedColor);
+        add(paint.gradientColor.has_value(), UIOverrideProperty::GradientColor);
+        add(paint.borderColor.has_value(), UIOverrideProperty::BorderColor);
+        add(paint.borderWidth.has_value(), UIOverrideProperty::BorderWidth);
+        add(paint.highlight.has_value(), UIOverrideProperty::Highlight);
+        add(paint.shadow.has_value(), UIOverrideProperty::Shadow);
+        add(paint.glow.has_value(), UIOverrideProperty::Glow);
+        add(paint.opacity.has_value(), UIOverrideProperty::Opacity);
+        add(paint.textColor.has_value(), UIOverrideProperty::TextColor);
+        add(paint.tint.has_value(), UIOverrideProperty::Tint);
         return mask;
     }
 
     void UIElementOverride::Serialize(ISerializer& s) const {
         Ser::DataAccessor<PoolString>::Save(s, element, "element");
-        SaveOptional(s, "visible", visible);
-        SaveOptional(s, "anchor", anchor);
+        UIAttr::WriteOptional(s, "visible", visible);
+        UIAttr::WriteOptional(s, "anchor", anchor);
         UIAttr::WriteOptionalVec2Fraction(s, "anchorMin", anchorMin);
         UIAttr::WriteOptionalVec2Fraction(s, "anchorMax", anchorMax);
         UIAttr::WriteOptionalVec2Fraction(s, "pivot", pivot);
@@ -166,15 +200,16 @@ namespace BECore {
             UIAttr::WriteLength(s, "height", *height);
         }
         UIAttr::WriteOptionalEdges(s, "margin", margin);
-        SaveOptional(s, "region", region);
-        SaveOptional(s, "direction", direction);
-        SaveOptional(s, "fontSize", fontSize);
+        UIAttr::WriteOptional(s, "region", region);
+        UIAttr::WriteOptional(s, "direction", direction);
+        UIAttr::WriteOptional(s, "fontSize", fontSize);
+        paint.Serialize(s);
     }
 
     void UIElementOverride::Deserialize(IDeserializer& d) {
         Ser::Load(d, element, "element");
-        LoadOptional(d, "visible", visible);
-        LoadOptional(d, "anchor", anchor);
+        UIAttr::ReadOptional(d, "visible", visible);
+        UIAttr::ReadOptional(d, "anchor", anchor);
         UIAttr::ReadOptionalVec2Fraction(d, "anchorMin", anchorMin);
         UIAttr::ReadOptionalVec2Fraction(d, "anchorMax", anchorMax);
         UIAttr::ReadOptionalVec2Fraction(d, "pivot", pivot);
@@ -183,9 +218,10 @@ namespace BECore {
         UIAttr::ReadOptionalLength(d, "width", width);
         UIAttr::ReadOptionalLength(d, "height", height);
         UIAttr::ReadOptionalEdges(d, "margin", margin);
-        LoadOptional(d, "region", region);
-        LoadOptional(d, "direction", direction);
-        LoadOptional(d, "fontSize", fontSize);
+        UIAttr::ReadOptional(d, "region", region);
+        UIAttr::ReadOptional(d, "direction", direction);
+        UIAttr::ReadOptional(d, "fontSize", fontSize);
+        paint.Deserialize(d);
     }
 
     void UIVariant::Serialize(ISerializer& s) const {
@@ -226,22 +262,85 @@ namespace BECore {
         ResetActive(root);
         size_t matched = 0;
         for (const UIVariant& variant : variants) {
-            if (!variant.when.Matches(bounds)) {
-                continue;
-            }
-            ++matched;
+            const bool matches = variant.when.Matches(bounds);
+            bool applied = false;
             for (const UIElementOverride& override : variant.overrides) {
-                ApplyOverride(root, override);
+                if (matches || !override.paint.IsEmpty()) {
+                    applied = ApplyOverride(root, override, variant.when.states, matches, nullptr) || applied;
+                }
+            }
+            if (matches && (applied || variant.when.states.empty())) {
+                ++matched;
             }
         }
         return matched;
     }
 
-    void UIVariants::Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources) {
+    void UIVariants::CollectForItems(const UIElement& itemTemplate, const UIStateLineage& view, Span<const UIVariant> variants, const Rect& bounds, Vector<UIVariant>& out) {
+        out.clear();
+        if (std::all_of(variants.begin(), variants.end(), [](const UIVariant& variant) { return variant.when.states.empty(); })) {
+            return;
+        }
+        bool asksItem = false;
+        for (const UIVariant& variant : variants) {
+            if (!variant.when.Matches(bounds)) {
+                continue;
+            }
+            UIVariant taken;
+            for (const UIElementOverride& override : variant.overrides) {
+                if (HasElement(itemTemplate, override.element)) {
+                    taken.overrides.push_back(override);
+                }
+            }
+            if (taken.overrides.empty()) {
+                continue;
+            }
+            for (const PoolString state : variant.when.states) {
+                if (!IsOnFor(view, state)) {
+                    taken.when.states.push_back(state);
+                }
+            }
+            asksItem = asksItem || !taken.when.states.empty();
+            out.push_back(eastl::move(taken));
+        }
+        if (!asksItem) {
+            out.clear();
+        }
+    }
+
+    void UIVariants::ApplyToItem(const UIElement& authored, const UIStateLineage& lineage, Span<const UIVariant> variants, UIElement& item) {
+        item.active = authored.style;
+        item.activePaint = {};
+        for (const UIVariant& variant : variants) {
+            if (!AreAllOn(lineage, variant.when.states)) {
+                continue;
+            }
+            for (const UIElementOverride& override : variant.overrides) {
+                if (override.element == authored.name) {
+                    override.ApplyTo(item);
+                }
+            }
+        }
+    }
+
+    void UIVariants::CollectStatesOn(const UIElement& element, Span<const PoolString> states, Vector<UIStateOn>& found) {
+        for (const PoolString state : states) {
+            if (element.IsStateOn(state)) {
+                found.push_back({&element, state});
+            }
+        }
+        for (const auto& child : element.children) {
+            CollectStatesOn(*child, states, found);
+        }
+    }
+
+    void UIVariants::Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources, Span<const IntrusivePtr<UIElement>> path) {
         sources.clear();
         for (size_t index = 0; index < variants.size(); ++index) {
             const UIVariant& variant = variants[index];
-            if (!variant.when.Matches(bounds)) {
+            const bool statesOn = std::all_of(variant.when.states.begin(), variant.when.states.end(),
+                                              [path](PoolString state) { return std::any_of(path.begin(), path.end(), [state](const auto& step) { return step->IsStateOn(state); }); });
+            if (!statesOn || !variant.when.Matches(bounds)) {
                 continue;
             }
             UIOverrideMask properties = 0;

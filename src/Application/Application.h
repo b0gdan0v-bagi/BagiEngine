@@ -1,11 +1,13 @@
 #pragma once
 
+#include <BECore/Application/ApplicationConfig.h>
+#include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlIdleExit.h>
-#include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Events/SubscriptionHolder.h>
+#include <expected>
 
 #if BE_WITH_REMOTE_CONTROL
 #include <cstdint>
@@ -19,7 +21,11 @@ namespace BECore {
 
     class ApplicationMainAccess;
     class ControlLink;
+    class FrameReport;
     struct CookRequest;
+    namespace ApplicationEvents {
+        struct EndEditorRequestEvent;
+    }
 #if BE_WITH_REMOTE_CONTROL
     class WebSocketServer;
     class McpServer;
@@ -30,7 +36,8 @@ namespace BECore {
         Application();
         ~Application() override;
 
-        /// Stores the command line without the program name. Call it before Initialize()
+        /// Stores the command line without the program name, and takes what the editor this program replaces handed over (kMcpHandoverVariable).
+        /// Call it before Initialize(), and before the program starts another
         void SetArguments(int argc, const char* const* argv);
 
         /// Whether this build may serve the control API (`--control`, `--mcp`, a config's `control`, StartControlServerRequestEvent): a release
@@ -39,6 +46,10 @@ namespace BECore {
         void SetControlServerAllowed(bool allowed) {
             _controlServerAllowed = allowed;
         }
+
+        /// Whether the developer chords are answered: Ctrl+Shift+E (the run mode, in a build with the editor) and Ctrl+Shift+P (the profiler's
+        /// views). A package may say no to both (PackagedContentRoots::noEditorSwitch). True until a host says otherwise. Call it before Initialize()
+        void SetEditorSwitchAllowed(bool allowed);
 
         /// `--cook=<dir>` (BECore/Cook/CLAUDE.md): cooks, and verifies when asked, the content of the roots added to the file system, with the file
         /// system and the task manager only: no window, GPU or control server, and no `Initialize()`. Returns the exit code of the process
@@ -65,10 +76,24 @@ namespace BECore {
         }
 
     private:
+        /// An EndEditorRequestEvent that waits for its call to be answered
+        struct EndRequest {
+            bool relaunch = false;
+            String projectFolder;
+            /// A control call asked: it has its answer first. A person's click waits for nothing
+            bool afterCall = false;
+        };
+
         /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does
         bool Start();
 
         void StopApplication();
+
+        void OnEndEditorRequest(const ApplicationEvents::EndEditorRequestEvent& event);
+        /// Quits, or starts the program that replaces this one and then quits
+        void ServeEndRequest();
+        /// Frees the ports of the servers and starts the replacing program; a start that fails brings the servers back. The error is for the log
+        [[nodiscard]] std::expected<void, String> StartReplacingProgram(StringView projectFolder);
 
         /// Posts the control method `replay` for @p path; the answer sets the exit code and, with @p quitWhenDone, stops the application
         void PostReplay(const String& path, bool quitWhenDone);
@@ -111,14 +136,18 @@ namespace BECore {
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         bool _controlServerAllowed = true;
-        bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
-        ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
-        Color _clearColor{20, 20, 100, 255};  // ApplicationConfig::_clearColor: what IRenderer::BeginFrame() opens each frame with
+        bool _headless = false;                  // a headless window gets no keys: the switch chord is ignored
+        bool _skipSteppedPictures = false;       // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
+        ControlIdleExit _idleExit;               // `--idle-exit`, with the default of an unseen run
+        Color _clearColor = kDefaultClearColor;  // what IRenderer::BeginFrame() opens each frame with
         // The key of the title last applied: the selected app's name and the editor mode
         PoolString _titleApp;
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
+        Optional<EndRequest> _endRequest;
+        Optional<McpHandover> _handover;  // of the editor this one replaces, until the MCP server has it
+        bool _controlFromStart = false;   // the start asked for the control API
 #if BE_WITH_REMOTE_CONTROL
         UniquePtr<WebSocketServer> _controlServer;
 #endif
@@ -127,6 +156,9 @@ namespace BECore {
 #endif
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge
+#endif
+#ifdef __EMSCRIPTEN__
+        UniquePtr<FrameReport> _frameReport;  // a page that was asked for its frame times
 #endif
     };
 }  // namespace BECore

@@ -188,6 +188,18 @@ namespace BECore::Tests {
             IUIInputHandler& _handler;
         };
 
+        /// Answers Back as `takes` says, like a canvas with or without an open window
+        class BackHandlingUI : public IUIInputHandler {
+        public:
+            bool OnBack() override {
+                ++backs;
+                return takes;
+            }
+
+            bool takes = true;
+            int backs = 0;
+        };
+
         /// Consumes every mouse event it is offered
         class ConsumingHandler : public IUIInputHandler {
         public:
@@ -696,6 +708,47 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.keyUps[0].key, SDLK_A);
     }
 
+    TEST_F(SDLEventsProviderTest, EscapeThatTheUITakesIsNoKeyOfTheGameAndNeverItsBack) {
+        BackHandlingUI ui;
+        const ScopedUIInputHandler registered(ui);
+        InputRecorder recorder;
+        int asked = 0;
+        CoreManager::GetLifecycle().AddBackHandler([&asked] {
+            ++asked;
+            return false;
+        });
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE));
+        _provider.ProcessEvents();
+        EXPECT_EQ(ui.backs, 1);
+        EXPECT_TRUE(recorder.keyDowns.empty());
+
+        // A held key closes one window, not one per repeat
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE, true));
+        _provider.ProcessEvents();
+        EXPECT_EQ(ui.backs, 1);
+
+        ui.takes = false;
+        recorder.keyDowns.clear();
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE));
+        _provider.ProcessEvents();
+        ASSERT_EQ(recorder.keyDowns.size(), 1u);
+        EXPECT_EQ(recorder.keyDowns[0].key, SDLK_ESCAPE);
+        EXPECT_EQ(asked, 0) << "Escape never reaches the Back handlers";
+    }
+
+    TEST_F(SDLEventsProviderTest, AFocusedFieldTakesEscapeBeforeTheWindows) {
+        const ScopedTextField field;
+        BackHandlingUI ui;
+        const ScopedUIInputHandler registered(ui);
+
+        ASSERT_NO_FATAL_FAILURE(PushKey(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(field.keys, (Vector<SDL_Keycode>{SDLK_ESCAPE}));
+        EXPECT_EQ(ui.backs, 0);
+    }
+
     TEST_F(SDLEventsProviderTest, PlayModeForwardsTypedTextAsUtf8) {
         InputRecorder recorder;
         ASSERT_NO_FATAL_FAILURE(PushText("a\xD0\x96"));  // 'a' and the Cyrillic Zhe
@@ -926,6 +979,27 @@ namespace BECore::Tests {
 
         EXPECT_EQ(quit.quits, 1);
         EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED});
+    }
+
+    TEST_F(SDLEventsProviderTest, ALeaveGuardHoldsTheCloseButtonAndTheSystemsQuit) {
+        InstallWindow(1.0f);
+        InputRecorder recorder;
+        QuitRecorder quit;
+        Vector<LeaveKind> asked;
+        CoreManager::GetLifecycle().SetLeaveGuard([&asked](LeaveKind kind) {
+            asked.push_back(kind);
+            return true;
+        });
+
+        ASSERT_NO_FATAL_FAILURE(PushCloseRequest(kWindowId));
+        SDL_Event event{};
+        event.type = SDL_EVENT_QUIT;
+        ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(quit.quits, 0);
+        EXPECT_EQ(asked, (Vector<LeaveKind>{LeaveKind::Quit, LeaveKind::Quit}));
+        EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED}) << "the window event is not the guard's to hold";
     }
 
     TEST_F(SDLEventsProviderTest, ACloseRequestOfAnotherWindowQuitsNothing) {

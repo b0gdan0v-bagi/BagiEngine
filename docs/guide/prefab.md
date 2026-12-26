@@ -85,7 +85,7 @@ From `docs/guide/examples/prefab/config/SceneConfig.xml`.
 `ref` is the file's name without `config/` and without `.xml`. Everything the instance writes is an **override**, and the rules are short:
 
 - `name` and `layer` on the instance replace the file's. The example gives each instance a `name` of its own, so the three can be told apart.
-- A `<component type="...">` is merged into the file's component of that type. An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
+- A `<component type="...">` is merged into the file's component of that type (the first of them, for the scripts below). An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
 - A part written as child elements, such as `<color .../>`, replaces the file's whole, not field by field. The third bar gives all four numbers of its colour for that reason. A list written this way replaces the whole list too.
 - To change one item of a list, to reach a field deep inside, or to add or remove a component or a child node, an instance writes a patch (below).
 - A node file may hold `<children>`: every instance gets them, each placed from the instance's corner, so what the instance writes into its `TransformComponent` moves, turns and stretches them with it. A child may be a `<node ref>` itself ([A prefab inside a prefab](#a-prefab-inside-a-prefab)).
@@ -119,6 +119,18 @@ A patch is an element that edits what the node file holds. There are three:
 - `patch-add` puts the one element it holds into a list. `after="..."` or `before="..."` names a neighbour; without them it goes to the end.
 
 `at-path` says where. `components[type=TextComponent]` is the item of the list `components` whose `type` is `TextComponent`. `children[Dot]` is the item of `children` whose `name` is `Dot`. A dot goes one level down. A patch written right inside `<node ref>` starts at the node.
+
+A node may hold several `ScriptComponent`s, and then the `type` does not tell them apart: name one by its file, `components[script=...]`, written as the node file writes it. So an instance of a node file that walks and has health can change the speed of the walk and take the health away:
+
+<!-- illustration: two patches inside a `<node ref>` whose node file holds two scripts; no file of the repository holds them -->
+```xml
+<patch-set at-path="components[script=assets/scripts/walk.luau]">
+  <values><item name="speed" type="number" value="200" /></values>
+</patch-set>
+<patch-remove at-path="components[script=assets/scripts/health.luau]" />
+```
+
+`components[type=ScriptComponent]`, like a `<component type="ScriptComponent">`, means the first of them.
 
 Give `BadgeOne` in your copy of `SceneConfig.xml` a child node of its own, a small yellow square. Write this inside its `<node ref>`, after `</components>`:
 
@@ -190,7 +202,7 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-prefab
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
+Press the **Scene** tab at the left edge to open the Scene Editor, open `Root` in its hierarchy and select `BadgeThree`. The inspector stands under the hierarchy. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
 
 <!-- illustration: the lines of the section for `BadgeThree` of the example, each row after its revert button -->
 ```text
@@ -255,10 +267,12 @@ Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.x
 
 <!-- illustration: the line the engine writes when it takes a changed node file into the open scene; the time of day is whenever you do it -->
 ```text
-[Info] [12:00:00.000] Node files: 2 instance(s) in the edited scenes made anew from changed files
+[Info] [12:00:00.000] Node files: 2 instance(s) made anew from changed files
 ```
 
 The editor built `BadgeOne` and `BadgeTwo` again from the new file and put on each what it overrides. `BadgeThree` is left as it is: the new file with its override gives exactly what it already holds. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
+
+You can also save the file while the app plays: the badges follow, and after Stop the scene is as it was before Play, with the new file in it. A node file that does not load is reported in the log, and its instances keep what they have.
 
 An instance that cannot take a change, because something it overrides has no place in the new file, keeps all it has. Delete the `<component type="QuadRendererComponent">` element from `Badge.xml`, all three of its lines, and save the file. `One` and `Two` lose their bars. `Three` overrides the colour of a quad that the file no longer has, so it keeps its orange bar, and the log says why:
 
@@ -471,7 +485,7 @@ The replacement is one step of the undo history. **Undo** gives you the original
 
 Some nodes cannot become a file, and the menu item says why: the root of the scene, a node the engine made at run time, a locked node, and a node that is an instance or lies inside one. An instance already has a file: change that file with **Apply to prefab**. A node whose children the file could not say as written is refused too, instead of being saved as something else.
 
-The other way round, drag the node file from the Asset Browser onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
+The other way round, drag the node file from the Files panel onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
 
 ## Where the file is found
 

@@ -35,4 +35,7 @@ namespace BECore {
     /// @p text of a client as an error message quotes it: its start when it is long
     [[nodiscard]] String ShownClientText(StringView text);
 
+    /// The `invalid_params` of a member @p method does not take: the whole list @p names of those it does, so a client that guessed a name sees the real ones
+    [[nodiscard]] Optional<ControlError> CheckParamNames(JsonView params, StringView method, Span<const StringView> names);
+
 }  // namespace BECore

@@ -3,6 +3,7 @@
 #include <BECore/AudioTestSupport.h>
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/ReplayTestGame.h>
 #include <BECore/TimeTest.h>
@@ -198,6 +199,21 @@ namespace BECore::Tests {
         CoreManager::GetUIInput().DispatchMouseMotion(motion);  // noted on the real clock, which is ahead of the loop's
 
         EXPECT_FALSE(demand.IsDecorativeHeld());
+    }
+
+    TEST_F(FrameLoopTest, AHeldInputRunsFramesWhileTheGameRuns) {
+        FrameLoopHarness loop;
+        ASSERT_TRUE(loop.Settle());
+        CoreManager::GetInputMap().SetKey(SDL_SCANCODE_SPACE, true);
+        ASSERT_TRUE(CoreManager::GetInputMap().IsAnyHeld());
+        EXPECT_FALSE(loop.Settle());
+
+        CoreManager::GetPause().SetPaused(true);
+        EXPECT_TRUE(loop.Settle()) << "a paused game polls nothing";
+        CoreManager::GetPause().SetPaused(false);
+
+        CoreManager::GetInputMap().SetKey(SDL_SCANCODE_SPACE, false);
+        EXPECT_TRUE(loop.Settle());
     }
 
     TEST_F(FrameLoopTest, ARecordingKeepsTheFullRateAndGivesItBack) {

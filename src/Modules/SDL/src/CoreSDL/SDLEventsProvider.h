@@ -21,9 +21,30 @@ namespace BECore {
 
         void ConvertSDLEvent(const SDL_Event& sdlEvent);
         void ConvertFingerEvent(const SDL_TouchFingerEvent& finger, SDL_EventType type);
+        void ConvertMouseButtonDown(const SDL_MouseButtonEvent& button);
+        void ConvertMouseButtonUp(const SDL_MouseButtonEvent& button);
+        void ConvertMouseMotion(const SDL_MouseMotionEvent& motion);
+
+        /// Makes the focused window hide and lock the cursor while the capture is in effect (`CursorCapture`)
+        void ApplyCursorCapture();
+        void LeaveRelativeMouseMode();
+
+        /// Starts SDL's gamepad subsystem for a window on a screen
+        void StartGamepads();
+        void StopGamepads();
+        void OpenGamepad(SDL_JoystickID id);
+        /// Releases what the pad held, opened by this provider or not
+        void CloseGamepad(SDL_JoystickID id);
 
         FingerPointers _fingers;
-        SDLFrameWaiter _frameWaiter;  // the main loop waits on this queue while the provider is up
+        Vector<SDL_Gamepad*> _gamepads;  // the opened ones, each closed once
+        bool _ownsGamepadSubsystem = false;
+        bool _wasCaptured = false;
+        bool _relativeModeFailed = false;       // said once
+        SDL_WindowID _relativeWindow = 0;       // the window put into relative mouse mode, 0: none
+        SDL_MouseID _hoveringMouse = 0;         // of the last motion of a mouse or a pen that the UI saw
+        SDL_MouseButtonFlags _keptPresses = 0;  // the buttons of a mouse or a pen whose last press the gates kept from the game
+        SDLFrameWaiter _frameWaiter;            // the main loop waits on this queue while the provider is up
     };
 
 }  // namespace BECore

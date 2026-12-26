@@ -1,5 +1,6 @@
 #include "SpotLightComponent.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Generated/SpotLightComponent.gen.hpp>
@@ -33,7 +34,7 @@ namespace BECore {
     LocalLight SpotLightComponent::MakeLight() const {
         const Mat4 world = GetSpatialWorld(GetNode());
         LocalLight light = MakePointLight(world);
-        light.cone = SpotCone{GetSpatialDirection(world, kLightAxis), _innerAngle * Camera3DComponent::kRadiansPerDegree, _outerAngle * Camera3DComponent::kRadiansPerDegree};
+        light.cone = SpotCone{GetSpatialDirection(world, kLightAxis), _innerAngle * kDegreesToRadians, _outerAngle * kDegreesToRadians};
         return light;
     }
 

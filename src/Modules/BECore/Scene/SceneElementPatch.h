@@ -26,11 +26,14 @@ namespace BECore {
      *   in order, then the rest in order when `ref`, `type` and, for an inline node, the types of the components agree. An inline node never pairs with a
      *   reference. The list takes the current order: a paired element is moved, an unpaired current node is inserted as its normal form, an unpaired element
      *   of the file (one that loads as nothing among them) is removed. The comments directly above a node element go where it goes and are removed with it.
-     * - **Inline node:** its own fields are patched; its components are paired by type and order and patched the same way, in the current order (the comments
+     * - **Inline node:** its own fields are patched; its components are paired by type (several of one by identity) and patched the same way, in the current order (the comments
      *   directly above one go with it, also when it is removed); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.
      * - **Reference:** `name`, `layer` and the overrides are patched. The override of a type is edited where it is, never written twice; one that is left
      *   with its `type` alone goes, and so does an emptied `<components>`. An override that equals the node file and did not change stays.
+     * - **Several of a type** (scripts, told apart by kSeveralIdentityAttribute): in an inline node each keeps its element by it. A reference says a
+     *   change by a `<component>` override while one is held and by patches that name it while several are; the spelling of the file stays for a
+     *   change that stays the same, and gives way to the other one for a change the forms spell so.
      * - **Patch elements** (Overrides/NodeOverridePatch.h), of a `<component>` and of the reference, are told apart by their name and path. One that
      *   is the same in both normal forms is not touched, nor is one of the file that neither has (a stale one). The others are edited where they
      *   stand (a `patch-set` field by field; the item of a `patch-add` field by field too, one that is a node of the tree as the node of a list, a
@@ -41,7 +44,8 @@ namespace BECore {
      *   changes and is both patched and written whole (by the file or a normal form); in a `<component>` all patches into a field, and on a
      *   reference all patches under one first step (`children[Name]`), when the file holds no patch for one that changed.
      *
-     * Pure pugixml: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
+     * Pure pugixml, but that the component factory says which types allow several: no scene, no file. The result is not checked here: the caller that must
+     * not lose data compares its normal form with @p current.
      *
      * @param target The `<scene>` element of the file
      * @param current The normal form of the current scene

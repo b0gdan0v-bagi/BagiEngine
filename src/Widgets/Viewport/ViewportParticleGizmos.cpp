@@ -1,5 +1,6 @@
 #include "ViewportParticleGizmos.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
@@ -11,7 +12,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
         constexpr float kHalf = 0.5f;
         constexpr float kLineThickness = 1.0f;
         constexpr float kCrossArm = 6.0f;     // screen pixels: a point has no size in the scene

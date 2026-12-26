@@ -11,12 +11,16 @@ namespace BECore {
     class FileSystem;
 
     /// Whether @p state is a file of the editor itself and no content of an app: below `config/panels/`, or one of the editor's own configs
-    /// (`EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`). A function of `path` alone, so an app's file of the same name is
+    /// (`EditorConfig`, `EditorWorkspaces`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`). A function of `path` alone, so an app's file of the same name is
     /// the editor's too
     [[nodiscard]] bool IsEditorOwnedDocument(const EditorDocumentState& state);
 
     /// The scope of @p state: `Editor` when `IsEditorOwnedDocument`, else `App`
     [[nodiscard]] EditorDocumentScope DocumentScopeOf(const EditorDocumentState& state);
+
+    /// The ids of the app's documents with unsaved edits, the scene aside: what a Play reads from the files as they were saved, since it starts from the
+    /// edited scene itself
+    [[nodiscard]] Vector<String> CollectUnsavedAppDocuments(const EditorDocuments& documents);
 
     /// A row with the id `<kind>:<name>` and no file
     [[nodiscard]] EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty);
@@ -32,6 +36,12 @@ namespace BECore {
      * passes the flags it already keeps.
      */
     [[nodiscard]] EditorDocumentState MakeConfigDocument(const ConfigManager& manager, EditorDocumentKind kind, StringView name, bool dirty, PoolString config);
+
+    /// Appends the virtual path of the file of each config of @p manager that lies on `config`, `assets` or a content root's mount
+    void AppendConfigFilePaths(const ConfigManager& manager, Vector<PoolString>& out);
+
+    /// The config of @p manager whose file is at @p virtualPath, or an empty name; the inverse of `AppendConfigFilePaths`
+    [[nodiscard]] PoolString FindConfigOfFile(const ConfigManager& manager, StringView virtualPath);
 
     /// The `config` row of a file of the `config` mount that a panel reads itself and not through the manager; @p file is where it is, or where a
     /// save would make it (both paths of the row are empty for an empty one)

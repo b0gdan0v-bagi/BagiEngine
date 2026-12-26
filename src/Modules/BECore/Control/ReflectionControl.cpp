@@ -11,8 +11,13 @@
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/SchemaExport.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneEntryExample.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 
 namespace BECore {
 
@@ -52,6 +57,10 @@ namespace BECore {
 
         /// Whether @p desc links to no other type, so only its own `interns` can matter. The walk and the fast path of `TypeInterns` both ask it: a new link of `TypeDesc` is added here
         bool IsLeaf(const TypeDesc& desc) {
+            // A link names a component and holds none of its fields
+            if (desc.kind == TypeKind::Component) {
+                return true;
+            }
             return desc.element == nullptr && desc.key == nullptr && desc.alternatives.empty() && desc.objectMeta == nullptr;
         }
 
@@ -159,6 +168,20 @@ namespace BECore {
             return MakeControlError(code, error.message);
         }
 
+        /// The node of a link argument, by the id `scene_tree` lists: one of any loaded scene that is not on its way out
+        SceneNode* FindLiveNode(uint64_t id) {
+            const SceneManager* const scenes = CoreManager::FindSceneManager();
+            if (scenes == nullptr) {
+                return nullptr;
+            }
+            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                if (SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), id)) {
+                    return node->IsPendingRemoval() ? nullptr : node;
+                }
+            }
+            return nullptr;
+        }
+
         void HandleCallMethod(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
             const auto rootName = RequireParamString(params, "root");
@@ -193,10 +216,12 @@ namespace BECore {
 
             // The request's own nesting limit does not bound what the reader walks (a recursive parameter type): the reader's limit on open scopes does
             JsonDeserializer reader;
+            reader.SetNodeResolver(&FindLiveNode);
             reader.Load(arguments ? *arguments : EmptyParamsView());
             String resultText;
             JsonWriter resultWriter(resultText);
             JsonStreamSerializer writer(resultWriter);
+            writer.SetWritesLinks(true);
             const auto called = CallMethod(target->object, *method, reader, writer, registry);
             if (!called) {
                 call.Fail(FromCallError(called.error()));
@@ -248,7 +273,7 @@ namespace BECore {
         constexpr Array<StringView, 6> kListTypesMembers = {{"base", "recursive", "creatable", "query", "limit", "fields"}};
         constexpr Array<StringView, 7> kListTypesColumnNames = {{"parent", "purpose", "icon", "abstract", "creatable", "fields", "methods"}};
         constexpr Array<StringView, 2> kDescribeTypeMembers = {{"name", "fields"}};
-        constexpr Array<StringView, 4> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help"}};
+        constexpr Array<StringView, 5> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help", "example"}};
 
         template <size_t N>
         String JoinNames(const Array<StringView, N>& names) {
@@ -410,11 +435,17 @@ namespace BECore {
                 return;
             }
             DescribeTypeSections sections;
-            const Array<bool*, kDescribeTypeSectionNames.size()> slots = {{&sections.methods, &sections.allEvents, &sections.derived, &sections.help}};
+            bool withExample = false;  // made of the scene's classes, which the registry's schema does not know
+            const Array<bool*, kDescribeTypeSectionNames.size()> slots = {{&sections.methods, &sections.allEvents, &sections.derived, &sections.help, &withExample}};
             for (const size_t position : *positions) {
                 *slots[position] = true;
             }
-            call.ReplyObject(DescribeTypeBrief(**info, registry, sections, service.GetFieldHelp()));
+            const Optional<String> example = withExample ? MakeSceneEntryExample((*info)->meta.typeName) : Optional<String>{};
+            TypeSchemaBrief answer = DescribeTypeBrief(**info, registry, sections, service.GetFieldHelp());
+            if (example) {
+                answer.example = JsonPayload::Text(*example);
+            }
+            call.ReplyObject(answer);
         }
 
         void HandleSchema(ControlCall& call, const ControlService& service) {
@@ -479,8 +510,12 @@ namespace BECore {
         const ControlParamInfo path{"path", "string", true, "The property path from the root"};
         service.DescribeMethod("get_property", {"Reads a reflected property of a root by its path", {root, path}, /*quiet=*/true});
         service.DescribeMethod("set_property", {"Writes a reflected property of a root by its path", {root, path, {"value", "any", true, "A boolean, a number or a string"}}});
-        service.DescribeMethod("call_method",
-                               {"Calls a reflected method of a root", {root, {"method", "string", true, "The name of the method"}, {"arguments", "object", false, "The arguments by parameter name"}}});
+        service.DescribeMethod(
+            "call_method",
+            {"Calls a reflected method of a root",
+             {root,
+              {"method", "string", true, "The name of the method"},
+              {"arguments", "object", false, "The arguments by parameter name; a node is its scene_tree id, a component {node, component} (the class may be left out when the parameter names one)"}}});
         service.DescribeMethod("list_types", {"Lists the reflected types: with no base and no query the groups (a factory base and its number of types), else rows",
                                               {{"base", "string", false, "Only the types derived from this one"},
                                                {"recursive", "boolean", false, "With base: the whole subtree (default true), else only the direct children"},

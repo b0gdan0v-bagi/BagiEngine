@@ -38,28 +38,28 @@ namespace BECore {
             return false;
         }
 
-        [[nodiscard]] const String& GetBodyA() const {
+        BE_CPP_ONLY("a script reads the field bodyA") [[nodiscard]] const String& GetBodyA() const {
             return _bodyA;
         }
-        [[nodiscard]] const String& GetBodyB() const {
+        BE_CPP_ONLY("a script reads the field bodyB") [[nodiscard]] const String& GetBodyB() const {
             return _bodyB;
         }
-        void SetBodies(StringView bodyA, StringView bodyB);
+        BE_CPP_ONLY("a script writes the fields bodyA and bodyB") void SetBodies(StringView bodyA, StringView bodyB);
 
-        [[nodiscard]] Vec3 GetAnchorA() const {
+        BE_CPP_ONLY("a script reads the field anchorA") [[nodiscard]] Vec3 GetAnchorA() const {
             return _anchorA;
         }
-        [[nodiscard]] Vec3 GetAnchorB() const {
+        BE_CPP_ONLY("a script reads the field anchorB") [[nodiscard]] Vec3 GetAnchorB() const {
             return _anchorB;
         }
-        void SetAnchors(const Vec3& anchorA, const Vec3& anchorB);
+        BE_CPP_ONLY("a script writes the fields anchorA and anchorB") void SetAnchors(const Vec3& anchorA, const Vec3& anchorB);
 
-        [[nodiscard]] bool CollidesConnected() const {
+        BE_CPP_ONLY("a script reads the field collideConnected") [[nodiscard]] bool CollidesConnected() const {
             return _collideConnected;
         }
 
         /// Gives @p builder the kind of the joint and its numbers
-        virtual void BuildJoint(PhysicsJointBuilder& builder) const = 0;
+        BE_CPP_ONLY("engine: the physics worlds make the joint") virtual void BuildJoint(PhysicsJointBuilder& builder) const = 0;
 
     private:
         template <typename Record, bool kIn3D>

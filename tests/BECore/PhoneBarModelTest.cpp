@@ -1,6 +1,7 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeEditorPanel.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -11,21 +12,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        class FakePanel : public IEditorPanel {
-        public:
-            explicit FakePanel(bool open) : isOpen(open) {}
-
-            [[nodiscard]] bool IsOpen() const override {
-                return isOpen;
-            }
-
-            void SetOpen(bool open) override {
-                isOpen = open;
-            }
-
-            bool isOpen;
-        };
 
         constexpr auto kViewport = "Viewport"_intern;
         constexpr auto kConsole = "Console"_intern;
@@ -76,10 +62,10 @@ namespace BECore::Tests {
         Path _directory;
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _handle;
-        FakePanel _viewport{true};
-        FakePanel _console{false};
-        FakePanel _generate{false};
-        FakePanel _game{false};
+        FakeEditorPanel _viewport{true};
+        FakeEditorPanel _console{false};
+        FakeEditorPanel _generate{false};
+        FakeEditorPanel _game{false};
         EditorPanelHandle _viewportHandle;
         EditorPanelHandle _consoleHandle;
         EditorPanelHandle _generateHandle;
@@ -97,6 +83,17 @@ namespace BECore::Tests {
 
     TEST_F(PhoneBarModelTest, AnUpdateOfAnUnchangedEditorAllocatesNothing) {
         _model->Update();
+        ExpectNoAllocations([&] { _model->Update(); });
+    }
+
+    TEST_F(PhoneBarModelTest, APanelThatAppearsIsListedAndItsLongNameCostsNoAllocationInASettledFrame) {
+        _model->Update();
+        // Longer than a String holds in place, so a row made again would allocate
+        FakeEditorPanel added{false};
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register("AGamePanelWithAVeryLongNameOfItsOwn"_intern, added);
+        ASSERT_EQ(Updated().pages.size(), 4u);
+        EXPECT_EQ(Id(Updated().pages[3].id), "AGamePanelWithAVeryLongNameOfItsOwn");
+
         ExpectNoAllocations([&] { _model->Update(); });
     }
 

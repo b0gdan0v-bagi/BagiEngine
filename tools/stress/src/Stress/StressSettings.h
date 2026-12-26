@@ -1,6 +1,8 @@
 #pragma once
 
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusion.h>
+#include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -10,9 +12,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
     /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
@@ -45,6 +47,8 @@ namespace BECore::Stress {
     inline constexpr uint32_t kMaxSpriteSize = 1080;
     /// The largest world `--stress-world` takes, in views per side
     inline constexpr uint32_t kMaxWorld = 8;
+    /// The most decals `--stress-decals` takes
+    inline constexpr uint32_t kMaxDecals = 65536;
     /// The most threads `--stress-physics-threads` takes: Box2D's limit of workers
     inline constexpr uint32_t kMaxPhysicsThreads = 32;
 
@@ -63,6 +67,7 @@ namespace BECore::Stress {
         inline constexpr StringView kNoCulling = "--stress-no-culling";
         inline constexpr StringView kLod = "--stress-lod";
         inline constexpr StringView kPost = "--stress-post";
+        inline constexpr StringView kAmbientOcclusion = "--stress-ao";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -73,6 +78,7 @@ namespace BECore::Stress {
         inline constexpr StringView kPhysicsThreads = "--stress-physics-threads";
         inline constexpr StringView kPhysicsShape = "--stress-physics-shape";
         inline constexpr StringView kPhysicsFloor = "--stress-physics-floor";
+        inline constexpr StringView kDecals = "--stress-decals";
     }  // namespace StressFlags
 
     /// What loads the `sprites`, `cubes`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
@@ -85,6 +91,7 @@ namespace BECore::Stress {
         uint32_t physicsThreads = 0;                                   // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting
         StressPhysicsShape physicsShape = StressPhysicsShape::Sphere;  // `physics3d` only
         StressPhysicsFloor physicsFloor = StressPhysicsFloor::Box;     // `physics3d` only
+        uint32_t decals = 0;                                           // `cubes` only: decals in a grid on the floor (up to kMaxDecals), wider than the view when many
     };
 
     /// The steps of the 3D post chain a run asks for (`--stress-post`), each with fixed settings (StressPost.h). A step other than the tonemap runs only
@@ -95,6 +102,10 @@ namespace BECore::Stress {
         bool fxaa = false;
         bool lut = false;
         bool vignette = false;
+        bool dof = false;  // depth of field
+        bool taa = false;  // temporal anti-aliasing
+        bool motionBlur = false;
+        PostView view = PostView::Picture;  // `depth`, `normals` or `motion`: it replaces the picture and its steps, so `all` asks for neither
 
         bool operator==(const StressPost&) const = default;
     };
@@ -111,10 +122,12 @@ namespace BECore::Stress {
         double budgetMs = kDefaultRampBudgetMs;  // the frame time the ramp holds its measure to
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
-        bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
-        bool noCulling = false;                  // the scenes `cubes` and `crowd` also draw what the camera and the light's box cannot see
+        bool noShadow = false;                   // the scenes in 3D (IsLoadIn3D) draw no shadow map
+        bool noCulling = false;                  // the scenes in 3D (IsLoadIn3D) also draw what the camera and the light's box cannot see
         bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
-        StressPost post;                         // the scenes `cubes` and `crowd` draw through these steps of the post chain
+        StressPost post;                         // the scenes in 3D (IsLoadIn3D) draw through these steps of the post chain
+        // The scenes in 3D (IsLoadIn3D) take an ambient occlusion of this quality; empty: none
+        Optional<AmbientOcclusionQuality> ambientOcclusion;
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -130,7 +143,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, terrain, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -142,7 +155,8 @@ namespace BECore::Stress {
      * | --stress-no-shadow | bare flag |
      * | --stress-no-culling | bare flag |
      * | --stress-lod | bare flag |
-     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, or all, in any order (any case); a step implies tonemap |
+     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, dof, taa, motionblur, or all, and one of depth, normals, motion, in any order (any case); each implies tonemap |
+     * | --stress-ao= | low, medium, high (any case) |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |
@@ -153,6 +167,7 @@ namespace BECore::Stress {
      * | --stress-physics-threads= | 1..kMaxPhysicsThreads |
      * | --stress-physics-shape= | sphere, box, capsule, hull, mixed (the scene `physics3d`) |
      * | --stress-physics-floor= | box, mesh (the scene `physics3d`) |
+     * | --stress-decals= | 1..kMaxDecals (the scene `cubes`) |
      *
      * A flag that is wrong (a bad or empty value, a value on a bare flag, no value on a valued one) is an error that names the flag;
      * the caller decides what to do with it, nothing is defaulted silently. Flags of other parts of the program are ignored.
@@ -166,8 +181,10 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsMode mode);
     StringView ToFlagValue(StressPhysicsShape shape);
     StringView ToFlagValue(StressPhysicsFloor floor);
-    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette` joined by commas, as the flag takes them; `none` for no step
+    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur` and then the view, joined by commas, as the flag takes them; `none` for no step
     String ToFlagValue(const StressPost& post);
+    /// `none` without a quality
+    StringView ToFlagValue(Optional<AmbientOcclusionQuality> quality);
 
     /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)
     [[nodiscard]] bool IsPhysicsScene(StressScene scene);

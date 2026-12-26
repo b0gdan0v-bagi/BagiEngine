@@ -84,11 +84,11 @@ namespace BECore {
         }
 
         /// The top left corner of the unturned, unscaled box, in the parent's box space
-        [[nodiscard]] Vec3 GetPosition() const {
+        BE_CPP_ONLY("a script reads the fields x, y, z") [[nodiscard]] Vec3 GetPosition() const {
             return {_x, _y, _z};
         }
 
-        void SetPosition(const Vec3& position) {
+        BE_CPP_ONLY("a script writes the fields x, y, z") void SetPosition(const Vec3& position) {
             // The same value again keeps the cache, here and in the other setters: a frame that rewrites what stands recomputes nothing
             if (position != GetPosition()) {
                 _x = position.x;
@@ -98,21 +98,21 @@ namespace BECore {
             }
         }
 
-        [[nodiscard]] Vec2 GetPosition2D() const {
+        BE_CPP_ONLY("a script reads the fields x, y") [[nodiscard]] Vec2 GetPosition2D() const {
             return {_x, _y};
         }
 
         /// Keeps the z
-        void SetPosition2D(Vec2 position) {
+        BE_CPP_ONLY("a script writes the fields x, y") void SetPosition2D(Vec2 position) {
             SetPosition({position.x, position.y, _z});
         }
 
         /// The turn against the parent, as it is stored: one from a file or a client need not be of unit length
-        [[nodiscard]] const Quat& GetRotation() const {
+        BE_CPP_ONLY("a script reads the field rotation") [[nodiscard]] const Quat& GetRotation() const {
             return _rotation;
         }
 
-        void SetRotation(const Quat& rotation) {
+        BE_CPP_ONLY("a script writes the field rotation") void SetRotation(const Quat& rotation) {
             if (rotation != _rotation) {
                 _rotation = rotation;
                 _degreesKnown = false;
@@ -125,7 +125,7 @@ namespace BECore {
          *
          * For a rotation written another way, the heading of the turned X axis in the XY plane, in (-180, 180].
          */
-        [[nodiscard]] float GetRotationDegrees() const {
+        BE_FUNCTION [[nodiscard]] float GetRotationDegrees() const {
             // A component in no scene is always stale, and its fields are written past the setters and the hooks (a load, a document)
             if (_worldStale) {
                 CheckDegrees();
@@ -134,7 +134,7 @@ namespace BECore {
         }
 
         /// A turn about Z, clockwise on a 2D screen for positive @p degrees; replaces the whole rotation
-        void SetRotationDegrees(float degrees) {
+        BE_FUNCTION void SetRotationDegrees(float degrees) {
             if (IsAboutZ() && degrees == GetRotationDegrees()) {
                 return;
             }
@@ -146,11 +146,11 @@ namespace BECore {
         }
 
         /// The scale against the parent, about the pivot of the box; negative mirrors
-        [[nodiscard]] Vec3 GetScale() const {
+        BE_CPP_ONLY("a script reads the fields scaleX, scaleY, scaleZ") [[nodiscard]] Vec3 GetScale() const {
             return {_scaleX, _scaleY, _scaleZ};
         }
 
-        void SetScale(const Vec3& scale) {
+        BE_CPP_ONLY("a script writes the fields scaleX, scaleY, scaleZ") void SetScale(const Vec3& scale) {
             if (scale != GetScale()) {
                 _scaleX = scale.x;
                 _scaleY = scale.y;
@@ -159,17 +159,17 @@ namespace BECore {
             }
         }
 
-        [[nodiscard]] Vec2 GetScale2D() const {
+        BE_CPP_ONLY("a script reads the fields scaleX, scaleY") [[nodiscard]] Vec2 GetScale2D() const {
             return {_scaleX, _scaleY};
         }
 
         /// Keeps the z scale
-        void SetScale2D(Vec2 scale) {
+        BE_CPP_ONLY("a script writes the fields scaleX, scaleY") void SetScale2D(Vec2 scale) {
             SetScale({scale.x, scale.y, _scaleZ});
         }
 
         /// Where the box stands in scene space. @p loose is the box of a component no node holds yet (a node only loaded), which cannot find it itself
-        [[nodiscard]] TransformPlacement GetWorldPlacement(const RectComponent* loose = nullptr) const {
+        BE_CPP_ONLY("a call carries no TransformPlacement") [[nodiscard]] TransformPlacement GetWorldPlacement(const RectComponent* loose = nullptr) const {
             if (_worldStale) {
                 ResolveWorld(loose);
             }
@@ -177,13 +177,13 @@ namespace BECore {
         }
 
         /// The map from the box space of the node (the top left corner of its unturned, unscaled box is (0, 0) there) to scene space as 2D sees it; @p loose as for GetWorldPlacement()
-        [[nodiscard]] Affine2D GetWorld2D(const RectComponent* loose = nullptr) const;
+        BE_CPP_ONLY("a call carries no Affine2D") [[nodiscard]] Affine2D GetWorld2D(const RectComponent* loose = nullptr) const;
 
         /// The map from the box space of the node to scene space, made when first asked for
-        [[nodiscard]] Mat4 GetWorldMatrix() const;
+        BE_CPP_ONLY("a call carries no Mat4") [[nodiscard]] Mat4 GetWorldMatrix() const;
 
         /// Marks the cached place of this node, and of those below it, stale
-        void InvalidateWorld();
+        BE_CPP_ONLY("engine: the setters and the edits of the tree") void InvalidateWorld();
 
     private:
         static constexpr float kHalfRadiansPerDegree = std::numbers::pi_v<float> / 360.0f;

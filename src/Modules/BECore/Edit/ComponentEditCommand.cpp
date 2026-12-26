@@ -13,7 +13,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kElementsField = "elements";
         constexpr size_t kInlineElements = 4;
         constexpr size_t kInlineHooks = 8;
@@ -51,7 +50,7 @@ namespace BECore {
             XmlDeserializer reader;
             bool enabled = component.IsEnabled();
             if (reader.LoadFromString(text)) {
-                Ser::Load(reader, enabled, kEnabledField);
+                Ser::Load(reader, enabled, IComponent::kEnabledFieldName);
             }
             if (!Succeeded(reader)) {
                 return false;
@@ -95,7 +94,7 @@ namespace BECore {
         const EditedField* enabled = nullptr;
         SmallVector<StringView, kInlineHooks> written;
         for (const EditedField& change : _edit.fields) {
-            if (!change.element && change.field->name == kEnabledField) {
+            if (!change.element && change.field->name == IComponent::kEnabledFieldName) {
                 enabled = &change;
                 continue;
             }
@@ -112,7 +111,7 @@ namespace BECore {
         }
         if (enabled != nullptr) {
             if (LoadEnabled(component, side == EditSide::Before ? enabled->before : enabled->after)) {
-                written.push_back(kEnabledField);
+                written.push_back(IComponent::kEnabledFieldName);
             } else {
                 applied = false;
             }
@@ -129,6 +128,7 @@ namespace BECore {
     void ComponentEditCommand::Describe(EditDescription& into) const {
         into.node = _address.node;
         into.component = _address.type;
+        into.componentPlace = _address.index;
         for (const EditedField& change : _edit.fields) {
             String path;
             if (change.element) {

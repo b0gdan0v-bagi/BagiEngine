@@ -20,6 +20,9 @@ namespace BECore::Stress {
 
         constexpr float kFullTurn = 360.0f;
 
+        constexpr StringView kFirstSerialAttribute = "firstSerial";
+        constexpr StringView kCameraSecondsAttribute = "cameraSeconds";
+
         // A text of a mixed field: the word at this size fits the box of the smallest sprite of the spread, so a draw pushes no clip
         constexpr StringView kMixWord = "Go";
         constexpr float kMixFontSize = 10.0f;
@@ -128,6 +131,45 @@ namespace BECore::Stress {
         }
     }
 
+    void StressSpritesComponent::SaveRunState(ISerializer& serializer, RunStateNotes& /*notes*/) {
+        serializer.WriteAttribute(kFirstSerialAttribute, _firstSerial);
+        serializer.WriteAttribute(kCameraSecondsAttribute, _cameraSeconds);
+    }
+
+    bool StressSpritesComponent::ReadRunState(IDeserializer& deserializer) {
+        const bool hasSerial = deserializer.ReadAttribute(kFirstSerialAttribute, _firstSerial);
+        const bool hasCamera = deserializer.ReadAttribute(kCameraSecondsAttribute, _cameraSeconds);
+        return hasSerial && hasCamera && std::isfinite(_cameraSeconds) && _cameraSeconds >= 0.0;
+    }
+
+    void StressSpritesComponent::ApplyRunState(const IComponent& dumped) {
+        const StressSpritesComponent& kept = static_cast<const StressSpritesComponent&>(dumped);
+        _firstSerial = kept._firstSerial;
+        _cameraSeconds = kept._cameraSeconds;
+        _objects.clear();
+        // The next update applies atlas and blend mode to all of them
+        _builtVersion = 0;
+        _placedCount = 0;
+        const StressContext* const context = FindStressContext(GetScene());
+        if (context == nullptr) {
+            return;
+        }
+        _objects.reserve(GetNode().GetChildren().size());
+        for (const IntrusivePtr<SceneNode>& child : GetNode().GetChildren()) {
+            IntrusivePtr<TransformComponent> transform = child->GetComponent<TransformComponent>();
+            if (child->IsGenerated() && transform) {
+                _objects.push_back({.node = child, .transform = std::move(transform), .sprite = child->GetComponent<SpriteRendererComponent>()});
+            }
+        }
+        // The place in the field and the spin are no fields of a node: the serial of an object gives them again
+        const uint32_t count = static_cast<uint32_t>(_objects.size());
+        for (size_t i = 0; i < _objects.size(); ++i) {
+            const SpritePlacement placement = PlacementOf(i, count, context->GetSettings());
+            _objects[i].position = Vec2(placement.x, placement.y);
+            _objects[i].spin = _objects[i].sprite ? placement.spin : 0.0f;
+        }
+    }
+
     bool StressSpritesComponent::EnsureAtlases(uint32_t atlases) {
         if (!_atlases.empty()) {
             return true;
@@ -170,9 +212,12 @@ namespace BECore::Stress {
         // The runs of atlas and blend mode depend on the count: the kept sprites follow them again when it moved
         if (count != _placedCount) {
             for (size_t i = 0; i < _objects.size(); ++i) {
+                const SpritePlacement placement = PlacementOf(i, count, settings);
                 if (_objects[i].sprite) {
-                    const SpritePlacement placement = PlacementOf(i, count, settings);
                     ApplyRun(*_objects[i].sprite, placement.atlas, placement.srcRect, placement.blend);
+                } else if (const IntrusivePtr<ParticleEmitterComponent> emitter = _objects[i].node->GetComponent<ParticleEmitterComponent>()) {
+                    // A node taken back after a load has an emitter with no texture
+                    emitter->SetTexture(_atlases[placement.atlas]);
                 }
             }
             _placedCount = count;

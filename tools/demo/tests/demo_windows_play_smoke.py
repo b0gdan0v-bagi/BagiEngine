@@ -105,14 +105,14 @@ def make_zip(work: Path) -> Path:
     return out / ZIP_NAME
 
 
-def unpack(archive: Path, work: Path) -> Path:
-    """The package folder of the zip, in a folder of the temp one."""
+def unpack(archive: Path, work: Path, folder: str = TARGET) -> Path:
+    """The package folder `folder` of the zip, in a folder of the temp one."""
     with zipfile.ZipFile(archive) as opened:
         names = opened.namelist()
-        outside = [name for name in names if name.split("/")[0] != TARGET]
-        check(not outside, f"{archive.name} holds files outside {TARGET}/: {outside[:5]}")
+        outside = [name for name in names if name.split("/")[0] != folder]
+        check(not outside, f"{archive.name} holds files outside {folder}/: {outside[:5]}")
         opened.extractall(work / "unpacked")
-    return work / "unpacked" / TARGET
+    return work / "unpacked" / folder
 
 
 def check_layout(package: Path) -> Path:
@@ -128,8 +128,8 @@ def check_layout(package: Path) -> Path:
     return exe
 
 
-def read_version(exe: Path) -> str:
-    """The ProductVersion string of the executable's version resource."""
+def read_version(exe: Path, string_name: str) -> str:
+    """The string `string_name` of the executable's version resource."""
     library = ctypes.WinDLL("version")
     library.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
     library.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
@@ -142,8 +142,8 @@ def read_version(exe: Path) -> str:
     check(bool(library.VerQueryValueW(data, "\\VarFileInfo\\Translation", ctypes.byref(translation), ctypes.byref(length))), "no translation")
     language, codepage = struct.unpack("<HH", ctypes.string_at(translation, 4))
     value = ctypes.c_void_p()
-    key = f"\\StringFileInfo\\{language:04x}{codepage:04x}\\ProductVersion"
-    check(bool(library.VerQueryValueW(data, key, ctypes.byref(value), ctypes.byref(length))), f"{exe.name} has no ProductVersion")
+    key = f"\\StringFileInfo\\{language:04x}{codepage:04x}\\{string_name}"
+    check(bool(library.VerQueryValueW(data, key, ctypes.byref(value), ctypes.byref(length))), f"{exe.name} has no {string_name}")
     return ctypes.wstring_at(value.value, length.value).rstrip("\0")
 
 
@@ -155,7 +155,7 @@ def count_icons(exe: Path) -> int:
 
 def check_executable(exe: Path) -> None:
     expected = package_app.engine_version(ENGINE_DIR)
-    version = read_version(exe)
+    version = read_version(exe, "ProductVersion")
     check(version == expected, f"{exe.name} has the version {version}, the engine's is {expected}")
     check(count_icons(exe) >= 1, f"{exe.name} has no icon")
 

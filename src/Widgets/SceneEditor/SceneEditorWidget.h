@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/ScenePick.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -11,6 +12,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/RemoteEditor/RemoteSceneView.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
@@ -25,6 +27,7 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
 #include <Widgets/SceneEditor/UINodeFileSession.h>
+#include <Widgets/SceneEditor/WorldPiecesSection.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 
 namespace pugi {
@@ -54,6 +57,9 @@ namespace BECore {
         struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
 
+    /// The Scene Editor's entry of PanelCatalog, for @p panel
+    [[nodiscard]] PanelCatalogEntry MakeSceneEditorCatalogEntry(IEditorPanel& panel);
+
     /**
      * @brief ImGui panel for live scene editing: the hierarchy tree on the left, the inspector of the selected node
      * and its components on the right. Edits apply at once, without staging. It is the `ISceneEditorHost` of the models of its panel assets.
@@ -61,7 +67,8 @@ namespace BECore {
      * Undo, redo and the unsaved mark are `CoreManager::GetSceneEditHistory()`, which the widget keeps bound to the active scene.
      *
      * A Stop of the PlaySession makes every node of the scenes anew: the widget lets go of what it keeps of them before (ScenesWillRestoreEvent) and
-     * after it selects again, by runtime id, what was selected at the Play. While the session blocks the Save, `scene.save` writes nothing and says why.
+     * after it selects again, by runtime id, what was selected at the Play. Objects made anew with no Stop come with the same events, and then it selects what
+     * was selected before them. While the session blocks the Save, `scene.save` writes nothing and says why.
      *
      * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene
      * and ignores what would edit, undo or save it (`scene.save` saves the attached program's scene, by the program).
@@ -140,6 +147,8 @@ namespace BECore {
 
         /// Forgets the selected canvas element (the node changed or the scene was replaced)
         void ResetUISelection();
+        /// Drops the selected element when the canvas of its node holds it no longer: a changed screen file (`UIDocumentHotReload`) makes the elements anew
+        void DropRemovedUIElement();
 
         /**
          * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and
@@ -184,7 +193,7 @@ namespace BECore {
         /// Lets go of every node, component and element of the scene and announces that nothing is selected, while they are all alive
         void OnScenesWillRestore();
 
-        /// Selects and reveals what is left of the selection noted for the Stop (a node the game made is gone) and notes the unsaved canvas rects again
+        /// Selects and reveals what is left of the noted selection (a node the game made is gone after a Stop) and notes the unsaved canvas rects again
         void OnScenesRestored();
 
         /// Drops what was kept of another scene, once per replaced scene
@@ -205,10 +214,23 @@ namespace BECore {
         /// Shows @p element (compared by pointer, so a stale one is safe) of the canvas of @p node in the "UI elements" section, when @p node is the primary selection and has a canvas
         void SelectUIElement(SceneNode& node, const UIElement* element);
 
-        /// Answers a left click of the viewport in the Edit input mode: picks the topmost node or canvas element under it (ScenePick) and applies it with ApplyClick (Ctrl toggles, Shift
-        /// adds, a plain click replaces the selection; a plain click on nothing clears it, with Ctrl or Shift a click on nothing changes nothing). The primary node is revealed like a
-        /// request does, only if it stays selected. A hit on a canvas element also selects that element in the "UI elements" section
+        /// Answers a left click of the viewport in the Edit input mode: applies what FindClickTarget() gives with ApplyClick (Ctrl toggles, Shift adds, a plain click replaces the
+        /// selection; a plain click on nothing clears it, with Ctrl or Shift a click on nothing changes nothing). The primary node is revealed like a request does, only if it stays
+        /// selected. A hit on a canvas element also selects that element in the "UI elements" section
         void OnViewportClick(const ViewportEditClickEvent& event);
+
+        /// The node or canvas element a click means: the topmost under it (ScenePick), a preview item standing for its zone. A repeated plain click, while the node the plain click
+        /// before it gave is the only selected one, means the next node down the stack instead (NextInStack)
+        [[nodiscard]] ScenePick::Hit FindClickTarget(Scene& scene, const ViewportEditClickEvent& event);
+
+        /// Answers the Delete key of the viewport: DeleteSelection in the active scene, nothing in remote mode
+        void OnViewportDelete(const ViewportDeleteRequestEvent& event);
+
+        /**
+         * @brief Deletes every selected node that may be deleted (not the root, not locked, not below another such node) as one step of the edit history, then drops the selection and the UI
+         * element and announces both. With nothing to delete a toast says why
+         */
+        void DeleteSelection(Scene& scene);
 
         /// Answers the end of a rubber-band drag: the nodes the box touches (ScenePick::PickInRect) replace the selection, or are added to it with Ctrl or Shift
         void OnViewportBoxSelect(const ViewportBoxSelectEvent& event);
@@ -228,6 +250,10 @@ namespace BECore {
 
         /// `sceneEditor.addNodeFile`: the node file @p ref as an instance at the top of the active scene, where the file puts it, selected and revealed
         void AddNodeFile(StringView ref);
+
+        /// `sceneEditor.selectNode`: the node at @p path of the active scene is selected and revealed, as a SelectSceneNodeRequestEvent does; a path with no node
+        /// behind it is one toast and a warning
+        void SelectNodeByPath(StringView path);
 
         /// `sceneEditor.newNodeFile`: the primary selected node becomes the node file @p ref and an instance of it, one step; without a @p ref the dialog opens for it
         void NewNodeFile(StringView ref);
@@ -257,7 +283,7 @@ namespace BECore {
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnFieldHelpSaved(const FieldHelpSavedEvent& event);
 
-        /// Answers the Add Node dialog: the parent of the new node is revealed, when the scene is the active one
+        /// Answers the Add Node dialog: the new node is revealed and becomes the selection, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
         /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change is a UIRectEditEvent like the inspector's and tells whether the layout
@@ -278,8 +304,8 @@ namespace BECore {
         /// The breadcrumbs of the primary node at the top of the inspector, nothing without a selection; a click on an ancestor selects and reveals it
         void DrawSelectionPath(Scene& scene);
 
-        /// Takes what the hierarchy panel asked for in the last Draw(): the forgotten UI selection of a removed subtree, the "Add Node" dialog (asked of
-        /// `SceneDialogsModel` by SceneAddNodeRequestEvent)
+        /// Takes what the hierarchy panel asked for in the last Draw(): the forgotten UI selection of a removed subtree, the deletion of the selection, the
+        /// "Add Node" dialog (asked of `SceneDialogsModel` by SceneAddNodeRequestEvent)
         void ApplyHierarchyAnswers(Scene& scene);
 
         /// Lets go of the nodes of the local scene and tells the other panels so: the editor has entered remote mode
@@ -292,6 +318,8 @@ namespace BECore {
         /// inspectors in it, disabled for a locked node; in remote mode the list of `RemoteSceneView`. Drawn directly when no inspector bar is registered, so a game
         /// without its asset line keeps the component list. What a card changes and its "Remove" are steps of the edit history (SceneEditorEdits)
         void DrawComponents();
+        /// Opens or closes the piece as its world's card asked
+        void ApplyWorldPieceRequest(const WorldStreamingComponent& world, const WorldPieceRequest& request);
 
         /// Does what was clicked in the overrides section, on a reset arrow of a prefab field or in a card's menu of @p node, the inspected one (a revert, or an apply to
         /// the prefab with a toast of what it did), and lets go of what a change of the tree removed or made anew: the nodes that are left stay selected, and the
@@ -305,6 +333,9 @@ namespace BECore {
          * @return whether the scene file was written; false for no active scene
          */
         bool SaveScene();
+
+        /// The saver of the source of `editor_state`: the scene, or the node files that wait for a clean one
+        void SaveDocument(StringView id);
 
         /// The primary node when the active scene is the one the selection belongs to and the node is alive in its tree, else null; null in remote mode. The models of the
         /// panel assets are updated before this widget, so its own Update has not yet dropped a node that died or a scene that was replaced
@@ -320,7 +351,7 @@ namespace BECore {
         SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
         SceneEditCapture _ropeCapture;                // the same for a drag of the handle of a rope's pin
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
-        Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
+        Vector<uint64_t> _selectionToRestore;         // between the two restore events
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};
@@ -329,6 +360,9 @@ namespace BECore {
         NodeFileSync* _nodeFileSync = nullptr;                 // null: the program's
         NodeFileImages* _nodeFileImages = nullptr;             // null: the program's
         Vector<SceneNode*> _boxHits;                           // the nodes of a rubber band, kept for its capacity
+        Vector<ScenePick::Hit> _clickHits;                     // what lies under a click, kept for its capacity
+        Vector<SceneNode*> _clickStack;                        // the nodes a repeated click goes through, the same
+        uint64_t _clickedNodeId = 0;                           // the runtime id of the node the last plain click gave
         Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs
         Vector<SceneNode*> _announcedNodes;                    // what SceneSelectionChangedEvent last told
         const Scene* _announcedNodesScene = nullptr;
@@ -355,6 +389,7 @@ namespace BECore {
         bool _controlRegistered = false;
         PanelSlotHandle _componentsSlot;  // the same for the inspector bar's slot
         EditorPanelHandle _panelHandle;   // the workspaces open and close the panel through it
+        PanelCatalogHandle _catalogHandle;
     };
 
 }  // namespace BECore

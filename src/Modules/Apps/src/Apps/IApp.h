@@ -7,6 +7,8 @@
 namespace BECore {
 
     class IControllableApp;
+    class IDeserializer;
+    class ISerializer;
 #if BE_WITH_EDITOR
     class AppEditorTools;
 #endif
@@ -22,7 +24,7 @@ namespace BECore {
      *                (GetSceneName()) is set active in SceneManager just before, except
      *                in a Play of an app that says PlaysOpenScene().
      *   - Stop()   — called before another app becomes active.
-     *   - Reset()  — restart a session without changing the active scene.
+     *   - Reset()  — restart a session; which scene is shown after it is the app's choice.
      */
     class IApp : public RefCounted {
         BE_CLASS(IApp, FACTORY_BASE)
@@ -34,7 +36,7 @@ namespace BECore {
         virtual PoolString GetName() const = 0;
 
         /// Name of the Scene (in config/SceneConfig.xml) the app wants active. Empty (the default) is an app with no scene of its own: a switch to it and a Play of
-        /// it keep the open scene, `list_apps` writes an empty `scene`, and the export and the Scenes panel count no scene as its own
+        /// it keep the open scene, `list_apps` writes an empty `scene`, and the export and the scene switcher count no scene as its own
         virtual PoolString GetSceneName() const {
             return {};
         }
@@ -53,6 +55,23 @@ namespace BECore {
         /// from outside. The engine asks through this call instead of casting, so it never names a concrete app.
         virtual IControllableApp* AsControllable() {
             return nullptr;
+        }
+
+        /// For a state dump (`BECore/Dump/CLAUDE.md`): writes what the app holds outside its nodes, the UI variables and the windows, and answers true.
+        /// False (the default) is an app without the hook, and nothing it wrote is kept
+        virtual bool SaveRunState(ISerializer& /*serializer*/) {
+            return false;
+        }
+
+        /**
+         * @brief Takes back what SaveRunState() wrote, on a load of a state dump; false when the app does not take it
+         *
+         * Called after the scenes, the clock, the UI variables and the windows stand, so after `ScenesRestoredEvent`: pointers into a scene are
+         * already looked up again. The data comes from a file and is untrusted. The reader is strict, and what it finds wrong may show only
+         * after the return (an element nobody read). A false or a reader error is a row of the answer of `state_load`; the rest stays loaded.
+         */
+        virtual bool LoadRunState(IDeserializer& /*deserializer*/) {
+            return false;
         }
 
 #if BE_WITH_EDITOR

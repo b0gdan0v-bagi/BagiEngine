@@ -71,6 +71,18 @@ namespace BECore::Tests {
         EXPECT_GT(specular.x, 0.0f);
     }
 
+    TEST(PbrShadingTest, ATranslucentSurfacePassesItsDiffuseShareOfALightBehindItAlone) {
+        PbrSurface surface = Dielectric(1.0f);
+        const Vec3 behind = Vec3{0.3f, -1.0f, 0.2f}.Normalized();
+        const Vec3 passed = PbrTransmissionResponse(surface, kUp, behind, 0.5f);
+        EXPECT_NEAR(passed.x, surface.albedo.x * 0.5f * -behind.y, kNear);
+        EXPECT_NEAR(passed.y, surface.albedo.y * 0.5f * -behind.y, kNear);
+        EXPECT_EQ(PbrTransmissionResponse(surface, kUp, -behind, 0.5f), Vec3{}) << "a light on the viewer's side passes nothing";
+
+        surface.metallic = 1.0f;
+        EXPECT_EQ(PbrTransmissionResponse(surface, kUp, behind, 0.5f), Vec3{}) << "a metal has no diffuse to pass";
+    }
+
     TEST(PbrShadingTest, SmoothSurfacePeaksAtTheMirrorDirectionAndRoughOneIsFlat) {
         const Vec3 toViewer = Direction(0.5f, 0.0f);
         const Vec3 mirror = Direction(0.5f, std::numbers::pi_v<float>);
@@ -203,9 +215,9 @@ namespace BECore::Tests {
         EXPECT_NEAR(PbrEmission(PbrSurface{}, {1.0f, 1.0f, 1.0f}).Length(), 0.0f, kNear);
     }
 
-    TEST(PbrShadingTest, CompileTimeChecks) {
-        static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);
-        static_assert(PbrSpecularF0(PbrSurface{}).x == kDielectricF0);
-    }
+    static_assert(PbrDiffuseColor(PbrSurface{}).x == 1.0f);
+    static_assert(PbrSpecularF0(PbrSurface{}).x == kDielectricF0);
+
+    TEST(PbrShadingTest, CompileTimeChecks) {}
 
 }  // namespace BECore::Tests

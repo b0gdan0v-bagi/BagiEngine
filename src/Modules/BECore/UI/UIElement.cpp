@@ -1,14 +1,17 @@
 #include "UIElement.h"
 
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Memory/FrameAllocator.h>
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
+#include <BECore/UI/UIStatesComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITooltipComponent.h>
@@ -53,15 +56,41 @@ namespace BECore {
         return nullptr;
     }
 
+    const UIElement* UIElement::FindParentOf(const UIElement& searched) const {
+        for (const auto& child : children) {
+            if (child.Get() == &searched) {
+                return this;
+            }
+            if (const UIElement* found = child->FindParentOf(searched)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
     bool UIElement::HasInSubtree(const UIElement& searched) const {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->HasInSubtree(searched)) {
                 return true;
             }
         }
+        return false;
+    }
+
+    bool UIElement::FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path) {
+        path.push_back(IntrusivePtr<UIElement>(this));
+        if (this == &searched) {
+            return true;
+        }
+        for (const auto& child : GetShownChildren()) {
+            if (child->FindPathTo(searched, path)) {
+                return true;
+            }
+        }
+        path.pop_back();
         return false;
     }
 
@@ -81,6 +110,65 @@ namespace BECore {
         }
     }
 
+    void UIElement::Recycle() {
+        ++recycleStamp;
+        hovered = false;
+        pressed = false;
+        _lookBlend.Reset();
+        _opacityBlend.Reset();
+        if (!_states.empty()) {
+            _states.clear();
+            CoreManager::GetUIEnvironment().NoteStatesChanged();
+        }
+        if (HasPopupChildren()) {
+            ClosePopup();
+        }
+        if (UIScrollView* view = AsScrollView()) {
+            view->ResetScroll();
+        }
+        for (const auto& component : components) {
+            component->OnRecycled(*this);
+        }
+    }
+
+    void UIElement::SetState(PoolString state, bool on) {
+        const auto it = eastl::find(_states.begin(), _states.end(), state);
+        if (state.Empty() || (it != _states.end()) == on) {
+            return;
+        }
+        if (on) {
+            _states.push_back(state);
+        } else {
+            _states.erase(it);
+        }
+        CoreManager::GetUIEnvironment().NoteStatesChanged();
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    bool UIElement::IsStateOn(PoolString state) const {
+        if (eastl::find(_states.begin(), _states.end(), state) != _states.end()) {
+            return true;
+        }
+        const UIStatesComponent* bound = GetComponent<UIStatesComponent>();
+        return bound && bound->IsBoundOn(state);
+    }
+
+    void UIElement::ForEachStateOn(FunctionRef<void(PoolString)> visit) const {
+        for (const PoolString state : _states) {
+            visit(state);
+        }
+        if (const UIStatesComponent* bound = GetComponent<UIStatesComponent>()) {
+            bound->ForEachBoundOn(visit);
+        }
+    }
+
+    void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        const size_t count = std::min(components.size(), from.components.size());
+        for (size_t i = 0; i < count; ++i) {
+            components[i]->BindItemTokens(*from.components[i], scope);
+        }
+    }
+
     bool UIElement::IsInteractive() const {
         if (interactive) {
             return true;
@@ -88,8 +176,20 @@ namespace BECore {
         return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->MakesInteractive(); });
     }
 
+    bool UIElement::TakesPointer() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->TakesPointer(); });
+    }
+
+    bool UIElement::HoldsPointer() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->HoldsPointer(); });
+    }
+
+    bool UIElement::ClaimsDrag(bool horizontal) const {
+        return std::any_of(components.begin(), components.end(), [this, horizontal](const auto& component) { return component->ClaimsDrag(*this, horizontal); });
+    }
+
     bool UIElement::OwnsState() const {
-        return GetComponent<UIInputClicker>() != nullptr;
+        return stateOwner || GetComponent<UIInputClicker>() != nullptr || HoldsPointer();
     }
 
     void UIElement::SetInheritedState(const UIStateLook::State* state, float duration) {
@@ -120,6 +220,12 @@ namespace BECore {
 
     template const Color& UIElement::FollowState<Color>(UIBlend<Color>&, const Color&) const;
     template const UIStateLook::Look& UIElement::FollowState<UIStateLook::Look>(UIBlend<UIStateLook::Look>&, const UIStateLook::Look&) const;
+    template const double& UIElement::FollowState<double>(UIBlend<double>&, const double&) const;
+
+    float UIElement::ShownOpacity() {
+        const double target = IRenderer::ClampOpacity(activePaint.opacity.value_or(opacity));
+        return static_cast<float>(_repaintable ? FollowState(_opacityBlend, target) : target);
+    }
 
     const UIStateLook::Look& UIElement::ShownLook(const UIStateLook::Look& target) {
         return FollowState(_lookBlend, target);
@@ -131,7 +237,7 @@ namespace BECore {
         }
         // A press that moved off the element is not shown as pressed: letting go there does nothing
         const bool checked = std::any_of(components.begin(), components.end(), [this](const auto& component) { return component->IsChecked(*this); });
-        return {hovered, pressed && hovered, IsDisabled(), selected, checked};
+        return {hovered, (pressed && hovered) || held, IsDisabled(), selected, checked};
     }
 
     bool UIElement::IsDisabled() const {
@@ -142,19 +248,39 @@ namespace BECore {
         return clicker && clicker->disabled;
     }
 
+    const String* UIElement::GetTextOverride() const {
+        for (const auto& component : components) {
+            if (const String* text = component->GetTextOverride(*this)) {
+                return text;
+            }
+        }
+        return nullptr;
+    }
+
     const String& UIElement::GetTooltipText() const {
         static const String none;
         const UITooltipComponent* tooltip = GetComponent<UITooltipComponent>();
         return tooltip ? tooltip->text : none;
     }
 
+    UIStateLook::Look UIElement::GetBaseLook() const {
+        UIStateLook::Look look{box, activePaint.color.value_or(color), {}};
+        activePaint.ApplyTo(look.box);
+        look.gradientEnd = look.box.gradientColor;
+        return look;
+    }
+
     UIStateLook::Look UIElement::GetStateLook() const {
-        return UIStateLook::ResolveBox(box, color, {hoverColor, pressedColor, disabledColor, selectedColor}, GetVisualState(), GetStateAccent());
+        const UIStateLook::Look base = GetBaseLook();
+        const UIStateLook::Colors stateColors{activePaint.hoverColor.value_or(hoverColor), activePaint.pressedColor.value_or(pressedColor), activePaint.disabledColor.value_or(disabledColor),
+                                              activePaint.selectedColor.value_or(selectedColor)};
+        return UIStateLook::ResolveBox(base.box, base.fill, stateColors, GetVisualState(), GetStateAccent());
     }
 
     Color UIElement::GetStateAccent() const {
         const UIElement* source = FindAccentSource(*this);
-        return source ? source->GetComponent<UITextComponent>()->textColor : kWhite;  // white: the accent of a box without a caption
+        // White: the accent of a box without a caption
+        return source ? source->activePaint.textColor.value_or(source->GetComponent<UITextComponent>()->textColor) : kWhite;
     }
 
     void UIElement::ResolveAccentTheme(UIThemes& themes) {
@@ -165,7 +291,11 @@ namespace BECore {
     }
 
     bool UIElement::GivesStateLook() const {
-        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->GivesStateLook(); });
+        if (std::any_of(components.begin(), components.end(), [](const auto& component) { return component->GivesStateLook(); })) {
+            return true;
+        }
+        // A clicker that reaches here has `stateLook="false"`, which keeps the box of a row still too
+        return stateOwner && !GetComponent<UIInputClicker>();
     }
 
     void UIElement::DrawStateBox(IRenderer& renderer) {
@@ -190,6 +320,19 @@ namespace BECore {
         }
     }
 
+    bool UIElement::DrawsOverSubtree() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->DrawsOverSubtree(); });
+    }
+
+    void UIElement::DrawComponentsOverSubtree(IRenderer& renderer) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->DrawsOverSubtree()) {
+                component->DrawOverSubtree(renderer, *this);
+            }
+        }
+    }
+
     void UIElement::ResolveTheme(UIThemes& themes) {
         if (!IsThemeStale(themes.GetVersion())) {
             return;
@@ -205,6 +348,7 @@ namespace BECore {
         themes.Resolve(disabledColor);
         themes.Resolve(selectedColor);
         box.ResolveTheme(themes);
+        activePaint.ResolveTheme(themes);
         for (const auto& component : components) {
             component->ApplyTheme(themes);
         }
@@ -231,6 +375,44 @@ namespace BECore {
         }
     }
 
+    void UIElement::OnPointerOver(float x, float y) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnPointerOver(*this, x, y);
+        }
+    }
+
+    void UIElement::OnPointerOut() {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnPointerOut(*this);
+        }
+    }
+
+    void UIElement::OnHold(uint32_t which, float x, float y) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnHold(*this, which, x, y);
+        }
+    }
+
+    void UIElement::OnHoldEnd(uint32_t which) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnHoldEnd(*this, which);
+        }
+    }
+
+    bool UIElement::OnWheel(float x, float y, float dx, float dy) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->OnWheel(*this, x, y, dx, dy)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void UIElement::DrawBox(IRenderer& renderer, const UIBoxStyle& boxStyle, const Color& fill, const Color& gradientEnd) {
         DrawBoxIn(renderer, rect, boxStyle, fill, gradientEnd);
     }
@@ -252,18 +434,13 @@ namespace BECore {
             return;
         }
         const float pixelsPerUnit = renderer.GetViewTransform().scale;
-        FrameVector<GeometryVertex> vertices;
-        FrameVector<int> indices;
+        // Scratch, not the frame arena: the mesh dies with this call, and one of a shadowed box is large
+        const ScratchScope scratch;
+        ArenaVector<GeometryVertex> vertices;
+        ArenaVector<int> indices;
         {
             BE_PROFILE_SCOPE("UIElement::DrawBoxIn");
-            // Each appender draws nothing for a colour with no alpha, so the order is all that is decided here
-            UIBoxMesh::AppendShadow(vertices, indices, area, boxStyle.cornerRadius, boxStyle.shadow, pixelsPerUnit, detail);
-            UIBoxMesh::AppendShadow(vertices, indices, area, boxStyle.cornerRadius, boxStyle.glow, pixelsPerUnit, detail);
-            UIBoxMesh::AppendFill(vertices, indices, area, boxStyle.cornerRadius, fill, boxStyle.MakeGradient(gradientEnd), pixelsPerUnit);
-            if (boxStyle.borderWidth > 0.0f) {
-                UIBoxMesh::AppendBorder(vertices, indices, area, boxStyle.cornerRadius, boxStyle.borderWidth, boxStyle.borderColor, pixelsPerUnit);
-            }
-            UIBoxMesh::AppendHighlight(vertices, indices, area, boxStyle.cornerRadius, boxStyle.highlight, pixelsPerUnit);
+            UIBoxMesh::AppendBox(vertices, indices, area, boxStyle.MakePaint(fill, gradientEnd), pixelsPerUnit, detail);
         }
         if (!vertices.empty()) {
             renderer.DrawGeometry(nullptr, vertices, indices, 0.0f, 0.0f);
@@ -294,7 +471,13 @@ namespace BECore {
             DrawStateBox(renderer);
             return;
         }
-        DrawBox(renderer, box, color, box.gradientColor);
+        if (!_repaintable) {
+            // No variant paints it, so the authored box is the look, with no copy of it each draw
+            DrawBox(renderer, box, color, box.gradientColor);
+            return;
+        }
+        const UIStateLook::Look& look = ShownLook(GetBaseLook());
+        DrawBox(renderer, look.box, look.fill, look.gradientEnd);
     }
 
     UIContentFit UIElement::CheckContent(float width, float height, float scale) const {

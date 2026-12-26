@@ -12,7 +12,7 @@ namespace BECore {
         ReloadModel();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddModel(*this, {});
+            _motionOwner = _system->AddModel(*this, {});
         }
     }
 
@@ -21,6 +21,11 @@ namespace BECore {
             _system->RemoveModel(*this, {});
             _system = nullptr;
         }
+    }
+
+    void ModelRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_model);
+        assets.push_back(_materialPath);
     }
 
     void ModelRendererComponent::OnPropertyWritten(StringView field) {

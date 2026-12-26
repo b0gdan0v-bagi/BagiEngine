@@ -36,6 +36,7 @@ namespace BECore::Tests {
 
         constexpr StringView kWaterPath = "assets/materials/water.material.xml";
         constexpr const char* kWaterFile = "assets/materials/water.material.xml";
+        constexpr const char* kProbeModel = "assets/probe.glb";
         constexpr const char* kShader = "InspectorWater";
         constexpr int kDragFrames = 4;
         constexpr int kDragPixels = 20;
@@ -266,6 +267,24 @@ namespace BECore::Tests {
             UseRenderer(_device);
         }
 
+        /// Puts a model of two surfaces into the resource cache under a file the picker lists
+        void OfferModel() {
+            WriteFile(_dir / kProbeModel, "not read by the test");
+            ModelData data;
+            for (int surface = 0; surface < 2; ++surface) {
+                data.meshes.emplace_back().primitives.emplace_back().mesh = MakeUnitCube();
+                data.nodes.emplace_back().mesh = static_cast<uint32_t>(surface);
+            }
+            Cache(kProbeModel, ModelResource::Create(PoolString::Intern(StringView(kProbeModel)), std::move(data)));
+            SetAssetPickerFileSystem(&_fileSystem);
+        }
+
+        /// Picks what OfferModel() put there, with the shape `Model` chosen
+        void PickOfferedModel() {
+            Click(kWaterPath, "previewModel");
+            ClickAnywhere("##assets/probe.glb");
+        }
+
         /// The 3D draws of one more frame
         const Vector<RecordedDraw>& Drawn() {
             _device->NewFrame();
@@ -365,7 +384,7 @@ namespace BECore::Tests {
         MaterialInspectorView view;
         EXPECT_TRUE(view.Sync(*document));
         EXPECT_FALSE(view.Sync(*document)) << "nothing moved";
-        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength"}));
+        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength", "translucency"}));
         EXPECT_EQ(Textures(view), (Vector<String>{"baseColor", "normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"}));
         EXPECT_EQ(view.GetShaderNames(), (Vector<ShaderId>{PoolString::Intern(StringView(kShader))}));
         EXPECT_TRUE(view.GetShaderError().empty());
@@ -486,6 +505,22 @@ namespace BECore::Tests {
         Close(kWaterPath);
         EXPECT_EQ(DrawnRed(), before);
         Release();
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AWindowCollapsedMidGestureGivesTheDocumentBack) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const float before = DrawnRed();
+        ASSERT_NO_FATAL_FAILURE(DragRed());
+        ASSERT_NE(DrawnRed(), before);
+
+        ImGui::SetWindowCollapsed(Require(_widget->GetHost().Find(kWaterPath)).title.c_str(), true);
+        Settle();
+        EXPECT_EQ(DrawnRed(), before);
+        Release();
+
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(Inspector().HasUnsavedEdits());
     }
 
     TEST_F(MaterialAssetInspectorTest, AWriteByAnotherWriterDuringAGestureWins) {
@@ -638,6 +673,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u);
     }
 
+    TEST_F(MaterialAssetInspectorTest, AWrapIsPickedOnATextureOfAPathAndOutlivesAPickOfAnother) {
+        Write(R"(<Material shader="InspectorWater"><textures>
+          <item name="baseColor" texturePath="assets/old.png"/>
+          <item name="foam" spriteId="Foam"/>
+        </textures></Material>)");
+        WriteFile(_dir / "assets" / "probe.png", "not read by the test");
+        SetAssetPickerFileSystem(&_fileSystem);
+        Open(kWaterPath);
+        EXPECT_EQ(_index.FindById(ImHashStr("Wrap U", 0, RowId("foam_wrap"))), nullptr) << "a sprite reads no wrap";
+
+        PickAt(ImHashStr("Wrap V", 0, RowId("baseColor_wrap")), "Repeat");
+        ClickAnywhere("baseColor_texture");
+        ClickAnywhere("##assets/probe.png");
+
+        ASSERT_EQ(Asset().textures.size(), 2u);
+        const MaterialTexture& base = Asset().textures.front();
+        EXPECT_EQ(base.texturePath.ToStringView(), "assets/probe.png");
+        EXPECT_EQ(base.wrapU, TextureWrap::Clamp);
+        EXPECT_EQ(base.wrapV, TextureWrap::Repeat);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
+    }
+
     TEST_F(MaterialAssetInspectorTest, ASteadyFrameAllocatesNothing) {
         Write(kOwnShader);
         Open(kWaterPath);
@@ -668,15 +725,7 @@ namespace BECore::Tests {
 
     TEST_F(MaterialAssetInspectorTest, APickedModelShowsTheMaterialInPlaceOfAShape) {
         Write(kPlain);
-        constexpr const char* kProbe = "assets/probe.glb";
-        WriteFile(_dir / kProbe, "not read by the test");
-        ModelData data;
-        for (int surface = 0; surface < 2; ++surface) {
-            data.meshes.emplace_back().primitives.emplace_back().mesh = MakeUnitCube();
-            data.nodes.emplace_back().mesh = static_cast<uint32_t>(surface);
-        }
-        Cache(kProbe, ModelResource::Create(PoolString::Intern(StringView(kProbe)), std::move(data)));
-        SetAssetPickerFileSystem(&_fileSystem);
+        OfferModel();
         UseRecordingRenderer();
         Open(kWaterPath);
 
@@ -684,8 +733,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows(MaterialPreview::kNoModel));
         EXPECT_FALSE(Picture().has_value());
 
-        Click(kWaterPath, "previewModel");
-        ClickAnywhere("##assets/probe.glb");
+        PickOfferedModel();
 
         EXPECT_TRUE(Picture().has_value());
         EXPECT_EQ(Drawn().size(), 2u);
@@ -884,6 +932,23 @@ namespace BECore::Tests {
         Write(kOwnShader);
         UseRenderer(New<QuietFrameDevice>());
         Open(kWaterPath);
+        Settle();
+        ASSERT_TRUE(Picture().has_value());
+
+        ExpectNoAllocations([this] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+    TEST_F(MaterialAssetInspectorTest, ASteadyFrameWithAPickedModelAllocatesNothing) {
+        Write(kPlain);
+        OfferModel();
+        UseRenderer(New<QuietFrameDevice>());
+        Open(kWaterPath);
+        ASSERT_NO_FATAL_FAILURE(PickShape("Model"));
+        PickOfferedModel();
         Settle();
         ASSERT_TRUE(Picture().has_value());
 

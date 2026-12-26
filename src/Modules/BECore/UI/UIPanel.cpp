@@ -1,6 +1,7 @@
 #include "UIPanel.h"
 
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UINineSlice.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UIPanel.gen.hpp>
@@ -33,6 +34,13 @@ namespace BECore {
             if (!piece.destination.IsEmpty()) {
                 renderer.DrawTexture(*texture, &piece.source, piece.destination.x, piece.destination.y, piece.destination.w, piece.destination.h, spriteTint);
             }
+        }
+    }
+
+    void UIPanel::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        UIElement::BindItemTokens(from, scope);
+        if (const auto* part = from.Cast<UIPanel>()) {
+            scope.BindData(part->sprite, sprite);
         }
     }
 

@@ -81,9 +81,9 @@ def moves(monkeypatch):
 
 def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(moves):
     result = editor_frames.measure(StubSession(moves), args_of())
-    assert [entry[0] for entry in moves][:11] == ["play", "reset", "step", "widen_left_dock", "open_panel", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
+    assert [entry[0] for entry in moves][:11] == ["play", "reset", "step", "open_panel", "widen_left_dock", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
     assert moves[:2] == [("play", None), ("reset", {"scene": "sprites", "count": 500})]
-    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "App Panel"]
+    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "File Changes"]
     assert ("select_node", "Run") in moves and ("open_component", "TransformComponent") in moves
     assert moves[9][1] == [{"type": "move", "x": -10.0, "y": -10.0}]
     steps = [entry[1] for entry in moves if entry[0] == "step"]
@@ -92,12 +92,12 @@ def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(mov
     assert stats == [240, 60]  # none for the warm-up, exactly the chunk each
     assert moves.index(("frame_stats", {"frames": 240})) > moves.index(("step", 120))
     assert result["frames"] == 300 and result["warmup"] == 120 and result["scene"] == "sprites" and result["count"] == 500
-    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "App Panel"] and result["workMsP50"] == 1.0
+    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "File Changes"] and result["workMsP50"] == 1.0
 
 
 def test_a_panel_that_is_not_drawn_at_the_end_is_an_error(moves, monkeypatch):
-    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "App Panel")
-    with pytest.raises(SessionError, match="App Panel"):
+    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "File Changes")
+    with pytest.raises(SessionError, match="File Changes"):
         editor_frames.measure(StubSession(moves), args_of())
 
 
@@ -171,7 +171,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
     line = capsys.readouterr().out.strip().splitlines()
     assert len(line) == 1 and line[0].startswith("{") and '"workMsP50"' in line[0]
     assert seen["editor"] is True and seen["window"] == "1920x1080"
-    assert seen["extra"] == ["--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
+    assert seen["extra"] == ["--draw-steps", "--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
     assert seen["folder"] and not Path(seen["folder"]).exists()  # a temporary folder, gone at the end
     assert editor_frames.EDITOR_DIR_VARIABLE not in editor_frames.os.environ
 
@@ -192,9 +192,9 @@ def test_no_node_means_no_component_either(moves):
 
 def test_a_game_gets_no_stress_flags_but_its_own():
     game = args_of(reset={"seed": 1}, count=None, app_flag=["--lang=en"])
-    assert editor_frames.app_flags(game) == ["--lang=en"]
+    assert editor_frames.app_flags(game) == ["--draw-steps", "--lang=en"]
     stress = args_of(app_flag=["--lang=en"])
-    assert editor_frames.app_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
+    assert editor_frames.app_flags(stress) == ["--draw-steps", "--stress-scene=sprites", "--stress-count=500", "--lang=en"]
 
 
 @pytest.mark.parametrize("given", [["--reset", "[1]"], ["--reset", "{}", "--count", "5"], ["--reset", "not json"]])

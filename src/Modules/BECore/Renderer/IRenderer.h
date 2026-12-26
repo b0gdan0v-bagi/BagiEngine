@@ -37,6 +37,9 @@ namespace BECore {
         Vector<uint8_t> rgba;
     };
 
+    /// IRenderer::DecodeImage() without the renderer
+    using ImageDecodeFunction = std::expected<PixelBuffer, String> (*)(Span<const uint8_t> encoded, uint32_t maxSide);
+
     /// The image, or why it could not be taken
     using CaptureResult = std::expected<PixelBuffer, String>;
     using CaptureCallback = MoveOnlyFunction<void(CaptureResult)>;
@@ -94,6 +97,13 @@ namespace BECore {
         // (a backend that has a present to pace implements it).
         virtual void SetUncapped(bool /*uncapped*/) {}
 
+        // Nobody will look at the next frame's picture: the backend may leave the back buffer unrasterised and not present it. Called before
+        // BeginFrame(), holds until that frame's present, and a pending back buffer capture wins over it. Only the pixels of the window are
+        // left out: render targets, textures and the draw counters are as ever. A back buffer capture asked in a skipped frame after a draw was
+        // dropped, or while a target is bound, is answered by the next frame. The default draws every frame. Not BE_FUNCTION: how a run
+        // paints is the application's choice, not a control client's.
+        virtual void SetPictureSkipped(bool /*skipped*/) {}
+
         BE_FUNCTION virtual bool Initialize(IMainWindow& window) = 0;
         BE_FUNCTION virtual void Destroy() = 0;
         // Starts the frame and names the colour the back buffer starts it with. The application calls it once per frame, before anything
@@ -148,6 +158,12 @@ namespace BECore {
         // are allocated. Decoded by the renderer because BECore links no decoder: the default, for a renderer without one, is an error.
         [[nodiscard]] virtual std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide);
 
+        // DecodeImage() for a pool thread: a function that reads nothing of the renderer, so it may run whatever becomes of this one. Null for a
+        // renderer that decodes on no other thread.
+        [[nodiscard]] virtual ImageDecodeFunction GetPoolImageDecoder() const {
+            return nullptr;
+        }
+
         // A texture whose bytes are numbers and not colours (a normal map): the layout of CreateTexture(), sampled as it is, with the whole
         // mip chain averaged as numbers (TexelContent::Data). Empty as there, and from the default: only a renderer with 3D reads such data.
         [[nodiscard]] virtual IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height);
@@ -165,6 +181,7 @@ namespace BECore {
         // A target of @p format that a 3D pass draws into and a later pass samples (IGpuDevice::SetTargetTexture()); CreateRenderTarget() is
         // ColorFormat::Output. Null for a renderer without a GPU device, for a format its device lacks (IGpuDevice::SupportsColorFormat()) and for
         // a zero size; not shown in ImGui. ColorFormat::Output is the 8-bit sRGB target that the 3D post chain draws between its LDR passes.
+        // A target of another format is no SetRenderTarget() target: every backend refuses it (the 2D pipelines have the output's format).
         // Not BE_FUNCTION: an engine call, not a control API one.
         [[nodiscard]] virtual IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t /*width*/, uint32_t /*height*/, ColorFormat /*format*/) {
             return {};
@@ -173,8 +190,8 @@ namespace BECore {
         BE_FUNCTION virtual void UnsetRenderTarget() = 0;
 
         // The colour the output starts the frame with, under the 3D pass: the colour of BeginFrame() for the back buffer, the pending Clear()
-        // colour of a bound target. Renderer3D clears its HDR target to it, so a tonemapped scene and an untouched output agree on the background.
-        // The default, for a renderer that does not keep it, is opaque black.
+        // colour of a bound target. Renderer3D clears a target of its own (HDR, upscale) to it when the caller's pass loads and does not clear, so a tonemapped scene and an untouched output agree on
+        // the background. The default, for a renderer that does not keep it, is opaque black.
         [[nodiscard]] virtual Color GetOutputClearColor() const {
             return Color{0, 0, 0, 255};
         }
@@ -184,19 +201,26 @@ namespace BECore {
         virtual float GetOutputWidth() const = 0;
         virtual float GetOutputHeight() const = 0;
 
-        // Asks for the image of the back buffer: @p callback gets it once, on the calling thread, just before the frame being drawn is
-        // presented (from Present() or the RenderPresentEvent, not from here). A new request replaces one not yet served, whose callback gets
-        // an error. The default, for a backend that cannot read its output back, calls @p callback at once with an error.
+        // Asks for the image of the back buffer: the image is taken just before the frame being drawn is presented, and @p callback gets it once,
+        // on the calling thread, from Present() or the RenderPresentEvent, not from here. A backend that reads its output back asynchronously
+        // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error. The
+        // default, for a backend that cannot read its output back, calls @p callback at once with an error. In a skipped frame: SetPictureSkipped().
         virtual void RequestCapture(CaptureCallback callback);
 
         // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the
-        // calling thread, from Present(), at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
+        // calling thread, when RequestCapture() would, at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
         // one of either kind answers the older one with an error. A null target, a target of another backend or one whose renderer is gone is
         // answered with an error at once and replaces nothing. A GPU backend answers with an error for a target nothing has drawn into. The
         // backend keeps @p target alive until the request is answered or dropped. The default, for a backend that cannot read a target back,
         // calls @p callback at once with an error.
         // Not BE_FUNCTION, like RequestCapture() (a callback).
         virtual void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback);
+
+        // How many frames after the Present() that took its image a capture's callback can still come: 0 for a backend that calls it from
+        // Present(). Whoever waits for a capture waits this long and no longer
+        [[nodiscard]] virtual uint32_t GetMaxCaptureDelayFrames() const {
+            return 0;
+        }
 
         // How the draws combine with the target (BlendMode.h; Alpha by default). State of the interface, like the view transform. Whoever sets
         // another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.
@@ -292,6 +316,13 @@ namespace BECore {
             if (_countersPaused == 0) {
                 _counters.culledInstances += instances;
                 _counters.culledShadowInstances += shadowInstances;
+            }
+        }
+
+        /// Counts the instances of instance sets a 3D renderer drew into a picture (RenderCounters), unless the counters are paused
+        void CountGrouped(uint32_t instances) {
+            if (_countersPaused == 0) {
+                _counters.groupedInstances += instances;
             }
         }
 
@@ -468,6 +499,10 @@ namespace BECore {
 
     /// The GPU device of @p renderer, or the renderer's name and why it has none, for the caller to log once instead of drawing a blank screen
     [[nodiscard]] std::expected<IGpuDevice*, String> RequireGpuDevice(IRenderer& renderer);
+
+    /// Logs that @p subject cannot draw in 3D because @p renderer has no GPU device: an Error, but Info behind a headless window, where a run
+    /// has no device by design. The caller says it once.
+    void LogNoGpuDevice(StringView subject, const IRenderer& renderer);
 
     /// Stops a renderer counting its draws for the length of a scope
     class ScopedRenderCountersPause {

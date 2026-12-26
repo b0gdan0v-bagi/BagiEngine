@@ -14,7 +14,8 @@ namespace BECore {
     inline constexpr bool kProfilerStatsBuild = BE_PROFILER_STATS != 0;
 
     /// The chord that shows and hides the profiler's views: Ctrl+Shift+P (left or right Ctrl and Shift; the overlay in Play mode,
-    /// the Profiler panel in the editor). Read from the raw SDL event like Ctrl+Shift+E (RunMode.h), so it also works over a text field.
+    /// the Profiler panel in the editor). Read from the raw SDL event like Ctrl+Shift+E (RunMode.h), so it also works over a text field,
+    /// and ignored with it where the developer chords are off (WidgetManager::AllowsDeveloperChords).
     inline constexpr SDL_Keycode kProfilerToggleKey = SDLK_P;
 
     /// True for the key-down of the chord (@p key and @p mod as in SDL_KeyboardEvent) that is not a key repeat; Alt or the GUI key

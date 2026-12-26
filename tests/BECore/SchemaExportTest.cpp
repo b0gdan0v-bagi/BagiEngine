@@ -317,6 +317,11 @@ namespace BECore::Tests {
             EXPECT_EQ(StringOf(type, "object"), String(name));
         }
 
+        const JsonDoc rect = DocOf(*MakeTypeSchemaDesc(DescribeType<Rect>()));
+        EXPECT_EQ(String(Member(rect, "members").Raw()), R"(["x","y","w","h"])");
+        const JsonDoc matrix = DocOf(*MakeTypeSchemaDesc(DescribeType<Mat4d>()));
+        EXPECT_FALSE(matrix.Root().Find("members").has_value()) << "a matrix is no math value by name";
+
         const JsonDoc list = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<Color>>()));
         EXPECT_EQ(StringOf(Member(list, "element"), "object"), "Color");
 

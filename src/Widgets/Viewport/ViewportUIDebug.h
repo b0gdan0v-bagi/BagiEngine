@@ -62,9 +62,11 @@ namespace BECore {
          *
          * The row under the pointer is outlined in the viewport on the next Draw(), the row of the finding under the pointer in the viewport is highlighted; a click on a row emits
          * SelectUIElementRequestEvent with the node of the canvas and the element at fault. Needs an ImGui frame outside the viewport's window.
+         * In the Desktop layout the window stands, each time it appears, with its top right corner at @p topRight (none: where ImGui puts it), so it covers nothing above that point;
+         * a docked one stays docked.
          * @return false when the user closed the window (the caller clears the overlay flag)
          */
-        bool DrawFindingsWindow();
+        bool DrawFindingsWindow(const Optional<ImVec2>& topRight);
 
         /// The tooltip of the finding under the pointer at the last Draw(); false when there is none. A finding wins over every other tooltip of the viewport.
         bool ShowFindingTooltip();
@@ -120,8 +122,9 @@ namespace BECore {
         bool _allFindings = false;                           // the findings overlay was on at the last Draw()
         Optional<HoverElement> _hoverElement;
         Optional<HoverFinding> _hoverFinding;
-        Optional<HoverFinding> _listHover;  // the row of the findings window under the pointer, outlined by the next Draw()
-        Vector<UIVariantSource> _sources;   // the scratch of the element tooltip
+        Optional<HoverFinding> _listHover;      // the row of the findings window under the pointer, outlined by the next Draw()
+        Vector<UIVariantSource> _sources;       // the scratch of the element tooltip
+        Vector<IntrusivePtr<UIElement>> _path;  // the same: the hovered element and its ancestors
         String _sourceText;
         String _findingText;
     };

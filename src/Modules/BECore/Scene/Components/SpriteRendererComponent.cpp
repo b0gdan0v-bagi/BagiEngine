@@ -46,6 +46,11 @@ namespace BECore {
         }
     }
 
+    void SpriteRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(CoreManager::GetTextureLibrary().FindTexturePath(_spriteId, _texturePath));
+        assets.push_back(_material.materialPath);
+    }
+
     void SpriteRendererComponent::ReloadTexture() {
         _texture.Reset();
         _pending.Reset();

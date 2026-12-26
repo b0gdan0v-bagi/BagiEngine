@@ -51,7 +51,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The "Slice sheet" section of the Sprite Library panel: a mode (a grid, or the alpha islands of the file), the fields of
+     * @brief The "Slice sheet" section of the sprite library's form: a mode (a grid, or the alpha islands of the file), the fields of
      * the mode, the names, the conflict choice, a summary of what a click would do and the button that does it. The math and the
      * rules are SpriteSheetGrid's and SpriteSheetIslands'; this holds the section's state over them, takes its fields from `Sync` (the asset's
      * `SpriteSliceView`) and draws only the overlay.
@@ -78,7 +78,7 @@ namespace BECore {
         /**
          * @brief Takes the fields of @p view for the sheet @p texturePath of @p sheetWidth x @p sheetHeight pixels.
          *
-         * The numbers are clamped and the prefix and the names cut to the old field sizes, in the view too. A change of the mode, of an island field, of
+         * The numbers are clamped and the prefix and the names cut to fit `kPrefixSize` and `kNamesSize`, in the view too. A change of the mode, of an island field, of
          * the texture or of its size clears the islands found. The plan is made again only when a field, the texture or the names in the library changed,
          * and only then are `summary`, `hasError` and `canAdd` written, so a steady call allocates nothing.
          */

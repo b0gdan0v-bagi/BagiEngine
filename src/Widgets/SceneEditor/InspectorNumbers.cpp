@@ -1,17 +1,15 @@
 #include "InspectorNumbers.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
-
-        constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
         /// The angles written last. One for all transforms: one number is edited at a time
         struct WrittenAngles {
@@ -68,7 +66,7 @@ namespace BECore {
                 return written.degrees;
             }
             // The sum turns the -0 of an axis without a turn into 0, which a field would show without a sign
-            return rotation.Normalized().ToEuler() * (1.0f / kRadiansPerDegree) + Vec3{};
+            return rotation.Normalized().ToEuler() * (1.0f / kDegreesToRadians) + Vec3{};
         }
 
         template <float Vec3::* TAxis>
@@ -97,7 +95,7 @@ namespace BECore {
             }
             degrees.*TAxis = value;
             TransformComponent& transform = TransformOf(component);
-            transform.SetRotation(Quat::FromEuler(degrees * kRadiansPerDegree));
+            transform.SetRotation(Quat::FromEuler(degrees * kDegreesToRadians));
             GetWrittenAngles() = {&component, transform.GetRotation(), degrees};
         }
 

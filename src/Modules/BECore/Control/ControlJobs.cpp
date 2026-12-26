@@ -1,37 +1,26 @@
 #include "ControlJobs.h"
 
+#include <BECore/Text/Utf8.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
 
     namespace {
 
-        /// How many bytes of @p text stay when it is cut to kMaxJobLineBytes without breaking a UTF-8 character
-        [[nodiscard]] size_t CutLength(StringView text) {
-            size_t length = std::min(text.size(), kMaxJobLineBytes);
-            if (length < text.size()) {
-                constexpr uint8_t kMask = 0xC0;
-                constexpr uint8_t kContinuation = 0x80;
-                while (length > 0 && (static_cast<uint8_t>(text[length]) & kMask) == kContinuation) {
-                    --length;
-                }
-            }
-            return length;
-        }
-
         void AssignCut(String& out, StringView text) {
-            out.assign(text.data(), CutLength(text));
+            const StringView cut = Utf8::CutToBytes(text, kMaxJobLineBytes);
+            out.assign(cut.data(), cut.size());
         }
 
         void CutInPlace(String& text) {
-            text.resize(CutLength(text));
-        }
-
-        [[nodiscard]] String StarterName(const ControlClient* client) {
-            return client != nullptr ? client->GetAuthorName() : String("engine");
+            text.resize(Utf8::CutToBytes(text, kMaxJobLineBytes).size());
         }
 
     }  // namespace
+
+    String ControlJob::GetStarterName() const {
+        return _client.Get() != nullptr ? _client->GetAuthorName() : String("engine");
+    }
 
     double ControlJob::GetElapsedSeconds() const {
         const std::chrono::steady_clock::time_point end = IsRunning() ? std::chrono::steady_clock::now() : _ended;
@@ -144,7 +133,7 @@ namespace BECore {
         job->_client = std::move(client);
         job->_started = std::chrono::steady_clock::now();
         const String id = job->_id;
-        LOG_INFO("Job {} started by {}", id, StarterName(job->_client.Get()));
+        LOG_INFO("Job {} started by {}", id, job->GetStarterName());
         ControlJob& made = *job;
         _jobs.push_back(std::move(job));
         PollJob(made);  // an operation that ended within its first frame ends here

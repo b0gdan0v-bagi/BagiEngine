@@ -3,6 +3,7 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/FrameArena.h>
+#include <BECore/ScriptSceneFixture.h>
 #include <BECore/ScriptTestTypes.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <Common/LogRecorder.h>
@@ -24,8 +25,16 @@ namespace BECore::Tests {
             local expected = {
                 _G = "", _VERSION = "", assert = "", error = "", gcinfo = "", getfenv = "", getmetatable = "", ipairs = "", newproxy = "",
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
-                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", xpcall = "",
-                bagi = "get root set",
+                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", warn = "", xpcall = "",
+                bagi = "audio charts get quality root set store takeBack theme turn vars",
+                ["bagi.audio"] = "muted setMuted setVolume volume",
+                ["bagi.charts"] = "add cell clear grid limit",
+                ["bagi.quality"] = "get set",
+                ["bagi.store"] = "clear get set",
+                ["bagi.theme"] = "get set",
+                ["bagi.turn"] = "about mul of",
+                ["bagi.vars"] = "get set",
+                input = "axis captureCursor down releaseCursor",
                 bit32 = "arshift band bnot bor btest bxor byteswap countlz countrz extract lrotate lshift replace rrotate rshift",
                 buffer = "copy create fill fromstring len readbits readf32 readf64 readi16 readi32 readi8 readstring readu16 readu32 readu8 tostring writebits writef32 writef64 writei16 writei32 writei8 writestring writeu16 writeu32 writeu8",
                 coroutine = "close create finally isyieldable resume running status wrap yield",
@@ -40,11 +49,14 @@ namespace BECore::Tests {
             local builtins = getmetatable(getfenv(0)).__index
             local differences = {}
             local seen = {}
-            for name, value in pairs(builtins) do
+            local function check(name, value)
                 seen[name] = true
                 local members = {}
                 if type(value) == "table" and name ~= "_G" then
-                    for member in pairs(value) do table.insert(members, member) end
+                    for member, inner in pairs(value) do
+                        table.insert(members, member)
+                        if name == "bagi" and type(inner) == "table" then check(name .. "." .. member, inner) end
+                    end
                     table.sort(members)
                 end
                 local listed = table.concat(members, " ")
@@ -52,6 +64,7 @@ namespace BECore::Tests {
                     table.insert(differences, name .. " = '" .. listed .. "'")
                 end
             end
+            for name, value in pairs(builtins) do check(name, value) end
             for name in pairs(expected) do
                 if not seen[name] then table.insert(differences, name .. " is gone") end
             end
@@ -75,6 +88,11 @@ namespace BECore::Tests {
             LuauVm _vm{_host};
         };
 
+        class LuauSandboxSceneTest : public ScriptSceneTest {
+        protected:
+            LuauSandboxSceneTest() : ScriptSceneTest("luaunames") {}
+        };
+
         class LuauScriptFileTest : public MountedFolderTest {
         protected:
             LuauScriptFileTest() : MountedFolderTest("luausandbox") {}
@@ -86,6 +104,28 @@ namespace BECore::Tests {
         Run(kNames);
     }
 
+    // A script cannot enumerate the members of a node, so a new one of those does not fail here
+    TEST_F(LuauSandboxSceneTest, AnInstanceHoldsTheListedMethodsAndItsNodeTheListedMembers) {
+        WriteScript("names.luau", R"(
+function S:start()
+    local methods = {}
+    for name in pairs(self) do table.insert(methods, name) end
+    table.sort(methods)
+    self:note(table.concat(methods, " "))
+    local node = self:node()
+    local members = { call = "function", callScript = "function", children = "function", component = "function", element = "function",
+        exists = "function", node = "function", parent = "function", remove = "function", worldPosition = "function",
+        name = "string", layer = "number", visible = "boolean" }
+    for name, kind in members do assert(type(node[name]) == kind, name) end
+end)");
+        Load(ScriptNode("Actor", "names.luau"));
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "clone component element emit find listen node on sceneSystem spawn");
+    }
+
     TEST_F(LuauSandboxTest, AScriptChangesNoBuiltin) {
         Run(R"(
             local builtins = getmetatable(getfenv(0)).__index
@@ -93,6 +133,18 @@ namespace BECore::Tests {
             refused(function() string.find = nil end)
             refused(function() math.pi = 3 end)
             refused(function() bagi.root = nil end)
+            refused(function() bagi.store.set = nil end)
+            refused(function() bagi.store.mine = 1 end)
+            refused(function() bagi.vars.set = nil end)
+            refused(function() bagi.vars.mine = 1 end)
+            refused(function() bagi.audio.setVolume = nil end)
+            refused(function() bagi.theme.set = nil end)
+            refused(function() bagi.quality.set = nil end)
+            refused(function() bagi.turn.of = nil end)
+            refused(function() bagi.charts.add = nil end)
+            refused(function() bagi.charts.cell = nil end)
+            refused(function() bagi.charts.mine = 1 end)
+            refused(function() input.down = nil end)
             refused(function() rawset(table, "mine", 1) end)
             refused(function() setmetatable(string, {}) end)
             refused(function() getmetatable("").__index = {} end)
@@ -200,6 +252,18 @@ namespace BECore::Tests {
         ASSERT_EQ(lines.size(), 1u);
         EXPECT_EQ(lines[0].size(), kMaxPrintLineBytes - 1);
         EXPECT_EQ(lines[0].find("tail"), String::npos);
+    }
+
+    TEST_F(LuauSandboxTest, WarnWritesAWarningLineAndSharesTheLinesOfPrint) {
+        FrameArena::Advance();
+        LogRecorder log;
+        Run("warn('no', 'door', 2) for i = 1, 500 do warn('flood') end print('late')");
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no\tdoor\t2"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"flood"}), kMaxPrintLinesPerFrame - 1);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"dropped"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Info, {"late"}), 0u);
     }
 
     TEST_F(LuauScriptFileTest, AScriptFileOverTheSizeCapIsNotRead) {

@@ -244,6 +244,9 @@ class _Worker(arena_run.Control):
         self.publish(RUNNING, now=True)
         return self.threads
 
+    def replaying(self) -> None:
+        self.before_portion()
+
     def stop_requested(self) -> bool:
         self.look()
         self.publish(RUNNING)
@@ -252,7 +255,8 @@ class _Worker(arena_run.Control):
     def played(self, context: arena_run.Context, pairs: int, seconds: float) -> None:
         self.recent.append((pairs, seconds))
         speed = self.speed()
-        if speed:
+        # The file's speed is in seed plays, and the estimates of the tasks of seeds are told from it.
+        if speed and not context.has_cases:
             try:
                 _write(self.folder.parent / SPEED_FILE, {"value": speed, "unit": context.unit, "updatedAt": _now()})
             except OSError as failure:

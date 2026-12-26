@@ -219,6 +219,72 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        /// A popup that its `visible` hides while its bool stays true; `{}` is what wraps it (nothing, or a row)
+        constexpr const char* kHiddenDialog = R"(
+<PanelAsset id="Hidden" title="Hidden">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    {}<element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog" visible="!probe.hidden">
+      <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+    </element>{}
+  </elements>
+</PanelAsset>)";
+
+        /// Popups the walk stops reaching, `probe.hidden` or `probe.flag` taking their parent away: a hidden row, a section and a tab that is not selected
+        constexpr const char* kPopupInRow = R"(
+<PanelAsset id="InRow" title="InRow">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelRow" id="line" visible="!probe.hidden">
+      <elements>
+        <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+          <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kPopupInSection = R"(
+<PanelAsset id="InSection" title="InSection">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelSection" id="folder" title="Folder" defaultOpen="true">
+      <elements>
+        <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+          <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kPopupInTab = R"(
+<PanelAsset id="InTab" title="InTab">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelTabs" id="bar">
+      <elements>
+        <element type="PanelTab" id="first" title="First" selectRequestBind="probe.hidden">
+          <elements>
+            <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+              <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelTab" id="second" title="Second" selectRequestBind="probe.flag"><elements/></element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kEnumList = R"(
+<PanelAsset id="EnumList" title="EnumList">
+  <elements>
+    <element type="PanelCombo" id="mode" bind="probe.mode" items="probe.options" width="10"/>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kDialog = R"(
 <PanelAsset id="Dialog" title="Dialog">
   <elements>
@@ -304,6 +370,36 @@ namespace BECore::Tests {
       <elements>
         <element type="PanelButton" id="first" text="Aaaa" command="probe.first"/>
         <element type="PanelButton" id="second" text="Bbbbbbbb" command="probe.second" visible="!probe.hidden"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        /// A dropdown and a button whose labels are `probe.title`; the dropdown opens at the request of `probe.dialog` and is hidden by `probe.hidden`
+        constexpr const char* kBoundLabels = R"(
+<PanelAsset id="Bound" title="Bound">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelDropdown" id="pick" text="Nothing" textBind="probe.title" openRequestBind="probe.dialog" visible="!probe.hidden">
+          <elements><element type="PanelButton" id="inside" text="Inside" command="probe.inside"/></elements>
+        </element>
+        <element type="PanelButton" id="act" icon="check" textBind="probe.title" command="probe.act"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kSpacedRow = R"(
+<PanelAsset id="Spaced" title="Spaced">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelButton" id="left" textBind="probe.title" text="Left" command="probe.left"/>
+        <element type="PanelSpacer" id="before"/>
+        <element type="PanelButton" id="middle" text="Middle" command="probe.middle"/>
+        <element type="PanelSpacer" id="after" visible="!probe.hidden"/>
+        <element type="PanelButton" id="right" text="Right" command="probe.right"/>
       </elements>
     </element>
   </elements>
@@ -583,6 +679,23 @@ namespace BECore::Tests {
             static constexpr const char* kChord = "Ctrl+Shift+O";
         };
 
+        /// A provider that says one panel is open, with no chords
+        class OneOpenPanel : public PanelChordText {
+        public:
+            explicit OneOpenPanel(StringView command) : _command(command) {}
+
+            StringView ChordOf(StringView /*command*/) override {
+                return {};
+            }
+
+            bool IsPanelOpen(StringView command) override {
+                return command == _command;
+            }
+
+        private:
+            StringView _command;
+        };
+
     }  // namespace
 
     /// The interpreter in an ImGui context of its own with no backend, driven by the mouse like a person; the host window is `##Host`
@@ -640,7 +753,7 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(kHostSize);
+            ImGui::SetNextWindowSize(ImVec2(hostWidth, kHostSize.y));
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             ImGui::Begin(kHostName, nullptr, menuBar ? (hostFlags | ImGuiWindowFlags_MenuBar) : hostFlags);
             // The caller of a `Bar` asset provides the menu bar, as the editor's host does
@@ -917,9 +1030,27 @@ namespace BECore::Tests {
             if (!record) {
                 return false;
             }
+            // The dot has the colour of text, so only the circle's square at the left of the item is looked at, not the label
             const ImU32 dot = ImGui::GetColorU32(ImGuiCol_CheckMark);
+            const float circleRight = record->minX + (record->maxY - record->minY);
             for (const ImDrawVert& vertex : ImGui::FindWindowByName(kHostName)->DrawList->VtxBuffer) {
-                if (vertex.col == dot && vertex.pos.x >= record->minX && vertex.pos.x <= record->maxX && vertex.pos.y >= record->minY && vertex.pos.y <= record->maxY) {
+                if (vertex.col == dot && vertex.pos.x >= record->minX && vertex.pos.x <= circleRight && vertex.pos.y >= record->minY && vertex.pos.y <= record->maxY) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether the menu item @p id of @p popup is drawn with a check mark: it stands in the square at the right end of the row, past every label
+        bool ItemMarked(const ImGuiWindow& popup, ImGuiID id) {
+            const Optional<ImGuiItemRecord> record = RecordOf(id);
+            EXPECT_TRUE(record.has_value()) << "item not drawn";
+            if (!record) {
+                return false;
+            }
+            const float markLeft = record->maxX - (record->maxY - record->minY);
+            for (const ImDrawVert& vertex : popup.DrawList->VtxBuffer) {
+                if (vertex.col == ImGui::GetColorU32(ImGuiCol_Text) && vertex.pos.x >= markLeft && vertex.pos.x <= record->maxX && vertex.pos.y > record->minY && vertex.pos.y < record->maxY) {
                     return true;
                 }
             }
@@ -935,6 +1066,12 @@ namespace BECore::Tests {
 
         /// The width of the text of the tooltip that shows after the mouse rests at @p point; none when no tooltip shows
         Optional<float> TooltipWidthAt(ImVec2 point) {
+            const Optional<ImVec2> size = TooltipSizeAt(point);
+            return size ? Optional<float>(size->x) : std::nullopt;
+        }
+
+        /// The size of the text of that tooltip
+        Optional<ImVec2> TooltipSizeAt(ImVec2 point) {
             ImGui::GetIO().AddMousePosEvent(point.x, point.y);
             for (int i = 0; i < kTooltipFrames; ++i) {
                 Frame();
@@ -943,7 +1080,7 @@ namespace BECore::Tests {
             if (tooltip == nullptr || !tooltip->WasActive) {
                 return std::nullopt;
             }
-            return tooltip->ContentSize.x;
+            return tooltip->ContentSize;
         }
 
         /// How many vertices of the host drawn in the text colour lie inside @p record: four per glyph that is drawn (a space draws none)
@@ -958,6 +1095,7 @@ namespace BECore::Tests {
         }
 
         bool menuBar = false;
+        float hostWidth = kHostSize.x;
         ImGuiFontBuffers buffers;
         ImGuiFonts fonts;
         InterpreterProbe probe;
@@ -1158,6 +1296,36 @@ namespace BECore::Tests {
         EXPECT_NE(probe.filter.find("cd"), String::npos);
     }
 
+    TEST_F(PanelInterpreterTest, AFieldWithTheKeyboardKeepsATextWrittenFromOutside) {
+        probe.filter = "ab";
+        Load(kInput);
+        ClickAt(Locate(Chain(HostId(), {"filter", "##filter"})));
+        Type("cd");
+
+        probe.filter = "written";
+        interpreter.NoteOutsideWrite("probe.filter");
+        Settle();
+        EXPECT_EQ(probe.filter, "written") << "the field wrote its own text back";
+
+        Type("!");
+        EXPECT_EQ(probe.filter.size(), 8u);
+        EXPECT_NE(probe.filter.find("written"), String::npos);
+    }
+
+    TEST_F(PanelInterpreterTest, TwoOutsideWritesBeforeADrawBothReachTheirFields) {
+        probe.filter = "ab";
+        Load(kInput);
+        ClickAt(Locate(Chain(HostId(), {"filter", "##filter"})));
+        Type("cd");
+
+        // The second note is of another field: it must not take the place of the first
+        probe.filter = "written";
+        interpreter.NoteOutsideWrite("probe.filter");
+        interpreter.NoteOutsideWrite("probe.title");
+        Settle();
+        EXPECT_EQ(probe.filter, "written") << "the field wrote its own text back";
+    }
+
     TEST_F(PanelInterpreterTest, AnInputOverATextLongerThanItsBufferShowsACutAtACharacterAndKeepsTheTextValid) {
         // 'é' is two bytes and the buffer holds an odd number of them, so the cut falls inside a character
         probe.filter.clear();
@@ -1355,6 +1523,66 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(PanelInterpreterTest, APopupHiddenWhileOpenClosesAndOpensAgainWhenItIsShown) {
+        const Pair<const char*, const char*> wrappers[] = {{"", ""}, {R"(<element type="PanelRow" id="line"><elements>)", "</elements></element>"}};
+        for (const auto& [before, after] : wrappers) {
+            SCOPED_TRACE(before);
+            probe.dialog = false;
+            probe.hidden = false;
+            Load(Format(kHiddenDialog, before, after));
+            const ImVec2 outside = Locate(Chain(HostId(), {"outside", "Outside"}));
+            probe.dialog = true;
+            Settle();
+            ASSERT_TRUE(AnyPopupOpen());
+
+            probe.hidden = true;
+            Settle();
+            EXPECT_FALSE(AnyPopupOpen()) << "the hidden popup stays in ImGui's stack";
+            ClickAt(outside);
+            EXPECT_EQ(lastCommand, "probe.outside");
+            lastCommand.clear();
+
+            probe.hidden = false;
+            Settle();
+            EXPECT_TRUE(AnyPopupOpen());
+            probe.dialog = false;
+            Settle();
+        }
+    }
+
+    TEST_F(PanelInterpreterTest, APopupTheWalkNoLongerReachesClosesAndOpensAgainWhenItIsReached) {
+        const auto check = [this](const char* asset, const auto& leave, const auto& comeBack) {
+            SCOPED_TRACE(asset);
+            probe.dialog = false;
+            probe.hidden = false;
+            probe.flag = false;
+            Load(asset);
+            const ImVec2 outside = Locate(Chain(HostId(), {"outside", "Outside"}));
+            probe.dialog = true;
+            Settle();
+            ASSERT_TRUE(AnyPopupOpen());
+
+            leave();
+            // A requested tab is selected from the frame after the one that answers the request
+            Settle();
+            EXPECT_FALSE(AnyPopupOpen()) << "the popup stays in ImGui's stack";
+            ClickAt(outside);
+            EXPECT_EQ(lastCommand, "probe.outside");
+            lastCommand.clear();
+
+            comeBack();
+            Settle();
+            EXPECT_TRUE(AnyPopupOpen());
+            probe.dialog = false;
+            Settle();
+        };
+        const auto setFolderOpen = [](bool open) { ImGui::FindWindowByName(kHostName)->StateStorage.SetInt(Chain(HostId(), {"folder", "Folder###folder"}), open ? 1 : 0); };
+
+        check(kPopupInRow, [this] { probe.hidden = true; }, [this] { probe.hidden = false; });
+        check(kPopupInSection, [&] { setFolderOpen(false); }, [&] { setFolderOpen(true); });
+        check(kPopupInTab, [this] { probe.flag = true; }, [this] { probe.hidden = true; });
+    }
+
     TEST_F(PanelInterpreterTest, APopupWhoseConditionCannotBeReadStaysClosed) {
         Load(Format(kDialog, "nobody.dialog"));
         Settle();
@@ -1510,6 +1738,17 @@ namespace BECore::Tests {
         Load(kControls);
         PickFromCombo(Chain(HostId(), {"choice", "##choice"}), 1, "beta");
         EXPECT_EQ(probe.choice, "beta");
+    }
+
+    TEST_F(PanelInterpreterTest, AComboOverAnEnumAndAListSetsTheEnumeratorTheRowNames) {
+        probe.options = {"Normal", "Warning", "no such name"};
+        Load(kEnumList);
+        const ImGuiID combo = Chain(HostId(), {"mode", "##mode"});
+        PickFromCombo(combo, 1, "Warning");
+        EXPECT_EQ(probe.mode, PanelTextStyle::Warning);
+
+        PickFromCombo(combo, 2, "no such name");
+        EXPECT_EQ(probe.mode, PanelTextStyle::Warning) << "a row that names no enumerator writes nothing";
     }
 
     TEST_F(PanelInterpreterTest, AComboWhoseIndexIsOutOfRangeShowsAQuestionMarkInsteadOfARowAndStillSetsAnIndex) {
@@ -1881,6 +2120,29 @@ namespace BECore::Tests {
         EXPECT_GT(listed, 0u);
     }
 
+    TEST_F(PanelInterpreterTest, ARowOfACategoryMenuIsCheckedWhileTheProviderSaysItsPanelIsOpen) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("tools", "Tools");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        const auto rowId = [&](PoolString id) {
+            const EditorCommand* const command = FindEditorCommand(id.ToStringView());
+            return CategoryRowId(*popup, *command, static_cast<size_t>(command - commands.data()), "tools");
+        };
+        const ImGuiID console = rowId(EditorCommandIds::kViewConsole);
+        const ImGuiID profiler = rowId(EditorCommandIds::kViewProfiler);
+        EXPECT_FALSE(ItemMarked(*popup, console)) << "with no provider";
+
+        OneOpenPanel open(EditorCommandIds::kViewConsole.View());
+        interpreter.SetChordText(&open);
+        Settle();
+
+        EXPECT_TRUE(ItemMarked(*popup, console));
+        EXPECT_FALSE(ItemMarked(*popup, profiler));
+    }
+
     TEST_F(PanelInterpreterTest, ACategoryMenuDrawsItsExplicitItemsBeforeTheRowsOfTheTable) {
         menuBar = true;
         Load(kCategoryMenus);
@@ -2183,6 +2445,94 @@ namespace BECore::Tests {
         probe.hidden = true;
         Settle();
         EXPECT_NEAR(ContentRight() - ButtonWidth("Aaaa") * 0.5f, middle, 1.0f);
+    }
+
+    TEST_F(PanelInterpreterTest, ABoundLabelReplacesTheTextAndTheItemKeepsItsIdAndItsOpenPopup) {
+        probe.title = "Alpha";
+        Load(kBoundLabels);
+        const ImGuiID pick = Chain(HostId(), {"bar", "pick", "###pick"});
+        const ImGuiID act = Chain(HostId(), {"bar", "act", "###act"});
+
+        ClickAt(Locate(pick));
+        Settle();
+        ASSERT_NE(DropdownPopup("bar", "pick"), nullptr);
+
+        probe.title = "A much longer name than before";
+        Settle();
+        EXPECT_NE(DropdownPopup("bar", "pick"), nullptr) << "a changed label closed the popup";
+        EXPECT_NE(StringView(Require(RecordOf(pick)).label.c_str()).find(probe.title), StringView::npos);
+
+        ClickAt(ImVec2(kHostSize.x - 1.0f, kHostSize.y - 1.0f));
+        Settle();
+        ClickAt(Locate(act));
+        EXPECT_EQ(lastCommand, "probe.act");
+    }
+
+    TEST_F(PanelInterpreterTest, ABoundLabelThatCannotBeReadShowsTheTextOfTheFile) {
+        Load(R"(<PanelAsset id="Bound" title="Bound"><elements><element type="PanelButton" id="act" text="Plain" textBind="gone.name" command="probe.act"/></elements></PanelAsset>)");
+        EXPECT_NE(StringView(Require(RecordOf(Chain(HostId(), {"act", "###act"}))).label.c_str()).find("Plain"), StringView::npos);
+    }
+
+    TEST_F(PanelInterpreterTest, AnOpenRequestOpensTheDropdownOnceWhenItIsDrawnAndClearsTheRequest) {
+        probe.hidden = true;
+        Load(kBoundLabels);
+        probe.dialog = true;
+        Settle();
+        EXPECT_TRUE(probe.dialog) << "a dropdown that is not drawn takes no request";
+        EXPECT_FALSE(AnyPopupOpen());
+
+        probe.hidden = false;
+        Settle();
+        EXPECT_FALSE(probe.dialog);
+        ASSERT_NE(DropdownPopup("bar", "pick"), nullptr);
+
+        ClickAt(ImVec2(kHostSize.x - 1.0f, kHostSize.y - 1.0f));
+        Settle();
+        EXPECT_FALSE(AnyPopupOpen()) << "the request opened it again";
+    }
+
+    TEST_F(PanelInterpreterTest, TheSpacersOfARowShareTheWidthTheOtherChildrenLeaveFree) {
+        Load(kSpacedRow);
+        Settle();
+        const auto record = [this](const char* id, const char* label) { return Require(RecordOf(Chain(HostId(), {"bar", id, label}))); };
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const ImGuiWindow* host = ImGui::FindWindowByName(kHostName);
+        const float right = host->Pos.x + host->Size.x - ImGui::GetStyle().WindowPadding.x;
+
+        const ImGuiItemRecord left = record("left", "###left");
+        ImGuiItemRecord middle = record("middle", "Middle");
+        ImGuiItemRecord last = record("right", "Right");
+        EXPECT_NEAR(last.maxX, right, 2.0f);
+        EXPECT_NEAR(middle.minX - left.maxX, last.minX - middle.maxX, 2.0f) << "the two spacers are not equal";
+
+        // A hidden spacer takes nothing: the one left pushes the two buttons after it to the edge
+        probe.hidden = true;
+        Settle();
+        middle = record("middle", "Middle");
+        last = record("right", "Right");
+        EXPECT_NEAR(last.maxX, right, 2.0f);
+        EXPECT_NEAR(last.minX - middle.maxX, spacing, 1.0f);
+
+        // No room left: the spacers are empty and add only their spacing
+        probe.title = String(200, 'w');
+        Settle();
+        const ImGuiItemRecord wide = record("left", "###left");
+        EXPECT_NEAR(record("middle", "Middle").minX - wide.maxX, spacing * 2.0f, 1.0f);
+    }
+
+    TEST_F(PanelInterpreterTest, ASteadyFrameOfSpacersAndBoundLabelsAllocatesNothing) {
+        probe.title = "A label longer than what a small string holds inline";
+        for (const char* asset : {kSpacedRow, kBoundLabels}) {
+            Load(asset);
+            for (int i = 0; i < kWarmUpFrames; ++i) {
+                Frame();
+            }
+            ExpectNoAllocations([&] {
+                for (int i = 0; i < kSteadyFrames; ++i) {
+                    Frame();
+                }
+            });
+        }
     }
 
     TEST_F(PanelInterpreterTest, AFillPaintsTheButtonWithThePalettesColourOnlyWhileFillWhenReadsTrue) {
@@ -3027,6 +3377,191 @@ namespace BECore::Tests {
         ClickAt(Locate(DropdownButtonId("bar", "saveAs", "Save as##saveAs")));
         Settle();
         ASSERT_NE(DropdownPopup("bar", "saveAs"), nullptr);
+        for (int i = 0; i < kInputWarmUpFrames; ++i) {
+            Frame();
+        }
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+    }
+
+    namespace {
+
+        constexpr const char* kOverflowRow = R"(
+<PanelAsset id="Overflow" title="Overflow">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelButton" id="a" text="Alpha" command="probe.a" tooltip="A" disabledTooltip="Off while the flag is not set: set it first" enableWhen="probe.flag"/>
+        <element type="PanelButton" id="b" text="Bravo" command="probe.b"/>
+        <element type="PanelDropdown" id="sub" text="Sub" textBind="probe.title">
+          <elements>
+            <element type="PanelButton" id="inner" text="Inner" command="probe.inner"/>
+          </elements>
+        </element>
+        <element type="PanelButton" id="c" text="Charlie" command="probe.c"/>
+        <element type="PanelDropdown" id="more" icon="ellipsis" overflow="true">
+          <elements>
+            <element type="PanelButton" id="own" text="Own" command="probe.own"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+    }  // namespace
+
+    /// The controls of `kOverflowRow`, in the row or in the popup of its menu
+    class PanelOverflowRowTest : public PanelInterpreterTest {
+    protected:
+        void SetUp() override {
+            PanelInterpreterTest::SetUp();
+            probe.flag = true;
+            probe.title = "Sub";
+        }
+
+        static ImGuiID InRow(const char* elementId, const char* label) {
+            return Chain(HostId(), {"bar", elementId, label});
+        }
+
+        static ImGuiID MoreButton() {
+            return InRow("more", ICON_LC_ELLIPSIS "##more");
+        }
+
+        bool IsInRow(const char* elementId, const char* label) {
+            return RecordOf(InRow(elementId, label)).has_value();
+        }
+
+        const ImGuiWindow* OpenMore() {
+            ClickAt(Locate(MoreButton()));
+            Settle();
+            return DropdownPopup("bar", "more");
+        }
+
+        Optional<ImGuiItemRecord> InMenu(const ImGuiWindow& popup, const char* elementId, const char* label) {
+            return RecordOf(Chain(popup.ID, {elementId, label}));
+        }
+
+        /// Narrows the host, after a frame with room for everything, to what holds the row up to @p elementId and the menu button
+        void FitUpTo(const char* elementId, const char* label) {
+            const Optional<ImGuiItemRecord> last = RecordOf(InRow(elementId, label));
+            const Optional<ImGuiItemRecord> more = RecordOf(MoreButton());
+            ASSERT_TRUE(last && more);
+            const ImGuiStyle& style = ImGui::GetStyle();
+            hostWidth = last->maxX + style.ItemSpacing.x + (more->maxX - more->minX) + style.WindowPadding.x + 1.0f;
+            Settle();
+        }
+    };
+
+    TEST_F(PanelOverflowRowTest, AWideRowHoldsEveryElementAndItsMenuOnlyItsOwn) {
+        Load(kOverflowRow);
+        EXPECT_TRUE(IsInRow("a", "Alpha"));
+        EXPECT_TRUE(IsInRow("sub", "Sub###sub"));
+        EXPECT_TRUE(IsInRow("c", "Charlie"));
+
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+        EXPECT_TRUE(InMenu(*popup, "own", "Own"));
+        EXPECT_FALSE(InMenu(*popup, "c", "Charlie"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ANarrowRowHandsItsTailToTheMenuInOrderAndAWiderOneTakesItBack) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        EXPECT_TRUE(IsInRow("a", "Alpha"));
+        EXPECT_TRUE(IsInRow("b", "Bravo"));
+        EXPECT_FALSE(IsInRow("sub", "Sub###sub"));
+        EXPECT_FALSE(IsInRow("c", "Charlie"));
+
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+        EXPECT_FALSE(InMenu(*popup, "b", "Bravo"));
+        const Optional<ImGuiItemRecord> sub = InMenu(*popup, "sub", "Sub###sub");
+        const Optional<ImGuiItemRecord> c = InMenu(*popup, "c", "Charlie");
+        const Optional<ImGuiItemRecord> own = InMenu(*popup, "own", "Own");
+        ASSERT_TRUE(sub && c && own);
+        EXPECT_LT(sub->minY, c->minY);
+        EXPECT_LT(c->minY, own->minY);
+        ClickAt(LocateInWindow(Chain(popup->ID, {"c", "Charlie"}), *popup));
+        EXPECT_EQ(lastCommand, "probe.c");
+
+        ClickAt(ImVec2(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f));
+        hostWidth = kHostSize.x;
+        Settle();
+        EXPECT_EQ(DropdownPopup("bar", "more"), nullptr);
+        EXPECT_TRUE(IsInRow("c", "Charlie"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ADropdownMovedIntoTheMenuOpensOverIt) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        const ImGuiWindow* popup = OpenMore();
+        ASSERT_NE(popup, nullptr);
+
+        ClickAt(LocateInWindow(Chain(popup->ID, {"sub", "Sub###sub"}), *popup));
+        Settle();
+        const ImGuiID nestedId = Chain(popup->ID, {"sub", "##dropdown"});
+        const ImGuiWindow* nested = ImGui::FindWindowByName(Format("##Popup_{:08x}", nestedId).c_str());
+        ASSERT_TRUE(nested != nullptr && nested->Active);
+        ClickAt(LocateInWindow(Chain(nested->ID, {"inner", "Inner"}), *nested));
+        EXPECT_EQ(lastCommand, "probe.inner");
+        EXPECT_NE(DropdownPopup("bar", "more"), nullptr);
+    }
+
+    TEST_F(PanelOverflowRowTest, TheRowKeepsItsSplitWhileAPopupOfItIsOpen) {
+        Load(kOverflowRow);
+        FitUpTo("sub", "Sub###sub");
+        ClickAt(Locate(InRow("sub", "Sub###sub")));
+        Settle();
+        ASSERT_NE(DropdownPopup("bar", "sub"), nullptr);
+
+        // As a label that grows with what is checked in its own popup
+        probe.title = "A label far too long for the room that is left";
+        Settle();
+        Settle();
+        EXPECT_NE(DropdownPopup("bar", "sub"), nullptr);
+
+        ClickAt(ImVec2(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f));
+        Settle();
+        EXPECT_FALSE(RecordOf(InRow("sub", "A label far too long for the room that is left###sub")).has_value());
+        EXPECT_TRUE(IsInRow("b", "Bravo"));
+    }
+
+    TEST_F(PanelOverflowRowTest, ALargerFontTakesTheWidthsAgain) {
+        Load(kOverflowRow);
+        FitUpTo("c", "Charlie");
+        ASSERT_TRUE(IsInRow("c", "Charlie"));
+
+        ImGui::GetStyle().FontScaleMain = 1.5f;
+        Settle();
+        Settle();
+        EXPECT_FALSE(IsInRow("c", "Charlie"));
+        EXPECT_TRUE(IsInRow("more", ICON_LC_ELLIPSIS "##more"));
+    }
+
+    TEST_F(PanelOverflowRowTest, AButtonSaysWhyItIsOffOnlyWhileItIs) {
+        Load(kOverflowRow);
+        const ImVec2 point = Locate(InRow("a", "Alpha"));
+        const Optional<ImVec2> enabled = TooltipSizeAt(point);
+        ASSERT_TRUE(enabled);
+        EXPECT_LT(enabled->y, ImGui::GetTextLineHeight() * 1.5f);
+
+        probe.flag = false;
+        ImGui::GetIO().AddMousePosEvent(kDisplaySize.x - 2.0f, kDisplaySize.y - 2.0f);
+        Settle();
+        const Optional<ImVec2> disabled = TooltipSizeAt(point);
+        ASSERT_TRUE(disabled);
+        EXPECT_GT(disabled->y, ImGui::GetTextLineHeight() * 1.5f) << "the tooltip and its reason are two lines";
+        EXPECT_GT(disabled->x, enabled->x);
+    }
+
+    TEST_F(PanelOverflowRowTest, ASteadyNarrowFrameWithTheMenuOpenAllocatesNothing) {
+        Load(kOverflowRow);
+        FitUpTo("b", "Bravo");
+        ASSERT_NE(OpenMore(), nullptr);
         for (int i = 0; i < kInputWarmUpFrames; ++i) {
             Frame();
         }

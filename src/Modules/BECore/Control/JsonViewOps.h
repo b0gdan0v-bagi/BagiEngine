@@ -21,6 +21,10 @@ namespace BECore {
      */
     [[nodiscard]] bool JsonEquals(JsonView a, JsonView b);
 
+    /// The decoded text of the string @p text (a value or a member's key): a view of the document, or of @p scratch, which is written only when the
+    /// string holds an escape
+    [[nodiscard]] StringView DecodedJsonText(JsonView text, String& scratch);
+
     /**
      * @brief Writes @p value through @p writer as one value, in the order of its document.
      *
@@ -30,8 +34,11 @@ namespace BECore {
      */
     void WriteJson(JsonWriter& writer, JsonView value);
 
+    /// The members of @p object, each by WriteJson(), into the open object of @p writer, except those whose key is one of @p skipped
+    void WriteJsonMembers(JsonWriter& writer, JsonView object, std::initializer_list<StringView> skipped);
+
     /**
-     * @brief WriteJson() with the members of every object in byte order of the decoded key: the bytes of every file the engine writes.
+     * @brief WriteJson() with the members of every object in byte order of the decoded key, at every level.
      *
      * For the files an editor writes and the params a person types, where the bytes are a contract. Of two equal keys the first is written. Copies
      * the keys of each object into a scratch of its own, so it is for files and typed commands, never a hot path.

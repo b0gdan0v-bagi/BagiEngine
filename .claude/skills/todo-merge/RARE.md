@@ -18,7 +18,7 @@ First: conflicts in exactly the generated files section `Changelog and version` 
 Otherwise nothing is merged. Print, in Russian, the report of `SKILL.md` cut to what the owner decides on: the entry, the branch, the conflicting files, where to try it, that the base moved. One AskUserQuestion: `Send back to the worker (conflict round)` / `No`.
 
 - `No`: stop, after switching back any repository you switched.
-- Yes: `worker.py conflict-round <id> --json`. It writes the text of the round (for a stacked branch whose parent is merged since, with the line on the parent's commits), stores it as a remarks plan, sets the entry back to `in progress`, queues it and starts its worker. Report the answer as it is (`plan`, `worker`, `started`), a refusal or an error too. With `worker` null, `started` false or an error of the start (the entry is `in progress` then) the plan is stored all the same and the owner starts the round (the panel of `worker.py`, or `/todo-loop <id>`). Then switch back and stop: no merge, close, delete or changelog. The entry returns to `review` with the note `conflict round: <files> resolved`; the next `/todo-merge` takes it.
+- Yes: `worker.py conflict-round <id> --json`. It writes the text of the round (for a stacked branch whose parent is merged since, with the line on the parent's commits), stores it as a remarks plan, sets the entry back to `in progress`, queues it and starts its worker. Report the answer as it is (`plan`, `worker`, `started`), a refusal or an error too. A failed start is no error of the command: `started` is false and the answer carries its `startError`. With `worker` null or `started` false (the entry is `in progress` then) the plan is stored all the same and the owner starts the round (the panel of `worker.py`, or `/todo-loop <id>`). Then switch back and stop: no merge, close, delete or changelog. The entry returns to `review` with the note `conflict round: <files> resolved`; the next `/todo-merge` takes it.
 
 ## Feature
 
@@ -45,7 +45,7 @@ For changelog on, a shared submodule (`pointer`) and `Merge only`: `worker.py me
 1. **Merge** on `<base>` (`git -C <R> switch <base>`): `git -C <R> merge --no-ff -m "Merge branch '<branch>'" -m "<the Co-Authored-By line the conversation gives>" <branch>`. When the base moved and `Changelog and version` names a merge step for that: merge with `--no-commit`, run the step, then `git -C <R> commit --no-edit --cleanup=strip`.
 2. Conflicts, and the dry run had `appends`: `worker.py stitch --repo <R>` (writes and stages only those docs; it refuses any other conflict and writes nothing), then `git -C <R> commit` with the same two `-m`; name the stitched files.
 3. Any other failure, or `stitch` or the merge step refuses: `git -C <R> merge --abort`, switch back to the remembered branches, report, stop.
-4. Base moved: build and run the tests of the `<R>` row of section `Build and test` on the result. Red: name the failing tests and stop before the close; leave the merge commit (no reset, the owner decides).
+4. In a workspace first `worker.py kit` (`git merge` moves a submodule's pointer, not the submodule). Base moved: build and run the tests of the `<R>` row of section `Build and test` on the result. Red: name the failing tests and stop before the close; leave the merge commit (no reset, the owner decides).
 
 `Merge only` ends here: report it, the entry stays in review and the branch stays.
 
@@ -54,10 +54,10 @@ For changelog on, a shared submodule (`pointer`) and `Merge only`: `worker.py me
 7. **Changelog commit**, when on (RARE.md, "Changelog and version"): after the close and before the delete, so it sits on the merged `<base>` and before the pointer commit.
 8. **Delete the branch.** One checked out in a worker folder (`git -C <R> worktree list --porcelain`; for a submodule's area the worker's submodule folder): when `git status --porcelain` there is empty, `git -C <worktree> switch --detach <base>`, else leave the branch and say which folder holds it. Then `git -C <R> branch -d <branch>`; on a failure report it and leave the branch.
 9. **Pointer** (an area section `Shared submodule` names): the submodule stands on the merged `<base>` (and the version commit). In the carrying repository, as the section says: `<old>` = `git rev-parse HEAD:<submodule>` before `git add <submodule>`; one commit named as the section says (with the version when there is one) and the Co-Authored-By line, on the branch that repository stands on (say so when it is not its base, and still commit only the pointer); then the listing the section names since `<old>` (what the move breaks), into the report. Nothing else is staged. The pointer never moves before the merge, nor to a commit outside `<base>`.
-10. `worker.py stats record <branch-id> --entry <id>`, **after** the delete (while a merged branch exists the record gets 0 changed lines). A failure is a note.
+10. `worker.py stats record <branch-id> --entry <id>`, **after** the delete (the changed lines are read from the merge commit). Not for a `feature/` branch. A failure is a note.
 11. When the root has workers (`worker.py list` names some): `worker.py kick --merged <id>`; name what started and what was skipped; a failure is a note.
 
-Then steps 4 and 5 of `SKILL.md`, "After the yes", the report also with the version commit and the version (or why there is none) and the pointer commit with its listing.
+Then steps 3 and 4 of `SKILL.md`, "After the yes", the report also with the version commit and the version (or why there is none) and the pointer commit with its listing.
 
 ## Perf sentinel
 

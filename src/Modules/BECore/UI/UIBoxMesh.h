@@ -62,10 +62,22 @@ namespace BECore {
         }
     };
 
+    /// Every layer of one box, as UIBoxMesh::AppendBox takes them
+    struct UIBoxPaint {
+        UICorners corners;
+        UIShadowSpec shadow;
+        UIShadowSpec glow;
+        Color fill;  ///< the start of the gradient
+        UIGradientSpec gradient;
+        float borderWidth = 0.0f;
+        Color borderColor;
+        Color highlight;
+    };
+
     /**
      * @brief Turns a rounded box into anti-aliased triangles for IRenderer::DrawGeometry (untextured, per-vertex alpha, clockwise on the screen).
      *
-     * Pure, like UINineSlice. Every function appends to the lists it is given (a `Vector` or a `FrameVector` of `GeometryVertex` and of `int`, the two that are instantiated);
+     * Pure, like UINineSlice. Every function appends to the lists it is given (a `Vector`, an `ArenaVector` or a `FrameVector` of `GeometryVertex` and of `int`, the three that are instantiated);
      * indices are positions in @p vertices, not relative to the call. A rect with no area, a non-finite number or one past `UIBounds::kMaxExtent`, or a
      * @p pixelsPerUnit outside [`UIBounds::kMinScale`, `UIBounds::kMaxScale`], draws nothing.
      *
@@ -133,6 +145,16 @@ namespace BECore {
          */
         template <typename VertexList, typename IndexList>
         static void AppendHighlight(VertexList& vertices, IndexList& indices, const Rect& rect, const UICorners& corners, const Color& color, float pixelsPerUnit);
+
+        /// The whole box in paint order: shadow, glow, fill, border, highlight. Every drawer of a box calls this, so a new layer reaches all of them
+        template <typename VertexList, typename IndexList>
+        static void AppendBox(VertexList& vertices, IndexList& indices, const Rect& rect, const UIBoxPaint& paint, float pixelsPerUnit, GeometryDetail detail = GeometryDetail::Full) {
+            AppendShadow(vertices, indices, rect, paint.corners, paint.shadow, pixelsPerUnit, detail);
+            AppendShadow(vertices, indices, rect, paint.corners, paint.glow, pixelsPerUnit, detail);
+            AppendFill(vertices, indices, rect, paint.corners, paint.fill, paint.gradient, pixelsPerUnit);
+            AppendBorder(vertices, indices, rect, paint.corners, paint.borderWidth, paint.borderColor, pixelsPerUnit);
+            AppendHighlight(vertices, indices, rect, paint.corners, paint.highlight, pixelsPerUnit);
+        }
     };
 
 }  // namespace BECore

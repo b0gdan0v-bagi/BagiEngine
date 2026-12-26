@@ -2,11 +2,18 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DecalPass.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/MotionBlurChain.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Render3D/TemporalChain.h>
+#include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -1053,6 +1060,35 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device.draws.size(), 1u);
     }
 
+    TEST(GpuInterfaceInstanceTest, AnInstanceBufferIsTheSameBindingAsABlockAndKeepsOverAFrame) {
+        InstancedFixture f;
+        const Vector<std::byte> bytes = MakeBytes(3 * kInstanceStride, 7);
+        const IntrusivePtr<IGpuBuffer> buffer = f.device.CreateBuffer({BufferUsage::Vertex, 3 * kInstanceStride, {}}, {bytes.data(), bytes.size()});
+        const IntrusivePtr<IGpuBuffer> indices = f.device.CreateBuffer({BufferUsage::Index, 3 * kInstanceStride, {}}, {});
+        f.device.NewFrame();
+        const GpuFrameInstances block = f.Add(4);
+        f.BeginSet();
+
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride, 1);
+        f.Draw(2);
+        f.device.SetInstanceBuffer(*indices, kInstanceStride, 0);  // refused, as are the three below
+        f.device.SetInstanceBuffer(*buffer, 0, 0);
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride + 2, 0);
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride, 3);
+        f.Draw(2);  // the refused calls left the binding
+        f.Draw(3);  // past the buffer
+        f.device.SetFrameInstances(block, 0);
+        f.Draw(4);
+        f.device.EndPass();
+
+        EXPECT_EQ(f.device.errors.size(), 5u);
+        ASSERT_EQ(f.device.draws.size(), 3u);
+        EXPECT_EQ(f.device.draws[0].instanceBuffer, buffer.Get());
+        EXPECT_EQ(f.device.draws[0].instanceBytes, (Vector<std::byte>(bytes.begin() + kInstanceStride, bytes.end())));
+        EXPECT_EQ(f.device.draws[1].instanceBytes, f.device.draws[0].instanceBytes);
+        EXPECT_EQ(f.device.draws[2].instanceBuffer, nullptr);
+    }
+
     TEST(GpuInterfaceStorageTest, ABlockAddedOutsideAPassIsSeenInEveryLaterOneAndKeptOverAPipeline) {
         StorageFixture f;
         const GpuFrameStorage first = f.Add(2, 1);
@@ -1153,22 +1189,50 @@ namespace BECore::Tests {
                                          Renderer3D::MakeInstancedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedWindShadowDepthPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceLitPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedFadeLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedFadeShadowDepthPipelineDesc(),
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeSkinnedFadeLitPipelineDesc(),
+                                         Renderer3D::MakeSkinnedShadowedFadeLitPipelineDesc(),
                                          Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output),
                                          Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Aces),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
+                                         PostChain::MakeViewPipelineDesc(PostView::Depth),
+                                         PostChain::MakeViewPipelineDesc(PostView::Normals),
+                                         PostChain::MakeViewPipelineDesc(PostView::Motion),
+                                         MotionPass::MakeCameraPipelineDesc(),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Resolve),
+                                         TemporalChain::MakePipelineDesc(TemporalPass::Sharpen),
+                                         MotionPass::MakeObjectPipelineDesc(false),
+                                         MotionPass::MakeObjectPipelineDesc(true),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Prefilter),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileX),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather),
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
-                                         LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette)};
+                                         LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
+                                         UpscalePass::MakePipelineDesc(),
+                                         AmbientOcclusionPass::MakeOcclusionPipelineDesc(),
+                                         AmbientOcclusionPass::MakeBlurPipelineDesc(),
+                                         DecalPass::MakePipelineDesc(false, BlendMode::Alpha, ColorFormat::Output),
+                                         DecalPass::MakePipelineDesc(true, BlendMode::Multiply, ColorFormat::Rgba16Float)};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();
@@ -1178,7 +1242,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowAndTheEnvironmentLastInTheOrderOfTheSlots) {
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowThenTheEnvironmentAndTheOcclusionInTheOrderOfTheSlots) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
@@ -1187,9 +1251,16 @@ namespace BECore::Tests {
             bool shadowed;
             bool surface;
         };
-        const Array<Case, 6> cases{Case{ShaderIds::lit3DInstanced, false, false},       Case{ShaderIds::lit3DShadowedInstanced, true, false},
-                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true}, Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
-                                   Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
+        const Array<Case, 10> cases{Case{ShaderIds::lit3DInstanced, false, false},
+                                    Case{ShaderIds::lit3DShadowedInstanced, true, false},
+                                    Case{ShaderIds::lit3DSurfaceInstanced, false, true},
+                                    Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
+                                    Case{ShaderIds::lit3DSkinned, false, true},
+                                    Case{ShaderIds::lit3DSkinnedShadowed, true, true},
+                                    Case{ShaderIds::lit3DSurfaceFadeInstanced, false, true},
+                                    Case{ShaderIds::lit3DSurfaceShadowedFadeInstanced, true, true},
+                                    Case{ShaderIds::lit3DSkinnedFade, false, true},
+                                    Case{ShaderIds::lit3DSkinnedShadowedFade, true, true}};
         for (const Case& test : cases) {
             SCOPED_TRACE(test.shader.CStr());
             const CompiledShader* compiled = CoreManager::GetShaderLibrary().Resolve(test.shader);
@@ -1201,8 +1272,10 @@ namespace BECore::Tests {
             if (test.surface) {
                 wanted.insert(wanted.end(), maps.begin(), maps.end());
             }
-            // The environment's texture is the last of every instanced lit shader
+            // The environment's texture is the last numbered one of every instanced lit shader, and the screen texture follows it
             wanted.push_back("environmentMap");
+            wanted.push_back("ambientOcclusionMap");
+            EXPECT_TRUE(compiled->reflection.screenTexture);
             EXPECT_EQ(compiled->reflection.textureNames, wanted);
             EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }

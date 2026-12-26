@@ -67,6 +67,7 @@ namespace BECore {
         void* GetNativeHandle() const override {
             return GetSdlTexture();
         }
+        bool TakeContent(ITexture& fresh) override;
         /// Null once the owner is destroyed, and for a texture that failed
         [[nodiscard]] SDL_GPUTexture* GetSdlTexture() const {
             return _handles ? _handles->Get().texture : nullptr;

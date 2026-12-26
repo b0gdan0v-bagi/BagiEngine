@@ -287,12 +287,12 @@ class WebThreadsTextTest(unittest.TestCase):
 
     def test_the_slang_sources_are_left_out_of_every_page_package(self):
         text = self.cmake_text("BagiWeb.cmake")
-        self.assertRegex(text, r'be_web_exclude_args\(OUT _excludes\)\s+foreach\(_entry IN LISTS _excludes\)')
+        self.assertRegex(text, r'be_web_exclude_args\(OUT _excludes STREAMED \$\{_streamed\}\)\s+foreach\(_entry IN LISTS _excludes\)')
         self.assertIn('"SHELL:--exclude-file \\"${_pattern}\\""', text)
 
     def test_an_edit_of_a_pre_js_script_relinks(self):
         text = self.cmake_text("BagiWeb.cmake")
-        for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS"):
+        for name in ("BE_WEB_KEPT_FOLDER_JS", "BE_WEB_SAVES_JS", "BE_WEB_PROJECT_PACK_JS"):
             self.assertRegex(text, r'LINK_DEPENDS[^\n]*"\$\{' + name + r'\}"')
 
     def test_an_edit_of_the_edits_scripts_relinks_an_editor_page_only(self):
@@ -365,7 +365,7 @@ class WebFlagsTextTest(unittest.TestCase):
     def test_only_an_explicit_on_gives_a_web_build_the_editor(self):
         # AUTO is ON in Debug, so the force has to look at the value and not only at the result
         text = (ENGINE_DIR / "cmake" / "BagiEngine.cmake").read_text(encoding="utf-8")
-        self.assertRegex(text, r"if\(ENGINE_TARGET_WEB AND BE_EDITOR_ENABLED AND NOT BE_WITH_EDITOR_VALUE STREQUAL \"ON\"\)"
+        self.assertRegex(text, r"if\(\(ENGINE_TARGET_WEB OR ENGINE_TARGET_MOBILE\) AND BE_EDITOR_ENABLED AND NOT BE_WITH_EDITOR_VALUE STREQUAL \"ON\"\)"
                                r"\s+message\([^\n]*\)\s+set\(BE_EDITOR_ENABLED FALSE\)")
 
     def test_sdl_image_is_built_without_tiff_and_webp_on_the_web_only(self):

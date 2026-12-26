@@ -85,6 +85,8 @@ namespace BECore::Tests {
 
         void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
 
+        void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
             return &_document;
         }
@@ -283,24 +285,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(instance.GetComponent<TransformComponent>()).GetPosition2D().x, 77.0f);
     }
 
-    TEST_F(DocumentControlNodeFileTest, ASaveDuringAPlaySaysThatTheInstancesTakeTheChangeAtTheStop) {
-        ASSERT_NO_FATAL_FAILURE(Start());
-        _scenes = LoadSceneManager(_manager.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
-        _scenes->Initialize();
-        _active = _scenes->GetSceneByName("Main"_intern);
-        ASSERT_NE(_active, nullptr);
-        EngineEnvironment::UseSceneManager(_scenes);
-        CoreManager::GetPlaySession().BeginEditing();
-        CoreManager::GetPlaySession().Play(true);
-        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
-        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
-
-        const ControlReply saved = Call("doc_save", kDocument);
-
-        ASSERT_EQ(MemberOf(saved.Result(), "notes").Size(), 1u) << saved.Text().data();
-        EXPECT_NE(RawOf(saved.Result(), "notes").find("at the Stop"), String::npos) << saved.Text().data();
-    }
-
     TEST_F(DocumentControlNodeFileTest, WhatDoesNotOpenOrIsNotThereSaysWhy) {
         ASSERT_NO_FATAL_FAILURE(Start());
         WriteFile(_base / "root" / "config" / "nodes" / "Broken.xml", "<node name=\"Broken\">");
@@ -315,9 +299,9 @@ namespace BECore::Tests {
         const ControlReply old = Call("doc_open", R"({"path":"config/nodes/Old.xml"})");
         EXPECT_EQ(old.ErrorCode(), "not_editable");
         EXPECT_NE(old.ErrorMessage().find("content version"), String::npos) << old.ErrorMessage().c_str();
-        // A refused open keeps no document
+        // A refused open keeps no document, and a file made after the start is not listed, so a read opens none
         EXPECT_EQ(Call("doc_get", R"({"document":"nodeFile:nodes/Old","path":"layer"})").ErrorCode(), "unknown_document");
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
 
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":5,"path":"layer"})"), "invalid_params");
@@ -456,7 +440,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close("nodeFile:nodes/Box"));
 
         EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false"}));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
         EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
@@ -494,6 +478,29 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(others.Close("nodeFile:nodes/Box"));
         EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ANodeFileMadeFromNothingIsAnOpenEmptyNodeOfItsName) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+
+        const ControlReply made = Call("doc_open", R"({"path":"config/nodes/hud/Panel.xml","create":"node"})");
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "id"), "nodeFile:nodes/hud/Panel");
+        const String text = ReadFile(_base / "overlay" / "config" / "nodes" / "hud" / "Panel.xml");
+        EXPECT_NE(text.find(Format(R"(<node name="Panel" contentVersion="{}")", kContentVersion)), String::npos) << text.c_str();
+        EXPECT_TRUE(Call("doc_list_insert", R"({"document":"nodeFile:nodes/hud/Panel","path":"components","type":"TransformComponent"})").IsOk());
+
+        for (const StringView params : {
+                 StringView(R"({"path":"config/nodes/Box.xml","create":"node"})"),
+                 StringView(R"({"path":"config/nodes/hud/Panel.xml","create":"node"})"),
+                 StringView(R"({"path":"config/Loose.xml","create":"node"})"),
+                 StringView(R"({"path":"config/nodes/a b.xml","create":"node"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        EXPECT_EQ(ReadFile(NodeFile()), _original);
+        EXPECT_FALSE(IsFile(_base / "root" / "config" / "Loose.xml"));
     }
 
 }  // namespace BECore::Tests

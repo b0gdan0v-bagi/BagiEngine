@@ -1,6 +1,7 @@
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/IProfilerBackend.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ProfilerTestSupport.h>
 #include <Common/Require.h>
 #include <Common/TraceDoc.h>
 #include <Common/Wait.h>
@@ -17,82 +18,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        /// Keeps what the profiler is told: the zones that began and the counters, with the value of each, in the order they came
-        class RecordingBackend final : public IProfilerBackend {
-        public:
-            uint64_t BeginZone(const ProfileSite& site) override {
-                std::lock_guard lock(_mutex);
-                _zones.emplace_back(site.name);
-                return 0;
-            }
-            void EndZone(uint64_t /*token*/, const ProfileSite& /*site*/, const ZoneAllocs& /*allocs*/) override {}
-            void FrameMark() override {}
-            void Counter(const char* name, double value) override {
-                std::lock_guard lock(_mutex);
-                _counters.emplace_back(name, value);
-            }
-            void SetThreadName(const char* /*name*/) override {}
-
-            void Clear() {
-                std::lock_guard lock(_mutex);
-                _zones.clear();
-                _counters.clear();
-            }
-
-            [[nodiscard]] bool HasZone(const String& name) const {
-                std::lock_guard lock(_mutex);
-                for (const String& zone : _zones) {
-                    if (zone == name) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            [[nodiscard]] bool HasCounter(const String& name) const {
-                return !Values(name).empty();
-            }
-
-            /// Every value the counter @p name took, in order
-            [[nodiscard]] Vector<double> Values(const String& name) const {
-                std::lock_guard lock(_mutex);
-                Vector<double> values;
-                for (const auto& [counter, value] : _counters) {
-                    if (counter == name) {
-                        values.push_back(value);
-                    }
-                }
-                return values;
-            }
-
-        private:
-            mutable std::mutex _mutex;
-            Vector<String> _zones;
-            Vector<Pair<String, double>> _counters;
-        };
-
-        /// The one backend of these tests, emptied. It is never destroyed: a worker of the TaskManager's pool may sit in a zone that began on
-        /// it and ends on it later (the contract of IProfilerBackend)
-        RecordingBackend& FreshBackend() {
-            static RecordingBackend* const backend = new RecordingBackend();
-            backend->Clear();
-            return *backend;
-        }
-
-        /// Installs a backend for a scope. A worker may still be in a zone of it after the scope ends, which is safe because the
-        /// backend outlives every worker (FreshBackend())
-        class ScopedBackend {
-        public:
-            explicit ScopedBackend(IProfilerBackend& backend) {
-                Profiler::SetBackend(&backend);
-            }
-            ~ScopedBackend() {
-                Profiler::SetBackend(nullptr);
-            }
-            ScopedBackend(const ScopedBackend&) = delete;
-            ScopedBackend& operator=(const ScopedBackend&) = delete;
-        };
 
         Task<void> NothingTask() {
             co_return;
@@ -186,13 +111,23 @@ namespace BECore::Tests {
         ChromeTraceBackend& recorder = Profiler::GetChromeTrace();
         recorder.MarkTraceStart();
         ScopedBackend installed(recorder);
+        std::atomic<uint32_t> lastThreadId{0};
         {
             ThreadPool pool(2);
             std::atomic<int> ran{0};
-            pool.SubmitToThread(0, [&] { ran.fetch_add(1); });
-            pool.SubmitToThread(1, [&] { ran.fetch_add(1); });
+            const auto work = [&] {
+                const uint32_t id = Profiler::CurrentThreadId();
+                for (uint32_t last = lastThreadId.load(); last < id && !lastThreadId.compare_exchange_weak(last, id);) {
+                }
+                ran.fetch_add(1);
+            };
+            pool.SubmitToThread(0, work);
+            pool.SubmitToThread(1, work);
             ASSERT_TRUE(WaitUntil([&] { return ran.load() == 2; }));
             pool.Shutdown();
+        }
+        if (lastThreadId.load() >= Profiler::kMaxThreads) {
+            GTEST_SKIP() << "the profiler names the first " << Profiler::kMaxThreads << " threads of a process, and the cases before this one started more (a run without shards)";
         }
 
         const String written = recorder.WriteJson();

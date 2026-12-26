@@ -40,7 +40,7 @@ An app writes "on this event, when this holds, call this method" in a `<Bindings
 The editor's `doc_*` methods open any file whose document element is `Bindings`, whatever its stem: `BindingsLibrary.cpp` registers an `EditableConfig<BindingsDocument>` by root element (`Cook/CLAUDE.md`, "Editable configs") and a `ConfigCheck<BindingsDocument>` that runs `LinkBindings`. The check is kept by type, so an app's own `CookableConfig<BindingsDocument>` gets it too. `doc_save` refuses a document that does not link (`save_failed` with the problems, the file untouched, the edits kept) and `content_validate` lists the same problems; the types a document names must be registered in the editor's program, so the editor of an app that lacks one reads the file as text.
 
 - `bindings` and `machines` are lists of the root, written `<binding>` and `<machine>`; `states`, `enter`, `exit` and `transitions` of a machine added whole are written `item`, which the reader takes as well.
-- `context` and `formulas` are accessor types without members: a path cannot name them (`not_a_value`) and `doc_put` of either is refused. The rules, machines and states are the editable part, and a save keeps the `<context>` and the `<formulas>` as written.
+- `context` and `formulas` are declarations without members (`ConfigEditor/ConfigDeclarations.h`): `doc_get` and `doc_put` take each whole, as an object of level to type and of name to expression, in their order, and no path goes below. A put is refused (`invalid_params`) when the formulas would not check against the context, because the document could not be read again; what only the link knows, such as a rule whose level went, is `doc_save`'s to refuse. A save writes a changed `<context>` in the list form and keeps an unchanged one as written.
 - A save writes a changed top-level field whole (`bindings` or `machines`), so the layout of a machine after an edit is the writer's, not the file's.
 
 ## State machines
@@ -120,10 +120,17 @@ By convention the level `ui` is of the type `BindingUi`. Its methods work on the
 |--------|------|
 | `SetCanvasVisible(node, visible)` | every canvas on a node of that name |
 | `SetElementVisible(element, visible)` | in every canvas, its first element of that name; one that says so already is not laid out again |
-| `SetVar(name, value)`, `SetVarBool`, `SetVarInt` | a variable of `UIVars` |
+| `SetElementState(element, state, on)` | in every canvas, the named state of its first element of that name (`.claude/rules/ui-states.md`) |
+| `SetVar(name, value)`, `SetVarBool`, `SetVarInt`, `SetVarFloat` | a variable of `UIVars` |
+| `SetVolume(bus, level)`, `SetMuted(bus, muted)` | a level of the mixer, `master`, `sfx`, `music` or `ui` (`Audio/CLAUDE.md`); `level` is the slider position, clamped to 0 to 1, and `muted` is `true` or `false` |
+| `SetTheme(theme)` | the UI theme (`.claude/rules/ui-controls.md`, "Themes") |
+| `TakeBack()` | takes the Back of a delivery of `BackEvent` (`mobile/CLAUDE.md`), so the app does not quit: a rule `on="BackEvent"`, or an exit action of the state its transition leaves. Outside a Back it does nothing |
 | `Act(action, value)` | emits `ActionEvent`, as a widget does |
+| `OpenWindow(window)`, `CloseWindow(window)`, `QueueWindow(window, value)`, `ClearWindows()` | the windows and pop-ups of `UIWindows` (`.claude/rules/ui-windows.md`) |
 
-A canvas or element name that finds nothing is one warning.
+A canvas or element name that finds nothing is one warning, and so is a level, a theme or a value that does not read, which changes nothing. Their parameters are text, since a control sends text (`args="'music', event.value"`).
+
+A rule reads the sound and the theme as read-only fields of `ui`: `theme` (empty in an app with no themes), `masterVolume`, `sfxVolume`, `musicVolume`, `uiVolume`, `masterMuted`, `sfxMuted`, `musicMuted` and `uiMuted`. They are what the services say when the rule gathers its levels, so a rule sees what an earlier one of the same event set. `SetVarFloat` puts a volume into the variable a slider is bound to: `args="'music', ui.musicVolume"`.
 
 ## Sources
 

@@ -15,7 +15,7 @@
 
 namespace BECore::ArtGenControl {
 
-    // The error codes of the art generation methods (src/Widgets/ArtGen/CLAUDE.md)
+    // The error codes of the art generation methods (.claude/rules/control-artgen-api.md)
     inline constexpr StringView kBusyCode = "artgen_busy";
     inline constexpr StringView kNoRunCode = "artgen_no_run";
     inline constexpr StringView kNoVariantCode = "artgen_no_variant";
@@ -23,6 +23,9 @@ namespace BECore::ArtGenControl {
     inline constexpr StringView kNoSetupCode = "artgen_no_setup";
     inline constexpr StringView kNoSetCode = "artgen_no_set";
     inline constexpr StringView kSetIncompleteCode = "artgen_set_incomplete";
+
+    /// The error of a setup action cancelled before the service took it: the job of the setup reads it as cancelled, not failed
+    inline constexpr StringView kSetupCancelledText = "cancelled";
 
     inline ControlError InvalidParams(StringView message) {
         return ControlError{String(ControlErrors::kInvalidParams), String(message)};
@@ -50,6 +53,21 @@ namespace BECore::ArtGenControl {
             return std::nullopt;
         }
         return text;
+    }
+
+    /// The `provider` of a request: where a comfyui preset runs. None when it is absent
+    inline std::expected<Optional<ArtGenTarget>, String> ReadTargetParam(JsonView params) {
+        if (!IsGiven(params, "provider")) {
+            return Optional<ArtGenTarget>();
+        }
+        const Optional<String> name = GetParamString(params, "provider");
+        if (name && StringView(*name) == kArtGenGpuProvider) {
+            return Optional<ArtGenTarget>(ArtGenTarget::Gpu);
+        }
+        if (name && StringView(*name) == kArtGenDefaultProvider) {
+            return Optional<ArtGenTarget>(ArtGenTarget::Service);
+        }
+        return std::unexpected(String("'provider' must be \"gpu\" or \"comfyui\""));
     }
 
     /// Wraps a handler of the session as a control method: a value is the reply, an error the failure. A handler answers the compact text of a

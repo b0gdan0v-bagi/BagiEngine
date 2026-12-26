@@ -18,8 +18,8 @@ reads the state and makes only the moves that cannot lose work:
                                    an app: its engine/ -> the tag (the newest by default) when that is a fast-forward; one
                                    that is not is left to the skill's merge
     pc_sync.py advance  [--json]   local main -> the PC branch (fast-forward only, and only when it holds origin's main); the
-                                   engine's main then gets the tag of its version when it has none; an app's only when the
-                                   engine commit it records is on the engine's origin
+                                   engine's main then gets the tag of its version on its tip when it has none; an app's
+                                   only when the engine commit it records is on the engine's origin
     pc_sync.py adopt    [--json]   the move of this PC: the PC branch from main (an existing one is taken when one of the two
                                    holds the other); from an app its engine/ onto the app branch, at the commit it stands on
     pc_sync.py pushes   [--json]   one `git -C <repo> push origin <ref>` line per branch or tag that origin lacks, in the order
@@ -183,17 +183,6 @@ def version_at(repo: Path, commit: str) -> str:
     return ".".join(match.group(1) for match in numbers) if all(numbers) else ""
 
 
-def version_commit(repo: Path, branch: str, version: str) -> str:
-    """The commit of the branch's first-parent line where the header became `version`: the oldest of the newest run of commits
-    that touch the header and carry it (a later edit of the header's comments keeps the tag on the bump)."""
-    found = ""
-    for commit in git(repo, "log", "--first-parent", "--format=%H", "-n", "200", branch, "--", VERSION_HEADER).splitlines():
-        if version_at(repo, commit) != version:
-            break
-        found = commit
-    return found or rev(repo, branch)
-
-
 def tags(repo: Path) -> list[str]:
     """The version tags, newest first."""
     names = [name for name in git(repo, "tag", "-l", "v*").splitlines() if TAG_RE.fullmatch(name)]
@@ -201,13 +190,18 @@ def tags(repo: Path) -> list[str]:
 
 
 def tag_main(repo: Path) -> str:
-    """The tag `v<X.Y.Z>` of main's version, made (annotated) when it does not exist yet; "" when main carries no version."""
+    """The tag `v<X.Y.Z>` of main's version; "" when main carries no version. One that does not exist (`fetch` brings origin's)
+    is made (annotated) on the tip of main, not on the commit that set the version: work merged after the bump is part of the
+    release, and the tip is what `alltests` ran on. When origin's main already carries the version, another PC released it and
+    its tag is only not pushed yet: the tag then goes on origin's main, so both PCs name one commit."""
     version = version_at(repo, MAIN)
     if not version:
         return ""
     name = f"v{version}"
     if not rev(repo, f"refs/tags/{name}"):
-        git(repo, "tag", "-a", name, "-m", name, version_commit(repo, MAIN, version))
+        released = f"refs/remotes/{REMOTE}/{MAIN}"
+        on_origins_main = rev(repo, released) and version_at(repo, released) == version
+        git(repo, "tag", "-a", name, "-m", name, rev(repo, released if on_origins_main else f"refs/heads/{MAIN}"))
     return name
 
 

@@ -24,9 +24,15 @@ namespace BECore {
             context.sceneViewWidth = scene->GetViewWidth();
             context.sceneViewHeight = scene->GetViewHeight();
         }
-        if (node != nullptr && space == CanvasSpace::World) {
-            if (const Optional<NodeBox> box = FindNodeBox(*node)) {
-                context.worldBox = box->GetUprightRect();
+        if (space == CanvasSpace::World) {
+            // The other spaces stay where they are on the screen, and a moving camera must not lay them out again
+            if (scene != nullptr) {
+                context.cameraTransform = scene->GetCameraTransform();
+            }
+            if (node != nullptr) {
+                if (const Optional<NodeBox> box = FindNodeBox(*node)) {
+                    context.worldBox = box->GetUprightRect();
+                }
             }
         }
         return context;

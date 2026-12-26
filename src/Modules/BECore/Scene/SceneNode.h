@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -66,10 +67,18 @@ namespace BECore {
             return _runtimeId;
         }
 
+        /// GetRuntimeId() as a field of an event holds it
+        [[nodiscard]] NodeId GetNodeId() const {
+            return {_runtimeId};
+        }
+
         SceneNode* GetParent() const;
 
         /// The scene whose tree holds this node: null for a node of no scene, once the scene died, and in a subtree RemoveChild() took out, whose scene may be gone
         [[nodiscard]] Scene* TryGetScene() const;
+
+        /// True for a node Scene::RemoveNodeLater() was asked to take out and for everything below it, before it is gone and after
+        [[nodiscard]] bool IsPendingRemoval() const;
 
         /// True when @p ancestor is above this node (its parent, the parent's parent, ...); a node is not its own ancestor
         bool IsDescendantOf(const SceneNode& ancestor) const;
@@ -90,23 +99,30 @@ namespace BECore {
         /// Gives a node that is in no scene yet the number of the removed node it stands for
         void RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>);
 
+        /// Attaches @p component after the others, in place of the one of its type when the type does not allow several (IComponent::AllowsSeveral())
         void AddComponent(IntrusivePtr<IComponent> component);
         /**
          * @brief Puts a component that is initialized already (DeserializeComponent) at @p index among the components, clamped to their number
          *
          * Attached as AddComponent() attaches one, but without a second Initialize(), and it replaces nothing: false, with nothing changed, for an empty
-         * pointer, a component that has a node and a type this node holds already.
+         * pointer, a component that has a node and a second of a type that allows one.
          */
         bool InsertComponent(IntrusivePtr<IComponent> component, size_t index);
         /**
          * @brief Appends a component to a node that was never in a scene, as a load holds one there: Scene::InsertNode() attaches it
          *
-         * The caller has initialized it. False, with nothing changed, for an empty pointer, a component that has a node, a type this node holds already and a
+         * The caller has initialized it. False, with nothing changed, for an empty pointer, a component that has a node, a second of a type that allows one and a
          * node that is in a scene or has a parent.
          */
         bool AppendLoadedComponent(IntrusivePtr<IComponent> component);
-        /// Takes the component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
+        /// Takes the children of a node that was never in a scene, for a caller that puts them back with Scene::InsertNode() one at a time. None from a node of a scene
+        [[nodiscard]] ChildList TakeLoadedChildren();
+        /// Takes the first component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
         void RemoveComponent(PoolString typeName);
+        /// Takes this component out, when the node holds it
+        void RemoveComponent(IComponent& component);
+        /// Gives @p component the place @p index among the components, clamped to the last; nothing is detached. False for one this node does not hold
+        bool MoveComponent(IComponent& component, size_t index);
         IntrusivePtr<IComponent> GetComponent(StringView typeName) const;
 
         template <typename T>
@@ -211,6 +227,14 @@ namespace BECore {
         bool IsGenerated() const;
         void SetGenerated(bool generated);
 
+        /**
+         * @brief True for a node a script spawned or cloned, and for what was below it then: it counts against the spawned nodes its scene may hold
+         *
+         * A plain member like IsGenerated(): no file and no copy sees it, a state dump keeps it.
+         */
+        bool IsSpawned() const;
+        void SetSpawned(bool spawned);
+
         const ComponentList& GetComponents() const;
 
     private:
@@ -232,6 +256,9 @@ namespace BECore {
         /// True in a subtree RemoveChild() took out: its nodes still name their scene, which may be gone by now
         [[nodiscard]] bool IsTakenOut() const;
 
+        /// The scene whose id index and lists may hold this node: a node that is joining is indexed before it has a scene of its own
+        [[nodiscard]] Scene* IndexingScene() const;
+
         /// The cached places (TransformComponent) of this node and of those below it are stale
         void InvalidateWorlds();
         void InvalidateWorldsBelow();
@@ -245,6 +272,12 @@ namespace BECore {
             return static_cast<T*>(SearchComponent(T::GetStaticTypeName()));
         }
 
+        /// Puts the update entries of the components that allow several into their order on the node: after one of them joined or moved
+        void OrderUpdaters();
+
+        /// The place of @p component in the list, or its end
+        [[nodiscard]] ComponentList::iterator FindPlace(const IComponent& component);
+
         /// Reads _transform and _rect from the list again: after every change of it that the node makes itself
         void RefreshGeometry();
 
@@ -257,9 +290,11 @@ namespace BECore {
         // The members that are not reflected sit where the alignment of their neighbours would leave padding: nodes are many
         EditorFlags _editorFlags = EditorFlags::None;
         bool _generated = false;
+        bool _spawned = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
-        bool _indexedById = false;  // the id index of a scene has pointed here
+        bool _indexedById = false;     // the id index of a scene has pointed here
+        bool _pendingRemoval = false;  // set by Scene::RemoveNodeLater() on the node it was asked for, for good
         BE_REFLECT_FIELD PoolString _name;
         BE_REFLECT_FIELD int32_t _layer = 0;
         int32_t _drawRank = 0;  // index of the node in SceneDrawList::items, written by Scene::DrawRanksWritten(); read through Scene::GetDrawRank() only
@@ -278,5 +313,8 @@ namespace BECore {
 
     /// The node with the id @p id (SceneNode::GetRuntimeId()) among @p root and its descendants, or null. A walk of the tree that allocates nothing
     [[nodiscard]] SceneNode* FindNodeByRuntimeId(SceneNode& root, uint64_t id);
+
+    /// How many nodes @p root and its descendants are
+    [[nodiscard]] size_t CountSubtreeNodes(const SceneNode& root);
 
 }  // namespace BECore

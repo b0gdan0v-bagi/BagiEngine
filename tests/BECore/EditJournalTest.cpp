@@ -283,6 +283,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has({Node("B").GetRuntimeId(), {}, 0, {}, {}, "layer"}));
     }
 
+    TEST_F(EditJournalTest, EachRemovedChildOfOneNameIsARecordOfItsOwn) {
+        const uint64_t parent = Node("B").GetRuntimeId();
+        const IntrusivePtr<SceneNode> first = _history.AddNode(*_scene, "Twin"_intern, &Node("B"));
+        const IntrusivePtr<SceneNode> second = _history.AddNode(*_scene, "Twin"_intern, &Node("B"));
+        const EditKey record = EditKey::OfChildRemoved(parent, "Twin"_intern);
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Require(first)));
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Require(second)));
+        EXPECT_EQ(_history.GetJournal().CountRemovals(record), 2u);
+
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(_history.GetJournal().CountRemovals(record), 1u) << "the first removal is still there";
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        _history.ForgetEdit(record);
+
+        EXPECT_EQ(_history.GetJournal().CountRemovals(record), 1u) << "a revert takes back one of them";
+    }
+
     TEST_F(EditJournalTest, ForgetTakesAKeyOutAndTheStepOfAnEditStillPutsItBackAtRedo) {
         ASSERT_TRUE(EditWidth(30.0f));
         const EditKey key = KeyOf("A", "RectComponent", "width");

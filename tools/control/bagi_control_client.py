@@ -144,6 +144,7 @@ class BagiControlClient:
     """One connection to an app started with --control. Use it as a context manager or call close().
 
     `name` is what the engine's activity journal calls this connection; connect() sends it (`client_hello`). Without one nothing is sent.
+    `hello_lost` says that a connect() which failed had reached the engine: the connection ended while it was told the name.
     """
 
     def __init__(
@@ -155,6 +156,7 @@ class BagiControlClient:
         self.timeout = timeout
         self.origin = origin
         self.events: list[dict[str, Any]] = []
+        self.hello_lost = False
         self._socket: socket.socket | None = None
         self._reader = FrameReader()
         self._next_id = 1
@@ -212,7 +214,8 @@ class BagiControlClient:
             if error.code != UNKNOWN_METHOD:
                 self.close()
                 raise
-        except (ConnectionClosed, OSError):
+        except (ConnectionClosed, OSError) as error:
+            self.hello_lost = isinstance(error, (ConnectionClosed, ConnectionError))  # Windows reads a connection that is gone as a reset
             self.close()
             raise
 

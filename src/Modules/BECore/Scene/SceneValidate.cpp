@@ -7,7 +7,6 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/IComponent.h>
@@ -22,7 +21,6 @@
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
-#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/ContentFindings.h>
 
@@ -62,6 +60,27 @@ namespace BECore {
             finding.component = String(component.GetTypeMeta().typeName.data());
             finding.field = String(field);
             return finding;
+        }
+
+        /// Starts the message with which component it is of: one with an instance label is named by it, and one of several of its class by its index too
+        void NameInstance(ContentFinding& finding, const SceneNode& node, const IComponent& component) {
+            const StringView type = component.GetTypeMeta().typeName;
+            size_t index = 0;
+            size_t count = 0;
+            for (const auto& other : node.GetComponents()) {
+                if (other.Get() == &component) {
+                    index = count;
+                }
+                if (other->GetTypeMeta().typeName == type) {
+                    ++count;
+                }
+            }
+            const StringView label = component.GetInstanceLabel();
+            if (count > 1) {
+                finding.message = Format("{} at index {}, '{}': {}", type, index, ShownClientText(label), finding.message);
+            } else if (!label.empty()) {
+                finding.message = Format("{} '{}': {}", type, ShownClientText(label), finding.message);
+            }
         }
 
         /// What a load of a part of the file said, at the node path @p node (empty for the scene's own fields)
@@ -234,7 +253,7 @@ namespace BECore {
             void CheckNode(const SceneNode& node, const NodePlace& place) {
                 CheckNodeFile(node, place);
                 for (const auto& component : node.GetComponents()) {
-                    CheckComponent(place, *component);
+                    CheckComponent(node, place, *component);
                     CheckPlacing(node, place, *component);
                 }
                 if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
@@ -276,6 +295,9 @@ namespace BECore {
                     finding.kind = ContentFindingKind::Reference;
                     finding.severity = problem.duplicateId ? ContentSeverity::Error : unresolved;
                     finding.message = eastl::move(problem.message);
+                    if (problem.owner != nullptr) {
+                        NameInstance(finding, *problem.node, *problem.owner);
+                    }
                     _findings.Add(eastl::move(finding));
                 }
             }
@@ -309,10 +331,11 @@ namespace BECore {
                 canvas.ProbeLayout(target, [&] { AddLayoutFindings(place, canvas, target); });
             }
 
-            /// The findings of the layout @p canvas has, made for @p target
-            void AddLayoutFindings(const NodePlace& place, const UICanvasComponent& canvas, const UILayoutContext& target) {
+            /// The findings of the layout @p canvas has, made for @p target, and of the screen with each of its named states on
+            void AddLayoutFindings(const NodePlace& place, UICanvasComponent& canvas, const UILayoutContext& target) {
                 const float scale = canvas.GetLayout().GetResolved().scale;
-                for (const UILayoutIssue& issue : canvas.ValidateLayout()) {
+                const UILayoutValidatorOptions options = canvas.MakeValidatorOptions();
+                for (const UILayoutIssue& issue : canvas.ValidateLayoutStates()) {
                     // A region is published by the game while it runs, so its absence says nothing for sure about the content
                     const ContentSeverity severity = issue.kind == UILayoutIssueKind::MissingRegion ? ContentSeverity::Warning : ContentSeverity::Error;
                     ContentFinding finding = AtComponent(place, canvas, issue.element.ToStringView(), ContentFindingKind::Layout, severity);
@@ -321,8 +344,11 @@ namespace BECore {
                         finding.message += Format(", with '{}'", ShownClientText(issue.other.ToStringView()));
                     }
                     if (issue.kind == UILayoutIssueKind::TouchTargetTooSmall) {
-                        const float shorterSide = std::min(issue.rect.w, issue.rect.h) * scale / target.pixelDensity;
-                        finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, CoreManager::GetUIEnvironment().GetSettings().minTouchSize);
+                        const float shorterSide = UILayoutValidator::TouchTargetSize(issue.rect, scale, options.pixelDensity);
+                        finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, options.minTouchSize);
+                    }
+                    if (!issue.state.Empty()) {
+                        finding.message += Format(", with the state '{}' on", ShownClientText(issue.state.ToStringView()));
                     }
                     finding.message += Format("; measured for a target of {} x {} at density {}", target.outputWidth, target.outputHeight, target.pixelDensity);
                     _findings.Add(eastl::move(finding));
@@ -344,13 +370,14 @@ namespace BECore {
                 }
             }
 
-            void CheckComponent(const NodePlace& place, IComponent& component) {
+            void CheckComponent(const SceneNode& node, const NodePlace& place, IComponent& component) {
                 FindBrokenReferences([&component](IPropertyVisitor& visitor) { component.AcceptPropertyVisitor(visitor); }, _sources.references,
                                      [&](StringView field, StringView message) {
                                          // What the component makes again when it is attached is no part of the file
                                          if (component.IsFieldSaved(field.substr(0, field.find_first_of(".[")))) {
                                              ContentFinding finding = AtComponent(place, component, field, ContentFindingKind::Reference, ContentSeverity::Error);
                                              finding.message = String(message);
+                                             NameInstance(finding, node, component);
                                              _findings.Add(eastl::move(finding));
                                          }
                                      });
@@ -363,6 +390,7 @@ namespace BECore {
                 for (const ComponentProblem& problem : problems.GetAll()) {
                     ContentFinding finding = AtComponent(place, component, StringView(problem.field), ContentFindingKind::Component, problem.severity);
                     finding.message = problem.message;
+                    NameInstance(finding, node, component);
                     _findings.Add(eastl::move(finding));
                 }
             }

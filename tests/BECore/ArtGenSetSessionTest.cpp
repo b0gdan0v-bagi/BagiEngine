@@ -276,14 +276,14 @@ namespace BECore::Tests {
         }
 
         /// What the service does for the request it got: an image per seed, then the end
-        void Finish(JsonView request, StringView status, StringView error = {}, StringView kind = "image") {
+        void Finish(JsonView request, StringView status, StringView error = {}, StringView kind = "image", Optional<int64_t> images = {}) {
             const uint32_t id = static_cast<uint32_t>(Require(IntOf(request, "id")));
             const int64_t seed = Require(IntOf(request, "seed"));
             const String outDir = StringOf(request, "outDir");
             const String name = StringOf(request, "name");
             const StringView extension = kind == "audio" ? "flac" : (kind == "model" ? "glb" : "png");
             if (status == "ok") {
-                const int64_t count = Require(IntOf(request, "count"));
+                const int64_t count = images ? *images : Require(IntOf(request, "count"));
                 for (int64_t i = 0; i < count; ++i) {
                     const String path = Format("{}/artgen/out/{}/{}_{}.{}", _root.View(), outDir, name, seed + i, extension);
                     const String provenance = Format("{}/artgen/out/{}/{}_{}.artgen.json", _root.View(), outDir, name, seed + i);
@@ -295,20 +295,6 @@ namespace BECore::Tests {
                 done = JsonWith(done, "/error", Str(error));
             }
             Call("artgen_done", done);
-        }
-
-        /// What the service does when it makes @p images images for a request that asked for fewer (extra images of a regenerating run): seeds from the request's, then the end
-        void FinishWithImages(JsonView request, int64_t images) {
-            const uint32_t id = static_cast<uint32_t>(Require(IntOf(request, "id")));
-            const int64_t seed = Require(IntOf(request, "seed"));
-            const String outDir = StringOf(request, "outDir");
-            const String name = StringOf(request, "name");
-            for (int64_t i = 0; i < images; ++i) {
-                const String path = Format("{}/artgen/out/{}/{}_{}.png", _root.View(), outDir, name, seed + i);
-                const String provenance = Format("{}/artgen/out/{}/{}_{}.artgen.json", _root.View(), outDir, name, seed + i);
-                Call("artgen_image", Report(id, Format(R"("path":{},"provenance":{},"seed":{})", Str(path), Str(provenance), seed + i)));
-            }
-            Call("artgen_done", Report(id, R"("status":"ok")"));
         }
 
         /// Runs every job of the set to its end (the service made all the images) and picks the second variant of each
@@ -638,6 +624,35 @@ namespace BECore::Tests {
         EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
         EXPECT_EQ(session.GetRun().state, ArtGenRunState::Done) << "nothing was started for the end of a run either";
         EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
+    }
+
+    // A set that only waits for its provider must not lock the others: a Gemini set without a key would hold back every ComfyUI run
+    TEST_F(ArtGenSetSessionTest, ARunGoesThroughWhileTheOnlySetWaitsForItsProviderAndTheSetRunsAfterIt) {
+        EnqueueOf("coin", "cloud", "b");
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+        EXPECT_FALSE(session.IsBusy());
+
+        EXPECT_TRUE(Call("artgen_generate", R"({"preset":"wood","subject":"queen"})").ErrorCode().empty());
+        EXPECT_TRUE(session.IsBusy());
+        const ControlReply single = PollProviders("ready", "ready");
+        EXPECT_EQ(StringOf(RequestOf(single), "preset"), "wood") << "the run goes first; the set keeps its place";
+        EXPECT_EQ(StateOf(Require(session.FindSet("cloud")), 0), ArtGenSetJobState::Pending);
+        Call("artgen_done", Report(static_cast<uint32_t>(Require(IntOf(RequestOf(single), "id"))), R"("status":"ok")"));
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetupGoesThroughWhileTheOnlySetWaitsForItsProvider) {
+        EnqueueOf("coin", "cloud", "b");
+        PollProviders("ready", "no_key");
+        EXPECT_TRUE(Call("artgen_setup", R"({"action":"Plan"})").ErrorCode().empty());
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "ready")).IsValid()) << "the set waits for the setup to end";
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetWhoseProviderCannotBeToldYetStillHoldsBackARun) {
+        EnqueueOf("coin", "cloud", "b");
+        Call("artgen_poll", R"({"presets":[],"providers":[{"name":"comfyui","state":"ready"},{"name":"gemini","state":"no_key"}],"state":"ready"})");
+        EXPECT_TRUE(session.IsBusy());
+        EXPECT_EQ(Call("artgen_generate", R"({"preset":"wood","subject":"queen"})").ErrorCode(), "artgen_busy");
     }
 
     TEST_F(ArtGenSetSessionTest, ASetOfAProviderTheListLacksRunsSoTheServiceCanSayWhy) {
@@ -2386,7 +2401,7 @@ namespace BECore::Tests {
         EXPECT_NE(message.find("the atlas file is locked"), String::npos) << message.c_str();
         EXPECT_NE(message.find("'pieces' is not packed"), String::npos) << message.c_str();
         EXPECT_NE(message.find("call artgen_accept_set again"), String::npos) << message.c_str();
-        EXPECT_NE(message.find("Pack in the Sprite Library"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("Pack under TextureLibrary.xml in Files"), String::npos) << message.c_str();
         ASSERT_EQ(gPacks.size(), 1u);
         EXPECT_EQ(gAccepted.size(), 2u) << "the rows are in the game";
         for (const ArtGenSetJob& job : OnDisk("grouped").jobs) {
@@ -3298,7 +3313,7 @@ namespace BECore::Tests {
         const JsonView request = RequestOf(pollReply = Poll());
         ASSERT_TRUE(request.IsValid());
         ASSERT_EQ(IntOf(request, "count"), Optional<int64_t>(2));
-        FinishWithImages(request, 4);
+        Finish(request, "ok", {}, "image", 4);
 
         EXPECT_FALSE(session.IsBusy());
         for (const ArtGenSet& set : {*session.FindSet("m"), OnDisk("m")}) {
@@ -3315,7 +3330,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenSetSessionTest, MoreAfterExtraImagesKeepsOffTheirSeeds) {
         ASSERT_TRUE(Enqueue("m", "a", 2).has_value());
-        FinishWithImages(RequestOf(pollReply = Poll()), 4);  // seeds 40..43, the last two are extras
+        Finish(RequestOf(pollReply = Poll()), "ok", {}, "image", 4);  // seeds 40..43, the last two are extras
         const ArtGenSetJob& job = session.FindSet("m")->jobs[0];
         ASSERT_EQ(job.variants.size(), 4u);
 

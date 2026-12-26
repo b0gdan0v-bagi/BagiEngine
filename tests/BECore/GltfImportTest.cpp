@@ -297,13 +297,64 @@ namespace BECore::Tests {
         EXPECT_TRUE(At(model.materials, 0).emissiveImage.has_value());
     }
 
+    TEST(GltfImportTest, ATextureIsReadWithTheWrapsOfItsSamplerAndRepeatsWithoutOne) {
+        GlbBuilder builder;
+        const uint32_t png = builder.View(kPngBytes, sizeof(kPngBytes));
+        const String members = Format(R"("images":[{{"bufferView":{}}}],"samplers":[{{"wrapS":33071,"wrapT":33648}},{{"wrapT":33071}}],)"
+                                      R"("textures":[{{"source":0,"sampler":0}},{{"source":0,"sampler":1}},{{"source":0}}],)"
+                                      R"("materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}},"metallicRoughnessTexture":{{"index":1}}}},)"
+                                      R"("normalTexture":{{"index":2}}}}])",
+                                      png);
+
+        const ModelData model = Require(Import(builder.Build(members)));
+
+        EXPECT_EQ(model.images.size(), 1u) << "two samplers of one image keep it once";
+        const SurfaceWraps& wraps = At(model.materials, 0).wraps;
+        EXPECT_TRUE((wraps.baseColor == TextureWrapping{TextureWrap::Clamp, TextureWrap::Mirror}));
+        EXPECT_TRUE((wraps.metallicRoughness == TextureWrapping{TextureWrap::Repeat, TextureWrap::Clamp}));
+        EXPECT_TRUE((wraps.normal == TextureWrapping{TextureWrap::Repeat, TextureWrap::Repeat}));
+    }
+
+    TEST(GltfImportTest, ASamplerThatIsMalformedIsRefused) {
+        const auto build = [](StringView texture, StringView samplers) {
+            GlbBuilder builder;
+            const uint32_t png = builder.View(kPngBytes, sizeof(kPngBytes));
+            return Import(builder.Build(Format(R"("images":[{{"bufferView":{}}}],"textures":[{}],"samplers":{},"materials":[{{"emissiveTexture":{{"index":0}}}}])", png, texture, samplers)));
+        };
+
+        ExpectRefused(build(R"({"source":0,"sampler":1})", R"([{}])"), "'sampler' is 1");
+        ExpectRefused(build(R"({"source":0,"sampler":"nearest"})", R"([{}])"), "sampler");
+        ExpectRefused(build(R"({"source":0,"sampler":0})", R"([{"wrapS":1}])"), "wrapS is 1");
+        ExpectRefused(build(R"({"source":0,"sampler":0})", R"([{"wrapT":"repeat"}])"), "wrapT");
+        ExpectRefused(build(R"({"source":0})", R"({})"), "samplers");
+    }
+
+    TEST(GltfImportTest, CoordinatesPastOneAreAWarningOnlyUnderATextureThatClampsAlongThatAxis) {
+        const auto warns = [](uint32_t wrapS, uint32_t wrapT) {
+            GlbBuilder builder;
+            const uint32_t positions = SquarePositions(builder);
+            const uint32_t indices = SquareIndices(builder);
+            // Past 1 along u alone
+            const uint32_t uvs = builder.Accessor<float>("VEC2", {0.0f, 0.0f, 2.0f, 0.0f, 2.0f, 1.0f, 0.0f, 1.0f});
+            const uint32_t png = builder.View(kPngBytes, sizeof(kPngBytes));
+            const String primitive = Format(R"({{"attributes":{{"POSITION":{},"TEXCOORD_0":{}}},"indices":{},"material":0}})", positions, uvs, indices);
+            const String members = Format(R"("images":[{{"bufferView":{}}}],"samplers":[{{"wrapS":{},"wrapT":{}}}],"textures":[{{"source":0,"sampler":0}}],)"
+                                          R"("materials":[{{"normalTexture":{{"index":0}}}}])",
+                                          png, wrapS, wrapT);
+            return HasWarning(Require(ImportPrimitive(builder, primitive, members)), "outside 0 to 1");
+        };
+
+        EXPECT_TRUE(warns(33071, 10497));
+        EXPECT_FALSE(warns(10497, 33071));
+        EXPECT_FALSE(warns(33648, 33071));
+    }
+
     TEST(GltfImportTest, WhatIsNotShownIsAWarningSaidOnce) {
         GlbBuilder builder;
         const uint32_t positions = SquarePositions(builder);
         const uint32_t indices = SquareIndices(builder);
-        const uint32_t uvs = builder.Accessor<float>("VEC2", {0.0f, 0.0f, 2.0f, 0.0f, 2.0f, 1.0f, 0.0f, 1.0f});
         const String lines = Format(R"({{"attributes":{{"POSITION":{}}},"mode":1}})", positions);
-        const String triangles = Format(R"({{"attributes":{{"POSITION":{},"TEXCOORD_0":{},"JOINTS_1":0}},"indices":{},"targets":[{{}}],"material":0}})", positions, uvs, indices);
+        const String triangles = Format(R"({{"attributes":{{"POSITION":{},"JOINTS_1":0}},"indices":{},"targets":[{{}}],"material":0}})", positions, indices);
         const String members = R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0}],"images":[{"uri":"skin.png"}])";
 
         const ModelData model = Require(ImportPrimitive(builder, Format("{},{},{}", lines, lines, triangles), members));
@@ -314,9 +365,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasWarning(model, "not a triangle list"));
         EXPECT_TRUE(HasWarning(model, "morph targets"));
         EXPECT_TRUE(HasWarning(model, "JOINTS_1"));
-        EXPECT_TRUE(HasWarning(model, "outside 0 to 1"));
         EXPECT_TRUE(HasWarning(model, "uri"));
-        EXPECT_EQ(model.warnings.size(), 5u);
+        EXPECT_EQ(model.warnings.size(), 4u);
     }
 
 }  // namespace BECore::Tests

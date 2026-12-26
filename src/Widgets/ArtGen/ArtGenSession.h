@@ -16,13 +16,18 @@
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
 
+    class ArtGenGpuClient;
     class ControlService;
+    class IArtGenGpuTransport;
     class SceneNode;
+    class TodoSecret;
+    struct ArtGenSessionGpu;
     struct ArtGenSoundTarget;
 
     CORE_ENUM(ArtGenRunState, uint8_t, Idle, Queued, Running, Done, Failed, Cancelled)
@@ -131,9 +136,16 @@ namespace BECore {
         Optional<double> maxCost;             // USD: can only lower the service's limit of a run; a job of a set has none
         Optional<ArtGenRunCost> cost;         // none until the service reported money, so for good for a free run
         bool cancelRequested = false;
+        ArtGenTarget target = ArtGenTarget::Service;
+        Optional<int32_t> ahead;    // on the GPU machine: orders before this one in the queue
+        Optional<int32_t> percent;  // on the GPU machine: how far the order is, 0 to 100
+        String note;                // on the GPU machine: what holds the order up, else what the server says of it
 
-        /// How far the run is, 0 to 1: the images it made itself and the step of the one in work, of its count
+        /// How far the run is, 0 to 1: of an order what the server says, else the images it made itself and the step of the one in work, of its count
         [[nodiscard]] float GetFraction() const {
+            if (percent) {
+                return static_cast<float>(*percent) / 100.0f;
+            }
             const int32_t made = static_cast<int32_t>(variants.size()) - keptVariants;
             const float perImage = steps > 0 ? static_cast<float>(step) / static_cast<float>(steps) : 0.0f;
             return count > 0 ? (static_cast<float>(made) + perImage) / static_cast<float>(count) : 0.0f;
@@ -151,6 +163,7 @@ namespace BECore {
         String frameOf;                       // an image set whose frame this set takes over (a replacement of one of its rows); empty: its own frame
         Optional<ArtGenReference> reference;  // the picture every job starts from (the set keeps it); none: the preset's own `reference`
         Optional<String> atlas;               // an image set's atlas group; none: the preset's `atlas` at enqueue time, "": no group even when the preset has one
+        Optional<ArtGenTarget> target;        // where every job runs; none: the chosen target (GetTarget())
     };
 
     /// What an edit of a set found: the set (or job) unknown, a pick of a seed the job has not, or a switch of a live row whose write failed
@@ -168,7 +181,9 @@ namespace BECore {
      *
      * The service pulls (src/Widgets/ArtGen/CLAUDE.md, "The contract"): it calls `artgen_poll` with its status about twice a second and
      * gets the game root, a new request once and a cancel once; it reports with `artgen_progress`, `artgen_image` and `artgen_done`. One run at
-     * a time. A setup action of the generator travels the same way (`setup` in the poll's answer, `artgen_setup_report` back), never beside a run. It lives as long as the program (the control API
+     * a time. A setup action of the generator travels the same way (`setup` in the poll's answer, `artgen_setup_report` back), never beside a run.
+     * A run on "My GPU machine" never reaches the service: the session sends it through ArtGenGpuClient, which TickGpu() moves.
+     * It lives as long as the program (the control API
      * cannot drop a handler, and the panel is re-created at a switch of the run mode), so the handlers capture the session, never a widget. Main thread only, like the control API.
      */
     class ArtGenSession : public Singleton<ArtGenSession> {
@@ -217,13 +232,14 @@ namespace BECore {
         /// variants of the last one, so a few more can be made without losing the ones on screen (not those of a set's job: they are its row's)
         /// @p reference is the picture the images start from (it replaces the preset's own `reference` whole); the service checks it and fails the run with the reason
         /// @p maxCost (USD, 0 or more) lowers what the run may spend on a paid provider below the service's limit of a run; it never raises it
+        /// @p target is where the run goes; none: GetTarget() for a comfyui preset, the service for any other
         std::expected<uint32_t, String> Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false, Optional<ArtGenReference> reference = {},
-                                                Optional<double> maxCost = {});
+                                                Optional<double> maxCost = {}, Optional<ArtGenTarget> target = {});
         /// The same with the preset's content inline (the panel's form, saved or not): the service checks it as it checks a file, and the
         /// provenance names it `draft`. @p name is the form's, for the messages; @p presetText is the draft's document as compact text with its keys
         /// sorted (`ArtGenPresetForm::ToJsonText`; it goes to the service as written); the rest is as for Request
         std::expected<uint32_t, String> RequestDraft(StringView name, StringView presetText, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants = false,
-                                                     Optional<ArtGenReference> reference = {}, Optional<double> maxCost = {});
+                                                     Optional<ArtGenReference> reference = {}, Optional<double> maxCost = {}, Optional<ArtGenTarget> target = {});
 
         /// The panel's reference slot: one picture for the next single run, shared by the Generate and the Set tab and kept across a switch of the
         /// run mode (the session outlives the panel). A run takes it only when the panel passes it to Request; a set's job never carries it
@@ -244,8 +260,38 @@ namespace BECore {
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
         /// The provider the service described by that name, or null
         [[nodiscard]] const ArtGenProvider* FindProvider(StringView name) const;
-        /// Asks the service to stop the run; the images already made stay
+        /// Asks the service, or the server of an order, to stop the run; the images already made stay
         void Cancel();
+
+        /// Gives the session "My GPU machine": @p userDirectory keeps the sign-in and the orders, @p engineFolder holds the engine's `presets/`
+        /// and `workflows/`. The first call counts
+        void EnableGpu(UniquePtr<IArtGenGpuTransport> transport, const Path& userDirectory, Path engineFolder);
+        [[nodiscard]] bool IsGpuEnabled() const {
+            return static_cast<bool>(_gpu);
+        }
+        /// Whether this editor can run the generation service itself, which makes it the target while nothing was chosen
+        void SetLocalServiceAvailable(bool available);
+        [[nodiscard]] bool IsLocalServiceAvailable() const {
+            return _localService;
+        }
+        /// Where a comfyui preset runs when a request names no target
+        void SetTarget(ArtGenTarget target);
+        [[nodiscard]] ArtGenTarget GetTarget() const;
+        /// Keeps the sign-in for this and the later runs of the editor. Only the person's own act calls it: no control method takes a token
+        std::expected<void, String> SignInGpu(StringView url, const TodoSecret& token);
+        std::expected<void, String> SignOutGpu();
+        /// Asks the server about the machine at the next TickGpu()
+        void RefreshGpuStatus();
+        /// Moves the order of the project and takes what came into the run; every frame, whether or not a panel is open
+        void TickGpu(std::chrono::steady_clock::time_point now);
+        /// When TickGpu() next has a request to start; none while only a reply or a call can move the order
+        [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextGpuRequestTime() const;
+        /// For an owner that stops calling TickGpu(): the request in flight is dropped and asked again at the next tick
+        void SuspendGpu();
+        /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
+        [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
+        /// The address signed in to; empty while signed out
+        [[nodiscard]] StringView GetGpuAddress() const;
 
         /// Asks the service to plan, install, start or stop the generator (the panel's Set up / Start / Stop); refused while a setup action or a
         /// run is in work. An install is asked only after the owner saw the plan: the service downloads without asking again
@@ -325,11 +371,12 @@ namespace BECore {
         [[nodiscard]] const ArtGenRun& GetRun() const {
             return _run;
         }
-        /// The last run of the Generate tab: `GetRun()` while that is one, else the one a set's job replaced in the same frame its end was reported in
+        /// The last ordinary run: `GetRun()` while that is one, else the one a set's job replaced, in any later frame too
         [[nodiscard]] const ArtGenRun& GetSingleRun() const {
             return _run.setName.empty() ? _run : _lastSingleRun;
         }
-        /// A run is in work or a set has a job to do: an ordinary run, a request and a setup action are refused meanwhile
+        /// A run is in work, or a set has a job to do that does not wait for a provider the polling service says is not ready: an ordinary run,
+        /// a request and a setup action are refused meanwhile
         [[nodiscard]] bool IsBusy() const;
         /// A run is Queued or Running (a set that only has Pending jobs is busy, but has no run to cancel)
         [[nodiscard]] bool IsRunInWork() const {
@@ -445,7 +492,23 @@ namespace BECore {
         /// The run a report of the service is about, or null when it is about an older one (a late message after a new request)
         ArtGenRun* RunOf(JsonView params);
         std::expected<uint32_t, String> Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
-                                              Optional<double> maxCost);
+                                              Optional<double> maxCost, Optional<ArtGenTarget> target);
+        /// @p asked, else the chosen target for a comfyui preset and the service for any other; why @p asked cannot be
+        [[nodiscard]] std::expected<ArtGenTarget, String> TargetFor(Optional<ArtGenTarget> asked, StringView provider) const;
+        /// Turns the client to the project of the app root and takes up its order, once no run is in work
+        void BindGpuProject();
+        /// The order found with the project becomes the run again, or the run of its set's job
+        void ReattachGpuOrder();
+        /// Writes and submits the order of @p run; @p more marks a job's run for further variants
+        std::expected<void, String> SubmitGpuRun(const ArtGenRun& run, bool more);
+        /// Takes what moved in the order into the run, ends the run with it
+        void SyncGpuRun();
+        void TakeGpuVariant(const ArtGenVariant& variant);
+        void RefreshGpuRow();
+        /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
+        void ReadGpuCatalog();
+        /// What a control call or a queued job left for TickGpu() is done in the next frame
+        void AskGpuFrame() const;
         void ReadCatalog(JsonView params);
         void ReadProviders(JsonView params);
         /// The quote of a request of the preset @p saved by name, or of a draft (null) on @p provider; @p facts are the sent content's
@@ -476,7 +539,11 @@ namespace BECore {
         /// A variant of a set written into the game as @p name by the acceptor of its kind (a sound with the default settings, no node); only
         /// an image takes @p plan
         std::expected<ArtGenAcceptAnswer, ControlError> WriteRow(const ArtGenVariant& variant, StringView name, const ArtGenImagePlan& plan) const;
-        void StartJob(ArtGenSet& set, ArtGenSetJob& job);
+        /// False when the job failed at once (an order that cannot be written), so the queue goes on
+        bool StartJob(ArtGenSet& set, ArtGenSetJob& job);
+        [[nodiscard]] bool CanTellProviderOf(const ArtGenSet& set) const;
+        /// @p set has a provider that can be told, and the polling service says it is not ready
+        [[nodiscard]] bool WaitsForProvider(const ArtGenSet& set) const;
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
         void EndSetJob(StringView cancelReason);
         void RecordSetImage(const ArtGenVariant& variant);
@@ -515,6 +582,9 @@ namespace BECore {
         uint64_t _pollCount = 0;
         uint64_t _version = 0;
         ControlService* _registeredOn = nullptr;  // also where an accept reports the node it wrote
+        UniquePtr<ArtGenSessionGpu> _gpu;         // none before EnableGpu()
+        Optional<ArtGenTarget> _chosenTarget;
+        bool _localService = true;
     };
 
 }  // namespace BECore

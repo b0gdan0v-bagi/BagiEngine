@@ -10,7 +10,7 @@ namespace BECore {
 
         CORE_ENUM(SpriteEditKind, uint8_t, Replaced, Inserted, Removed)
 
-        /// A client's write: the entry on both sides, found again by its name; for a list edit the entry that came or went and where
+        /// A client's write or a drag of the panel: the entry on both sides, found again by its name; for a list edit the entry that came or went and where
         class SpriteEditCommand final : public IEditCommand {
         public:
             explicit SpriteEditCommand(SpriteChange written) : change(std::move(written)) {}
@@ -56,6 +56,13 @@ namespace BECore {
         step.commands.push_back(MakeUnique<SpriteEditCommand>(std::move(change)));
         _history.Push(std::move(step));
         return {};
+    }
+
+    void SpriteLibraryDocument::RecordDrag(SpriteChange change) {
+        EditStep step;
+        step.label = Format("Drag rect of {}", change.before.name.ToStringView());
+        step.commands.push_back(MakeUnique<SpriteEditCommand>(std::move(change)));
+        _history.Push(std::move(step));
     }
 
     std::expected<bool, ControlError> SpriteLibraryDocument::Put(const ContentAddress& address, JsonView value) {
@@ -186,6 +193,12 @@ namespace BECore {
             return nullptr;
         }
         return &_document;
+    }
+
+    void SpriteLibraryDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
+        out.push_back({.path = _document.GetInfo().path,
+                       .reason = "a sprite is no file: doc_list_insert of 'sprites' on 'library:sprites' adds one, and the program keeps one library",
+                       .document = EditorDocumentKind::Library});
     }
 
     ContentDocument* SpriteLibraryDocumentSource::Find(StringView id) {

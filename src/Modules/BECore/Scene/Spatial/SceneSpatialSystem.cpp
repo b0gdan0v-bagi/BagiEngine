@@ -1,28 +1,42 @@
 #include "SceneSpatialSystem.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DecalComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Terrain/TerrainComponent.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
 namespace BECore {
 
     namespace {
+
+        // The parts of a mesh renderer in its motion ids
+        constexpr uint32_t kBodyPart = 0;
+        constexpr uint32_t kFacePart = 1;
 
         struct Names {
             static constexpr auto pass = "Scene3D"_intern;
@@ -47,12 +61,33 @@ namespace BECore {
                                [](const IntrusivePtr<IComponent>& component) { return component->IsEnabled() && (component->Is<MeshRendererComponent>() || component->Is<ModelRendererComponent>()); });
         }
 
+        /// Puts the focus on the node `dofFocusNode` of @p camera names, at the depth of its place along the view of @p eye. What the camera's field
+        /// asked for stays with no such node, and with one that is not in front of the eye
+        void FollowFocus(const Camera3DComponent& camera, const Camera3D& eye, DepthOfFieldSettings& settings) {
+            if (camera._dofFocusNode.IsEmpty()) {
+                return;
+            }
+            const SceneNode* const focus = camera._dofFocusNode.Get(camera.GetNode());
+            if (focus == nullptr) {
+                return;
+            }
+            const float depth = Dot(GetSpatialWorld(*focus).TransformPoint({}) - eye.position, (eye.target - eye.position).Normalized());
+            if (depth > 0.0f) {
+                settings.focusDistance = depth;
+            }
+        }
+
+        // Pixels of one model are up to 256 MB, and one is uploaded a frame: more would be held than will soon be drawn
+        constexpr ptrdiff_t kMaxDecodes = 2;
+
         BoxMeshData BuildMeshData(const SpatialMeshKey& key) {
             switch (key.shape) {
                 case MeshShape::Plane:
                     return {MakePlane({key.size.x, key.size.z}), {}};
                 case MeshShape::RoundedBox:
                     return MakeRoundedBox(key.size, key.radius, key.segments);
+                case MeshShape::Sphere:
+                    return {MakeEllipsoid(key.size, key.segments), {}};
                 default:
                     return MakeBox(key.size);
             }
@@ -86,7 +121,23 @@ namespace BECore {
         _rendered = true;
         if (const std::expected<void, String> drawn = _renderer3D.Render(*renderer, _scene3D, pass); !drawn) {
             Report(drawn.error());
+            return;
         }
+        KeepRefining();
+    }
+
+    void SceneSpatialSystem::KeepRefining() {
+        const uint64_t frame = CoreManager::GetTime().GetFrameCount();
+        // A moment drawn again refines nothing, so a paused app is not kept running
+        if (_renderer3D.NeedsTemporalFrames() && frame != _drawnFrame) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
+        _drawnFrame = frame;
+    }
+
+    void SceneSpatialSystem::OnOriginShift(const OriginShift& shift) {
+        _targetPick.reset();
+        _renderer3D.ShiftOrigin(shift.offset);
     }
 
     bool SceneSpatialSystem::IsShown(const IComponent& component) {
@@ -101,32 +152,128 @@ namespace BECore {
         return true;
     }
 
+    bool SceneSpatialSystem::ShowsDrawable() const {
+        const auto isShown = [](const IComponent* component) { return IsShown(*component); };
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() || _terrainSets.ShowsDrawable() ||
+               std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
+    }
+
     Optional<Camera3D> SceneSpatialSystem::FindViewCamera() const {
         const Camera3DComponent* const camera = FindShown(_cameras);
         return camera != nullptr ? Optional<Camera3D>(camera->MakeCamera()) : Optional<Camera3D>();
     }
 
-    bool SceneSpatialSystem::Fill(IRenderer& renderer) {
-        if (_cleanedUp) {
-            return false;
-        }
+    void SceneSpatialSystem::TakeRenderer(IRenderer& renderer) {
         if (renderer.GetId() != _rendererId) {
             Release();
             _rendererId = renderer.GetId();
             _reported.clear();
             _reportedNoDevice = false;
         }
+    }
+
+    bool SceneSpatialSystem::PrepareModel(const IntrusivePtr<ModelResource>& resource, IntrusivePtr<ModelPreparation>& preparation) {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        if (_cleanedUp || !resource || !renderer || renderer->GetGpuDevice() == nullptr) {
+            return true;
+        }
+        const ImageDecodeFunction decode = renderer->GetPoolImageDecoder();
+        if (decode == nullptr) {
+            return true;
+        }
+        TakeRenderer(*renderer);
+        DropGivenUpPreparations();
+        if (!preparation || preparation->_resource != resource) {
+            const auto found = std::find_if(_preparations.begin(), _preparations.end(), [&resource](const IntrusivePtr<ModelPreparation>& other) { return other->_resource == resource; });
+            if (found != _preparations.end()) {
+                preparation = *found;
+            } else {
+                preparation = New<ModelPreparation>(PassKey<SceneSpatialSystem>{}, resource);
+                _preparations.push_back(preparation);
+            }
+        }
+        UploadPrepared(*renderer);
+        if (FindModel(*resource) != nullptr) {
+            preparation->_decode.Reset();  // a draw may have made the model before its images were taken
+            return true;
+        }
+        if (!preparation->_decode) {
+            const auto decodes = std::count_if(_preparations.begin(), _preparations.end(), [](const IntrusivePtr<ModelPreparation>& other) { return static_cast<bool>(other->_decode); });
+            if (decodes < kMaxDecodes) {
+                const Vector<ModelImage>& images = resource->GetData().images;
+                preparation->_decode = ModelImageDecode::Start({images.data(), images.size()}, decode);
+            }
+        }
+        return false;
+    }
+
+    void SceneSpatialSystem::GiveUp(IntrusivePtr<ModelPreparation>& preparation) {
+        if (!preparation) {
+            return;
+        }
+        const IntrusivePtr<ModelResource> resource = preparation->_resource;
+        preparation.Reset();
+        DropGivenUpPreparations();
+        const bool isWanted = std::any_of(_preparations.begin(), _preparations.end(), [&resource](const IntrusivePtr<ModelPreparation>& other) { return other->_resource == resource; }) ||
+                              std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [&resource](const ModelRendererComponent* component) { return component->GetModel() == resource; });
+        SharedModel* const shared = FindModel(*resource);
+        // One that was drawn goes by DropUnused()
+        if (isWanted || shared == nullptr || shared->lastFill != 0) {
+            return;
+        }
+        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+            renderer->WaitIdle();  // its upload may still be on the way
+        }
+        _models.erase(_models.begin() + (shared - _models.data()));
+    }
+
+    void SceneSpatialSystem::DropGivenUpPreparations() {
+        _preparations.erase(std::remove_if(_preparations.begin(), _preparations.end(), [](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->GetRefCount() == 1; }),
+                            _preparations.end());
+    }
+
+    void SceneSpatialSystem::UploadPrepared(IRenderer& renderer) {
+        const uint64_t frame = CoreManager::GetTime().GetFrameCount();
+        if (_uploadFrame == frame) {
+            return;
+        }
+        for (const IntrusivePtr<ModelPreparation>& preparation : _preparations) {
+            if (!preparation->_decode || !preparation->_decode->IsDone()) {
+                continue;
+            }
+            ModelPixels pixels = preparation->_decode->Take();
+            preparation->_decode.Reset();
+            if (FindModel(*preparation->_resource) == nullptr) {
+                MakeModel(renderer, preparation->_resource, std::move(pixels));
+                _uploadFrame = frame;
+                return;
+            }
+        }
+    }
+
+    bool SceneSpatialSystem::Fill(IRenderer& renderer) {
+        if (_cleanedUp) {
+            return false;
+        }
+        TakeRenderer(renderer);
         _scene3D.instances.clear();
+        _scene3D.instanceSets.clear();
         _scene3D.localLights.clear();
         _scene3D.billboardGroups.clear();
+        _scene3D.decals.clear();
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
+        FillTemporal(camera);
         // Made before the models are appended: their level of detail depends on where they are seen from
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
             _scene3D.post = camera->MakePostSettings();
+            _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
+            FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
+            _scene3D.anisotropy = camera->_anisotropy;
+            _scene3D.ambientOcclusion = camera->MakeAmbientOcclusionSettings();
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
@@ -164,9 +311,13 @@ namespace BECore {
             const Mat4 model = GetSpatialWorld(component->GetNode());
             if (shared->body) {
                 _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
+                _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kBodyPart);
+                _scene3D.instances.back().receiveDecals = component->_receiveDecals;
             }
             if (shared->face) {
                 _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
+                _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kFacePart);
+                _scene3D.instances.back().receiveDecals = component->_receiveDecals;
             }
         }
         for (const ModelRendererComponent* component : _modelRenderers) {
@@ -187,8 +338,12 @@ namespace BECore {
             if (shared->data) {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
-                                              &_scene3D.camera, component->_exactBounds);
-                component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
+                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner());
+                const Span<MeshInstance> appended{_scene3D.instances.data() + first, _scene3D.instances.size() - first};
+                component->OverrideMaterials(appended);
+                for (MeshInstance& instance : appended) {
+                    instance.receiveDecals = component->_receiveDecals;
+                }
             }
         }
         for (ParticleEmitter3DComponent* component : _emitters) {
@@ -196,13 +351,30 @@ namespace BECore {
                 _scene3D.billboardGroups.push_back(component->BuildGroup({}));
             }
         }
+        const auto takeModel = [this, &renderer](const IntrusivePtr<ModelResource>& resource, bool make) -> const ModelRenderData* {
+            SharedModel* shared = FindModel(*resource);
+            if (shared == nullptr && make) {
+                shared = &MakeModel(renderer, resource);
+            }
+            if (shared == nullptr) {
+                return nullptr;
+            }
+            shared->lastFill = _fillCount;
+            return shared->data.Get();
+        };
+        const auto report = [this](const String& reason) { Report(reason); };
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances);
         DropUnused(renderer);
-        if (_scene3D.instances.empty() && _scene3D.billboardGroups.empty()) {
+        if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
         }
 
         const Lights3D lights = FindLights();
         _scene3D.light = lights.light;
+        if (_scene3D.light.shadow) {
+            _scene3D.light.shadow->origin = _scene.GetOrigin();
+        }
         _scene3D.ambient = lights.ambient;
         for (const LocalLightComponent* component : _localLights) {
             if (IsShown(*component)) {
@@ -212,7 +384,39 @@ namespace BECore {
         const EnvironmentComponent* const environment = FindShown(_environments);
         _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
         FillEnvironment(renderer, environment);
+        FillWind(FindShown(_winds));
+        for (const DecalComponent* component : _decals) {
+            if (!IsShown(*component)) {
+                continue;
+            }
+            if (Optional<Decal> decal = component->MakeDecal()) {
+                _scene3D.decals.push_back(std::move(*decal));
+            }
+        }
+        // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
+        _scene3D.renderScale = 1.0f;
+        // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
+        ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;
+    }
+
+    void SceneSpatialSystem::FillTemporal(const Camera3DComponent* camera) {
+        const uint32_t cuts = camera != nullptr ? camera->GetHistoryCuts() : 0;
+        if (camera != _viewCamera || cuts != _viewCameraCuts) {
+            _viewCamera = camera;
+            _viewCameraCuts = cuts;
+            ++_cut;
+        }
+        const Time& time = CoreManager::GetTime();
+        const double total = time.GetTotalTime();
+        // Seconds as the screen sees them, so that a slowed game blurs little, as a camera would. Summed from the growth, since the scale changes on
+        // the way; a game time that was set back only stops this clock
+        if (_totalTime) {
+            _seconds += std::max(total - *_totalTime, 0.0) / time.GetTimeScale();
+        }
+        _totalTime = total;
+        // The game frame, which stands in a pause: a held picture is drawn the same however often
+        _scene3D.temporal = {time.GetFrameCount(), _cut, _seconds};
     }
 
     Lights3D SceneSpatialSystem::FindLights() const {
@@ -366,12 +570,14 @@ namespace BECore {
         return found != _models.end() ? &*found : nullptr;
     }
 
-    SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource) {
+    SceneSpatialSystem::SharedModel& SceneSpatialSystem::MakeModel(IRenderer& renderer, const IntrusivePtr<ModelResource>& resource, Optional<ModelPixels> ahead) {
         SharedModel shared;
         shared.resource = resource;
-        shared.lastFill = _fillCount;
+        shared.lastFill = ahead ? 0 : _fillCount;  // 0, which no Fill() has: no draw has asked for it yet
         // Kept when refused too, or it would be tried, and its images decoded, at every draw
-        if (std::expected<IntrusivePtr<ModelRenderData>, String> made = ModelRenderData::Create(renderer, resource->GetData())) {
+        std::expected<IntrusivePtr<ModelRenderData>, String> made =
+            ahead ? ModelRenderData::Create(renderer, resource->GetData(), std::move(*ahead)) : ModelRenderData::Create(renderer, resource->GetData());
+        if (made) {
             shared.data = std::move(*made);
         } else {
             Report(Format("the model '{}': {}", resource->GetPath().ToStringView(), made.error()));
@@ -385,19 +591,25 @@ namespace BECore {
         // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
         if (device == nullptr && !_reportedNoDevice) {
             _reportedNoDevice = true;
-            Report(RequireGpuDevice(renderer).error());
+            LogNoGpuDevice(Format("Scene '{}'", _scene.GetName().ToStringView()), renderer);
         }
         return device;
     }
 
     void SceneSpatialSystem::DropUnused(IRenderer& renderer) {
+        DropGivenUpPreparations();
         const auto isUnused = [this](const auto& shared) { return shared.lastFill != _fillCount; };
-        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnused)) {
+        // A model that is being prepared has no component yet
+        const auto isUnusedModel = [this, &isUnused](const SharedModel& shared) {
+            return isUnused(shared) &&
+                   std::none_of(_preparations.begin(), _preparations.end(), [&shared](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->_resource == shared.resource; });
+        };
+        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnusedModel)) {
             return;
         }
         renderer.WaitIdle();  // a frame in flight may still draw from them
         _meshes.erase(std::remove_if(_meshes.begin(), _meshes.end(), isUnused), _meshes.end());
-        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnused), _models.end());
+        _models.erase(std::remove_if(_models.begin(), _models.end(), isUnusedModel), _models.end());
     }
 
     void SceneSpatialSystem::Report(const String& reason) {
@@ -469,8 +681,25 @@ namespace BECore {
         _scene3D.environment = _environment;
     }
 
+    void SceneSpatialSystem::FillWind(const WindComponent* component) {
+        if (component == nullptr) {
+            _scene3D.wind = {};
+            _windClock.Reset();
+            return;
+        }
+        const auto sways = [](const InstanceSet& set) { return std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; }); };
+        const bool moves = component->_strength > 0.0f && std::any_of(_scene3D.instanceSets.begin(), _scene3D.instanceSets.end(), sways);
+        const double now = CoreManager::GetTime().GetTotalTime();
+        // The app's time goes on while the scenes are edited, and an edited scene stands
+        const bool editing = CoreManager::GetPlaySession().IsEditing();
+        _scene3D.wind = component->MakeWind(editing ? _windClock.Stand(now) : _windClock.Advance(now, moves, CoreManager::GetFrameDemand()));
+        _scene3D.wind.origin = _scene.GetOrigin();
+    }
+
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.decals.clear();
+        _scene3D.instanceSets.clear();
         _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
         _scene3D.environment.reset();
@@ -478,11 +707,17 @@ namespace BECore {
         _lutPath = {};
         _environment.reset();
         _environmentPath = {};
-        if (_meshes.empty() && _models.empty() && !_rendered) {
-            return;
+        // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
+        const bool isHeld = !_meshes.empty() || !_models.empty() || _terrainSets.HoldsMeshes() || _rendered;
+        if (isHeld) {
+            if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+                renderer->WaitIdle();
+            }
         }
-        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
-            renderer->WaitIdle();
+        _scatter.Release();
+        _terrainSets.Release();
+        if (!isHeld) {
+            return;
         }
         _meshes.clear();
         _models.clear();
@@ -505,6 +740,7 @@ namespace BECore {
                 const_cast<ModelRendererComponent*>(component)->ReloadModel();
             }
         }
+        _scatter.OnModelReloaded(event.path);
     }
 
     void SceneSpatialSystem::OnApplicationCleanUp() {
@@ -512,9 +748,10 @@ namespace BECore {
         _cleanedUp = true;
     }
 
-    void SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
+    uint32_t SceneSpatialSystem::AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
         _renderers.push_back(&component);
         _targetPick.reset();
+        return ++_motionOwners;
     }
 
     void SceneSpatialSystem::RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>) {
@@ -523,9 +760,10 @@ namespace BECore {
         _targetPick.reset();
     }
 
-    void SceneSpatialSystem::AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
+    uint32_t SceneSpatialSystem::AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
         _modelRenderers.push_back(&component);
         _targetPick.reset();
+        return ++_motionOwners;
     }
 
     void SceneSpatialSystem::RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>) {
@@ -543,6 +781,55 @@ namespace BECore {
         _scene3D.instances.clear();
     }
 
+    void SceneSpatialSystem::AddDecal(const DecalComponent& component, PassKey<DecalComponent>) {
+        _decals.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveDecal(const DecalComponent& component, PassKey<DecalComponent>) {
+        RemoveFrom(_decals, component);
+        _scene3D.decals.clear();
+    }
+
+    void SceneSpatialSystem::OnDecalMaterialChanged(PassKey<DecalComponent>) {
+        _scene3D.decals.clear();
+    }
+
+    void SceneSpatialSystem::AddScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Add(component);
+    }
+
+    void SceneSpatialSystem::RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Remove(component);
+        _scene3D.instanceSets.clear();  // the sets of the field are gone with it
+    }
+
+    size_t SceneSpatialSystem::ReloadHeightMaps(PoolString path) {
+        size_t count = 0;
+        for (const TerrainComponent* const tile : _terrains) {
+            if (tile->_heightMap == path) {
+                // Every tile registered itself from a non-const member: the list is const for those who only read it
+                const_cast<TerrainComponent*>(tile)->ReloadHeightMap();
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        _terrains.push_back(&component);
+        _terrainSets.Add(component);
+    }
+
+    void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+        RemoveFrom(_terrains, component);
+        _terrainSets.Remove(component);
+        _scene3D.instances.clear();
+    }
+
+    void SceneSpatialSystem::OnTerrainMaterialChanged(PassKey<TerrainComponent>) {
+        _scene3D.instances.clear();
+    }
+
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         _cameras.push_back(&component);
         _targetPick.reset();
@@ -551,6 +838,9 @@ namespace BECore {
     void SceneSpatialSystem::RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         RemoveFrom(_cameras, component);
         _targetPick.reset();
+        if (_viewCamera == &component) {
+            _viewCamera = nullptr;  // another one may be made at this address
+        }
     }
 
     void SceneSpatialSystem::AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>) {
@@ -577,6 +867,14 @@ namespace BECore {
         RemoveFrom(_environments, component);
     }
 
+    void SceneSpatialSystem::AddWind(const WindComponent& component, PassKey<WindComponent>) {
+        _winds.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveWind(const WindComponent& component, PassKey<WindComponent>) {
+        RemoveFrom(_winds, component);
+    }
+
     void SceneSpatialSystem::AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>) {
         _emitters.push_back(&component);
     }
@@ -594,6 +892,23 @@ namespace BECore {
     void SceneSpatialSystem::RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
         RemoveFrom(_targets, component);
         _targetPick.reset();
+    }
+
+    Optional<String> MakeUndrawn3DNote(IRenderer& renderer, const Scene& scene) {
+        const SceneSpatialSystem* const system = scene.FindSystem<SceneSpatialSystem>();
+        if (system == nullptr || !system->ShowsDrawable() || renderer.GetGpuDevice() != nullptr) {
+            return {};
+        }
+        return "The renderer {} draws no 3D: the meshes, models, terrain and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person "
+               "restarts "
+               "the program with --control --hidden-window --backend=vulkan in place of --headless"_format(renderer.GetTypeMeta().typeName, scene.GetName().ToStringView());
+    }
+
+    Optional<String> FindUndrawn3DNote() {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        return renderer && scene != nullptr ? MakeUndrawn3DNote(*renderer, *scene) : Optional<String>();
     }
 
 }  // namespace BECore

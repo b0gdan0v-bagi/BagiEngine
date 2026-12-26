@@ -7,6 +7,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneCamera2DSystem.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -75,7 +76,7 @@ namespace BECore {
             // Among the children for the check, so the paths it reports are those the nodes are about to have
             const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
             const auto checked = parent._children.insert(at, node);
-            _ids.SubtreeChanged(*node);
+            _ids.Attached(*node);
             CheckReferences(*node);
             parent._children.erase(checked);
         }
@@ -86,7 +87,8 @@ namespace BECore {
         const size_t place = eastl::min(index, parent._children.size());
         parent._children.insert(parent._children.begin() + static_cast<ptrdiff_t>(place), node);
         _ids.Joined(*node);
-        _ids.SubtreeChanged(*node);
+        // With what the wiring gave the subtree
+        _ids.Attached(*node);
         // A write above it during the wiring did not find it among the children
         node->InvalidateWorlds();
     }
@@ -110,7 +112,7 @@ namespace BECore {
         for (const IntrusivePtr<SceneNode>& node : unchecked) {
             // One below another of them is checked with that one
             const bool covered = eastl::any_of(unchecked.begin(), unchecked.end(), [&node](const IntrusivePtr<SceneNode>& other) { return node->IsDescendantOf(*other); });
-            if (!covered && IsInTree(*node)) {
+            if (!covered && IsInTree(*node) && !node->IsPendingRemoval()) {
                 CheckReferences(*node);
             }
         }
@@ -128,6 +130,10 @@ namespace BECore {
         return _rootNode ? _ids.Find(*_rootNode, scope, id) : nullptr;
     }
 
+    uint32_t* Scene::GetFirstFreeIdNumber(const SceneNode& scope, StringView base) {
+        return _rootNode ? &_ids.FirstFreeNumber(*_rootNode, scope, base) : nullptr;
+    }
+
     void Scene::ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const {
         if (_rootNode) {
             _ids.ForEachDuplicate(*_rootNode, report);
@@ -137,6 +143,8 @@ namespace BECore {
     void Scene::Update() {
         BE_PROFILE_SCOPE("Scene::Update");
         BE_MEM_TAG(Scene);
+        ++_updateDepth;
+        FlushRemovals();
         if (_viewVersion != _announcedViewVersion) {
             _announcedViewVersion = _viewVersion;
             SceneEvents::SceneViewChangedEvent::Emit(this, GetActiveView());
@@ -144,6 +152,10 @@ namespace BECore {
         const Time& time = CoreManager::GetTime();
         // Read once: a handler that switches the active scene does not cut the pass in progress
         const bool active = IsActive();
+        // Never inside a nested call: a pass under way may hold positions
+        if (active && _updateDepth == 1 && !_originFocuses.empty()) {
+            ShiftOriginWhenFar();
+        }
         const SceneEvents::SceneFixedUpdateEvent fixedEvent(time.GetFixedDeltaTime());
         const SceneEvents::SceneSimulationEvent simulationEvent(time.GetFixedDeltaTime());
         for (uint32_t step = 0; step < time.GetFixedStepCount(); ++step) {
@@ -154,18 +166,57 @@ namespace BECore {
                 }
                 SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
             }
-            BE_PROFILE_SCOPE("SceneSimulationEvent");
-            if (active) {
-                _simulationUpdaters.Run(&simulationEvent);
+            // A body that a fixed handler removed is gone before the simulation steps
+            FlushRemovals();
+            {
+                BE_PROFILE_SCOPE("SceneSimulationEvent");
+                if (active) {
+                    _simulationUpdaters.Run(&simulationEvent);
+                }
+                SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
             }
-            SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
+            FlushRemovals();
         }
-        BE_PROFILE_SCOPE("SceneUpdateEvent");
-        if (active) {
-            const SceneEvents::SceneUpdateEvent frameEvent(time.GetDeltaTime());
-            _frameUpdaters.Run(&frameEvent);
+        {
+            BE_PROFILE_SCOPE("SceneUpdateEvent");
+            if (active) {
+                const SceneEvents::SceneUpdateEvent frameEvent(time.GetDeltaTime());
+                _frameUpdaters.Run(&frameEvent);
+            }
+            SceneEvents::SceneUpdateEvent::Emit(time.GetDeltaTime());
         }
-        SceneEvents::SceneUpdateEvent::Emit(time.GetDeltaTime());
+        FlushRemovals();
+        --_updateDepth;
+    }
+
+    void Scene::RemoveNodeLater(SceneNode& node) {
+        if (&node == _rootNode.Get() || !IsLiveNode(node) || node.IsPendingRemoval()) {
+            return;
+        }
+        node._pendingRemoval = true;
+        node.SetVisible(false);
+        _pendingRemovals.emplace_back(&node);
+    }
+
+    void Scene::FlushRemovals() {
+        if (_updateDepth != 1 || _pendingRemovals.empty()) {
+            return;
+        }
+        for (SceneUpdateList* const list : {&_frameUpdaters, &_fixedUpdaters, &_simulationUpdaters}) {
+            list->HoldCompaction();
+        }
+        // By index: an OnDetached() may ask for more, which grows the queue
+        for (size_t i = 0; i < _pendingRemovals.size(); ++i) {
+            const IntrusivePtr<SceneNode> node = eastl::move(_pendingRemovals[i]);
+            // Somebody else may have taken it out meanwhile
+            if (IsLiveNode(*node)) {
+                node->GetParent()->RemoveChild(node.Get());
+            }
+        }
+        _pendingRemovals.clear();
+        for (SceneUpdateList* const list : {&_frameUpdaters, &_fixedUpdaters, &_simulationUpdaters}) {
+            list->ReleaseCompaction();
+        }
     }
 
     void Scene::Draw() {
@@ -177,14 +228,17 @@ namespace BECore {
 
         ++_drawPass;
 
-        // The view and its fit follow the output size of every frame, so a resized window or viewport needs no event. The pick comes first:
+        // The view, its fit and the camera follow the output size of every frame, so a resized window or viewport needs no event. The pick comes first:
         // everything drawn below (and every canvas that lays out) reads the active view.
         IRenderer* renderer = CoreManager::GetRenderer().Get();
         _drawOutputSize = renderer ? Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()} : Vec2{};
         PickView(_drawOutputSize.x, _drawOutputSize.y);
         const ActiveSceneView view = GetActiveView();
-        _viewTransform = renderer ? ViewTransform::Fit(view.width, view.height, _drawOutputSize.x, _drawOutputSize.y) : ViewTransform{};
+        _viewTransform = {};
+        _cameraTransform = {};
         if (renderer) {
+            _cameraTransform = FindCameraTransform(view);
+            _viewTransform = ViewTransform::Fit(view.width, view.height, _drawOutputSize.x, _drawOutputSize.y).Compose(_cameraTransform);
             renderer->SetViewTransform(_viewTransform);
         }
 
@@ -202,9 +256,19 @@ namespace BECore {
             for (const SystemEntry& entry : _systems) {
                 entry.system->DrawOverlay(*renderer);
             }
-            // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
+            // Widgets and ImGui draw in output pixels, so the scene's transform must not leak out of its pass.
             renderer->SetViewTransform({});
         }
+    }
+
+    TypedRef Scene::FindScriptObject(StringView typeName) const {
+        for (const SystemEntry& entry : _systems) {
+            const TypedRef object = entry.system->GetScriptObject();
+            if (object && object.type->Name() == typeName) {
+                return object;
+            }
+        }
+        return {};
     }
 
     void Scene::VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const {
@@ -390,6 +454,20 @@ namespace BECore {
         _viewOverride = index;
     }
 
+    void Scene::SetCamera2DIgnored(bool ignored) {
+        _camera2DIgnored = ignored;
+    }
+
+    ViewTransform Scene::FindCameraTransform(const ActiveSceneView& view) const {
+        const SceneCamera2DSystem* const cameras = _camera2DIgnored ? nullptr : FindSystem<SceneCamera2DSystem>();
+        if (cameras == nullptr) {
+            return {};
+        }
+        // As ViewTransform::Fit(): a view with one side only is no view size
+        const bool sized = view.width > 0.0f && view.height > 0.0f;
+        return cameras->FindViewTransform(sized ? Vec2{view.width, view.height} : _drawOutputSize);
+    }
+
     float Scene::GetViewWidth() const {
         return GetActiveView().width;
     }
@@ -408,6 +486,10 @@ namespace BECore {
 
     const ViewTransform& Scene::GetViewTransform() const {
         return _viewTransform;
+    }
+
+    const ViewTransform& Scene::GetCameraTransform() const {
+        return _cameraTransform;
     }
 
     bool Scene::IsActive() const {
@@ -563,6 +645,13 @@ namespace BECore {
             return name;
         }
 
+        /// A detached copy of @p node read from its inline XML: without what kNodeCopyOptions leaves out, its instances still instances
+        IntrusivePtr<SceneNode> ReadNodeCopy(const SceneNode& node, PoolString scene) {
+            pugi::xml_document document;
+            AppendNodeElement(document, node, kNodeCopyOptions);
+            return DeserializeNode(document.document_element(), Format("{} copy of {}", scene.CStr(), node.GetName().CStr()));
+        }
+
     }  // namespace
 
     PoolString Scene::MakeUniqueSiblingName(const SceneNode& parent, StringView base) const {
@@ -575,14 +664,29 @@ namespace BECore {
             return {};
         }
 
-        pugi::xml_document document;
-        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
-        auto copy = DeserializeNode(document.document_element(), Format("{} copy of {}", _name.CStr(), node.GetName().CStr()));
+        auto copy = ReadNodeCopy(node, _name);
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
-        RenameCopiedIds(node, *copy);
+        (void)RenameCopiedIds(node, *copy);
 
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
         AttachChild(copy, *parent, at == parent->_children.end() ? kAppend : static_cast<size_t>(at - parent->_children.begin()) + 1);
+        return copy;
+    }
+
+    IntrusivePtr<SceneNode> Scene::CopyNode(const SceneNode& source, SceneNode& parent, size_t index, PoolString name, CopiedTextIntern intern) {
+        if (!_rootNode || &source == _rootNode.Get() || !IsLiveNode(source) || !IsLiveNode(parent)) {
+            return {};
+        }
+
+        auto copy = ReadNodeCopy(source, _name);
+        copy->_generated = true;
+        if (!name.Empty()) {
+            copy->SetName(name);
+        }
+        if (!RenameCopiedIds(source, *copy, &parent, CopiedIdBase::Unnumbered, intern)) {
+            return {};
+        }
+        AttachChild(copy, parent, index);
         return copy;
     }
 
@@ -615,6 +719,12 @@ namespace BECore {
 
     void Scene::RemoveUpdaters(IComponent& component, PassKey<SceneNode>) {
         DropUpdaters(component);
+    }
+
+    void Scene::MoveUpdatersToEnd(const IComponent& component, PassKey<SceneNode>) {
+        _frameUpdaters.MoveToEnd(component);
+        _fixedUpdaters.MoveToEnd(component);
+        _simulationUpdaters.MoveToEnd(component);
     }
 
     void Scene::DropUpdaters(IComponent& component) {

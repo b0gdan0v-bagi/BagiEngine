@@ -16,6 +16,16 @@ namespace BECore {
         static constexpr auto shadowMap = "shadowMap"_intern;
     };
 
+    /// As ShadowTextureNames: the radiance of the scene's environment, white without one
+    struct EnvironmentTextureNames {
+        static constexpr auto environmentMap = "environmentMap"_intern;
+    };
+
+    /// The same for the frame's ambient occlusion: a shader of a material takes it by declaring a texture of this name
+    struct AmbientOcclusionTextureNames {
+        static constexpr auto ambientOcclusionMap = "ambientOcclusionMap"_intern;
+    };
+
     /// What the lit pass binds for one batch besides its mesh and instances
     struct LitBinding {
         IGpuPipeline* pipeline = nullptr;
@@ -37,8 +47,8 @@ namespace BECore {
          * @brief The pipeline of the material's shader for a static or a skinned mesh
          *
          * Without a `pipeline` the surface shaders draw the batch: the family has no member for such a mesh, or the member does not fit. In a
-         * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare the whole LitFrameConstants is
-         * passed over, so the unshadowed one draws.
+         * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare LitFrameConstants up to the
+         * cascades at least is passed over, so the unshadowed one draws.
          */
         [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, bool doubleSided, ColorFormat format);
 

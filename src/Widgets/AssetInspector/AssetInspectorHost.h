@@ -1,14 +1,15 @@
 #pragma once
 
-#include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/AssetInspector/AssetInspector.h>
+#include <Widgets/AssetInspector/AssetInspectorWindow.h>
+#include <Widgets/AssetInspector/Detail/AssetDetailSlot.h>
+#include <Widgets/AssetInspector/TerrainFileEdits.h>
 #include <cstdint>
 
 namespace BECore {
@@ -16,23 +17,6 @@ namespace BECore {
     class AssetInspectorRegistry;
     class ContentDocuments;
     class FileSystem;
-
-    /// The open window of one asset: what the host keeps and the widget draws
-    struct AssetInspectorWindow {
-        PoolString path;  ///< virtual
-        AssetKind kind = AssetKind::None;
-        PoolString inspectorId;                ///< empty: no type takes the file, and the window is the common part alone
-        UniquePtr<IAssetInspector> inspector;  ///< null with an empty `inspectorId`
-        String title;                          ///< what `ImGui::Begin` gets: `<file name>###AssetInspector/<virtual path>`
-        Path file;                             ///< the real file
-        AssetReferences references;            ///< who uses the file, as of the open or the last `CheckReferences`
-        uint32_t ordinal = 0;                  ///< how many windows the host made before this one
-        String placeLike;                      ///< of a renamed asset: the title of the window whose place this one takes at its first draw, which clears it
-        bool focusRequested = true;            ///< the widget brings the window to the front and clears this
-        bool changed = false;                  ///< the file may have changed: the next `ApplyPending` looks
-        bool missing = false;                  ///< the file is gone, and the window stays for the unsaved edits of its inspector
-        bool closing = false;                  ///< no longer drawn; destroyed by the next `ApplyPending`
-    };
 
     /// What an `Open` did
     CORE_ENUM(AssetOpenOutcome, uint8_t, Opened, Raised, Scene, Refused)
@@ -44,7 +28,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The windows of the asset inspectors, at most one per asset, with no ImGui
+     * @brief The windows of the asset inspectors, at most one per asset, and the one detail a panel draws inside itself, with no ImGui
      *
      * The contract of a window's life: `Widgets/AssetInspector/CLAUDE.md`. Main thread only.
      */
@@ -81,10 +65,23 @@ namespace BECore {
         /// The file system this host reads: the seam's, else CoreManager's
         [[nodiscard]] const FileSystem& Files() const;
 
-        /// Drops the resource of a virtual path from whatever caches it: the seam's eviction, else CoreManager's resource cache
+        /// Makes the cache follow the file of a virtual path at the call: the seam's eviction; else a cached texture is read again in place
+        /// (`TextureHotReload::Reload`) and anything else is evicted from CoreManager's resource cache
         void Evict(StringView virtualPath);
 
-        /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)
+        /// After the content gained or lost a file: where no watch reports it the Files panel is told to list the files again
+        void AssetFilesChanged() const;
+
+        /// The height map edits of the control methods and of the windows, with their undo
+        [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
+            return _terrainEdits;
+        }
+
+        /// Makes a cached model follow its rewritten file at the call, telling whoever holds it: the seam's reload, else `ModelHotReload::Reload`.
+        /// An eviction would leave a running scene on the old model
+        void ReloadModel(PoolString path);
+
+        /// Marks every window and the detail, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
 
         /**
@@ -115,12 +112,30 @@ namespace BECore {
             window.closing = true;
         }
 
+        /**
+         * @brief The detail of the listed file @p path, which its caller draws now; made when it is another file than the last
+         *
+         * A change of its file is taken in here, before the frame names what the inspector draws. A scene file and a file no type takes have no
+         * inspector; `asConfig` is made for every file its inspector does not edit as a config. Valid until the next `ShowDetail` or `ApplyPending`.
+         */
+        AssetInspectorDetail& ShowDetail(PoolString path, AssetKind kind);
+
+        /// No asset is shown in the detail any more
+        void CloseDetail() {
+            _detail.Close();
+        }
+
+        /// The detail, drawn now or not; null while there is none
+        [[nodiscard]] AssetInspectorDetail* GetDetail() const {
+            return _detail.Get();
+        }
+
         /// Looks for the users of the file again: it reads every content source, so on a cause only
         void CheckReferences(AssetInspectorWindow& window) const;
 
         /**
-         * @brief Looks at the files of the marked windows and of those whose inspector wrote its own, then destroys the windows marked `closing`, with
-         * their inspectors
+         * @brief Looks at the files of the marked windows and of those whose inspector wrote its own, destroys the windows marked `closing`, with their
+         * inspectors, and the details that are replaced and not drawn since the call before
          *
          * Called between two frames: the draw data of the frame in which a window closed still names what its inspector drew.
          */
@@ -131,9 +146,15 @@ namespace BECore {
         [[nodiscard]] AssetInspectorRegistry& Registry() const;
         [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
+        /// Gives @p window the inspector of its type, if one takes the file; @p detail says that another panel draws it
+        void MakeInspector(AssetInspectorWindow& window, bool detail);
+        /// Gives @p detail the section "As config" unless its inspector edits the file as a config
+        void MakeConfigSection(AssetInspectorDetail& detail);
         void OnFileNotice(StringView virtualPath);
-        void ApplyChange(AssetInspectorWindow& window);
-        void ReloadModel(PoolString path);
+        /// Whether the file is marked: by a notice or by what its inspector wrote
+        static bool TakeChange(AssetInspectorWindow& window);
+        /// Makes the cache and the inspector follow the file; false when it is gone
+        bool ApplyChange(AssetInspectorWindow& window);
 
         const FileSystem* _fileSystem = nullptr;
         ContentDocuments* _documents = nullptr;
@@ -141,7 +162,9 @@ namespace BECore {
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
         ModelReload _modelReload;
+        TerrainFileEdits _terrainEdits;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
+        AssetDetailSlot _detail;
         Vector<FileWatchHandle> _watches;
         uint32_t _made = 0;
     };

@@ -10,7 +10,7 @@ The engine has one in-app UI, and it is its own: a **canvas** (`UICanvasComponen
 
 - as XML, in the scene file or in a `.ui.xml` file. The demo's `Panel` node is written this way;
 - as HTML and CSS, in a `.ui.html` file with style sheets beside it. A compiler turns it into the XML of the same tree before anything else happens. This page uses this form, because designers and coding models already know the notation;
-- as an RmlUi document, in a separate library with its own layout. It is off by default and meant for a screen that needs scrolling, text input or animation.
+- as an RmlUi document, in a separate library with its own layout. It is off by default and meant for a screen that needs more of CSS than the tree takes. Scrolling is not a reason to use it: `overflow: auto` on a `<div>` scrolls on the canvas too.
 
 The first two are the default. The reason is the checks. The engine's own tools (the validator, the control API call `ui_tree` with its `issues`, `set_window`, the overlays of the editor) read the element tree, so they see a screen written as XML or as HTML and CSS. They cannot look into an RmlUi document. Choose RmlUi when you need what the tree does not have; this page does not use it. The reasons and the numbers behind the choice are in `src/Modules/BECore/UI/AuthoringDecision.md`.
 
@@ -25,7 +25,7 @@ cp -r docs/guide/examples/ui-screen/config docs/guide/examples/ui-screen/assets 
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-ui-screen
 ```
 
-The folder holds a scene (`SceneConfig.xml` in `config/`), the screen (`settings.ui.html` and `settings.css`, in `assets`), the words (`UIStrings.xml`) and the colours (`UIThemes.xml`, both in `config/`). Run the third line again after each change below.
+The folder holds a scene (`SceneConfig.xml` in `config/`), the screen (`settings.ui.html` and `settings.css`, in `assets`), the words (`UIStrings.xml`) and the colours (`UIThemes.xml`, both in `config/`). A saved `settings.ui.html` or `settings.css` shows at once in the app that runs, in the editor and in a development build. After a change of another file, run the third line again.
 
 ![The example screen in a 1280 by 720 window: a dark plate with the title Settings, a Sound switch, a Music volume slider, the language buttons English and Russian, and a green OK button](img/ui-screen.png)
 
@@ -198,6 +198,33 @@ The text field is the one exception: it writes its bound variable itself, at eve
 
 In HTML the same field is `<input data-bind="demoName" placeholder="Your name" maxlength="16">`. A click gives it the keyboard; `Enter`, `Escape` or a click outside gives it back. With `data-action` (`action` in XML), `Enter` sends that name, and the app reads the variable.
 
+## States of your own
+
+A button knows when it is hovered or pressed. A card does not know that the game wants to hint at it, so you give it a **named state**: a word of your app that is on or off for one element. In HTML, `data-state` declares it:
+
+<!-- source: tests/BECore/UIWebStatesTest.cpp -->
+```html
+<div id="first" class="card" data-state="hinted:puzzle.hinted;warning">
+  <span id="title" class="title">One</span>
+</div>
+```
+
+A rule with the state's name as a class then says how the element looks while the state is on:
+
+<!-- source: tests/BECore/UIWebStatesTest.cpp -->
+```css
+.card.hinted .title { color: #ff0000 }
+.hinted { border: 2px solid #00ff00 }
+.hinted.warning { border-color: #ffff00 }
+@media (orientation: portrait) { .hinted { width: 200px } }
+```
+
+Two ways turn a state on. `hinted` is bound to the variable `puzzle.hinted`, so it is on while your app has that variable at `true`, with `UIVars::Set` as for any control. `warning` has no variable: code turns it on with `SetState` on the element (also from a script), or by name with `UICanvasComponent::SetElementStateByName`.
+
+A state reaches inside its element, as the rule `.card.hinted .title` does, and leaves the next card alone. A state can change what a `@media` block can: what is shown, the place, the size, the colours, the border, the shadows and the opacity. The rest is left out and the engine says so. A colour eases when the element has a `transition`.
+
+The screen is checked with each state on, so a state that pushes a button off the screen is a finding. In XML the same thing is `<variant when="state:hinted">` and a `UIStatesComponent`.
+
 ## Words
 
 Every text on the screen is a `{#key}`. The table of words is a file of the app:
@@ -220,18 +247,34 @@ Every text on the screen is a `{#key}`. The table of words is a file of the app:
 
 From `docs/guide/examples/ui-screen/config/UIStrings.xml`. The file has a second `language`, `ru`, with the same keys. `default` is the language the screen starts in, and the one it falls back to for a key that another language lacks. The names of the languages are written in themselves in both, so a player who has the wrong language on can still find the right button.
 
-The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running app. Its **Save** changes only what you edited, so the order and the comments of the file stay.
+The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running app. A counted word has a row for each of its forms there (`score.points [few]`), and **Make Plural** turns the selected plain word into one. Its **Save** changes only what you edited, so the order and the comments of the file stay.
 
 In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. An app changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
+
+A counted word needs a form for each kind of number: Russian says `1 очко`, `2 очка`, `5 очков`. Such a string has no `text`. It has a form for each plural category that its language uses, out of `zero`, `one`, `two`, `few`, `many` and `other`: English uses `one` and `other`, Russian `one`, `few`, `many` and `other`. The screen names the variable that holds the number after a `|`, as in `{#score.points|score}`, and each form shows the number with `{score}`.
+
+<!-- illustration: the example screen counts nothing; these are the strings a score would take -->
+```xml
+<language id="en">
+  <string key="score.points" one="{score} point" other="{score} points"/>
+</language>
+<language id="ru">
+  <string key="score.points" one="{score} очко" few="{score} очка" many="{score} очков" other="{score} очка"/>
+</language>
+```
+
+Which number takes which form is the rule of the language, so 21 is `one` in Russian and `other` in English. A language without the form for a number leaves that number to the default language. The engine can tell you where that happens: `content_validate` of the string table warns of every key and form that a language lacks, and a test of an app can assert that `UIStrings::FindGaps()` is empty.
 
 A key that no language has is shown as the key, and the engine says so. Change `{#settings.ok}` in `settings.ui.html` to `{#settings.okay}` and run: the button reads `settings.okay`, and the log has
 
 <!-- illustration: the warning for a missing string; the time of day is whenever you run it -->
 ```text
-[Warning] [12:00:00.000] UIText: no string 'settings.okay' in the language 'en' or the default one
+[Warning] [12:00:00.000] UIText: the string 'settings.okay' or its form is missing in the language 'en' and in the default one
 ```
 
 Put the key back before the next step.
+
+A character that the font of a text lacks comes from a fallback font, which `config/TextConfig.xml` names. So an icon can stand inside any text: write its code as a character reference, `&#xE038;` for the "activity" icon (`src/Widgets/Icons/IconsLucide.h` lists the codes). An app that replaces `TextConfig.xml` repeats its `fallback` attribute and `Lucide` family to keep this.
 
 ## Colours
 
@@ -291,7 +334,60 @@ The small phone is clean, at a price you can read in the first line: the floor h
 
 An app keeps this check in a test, so that a change that breaks a size fails `ctest` and not a player. The example has one: `GuideExamplesTest` (`tests/BECore/GuideExamplesTest.cpp`) loads the folder and runs its canvas over the engine's size matrix, `ValidateOnMatrix` (ten shapes of window, with and without a notch, each scale mode), once for every language of the table; it also asks that no word is cut. The matrix is run at the user scale 1.0: this screen has a plate of a fixed height, and at the larger scale a user may set for reading, it does not fit a small window. A screen of your app decides what it promises.
 
-The editor can show the same thing as a picture. Its viewport has a size picker with phone shapes and an `Overlays` menu that draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
+The editor can show the same thing as a picture. The `...` menu of its viewport has a size picker with phone shapes, and `Overlays` in the toolbar draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
+
+## A chart
+
+A screen can draw numbers as they grow: lines or points, with axes, ticks and a legend. The chart is a component, `UIChartComponent`, on a plain element. In a `.ui.html` file it is a `<div data-widget="chart">` with a `<div data-series="foxes">` inside for each series, whose `background` is the colour of the line. A chart can also go into the canvas itself. These are the entries an agent adds with the editor's tools: a panel with two series, and a panel with a heat map.
+
+<!-- source: tools/control/guide/chart.json -->
+```json
+{"type": "UIElement", "name": "Population", "anchor": "Left", "x": "30", "width": "760", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "zoom": "X", "series": [
+    {"data": "rabbits", "label": "Rabbits", "color": "230,205,140,255"},
+    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]},
+{"type": "UIElement", "name": "Visits", "anchor": "Right", "x": "-30", "width": "440", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "xTitle": "Rabbits", "yTitle": "Foxes", "heatmap": "visits", "valueMin": 0}]}
+```
+
+In a `.ui.xml` file the same fields are attributes and items: `<component type="UIChartComponent" yMin="0"><series><item data="foxes"/></series></component>`.
+
+The chart holds no numbers. `data` is the name of a series, and whoever has the numbers adds points to that name. A script does it like this:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    self.day += days
+    bagi.charts.add("rabbits", self.day, self.rabbits)
+    bagi.charts.add("foxes", self.day, self.foxes)
+    self:countVisit()
+end
+```
+
+C++ code calls `CoreManager::GetUIChartData().Add("foxes"_intern, day, count)`. The chart draws the new point at the next frame. `bagi.charts.limit` keeps only the newest points, so the window moves on instead of growing for ever. An axis follows the data, except for an end you write: here the y axis starts at 0 (`yMin`). The points are not saved, and Stop drops them.
+
+### Reading a value, zoom and pan
+
+Point at the plot, or hold a finger on it. The chart marks the nearest point of each series and shows the values in a small box. `readout="false"` turns this off, and then presses go through the chart to what is below.
+
+`zoom` is off unless you write it, so that a chart does not take the wheel of a page that scrolls. With `zoom="X"`, as on the first panel, the wheel zooms the x axis about the pointer and a drag moves along it. `Y` and `Both` work the same way. A moved axis stays where you left it while the data grow. Zoom all the way out, or press the cross in the plot, and it follows the data again. A touch screen can drag, but it cannot zoom with two fingers.
+
+### A heat map
+
+A heat map is a grid of values drawn as colours, on the same axes as the series. The second panel counts how often the model had each number of rabbits together with each number of foxes. The chart names the grid in `heatmap`. The script makes the grid once, with its columns, its rows and the part of the axes it covers:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    bagi.charts.grid("visits", COLUMNS, ROWS, 0, COLUMNS * RABBITS_PER_COLUMN, 0, ROWS * FOXES_PER_ROW)
+```
+
+Then it sets one cell at a time. Columns and rows count from 1, and row 1 is at the bottom:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    bagi.charts.cell("visits", column, row, self.visits[index])
+```
+
+A cell that was never set is not drawn. The bar beside the plot says which value each colour stands for. The colours go from `lowColor` to `highColor`, for values from the smallest cell to the largest, unless you write `valueMin` or `valueMax`.
 
 ## When you make a mistake
 

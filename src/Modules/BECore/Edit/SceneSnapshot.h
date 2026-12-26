@@ -27,6 +27,9 @@ namespace BECore {
     /// The place of @p component among the components of its class on @p node, which holds it: what the edit journal and the items of `InstanceOverrides` call the ordinal
     [[nodiscard]] uint32_t ComponentOrdinalOf(const SceneNode& node, const IComponent& component);
 
+    /// The component of the class @p type at @p ordinal among those of it on @p node, the way back from ComponentOrdinalOf(); null when there is none
+    [[nodiscard]] IComponent* FindComponentByOrdinal(const SceneNode& node, StringView type, uint32_t ordinal);
+
     /**
      * @brief What a removed node comes back from, with its subtree
      *
@@ -47,6 +50,9 @@ namespace BECore {
          * @return The node; null, with nothing changed, when the parent is not in the scene, a node with the id is, or the XML cannot be read
          */
         [[nodiscard]] SceneNode* Restore(Scene& scene) const;
+
+        /// Appends to @p into the runtime ids of the authored descendants of the node the snapshot holds
+        void AppendIdsBelow(Vector<uint64_t>& into) const;
 
         /// A copy that comes back under the node of runtime id @p parent, for a scene of the same shape as the one it was taken of (its root has another id)
         [[nodiscard]] NodeSnapshot Reparented(uint64_t parent) const;
@@ -88,7 +94,7 @@ namespace BECore {
         /**
          * @brief Makes the component again through the loader and puts it on its node in @p scene, at its index (clamped)
          *
-         * @return The component; null, with nothing changed, when the node is not in the scene or holds the type already, or the XML cannot be read
+         * @return The component; null, with nothing changed, when the node is not in the scene or already holds one of a type that allows only one, or the XML cannot be read
          */
         [[nodiscard]] IComponent* Restore(Scene& scene) const;
 

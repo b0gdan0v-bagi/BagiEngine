@@ -43,7 +43,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(WebConfigTest, ApplicationConfigAsksForTheWebGlRendererInPlayMode) {
+    TEST(WebConfigTest, ApplicationConfigAsksForWebGpuWithAWebGlFallbackInPlayMode) {
         const Path path = WebConfigPath("ApplicationConfig.xml");
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromFile(path));
@@ -51,7 +51,8 @@ namespace BECore::Tests {
         const ApplicationConfigLoad load = LoadApplicationConfig(deserializer);
         EXPECT_TRUE(load.errors.empty());
         EXPECT_EQ(load.config._type, "SDL3ApplicationFabric");
-        EXPECT_EQ(load.config._renderer, "WebGlRendererBackend");
+        EXPECT_EQ(load.config._renderer, "WebGpuRendererBackend");
+        EXPECT_EQ(load.config._fallbackRenderer, "WebGlRendererBackend");
         EXPECT_EQ(load.config._path, "config/SDLWindowConfig.xml");
         EXPECT_EQ(load.config._mode, RunMode::Play);
         // The control API has no socket in the browser

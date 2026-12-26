@@ -30,6 +30,18 @@ namespace BECore {
         Vec2 scene;
     };
 
+    /// A turn of the mouse wheel, or a scroll of a touchpad, with the pointer over the image
+    struct AppDocumentWheelEvent {
+        /// Where the pointer is, as in AppDocumentPointerEvent
+        Vec2 target;
+        Vec2 targetSize;
+        Vec2 scene;
+        /// Wheel steps, fractions from a touchpad: `y` is positive away from the person, `x` positive to the left
+        Vec2 notches;
+        bool ctrl = false;
+        bool shift = false;
+    };
+
     /**
      * @brief What a document does in the editor's Viewport: it gets the pointer and draws over the scene
      *
@@ -43,6 +55,11 @@ namespace BECore {
         virtual ~IAppDocumentTool() = default;
 
         virtual void OnPointer(const AppDocumentPointerEvent& event) = 0;
+
+        /// True: the tool took the turn, so the editor's camera does not zoom by it
+        [[nodiscard]] virtual bool OnWheel(const AppDocumentWheelEvent& /*event*/) {
+            return false;
+        }
 
         /// Draws in target pixels, inside the pass of the Viewport and over what the scene drew; @p scene is the active one, or null
         virtual void Draw(IRenderer& renderer, const Scene* scene) = 0;

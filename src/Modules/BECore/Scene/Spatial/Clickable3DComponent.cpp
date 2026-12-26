@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Scene/SceneNode.h>
 #include <Events/InputEvents.h>
 #include <Generated/Clickable3DComponent.gen.hpp>
 
@@ -19,7 +20,7 @@ namespace BECore {
 
     bool Clickable3DComponent::OnPointerPress(const PointerEvent& /*event*/) {
         const PoolString action = _actionName;  // a copy: a handler of the event may switch the scene and destroy this component
-        InputEvents::ActionEvent::Emit(action);
+        InputEvents::ActionEvent::Emit(action, PoolString{}, GetNode().GetNodeId());
         return true;
     }
 

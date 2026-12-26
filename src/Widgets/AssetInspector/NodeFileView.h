@@ -49,9 +49,6 @@ namespace BECore {
         /// Selects @p node of the edited tree; the root for null and for a node of no tree of this view
         void Select(const SceneNode* node);
 
-        /// The node of the reference tree that stands where @p node of the edited tree does; null for a node that is in neither tree
-        [[nodiscard]] SceneNode* FindReference(const SceneNode& node);
-
         /// True for @p node when it or a node above it, below the root, was expanded from a node file (`SceneNode::GetSourceRef`)
         [[nodiscard]] static bool IsInstance(const SceneNode& node);
 
@@ -71,8 +68,7 @@ namespace BECore {
         SceneNode* _selected = nullptr;
         SceneNode* _selectedReference = nullptr;
         String _selectedPath;  // below the root; empty for the root
-        String _path;          // kept so that a lookup in a steady frame allocates nothing
-        String _segment;
+        String _segment;       // kept so that a lookup allocates nothing
     };
 
 }  // namespace BECore

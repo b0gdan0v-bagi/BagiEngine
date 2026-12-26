@@ -27,6 +27,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UINodeFileSave.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -1918,6 +1919,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(editor->GetInspected().dirty);
     }
 
+    TEST_F(SceneEditorUnsavedTest, DuringAPlayTheSceneIsBlockedAndSaveAllLeavesItUnwritten) {
+        ASSERT_NO_FATAL_FAILURE(LoadScenes());
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        Scene& game = GetScene("Game");
+        SceneEvents::SceneNodeEditedEvent::Emit(&game, &Require(FindTopLevelNode(game, "Board"_intern)));
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        session.Play(true);
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+
+        const EditorUnsavedDocuments playing = documents.CollectUnsaved();
+        documents.SaveAll();
+
+        EXPECT_TRUE(playing.saveable.empty());
+        ASSERT_EQ(playing.blocked.size(), 1u);
+        EXPECT_EQ(playing.blocked.front().id, "scene:Game");
+        EXPECT_TRUE(editor->GetInspected().dirty);
+
+        session.Stop();
+        EXPECT_EQ(documents.CollectUnsaved().saveable.size(), 1u);
+    }
+
     TEST_F(SceneEditorUnsavedTest, ASavedSceneStaysCleanThroughAPlayThatShowsAnotherOne) {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         const IntrusivePtr<SceneEditorWidget> editor = EditGame();
@@ -1933,6 +1956,34 @@ namespace BECore::Tests {
         session.Stop();
 
         EXPECT_FALSE(editor->GetInspected().dirty);
+    }
+
+    TEST_F(SceneEditorUnsavedTest, AFailedSaveAsksForOneErrorToastAndStaysDirty) {
+        ASSERT_NO_FATAL_FAILURE(LoadScenes());
+        WriteFile(SavedPath(), kScenesXml);
+        FileSystem files;
+        ASSERT_TRUE(files.Mount(MountPoints::config, _dir));
+        ConfigManager configs{files};
+        configs.Initialize();
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        editor->SetConfigManager(configs);
+        Scene& game = GetScene("Game");
+        SceneEvents::SceneNodeEditedEvent::Emit(&game, &Require(FindTopLevelNode(game, "Board"_intern)));
+        // A folder where the file was: the write cannot replace it
+        ASSERT_TRUE(RemoveFile(SavedPath().View()));
+        MakeDirectory(SavedPath() / "taken");
+        const ErrorToastRecorder toasts;
+
+        EditorCommandEvent::Emit(EditorCommandIds::kSceneSave);
+
+        EXPECT_EQ(toasts.errors, (Vector<String>{"Scene save failed"}));
+        EXPECT_TRUE(editor->GetInspected().dirty);
+
+        // The way of the other panels, which ask the editor to save
+        EXPECT_FALSE(editor->SaveActiveScene());
+
+        EXPECT_EQ(toasts.errors, (Vector<String>{"Scene save failed", "Scene save failed"}));
+        EXPECT_TRUE(editor->GetInspected().dirty);
     }
 
     TEST_F(SceneEditorSaveTest, AnInvalidRootIsRejected) {

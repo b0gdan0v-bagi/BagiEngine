@@ -165,6 +165,15 @@ namespace BECore::Tests {
             EXPECT_NE(Use(uses, "assets/ui/hud.ui.xml", StringUseMark::Rewritten), nullptr);
         }
 
+        TEST_F(StringReferencesTest, ARenameKeepsTheParameterOfAReference) {
+            WriteFile(Game("assets/ui/hud.ui.xml"), "<ui>\n    <text text=\"{#hud.title|score} {#hud.title}\" />\n</ui>\n");
+            Mount();
+
+            static_cast<void>(Rename({{"hud.title", "hud.caption"}}));
+
+            EXPECT_EQ(ReadFile(Game("assets/ui/hud.ui.xml")), "<ui>\n    <text text=\"{#hud.caption|score} {#hud.caption}\" />\n</ui>\n");
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

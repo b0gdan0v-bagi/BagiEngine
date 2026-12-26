@@ -1,0 +1,466 @@
+{
+ "streamed": [
+  {
+   "name": "nothing streamed",
+   "files": {
+    "config/SceneConfig.xml": "<SceneManager>\n  <scenes>\n    <scene name=\"Menu\">\n<node ref=\"nodes/Hud\"/>\n    </scene>\n  </scenes>\n</SceneManager>\n",
+    "config/nodes/Hud.xml": "<node><children></children></node>\n",
+    "assets/plain.png": "plain"
+   },
+   "published": [],
+   "index": ""
+  },
+  {
+   "name": "nested nodes, names to escape and what is not published",
+   "files": {
+    "config/SceneConfig.xml": "<SceneManager>\n  <scenes>\n    <scene name=\"Menu\">\n<node ref=\"nodes/Hud\"/>\n<!-- <node ref=\"streamed/road\"/> assets/streamed/old.png -->\n    </scene>\n  </scenes>\n</SceneManager>\n",
+    "config/nodes/Hud.xml": "<node><!-- \"assets/streamed/old.png\" --><children></children></node>\n",
+    "config/nodes/Town.xml": "<node><!-- <node ref=\"streamed/never\"/> --><children><node ref=\"streamed/road\"/></children></node>\n",
+    "config/streamed/road.xml": "<node><children><node ref=\"streamed/props/lamp\"/><node ref=\"streamed/gone\"/></children></node>\n",
+    "config/streamed/props/lamp.xml": "<node><children><node ref=\"streamed/road\"/></children></node>\n",
+    "config/streamed/never.xml": "<node><children></children></node>\n",
+    "config/streamed/blob.bin": "cooked",
+    "config/streamed/both.bin": "cooked",
+    "config/streamed/both.xml": "<node><children><node ref=\"streamed/never\"/></children></node>\n",
+    "config/streamed/Notes.XML": "<node/>",
+    "assets/streamed/a.png": "a",
+    "assets/streamed/B.png": "bb",
+    "assets/streamed/caf\u00e9 au lait & 'tea' #1 100%+(x)~.png": "awkward",
+    "assets/streamed/.hidden": "x",
+    "assets/streamed/.cache/kept.png": "x",
+    "assets/streamed/imgui.ini": "x",
+    "assets/streamed/sea.artgen.json": "x",
+    "assets/streamed/sea.blendsource.json": "x",
+    "assets/streamed/Sea.slang": "x"
+   },
+   "published": [
+    "streamed/project/assets/streamed/B.png",
+    "streamed/project/assets/streamed/a.png",
+    "streamed/project/assets/streamed/caf\u00e9 au lait & 'tea' #1 100%+(x)~.png",
+    "streamed/project/config/streamed/Notes.XML",
+    "streamed/project/config/streamed/blob.bin",
+    "streamed/project/config/streamed/both.bin",
+    "streamed/project/config/streamed/both.xml",
+    "streamed/project/config/streamed/never.xml",
+    "streamed/project/config/streamed/props/lamp.xml",
+    "streamed/project/config/streamed/road.xml"
+   ],
+   "index": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<streamed>\n  <file path=\"assets/streamed/B.png\" root=\"/bagi/project\" url=\"streamed/project/assets/streamed/B.png\" size=\"2\"/>\n  <file path=\"assets/streamed/a.png\" root=\"/bagi/project\" url=\"streamed/project/assets/streamed/a.png\" size=\"1\"/>\n  <file path=\"assets/streamed/caf\u00e9 au lait &amp; &#x27;tea&#x27; #1 100%+(x)~.png\" root=\"/bagi/project\" url=\"streamed/project/assets/streamed/caf%C3%A9%20au%20lait%20%26%20%27tea%27%20%231%20100%25%2B%28x%29~.png\" size=\"7\"/>\n  <file path=\"config/streamed/Notes.XML\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/Notes.XML\" size=\"7\"/>\n  <file path=\"config/streamed/blob.bin\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/blob.bin\" size=\"6\"/>\n  <file path=\"config/streamed/both.bin\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/both.bin\" size=\"6\"/>\n  <file path=\"config/streamed/both.xml\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/both.xml\" size=\"63\"/>\n  <file path=\"config/streamed/never.xml\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/never.xml\" size=\"35\"/>\n  <file path=\"config/streamed/props/lamp.xml\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/props/lamp.xml\" size=\"62\"/>\n  <file path=\"config/streamed/road.xml\" root=\"/bagi/project\" url=\"streamed/project/config/streamed/road.xml\" size=\"95\"/>\n  <node ref=\"nodes/Town\">\n    <file path=\"config/streamed/props/lamp.xml\"/>\n    <file path=\"config/streamed/road.xml\"/>\n  </node>\n  <node ref=\"streamed/blob\">\n    <file path=\"config/streamed/blob.bin\"/>\n  </node>\n  <node ref=\"streamed/both\">\n    <file path=\"config/streamed/both.xml\"/>\n    <file path=\"config/streamed/never.xml\"/>\n  </node>\n  <node ref=\"streamed/never\">\n    <file path=\"config/streamed/never.xml\"/>\n  </node>\n  <node ref=\"streamed/props/lamp\">\n    <file path=\"config/streamed/props/lamp.xml\"/>\n    <file path=\"config/streamed/road.xml\"/>\n  </node>\n  <node ref=\"streamed/road\">\n    <file path=\"config/streamed/props/lamp.xml\"/>\n    <file path=\"config/streamed/road.xml\"/>\n  </node>\n</streamed>\n"
+  },
+  {
+   "name": "a scene that names streamed files through a nested node file",
+   "files": {
+    "config/SceneConfig.xml": "<SceneManager>\n  <scenes>\n    <scene name=\"Menu\">\n<node ref=\"nodes/Town\"/>\n<node ref=\"streamed/road\"/>\n    </scene>\n  </scenes>\n</SceneManager>\n",
+    "config/nodes/Town.xml": "<node>\n  <component texture=\" assets/streamed/a.png\"/>\n  <sound>\n    assets/streamed/b.ogg</sound>\n  <note text=\"not assets/streamed/c.png\"/>\n  <children><node ref=\"streamed/missing\"/></children>\n</node>\n"
+   },
+   "refused": "{project}/config/SceneConfig.xml names <node ref=\"streamed/road\">\n{project}/config/nodes/Town.xml names \"assets/streamed/a.png\"\n{project}/config/nodes/Town.xml names \"assets/streamed/b.ogg\"\n{project}/config/nodes/Town.xml names <node ref=\"streamed/missing\">\nThe page has no streamed file when the scene loads: move what the scene names out of streamed/, or leave it to a piece of a WorldStreamingComponent"
+  }
+ ],
+ "webApp": [
+  {
+   "name": "no app.json",
+   "defaultName": "Ann & Bo <1>",
+   "manifest": {
+    "name": "Ann & Bo <1>",
+    "short_name": "Ann & Bo <1>",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": [
+     "fullscreen",
+     "standalone"
+    ],
+    "orientation": "any",
+    "background_color": "#101114",
+    "theme_color": "#101114",
+    "icons": [
+     {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+     },
+     {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+     }
+    ]
+   },
+   "icons": {
+    "icon-192.png": 192,
+    "icon-512.png": 512,
+    "apple-touch-icon.png": 512
+   }
+  },
+  {
+   "name": "every key, the last of two names and the largest icon as the touch icon",
+   "app": "{\"short_name\": \"Caf\\u00e9\", \"orientation\": \"landscape\", \"background_color\": \"#AbCdEf\", \"theme_color\": \"#336699\", \"other\": 1, \"icons\": [{\"src\": \"small.png\"}, {\"src\": \"art/../big.png\", \"sizes\": \"any\", \"purpose\": \"maskable\"}, {\"src\": \"art/last.png\", \"purpose\": \"\"}], \"name\": \"First\", \"name\": \"Shown\"}",
+   "pngs": {
+    "web/small.png": 32,
+    "web/big.png": 64,
+    "web/art/last.png": 48
+   },
+   "manifest": {
+    "name": "Shown",
+    "short_name": "Caf\u00e9",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": [
+     "fullscreen",
+     "standalone"
+    ],
+    "orientation": "landscape",
+    "background_color": "#AbCdEf",
+    "theme_color": "#336699",
+    "icons": [
+     {
+      "src": "icons/small.png",
+      "sizes": "32x32",
+      "type": "image/png"
+     },
+     {
+      "src": "icons/big.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "maskable"
+     },
+     {
+      "src": "icons/last.png",
+      "sizes": "48x48",
+      "type": "image/png"
+     }
+    ]
+   },
+   "icons": {
+    "small.png": 32,
+    "big.png": 64,
+    "last.png": 48,
+    "apple-touch-icon.png": 64
+   }
+  },
+  {
+   "name": "null and an empty list are the defaults",
+   "app": "{\"name\": null, \"short_name\": null, \"background_color\": null, \"theme_color\": null, \"icons\": []}",
+   "defaultName": "Game",
+   "manifest": {
+    "name": "Game",
+    "short_name": "Game",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": [
+     "fullscreen",
+     "standalone"
+    ],
+    "orientation": "any",
+    "background_color": "#101114",
+    "theme_color": "#101114",
+    "icons": [
+     {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+     },
+     {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+     }
+    ]
+   },
+   "icons": {
+    "icon-192.png": 192,
+    "icon-512.png": 512,
+    "apple-touch-icon.png": 512
+   }
+  },
+  {
+   "name": "a list",
+   "app": "[]",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "must hold a JSON object"
+  },
+  {
+   "name": "no JSON",
+   "app": "{",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "is not valid JSON"
+  },
+  {
+   "name": "a byte order mark",
+   "app": "\ufeff{}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "is not valid JSON"
+  },
+  {
+   "name": "a blank name",
+   "app": "{\"name\": \" \\u00a0 \"}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`name` must be a non-empty string"
+  },
+  {
+   "name": "a name that is no text",
+   "app": "{\"name\": 3}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`name` must be a non-empty string"
+  },
+  {
+   "name": "an unknown orientation",
+   "app": "{\"orientation\": \"upside\"}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`orientation` must be one of any, landscape, portrait, not 'upside'"
+  },
+  {
+   "name": "an orientation of null",
+   "app": "{\"orientation\": null}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`orientation` must be one of any, landscape, portrait"
+  },
+  {
+   "name": "icons of null",
+   "app": "{\"icons\": null}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`icons` must be a list"
+  },
+  {
+   "name": "an icon without src",
+   "app": "{\"icons\": [{}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "every icon needs a `src` string"
+  },
+  {
+   "name": "an icon outside web",
+   "app": "{\"icons\": [{\"src\": \"../project.xml\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon ../project.xml is outside the folder of the file"
+  },
+  {
+   "name": "a missing icon",
+   "app": "{\"icons\": [{\"src\": \"none.png\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon none.png not found"
+  },
+  {
+   "name": "an icon that is no PNG",
+   "app": "{\"icons\": [{\"src\": \"text.png\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon text.png is not a PNG"
+  },
+  {
+   "name": "empty sizes",
+   "app": "{\"icons\": [{\"src\": \"a.png\", \"sizes\": \"\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon a.png: `sizes` and `purpose` must be strings"
+  },
+  {
+   "name": "sizes of null",
+   "app": "{\"icons\": [{\"src\": \"a.png\", \"sizes\": null}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon a.png: `sizes` and `purpose` must be strings"
+  },
+  {
+   "name": "a purpose that is no text",
+   "app": "{\"icons\": [{\"src\": \"a.png\", \"purpose\": 1}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "icon a.png: `sizes` and `purpose` must be strings"
+  },
+  {
+   "name": "one file name twice",
+   "app": "{\"icons\": [{\"src\": \"a.png\"}, {\"src\": \"b/a.png\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "the icon file name a.png is used twice or is reserved"
+  },
+  {
+   "name": "the touch icon's name",
+   "app": "{\"icons\": [{\"src\": \"apple-touch-icon.png\"}]}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "the icon file name apple-touch-icon.png is used twice or is reserved"
+  },
+  {
+   "name": "a color by name",
+   "app": "{\"theme_color\": \"red\"}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`theme_color` must be a color like #101114, not 'red'"
+  },
+  {
+   "name": "a color with a letter that is no digit",
+   "app": "{\"background_color\": \"#12345g\"}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`background_color` must be a color"
+  },
+  {
+   "name": "a short name that is no text",
+   "app": "{\"short_name\": []}",
+   "files": {
+    "web/text.png": "no picture",
+    "project.xml": "<project/>"
+   },
+   "pngs": {
+    "web/a.png": 8,
+    "web/b/a.png": 8,
+    "web/apple-touch-icon.png": 8
+   },
+   "refused": "`short_name` must be a non-empty string"
+  }
+ ]
+}

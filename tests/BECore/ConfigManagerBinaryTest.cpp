@@ -10,6 +10,7 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <Common/BinaryStreams.h>
+#include <Common/ConfigReloadSupport.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
@@ -338,6 +339,32 @@ namespace BECore::Tests {
         _watcher.Update(kWatchTime + 6.0 * kFileWatchSettleSeconds);
         EXPECT_EQ(changes.count, 1u);
         EXPECT_EQ(_manager.GetConfig("Plain").ParseAttribute<StringView>("value").value_or(StringView()), "two");
+    }
+
+    TEST_F(ConfigManagerBinaryTest, ANewBinUnderTheWatcherIsLoadedAndOneThatIsDamagedIsAFailure) {
+        WriteFile(_lower / "Plain.xml", "<Plain/>\n");
+        Start();
+        auto fake = New<FakeFileWatchBackend>();
+        _watcher.Start(IntrusivePtr<IFileWatchBackend>(fake));
+        _manager.StartWatching(_watcher);
+        ChangeRecorder changes;
+        FailureRecorder failures;
+
+        WriteContentBin(_lower / "BinaryProbe.bin", kRootName, MakeRoot(7));
+        WriteFile(_lower / "Damaged.bin", "not a binary document");
+        fake->Emit(_lower / "BinaryProbe.bin");
+        fake->Emit(_lower / "Damaged.bin");
+        _watcher.Update(kWatchTime);
+        _watcher.Update(After(kWatchTime));
+
+        ASSERT_EQ(changes.names.size(), 1u);
+        EXPECT_EQ(changes.names[0], kConfig);
+        EXPECT_EQ(changes.causes[0], ConfigEvents::ConfigChangeCause::Added);
+        EXPECT_TRUE(_manager.IsBinaryConfig(kConfig));
+        EXPECT_EQ(Read().id, 7);
+        ASSERT_EQ(failures.names.size(), 1u);
+        EXPECT_EQ(failures.names[0], "Damaged"_intern);
+        EXPECT_FALSE(_manager.HasConfig("Damaged"_intern));
     }
 
 }  // namespace BECore::Tests

@@ -33,6 +33,13 @@ namespace BECore {
             return {depth, std::sqrt(along * along + across * across)};
         }
 
+        /// The multiple of @p texel nearest to @p position of the grid that starts at the zero of places, which is at `-origin` from the zero of the
+        /// positions
+        float SnapToTexel(float position, float texel, double origin) {
+            const double step = texel;
+            return static_cast<float>(std::floor((position + origin) / step + 0.5) * step - origin);
+        }
+
         /// Whether @p box, in the light's view, lies over the square of half side @p halfSide around @p center
         bool IsOver(const Aabb& box, const Vec3& center, float halfSide) {
             return box.max.x >= center.x - halfSide && box.min.x <= center.x + halfSide && box.max.y >= center.y - halfSide && box.min.y <= center.y + halfSide;
@@ -51,8 +58,12 @@ namespace BECore {
             return result;
         }
         const Vec3 direction = lightDirection.Normalized();
-        // A turn alone, about the world's origin: the texels of a cascade are then fixed in the world, wherever the camera is
+        // A turn alone, about the zero of the positions: a texel grid in this view then does not depend on where the camera is
         const Mat4 lightView = Mat4::LookAt(Vec3{}, direction, ShadowLightUp(direction));
+        // The zero of places in the light's view, negated: in double, since a place may be far past what a float tells apart by a texel
+        const auto inLightView = [&lightView, &shadow](size_t row) { return lightView(row, 0) * shadow.origin.x + lightView(row, 1) * shadow.origin.y + lightView(row, 2) * shadow.origin.z; };
+        const double originX = inLightView(0);
+        const double originY = inLightView(1);
         const Vec3 forward = (camera.target - camera.position).Normalized();
         const float slope = std::tan(camera.fovYRadians * 0.5f) * std::sqrt(1.0f + aspect * aspect);
         const float nearDepth = camera.nearPlane;
@@ -76,8 +87,8 @@ namespace BECore {
             halfSides[i] = sphere.radius * resolution / usableTexels;
             const float texel = 2.0f * halfSides[i] / resolution;
             Vec3 center = lightView.TransformPoint(camera.position + forward * sphere.depth);
-            center.x = std::floor(center.x / texel + 0.5f) * texel;
-            center.y = std::floor(center.y / texel + 0.5f) * texel;
+            center.x = SnapToTexel(center.x, texel, originX);
+            center.y = SnapToTexel(center.y, texel, originY);
             centers[i] = center;
             depthNear = std::min(depthNear, -center.z - sphere.radius);
             depthFar = std::max(depthFar, -center.z + sphere.radius);

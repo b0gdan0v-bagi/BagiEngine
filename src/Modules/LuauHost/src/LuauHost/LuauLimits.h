@@ -21,6 +21,12 @@ namespace BECore {
         double frameMilliseconds = 2000.0;
         /// The blocks the VM holds, what is not yet collected included
         size_t memoryBytes = size_t{64} * 1024 * 1024;
+        /// The nodes `self:spawn` and `self:clone` made that are in the scene, over all its scripts, a subtree counting each of its nodes
+        size_t spawnedNodes = 4096;
+        /// The calls of `self:spawn` and `self:clone` in one frame
+        uint32_t frameSpawns = 1024;
+        /// The UI variables there may be for `bagi.vars.set` to add one: the table outlives the scene, and each may hold a whole text
+        size_t variables = 4096;
     };
 
     /// Which limit stopped the scripts
@@ -52,6 +58,10 @@ namespace BECore {
     class LuauGuard {
     public:
         explicit LuauGuard(const LuauLimits& limits) : _limits(limits) {}
+
+        [[nodiscard]] const LuauLimits& GetLimits() const {
+            return _limits;
+        }
 
         /// Between entries only
         void SetLimits(const LuauLimits& limits) {

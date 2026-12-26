@@ -101,6 +101,7 @@ namespace BECore {
 
         /// The box, then the arrow. The header text is the `UITextComponent`, which the canvas draws right after this, in the area left of the arrow (the two never overlap)
         void DrawSelf(IRenderer& renderer) override;
+        void BindItemTokens(const UIElement& from, const UIListItemScope& scope) override;
         void OnClick() override;
 
         /// `disabled` or the group's: the header answers for itself, whatever it sits in
@@ -146,7 +147,9 @@ namespace BECore {
         /// The rule of `GetPopupGeometry` over a span and a caller's storage, so the layout pass can place the options without a heap list; @p optionRects has one slot per option
         [[nodiscard]] static PopupPlacement PlacePopup(const Rect& header, Span<const OptionSize> options, const Rect& bounds, Span<Rect> optionRects);
 
-        bool _open = false;  // runtime UI state, not reflected
+        bool _open = false;          // runtime UI state, not reflected
+        UIBlend<Color> _arrowBlend;  ///< runtime: the arrow of a repaintable dropdown as it is shown while a change eases
+        uint32_t _arrowStamp = 0;    ///< the `recycleStamp` the blend is of
     };
 
 }  // namespace BECore
