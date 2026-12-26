@@ -75,4 +75,16 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 - **The input bound** holds what the terminal has not taken, not what the program has not read: in line mode the terminal drops unread input past its line limit instead of pushing back, so a test of the bound puts the terminal in non-canonical mode first.
 - **Exit.** The thread polls `waitpid(WNOHANG)`, because a grandchild may keep the terminal open after the program has ended.
 - **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`; signals are blocked across the fork and the child resets the handlers it copied (SDL ignores `SIGPIPE`). `TERM` and `COLORTERM` are the caller's `environment`.
-- **Platforms.** Only macOS and Linux can start one (`forkpty`); elsewhere `Start` is an error.
+- **Platforms.** `Start` works on macOS and Linux (`forkpty`) and on Windows (ConPTY, `PtyProcessWindows.cpp`; Windows 10 1809 is the floor of an editor build); elsewhere it is an error. `IsAvailable()`, which turns the chats on, is true on macOS and Linux only.
+
+On Windows the contract is the same, by other means:
+
+- **Pipes.** The console takes plain handles and the thread must wait on reads, writes and the program at once, so they are named pipes with only this process's end overlapped.
+- **No standard handles for the program** (`STARTF_USESTDHANDLES`, all null): redirected ones of this process (a test runner) would take its output past the console.
+- **The end.** The output pipe outlives the program: the thread waits for the process, lets the output settle, since the console draws a moment after the write, and closes the console. `ClosePseudoConsole` runs on a thread of its own: before Windows 11 24H2 it waits for the output to be read.
+- **One thread owns the console handle**, so `Resize` only leaves the size for it.
+- **The job** ends what the program started only when the end was asked: a program with a window started from the shell survives `exit`. It has no kill-on-close for that reason.
+- **The bytes are the console's, not the program's:** it draws the text anew with its own cursor moves and title, so a test cannot count them.
+- **The console reads input whether the program does or not**, so the input bound holds only what it has not taken.
+- **No batch file:** `cmd.exe` would read the arguments by its own rules.
+- **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it.
