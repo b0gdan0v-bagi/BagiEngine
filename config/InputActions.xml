@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!-- What the keys, the mouse and the gamepads press (BECore/Input/CLAUDE.md, "Input actions"). A game's own InputActions.xml replaces this file whole.
      actions: action plus one of key (SDL scancode name), mouse (left, right, middle), button (SDL gamepad button name), gamepadAxis with threshold.
-     axes: axis plus negativeKey / positiveKey, negativeButton / positiveButton, or gamepadAxis with deadzone. A positive MoveY is down. -->
+     axes: axis plus negativeKey / positiveKey, negativeButton / positiveButton, or gamepadAxis with deadzone,
+     or mouse (x, y) with sensitivity: the movement of the last frame. A positive MoveY or LookY is down. -->
 <root>
   <actions>
     <item action="Jump" key="Space" />
@@ -16,5 +17,7 @@
     <item axis="MoveY" negativeKey="W" positiveKey="S" />
     <item axis="MoveY" negativeButton="dpup" positiveButton="dpdown" />
     <item axis="MoveY" gamepadAxis="lefty" />
+    <item axis="LookX" mouse="x" />
+    <item axis="LookY" mouse="y" />
   </axes>
 </root>

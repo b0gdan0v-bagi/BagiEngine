@@ -58,6 +58,8 @@ namespace BECore {
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
     // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
+    // A cursor capture the game asks for (CursorCapture) needs a left click on the image while the Play input mode is in effect; Escape, a pause, a lost focus, the Edit
+    // mode and an image that is not on the screen take that leave back. While the cursor is captured ImGui gets no mouse and the viewport forwards none.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
     // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. Under the Collider
@@ -107,7 +109,8 @@ namespace BECore {
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
 
-        /// Ends whatever of the pointer and the keys is going on over the local scene: the editor's part (DropEditorInput), and held presses are released
+        /// Ends whatever of the pointer and the keys is going on over the local scene: the editor's part (DropEditorInput), held presses are released and the
+        /// game's leave to capture the cursor is taken back
         void DropLocalInput();
 
         /// Cancels a gizmo, collider or UI drag, a box selection, a camera move and a document tool's drag
@@ -135,15 +138,16 @@ namespace BECore {
         // The grid over the image: a line every _gridStep target pixels from its corner, clipped to the panel and to the target
         void DrawGrid(const ViewportFrame& frame) const;
 
-        /// Every SDL event as it came: the fingers' places for a pinch, which ImGui's one pointer cannot give; a lost window focus forgets them, as their ups may never come
+        /// Every SDL event as it came: the fingers' places for a pinch, which ImGui's one pointer cannot give; a lost window focus forgets them, as their ups may never come.
+        /// A lost focus and Escape give the cursor back
         void OnSDLEvent(const SDLEvents::SDLEventWrapper& event);
 
         // The commands of the window and of the camera (reset, frame the selection)
         void OnCommand(const EditorCommandEvent& event);
 
         /// The marks in the top-left corner of the image, one under the other: "Paused" while the game is paused (CoreManager::GetPause()) and "Playing" while it runs
-        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked)
-        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax) const;
+        /// on scenes that a Stop brings back (PlaySession::IsSaveBlocked); then how to capture the cursor the game asks for, or how to release it
+        void DrawGameMarks(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputMode inputMode) const;
 
         // The overlays over the image, in target pixels through @p frame and clipped to the panel: the view bounds (bars tinted), the bounds of
         // every visible canvas, the regions (named outlines, under the touch targets; the name and the canvas-unit rect on hover), the touch targets

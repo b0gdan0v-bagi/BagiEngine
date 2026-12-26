@@ -8,6 +8,7 @@ A preset is a JSON file of the app, `<app root>/artgen/presets/<name>.json`, or 
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,8 +42,11 @@ MAX_EXTRA = 16
 MODEL_REFUSED_KEYS = ("size", CHECKS_KEY, "regenerate", REFERENCE_KEY, "accept", "atlas")
 # A model preset's key: the cleanup in Blender (model3d/CLAUDE.md), an object of CLEANUP_NAMES; absent is no cleanup
 CLEANUP_KEY = "cleanup"
-CLEANUP_NAMES = ("triangles", "collisionParts")
+CLEANUP_NAMES = ("triangles", "collisionParts", "lods")
 MAX_CLEANUP_TRIANGLES = 1_000_000
+# The levels of detail of a cleanup (artgen_model.py); kMaxModelLodLevels of BECore/Model/GltfLodWriter.h
+LODS_NAMES = ("levels", "ratios", "screenSizes")
+MAX_LOD_LEVELS = 6
 # The most collision parts a preset or a command may ask a cleanup for (MAX_PARTS of model3d/collision/)
 MAX_COLLISION_PARTS = 32
 # The length of a sound in seconds, a param of a sound preset
@@ -123,6 +127,40 @@ def _parse_regenerate(value, label):
     return {"minPass": min_pass, "extra": extra}
 
 
+def _is_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _parse_lods(value, cleanup_where):
+    """The engine's own rules (MakeModelLods), held here so that a preset it would refuse is refused before the generator is paid."""
+    where = f"{cleanup_where}: \"lods\""
+    if not isinstance(value, dict):
+        raise PresetError(f"{where} must be an object (empty for the engine's levels of detail)")
+    for name in value:
+        if name not in LODS_NAMES:
+            raise PresetError(f"{where} has no key '{name}' (it has: {', '.join(LODS_NAMES)})")
+    counts = []
+    if "levels" in value:
+        levels = value["levels"]
+        if type(levels) is not int or not 1 <= levels <= MAX_LOD_LEVELS:
+            raise PresetError(f"{where}: \"levels\" must be an integer from 1 to {MAX_LOD_LEVELS}")
+        counts.append(levels)
+    if "ratios" in value:
+        ratios = value["ratios"]
+        if (not isinstance(ratios, list) or not 1 <= len(ratios) < MAX_LOD_LEVELS or not all(map(_is_number, ratios))
+                or not all(0 < ratio < before for before, ratio in zip([1, *ratios], ratios))):
+            raise PresetError(f"{where}: \"ratios\" must be 1 to {MAX_LOD_LEVELS - 1} numbers above 0 and below 1, each below the one before")
+        counts.append(len(ratios) + 1)
+    if "screenSizes" in value:
+        sizes = value["screenSizes"]
+        if (not isinstance(sizes, list) or not 1 <= len(sizes) <= MAX_LOD_LEVELS or not all(map(_is_number, sizes))
+                or not all(0 <= size <= before for before, size in zip([*sizes[:1], *sizes], sizes))):
+            raise PresetError(f"{where}: \"screenSizes\" must be 1 to {MAX_LOD_LEVELS} numbers from 0, none above the one before")
+        counts.append(len(sizes))
+    if len(set(counts)) > 1:
+        raise PresetError(f"{where}: \"levels\", \"ratios\" (one per level after level 0) and \"screenSizes\" (one per level) disagree on the count")
+
+
 def _parse_cleanup(value, label):
     where = f"{label}: \"{CLEANUP_KEY}\""
     if not isinstance(value, dict):
@@ -136,6 +174,8 @@ def _parse_cleanup(value, label):
     parts = value.get("collisionParts")
     if "collisionParts" in value and (type(parts) is not int or not 0 <= parts <= MAX_COLLISION_PARTS):
         raise PresetError(f"{where}: \"collisionParts\" must be an integer from 0 to {MAX_COLLISION_PARTS}")
+    if "lods" in value:
+        _parse_lods(value["lods"], where)
     return dict(value)
 
 

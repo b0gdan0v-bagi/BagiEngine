@@ -330,12 +330,22 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def model_check(source: str) -> dict[str, Any]:
-        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
+        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, levels, warnings}}; imports nothing.
 
         source: the absolute path of the file on this machine, or a virtual path of the app (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
         """
         return call("model_check", {"source": source})
 
+    @reports_refusals
+    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None) -> dict[str, Any]:
+        """Writes levels of detail into a .glb of the app's assets/ in place and reloads it: {path, levels: [{triangles, screenSize}], warnings}.
+
+        path: the virtual path of a .glb under assets/, the app's own file. levels: counting the full model, 1 to 6, default 3; 1 removes the levels made here. ratios: triangles of each level after the
+        first as a share of the full model's, default [0.4, 0.16]. screenSizes: one per level, the share of the picture's height down to which it is drawn, default [0.25, 0.125, 0].
+        """
+        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes))
+
+    @reports_refusals
     @reports_refusals
     def terrain_edit(
         path: str,
@@ -380,6 +390,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         "asset_make": asset_make,
         "asset_delete": asset_delete,
         "model_check": model_check,
+        "model_make_lods": model_make_lods,
         "terrain_edit": terrain_edit,
         "terrain_paint": terrain_paint,
     }
@@ -616,6 +627,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("input_play", bagi_mcp.given(steps=steps, dt=dt))
 
     @reports_refusals
+    def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool | None = None) -> dict[str, Any]:
+        """Moves the mouse axes of the running app for the next game frame, and captures or releases the cursor. dx, dy in window units, +y down."""
+        return call("mouse_move", bagi_mcp.given(dx=dx, dy=dy, capture=capture))
+
+    @reports_refusals
     def input_state() -> dict[str, Any]:
         """The mapped actions and axes and what is held now."""
         return call("input_state", {})
@@ -633,7 +649,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

@@ -1,5 +1,7 @@
 #include "ViewportInput.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <EASTL/algorithm.h>
@@ -9,9 +11,6 @@
 namespace BECore {
 
     namespace {
-
-        // Where a press is released that nobody let go of: left of and above everything, so no element and no shape is under it
-        constexpr float kOffTheOutput = -1.0e6f;
 
         // The ImGui button index (0 left, 1 right, 2 middle) to the SDL button
         constexpr Uint8 kSDLButtons[kViewportButtonCount] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE};
@@ -78,6 +77,11 @@ namespace BECore {
         }
     }
 
+    void ViewportPointer::PointAtNothing(UIInput& uiInput) {
+        Release(uiInput);
+        uiInput.EndHover(_hovering);
+    }
+
     void ViewportPointer::Reset() {
         eastl::fill(std::begin(_held), std::end(_held), ViewportPressTarget::None);
     }
@@ -110,7 +114,14 @@ namespace BECore {
                     motion.state |= SDL_BUTTON_MASK(kSDLButtons[i]);
                 }
             }
-            uiInput.DispatchMouseMotion(motion);
+            const bool consumed = uiInput.DispatchMouseMotion(motion);
+            if (frame.source != ViewportPointerSource::Touch) {
+                _hovering = which;
+                // While a capture is asked for and not in effect the person has the cursor back, and the game's view stands
+                if (!consumed && !CoreManager::GetCursorCapture().IsRequested()) {
+                    CoreManager::GetInputMap().AddMouseMovement(frame.moveX, frame.moveY);
+                }
+            }
         }
 
         for (int i = 0; i < kViewportButtonCount; ++i) {

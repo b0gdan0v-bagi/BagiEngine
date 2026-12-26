@@ -72,7 +72,7 @@ def echo_handler(method: str, params: dict | None):
         if not isinstance((params or {}).get("x"), (int, float)):
             raise FakeError("invalid_params", "'x' and 'y' have to be finite numbers")
         return {"consumed": False, "params": params}
-    if method in ("key_down", "key_up", "input_action", "input_state"):
+    if method in ("key_down", "key_up", "input_action", "mouse_move", "input_state"):
         return {"actions": [], "axes": [], "params": params}
     if method == "scene_click":
         if (params or {}).get("node") == "Hidden":
@@ -385,7 +385,7 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
-    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "input_play", "input_state", "scene_click", "app_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window", "state_dump", "state_load",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -489,6 +489,7 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             assert not (await client.call_tool("key_up", {"key": "Space"})).is_error
             assert not (await client.call_tool("input_action", {"name": "Jump"})).is_error
             assert not (await client.call_tool("input_action", {"name": "MoveX", "value": 0})).is_error
+            assert not (await client.call_tool("mouse_move", {"dx": 0, "capture": False})).is_error
             assert not (await client.call_tool("input_state", {})).is_error
 
             named = await client.call_tool("scene_click", {"node": "Hand/Tile"})
@@ -546,6 +547,7 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
     assert requests_of(server, "click_at")[:2] == [{"x": 10, "y": 20}, {"x": 1.5, "y": 2, "space": "scene", "button": "right", "which": 3}]
     assert requests_of(server, "key_down") == requests_of(server, "key_up") == [{"key": "Space"}]
     assert requests_of(server, "input_action") == [{"name": "Jump"}, {"name": "MoveX", "value": 0}]
+    assert requests_of(server, "mouse_move") == [{"dx": 0, "capture": False}]
     assert requests_of(server, "scene_click")[:2] == [{"node": "Hand/Tile"}, {"node": 7, "button": "right", "which": 3}]
     assert requests_of(server, "log_since")[0] == {"mark": 5, "level": "error"}
     assert requests_of(server, "log_subscribe") == [{"enabled": True, "level": "warning"}]

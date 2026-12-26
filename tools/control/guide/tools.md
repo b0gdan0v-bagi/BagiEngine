@@ -494,7 +494,7 @@ The content files of the app by kind: `{assets: [{kind, path, sprites?}], total,
 
 Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
 - `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
 - `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
 - `height_map: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
@@ -525,11 +525,24 @@ Deletes a file of the app's `assets/` for good, with no undo: `{path, lowerLayer
 ## model_check
 <!-- keywords: model_check, glb, model, check model, meshes, skins, blender export, warnings -->
 
-Reads a `.glb` with the engine's own import, as `asset_import` does, and imports nothing: `{ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}}`.
+Reads a `.glb` with the engine's own import, as `asset_import` does, and imports nothing: `{ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, levels, warnings}}`.
 
 - `source`: the absolute path of a file on this machine, or a virtual path of the app under `assets/`. The name must end in `.glb`; at most 64 MiB.
+- `levels`: `[{triangles, screenSize}]` of the levels of detail, the full model first (one entry without levels); `triangles` beside it counts every mesh of the file, levels included.
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
+
+## model_make_lods
+<!-- keywords: model_make_lods, levels of detail, lod, simplify, heavy model, triangles, trees -->
+
+Writes levels of detail (`MSFT_lod`) into a `.glb` of the app's `assets/` in place, and the running scene takes the new file: `{path, levels: [{triangles, screenSize}], warnings}`.
+
+- `path`: the virtual path of a `.glb` under `assets/`, a file of the app's own.
+- `levels` counts the full model: 1 to 6, default 3. `levels: 1` removes the levels made this way, which is the undo (there is no other).
+- `ratios`: the triangles of each level after the first as a share of the full model's, descending, default `[0.4, 0.16]`. `screenSizes`: one per level, the share of the picture's height down to which it is drawn, default `[0.25, 0.125, 0]` (the last 0: never dropped). A list alone sets `levels` by its length.
+- Calling it again replaces the levels made before. Levels made elsewhere, a file changed since, a mesh of under 32 triangles everywhere: `unsupported_asset` with the sentence, the file as it was.
+- `warnings` name the meshes that got no levels. Morph targets are not carried into the levels.
+- Errors: `invalid_params` (a path outside `assets/`, numbers out of range), `asset_not_found`, `unsupported_asset`, `asset_protected` (a file of the engine, a link), `import_failed` (the disk).
 
 ## terrain_edit
 <!-- keywords: terrain_edit, terrain, height map, hill, noise, flat ground, road bed -->
@@ -769,12 +782,24 @@ Releases a key that `key_down` holds, by the same `key`, and answers as `key_dow
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
 
-Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers in the shape of `input_state`, but only that name and what is held now.
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. A mouse axis (mouse look) is moved by `mouse_move` instead. Answers in the shape of `input_state`, but only that name and what is held now.
 
 - `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
+
+## mouse_move
+<!-- keywords: mouse_move, mouse look, move the mouse, turn the camera, capture the cursor -->
+
+Moves the mouse for the mouse axes of `InputActions` (mouse look) and captures or releases the cursor. Answers in the shape of `input_state`, but only the mouse axes and what is held now.
+
+- `dx`, `dy`: window units, +x right and +y down. The movement is for the next game frame and adds up with what waits for it, so `step` and then read what it turned; the answer still has the old values.
+- `capture`: true asks to hide and lock the cursor, false gives it back. `cursorCaptured` says whether it is in effect: on the manual clock, or in a pause, it stays false while `cursorRequested` is true, and `dx` / `dy` reach the axes all the same.
+- In the editor a left click on the Viewport image in the Play input mode grants the capture, a person's or one sent into the editor's ImGui; Escape takes it back, one sent into ImGui too.
+- At least one of the three. A pause keeps the movement until a game frame runs.
+- Errors: `invalid_params`, `no_active_app` for a movement or `capture: true` while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
 
 ## input_play
@@ -796,7 +821,7 @@ Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->
 
-`{actions: [{down, name}], axes: [{name, value}]}`: every mapped action and axis of the app, with what is held now. A read.
+`{actions: [{down, name}], axes: [{name, value}], cursorRequested, cursorCaptured}`: every mapped action and axis of the app, with what is held now; a mouse axis has the movement of the last frame. `cursorRequested`: the app asks for the cursor, `cursorCaptured`: it has it, never on the manual clock or in a pause (`mouse_move`). A read.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->

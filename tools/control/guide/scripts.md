@@ -496,12 +496,12 @@ A key that `config/InputActions.xml` maps to a button's `action` sends the same 
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
-`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1). Scripts know only the names, so a key, a gamepad and a button on the screen are one thing to them.
+`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1; not a mouse axis: "Mouse look"). Scripts know only the names, so a key, a gamepad and a button on the screen are alike.
 
 - A press: `ActionEvent` with `event.action`, once when the action goes down. There is no release event.
 - A held action: `input:down("Jump")`, true while something holds it (a button on the screen only sends the press).
 - An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards, as on the screen.
-- A name the map does not have is the error `not_found`; `script_guide()` lists the names of this app.
+- A name the map does not have is the error `not_found`; `script_guide()` lists this app's names.
 
 ```lua
 local Walk = { speed = 200 }
@@ -524,7 +524,7 @@ end
 return Walk
 ```
 
-An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick) and `Jump` (Space, gamepad `a`). The app's file replaces it whole:
+An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick), `LookX`, `LookY` (mouse) and `Jump` (Space, gamepad `a`). The app's file replaces it whole:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -542,7 +542,34 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 </root>
 ```
 
-A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
+A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is logged and skipped.
+
+## Mouse look
+<!-- keywords: mouse look, camera, cursor, capture, look around, first person, LookX, sensitivity -->
+
+A row `<item axis="LookX" mouse="x" sensitivity="1"/>` makes an axis of mouse movement: how far the mouse moved in the last frame, not -1 to 1; a negative `sensitivity` inverts it. The engine's file has `LookX` and `LookY` (+ is down). On a camera, or on the parent of one:
+
+```lua
+local Look = { yaw = 0, pitch = 0, degrees = 0.1 }
+
+function Look:start()
+    self.place = self:component("TransformComponent")
+    input:captureCursor()
+end
+
+function Look:update()
+    self.yaw -= input:axis("LookX") * self.degrees
+    self.pitch = math.clamp(self.pitch - input:axis("LookY") * self.degrees, -80, 80)
+    self.place.rotation = vector.create(self.pitch, self.yaw, 0)
+end
+
+return Look
+```
+
+- No `dt`: the value is a distance, not a speed. Read it in `update`; `fixedUpdate` can run twice a frame and would turn twice.
+- `input:captureCursor()` hides and locks the cursor, `input:releaseCursor()` gives it back. A pause only suspends the capture.
+- Release before you show a menu: while captured, a click hits no element, and a modal canvas swallows it.
+- In the editor a click on the Viewport captures and Escape releases; in a browser it takes a click. With no capture the mouse still turns (drag to look).
 
 ## A new key for the app
 <!-- keywords: add a key, bind a key, new key, key binding, InputActions.xml -->

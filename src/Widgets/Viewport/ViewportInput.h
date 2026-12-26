@@ -47,6 +47,8 @@ namespace BECore {
         float y = 0.0f;
         float deltaX = 0.0f;
         float deltaY = 0.0f;
+        float moveX = 0.0f;  // the same delta in window units, which the zoom does not change: what a mouse axis reads
+        float moveY = 0.0f;
         bool hovered = false;  // the pointer is over the image's hit area
         bool down[kViewportButtonCount] = {};
         bool clicked[kViewportButtonCount] = {};    // pressed in this frame
@@ -72,6 +74,8 @@ namespace BECore {
      * The target of a press is decided at the press and kept to its release, so a press and its release always go the same way,
      * even when the mode flips or the modifier is let go in between. In the Editor target the game gets no press, no motion and no
      * wheel, and the press goes to the sink as an edit click.
+     *
+     * A motion `UIInput` did not consume, from a mouse or a pen, also feeds the mouse axes of `InputMap` while no cursor capture is requested.
      */
     class ViewportPointer {
     public:
@@ -83,6 +87,9 @@ namespace BECore {
         /// Lets go of every held press (the game no longer gets the mouse): a game press is released at a point off the output, so the holder of
         /// its capture, the app and `InputMap` hear of it and nothing is clicked
         void Release(UIInput& uiInput);
+
+        /// For a captured cursor, which points at nothing: Release(), and the element under the forwarded mouse or pen is left
+        void PointAtNothing(UIInput& uiInput);
 
         /// Forgets every held press for a Stop, which releases `InputMap` itself and replaces what holds a capture: no event follows
         void Reset();
@@ -96,6 +103,7 @@ namespace BECore {
     private:
         ViewportPressTarget _held[kViewportButtonCount] = {};
         uint32_t _which[kViewportButtonCount] = {};  // of a game press: the `which` its capture and its held button are kept under
+        uint32_t _hovering = 0;                      // the `which` of the last motion of a mouse or a pen the game got
     };
 
 }  // namespace BECore

@@ -19,9 +19,11 @@ import numpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().with_name("collision")))
 
 import artgen_cutout  # noqa: E402
+from blender_gltf import import_gltf  # noqa: E402
 from collision_names import is_part  # noqa: E402
 
 EVENT_PREFIX = "ARTGEN_VIEW "
@@ -208,7 +210,7 @@ def _render(camera, lights, view, size, low, high, target):
 def _picture(source, target, folder):
     """Writes the picture of the `.glb` at `source` to `target`; returns its `triangles` and `bounds`."""
     bpy.ops.wm.read_factory_settings(use_empty=True)  # which frees the model before
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(source)):
+    if "FINISHED" not in import_gltf(source):
         raise ViewError("Blender could not import the file")
     meshes = _drawn_meshes()
     triangles, low, high = _measure(meshes)

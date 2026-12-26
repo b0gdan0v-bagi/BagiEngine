@@ -36,7 +36,19 @@
 - `density` (0 to 1) thins the copies while the app runs, `shadowDistance` limits their shadows. The copies take no click and no collision.
 - Wind: a node with `WindComponent` (`strength`, `yawDegrees`) is the scene's wind, and `bend` (0 to 1) of a field says how far the top of a copy leans, as a share of its height above the model's **origin**: a plant has its origin at the root. Only copies bend; rocks stay a field of their own with `bend` 0.
 - Leaves: cards of glTF alpha mode `MASK`, double-sided; `translucency` (0 to 1) of the field lets the sun through them.
-- Far copies: the model's `MSFT_lod` levels are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
+- Far copies: the model's `MSFT_lod` levels (made as "Levels of detail for a heavy model" says) are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
+
+## Levels of detail for a heavy model
+<!-- keywords: levels of detail, lod, heavy model, slow frame, forest, trees, flatSize, model_make_lods -->
+
+Before a model of thousands of triangles is placed many times, give it levels, then set `flatSize`:
+
+1. `model_check` of the `.glb`: one entry in `levels` means it has none.
+2. `model_make_lods` of it writes them into the app's own file. A refusal says why.
+3. `model_check` again: the `triangles` and `screenSize` of each level.
+4. `scene_set` the `flatSize` of the `ModelScatterComponent`.
+
+`screenSize` and `flatSize` are the same measure, the share of the picture's height. In a field the size of the whole model picks a copy's level, and a level that lies wholly below `flatSize` is never drawn: with the default `screenSizes` keep `flatSize` under 0.125, or the coarsest level is lost. A node with its own `ModelRendererComponent` measures each mesh node of the model by itself, and has no `flatSize`.
 
 ## Terrain
 <!-- keywords: terrain, ground, height map, hills, landscape, road, land -->

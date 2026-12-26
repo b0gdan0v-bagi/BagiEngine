@@ -98,7 +98,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 ## The views
 
-They edit nothing, and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back; a screen read with errors shows what could be read under the line. Their tests drive the widget through `tests/BECore/AssetViewTestSupport.h`.
+They edit nothing (the model window's levels aside), and what they cannot load is a warning line (`AssetInspectorText.h`) that the next change of the file takes back; a screen read with errors shows what could be read under the line. Their tests drive the widget through `tests/BECore/AssetViewTestSupport.h`.
 
 - **Texture** (`TextureAssetInspector`): the picture on a checker, its size, and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). A picture that `asset_import` would take with `heightMap` has **Make height map**, which is that import.
 - **Sound** (`SoundAssetInspector`): length, rate and channels, Play and Stop on `AudioBus::Ui` of the core's `AudioManager`, and a line while that bus or the master is muted.
@@ -107,6 +107,7 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
   - It draws into an `IRenderTarget` of its own, in every frame in which the window shows, from the widget's `Update`: there nothing has drawn into the back buffer yet, which Vulkan requires of an offscreen pass. The view transform and the opacity are put back.
   - A target is released only before the frame names it (a change of shape or renderer in `Render`) or between frames (the inspector's destructor), so no draw data keeps a dead one.
 - **Model** (`ModelAssetInspector` over the pure `ModelPreview`, `.glb`): the counts, the import warnings, the clips to play and scrub, and the model in the pose, turned by a drag. No scene or component: the preview has its own `ModelAnimator`, `Renderer3D` and GPU form of the model, and draws into its target as the UI document does, by the same rules for the target.
+  - **Levels of detail:** the window lists each level's triangles; its buttons make (the default numbers; others are `model_make_lods`') and remove them with `MakeAssetModelLods`, and `TakeFileWritten` leaves the reload to the host. A file that is not the app's own has them disabled with the reason.
   - A `ModelPreview` also takes a model made in memory, a material over its surfaces, lights and a view from its caller (the material window).
   - The model's GPU form and the `Renderer3D` go after `IRenderer::WaitIdle` (a change of the file, a swap of the model, another renderer, the end of the window).
 - **Skeleton** (`SkeletonAssetInspector` over the pure `SkeletonPreview`, `.skeleton.xml` by suffix, so under `assets/` and `config/` alike): the counts, the sprites the Sprite Library has no picture for as warning lines, the clips to play and scrub, the skins as checkboxes (skin 0 is always on), the events the last steps passed, and the skeleton in the pose. No scene or component: the preview has its own animator, pose, `SkeletonSpriteSet` bound through the `TextureLibrary` and target, drawn as the UI document is, by the same rules for the target.
@@ -114,4 +115,4 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
 
 ## Control API
 
-`asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them, and so do `asset_list`, `asset_import`, `asset_make`, `asset_delete` and `model_check` (`AssetFilesControl`, `AssetFilesControlTest`; the widget holds their seams: the library and its save, the host's file system and eviction), and `terrain_edit` and `terrain_paint` (`TerrainFilesControl`), whose undo is the host's `TerrainFileEdits`.
+`asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them, and so do `asset_list`, `asset_import`, `asset_make`, `asset_delete`, `model_check` and `model_make_lods` (`AssetFilesControl`, `AssetFilesControlTest`; the widget holds their seams: the library and its save, the host's file system, eviction and model reload), and `terrain_edit` and `terrain_paint` (`TerrainFilesControl`), whose undo is the host's `TerrainFileEdits`.

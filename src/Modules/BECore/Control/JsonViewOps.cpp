@@ -222,6 +222,20 @@ namespace BECore {
         WriteValue<false>(writer, value);
     }
 
+    void WriteJsonMembers(JsonWriter& writer, JsonView object, std::initializer_list<StringView> skipped) {
+        String scratch;
+        for (const JsonMember member : object.Members()) {
+            bool isSkipped = false;
+            for (const StringView name : skipped) {
+                isSkipped = isSkipped || member.key.TextEquals(name);
+            }
+            if (!isSkipped) {
+                writer.Key(DecodedJsonText(member.key, scratch));
+                WriteJson(writer, member.value);
+            }
+        }
+    }
+
     void WriteJsonSorted(JsonWriter& writer, JsonView value) {
         WriteValue<true>(writer, value);
     }

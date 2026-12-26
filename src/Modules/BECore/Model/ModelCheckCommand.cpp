@@ -23,6 +23,7 @@ namespace BECore {
             writer.Member("joints", counts.joints);
             writer.Member("clips", counts.clips);
             writer.Member("collisionParts", counts.collisionParts);
+            WriteModelLevels(writer, {report.levels.data(), report.levels.size()});
             writer.Key("warnings");
             writer.BeginArray();
             for (const String& warning : report.warnings) {
@@ -32,6 +33,18 @@ namespace BECore {
         }
 
     }  // namespace
+
+    void WriteModelLevels(JsonWriter& writer, Span<const ModelLevel> levels) {
+        writer.Key("levels");
+        writer.BeginArray();
+        for (const ModelLevel& level : levels) {
+            writer.BeginObject();
+            writer.Member("triangles", level.triangles);
+            writer.Member("screenSize", level.screenSize);
+            writer.EndObject();
+        }
+        writer.EndArray();
+    }
 
     ModelCounts CountModel(const ModelData& model) {
         ModelCounts counts;
@@ -68,12 +81,46 @@ namespace BECore {
         return counts;
     }
 
+    Vector<ModelLevel> CountModelLevels(const ModelData& model) {
+        // Per mesh first: any number of nodes may share one with any number of primitives
+        Vector<size_t> triangles(model.meshes.size(), 0);
+        for (size_t i = 0; i < model.meshes.size(); ++i) {
+            for (const ModelPrimitive& primitive : model.meshes[i].primitives) {
+                triangles[i] += primitive.mesh.indices.size() / 3;
+            }
+        }
+
+        const ModelLod* deepest = nullptr;
+        for (const ModelLod& lod : model.lods) {
+            if (!deepest || lod.levels.size() > deepest->levels.size()) {
+                deepest = &lod;
+            }
+        }
+        Vector<ModelLevel> result(deepest ? deepest->levels.size() + 1 : 1);
+        for (size_t level = 0; level < result.size(); ++level) {
+            result[level].screenSize = deepest ? deepest->screenSizes[level] : 0.0f;
+        }
+
+        for (const ModelNode& node : model.nodes) {
+            if (node.isLowerLevel || !node.mesh) {
+                continue;
+            }
+            const ModelLod* lod = node.lod ? &model.lods[*node.lod] : nullptr;
+            for (size_t level = 0; level < result.size(); ++level) {
+                const size_t own = lod ? eastl::min(level, lod->levels.size()) : 0;
+                const Optional<uint32_t> mesh = own == 0 ? node.mesh : model.nodes[lod->levels[own - 1]].mesh;
+                result[level].triangles += mesh ? triangles[*mesh] : 0;
+            }
+        }
+        return result;
+    }
+
     std::expected<ModelReport, String> InspectModel(Span<const uint8_t> bytes) {
         auto model = ImportGlb(bytes);
         if (!model) {
             return std::unexpected(std::move(model.error()));
         }
-        return ModelReport{CountModel(*model), std::move(model->warnings)};
+        return ModelReport{CountModel(*model), CountModelLevels(*model), std::move(model->warnings)};
     }
 
     std::expected<Optional<String>, String> ParseModelCheckArguments(Span<const String> arguments) {

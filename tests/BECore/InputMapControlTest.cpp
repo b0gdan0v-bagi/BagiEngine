@@ -2,6 +2,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Input/CursorCapture.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/InputMapControl.h>
@@ -27,6 +28,7 @@ namespace BECore::Tests {
   </actions>
   <axes>
     <item axis="ControlMove" negativeKey="Left" positiveKey="Right"/>
+    <item axis="ControlLook" mouse="y"/>
   </axes>
 </root>)";
 
@@ -124,6 +126,10 @@ namespace BECore::Tests {
             return NumberOf(Row(reply, "axes", "ControlMove"), "value");
         }
 
+        static double Look(const ControlReply& reply) {
+            return NumberOf(Row(reply, "axes", "ControlLook"), "value");
+        }
+
         InputMap _map;
         ControlService _service;
         Recorder _recorder;
@@ -196,6 +202,11 @@ namespace BECore::Tests {
             {"input_action", R"({"name":"ControlMove","value":1.5})"},
             {"input_action", R"({"name":"ControlMove","value":1e999})"},
             {"input_action", R"({"name":"ControlMove","value":1,"state":"down"})"},
+            {"input_action", R"({"name":"ControlLook","value":1})"},
+            {"mouse_move", "{}"},
+            {"mouse_move", R"({"dx":"1"})"},
+            {"mouse_move", R"({"dy":1e999})"},
+            {"mouse_move", R"({"dx":1,"capture":1})"},
         };
         for (const auto& entry : cases) {
             EXPECT_EQ(Call(entry.method, entry.params).ErrorCode(), "invalid_params") << entry.method.data() << ' ' << entry.params.data();
@@ -204,6 +215,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.downs.empty());
         EXPECT_TRUE(_recorder.ups.empty());
         EXPECT_FALSE(_map.IsAnyHeld());
+        EXPECT_FALSE(CoreManager::GetCursorCapture().IsRequested());
+        const String mouse = Call("input_action", R"({"name":"ControlLook","value":1})").ErrorMessage();
+        EXPECT_NE(mouse.find("mouse_move"), String::npos) << mouse.c_str();
         EXPECT_FALSE(PoolString::Find(StringView{"NoSuchNameOfInputControl"}).has_value()) << "a refused name is not interned";
     }
 
@@ -235,7 +249,39 @@ namespace BECore::Tests {
         EXPECT_EQ(rows(Call("key_down", R"({"key":"Space"})")), R"([{"down":true,"name":"ControlJump"}] [{"name":"ControlMove","value":-1.0}])") << "the held axis stays listed";
         EXPECT_EQ(rows(Call("key_up", R"({"key":"Left"})")), R"([{"down":true,"name":"ControlJump"}] [{"name":"ControlMove","value":0.0}])");
         EXPECT_EQ(rows(Call("key_up", R"({"key":"Space"})")), R"([{"down":false,"name":"ControlJump"}] [])");
-        EXPECT_EQ(rows(Call("input_state")), R"([{"down":false,"name":"ControlJump"}] [{"name":"ControlMove","value":0.0}])") << "the whole map";
+        EXPECT_EQ(rows(Call("input_state")), R"([{"down":false,"name":"ControlJump"}] [{"name":"ControlMove","value":0.0},{"name":"ControlLook","value":0.0}])") << "the whole map";
+    }
+
+    TEST_F(InputMapControlTest, TheMouseMovementOfCallsAddsUpForTheNextGameFrame) {
+        CoreManager::GetPause().SetPaused(true);
+        EXPECT_EQ(Look(Call("mouse_move", R"({"dy":3,"dx":100})")), 0.0) << "nothing moves before a game frame takes it";
+        EXPECT_TRUE(Call("mouse_move", R"({"dy":4})").IsOk());
+        _map.LatchMouseMovement();
+        EXPECT_EQ(Look(Call("input_state")), 7.0);
+        _map.LatchMouseMovement();
+        EXPECT_EQ(Look(Call("input_state")), 0.0);
+    }
+
+    TEST_F(InputMapControlTest, MouseMoveAsksForTheCursorAndGivesItBack) {
+        const ControlReply captured = Call("mouse_move", R"({"capture":true})");
+        EXPECT_EQ(BoolOf(captured.Result(), "cursorRequested"), true);
+        EXPECT_EQ(BoolOf(captured.Result(), "cursorCaptured"), true);
+
+        CoreManager::GetPause().SetPaused(true);
+        const ControlReply paused = Call("input_state");
+        EXPECT_EQ(BoolOf(paused.Result(), "cursorRequested"), true);
+        EXPECT_EQ(BoolOf(paused.Result(), "cursorCaptured"), false) << "a pause only suspends it";
+
+        EXPECT_EQ(BoolOf(Call("mouse_move", R"({"capture":false})").Result(), "cursorRequested"), false);
+    }
+
+    TEST_F(InputMapControlTest, WhileTheScenesAreEditedTheMouseOnlyGivesTheCursorBack) {
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_EQ(Call("mouse_move", R"({"dx":1})").ErrorCode(), "no_active_app");
+        EXPECT_EQ(Call("mouse_move", R"({"capture":true})").ErrorCode(), "no_active_app");
+        EXPECT_TRUE(Call("mouse_move", R"({"capture":false})").IsOk());
+        EXPECT_FALSE(CoreManager::GetCursorCapture().IsRequested());
+        EXPECT_FALSE(_map.IsAnyHeld());
     }
 
 }  // namespace BECore::Tests

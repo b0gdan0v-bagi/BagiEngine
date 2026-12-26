@@ -93,10 +93,10 @@ COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_p
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 
-# The content files by kind, a file of this machine brought into `assets/`, a simple one made there, one of the app's deleted, the check of a model file, and the edit of a height map and the painting of its
-# weight map (control methods of the same names, registered with `asset_open` by the Asset Inspector widget): none is a scene edit, so none writes the scene or ends a group. Editor-only: the gateway serves
-# no such method
-ASSET_TOOLS = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check", "terrain_edit", "terrain_paint")
+# The content files by kind, a file of this machine brought into `assets/`, a simple one made there, one of the app's deleted, the check and the levels of detail of a model file, and the edit of a height map
+# and the painting of its weight map (control methods of the same names, registered with `asset_open` by the Asset Inspector widget): none is a scene edit, so none writes the scene or ends a group.
+# Editor-only: the gateway serves no such method
+ASSET_TOOLS = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check", "model_make_lods", "terrain_edit", "terrain_paint")
 
 # Playing, saving and loading a moment of it, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
@@ -124,6 +124,7 @@ EDITOR_RUN_TOOLS = (
     "key_down",
     "key_up",
     "input_action",
+    "mouse_move",
     "input_play",
     "input_state",
     "log_mark",

@@ -59,12 +59,14 @@ namespace BECore {
         BE_REFLECT_FIELD double value = 0.0;
     };
 
-    /// `key_down`, `key_up`, `input_action` and `input_state`: rows of the action map after the call, in the order of the bindings (which ones: InputMapControl.h)
+    /// `key_down`, `key_up`, `input_action`, `mouse_move` and `input_state`: rows of the action map after the call, in the order of the bindings (which ones: InputMapControl.h), and the cursor
     struct InputStateAnswer {
         BE_CLASS(InputStateAnswer)
 
         BE_REFLECT_FIELD ArenaVector<InputStateActionAnswer> actions;
         BE_REFLECT_FIELD ArenaVector<InputStateAxisAnswer> axes;
+        BE_REFLECT_FIELD bool cursorCaptured = false;   ///< `CursorCapture::IsInEffect`
+        BE_REFLECT_FIELD bool cursorRequested = false;  ///< `CursorCapture::IsRequested`
     };
 
     /// `input_play`: the clock after its last frame and how far the steps got
