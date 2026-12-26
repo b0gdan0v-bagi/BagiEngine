@@ -27,6 +27,14 @@ This is the contract the server implements; a change here is a change of the ser
 - **Caps** (`kMaxArtGenGpu*`): presets, rows of the list, files and their size; a text is cut at a character boundary. An id is never cut. A `provenance` over its cap is left out and its file kept.
 - **A file row is refused** (counted, one warning) for a `name` that is absolute, holds `..`, a separator or a drive, starts or ends with a dot or a space, is a Windows device or has a character beyond ASCII letters, digits and `_ - . ( ) +` and space; a bad `sha256`, `size` or `n`; a second row of one `n` or one name in any case.
 
+## The order
+
+`WriteArtGenOrder` (`ArtGenOrderWriter`) writes, of a project, the text `artgen.py order` writes of it: `tools/artgen/tests/fixtures/order_cpp/` holds one that the tests of both writers reproduce byte for byte. A change of the format or of what an order carries goes into `artgen_order.py`, `artgen_order_write.py` and here.
+
+- **What an order carries leaves this computer.** Every file of the project (preset, workflow, picture) is followed through its links, and one that leads out of the project is not read.
+- The run's own reference (the panel's) replaces that of every preset of the order, so an engine starter is carried with it; a picture named by an absolute path inside the project is renamed from its folder.
+- It refuses what would send a wrong file or what the form can put right; node types, sizes and params are the server's to judge.
+
 ## The sign-in
 
 `artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path), and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.

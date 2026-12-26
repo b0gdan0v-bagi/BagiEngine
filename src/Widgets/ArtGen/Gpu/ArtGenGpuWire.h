@@ -89,6 +89,9 @@ namespace BECore {
     /// 1 to kMaxArtGenGpuIdBytes of `A-Z a-z 0-9 _ -`: an id of an order goes into a path of a request and names a folder
     [[nodiscard]] bool IsArtGenGpuId(StringView id);
 
+    /// Whether Windows opens a file or folder of this name as a device, whatever its extension
+    [[nodiscard]] bool IsArtGenGpuDeviceName(StringView name);
+
     /**
      * @brief Whether @p name can be written into a folder of the project on every system: one plain name, so no separator, drive or `..`,
      * of ASCII letters, digits, `_ - . ( ) +` and inner spaces, not starting with a dot, and no Windows device

@@ -487,3 +487,12 @@ def test_an_order_of_a_bad_app_name_is_not_written(app, capsys, extra, reason):
 ])
 def test_an_app_folders_name_is_made_one_the_page_takes(folder, name):
     assert artgen_store.fitted_app_name(folder) == name and artgen_store.is_app_name(name)
+
+
+# The project and the text that the editor's writer (ArtGenOrderWriterTest) is held to as well
+EDITOR_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "order_cpp"
+
+
+def test_the_order_the_editor_is_held_to_is_what_this_writer_writes():
+    text = artgen_order_write.write_order(EDITOR_FIXTURE / "app", "hero", subjects_file=EDITOR_FIXTURE / "subjects.txt", app="order_cpp")
+    assert text.encode("utf-8") == (EDITOR_FIXTURE / "golden.order").read_bytes()
