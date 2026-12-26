@@ -531,6 +531,36 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
 
+## terrain_edit
+<!-- keywords: terrain_edit, terrain, height map, hill, noise, flat ground, road bed -->
+
+Reshapes a `.r16` height map under `assets/` and writes it at once: `{path, side, lowest, highest, clipped}`. Tiles of the loaded scenes that name it follow, their colliders too. `asset_make` `heightmap` gives a flat one.
+
+- `path` as `asset_list` gives it. `tile_size` `{x, y}`, `min_height`, `max_height`: those of the tile's `TerrainComponent`, required with `ops`. The file holds no metres, so other values give other ground.
+- `ops`, 1 to 64, in order, in the tile's metres (x, z from its middle, heights above its node); a member left out has a default:
+  - `{op: "level", height}`: the whole tile.
+  - `{op: "noise", amplitude, wavelength, seed, offsetX, offsetZ}`: hills of +-amplitude added. Neighbour tiles agree if the offsets are the world x, z of their middles.
+  - `{op: "hill", x, z, radius, height}`: a smooth bell added; a negative height is a hollow.
+  - `{op: "flat", x, z, radius, blend, height}`: a site at `height`, blended back over `blend`.
+  - `{op: "road", points: [{x, y, z}], width, depth, shoulder}`: a bed along the line, `depth` below its `y`. For a road that may move use the component's `strips`.
+- Heights outside the range are held at its end and counted in `clipped`. One wrong operation refuses them all.
+- `undo: true` instead of `ops` puts back what the file held before the last edit (16 steps a file, gone when the editor quits); refused (`file_changed`) if somebody else wrote it since.
+
+## terrain_paint
+<!-- keywords: terrain_paint, weight map, splat map, paint terrain, ground layers, slope -->
+
+Writes the weight map a `Terrain` material reads as `weightMap`, from a height map and rules: `{path, resolution, shares}`, `shares` what each of the layers 0 to 3 got.
+
+- `path`: a `.png` under `assets/`; `replace: true` to write over one. `height_map`, `tile_size`, `min_height`, `max_height`: the tile's.
+- `rules`, 1 to 64: the tile starts as layer 0 and each paints `layer` over what is there, so order matters:
+  - `{layer, where: "fill"}`: all of it.
+  - `{layer, where: "slope", from, to}`: degrees from level, a ramp from nothing at `from` to all at `to`.
+  - `{layer, where: "height", from, to}`: the same by metres; `from` above `to` turns a ramp round.
+  - `{layer, where: "circle", x, z, radius, blend}`: a place.
+  - `{layer, where: "road", points: [{x, z}], width, blend}`: a band along a line.
+- `resolution`: pixels a side, a power of two from 4 to 4096, default 256.
+- A material: `doc_open(path="assets/terrain/<name>.material.xml", create="material", of="Terrain")`.
+
 ## play
 <!-- keywords: play, play, start app, run the app -->
 

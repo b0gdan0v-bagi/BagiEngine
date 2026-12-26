@@ -6,6 +6,7 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
+#include <Widgets/AssetInspector/TerrainFileEdits.h>
 
 namespace BECore {
 
@@ -21,7 +22,7 @@ namespace BECore {
      *
      * The inspectors die with the widget, so it stands in `WidgetsConfig.xml` after `ImGuiWidget` and the panels whose state an inspector uses. The
      * windows: `Widgets/AssetInspector/CLAUDE.md`, "Windows". While it lives, the control API has `asset_open`, `asset_inspectors`
-     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`).
+     * (`AssetInspectorControl.h`), `asset_list`, `asset_import`, `asset_delete` and `model_check` (`AssetFilesControl.h`), `terrain_edit` and `terrain_paint` (`TerrainFilesControl.h`).
      */
     class AssetInspectorWidget : public IWidget {
         BE_CLASS(AssetInspectorWidget)
@@ -61,6 +62,11 @@ namespace BECore {
         /// After the content gained or lost a file: where no watch reports it the Asset Browser is told to list the files again
         void AssetFilesChanged() const;
 
+        /// The height map edits of the control methods and of the windows, with their undo
+        [[nodiscard]] TerrainFileEdits& GetTerrainEdits() {
+            return _terrainEdits;
+        }
+
         /// The windows. A test sets the host's seams before the first open
         [[nodiscard]] AssetInspectorHost& GetHost() {
             return _host;
@@ -78,6 +84,7 @@ namespace BECore {
         static void ShowSceneEditor();
 
         AssetInspectorHost _host;
+        TerrainFileEdits _terrainEdits;
         PoolString _focusedPath;  ///< the window that had the focus in the frame before, empty with none
         TextureLibrary* _library = nullptr;
         MoveOnlyFunction<bool()> _saveLibrary;

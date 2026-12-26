@@ -336,7 +336,53 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check}
+    @reports_refusals
+    def terrain_edit(
+        path: str,
+        ops: list[dict[str, Any]] | None = None,
+        tile_size: dict[str, Any] | None = None,
+        min_height: float | None = None,
+        max_height: float | None = None,
+        undo: bool | None = None,
+    ) -> dict[str, Any]:
+        """Reshapes a .r16 height map under assets/ by operations, written at once, or takes the last edit back: {path, side, lowest, highest, clipped}; loaded tiles follow.
+
+        path: virtual, as asset_list gives it. ops: applied in order, in the tile's metres (x, z from its middle): {op: level, height}, {op: noise, amplitude, wavelength, seed, offsetX, offsetZ},
+        {op: hill, x, z, radius, height}, {op: flat, x, z, radius, blend, height}, {op: road, points: [{x, y, z}], width, depth, shoulder}. tile_size {x, y}, min_height, max_height: those of the
+        tile's TerrainComponent, required with ops. undo: true instead of ops.
+        """
+        return call("terrain_edit", bagi_mcp.given(path=path, ops=ops, tileSize=tile_size, minHeight=min_height, maxHeight=max_height, undo=undo))
+
+    @reports_refusals
+    def terrain_paint(
+        path: str,
+        height_map: str,
+        tile_size: dict[str, Any],
+        min_height: float,
+        max_height: float,
+        rules: list[dict[str, Any]],
+        resolution: int | None = None,
+        replace: bool | None = None,
+    ) -> dict[str, Any]:
+        """Paints the weight map of the Terrain shader from a height map by rules, as a PNG under assets/: {path, resolution, shares}.
+
+        rules: in order over layer 0, each {layer: 0 to 3, where}: fill; slope {from, to} in degrees; height {from, to} in metres; circle {x, z, radius, blend}; road {points, width, blend}.
+        height_map, tile_size, min_height, max_height: the tile's. resolution: a power of two, default 256. An existing file needs replace.
+        """
+        return call(
+            "terrain_paint",
+            bagi_mcp.given(path=path, heightMap=height_map, tileSize=tile_size, minHeight=min_height, maxHeight=max_height, rules=rules, resolution=resolution, replace=replace),
+        )
+
+    return {
+        "asset_list": asset_list,
+        "asset_import": asset_import,
+        "asset_make": asset_make,
+        "asset_delete": asset_delete,
+        "model_check": model_check,
+        "terrain_edit": terrain_edit,
+        "terrain_paint": terrain_paint,
+    }
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

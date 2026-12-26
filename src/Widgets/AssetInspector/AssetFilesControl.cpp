@@ -252,16 +252,6 @@ namespace BECore {
             WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
         }
 
-        /// Whether @p path is a file under `assets/` in the very letters its listing has: a delete takes no other spelling of it
-        [[nodiscard]] bool IsListedAsset(const FileSystem& files, StringView path) {
-            const StringView extension = PathExtension(path);
-            if (extension.empty()) {
-                return false;
-            }
-            const Vector<PoolString> listed = files.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
-            return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
-        }
-
         /// The first of @p names with the count of the rest
         [[nodiscard]] String ListSome(const Vector<String>& names) {
             String list;

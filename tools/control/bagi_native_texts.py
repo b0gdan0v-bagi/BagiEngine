@@ -179,6 +179,14 @@ TEXTS: dict[str, Text] = {
         "Deletes an assets/ file for good: only one you made or were told to remove.",
     ),
     "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
+    "terrain_edit": Text(
+        "Reshapes a .r16 by `ops`, or `undo`; first guide(\"tools\").",
+        {"ops": "{op: level|noise|hill|flat|road, ...}", "tile_size": "{x,y}"},
+    ),
+    "terrain_paint": Text(
+        "Paints a terrain weight map PNG; first guide(\"tools\").",
+        {"rules": "{layer, where: fill|slope|height|circle|road, ...}"},
+    ),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},

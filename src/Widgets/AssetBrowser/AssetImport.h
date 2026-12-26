@@ -107,6 +107,9 @@ namespace BECore {
     [[nodiscard]] std::expected<AssetNames, AssetImportError> CheckAssetNames(AssetKind kind, StringView folder, StringView stem, StringView extension, StringView sprite,
                                                                               const TextureLibrary* library);
 
+    /// Where a write of the file @p path lands in the top layer of `assets`; refused, with the sentence, when it would leave that folder or go through a symbolic link
+    [[nodiscard]] std::expected<Path, String> FindAssetWriteTarget(const FileSystem& fileSystem, StringView path);
+
     /**
      * @brief Where the file of @p names lands, writing nothing: refused when the content has a file of the name, the library has the sprite, or the write would leave the assets folder
      *

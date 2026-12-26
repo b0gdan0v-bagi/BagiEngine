@@ -245,6 +245,18 @@ namespace BECore {
         return names;
     }
 
+    std::expected<Path, String> FindAssetWriteTarget(const FileSystem& fileSystem, StringView path) {
+        const Path mountRoot = fileSystem.GetMountedPath(MountPoints::assets.ToPoolString());
+        Path target = fileSystem.PathInTopLayer(path);
+        if (mountRoot.Empty() || target.Empty()) {
+            return std::unexpected(String("The app has no assets folder to write into"));
+        }
+        if (!target.IsUnder(mountRoot) || IsSymbolicLink(target.View()) || IsReachedThroughLink(target, mountRoot)) {
+            return std::unexpected(Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
+        }
+        return target;
+    }
+
     std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library) {
         const StringView mountFolder = names.folder.size() > kAssetsMount.size() ? StringView(names.folder).substr(kAssetsMount.size() + 1) : StringView();
         if (auto free = CheckAssetNameFree(fileSystem, MountPoints::assets.ToPoolString(), mountFolder, names.fileName); !free) {
@@ -255,17 +267,13 @@ namespace BECore {
         }
 
         String path = Format("{}/{}", names.folder, names.fileName);
-        const Path mountRoot = fileSystem.GetMountedPath(MountPoints::assets.ToPoolString());
-        Path target = fileSystem.PathInTopLayer(path);
-        if (mountRoot.Empty() || target.Empty()) {
-            return Refuse(AssetImportCode::ImportFailed, String("The app has no assets folder to write into"));
-        }
-        if (!target.IsUnder(mountRoot) || IsReachedThroughLink(target, mountRoot)) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
+        std::expected<Path, String> target = FindAssetWriteTarget(fileSystem, path);
+        if (!target) {
+            return Refuse(AssetImportCode::ImportFailed, std::move(target.error()));
         }
 
         AssetImportPlan plan;
-        plan.target = std::move(target);
+        plan.target = std::move(*target);
         plan.path = std::move(path);
         plan.kind = names.kind;
         plan.sprite = std::move(names.sprite);
