@@ -120,7 +120,7 @@ def test_cpufeatures_only_in_a_debug_build(fake: Fixture) -> None:
 def test_a_missing_text_fails_and_leaves_the_file_untouched(fake: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
     (fake.host / "sysroot/NOTICE").unlink()
     assert fake.append() == 1
-    assert str(fake.host / "sysroot/NOTICE") in capsys.readouterr().err
+    assert (fake.host / "sysroot/NOTICE").as_posix() in capsys.readouterr().err
     assert fake.text() == ENGINE_TEXT
 
 

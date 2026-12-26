@@ -2,13 +2,12 @@
 
 #include <BECore/TerminalViewText.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestShell.h>
 #include <Common/Wait.h>
-#include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/TerminalChats.h>
 #include <gtest/gtest.h>
-
-#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
 
 namespace BECore::Tests {
 
@@ -20,10 +19,6 @@ namespace BECore::Tests {
         constexpr StringView kShowEnvironment = "echo \"URL=$BAGI_MCP_URL TOKEN=$BAGI_MCP_TOKEN\"; read x";
         constexpr StringView kEndsAtOnce = "echo gone";
 
-        Vector<String> Script(StringView script) {
-            return {"/bin/sh", "-c", String(script)};
-        }
-
         bool Contains(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
         }
@@ -33,9 +28,9 @@ namespace BECore::Tests {
         class TerminalChatsTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                _chats.SetWorkingDirectory("/tmp");
+                _chats.SetWorkingDirectory(_folder.PathOf("."));
                 _chats.SetKillGraceMs(kShortGraceMs);
-                _chats.SetProgram(Script(kShowEnvironment));
+                _chats.SetProgram(TestShellArguments(kShowEnvironment));
                 _chats.SetEnvironmentSource([this]() -> Optional<McpTerminalEnvironment> {
                     ++_issued;
                     return McpTerminalEnvironment{String(kUrl), Format("token-{}", _issued), Format("terminal-{}", _issued), _generation};
@@ -43,6 +38,9 @@ namespace BECore::Tests {
                 _chats.SetServerState([this] { return McpServerState{_listening, _generation}; });
                 _chats.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
                 _chats.SetProgramFinder([this](StringView name) -> Optional<String> { return _hasAgents ? Optional<String>(Format("/usr/bin/{}", name)) : std::nullopt; });
+                if (TestShell().empty()) {
+                    GTEST_SKIP() << "no POSIX shell for the scripts";
+                }
             }
 
             TerminalChatId AddShell() {
@@ -79,7 +77,9 @@ namespace BECore::Tests {
                 return count;
             }
 
-            // The seams capture these, and the destructor of the chats calls the sink: the chats are destroyed first
+            // The seams capture these, and the destructor of the chats calls the sink: the chats are destroyed first. Their programs sit in the
+            // folder, which goes after them
+            TestTempFolder _folder{"terminal_chats"};
             Vector<String> _revoked;
             int _issued = 0;
             bool _hasAgents = false;
@@ -177,7 +177,7 @@ namespace BECore::Tests {
             const ScopedVariable port("CLAUDE_CODE_SSE_PORT", "1");
             const ScopedVariable family("VSCODE_BAGI_TEST", "1");
             const ScopedVariable program("TERM_PROGRAM", "vscode");
-            _chats.SetProgram(Script("echo \"IDE=${CLAUDE_CODE_SSE_PORT-none}:${VSCODE_BAGI_TEST-none}:${TERM_PROGRAM-none} URL=$BAGI_MCP_URL\"; read x"));
+            _chats.SetProgram(TestShellArguments("echo \"IDE=${CLAUDE_CODE_SSE_PORT-none}:${VSCODE_BAGI_TEST-none}:${TERM_PROGRAM-none} URL=$BAGI_MCP_URL\"; read x"));
             const TerminalChatId id = AddBegunShell();
             EXPECT_TRUE(WaitForText(id, "IDE=none:none:none URL=http://127.0.0.1:1234/mcp"));
         }
@@ -230,7 +230,7 @@ namespace BECore::Tests {
         }
 
         TEST_F(TerminalChatsTest, AProgramThatEndsRevokesOnceHoweverManyUpdatesFollow) {
-            _chats.SetProgram(Script(kEndsAtOnce));
+            _chats.SetProgram(TestShellArguments(kEndsAtOnce));
             const TerminalChatId id = AddBegunShell();
             ASSERT_TRUE(WaitForPhase(id, TerminalSessionPhase::Exited));
             for (int i = 0; i < 5; ++i) {
@@ -256,9 +256,9 @@ namespace BECore::Tests {
         TEST_F(TerminalChatsTest, TheDestructorRevokesWhatIsStillHeldAndNothingTwice) {
             {
                 TerminalChats chats;
-                chats.SetWorkingDirectory("/tmp");
+                chats.SetWorkingDirectory(_folder.PathOf("."));
                 chats.SetKillGraceMs(kShortGraceMs);
-                chats.SetProgram(Script(kShowEnvironment));
+                chats.SetProgram(TestShellArguments(kShowEnvironment));
                 int issued = 0;
                 chats.SetEnvironmentSource([&issued]() -> Optional<McpTerminalEnvironment> {
                     ++issued;
@@ -343,9 +343,9 @@ namespace BECore::Tests {
         }
 
         TEST_F(TerminalChatsTest, AnInactiveChatKeepsDrainingAndItsEndIsSeen) {
-            _chats.SetProgram(Script(kEndsAtOnce));
+            _chats.SetProgram(TestShellArguments(kEndsAtOnce));
             const TerminalChatId first = AddBegunShell();
-            _chats.SetProgram(Script(kShowEnvironment));
+            _chats.SetProgram(TestShellArguments(kShowEnvironment));
             const TerminalChatId second = AddBegunShell();
 
             ASSERT_TRUE(WaitForPhase(first, TerminalSessionPhase::Exited));
@@ -357,7 +357,7 @@ namespace BECore::Tests {
 
         TEST_F(TerminalChatsTest, ACloseRequestOfARunningChatWaitsForAnAnswerAndOneThatIsNotRunningClosesAtOnce) {
             const TerminalChatId running = AddBegunShell();
-            _chats.SetProgram(Script(kEndsAtOnce));
+            _chats.SetProgram(TestShellArguments(kEndsAtOnce));
             const TerminalChatId ended = AddBegunShell();
             ASSERT_TRUE(WaitForPhase(ended, TerminalSessionPhase::Exited));
             const TerminalChatId idle = AddShell();
@@ -484,12 +484,6 @@ namespace BECore::Tests {
         }
 
     }  // namespace
-
-}  // namespace BECore::Tests
-
-#endif
-
-namespace BECore::Tests {
 
     TEST(TerminalChatFolderTest, AnOpenProjectIsTheFolder) {
         EXPECT_EQ(ChooseTerminalChatFolder(Path("/p"), {Path("/e"), Path("/g")}, false, "/home"), "/p");

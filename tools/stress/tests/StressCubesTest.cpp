@@ -319,6 +319,21 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 3u) << "shadow, lit into the float target, tonemap";
     }
 
+    // The step alone shows nothing to measure: it needs a surface to reflect, which the scene makes of its floor
+    TEST_F(StressCubesTest, UnderTheReflectionStepTheFloorAloneReflects) {
+        StartCubes({"--stress-post=ssr"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        EXPECT_EQ(eastl::count(shaders.begin(), shaders.end(), PoolString(ShaderIds::lit3DReflectInstanced)), 1);
+        const auto reflected =
+            eastl::find_if(device->draws.begin(), device->draws.end(), [](const auto& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::lit3DReflectInstanced); });
+        ASSERT_NE(reflected, device->draws.end());
+        EXPECT_EQ(reflected->instanceCount, 1u) << "the cubes are rough";
+    }
+
     TEST_F(StressCubesTest, EveryStepIsRecordedInTheOrderOfThePostChain) {
         StartCubes({"--stress-post=all"});
         const auto device = GiveADevice();

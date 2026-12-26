@@ -4,7 +4,7 @@
     <item name="chat" model="TerminalChatModel"/>
   </sources>
   <elements>
-    <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: a chat needs macOS or Linux" visible="!chat.supported"/>
+    <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: a chat needs macOS, Linux or Windows" visible="!chat.supported"/>
     <element type="PanelRow" id="top" visible="chat.started">
       <elements>
         <element type="PanelText" id="client" bind="chat.clientText" style="Disabled" visible="chat.hasClient"/>

@@ -14,12 +14,18 @@
 // share that says. With SKINNED too ("Lit3DSkinnedFade", "Lit3DSkinnedShadowedFade") only the latter are drawn and there is no Draw block.
 // With TERRAIN besides INSTANCED (the material family "Terrain": "Terrain", "TerrainShadowed") the surface is four tiled layers mixed by a
 // weight map, their tints, repeats and roughness in the Draw block, and it is lit as every instanced surface.
+// With REFLECT besides SURFACE and INSTANCED ("Lit3DReflectInstanced", ScreenReflectionPass) the surface is drawn again over the finished lit
+// picture, and its fragment stage adds what its reflected ray finds on the screen in the place of the environment (ScreenReflection.slangh);
+// the vertex stage is that of the lit pass, so the depths agree.
 
 #include "ShaderBindings.slangh"
 #ifdef TERRAIN
 #include "Srgb.slangh"
 #endif
 #include "LitShading.slangh"
+#ifdef REFLECT
+#include "ScreenReflection.slangh"
+#endif
 #if defined(INSTANCED) && !defined(SKINNED)
 #include "Wind.slangh"
 #endif
@@ -69,6 +75,15 @@ BAGI_SCREEN_TEXTURE(6) Sampler2D ambientOcclusionMap;
 #endif
 #else
 BAGI_TEXTURE(0) Sampler2D baseColor;
+#ifdef REFLECT
+BAGI_TEXTURE(1) Sampler2D normalMap;
+BAGI_TEXTURE(2) Sampler2D metallicRoughnessMap;
+BAGI_TEXTURE(3) Sampler2D occlusionMap;
+BAGI_TEXTURE(4) Sampler2D sceneDepth;        // of the lit pass, the stored depth in r, unfiltered
+BAGI_TEXTURE(5) Sampler2D reflectionSource;  // the atlas of ScreenReflectionSource
+BAGI_TEXTURE(6) Sampler2D environmentMap;
+BAGI_SCREEN_TEXTURE(7) Sampler2D ambientOcclusionMap;
+#else
 #ifdef SHADOWED
 BAGI_TEXTURE(1) Sampler2D shadowMap;  // the stored depth in r, unfiltered
 #endif
@@ -113,6 +128,7 @@ BAGI_SCREEN_TEXTURE(6) Sampler2D ambientOcclusionMap;
 BAGI_SCREEN_TEXTURE(3) Sampler2D ambientOcclusionMap;
 #else
 BAGI_SCREEN_TEXTURE(2) Sampler2D ambientOcclusionMap;
+#endif
 #endif
 #endif
 #endif
@@ -163,6 +179,9 @@ struct VertexOutput {
 #ifdef FADE
     [[vk::location(9)]] nointerpolation float2 fade : TEXCOORD8;  // x: the share switched in, y: the share gone
 #endif
+#ifdef REFLECT
+    [[vk::location(9)]] float viewDepth : TEXCOORD8;
+#endif
 };
 
 #ifdef SKINNED
@@ -212,6 +231,13 @@ VertexOutput vsMain(VertexInput input) {
     output.lights = input.lights;
     output.pbr = input.pbr;
     output.emissive = input.emissive;
+#ifdef REFLECT
+    output.viewDepth = output.position.w;
+    // An instance that can only be rough fills no pixel: its triangles collapse to a point
+    if (reflection.maps.y == 0.0 && input.pbr.y > reflection.limits.x) {
+        output.position = float4(0.0, 0.0, 0.0, 0.0);
+    }
+#endif
 #ifdef FADE
 #ifdef SKINNED
     output.fade = InstanceFadeShares(input.pbr.w);
@@ -268,6 +294,59 @@ float3 MixLayers(float2 uv, out float roughness) {
 }
 #endif
 
+#ifdef REFLECT
+// What the screen adds to a surface: the difference between what its reflected ray hits and the environment the lit pass put there, weighted
+// as that was, so a miss adds nothing. It may be below 0, a dark thing against a bright sky; the float target takes it
+[shader("fragment")]
+float4 fsMain(VertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target {
+    const float4 texel = baseColor.Sample(input.uv);
+    float3 surface = normalize(input.normal);
+    // Every read that needs derivatives comes before a discard, which takes them from the neighbours
+    const float3 mapped = MappedNormal(surface, input.world, input.uv, normalMap.Sample(input.uv).rgb, input.params.y);
+    const float3 metallicRoughnessTexel = metallicRoughnessMap.Sample(input.uv).rgb;
+    const float occlusionTexel = occlusionMap.Sample(input.uv).r;
+    // The white texture that stands in for a missing normal map is not a flat one
+    float3 normal = reflection.maps.x > 0.0 ? mapped : surface;
+    if (!frontFace) {
+        surface = -surface;
+        normal = -normal;
+    }
+    float alpha = texel.a * input.tint.a;
+    const float cutoff = input.params.z;
+    if (cutoff > 0.0) {
+        if (alpha < cutoff) {
+            discard;
+        }
+        alpha = 1.0;
+    }
+    // Only the surface the lit pass left in the pixel: the w of a clip position of a perspective camera is the view depth
+    const float stored = StoredDepth(sceneDepth, input.position.xy * reflection.image.zw);
+    if (!(stored < 1.0) || abs(input.viewDepth - LinearViewDepth(stored, ReflectionCamera())) > input.viewDepth * kReflectionDepthTolerance) {
+        discard;
+    }
+    const float2 metallicRoughness = PbrMetallicRoughness(input.pbr.x, input.pbr.y, metallicRoughnessTexel);
+    if (metallicRoughness.y > reflection.limits.x) {
+        discard;
+    }
+    const PbrSurface pbr = MakePbrSurface(texel.rgb * input.tint.rgb, metallicRoughness.x, metallicRoughness.y);
+    const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
+    const float3 direction = ReflectionVector(normal, toViewer);
+    const float surfaceConfidence = ReflectionSurfaceConfidence(direction, toViewer, pbr.roughness);
+    float3 added = float3(0.0, 0.0, 0.0);
+    // A mapped normal may turn the ray into the surface itself, about which the screen has nothing to say
+    if (surfaceConfidence > 0.0 && dot(direction, surface) > 0.0) {
+        const ReflectionHit hit = TraceReflection(sceneDepth, input.world + surface * (input.viewDepth * kReflectionLift), direction);
+        if (hit.confidence > 0.0) {
+            const float occlusion = PbrOcclusion(input.pbr.z, occlusionTexel) * ScreenOcclusion(ambientOcclusionMap, input.position.xy, alpha);
+            const float3 difference = ReflectedPicture(reflectionSource, hit, pbr.roughness) - AmbientSpecularRadiance(environmentMap, normal, toViewer, pbr.roughness);
+            // The lit pass laid the surface over the picture by its alpha and behind the fog
+            const float share = occlusion * alpha * exp(-FrameFogDepth(input.world)) * hit.confidence * surfaceConfidence;
+            added = PbrAmbientSpecularResponse(pbr, normal, toViewer) * difference * share;
+        }
+    }
+    return float4(added, 1.0);
+}
+#else
 // The texel is already linear (an sRGB texture) and the target encodes on write, so all of this is linear light
 [shader("fragment")]
 #ifdef SURFACE
@@ -365,3 +444,4 @@ float4 fsMain(VertexOutput input) : SV_Target {
     return float4(texel.rgb * tint.rgb * light, alpha);
 #endif
 }
+#endif

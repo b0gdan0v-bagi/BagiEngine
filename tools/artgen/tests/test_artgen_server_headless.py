@@ -101,6 +101,10 @@ class Service:
         written = [path for path in self.data.rglob("*") if path.is_file()]
         assert any(path.name == "log" for path in written), "no run left a log to look into"
         for path in [self.log, *written]:
+            self.check_file(path)
+
+    def check_file(self, path):
+        if path.stat().st_size:  # the empty server.lock is held by the running service, and Windows refuses to read it
             self.check_no_token(path.read_bytes(), path)
 
     def check_no_token(self, content, where):
@@ -306,7 +310,7 @@ def test_what_another_computer_ordered_is_chosen_and_accepted_from_the_art_inbox
     # The login file of the editor is where the token belongs
     for path in project.work.rglob("*"):
         if path.is_file() and path.name != data_only_smoke.LOGIN_FILE:
-            service.check_no_token(path.read_bytes(), path)
+            service.check_file(path)
     service.check_token_unlogged()
 
 

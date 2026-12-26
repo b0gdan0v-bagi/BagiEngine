@@ -17,6 +17,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
 
 import app_target  # noqa: E402
 import package_app  # noqa: E402
+import package_windows  # noqa: E402
 
 PIPELINE = "demo"
 WEB_BUILD_JOB = "web"
@@ -174,6 +175,30 @@ class MacosPipelineTest(unittest.TestCase):
 
     def test_desktop_keeps_only_the_windows_job(self):
         self.assertEqual(list(self.document["pipelines"]["desktop"]["jobs"]), ["windows"])
+
+    def test_the_windows_editor_hands_on_the_output_folder_that_holds_the_zip(self):
+        job = self.jobs_of("editor-windows")["windows"]
+        self.assertEqual(job["runs-on"], ["windows"])
+        build = job["steps"][-1]
+        self.assertEqual(option_of(build, "--target"), "BagiPlayer")
+        # Not the unpacked folder inside it: `bagi-ci put` sends only a zip
+        self.assertEqual(Path(job["artifacts"]["package"]), Path(option_of(build, "--out")))
+        words = build.split()
+        self.assertIn("--app", words)
+        # export.py refuses these on Windows, and there is no page to ask for a newer release
+        for option in ("--play", "--chat", "--zip-name", "--require-identity", "--web-player", "--android-player", "--release-url"):
+            self.assertNotIn(option, words)
+
+    def test_the_windows_editor_that_was_built_goes_to_the_builds(self):
+        jobs = self.jobs_of("editor-windows")
+        self.assertEqual(list(jobs), ["windows", "send"])
+        job = jobs["send"]
+        self.assertEqual(job["needs"], ["windows"])
+        (step,) = job["steps"]
+        self.assertEqual(shlex.split(step)[:3], ["bagi-ci", "put", "${artifacts.windows.package}"])
+        self.assertEqual(option_of(step, "--name"), package_windows.APP_FOLDER)
+        # One argument with both, so that the list of the builds tells the commits apart
+        self.assertEqual(option_of(step, "--note"), "${branch} ${sha}")
 
 
 if __name__ == "__main__":

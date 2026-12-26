@@ -1,6 +1,7 @@
 // What a chat window can run: the keys of `terminal.json`, which programs are there and the arguments of each.
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -207,5 +208,125 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Shell, "", TerminalAgentHint::Neutral).front(), "/bin/zsh");
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "", TerminalAgentHint::Content).front(), "/bin/zsh");
     }
+
+    namespace {
+
+        constexpr StringView kProcessor = "C:\\Windows\\system32\\cmd.exe";
+        /// The JSON arguments of Claude as the program gets them, and as a line of `cmd.exe` writes them
+        constexpr StringView kServerJson = R"({"mcpServers":{"bagi-editor":{"type":"http","url":"${BAGI_MCP_URL}","headers":{"Authorization":"Bearer ${BAGI_MCP_TOKEN}"}}}})";
+        constexpr StringView kSettingsJson = R"({"disabledMcpjsonServers":["bagi-editor"]})";
+        constexpr StringView kQuotedServerJson = R"("{\"mcpServers\":{\"bagi-editor\":{\"type\":\"http\",\"url\":\"${BAGI_MCP_URL}\",\"headers\":{\"Authorization\":\"Bearer ${BAGI_MCP_TOKEN}\"}}}}")";
+        constexpr StringView kQuotedSettingsJson = R"("{\"disabledMcpjsonServers\":[\"bagi-editor\"]}")";
+
+        TerminalStartLine WindowsLine(TerminalLauncherKind kind, StringView program, TerminalAgentHint hint = TerminalAgentHint::Neutral) {
+            std::expected<TerminalStartLine, String> line = MakeWindowsLauncherArguments(kind, program, kProcessor, hint);
+            EXPECT_TRUE(line.has_value()) << (line ? "" : line.error().c_str());
+            return line ? std::move(*line) : TerminalStartLine{};
+        }
+
+        /// The arguments that run @p line in `cmd.exe`
+        Vector<String> ThroughProcessor(StringView line) {
+            return {String(kProcessor), String("/d"), String("/s"), String("/c"), Format("\"{}\"", line)};
+        }
+
+    }  // namespace
+
+    TEST(TerminalLaunchersTest, TheWindowsShellIsPowerShellElseTheCommandProcessor) {
+        const auto only = [](StringView has) { return [has](StringView name) -> Optional<String> { return name == has ? Optional<String>(Format("C:\\bin\\{}.exe", name)) : std::nullopt; }; };
+        EXPECT_EQ(ChooseWindowsShell([](StringView name) -> Optional<String> { return Format("C:\\bin\\{}.exe", name); }, kProcessor), "C:\\bin\\pwsh.exe");
+        EXPECT_EQ(ChooseWindowsShell(only("powershell"), kProcessor), "C:\\bin\\powershell.exe");
+        EXPECT_EQ(ChooseWindowsShell(FindNothing, kProcessor), String(kProcessor));
+    }
+
+    TEST(TerminalLaunchersTest, TheWindowsShellStartsItselfAndPowerShellWithoutItsBanner) {
+        for (const StringView shell : {StringView("C:/Program Files/PowerShell/7/pwsh.exe"), StringView("C:\\v1.0\\PowerShell.EXE")}) {
+            const TerminalStartLine line = WindowsLine(TerminalLauncherKind::Shell, shell);
+            ASSERT_EQ(line.arguments.size(), 2u);
+            EXPECT_EQ(line.arguments.front().find('/'), String::npos);
+            EXPECT_EQ(line.arguments.back(), "-NoLogo");
+            EXPECT_FALSE(line.verbatimArguments);
+        }
+        EXPECT_EQ(WindowsLine(TerminalLauncherKind::Shell, kProcessor).arguments, (Vector<String>{String(kProcessor)}));
+    }
+
+    TEST(TerminalLaunchersTest, AnAgentsExeIsStartedItselfWithItsFlags) {
+        for (const TerminalAgentHint hint : kHints) {
+            const String text(GetTerminalAgentHint(hint));
+            const TerminalStartLine claude = WindowsLine(TerminalLauncherKind::Claude, "C:/Users/a b/.local/bin/claude.exe", hint);
+            EXPECT_EQ(claude.arguments, (Vector<String>{String("C:\\Users\\a b\\.local\\bin\\claude.exe"), String("--append-system-prompt"), text, String("--mcp-config"), String(kServerJson),
+                                                        String("--settings"), String(kSettingsJson)}));
+            EXPECT_FALSE(claude.verbatimArguments);
+            const TerminalStartLine gemini = WindowsLine(TerminalLauncherKind::Gemini, "C:\\npm\\gemini.exe", hint);
+            EXPECT_EQ(gemini.arguments, (Vector<String>{String("C:\\npm\\gemini.exe"), String("-i"), text}));
+            EXPECT_FALSE(gemini.verbatimArguments);
+        }
+    }
+
+    TEST(TerminalLaunchersTest, AnAgentsBatchFileGoesThroughTheCommandProcessorWithEveryValueQuoted) {
+        for (const TerminalAgentHint hint : kHints) {
+            const StringView text = GetTerminalAgentHint(hint);
+            const TerminalStartLine claude = WindowsLine(TerminalLauncherKind::Claude, "C:/Users/a b/npm/claude.cmd", hint);
+            EXPECT_EQ(claude.arguments,
+                      ThroughProcessor(Format(R"("C:\Users\a b\npm\claude.cmd" --append-system-prompt "{}" --mcp-config {} --settings {})", text, kQuotedServerJson, kQuotedSettingsJson)));
+            EXPECT_TRUE(claude.verbatimArguments);
+            const TerminalStartLine gemini = WindowsLine(TerminalLauncherKind::Gemini, "C:\\npm\\gemini.CMD", hint);
+            EXPECT_EQ(gemini.arguments, ThroughProcessor(Format(R"("C:\npm\gemini.CMD" -i "{}")", text)));
+            EXPECT_TRUE(gemini.verbatimArguments);
+        }
+    }
+
+    TEST(TerminalLaunchersTest, OpenCodesHelpIsAskedInTheSameCommandProcessorWhateverItsFileIs) {
+        for (const StringView program : {StringView("C:\\a b\\opencode.exe"), StringView("C:\\a b\\opencode.cmd")}) {
+            for (const TerminalAgentHint hint : kHints) {
+                const StringView text = GetTerminalAgentHint(hint);
+                const TerminalStartLine line = WindowsLine(TerminalLauncherKind::OpenCode, program, hint);
+                EXPECT_EQ(line.arguments, ThroughProcessor(Format(R"("{0}" --help <nul 2>&1 | "C:\Windows\system32\findstr.exe" /c:"--standalone" >nul)"
+                                                                  R"( & if errorlevel 1 ("{0}" --prompt "{1}") else ("{0}" --standalone --prompt "{1}"))",
+                                                                  program, text)));
+                EXPECT_TRUE(line.verbatimArguments);
+            }
+        }
+    }
+
+    TEST(TerminalLaunchersTest, AnArgumentTheCommandProcessorWouldReadOtherwiseIsRefused) {
+        for (const StringView refused : {StringView("100% sure"), StringView("!TEMP!"), StringView("two\nlines"), StringView("tab\there"), StringView(R"(one " quote)"), StringView(R"("a" & b)"),
+                                         StringView(R"("a" | b)"), StringView(R"("a" < b)"), StringView(R"("a" > b)"), StringView(R"("a" ^ b)"), StringView(R"("a" (b)"), StringView(R"("a" b))")}) {
+            const std::expected<String, String> quoted = QuoteForCommandProcessor(refused);
+            EXPECT_FALSE(quoted.has_value()) << String(refused).c_str();
+        }
+        // Without a quote of its own the text stays inside the quotes of cmd.exe
+        EXPECT_EQ(QuoteForCommandProcessor("a & (b) | c > d ^ e"), String(R"("a & (b) | c > d ^ e")"));
+        EXPECT_EQ(QuoteForCommandProcessor(R"({"a":"b c"})"), String(R"("{\"a\":\"b c\"}")"));
+        EXPECT_EQ(QuoteForCommandProcessor("C:\\ends in\\"), String(R"("C:\ends in\\")"));
+    }
+
+    TEST(TerminalLaunchersTest, AStartThatCannotGoThroughTheCommandProcessorIsAnError) {
+        const auto fails = [](TerminalLauncherKind kind, StringView program) { return !MakeWindowsLauncherArguments(kind, program, kProcessor, TerminalAgentHint::Neutral).has_value(); };
+        EXPECT_TRUE(fails(TerminalLauncherKind::Claude, "C:\\%USERNAME%\\claude.cmd"));
+        EXPECT_TRUE(fails(TerminalLauncherKind::OpenCode, "C:\\wow!\\opencode.exe"));
+        EXPECT_TRUE(fails(TerminalLauncherKind::Gemini, Format("C:\\{}\\gemini.cmd", String(kMaxCommandProcessorLineBytes, 'a'))));
+        // No cmd.exe reads the path of an `.exe` that is started itself
+        EXPECT_FALSE(fails(TerminalLauncherKind::Claude, "C:\\100%\\claude.exe"));
+    }
+
+#if defined(SDL_PLATFORM_WINDOWS)
+
+    TEST(TerminalLaunchersTest, AnExeInAnyFolderIsTakenBeforeABatchFile) {
+        const TestTempFolder first("terminal_finder_first");
+        const TestTempFolder second("terminal_finder_second");
+        first.Write("agent.cmd", "@exit 0\r\n");
+        second.Write("agent.exe", "not run");
+        first.Write("shim.cmd", "@exit 0\r\n");
+        const Vector<String> folders = {first.PathOf("."), second.PathOf(".")};
+        const Optional<String> agent = FindTerminalProgramIn("agent", folders);
+        ASSERT_TRUE(agent.has_value());
+        EXPECT_TRUE(AsciiText::EndsWithIgnoreCase(*agent, "agent.exe")) << agent->c_str();
+        const Optional<String> shim = FindTerminalProgramIn("shim", folders);
+        ASSERT_TRUE(shim.has_value());
+        EXPECT_TRUE(AsciiText::EndsWithIgnoreCase(*shim, "shim.cmd")) << shim->c_str();
+        EXPECT_FALSE(FindTerminalProgramIn("absent", folders).has_value());
+    }
+
+#endif
 
 }  // namespace BECore::Tests

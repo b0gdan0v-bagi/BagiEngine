@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/TerminalChatModel.gen.hpp>
+#include <SDL3/SDL_platform_defines.h>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
@@ -38,7 +39,12 @@ namespace BECore {
 
         String ExitText(int code) {
             if (code < 0) {
+#if defined(SDL_PLATFORM_WINDOWS)
+                // There are no signals: it is an `NTSTATUS`, which is read in hexadecimal
+                return Format("The program exited with code 0x{:08X}", static_cast<uint32_t>(code));
+#else
                 return Format("The program was ended by signal {}", -code);
+#endif
             }
             return Format("The program exited with code {}", code);
         }

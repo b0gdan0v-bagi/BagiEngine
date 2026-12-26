@@ -44,6 +44,7 @@ namespace BECore::Stress {
                 return;  // no step: the camera keeps what the scene file says
             }
             const PostSettings settings = MakePostSettings(post);
+            const ScreenReflectionSettings reflections = MakeScreenReflectionSettings(post);
             // The view is not a field of a camera
             if (SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
                 spatial->SetPostView(settings.view);
@@ -68,6 +69,10 @@ namespace BECore::Stress {
                     camera->_taaSharpness = settings.taa.sharpness;
                     camera->_motionBlurStrength = settings.motionBlur.strength;
                     camera->_motionBlurMaxLength = settings.motionBlur.maxLength;
+                    camera->_screenReflectionStrength = reflections.strength;
+                    camera->_screenReflectionMaxRoughness = reflections.maxRoughness;
+                    camera->_screenReflectionMaxDistance = reflections.maxDistance;
+                    camera->_screenReflectionThickness = reflections.thickness;
                 }
             }
         }

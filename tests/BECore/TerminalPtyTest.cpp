@@ -315,7 +315,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(PtyProcess::Start(std::move(empty)).has_value());
         }
 
-#else
+#elif !defined(SDL_PLATFORM_WINDOWS)
 
         TEST(TerminalPtyTest, StartIsAnErrorWithoutPseudoTerminals) {
             auto pty = PtyProcess::Start(ShellOptions("true"));
