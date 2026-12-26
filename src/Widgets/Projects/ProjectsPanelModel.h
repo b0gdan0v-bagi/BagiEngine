@@ -104,6 +104,11 @@ namespace BECore {
             _fetchRunner = std::move(fetch);
         }
 
+        /// Where the files of a downloaded project are read; before the first fetch
+        void SetFingerprintThread(FingerprintThread thread) {
+            _fingerprintThread = thread;
+        }
+
         /// Takes the program to start from @p commandLine instead of CoreManager's; it must outlive the model
         void SetCommandLine(const CommandLine& commandLine) {
             _commandLine = &commandLine;
@@ -130,7 +135,7 @@ namespace BECore {
         /// Once per model: records the open project, or opens the dialog where none is
         void Start();
         void Open();
-        void ListLocal();
+        void ListLocal(const Vector<LibraryProject>& projects);
         void OpenLocal(StringView folder);
         /// Opens the project of @p folder in a second program, or says why not
         void OpenInProgram(StringView folder);
@@ -140,7 +145,8 @@ namespace BECore {
         /// Ends a list nobody waits for
         void DropBuilds();
         void ShowBuilds();
-        void MarkBuilds();
+        /// Marks the rows of the builds by the projects of this computer
+        void MarkBuilds(const Vector<LibraryProject>& projects);
         /// The one path of both fetches: @p opens is a person's click
         void Fetch(StringView project, bool opens);
         void StartFetch(StringView project);
@@ -171,6 +177,7 @@ namespace BECore {
         String _fetching;
         /// The percent `status` says
         int _shownPercent = -1;
+        FingerprintThread _fingerprintThread = FingerprintThread::Background;
         bool _waitingOpens = false;
         /// The running list was cancelled, so its end says nothing about the builds
         bool _listDropped = false;

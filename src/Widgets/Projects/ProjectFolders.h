@@ -12,6 +12,9 @@ namespace BECore {
     /// The name of an app as the name of a folder; empty when nothing of it can be one
     [[nodiscard]] String FolderNameOf(StringView name);
 
+    /// @p folder as folders are kept and compared: lexically normal, with no separator at its end
+    [[nodiscard]] Path ComparableFolder(const Path& folder);
+
     /// Where new projects go: a folder of the engine's own below the person's documents. It may not exist; empty when SDL knows no folder
     [[nodiscard]] Path DocumentsProjectsFolder();
 

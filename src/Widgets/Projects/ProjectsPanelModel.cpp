@@ -51,13 +51,6 @@ namespace BECore {
             return offered;
         }
 
-        StringView WithoutTrailingSlash(StringView path) {
-            while (path.size() > 1 && path.ends_with('/')) {
-                path.remove_suffix(1);
-            }
-            return path;
-        }
-
     }  // namespace
 
     ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram), _listRunner(MakeBagiCiRunner()) {}
@@ -130,18 +123,18 @@ namespace BECore {
         _view.error.clear();
         _view.hasError = false;
         _view.open = true;
-        ListLocal();
+        ListLocal(Library().List());
         ReadBuilds();
     }
 
-    void ProjectsPanelModel::ListLocal() {
-        const StringView open = WithoutTrailingSlash(Files().GetProjectFolder().View());
+    void ProjectsPanelModel::ListLocal(const Vector<LibraryProject>& projects) {
+        const Path open = ComparableFolder(Files().GetProjectFolder());
         _view.local.clear();
-        for (const LibraryProject& project : Library().List()) {
+        for (const LibraryProject& project : projects) {
             LocalProjectRow& row = _view.local.emplace_back();
             row.name = project.name;
             row.folder = String(project.folder.View());
-            if (!open.empty() && WithoutTrailingSlash(project.folder.View()) == open) {
+            if (project.folder == open) {
                 row.mark = String(kOpenMark);
                 row.style = PanelTextStyle::Success;
                 row.canOpen = false;
@@ -237,15 +230,15 @@ namespace BECore {
             row.note = OnOneLine(build.note);
             row.engineVersion = OnOneLine(build.engineVersion);
         }
-        MarkBuilds();
+        MarkBuilds(Library().List());
         _view.hasBuilds = !_view.builds.empty();
     }
 
-    void ProjectsPanelModel::MarkBuilds() {
+    void ProjectsPanelModel::MarkBuilds(const Vector<LibraryProject>& projects) {
         for (size_t index = 0; index < _view.builds.size() && index < _builds.size(); ++index) {
             const BagiCiBuild& build = _builds[index];
             BuildProjectRow& row = _view.builds[index];
-            if (Library().FindBuild(build.id)) {
+            if (FindBuildFolder(projects, build.id)) {
                 row.mark = String(kHereMark);
                 row.style = PanelTextStyle::Success;
             } else if (build.contentVersion && *build.contentVersion > kContentVersion) {
@@ -335,10 +328,11 @@ namespace BECore {
         _view.ready = String(fetched->View());
         _view.hasReady = true;
         SetStatus(Format("The project is in '{}'", fetched->View()));
+        const Vector<LibraryProject> projects = Library().List();
         if (_view.open) {
-            ListLocal();
+            ListLocal(projects);
         }
-        MarkBuilds();
+        MarkBuilds(projects);
         if (_opens) {
             OpenInProgram(_view.ready);
         }
@@ -357,7 +351,7 @@ namespace BECore {
 
     ProjectFetch& ProjectsPanelModel::Fetcher() {
         if (!_fetch) {
-            _fetch = MakeUnique<ProjectFetch>(_fetchRunner ? std::move(_fetchRunner) : MakeBagiCiRunner(), Library());
+            _fetch = MakeUnique<ProjectFetch>(_fetchRunner ? std::move(_fetchRunner) : MakeBagiCiRunner(), Library(), _fingerprintThread);
         }
         return *_fetch;
     }

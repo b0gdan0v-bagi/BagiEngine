@@ -34,6 +34,7 @@ namespace BECore::Tests {
                 _list = list.get();
                 _fetch = fetch.get();
                 _model.SetRunners(std::move(list), std::move(fetch));
+                _model.SetFingerprintThread(FingerprintThread::Caller);
                 _commandLine.SetProgramPath(_temp.Write("Player", "x"));
                 Prepare(_model);
             }

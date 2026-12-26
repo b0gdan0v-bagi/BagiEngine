@@ -35,6 +35,15 @@ namespace BECore {
         return result.substr(first, result.find_last_not_of('.') - first + 1);
     }
 
+    Path ComparableFolder(const Path& folder) {
+        const Path normal = folder.LexicallyNormal();
+        StringView text = normal.View();
+        while (text.size() > 1 && text.ends_with('/')) {
+            text.remove_suffix(1);
+        }
+        return Path(text);
+    }
+
     Path DocumentsProjectsFolder() {
         const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
         if (documents == nullptr) {

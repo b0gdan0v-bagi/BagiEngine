@@ -7,6 +7,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {
 
@@ -19,9 +20,7 @@ namespace BECore {
 
         struct Row {
             Path folder;
-            Optional<ProjectOrigin> origin;
             JsonMemberMap extra;
-            JsonMemberMap originExtra;
         };
 
         struct Store {
@@ -31,32 +30,9 @@ namespace BECore {
             bool bad = false;
         };
 
-        /// @p folder as it is kept and compared
-        Path Normalized(const Path& folder) {
-            const Path normal = folder.LexicallyNormal();
-            StringView text = normal.View();
-            while (text.size() > 1 && text.ends_with('/')) {
-                text.remove_suffix(1);
-            }
-            return Path(text);
-        }
-
         bool IsProject(const Path& folder) {
             const Optional<FileInfo> info = GetFileInfo((folder / kProjectManifestFile).View());
             return info && info->kind == FileKind::File;
-        }
-
-        Optional<ProjectOrigin> ReadOrigin(JsonView object, JsonMemberMap& extra) {
-            const Optional<String> project = object.IsObject() ? GetParamString(object, "project") : std::nullopt;
-            const Optional<int64_t> build = object.IsObject() ? GetParamInt(object, "build") : std::nullopt;
-            const Optional<String> sha256 = object.IsObject() ? GetParamString(object, "sha256") : std::nullopt;
-            const Optional<String> machine = object.IsObject() ? GetParamString(object, "machine") : std::nullopt;
-            const Optional<String> madeAt = object.IsObject() ? GetParamString(object, "madeAt") : std::nullopt;
-            if (!project || !build || !sha256 || !machine || !madeAt) {
-                return std::nullopt;
-            }
-            extra.Assign(object, {"project", "build", "sha256", "machine", "madeAt"});
-            return ProjectOrigin{*project, *build, *sha256, *machine, *madeAt};
         }
 
         /// The store @p text holds; `bad` for whatever of it is not understood
@@ -85,12 +61,8 @@ namespace BECore {
                     continue;
                 }
                 Row& row = store.rows.emplace_back();
-                row.folder = Normalized(Path(StringView(*folder)));
-                row.extra.Assign(item, {"folder", "origin"});
-                if (const Optional<JsonView> origin = FindParam(item, "origin")) {
-                    row.origin = ReadOrigin(*origin, row.originExtra);
-                    store.bad = store.bad || !row.origin;
-                }
+                row.folder = ComparableFolder(Path(StringView(*folder)));
+                row.extra.Assign(item, {"folder"});
             }
             return store;
         }
@@ -128,15 +100,6 @@ namespace BECore {
                 for (const Row& row : store.rows) {
                     JsonMemberMap project = row.extra;
                     project.SetWith("folder", [&row](JsonWriter& value) { value.Value(row.folder.View()); });
-                    if (row.origin) {
-                        JsonMemberMap origin = row.originExtra;
-                        origin.SetWith("project", [&row](JsonWriter& value) { value.Value(StringView(row.origin->project)); });
-                        origin.SetWith("build", [&row](JsonWriter& value) { value.Value(row.origin->build); });
-                        origin.SetWith("sha256", [&row](JsonWriter& value) { value.Value(StringView(row.origin->sha256)); });
-                        origin.SetWith("machine", [&row](JsonWriter& value) { value.Value(StringView(row.origin->machine)); });
-                        origin.SetWith("madeAt", [&row](JsonWriter& value) { value.Value(StringView(row.origin->madeAt)); });
-                        project.SetWith("origin", [&origin](JsonWriter& value) { origin.Write(value); });
-                    }
                     project.Write(writer);
                 }
                 writer.EndArray();
@@ -148,21 +111,26 @@ namespace BECore {
             return text;
         }
 
-        LibraryProject Described(const Path& folder, Optional<ProjectOrigin> origin) {
+        LibraryProject Described(const Path& folder) {
             const auto manifest = ReadProjectManifest(folder);
             String name = manifest ? manifest->_name : String(PathFilename(folder.View()));
-            return {std::move(name), folder, std::move(origin)};
+            return {std::move(name), folder, ReadProjectBuildRecord(folder)};
         }
 
     }  // namespace
+
+    Optional<Path> FindBuildFolder(const Vector<LibraryProject>& projects, int64_t build) {
+        const auto found = std::find_if(projects.begin(), projects.end(), [build](const LibraryProject& project) { return project.record && project.record->build == build; });
+        return found != projects.end() ? Optional<Path>(found->folder) : std::nullopt;
+    }
 
     Vector<LibraryProject> ProjectLibrary::List() const {
         Vector<LibraryProject> projects;
         const auto listed = [&projects](const Path& folder) { return std::any_of(projects.begin(), projects.end(), [&folder](const LibraryProject& project) { return project.folder == folder; }); };
         if (auto store = ReadStore(_userDirectory)) {
-            for (Row& row : store->rows) {
+            for (const Row& row : store->rows) {
                 if (IsProject(row.folder) && !listed(row.folder)) {
-                    projects.push_back(Described(row.folder, std::move(row.origin)));
+                    projects.push_back(Described(row.folder));
                 }
             }
         } else {
@@ -171,14 +139,14 @@ namespace BECore {
 
         const size_t recorded = projects.size();
         if (!_projectsFolder.Empty()) {
-            const Path base = Normalized(_projectsFolder);
+            const Path base = ComparableFolder(_projectsFolder);
             // No projects folder yet is no project in it
             static_cast<void>(WalkDirectory(base.View(), WalkMode::Folder, [&](StringView name, FileKind kind) {
                 // A dot folder is not a project yet: a download that was cut leaves one
                 if (kind == FileKind::Directory && !name.starts_with('.')) {
                     const Path folder = base / name;
                     if (IsProject(folder) && !listed(folder)) {
-                        projects.push_back(Described(folder, std::nullopt));
+                        projects.push_back(Described(folder));
                     }
                 }
                 return true;
@@ -188,28 +156,7 @@ namespace BECore {
         return projects;
     }
 
-    Optional<Path> ProjectLibrary::FindBuild(int64_t build) const {
-        const auto store = ReadStore(_userDirectory);
-        if (!store) {
-            return std::nullopt;
-        }
-        for (const Row& row : store->rows) {
-            if (row.origin && row.origin->build == build && IsProject(row.folder)) {
-                return row.folder;
-            }
-        }
-        return std::nullopt;
-    }
-
     std::expected<void, String> ProjectLibrary::RecordOpened(const Path& folder) {
-        return Record(folder, std::nullopt);
-    }
-
-    std::expected<void, String> ProjectLibrary::RecordFetched(const Path& folder, ProjectOrigin origin) {
-        return Record(folder, std::move(origin));
-    }
-
-    std::expected<void, String> ProjectLibrary::Record(const Path& folder, Optional<ProjectOrigin> origin) {
         if (_userDirectory.Empty()) {
             return std::unexpected(String("there is no folder to keep the list of projects in"));
         }
@@ -218,15 +165,11 @@ namespace BECore {
             return std::unexpected(std::move(store.error()));
         }
         Row row;
-        row.folder = Normalized(folder);
+        row.folder = ComparableFolder(folder);
         const auto found = std::find_if(store->rows.begin(), store->rows.end(), [&row](const Row& kept) { return kept.folder == row.folder; });
         if (found != store->rows.end()) {
             row = std::move(*found);
             store->rows.erase(found);
-        }
-        if (origin) {
-            row.origin = std::move(origin);
-            row.originExtra.Clear();
         }
         store->rows.insert(store->rows.begin(), std::move(row));
 
@@ -237,6 +180,13 @@ namespace BECore {
             }
         }
         return WriteFileAtomically(file.View(), WriteStore(*store));
+    }
+
+    std::expected<void, String> ProjectLibrary::RecordBuild(const Path& folder, const ProjectBuildRecord& record) {
+        if (auto written = WriteProjectBuildRecord(folder, record); !written) {
+            return written;
+        }
+        return RecordOpened(folder);
     }
 
 }  // namespace BECore

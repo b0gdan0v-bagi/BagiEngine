@@ -1,6 +1,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/FakeBagiCiRunner.h>
 #include <BECore/File/File.h>
+#include <BECore/FileSystem/SentProject.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -28,7 +29,7 @@ namespace BECore::Tests {
             ProjectFetchTest() {
                 auto runner = MakeUnique<FakeBagiCiRunner>();
                 _runner = runner.get();
-                _fetch.emplace(std::move(runner), Library());
+                _fetch.emplace(std::move(runner), Library(), FingerprintThread::Caller);
             }
 
             ProjectLibrary Library() const {
@@ -74,6 +75,14 @@ namespace BECore::Tests {
             EXPECT_EQ(*again, Optional<Path>(*folder));
             EXPECT_EQ(_runner->started.size(), 1u);
 
+            const Optional<ProjectBuildRecord> record = ReadProjectBuildRecord(*folder);
+            const auto files = HashProjectFiles(*folder);
+            ASSERT_TRUE(record && files);
+            EXPECT_EQ(record->build, 7);
+            EXPECT_EQ(record->project, "K");
+            EXPECT_EQ(record->files, files->fingerprint);
+            EXPECT_EQ(record->stamp, files->stamp);
+
             // Gone from the disk, it is downloaded again
             RemoveDirectory(*folder);
             const auto back = Download(Build("K"));
@@ -117,6 +126,20 @@ namespace BECore::Tests {
             ASSERT_TRUE(cancelled.has_value());
             EXPECT_FALSE(cancelled->has_value());
             EXPECT_FALSE(Library().FindBuild(7));
+        }
+
+        TEST_F(ProjectFetchTest, ACancelThatCameTooLateAnswersCancelledAndTheFolderKeepsItsRecord) {
+            ASSERT_TRUE(_fetch->Start(String("bagi-ci"), Build("K")).has_value());
+            const Path target = Target();
+            MakeProject(target);
+            _fetch->Cancel();
+            _runner->answer = BagiCiAnswer{0, String(kFetched), {}};
+
+            const auto ended = _fetch->Poll();
+
+            ASSERT_TRUE(ended.has_value());
+            EXPECT_FALSE(ended->has_value());
+            EXPECT_EQ(Library().FindBuild(7), Optional<Path>(target));
         }
 
         TEST_F(ProjectFetchTest, OneBuildPerProjectTheOneSentLast) {

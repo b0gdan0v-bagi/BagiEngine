@@ -54,26 +54,38 @@ namespace BECore::Tests {
             EXPECT_EQ(Names(), (Vector<String>{String("Beta"), String("Alpha")}));
         }
 
-        TEST_F(ProjectLibraryTest, OriginStaysOverAnOpenAndUnknownKeysAreWrittenBack) {
+        TEST_F(ProjectLibraryTest, UnknownKeysOfTheListAreWrittenBack) {
             const Path folder = MakeProject(_bagi / "k", "K");
             ASSERT_TRUE(CreateDirectories(_user.View()).has_value());
-            WriteFile(_user / kProjectLibraryFile,
-                      Format(R"({{"later":[1],"projects":[{{"folder":"{}","mine":true,"origin":{{"project":"K","build":4,"sha256":"a","machine":"mac","madeAt":"t","files":2}}}}]}})", folder.View()));
+            WriteFile(_user / kProjectLibraryFile, Format(R"({{"later":[1],"projects":[{{"folder":"{}","mine":true}}]}})", folder.View()));
 
+            ASSERT_TRUE(Library().RecordOpened(folder).has_value());
+
+            const String text = ReadFile(_user / kProjectLibraryFile);
+            EXPECT_NE(text.find("\"later\""), String::npos);
+            EXPECT_NE(text.find("\"mine\""), String::npos);
+        }
+
+        TEST_F(ProjectLibraryTest, TheBuildOfAFolderIsItsOwnRecordAndMovesWithIt) {
+            const Path fetched = MakeProject(_root.Root() / "elsewhere", "K");
             ProjectLibrary library = Library();
-            ASSERT_TRUE(library.RecordOpened(folder).has_value());
-            EXPECT_EQ(library.FindBuild(4), Optional<Path>(folder));
+            ASSERT_TRUE(library.RecordBuild(fetched, {"K", 4, "a", "mac", "t", "f", "s"}).has_value());
+            EXPECT_EQ(library.FindBuild(4), Optional<Path>(fetched));
             EXPECT_FALSE(library.FindBuild(5));
+
+            const Path moved = _bagi / "moved";
+            ASSERT_TRUE(CreateDirectories(_bagi.View()).has_value());
+            ASSERT_TRUE(RenameFile(fetched.View(), moved.View()).has_value());
+            EXPECT_EQ(library.FindBuild(4), Optional<Path>(moved));
             const Vector<LibraryProject> listed = library.List();
             ASSERT_EQ(listed.size(), 1u);
-            ASSERT_TRUE(listed.front().origin);
-            EXPECT_EQ(listed.front().origin->machine, "mac");
+            ASSERT_TRUE(listed.front().record);
+            EXPECT_EQ(listed.front().record->machine, "mac");
 
-            const auto text = ReadTextFile((_user / kProjectLibraryFile).View());
-            ASSERT_TRUE(text.has_value());
-            EXPECT_NE(text->find("\"later\""), String::npos);
-            EXPECT_NE(text->find("\"mine\""), String::npos);
-            EXPECT_NE(text->find("\"files\""), String::npos);
+            // Another project at the place of a fetched one is not that build
+            RemoveDirectory(moved);
+            MakeProject(moved, "Other");
+            EXPECT_FALSE(library.FindBuild(4));
         }
 
         TEST_F(ProjectLibraryTest, BrokenFileIsPutAsideByTheFirstWriteAndNotByAReading) {

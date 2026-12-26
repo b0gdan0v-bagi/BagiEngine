@@ -27,7 +27,7 @@ namespace BECore {
     }
 
     std::expected<Optional<Path>, String> ProjectFetch::Start(const Optional<String>& program, const BagiCiBuild& build) {
-        if (_runner->IsRunning()) {
+        if (IsRunning()) {
             return std::unexpected(String("Another project is downloading"));
         }
         if (Optional<Path> here = _library.FindBuild(build.id)) {
@@ -53,30 +53,57 @@ namespace BECore {
     }
 
     Optional<std::expected<Path, String>> ProjectFetch::Poll() {
+        if (_reading.IsRunning()) {
+            return PollReading();
+        }
         const Optional<BagiCiAnswer> answer = _runner->Poll();
         if (!answer) {
             return std::nullopt;
         }
-        std::expected<Path, String> result = _folder;
         const auto fetched = ReadBagiCiFetched(*answer);
         if (!fetched) {
-            result = std::unexpected(fetched.error());
-        } else if (!GetFileInfo((_folder / kProjectManifestFile).View())) {
-            result = std::unexpected(Format("{} left no project in '{}'", kBagiCiProgram, _folder.View()));
-        } else if (const auto recorded = _library.RecordFetched(_folder, {_build.project, _build.id, _build.sha256, _build.machine, _build.madeAt}); !recorded) {
+            return Answered(std::unexpected(fetched.error()));
+        }
+        if (!GetFileInfo((_folder / kProjectManifestFile).View())) {
+            return Answered(std::unexpected(Format("{} left no project in '{}'", kBagiCiProgram, _folder.View())));
+        }
+        Vector<FingerprintTarget> targets;
+        targets.push_back({_folder, {}});
+        _reading.Start(std::move(targets));
+        return PollReading();
+    }
+
+    Optional<std::expected<Path, String>> ProjectFetch::PollReading() {
+        Optional<Vector<ProjectFingerprint>> read = _reading.Poll();
+        if (!read) {
+            return std::nullopt;
+        }
+        ProjectFingerprint& files = read->front();
+        if (!files.error.empty()) {
+            LOG_WARNING("Projects: what '{}' holds cannot be told: {}", _folder.View(), files.error);
+        }
+        const ProjectBuildRecord record{_build.project, _build.id, _build.sha256, _build.machine, _build.madeAt, std::move(files.files.fingerprint), std::move(files.files.stamp)};
+        if (const auto recorded = _library.RecordBuild(_folder, record); !recorded) {
             // The project is there all the same
             LOG_WARNING("Projects: where '{}' came from is not kept: {}", _folder.View(), recorded.error());
         }
+        return Answered(_folder);
+    }
+
+    std::expected<Path, String> ProjectFetch::Answered(std::expected<Path, String> result) const {
         // Also over a success that came too late for the cancel: the person does not expect it to open
         if (_cancelled) {
-            result = std::unexpected(String(kCancelled));
+            return std::unexpected(String(kCancelled));
         }
         return result;
     }
 
     void ProjectFetch::Cancel() {
-        if (_runner->IsRunning()) {
+        if (IsRunning()) {
             _cancelled = true;
+        }
+        // The reading goes on: a downloaded folder gets its record
+        if (_runner->IsRunning()) {
             _runner->Cancel();
         }
     }
