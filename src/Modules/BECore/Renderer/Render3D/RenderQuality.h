@@ -45,6 +45,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _depthOfField = true;
         BE_REFLECT_FIELD bool _temporalAa = true;  ///< PostSettings::taa
         BE_REFLECT_FIELD bool _motionBlur = true;
+        BE_REFLECT_FIELD bool _screenReflections = true;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 5)) uint32_t _modelLodSkip = 0;  ///< the finest levels of detail of models that are not drawn
     };
 

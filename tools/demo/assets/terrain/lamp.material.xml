@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- The head of a lamp post beside the road of the scene DemoTerrain: it gives off more than white, so that it stays bright after the tonemap and in the wet road -->
+<Material>
+  <parameters>
+    <item name="emissiveFactor" x="9" y="5.5" z="2"/>
+  </parameters>
+</Material>

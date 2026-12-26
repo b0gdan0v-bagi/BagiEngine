@@ -12,6 +12,7 @@
 #include <Widgets/ArtGen/Gpu/ArtGenGpuCatalog.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
+#include <Widgets/ArtGen/Sources/ArtGenSources.h>
 
 namespace BECore {
 
@@ -20,13 +21,10 @@ namespace BECore {
     namespace {
 
         constexpr StringView kTitle = "My GPU machine";
-        constexpr StringView kSignedOut = "signed_out";
-        constexpr StringView kNoOrdersState = "no_orders";
         constexpr StringView kSignIn = "sign in to My GPU machine";
         constexpr StringView kSignInAgain = "the server refused the token: sign in again";
         constexpr StringView kNoOrdersReason = "the server takes no art orders yet";
         constexpr StringView kWaitsForSignIn = "sign in to My GPU machine to go on with the order, or cancel it";
-        constexpr StringView kMachineOff = "the machine is off: orders wait for it";
         constexpr StringView kRecordSuffix = ".artgen.json";
         constexpr StringView kSketches = "artgen/sketches";
 
@@ -160,6 +158,11 @@ namespace BECore {
         }
         _gpu = MakeUnique<ArtGenSessionGpu>(std::move(transport), userDirectory, std::move(engineFolder));
         _gpu->row = MakeRow();
+        if (auto kept = ReadArtGenTarget(userDirectory); !kept) {
+            LOG_WARNING("ArtGen: {}", kept.error());
+        } else if (*kept && !_chosenTarget && (**kept == ArtGenTarget::Gpu || _localService)) {
+            _chosenTarget = **kept;
+        }
         if (auto login = ReadArtGenGpuLogin(userDirectory); !login) {
             LOG_WARNING("ArtGen GPU: {}", login.error());
             _gpu->loginNotice = std::move(login.error());
@@ -181,9 +184,16 @@ namespace BECore {
     }
 
     void ArtGenSession::SetTarget(ArtGenTarget target) {
-        if (_chosenTarget != target) {
-            _chosenTarget = target;
-            ++_version;
+        if (_chosenTarget == target) {
+            return;
+        }
+        _chosenTarget = target;
+        ++_version;
+        if (!_gpu) {
+            return;
+        }
+        if (auto written = WriteArtGenTarget(_gpu->userDirectory, target); !written) {
+            LOG_WARNING("ArtGen: the default is kept until the editor closes: {}", written.error());
         }
     }
 
@@ -403,17 +413,17 @@ namespace BECore {
         ArtGenProvider& row = _gpu->row;
         const ArtGenGpuLink link = _gpu->client.GetLink();
         if (_gpu->url.empty()) {
-            row.state = String(kSignedOut);
+            row.state = String(kArtGenGpuSignedOut);
             row.reason = _gpu->loginNotice.empty() ? String(kSignIn) : _gpu->loginNotice;
         } else if (link == ArtGenGpuLink::SignIn) {
-            row.state = String(kSignedOut);
+            row.state = String(kArtGenGpuSignedOut);
             row.reason = String(kSignInAgain);
         } else if (link == ArtGenGpuLink::NoOrders) {
-            row.state = String(kNoOrdersState);
+            row.state = String(kArtGenGpuNoOrders);
             row.reason = String(kNoOrdersReason);
         } else {
             row.state = String(kGeneratorReady);
-            row.reason = _gpu->client.GetMachine() == ArtGenGpuMachine::Offline ? String(kMachineOff) : String();
+            row.reason = _gpu->client.GetMachine() == ArtGenGpuMachine::Offline ? String(kArtGenGpuMachineOff) : String();
         }
     }
 

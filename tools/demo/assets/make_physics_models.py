@@ -110,8 +110,8 @@ EDGE_BAND = 0.18
 class Primitive(NamedTuple):
     """One mesh primitive with its own material; `uvs` (one (u, v) per vertex, (0, 0) at the top left of a texture) and a PNG `image` that the
     material shows as its base colour (times `colour`) are written only when given. `emissive` (r, g, b, 0 to 1) is the colour the surface gives off, also
-    written only when given; `metallic` and `roughness` are the material's factors. A `clamped` image does not repeat past its edges, which a glTF
-    texture does unless its sampler says otherwise."""
+    written only when given; `metallic` and `roughness` are the material's factors, which a PNG `roughness_map` (roughness in green, metalness in blue)
+    multiplies texel by texel. A `clamped` image does not repeat past its edges, which a glTF texture does unless its sampler says otherwise."""
 
     positions: list
     normals: list
@@ -123,6 +123,7 @@ class Primitive(NamedTuple):
     roughness: float = 0.6
     emissive: tuple | None = None
     clamped: bool = False
+    roughness_map: bytes | None = None
 
 
 def png(width: int, height: int, pixel, channels: int = 3) -> bytes:
@@ -194,6 +195,18 @@ def glb(primitives: list, name: str, script: str = "make_physics_models.py") -> 
         accessors.append(item)
         return len(accessors) - 1
 
+    def texture(image: bytes, clamped: bool) -> dict:
+        binary.extend(bytes(-len(binary) % 4))
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(image)})
+        binary.extend(image)
+        images.append({"bufferView": len(views) - 1, "mimeType": "image/png"})
+        item = {"source": len(images) - 1}
+        if clamped:
+            item["sampler"] = len(samplers)
+            samplers.append({"wrapS": CLAMP_TO_EDGE, "wrapT": CLAMP_TO_EDGE})
+        textures.append(item)
+        return {"index": len(textures) - 1}
+
     for primitive in primitives:
         attributes = {
             "POSITION": accessor("VEC3", FLOAT, primitive.positions, ARRAY_BUFFER, True),
@@ -210,16 +223,9 @@ def glb(primitives: list, name: str, script: str = "make_physics_models.py") -> 
         )
         pbr = {"baseColorFactor": list(primitive.colour), "metallicFactor": primitive.metallic, "roughnessFactor": primitive.roughness}
         if primitive.image is not None:
-            binary.extend(bytes(-len(binary) % 4))
-            views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(primitive.image)})
-            binary.extend(primitive.image)
-            images.append({"bufferView": len(views) - 1, "mimeType": "image/png"})
-            texture = {"source": len(images) - 1}
-            if primitive.clamped:
-                texture["sampler"] = len(samplers)
-                samplers.append({"wrapS": CLAMP_TO_EDGE, "wrapT": CLAMP_TO_EDGE})
-            textures.append(texture)
-            pbr["baseColorTexture"] = {"index": len(textures) - 1}
+            pbr["baseColorTexture"] = texture(primitive.image, primitive.clamped)
+        if primitive.roughness_map is not None:
+            pbr["metallicRoughnessTexture"] = texture(primitive.roughness_map, primitive.clamped)
         material = {"pbrMetallicRoughness": pbr}
         if primitive.emissive is not None:
             material["emissiveFactor"] = list(primitive.emissive)

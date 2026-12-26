@@ -21,6 +21,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Render3D/ScreenReflectionPass.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Types/Types.h>
@@ -50,6 +51,10 @@ namespace BECore {
      * into the target and the depth as they were left, the opaque ones that receive none, the see-through ones and the billboards. So what is
      * in front of a decal and takes none covers it by being drawn over it. Without such a decal the pass is one. A buffer or a pipeline the
      * device refuses leaves the picture without decals, with one warning.
+     *
+     * With Scene3D::screenReflections on, a tonemap and a surface that can reflect, the lit pass is followed by ScreenReflectionPass, which adds
+     * the reflections of the opaque picture into the same colour target; what is see-through, billboards included, is then drawn over them in a
+     * pass of its own. A pipeline or a target the device refuses leaves the picture without reflections, with one warning.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
      *
@@ -310,6 +315,9 @@ namespace BECore {
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Whether the picture gets its decals: when @p wanted, makes what the built draws need, and says once why it cannot
         bool PrepareDecals(IGpuDevice& device, bool wanted, bool shadowed, ColorFormat format);
+        /// Whether the picture gets its screen-space reflections: when @p wanted and a built draw can reflect, makes what they need, and says once
+        /// why it cannot
+        bool PrepareReflections(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, float maxRoughness, bool wanted);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
         /// with and in _setBindings what each drawn set is
         std::expected<void, String> PreparePipelines(IGpuDevice& device, Span<const InstanceSet> sets, bool shadowed, ColorFormat format);
@@ -377,6 +385,8 @@ namespace BECore {
         DecalBatches _decals;
         DecalPass _decalPass;
         bool _decalFailureReported = false;  ///< until the decals are drawn or wanted no more
+        ScreenReflectionPass _reflections;
+        bool _reflectionFailureReported = false;  ///< until the reflections are drawn or wanted no more
         MaterialPipelines _materialPipelines;
         PostChain _post;
         MotionPass _motion;

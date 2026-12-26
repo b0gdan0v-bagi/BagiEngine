@@ -476,6 +476,8 @@ namespace BECore {
 
 namespace BECore {
 
+#if !defined(SDL_PLATFORM_WINDOWS)
+
     std::expected<UniquePtr<PtyProcess>, String> PtyProcess::Start(PtyOptions) {
         return std::unexpected(String("no terminal on this platform"));
     }
@@ -490,6 +492,8 @@ namespace BECore {
     void PtyProcess::Resize(uint16_t, uint16_t) {}
 
     void PtyProcess::Run() {}
+
+#endif  // !SDL_PLATFORM_WINDOWS, whose half is PtyProcessWindows.cpp
 
 #endif  // BE_PTY_AVAILABLE
 
@@ -552,7 +556,11 @@ namespace BECore {
 namespace BECore {
 
     bool PtyProcess::IsAvailable() {
+#if defined(SDL_PLATFORM_WINDOWS)
+        return true;
+#else
         return BE_PTY_AVAILABLE != 0;
+#endif
     }
 
 }  // namespace BECore

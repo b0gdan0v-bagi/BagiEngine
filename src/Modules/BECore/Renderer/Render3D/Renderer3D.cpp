@@ -551,6 +551,8 @@ namespace BECore {
         _billboardIndices = {};
         _decalPass.Reset();
         _decalFailureReported = false;
+        _reflections.Reset();
+        _reflectionFailureReported = false;
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
@@ -933,6 +935,7 @@ namespace BECore {
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _decalPass.FollowShaderReplacements(device, library, _shaderRevision);
+        _reflections.FollowShaderReplacements(device, library, _shaderRevision);
         _post.FollowShaderReplacements(device, library, _shaderRevision);
         _motion.FollowShaderReplacements(device, library, _shaderRevision);
         _upscale.FollowShaderReplacements(device, library, _shaderRevision);
@@ -979,6 +982,25 @@ namespace BECore {
         if (!_decalFailureReported) {
             _decalFailureReported = true;
             LOG_WARNING("Renderer3D: the decals are not drawn: {}", prepared.error());
+        }
+        return false;
+    }
+
+    bool Renderer3D::PrepareReflections(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, float maxRoughness, bool wanted) {
+        if (!wanted || !_reflections.Select(_batches.LitDraws(), _batches.Instances(), _batches.TranslucentBegin(), maxRoughness)) {
+            _reflections.Release();
+            _reflectionFailureReported = false;
+            return false;
+        }
+        const std::expected<void, String> prepared = _reflections.Prepare(renderer, device, size.width, size.height);
+        if (prepared) {
+            _reflectionFailureReported = false;
+            return true;
+        }
+        _reflections.Release();
+        if (!_reflectionFailureReported) {
+            _reflectionFailureReported = true;
+            LOG_WARNING("Renderer3D: the screen-space reflections are not drawn: {}", prepared.error());
         }
         return false;
     }
@@ -1361,6 +1383,9 @@ namespace BECore {
         bool decalled = PrepareDecals(gpu, decalsSeen, shadow.has_value(), format);
         // Without a mesh or a set there is nothing that occludes or is occluded
         const bool occluded = PrepareAmbientOcclusion(renderer, gpu, sets, *size, hasMeshes || hasSets ? scene.ambientOcclusion : AmbientOcclusionSettings{});
+        // They read the lit picture from the chain's float target, and a view in the picture's place shows none
+        const bool reflected =
+            PrepareReflections(renderer, gpu, *size, scene.screenReflections.maxRoughness, tonemapped && _post.View() == PostView::Picture && IsScreenReflectionOn(scene.screenReflections));
         const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
         IGpuPipeline* const skyPipeline = skyEnvironment != nullptr ? PrepareSky(gpu, format) : nullptr;
         if (shadow) {
@@ -1584,6 +1609,22 @@ namespace BECore {
                 SetFadeConstants(gpu, scene.camera.position, draw.fade);
             }
         };
+        // The same target and depth again, as the passes before left them
+        const auto continuePicture = [&] {
+            PassDesc rest = pass;
+            rest.colorLoadOp = PassLoadOp::Load;
+            rest.depth->loadOp = PassLoadOp::Load;
+            gpu.BeginPass(rest);
+            pipeline.Restart();
+            if (shadow) {
+                gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
+                shadowSlotTaken = false;
+            }
+        };
+        // Reflections lie on the opaque picture, so with them what is see-through is drawn over them in a pass of its own
+        const auto setIsSeeThrough = [sets](const InstanceSetDraw& draw) { return !InstanceBatches::IsOpaque(sets[draw.set].material); };
+        const bool seeThroughLater =
+            reflected && (!_batches.TranslucentInstances().empty() || !billboards.Empty() || std::any_of(_setDraws.LitDraws().begin(), _setDraws.LitDraws().end(), setIsSeeThrough));
         if (decalled) {
             DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setTakesDecals, costs.Get(), FrameCostPass::Main);
             // A batch may reach into the see-through instances, which are drawn over the decals
@@ -1618,29 +1659,63 @@ namespace BECore {
                 }
             }
 
-            PassDesc rest = pass;
-            rest.colorLoadOp = PassLoadOp::Load;
-            rest.depth->loadOp = PassLoadOp::Load;
-            gpu.BeginPass(rest);
-            pipeline.Restart();
-            if (shadow) {
-                gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
-                shadowSlotTaken = false;
-            }
+            continuePicture();
         }
-        DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, [&](const InstanceSetDraw& draw) { return !decalled || !setTakesDecals(draw); }, costs.Get(), FrameCostPass::Main);
+        DrawSetGroups(
+            gpu, sets, _setDraws.LitDraws(), bindSet, [&](const InstanceSetDraw& draw) { return (!decalled || !setTakesDecals(draw)) && !(seeThroughLater && setIsSeeThrough(draw)); }, costs.Get(),
+            FrameCostPass::Main);
+        const auto cutNow = [&](const InstanceBatch& draw, const auto& drawMeshesUpTo) {
+            if (!seeThroughLater) {
+                cutByBillboards(draw, drawMeshesUpTo);
+            }
+        };
         DrawBatches(
-            gpu, instances, joints, draws, bindLit, cutByBillboards,
+            gpu, instances, joints, draws, bindLit, cutNow,
             [&](const InstanceBatch& draw) {
-                if (!decalled || draw.refusesDecals) {
-                    return kWholeBatch(draw);
+                InstanceRange range = kWholeBatch(draw);
+                const uint32_t seeThrough = std::clamp(translucentBegin, range.first, range.end);
+                if (decalled && !draw.refusesDecals) {
+                    range.first = seeThrough;
                 }
-                const uint32_t end = draw.firstInstance + draw.instanceCount;
-                return InstanceRange{std::clamp(translucentBegin, draw.firstInstance, end), end};
+                if (seeThroughLater) {
+                    range.end = seeThrough;
+                }
+                return range;
             },
             costs.Get(), FrameCostPass::Main);
-        drawBillboardsUpTo(billboards.count);
+        if (!seeThroughLater) {
+            drawBillboardsUpTo(billboards.count);
+        }
         gpu.EndPass();
+
+        if (reflected) {
+            ScreenReflectionInput input;
+            input.color = pass.target;
+            input.depth = _depth.Get();
+            input.occlusion = occluded ? &_ambientOcclusion.Result() : nullptr;
+            input.environment = &environmentTexture;
+            input.white = _white.Get();
+            input.frame = &frame;
+            input.settings = scene.screenReflections;
+            input.nearPlane = scene.camera.nearPlane;
+            input.farPlane = scene.camera.farPlane;
+            input.tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f);
+            input.anisotropy = _anisotropy;
+            _reflections.Record(gpu, input, instances);
+        }
+        if (seeThroughLater) {
+            continuePicture();
+            DrawSetGroups(gpu, sets, _setDraws.LitDraws(), bindSet, setIsSeeThrough, costs.Get(), FrameCostPass::Main);
+            DrawBatches(
+                gpu, instances, joints, draws, bindLit, cutByBillboards,
+                [&](const InstanceBatch& draw) {
+                    const uint32_t end = draw.firstInstance + draw.instanceCount;
+                    return InstanceRange{std::clamp(translucentBegin, draw.firstInstance, end), end};
+                },
+                costs.Get(), FrameCostPass::Main);
+            drawBillboardsUpTo(billboards.count);
+            gpu.EndPass();
+        }
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
             if (moves) {

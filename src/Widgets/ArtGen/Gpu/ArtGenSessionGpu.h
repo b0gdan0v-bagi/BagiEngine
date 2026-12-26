@@ -9,6 +9,11 @@
 /// What ArtGenSession holds of "My GPU machine", private to the session's sources (Gpu/CLAUDE.md, "In the session")
 namespace BECore {
 
+    // The states of the row `gpu` beside `ready`, and what it says of a machine that is off
+    inline constexpr StringView kArtGenGpuSignedOut = "signed_out";
+    inline constexpr StringView kArtGenGpuNoOrders = "no_orders";
+    inline constexpr StringView kArtGenGpuMachineOff = "the machine is off: orders wait for it";
+
     struct ArtGenSessionGpu {
         ArtGenSessionGpu(UniquePtr<IArtGenGpuTransport> transport, const Path& user, Path engine) : client(std::move(transport), user), userDirectory(user), engineFolder(std::move(engine)) {}
 

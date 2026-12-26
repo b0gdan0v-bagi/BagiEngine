@@ -49,6 +49,7 @@ namespace BECore {
 
         /// RFC 5280: dates before this year are UTCTime, later ones GeneralizedTime
         constexpr int kGeneralizedTimeFromYear = 2050;
+        constexpr StringView kSubjectName = "BagiEngine Android signing";
         constexpr StringView kPemBegin = "-----BEGIN CERTIFICATE-----";
         constexpr StringView kPemEnd = "-----END CERTIFICATE-----";
         constexpr size_t kPemLine = 64;
@@ -228,7 +229,6 @@ namespace BECore {
         constexpr int kModulusBits = 2048;
         constexpr int64_t kValidityDays = 10950;
         constexpr int64_t kSecondsPerDay = 24 * 60 * 60;
-        constexpr StringView kSubjectName = "BagiEngine Android signing";
         constexpr StringView kStagePattern = ".android-signing-XXXXXX";
         constexpr StringView kStagedName = "key";
 

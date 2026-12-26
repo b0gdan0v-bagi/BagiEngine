@@ -283,6 +283,7 @@ namespace BECore {
             FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
             _scene3D.anisotropy = camera->_anisotropy;
             _scene3D.ambientOcclusion = camera->MakeAmbientOcclusionSettings();
+            _scene3D.screenReflections = camera->MakeScreenReflectionSettings();
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;

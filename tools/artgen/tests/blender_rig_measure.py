@@ -61,10 +61,19 @@ def play(armature, clip, seconds):
     scene.frame_set(round(seconds * scene.render.fps))
 
 
+def take(arguments, option):
+    """Removes `option` and its value from `arguments` and returns the value."""
+    at = arguments.index(option)
+    value = arguments[at + 1]
+    del arguments[at : at + 2]
+    return value
+
+
 def main():
-    arguments = sys.argv[sys.argv.index("--") + 1 :]
-    source = arguments[arguments.index("--input") + 1]
-    target = arguments[arguments.index("--out") + 1]
+    specs = sys.argv[sys.argv.index("--") + 1 :]
+    # Out of the list first: a Windows path has the `:` of a turn.
+    source = take(specs, "--input")
+    target = take(specs, "--out")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     # The importer turns the file's seconds into frames of the scene's rate.
     bpy.context.scene.render.fps = 30
@@ -73,15 +82,13 @@ def main():
     meshes = [obj for obj in bpy.data.objects if obj.type == "MESH" and any(m.type == "ARMATURE" for m in obj.modifiers)]
     rest(armature)
     record = {"joints": joints_of(armature), "rest": vertices_of(meshes), "posed": {}}
-    for spec in arguments:
+    for spec in specs:
         if "@" in spec:
             clip, seconds = spec.split("@")
             play(armature, clip, float(seconds))
-        elif ":" in spec:
+        else:
             bone, axis, degrees = spec.split(":")
             turn(armature, bone, axis, float(degrees))
-        else:
-            continue
         record["posed"][spec] = {"joints": joints_of(armature), "vertices": vertices_of(meshes)}
         rest(armature)
     with open(target, "w", encoding="utf-8") as file:

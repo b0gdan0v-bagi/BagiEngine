@@ -191,6 +191,27 @@ namespace BECore::Tests {
         EXPECT_LT(*followed.exitCode, 0) << "ended by a signal";
     }
 
+    TEST(ChildProcessTest, LinesOfStandardErrorComeOnlyWhenAskedForAndStayInTheTail) {
+        // The last error line has no end
+        constexpr StringView kBothOutputs = "echo first >&2; echo output; printf unended >&2";
+
+        Followed silent = Follow(Command({"/bin/sh", "-c", kBothOutputs}));
+        ASSERT_TRUE(silent.child);
+        ASSERT_TRUE(silent.UntilEnd());
+        EXPECT_EQ(silent.lines, (Vector<String>{"output"}));
+
+        ChildProcessOptions options = Command({"/bin/sh", "-c", kBothOutputs});
+        options.errorLines = true;
+        Followed followed = Follow(std::move(options));
+        ASSERT_TRUE(followed.child);
+        ASSERT_TRUE(followed.UntilEnd());
+        EXPECT_EQ(followed.lines.size(), 3u);
+        EXPECT_TRUE(followed.Has("first"));
+        EXPECT_TRUE(followed.Has("output"));
+        EXPECT_TRUE(followed.Has("unended"));
+        EXPECT_NE(followed.child->GetErrorTail().find("first"), String::npos);
+    }
+
     TEST(ChildProcessTest, EndOfTheChildDoesNotWaitForWhatItLeftBehind) {
         // The process left behind holds both pipes open for longer than the wait may take
         Followed followed = Follow(Command({"/bin/sh", "-c", "sleep 120 & echo $!"}));

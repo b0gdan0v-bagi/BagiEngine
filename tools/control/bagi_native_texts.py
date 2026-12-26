@@ -217,6 +217,7 @@ TEXTS: dict[str, Text] = {
         {"clip": "an app's sound to replace"},
     ),
     "artgen_inbox": Text("Art that has arrived; first guide(\"art\").", {"choice": "chosen, rejected, none"}),
+    "artgen_sources": Text("Where art can be made and which is the default; first guide(\"art\").", {"target": "comfyui or gpu: the new default"}),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
         {"paused": "true holds it, false releases"},

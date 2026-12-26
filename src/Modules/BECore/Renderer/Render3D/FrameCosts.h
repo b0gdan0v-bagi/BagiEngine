@@ -48,8 +48,8 @@ namespace BECore {
      * Counted is what the device is asked for in the lit pass and in the shadow map: a culled instance is not, a cascade that draws one again
      * counts it again, and a copy a level fades away counts, since its vertices are run. A draw that holds instances of several sources counts
      * once in the row of each, so the draw calls of the rows may add up to more than the total of the pass; the triangles do not. The totals
-     * also hold what belongs to no row: the sky and the decals. The passes of the ambient occlusion, the motion vectors and what follows the
-     * lit picture are not counted.
+     * also hold what belongs to no row: the sky and the decals. The passes of the ambient occlusion, the screen-space reflections, the motion
+     * vectors and what follows the lit picture are not counted.
      *
      * Whoever fills the Scene3D names the sources of what it appends, by index ranges kept here. What it does not name is in the totals alone.
      * Particles need no name: their billboards are one row.

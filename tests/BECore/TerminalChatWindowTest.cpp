@@ -11,11 +11,11 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestShell.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
-#include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -30,8 +30,6 @@
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
-
-#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
 
 namespace BECore::Tests {
 
@@ -113,6 +111,9 @@ namespace BECore::Tests {
             SetActiveEditorLayout(EditorLayoutKind::Desktop);
             _folder = MakeUnique<TestTempFolder>("chat_windows");
             _file = Path(_folder->PathOf(kTerminalSettingsFile.data()));
+            if (TestShell().empty()) {
+                GTEST_SKIP() << "no POSIX shell for the scripts";
+            }
         }
 
         void TearDown() override {
@@ -130,8 +131,8 @@ namespace BECore::Tests {
             _listening = listening;
             MakeWidget();
             TerminalChats& chats = _widget->GetChats();
-            chats.SetProgram({"/bin/sh", "-c", String(script)});
-            chats.SetWorkingDirectory("/tmp");
+            chats.SetProgram(TestShellArguments(script));
+            chats.SetWorkingDirectory(_folder->PathOf("."));
             chats.SetKillGraceMs(kShortGraceMs);
             chats.SetProgramFinder([](StringView program) -> Optional<String> { return String(program); });
             chats.SetEnvironmentSource([this]() -> Optional<McpTerminalEnvironment> {
@@ -612,5 +613,3 @@ namespace BECore::Tests {
     }
 
 }  // namespace BECore::Tests
-
-#endif

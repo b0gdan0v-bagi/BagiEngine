@@ -1,6 +1,6 @@
 # Art generation
 
-A preset and a subject become pictures, sounds or 3D models; the one chosen becomes a file of the app. The orders go to the person's GPU machine through a server ("My GPU machine", `provider` `gpu`), or, in an editor run from the engine's sources, to an art service on this computer (`comfyui`). One run is in work at a time.
+A preset and a subject become pictures, sounds or 3D models; the one chosen becomes a file of the app. The orders go to the person's GPU machine through a server ("My GPU machine", `provider` `gpu`), or, in an editor run from the engine's sources, to an art service on this computer (`comfyui`). One run is in work at a time. `artgen_sources` tells where art can be made and sets which of the two is the default.
 
 ## Order a picture, a sound or a model
 <!-- keywords: generate art, order, picture, sprite, sound effect, 3d model, gpu machine, my gpu machine -->
@@ -40,3 +40,11 @@ Art that nobody has looked at yet: orders that finished while the editor was clo
 
 For a server's order the choice travels both ways: `choice` and an accept are sent to the server, and `artgen_inbox(refresh=true)` also reads what was marked there, for instance on a web page, which shows in the answers a few seconds later.
 
+
+## Choose where art is made
+<!-- keywords: where art is made, art sources, default generator, my gpu machine, this computer, queue, is the gpu ready -->
+
+The person has the same in the Art Sources panel (`editor_command(id="view.artSources")`).
+
+1. `artgen_sources()`: `target` is the default, `sources` has four rows: `comfyui` (this computer), `gpu` (My GPU machine), `ci`, `gemini`, each with `state`, `reason`, `kinds` and `queue`. No `queue` or `answers` means not known, not 0 or false. `gpu` is `checking` until its server has answered: ask again in a few seconds. `signed_out`: the person signs in, in the Generate panel.
+2. `artgen_sources(target="gpu")` makes My GPU machine the default of an `artgen_generate` without `provider`, `target="comfyui"` this computer. It is kept on this computer, not in the project. A row without `canBeDefault` cannot be it; the CI is ordered on its own page.

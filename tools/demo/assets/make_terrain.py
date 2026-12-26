@@ -5,7 +5,7 @@
 
 - assets/terrain/west.r16, east.r16: the height maps of the two tiles, cut from one function so that the samples of their border agree;
 - assets/terrain/*_weights.png and grass.png, dirt.png, rock.png, sand.png: the weight maps and the four layers of the material;
-- assets/models/demo_road.glb: the road;
+- assets/models/demo_road.glb: the road, wet, with puddles in its roughness map;
 - config/nodes/DemoTerrainWest.xml, DemoTerrainEast.xml: the tiles, their strips made of the points the road is made of.
 
 The land is the engine's own work, under the engine's licence (LICENSE). Standard library only.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ among the assets
 
-from make_physics_models import Primitive, glb, mix, png, scale, smoothstep  # noqa: E402
+from make_physics_models import Primitive, cross, glb, mix, png, scale, smoothstep, unit  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 DEMO = HERE.parent
@@ -47,7 +47,12 @@ ROAD_SMOOTHING = 8
 ROAD_WIDTH, ROAD_DEPTH, ROAD_SHOULDER = 4.0, 0.15, 3.0
 # The sides of the road's model reach this far down and out, past the bed below it
 KERB_DROP, KERB_OUT = 0.45, 0.25
-ROAD_TEXTURE, ROAD_TEXTURE_METRES = 128, 8.0
+# The two maps of the road, texels across and along it; they repeat every ROAD_TEXTURE_METRES of the way
+ROAD_TEXTURE_ACROSS, ROAD_TEXTURE_ALONG, ROAD_TEXTURE_METRES = 128, 256, 16.0
+# The wet road reflects: both roughnesses are below what a camera takes by default (Camera3DComponent::_screenReflectionMaxRoughness)
+WET_ASPHALT_ROUGHNESS, PUDDLE_ROUGHNESS = 0.27, 0.03
+# Puddles of one repeat of the maps: metres from the left side and along the way, half the width and half the length
+PUDDLES = ((1.1, 2.4, 0.75, 1.5), (3.0, 6.1, 0.55, 1.0), (2.1, 9.4, 1.15, 1.9), (0.8, 13.0, 0.45, 0.8), (3.1, 14.2, 0.6, 1.1))
 # How far beyond a tile the points of the road are still listed in its strip
 STRIP_MARGIN = 8.0
 
@@ -167,22 +172,42 @@ def layer_texture(dark: tuple, light: tuple, seed: int) -> bytes:
     return png(LAYER_TEXTURE, LAYER_TEXTURE, pixel)
 
 
-def road_texture() -> bytes:
-    """Asphalt with a line along each side and a broken one in the middle; u is across the road, v along it, repeating."""
-    noise = grain(11)
+def puddle(noise, u: float, v: float) -> float:
+    """0 on the asphalt, 1 in a puddle, at (u, v) of the road's maps."""
+    across, along = u * ROAD_WIDTH, v * ROAD_TEXTURE_METRES
+    ragged = 0.9 * (noise(u, 4.0 * v) - 0.5)
+    share = 0.0
+    for centre_across, centre_along, half_width, half_length in PUDDLES:
+        step = (along - centre_along + 0.5 * ROAD_TEXTURE_METRES) % ROAD_TEXTURE_METRES - 0.5 * ROAD_TEXTURE_METRES
+        distance = math.hypot((across - centre_across) / half_width, step / half_length) + ragged
+        share = max(share, smoothstep(1.1, 0.9, distance))
+    return share
 
-    def pixel(x: int, y: int) -> tuple:
-        u, v = (x + 0.5) / ROAD_TEXTURE, (y + 0.5) / ROAD_TEXTURE
-        asphalt = scale((74, 74, 78), 0.85 + 0.3 * noise(u, v))
+
+def road_textures() -> tuple:
+    """(base colour, roughness map) of wet asphalt with a line along each side and a broken one in the middle; u is across the road, v along it."""
+    grit, shape = grain(11), grain(13)
+
+    def colour(x: int, y: int) -> tuple:
+        u, v = (x + 0.5) / ROAD_TEXTURE_ACROSS, (y + 0.5) / ROAD_TEXTURE_ALONG
+        asphalt = scale((46, 47, 52), 0.85 + 0.3 * grit(u, 4.0 * v))
         side = 0.04 < min(u, 1.0 - u) < 0.08
-        middle = abs(u - 0.5) < 0.018 and v < 0.5
-        return (214, 208, 186) if side or middle else asphalt
+        middle = abs(u - 0.5) < 0.018 and (2.0 * v) % 1.0 < 0.5
+        surface = (190, 186, 168) if side or middle else asphalt
+        return scale(surface, 1.0 - 0.2 * puddle(shape, u, v))
 
-    return png(ROAD_TEXTURE, ROAD_TEXTURE, pixel)
+    def roughness(x: int, y: int) -> tuple:
+        u, v = (x + 0.5) / ROAD_TEXTURE_ACROSS, (y + 0.5) / ROAD_TEXTURE_ALONG
+        wet = WET_ASPHALT_ROUGHNESS + 0.1 * (grit(u, 4.0 * v) - 0.5)
+        value = wet + (PUDDLE_ROUGHNESS - wet) * puddle(shape, u, v)
+        return (255.0, 255.0 * value, 0.0)
+
+    return png(ROAD_TEXTURE_ACROSS, ROAD_TEXTURE_ALONG, colour), png(ROAD_TEXTURE_ACROSS, ROAD_TEXTURE_ALONG, roughness)
 
 
 def road_model(points: list) -> bytes:
-    """The top of the road at the height of its line, and a kerb down each side."""
+    """The top of the road at the height of its line, and a kerb down each side. The normals of the top follow the climb: a reflection shows a tilt that lit
+    asphalt would hide."""
     sides, along = [], [0.0]
     for index, (x, _, z) in enumerate(points):
         if index:
@@ -200,9 +225,11 @@ def road_model(points: list) -> bytes:
 
     top_positions, top_normals, top_uvs, top_indices = [], [], [], []
     for index in range(len(points)):
+        before, after = points[max(index - 1, 0)], points[min(index + 1, len(points) - 1)]
+        normal = unit(cross((sides[index][0], 0.0, sides[index][1]), (after[0] - before[0], after[1] - before[1], after[2] - before[2])))
         for offset, u in ((-half, 0.0), (half, 1.0)):
             top_positions.append(at(index, offset))
-            top_normals.append((0.0, 1.0, 0.0))
+            top_normals.append(normal)
             top_uvs.append((u, along[index] / ROAD_TEXTURE_METRES))
     for index in range(len(points) - 1):
         left, right = 2 * index, 2 * index + 1
@@ -224,7 +251,8 @@ def road_model(points: list) -> bytes:
             else:
                 kerb_indices += [top, bottom, next_bottom, top, next_bottom, next_top]
 
-    surface = Primitive(top_positions, top_normals, top_indices, (1.0, 1.0, 1.0, 1.0), top_uvs, road_texture(), roughness=0.9)
+    colour, roughness = road_textures()
+    surface = Primitive(top_positions, top_normals, top_indices, (1.0, 1.0, 1.0, 1.0), top_uvs, colour, roughness=1.0, roughness_map=roughness)
     kerb = Primitive(kerb_positions, kerb_normals, kerb_indices, (0.12, 0.11, 0.1, 1.0), roughness=1.0)
     return glb([surface, kerb], "road", "make_terrain.py")
 

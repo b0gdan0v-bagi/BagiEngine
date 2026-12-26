@@ -179,6 +179,36 @@ namespace BECore {
                       std::is_trivially_copyable_v<BloomSampleConstants>,
                   "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipeline `ScreenReflectionDownsample`
+    struct ScreenReflectionSourceConstants {
+        Vec2 texelSize;  ///< one texel of the source (the picture or the level before) in UV
+        Array<float, 2> padding{};
+    };
+
+    static_assert(sizeof(ScreenReflectionSourceConstants) == 16, "the layout of the Frame block of ScreenReflectionSource.slang");
+    static_assert(std::is_standard_layout_v<ScreenReflectionSourceConstants> && std::is_trivially_copyable_v<ScreenReflectionSourceConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Draw of the pipelines `Lit3DReflectInstanced` (`config/shaders/ScreenReflection.slangh`), whose `Frame` is the lit pass's
+    struct ScreenReflectionConstants {
+        float nearPlane = 0.0f;  ///< of the camera that wrote the depth
+        float farPlane = 1.0f;
+        float tanHalfFovY = 1.0f;
+        float strength = 0.0f;  ///< 0 to 1
+        Vec2 size;              ///< of the picture, in pixels
+        Vec2 texelSize;         ///< one pixel in UV
+        float maxRoughness = 0.0f;
+        float maxDistance = 0.0f;
+        float thickness = 0.0f;
+        float padding = 0.0f;
+        Vec4 maps;  ///< x: 1 with a normal map, y: 1 with a metallic-roughness map
+    };
+
+    static_assert(sizeof(ScreenReflectionConstants) == 64 && offsetof(ScreenReflectionConstants, size) == 16 && offsetof(ScreenReflectionConstants, maxRoughness) == 32 &&
+                      offsetof(ScreenReflectionConstants, maps) == 48,
+                  "the layout of the Draw block of the reflection shader");
+    static_assert(sizeof(ScreenReflectionConstants) <= kMaxDrawConstantsBytes && std::is_standard_layout_v<ScreenReflectionConstants> && std::is_trivially_copyable_v<ScreenReflectionConstants>,
+                  "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the four depth of field pipelines (`config/shaders/DepthOfField.slang`), one block for all of them
     struct DepthOfFieldConstants {
         SceneDepthConstants camera;  ///< its texelSize is one texel of the HDR target and of the depth, which have one size

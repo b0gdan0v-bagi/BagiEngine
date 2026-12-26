@@ -70,6 +70,9 @@ namespace BECore {
             {"play.timeScale", Number("game seconds per real second")},
             {"play.saveState", OptionalText("the path of the file to write, ending in .state.xml; without one quicksave.state.xml in the editor's user folder")},
             {"play.loadState", OptionalText("the path of the file to load, ending in .state.xml; without one quicksave.state.xml in the editor's user folder")},
+            {"export.openFolder", OptionalText("the package to show, `Desktop` (the Mac app), `Web` or `Android`; without one the first made")},
+            {"export.run", OptionalText("the package to start, `Desktop` (the Mac app), `Web` or `Android`; without one the first that can")},
+            {"export.upload", OptionalText("the package to send to the builds, `Desktop` (the Mac app), `Web` or `Android`; without one every package made")},
             {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
             {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},
             {"artgen.setup", Literal("what the button of the setup section does", kArtGenSetupValues)},
@@ -79,6 +82,7 @@ namespace BECore {
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
             {"artInbox.select", Text("the id of an order of the Art Inbox (`id` of its row)")},
             {"artInbox.get", Text("the id of a remote order of the Art Inbox (`id` of its row)")},
+            {"artSources.use", Text("the id of a source of the Art Sources panel (`id` of its row): `comfyui` or `gpu`")},
             {"project.open", Text("the full path of the folder of a project, which takes the place of this editor's")},
             {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
             {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},
@@ -122,6 +126,7 @@ namespace BECore {
         };
 
         constexpr StringView kExportStartWatch[] = {"export.status", "export.countsText", "export.canCancel", "export.hasResult"};
+        constexpr StringView kExportUploadWatch[] = {"export.status", "export.staleUpload", "export.canCancel", "export.pageUrl"};
         constexpr StringView kExportCheckWatch[] = {"export.checked", "export.checkSummary"};
         constexpr StringView kArtGenRunWatch[] = {"art.run.state", "art.run.progress", "art.run.doneText", "art.run.failedText", "art.run.requestError"};
         constexpr StringView kArtGenSetupWatch[] = {"art.setup.busy", "art.setup.current", "art.setup.progress", "art.setup.failed", "art.setup.error"};
@@ -129,6 +134,8 @@ namespace BECore {
         constexpr EditorLongRow kLongRows[] = {
             {"export.start", {}, kExportStartWatch, "export"},
             {"export.check", {}, kExportCheckWatch, {}},
+            {"export.upload", {}, kExportUploadWatch, "export"},
+            {"export.uploadAnyway", {}, kExportUploadWatch, "export"},
             {"artgen.run", "generate", kArtGenRunWatch, "artgen.run"},
             {"artgen.setup", "install", kArtGenSetupWatch, "artgen.setup"},
             {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},

@@ -230,6 +230,26 @@ namespace BECore::Tests {
         ExpectDraws(f.costs->Total(FrameCostPass::Main), 1, kCubeTriangles);
     }
 
+    TEST(FrameCostsTest, TheSeeThroughPassBehindScreenReflectionsIsCountedAndTheReflectionsAreNot) {
+        CostFixture f;
+        f.scene.post.tonemap = Tonemap::Aces;
+        f.scene.screenReflections.strength = 1.0f;
+        f.Add({}, f.Source(&f.first, "cube"));
+        f.scene.instances.back().material.roughness = 0.1f;
+        f.Add(kLeft, f.Source(&f.first, "cube"));
+        f.scene.instances.back().material.tint = Color{255, 255, 255, 128};
+        f.AddSet(kRight, 1, 1.0f, f.Source(&f.second, "set"));
+        f.scene.instanceSets.back().material.tint = Color{255, 255, 255, 128};
+
+        f.renderer3D.RequestFrameCosts(f.costs);
+        f.Render();
+
+        ASSERT_TRUE(std::ranges::any_of(f.device->draws, [](const RecordedDraw& draw) { return draw.pipeline->GetDesc().blend == BlendMode::Add; })) << "no reflections drawn";
+        ExpectDraws(f.Row("cube").main, 2, 2 * kCubeTriangles);
+        ExpectDraws(f.Row("set").main, 1, kCubeTriangles);
+        ExpectDraws(f.costs->Total(FrameCostPass::Main), 3, 3 * kCubeTriangles);
+    }
+
     namespace {
 
         // The camera, the sun, two renderers of one model, a box and a field of two copies of the model, over a tile of ground

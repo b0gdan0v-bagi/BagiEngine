@@ -55,6 +55,7 @@ FOLLOWED = (
     ("art", "accept-a-variant"),
     ("art", "cancel-an-order"),
     ("art", "what-has-arrived"),
+    ("art", "choose-where-art-is-made"),
     ("panels", "lay-out-the-editor"),
     ("scene3d", "finding-what-makes-a-3d-scene-heavy"),
 )
@@ -345,7 +346,7 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
 
 
 def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
-    """The row of the export says whether this editor has it; where it has, the window takes the target Android. No export runs
+    """The row of the export says whether this editor has it; where it has, the window takes the box of Android alone. No export runs
     (BagiEditorExportSmoke does)."""
     rows = recipes["long-rows"]
     row = rows.run("editor_commands", id="export.start")
@@ -354,13 +355,14 @@ def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
-    target = android.arguments("editor_panel_set", bind="export.platform")
+    boxes = [android.arguments("editor_panel_set", bind=bind) for bind in ("export.android", "export.desktop")]
     opened = {panel["id"]: panel["open"] for panel in android.run("editor_panels")["panels"]}
-    check(target["id"] in opened, f"{android.name}: the editor lists no panel {target['id']}: {sorted(opened)}")
-    if not opened[target["id"]]:
+    check(boxes[0]["id"] in opened, f"{android.name}: the editor lists no panel {boxes[0]['id']}: {sorted(opened)}")
+    if not opened[boxes[0]["id"]]:
         android.run("editor_command", id="view.export")
-    chosen = server.ask("editor_panel_set", target, android.name)
-    check(chosen["value"] == target["value"], f"{android.name}: the target was not taken: {chosen}")
+    for box in boxes:
+        chosen = server.ask("editor_panel_set", box, android.name)
+        check(chosen["value"] == box["value"], f"{android.name}: the box was not taken: {chosen}")
 
 
 def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
@@ -387,6 +389,22 @@ def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], 
             return state
         check(time.monotonic() < deadline, f"{recipe.name}: the run is not {what} in {ART_SECONDS} s: {state['run']}, {state.get('gpu')}")
         time.sleep(POLL_SECONDS)
+
+
+def choose_source(server: Server, recipe: Recipe) -> None:
+    """The four sources read once the GPU server has answered, and My GPU machine made the default, by the recipe."""
+    deadline = time.monotonic() + ART_SECONDS
+    while True:
+        listed = recipe.run("artgen_sources")
+        sources = {source["id"]: source for source in listed["sources"]}
+        check(list(sources) == ["comfyui", "gpu", "ci", "gemini"], f"{recipe.name}: other sources: {listed}")
+        if sources["gpu"]["state"] == "ready":
+            break
+        check(time.monotonic() < deadline, f"{recipe.name}: My GPU machine is not ready in {ART_SECONDS} s: {sources['gpu']}")
+        time.sleep(POLL_SECONDS)
+    recipe.run("artgen_sources", target="gpu")
+    kept = recipe.run("artgen_sources")["target"]
+    check(kept == "gpu", f"{recipe.name}: the default is {kept!r}")
 
 
 def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) -> list[str]:
@@ -608,6 +626,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             play(server, recipes, made)
             play_touch(server, recipes, made)
             check_export(server, recipes)
+            choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
             check_logs(server)

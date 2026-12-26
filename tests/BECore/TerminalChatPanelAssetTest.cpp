@@ -13,6 +13,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestShell.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
@@ -38,8 +39,6 @@
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
-
-#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
 
 namespace BECore::Tests {
 
@@ -116,10 +115,6 @@ namespace BECore::Tests {
             bool* answer = nullptr;
         };
 
-        Vector<String> Script(StringView script) {
-            return {"/bin/sh", "-c", String(script)};
-        }
-
     }  // namespace
 
     /// The shipped `TerminalChatPanel.xml` drawn over `TerminalChatModel` and the screen slot in an ImGui context with no backend, over a fake program in
@@ -154,7 +149,7 @@ namespace BECore::Tests {
             _windowName = Format("{}###chat1", _asset->title);
             _interpreter.Prepare(_asset);
 
-            _chats.SetWorkingDirectory("/tmp");
+            _chats.SetWorkingDirectory(_folder.PathOf("."));
             _chats.SetKillGraceMs(kShortGraceMs);
             _chats.SetEnvironmentSource([this]() -> Optional<McpTerminalEnvironment> {
                 ++_issued;
@@ -163,6 +158,9 @@ namespace BECore::Tests {
             _chats.SetServerState([this] { return McpServerState{_listening, _generation}; });
             _chats.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
             _model = New<TerminalChatModel>();
+            if (TestShell().empty()) {
+                GTEST_SKIP() << "no POSIX shell for the scripts";
+            }
         }
 
         void TearDown() override {
@@ -178,7 +176,7 @@ namespace BECore::Tests {
         /// A new chat window: the chat is added and not begun; with the server on the window begins at once, as a new one does
         void Open(StringView script, bool listening) {
             _listening = listening;
-            _chats.SetProgram(Script(script));
+            _chats.SetProgram(TestShellArguments(script));
             _id = AddChat();
             _model->SetChat(_chats, _id);
             _model->Initialize();
@@ -331,6 +329,8 @@ namespace BECore::Tests {
         uint32_t _generation = 1;
         /// What `AddChat` makes; the program is the test's whatever the kind
         TerminalLauncherKind _kind = TerminalLauncherKind::Shell;
+        /// Where the programs run: before the chats, so it goes after them
+        TestTempFolder _folder{"terminal_panel"};
         TerminalChats _chats;
         TerminalChatId _id = 0;
         IntrusivePtr<TerminalChatModel> _model;
@@ -439,7 +439,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatPanelAssetTest, ARestoredChatIsNotBegunEvenWithTheServerOnAndBeginStartsIt) {
         _listening = true;
-        _chats.SetProgram(Script("exec cat"));
+        _chats.SetProgram(TestShellArguments("exec cat"));
         const TerminalRestoredChat restored{7, TerminalLauncherKind::Shell, "Shell 3"};
         _chats.Restore(Span<const TerminalRestoredChat>(&restored, 1), 8);
         _id = 7;
@@ -547,6 +547,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(FramesUntil([&] { return _revoked.size() == 2; }));
         EXPECT_EQ(_revoked, (Vector<String>{"terminal-1", "terminal-2"}));
     }
+
+#if defined(SDL_PLATFORM_WINDOWS)
+
+    TEST_F(TerminalChatPanelAssetTest, AnExitCodeThatIsAStatusOfWindowsIsShownInHexadecimal) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
+        // What a program ended by Ctrl+C reports
+        _chats.SetProgram({"cmd.exe", "/d", "/c", "exit -1073741510"});
+        _listening = true;
+        ASSERT_TRUE(_model->RunCommand("terminal.begin", ""));
+        ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
+
+        EXPECT_TRUE(Contains(View().statusText, "code 0xC000013A")) << View().statusText.c_str();
+    }
+
+#endif
 
     TEST_F(TerminalChatPanelAssetTest, ClosingARunningChatAsksFirstAndKeepLeavesItAlone) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
@@ -771,7 +786,7 @@ namespace BECore::Tests {
         Settle();
         EXPECT_FALSE(View().canInsertNode) << "no Scene Editor";
 
-        _chats.SetProgram(Script("exit 0"));
+        _chats.SetProgram(TestShellArguments("exit 0"));
         ASSERT_TRUE(_model->RunCommand("terminal.begin", ""));
         ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
         EXPECT_FALSE(View().canInsertAsset) << "the program ended";
@@ -1012,5 +1027,3 @@ namespace BECore::Tests {
     }
 
 }  // namespace BECore::Tests
-
-#endif

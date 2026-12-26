@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!-- A lamp post beside the road of the scene DemoTerrain, with its foot at the node. The head glows by its material, which the wet road reflects; it lights nothing -->
+<node contentVersion="9" name="DemoRoadLamp">
+  <components>
+    <component type="TransformComponent" />
+  </components>
+  <children>
+    <node name="Post">
+      <components>
+        <component type="TransformComponent" y="0.75" />
+        <component type="MeshRendererComponent" shape="Box">
+          <size x="0.16" y="2.5" z="0.16" />
+          <material>
+            <tint r="52" g="54" b="62" a="255" />
+          </material>
+        </component>
+      </components>
+    </node>
+    <node name="Head">
+      <components>
+        <component type="TransformComponent" y="2.2" />
+        <component type="MeshRendererComponent" shape="Sphere">
+          <size x="0.5" y="0.5" z="0.5" />
+          <material materialPath="assets/terrain/lamp.material.xml" />
+        </component>
+      </components>
+    </node>
+  </children>
+</node>

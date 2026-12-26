@@ -1,6 +1,7 @@
 #include "TerminalSession.h"
 
 #include <BECore/Time/FrameWake.h>
+#include <Widgets/Terminal/TerminalKeyMap.h>
 
 namespace BECore {
 
@@ -30,6 +31,7 @@ namespace BECore {
 
         PtyOptions pty;
         pty.arguments = std::move(options.arguments);
+        pty.verbatimArguments = options.verbatimArguments;
         pty.workingDirectory = std::move(options.workingDirectory);
         pty.environment = std::move(options.environment);
         pty.removedVariablePrefixes = std::move(options.removedVariablePrefixes);
@@ -87,6 +89,16 @@ namespace BECore {
             return;
         }
         _scrollOffset = 0;
+        // A stroke is one ASCII character, with a modifier or a control one (ESC of Ctrl + `[`); anything else is typed text
+        if (utf8.size() == 1 && (modifiers != 0 || utf8.front() < ' ')) {
+            TerminalKeyStroke stroke;
+            stroke.isText = true;
+            stroke.text = utf8.front();
+            stroke.modifiers = modifiers;
+            if (SendForConsole(stroke)) {
+                return;
+            }
+        }
         _screen->SendText(utf8, modifiers);
     }
 
@@ -95,7 +107,20 @@ namespace BECore {
             return;
         }
         _scrollOffset = 0;
-        _screen->SendKey(key, modifiers);
+        TerminalKeyStroke stroke;
+        stroke.key = key;
+        stroke.modifiers = modifiers;
+        if (!SendForConsole(stroke)) {
+            _screen->SendKey(key, modifiers);
+        }
+    }
+
+    bool TerminalSession::SendForConsole(const TerminalKeyStroke& stroke) {
+        const auto bytes = EncodeTerminalStroke(stroke, kTerminalInputPlatform, _screen->IsBracketedPaste());
+        if (bytes) {
+            _pty->Write(StringView(bytes->data(), bytes->size()));
+        }
+        return bytes.has_value();
     }
 
     void TerminalSession::Paste(StringView text) {

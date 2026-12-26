@@ -40,13 +40,14 @@
 
 ## Child processes
 
-`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
+`ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines of standard output (with `errorLines`, of standard error too, for a program that reports its progress there) and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
 
 - **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
 - **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
 - **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
 - **The destructor waits** for the end, at most about the kill grace.
+- **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
 
 ## EASTL operators
 

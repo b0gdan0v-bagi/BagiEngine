@@ -2425,7 +2425,7 @@
             <component type="TransformComponent" x="2" y="19" z="40">
               <rotation x="-0.220" y="0" z="0" w="0.975500" />
             </component>
-            <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" anisotropy="8" />
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" anisotropy="8" screenReflectionStrength="1" />
             <component type="DemoOrbitComponent" radius="34" height="16" degreesPerSecond="4">
               <target x="2" y="3" z="6" />
             </component>
@@ -2461,6 +2461,41 @@
             <component type="TransformComponent" />
             <component type="ModelRendererComponent" model="assets/models/demo_road.glb" />
           </components>
+        </node>
+        <!-- Beside the road on both sides, so that from wherever the camera circles some stand behind it and show in its puddles -->
+        <node name="Lamps">
+          <children>
+            <node ref="nodes/DemoRoadLamp" name="Lamp1">
+              <components>
+                <component type="TransformComponent" x="-17.3" y="3.05" z="-9.07" />
+              </components>
+            </node>
+            <node ref="nodes/DemoRoadLamp" name="Lamp2">
+              <components>
+                <component type="TransformComponent" x="-10.9" y="3.07" z="-1.51" />
+              </components>
+            </node>
+            <node ref="nodes/DemoRoadLamp" name="Lamp3">
+              <components>
+                <component type="TransformComponent" x="-1.02" y="3.65" z="-3.22" />
+              </components>
+            </node>
+            <node ref="nodes/DemoRoadLamp" name="Lamp4">
+              <components>
+                <component type="TransformComponent" x="5.05" y="4.25" z="4.84" />
+              </components>
+            </node>
+            <node ref="nodes/DemoRoadLamp" name="Lamp5">
+              <components>
+                <component type="TransformComponent" x="14.81" y="3.9" z="2.88" />
+              </components>
+            </node>
+            <node ref="nodes/DemoRoadLamp" name="Lamp6">
+              <components>
+                <component type="TransformComponent" x="21.44" y="3.42" z="10.11" />
+              </components>
+            </node>
+          </children>
         </node>
         <!-- The outer edges of the land go down into it -->
         <node name="Water">

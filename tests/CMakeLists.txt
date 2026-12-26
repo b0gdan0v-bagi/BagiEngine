@@ -86,6 +86,16 @@ target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOA
 be_add_app_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
     WHOLE_ARCHIVE RuntimeModule)
 
+# The program the tests of the Windows pseudo console start in it: plain Win32, so what it reports is what the system gave it
+if(WIN32 AND BE_EDITOR_ENABLED)
+    add_executable(BagiPtyProbe PtyProbe/PtyProbe.cpp)
+    set_target_properties(BagiPtyProbe PROPERTIES FOLDER "Tests")
+    add_dependencies(BagiEngineTests BagiPtyProbe)
+    # On the one source that starts it: a path on the whole target would keep checkouts from sharing compiled objects
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/BECore/TerminalPtyWindowsTest.cpp"
+        PROPERTIES COMPILE_DEFINITIONS "BAGI_PTY_PROBE_PATH=\"$<TARGET_FILE:BagiPtyProbe>\"")
+endif()
+
 # The cook of the textures exists on a desktop only
 if(TARGET TextureCookModule)
     target_link_libraries(BagiEngineTests PRIVATE TextureCookModule)

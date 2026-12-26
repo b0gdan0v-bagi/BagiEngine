@@ -102,7 +102,7 @@ namespace BECore {
         void SetEnvironmentSource(EnvironmentSource source);
         /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`
         void SetRevokeSink(RevokeSink sink);
-        /// Looks a program up for the launchers list; the default is `FindProgram`
+        /// Looks a program up for the launchers list and the start; the default is `FindTerminalProgram`
         void SetProgramFinder(ProgramFinder finder);
         /// Whether the server listens, and which one it is; the default is `GetMcpServerState`
         void SetServerState(ServerStateSource source);
@@ -187,8 +187,10 @@ namespace BECore {
         [[nodiscard]] size_t IndexOf(TerminalChatId id) const;
         [[nodiscard]] uint32_t NextTitleNumber(TerminalLauncherKind kind) const;
         [[nodiscard]] Chat& Emplace(TerminalChatId id, TerminalLauncherKind kind, String title);
+        /// The launcher's line for @p kind on this platform, or the program of `SetProgram`
+        [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(TerminalLauncherKind kind);
         /// Hangs the old program up and starts the session of @p chat with @p environment's variables
-        void Start(Chat& chat, McpTerminalEnvironment environment);
+        void Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment);
         void Revoke(Chat& chat);
         void SyncView(Chat& chat);
         [[nodiscard]] String WorkingDirectory() const;

@@ -299,7 +299,18 @@ namespace BECore {
         const uint8_t modifiers = GetTerminalModifiers(mods, macBehaviors);
         const bool commandKey = HoldsTerminalCommandKey(mods, macBehaviors);
 
-        bool dropTyped = commandKey || (modifiers & kTerminalModCtrl) != 0;
+        _typed.clear();
+        for (int i = 0; i < io.InputQueueCharacters.Size; ++i) {
+            const ImWchar codePoint = io.InputQueueCharacters[i];
+            if (IsTypedCodePoint(codePoint)) {
+                Utf8::Append(_typed, static_cast<char32_t>(codePoint));
+            }
+        }
+        // AltGr is Ctrl + Alt to ImGui: its characters are typed text, and its key is no stroke
+        const bool altGrText = IsTerminalAltGrText(modifiers, !_typed.empty(), kTerminalInputPlatform);
+        const bool mayBeAltGr = IsTerminalAltGrText(modifiers, true, kTerminalInputPlatform);
+
+        bool dropTyped = commandKey || ((modifiers & kTerminalModCtrl) != 0 && !altGrText);
         for (int key = ImGuiKey_Tab; key <= ImGuiKey_Oem102; ++key) {
             const ImGuiKey imguiKey = static_cast<ImGuiKey>(key);
             if (!ImGui::IsKeyPressed(imguiKey, ImGuiInputFlags_Repeat, owner)) {
@@ -314,11 +325,15 @@ namespace BECore {
                 }
                 continue;
             }
-            if (commandKey) {
+            if (commandKey || altGrText) {
                 continue;
             }
             const Optional<TerminalKeyStroke> stroke = MapTerminalKey(imguiKey, modifiers);
             if (!stroke) {
+                continue;
+            }
+            // A held AltGr key repeats as characters, at the system's pace; ImGui's own repeat would add strokes between them
+            if (mayBeAltGr && stroke->isText && !ImGui::IsKeyPressed(imguiKey, ImGuiInputFlags_None, owner)) {
                 continue;
             }
             if (_attachment != nullptr) {
@@ -335,17 +350,7 @@ namespace BECore {
             }
         }
 
-        if (dropTyped) {
-            return;
-        }
-        _typed.clear();
-        for (int i = 0; i < io.InputQueueCharacters.Size; ++i) {
-            const ImWchar codePoint = io.InputQueueCharacters[i];
-            if (IsTypedCodePoint(codePoint)) {
-                Utf8::Append(_typed, static_cast<char32_t>(codePoint));
-            }
-        }
-        if (!_typed.empty()) {
+        if (!dropTyped && !_typed.empty()) {
             _session->SendText(_typed);
             if (_attachment != nullptr) {
                 _attachment->NoteTyped(_typed);

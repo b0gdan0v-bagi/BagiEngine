@@ -7,7 +7,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 | Package | It runs on |
 |---------|------------|
 | Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
-| Windows | a 64-bit (x64) PC with Windows 10 version 1803 or newer |
+| Windows | a 64-bit (x64) PC with Windows 10 version 1809 or newer |
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
 
@@ -160,7 +160,7 @@ The editor itself is described in [The editor](editor.md). Its **Play** button r
 
 ## 5. Connect an agent
 
-The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
+The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, the native installer of Claude Code gives `claude.exe`; the `claude.cmd` of an npm install works too.
 
 In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **+** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 
@@ -191,11 +191,27 @@ The app has no certificate. It opens on your Mac as it is, but a person who down
 
 The Windows editor has no **Export**, so it cannot make an app of your project.
 
+To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window lists the result of each, with its own **Open folder** and **Run**. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
+
+### Send the packages to your builds
+
+On a computer where the program `bagi-ci` is installed and signed in, the window also has the box **Upload to builds**. It is off until you tick it, and your choice is kept on this computer.
+
+1. Tick **Upload to builds** and press **Export**.
+2. After the packages are made, the editor sends those that succeeded. The status says **Uploading to builds...**, and **Cancel** stops the send.
+3. Press **Open builds page** to see your builds in the browser.
+
+A package that could not be sent stays in its folder, and the window says why it was not sent.
+
+To send a package you made before, press the button **Upload to builds** next to **Export**: it sends every package of the last export. In the list of several results each row has a button that sends that one alone.
+
+When you saved your project after the package was made, the editor does not send it and says so. Press **Export** again, or press **Upload anyway** to send the package as it is.
+
 ### A web page of your project
 
 The same window makes a page that runs in a browser, with no compiler and no Python either:
 
-1. Pick **Web** at **Target**.
+1. At **Targets**, tick **Web** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Run**. The editor serves the page to your Mac only and opens your browser; **Stop** ends it.
 
@@ -207,11 +223,11 @@ A project with shaders of its own cannot be made into a page here, since the edi
 
 The same window makes an APK, the file an Android phone installs. It needs no Android Studio, no Java and no compiler. **Only the phone that the Android SDK imitates was tried**, not a real one.
 
-1. Pick **Android** at **Target**.
+1. At **Targets**, tick **Android** and untick **Mac app**.
 2. Press **Export**. The last line starts with `== export ok:`.
 3. Press **Open folder**.
 
-The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Target** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
+The folder is `dist/<Name>-android-release` inside your project. It holds `<Name>.apk` and a marker for the next export. When the **Targets** row has no **Android**, your editor carries no player for the phone ([step 1](#on-a-mac)).
 
 **Put it on a phone.** Copy the `.apk` file to the phone, for example over a cable or through your cloud drive, and tap it there. The first time, the phone asks you to allow installs from the app you opened it with: allow it, then tap the file again and press **Install**.
 
@@ -337,6 +353,8 @@ A 3D model can also be made from a picture, such as one you accepted. Pick the p
 ### What has arrived
 
 **Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. For an order of your server the choice travels both ways: what you choose or reject here is sent to the server, also after you were offline, and what was marked there, on a web page for instance, shows here after **Refresh**. A connected agent can do the same.
+
+**Assets**, then **Art Sources**, shows where art can be made: this computer, your GPU machine, the CI and Gemini. Each row says whether the source is ready, what it makes (pictures, sounds, models) and how long its queue is; a dash means the editor does not know. **Use** makes this computer or your GPU machine the default, which is kept on this computer and not in your project. The CI is ordered on its own page, not from the editor. A connected agent can do the same.
 
 ## Update it
 

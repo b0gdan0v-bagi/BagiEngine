@@ -36,10 +36,23 @@ namespace BECore {
         device.SetTargetTexture(0, source);
     }
 
+    namespace {
+
+        void DrawInViewport(IGpuDevice& device, const Rect& viewport) {
+            device.SetFrameGeometry({reinterpret_cast<const std::byte*>(kTriangle.data()), sizeof(kTriangle)}, {kTriangleIndices.data(), kTriangleIndices.size()});
+            device.SetViewport(viewport);
+            device.DrawIndexed(static_cast<uint32_t>(kTriangleIndices.size()), 0, 0);
+        }
+
+    }  // namespace
+
     void DrawFullScreenTriangle(IGpuDevice& device, uint32_t width, uint32_t height) {
-        device.SetFrameGeometry({reinterpret_cast<const std::byte*>(kTriangle.data()), sizeof(kTriangle)}, {kTriangleIndices.data(), kTriangleIndices.size()});
-        device.SetViewport(Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
-        device.DrawIndexed(static_cast<uint32_t>(kTriangleIndices.size()), 0, 0);
+        DrawInViewport(device, Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
+    }
+
+    void DrawFullScreenTriangle(IGpuDevice& device, const Rect& tile) {
+        device.SetScissor(tile);
+        DrawInViewport(device, tile);
     }
 
 }  // namespace BECore

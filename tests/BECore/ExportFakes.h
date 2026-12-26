@@ -18,6 +18,8 @@ namespace BECore::Tests {
         Optional<int> exitCode;
         bool cancelled = false;
         bool alive = false;
+        /// What a send answers
+        String report;
     };
 
     class FakeExportProcess final : public IExportProcess {
@@ -38,6 +40,10 @@ namespace BECore::Tests {
 
         void Cancel() override {
             _run.cancelled = true;
+        }
+
+        StringView GetReport() const override {
+            return _run.report;
         }
 
     private:
@@ -92,6 +98,24 @@ namespace BECore::Tests {
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(server));
         }
 
+        std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) override {
+            if (!uploadRefusal.empty()) {
+                return std::unexpected(uploadRefusal);
+            }
+            ++uploadStarts;
+            uploaded.assign(arguments.begin(), arguments.end());
+            uploadLogPath.assign(log.data(), log.size());
+            upload = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(upload));
+        }
+
+        /// The send wrote @p text and ended with @p exitCode, its report being @p report
+        void EndUpload(int exitCode, StringView report, StringView text = {}) {
+            Append(uploadLogPath, text);
+            upload.report.assign(report.data(), report.size());
+            upload.exitCode = exitCode;
+        }
+
         std::expected<void, String> StartDetached(Span<const String> arguments) override {
             if (!refusal.empty()) {
                 return std::unexpected(refusal);
@@ -118,12 +142,17 @@ namespace BECore::Tests {
         }
 
         String refusal;
+        String uploadRefusal;
         ExportAppRequest packageRequest;
         Vector<String> started;
         Vector<String> detached;
         Vector<String> served;
         String logPath;
         String serveLogPath;
+        Vector<String> uploaded;
+        String uploadLogPath;
+        FakeExportRun upload;
+        int uploadStarts = 0;
         /// The folder of the last `StartPageServer`
         String servedFolder;
         FakeExportRun run;
@@ -167,6 +196,7 @@ namespace BECore::Tests {
         /// Everything but the scenes: the model then reads them from AppManager
         void ApplyWithoutGameScenes(ExportPanelModel& model) {
             model.SetLauncher(launcher);
+            model.SetUploadTool(uploadTool);
             model.SetLogPath(logPath);
             model.SetCommandLine(commandLine);
             model.SetFileSystem(files);
@@ -232,6 +262,8 @@ namespace BECore::Tests {
         TestTempFolder folder;
         Path root;
         Vector<PoolString> askedScenes;
+        /// The program that sends; none unless a case names one, and never this computer's
+        String uploadTool;
         String program;
         String script;
         String logPath;

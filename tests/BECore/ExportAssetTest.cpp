@@ -2,6 +2,7 @@
 #include <BECore/ExportTestModel.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -9,6 +10,7 @@
 #include <Common/TestFiles.h>
 #include <Generated/ExportTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -78,6 +80,11 @@ namespace BECore::Tests {
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
             _index.Arm(*ImGui::GetCurrentContext());
 
+            ASSERT_NO_FATAL_FAILURE(OpenPanel());
+        }
+
+        /// The widget over the asset, its window shown
+        void OpenPanel() {
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
             _widget->SetAsset(kPanelConfigName);
@@ -160,6 +167,8 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Before the asset is prepared, which drops the button of a command the host does not offer
+        const ScopedExportUploadTool _uploadTool{true};
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _manager{_configFiles};
@@ -169,6 +178,45 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
+
+    TEST_F(ExportAssetTest, UploadToBuildsIsOfferedWithTheToolAndThePageOfASendCanBeOpened) {
+        EXPECT_EQ(Find("Upload to builds"), nullptr);
+        const Path project = _fixture.OpenProject();
+        WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
+        ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click("Upload to builds"));
+        EXPECT_TRUE(View().upload);
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        Settle();
+        ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(Find(" Open builds page"), nullptr);
+        _fixture.launcher.EndUpload(0, R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click(" Open builds page"));
+        EXPECT_EQ(_fixture.openedUrl, "https://example.invalid/builds");
+    }
+
+    TEST_F(ExportAssetTest, AResultIsSentByItsButtonAndAnOldOneByUploadAnyway) {
+        const Path project = _fixture.OpenProject();
+        WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
+        ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        Settle();
+
+        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+        WriteFile(project / "config" / "New.xml", "<New/>");
+        ASSERT_NO_FATAL_FAILURE(Click(" Upload to builds"));
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
+        ASSERT_NO_FATAL_FAILURE(Click(" Upload anyway"));
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+    }
 
     TEST_F(ExportAssetTest, TheButtonsRunTheirCommandsAndFollowTheState) {
         EXPECT_EQ(Find(" Open folder"), nullptr);
@@ -204,7 +252,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportAssetTest, TheTargetAndTheScenesOfThePanelReachTheExport) {
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
-        EXPECT_EQ(View().platform, ExportPlatform::Web);
+        EXPECT_TRUE(View().web);
         ASSERT_NO_FATAL_FAILURE(Click(kLockedScene));
         ASSERT_NO_FATAL_FAILURE(Click(kFreeScene));
         ASSERT_EQ(View().scenes.size(), 2u);
@@ -244,14 +292,16 @@ namespace BECore::Tests {
         EXPECT_NE(Find(kExportButton), nullptr);
     }
 
-    TEST_F(ExportAssetTest, AnApkIsChosenByItsRadioAndItsResultHasNoRun) {
+    TEST_F(ExportAssetTest, AnApkIsChosenByItsBoxAndItsResultHasNoRun) {
         _fixture.OpenProject();
         ExportTestModel::instance->NotePointerOver(false);
         ExportTestModel::instance->NotePointerOver(true);
         Settle();
 
         ASSERT_NO_FATAL_FAILURE(Click("Android"));
-        EXPECT_EQ(View().platform, ExportPlatform::Android);
+        ASSERT_NO_FATAL_FAILURE(Click(View().desktopLabel));
+        EXPECT_TRUE(View().android);
+        EXPECT_FALSE(View().desktop);
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         ASSERT_EQ(_fixture.launcher.starts, 1);
         _fixture.launcher.End(0, "== export ok: /apk\n");
@@ -259,6 +309,38 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find(" Open folder"), nullptr);
         EXPECT_EQ(Find(" Run"), nullptr);
+    }
+
+    TEST_F(ExportAssetTest, ARunOfSeveralTargetsShowsTheirRowsInPlaceOfTheButtonsOfOne) {
+        ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        Settle();
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        Settle();
+
+        ASSERT_EQ(View().results.size(), 2u);
+        EXPECT_EQ(Find(" Open folder"), nullptr);
+        EXPECT_EQ(Find(" Run"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_FOLDER_OPEN));
+        EXPECT_EQ(_fixture.openedUrl, "file:///mac") << "the button of the first row";
+    }
+
+    TEST_F(ExportAssetTest, WithoutTheUploadToolNoRowOffersASend) {
+        // The asset asks the host for its commands when it is prepared, so the panel is made anew
+        _widget.Reset();
+        const ScopedExportUploadTool noTool{false};
+        ASSERT_NO_FATAL_FAILURE(OpenPanel());
+        ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        Settle();
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        Settle();
+
+        ASSERT_EQ(View().results.size(), 2u);
+        EXPECT_NE(Find(ICON_LC_FOLDER_OPEN), nullptr);
+        EXPECT_EQ(Find(ICON_LC_UPLOAD), nullptr);
     }
 
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {
@@ -275,6 +357,7 @@ namespace BECore::Tests {
 
     TEST_F(ExportAssetTest, StopIsThereOnlyWhileAWebPageIsServed) {
         ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(View().desktopLabel));
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();
