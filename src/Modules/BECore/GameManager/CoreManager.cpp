@@ -415,6 +415,8 @@ namespace BECore {
         if (kind == FrameKind::Held) {
             return;  // a paused game: a task that finished on a worker reaches the game with the next game frame
         }
+        // Here and not with the input stage, so what was added during a pause or in the render stage reaches one game frame whole
+        _inputMap->LatchMouseMovement();
         // The game clock of the delayed tasks gets the same frame delta as the tweens below (the clamp and the manual clock apply)
         TaskManager::GetInstance().AdvanceGameTime(PassKey<CoreManager>{}, _time->GetDeltaTime());
         {

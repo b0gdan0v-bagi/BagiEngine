@@ -311,7 +311,11 @@ namespace BECore {
 
             case SDL_EVENT_MOUSE_MOTION:
                 if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.motion.which)) {
-                    CoreManager::GetUIInput().DispatchMouseMotion(InOutputPixels(sdlEvent.motion));
+                    const bool consumed = CoreManager::GetUIInput().DispatchMouseMotion(InOutputPixels(sdlEvent.motion));
+                    // In window units, so the same movement of the hand turns the same whatever the pixel density
+                    if (!consumed && !IsTouchPointer(sdlEvent.motion.which)) {
+                        CoreManager::GetInputMap().AddMouseMovement(sdlEvent.motion.xrel, sdlEvent.motion.yrel);
+                    }
                 }
                 break;
 

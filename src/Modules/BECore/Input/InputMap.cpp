@@ -23,6 +23,9 @@ namespace BECore {
         constexpr StringView kRightMouse = "right";
         constexpr StringView kMiddleMouse = "middle";
 
+        constexpr StringView kMovementX = "x";
+        constexpr StringView kMovementY = "y";
+
         constexpr uint16_t kMouseBit = 1;
         constexpr uint32_t kTouchMousePlace = 1 + kMaxFingerPointers;
 
@@ -66,6 +69,17 @@ namespace BECore {
             }
             if (text == kMiddleMouse) {
                 return SDL_BUTTON_MIDDLE;
+            }
+            return std::nullopt;
+        }
+
+        Optional<int> MovementSideOf(const String& name) {
+            const StringView text(name.data(), name.size());
+            if (text == kMovementX) {
+                return 0;
+            }
+            if (text == kMovementY) {
+                return 1;
             }
             return std::nullopt;
         }
@@ -177,8 +191,9 @@ namespace BECore {
             const bool keys = !row._negativeKey.empty() || !row._positiveKey.empty();
             const bool buttons = !row._negativeButton.empty() || !row._positiveButton.empty();
             const bool stick = !row._gamepadAxis.empty();
-            if (row._axis.Empty() || keys + buttons + stick != 1) {
-                LOG_ERROR("InputActions: axes[{}] '{}' needs an axis and exactly one of a key pair, a button pair and gamepadAxis", i, row._axis.ToStringView());
+            const bool mouse = !row._mouse.empty();
+            if (row._axis.Empty() || keys + buttons + stick + mouse != 1) {
+                LOG_ERROR("InputActions: axes[{}] '{}' needs an axis and exactly one of a key pair, a button pair, gamepadAxis and mouse", i, row._axis.ToStringView());
                 continue;
             }
             if (PlaceOf(_actionNames, row._axis)) {
@@ -190,7 +205,15 @@ namespace BECore {
             binding.toAxis = true;
             Optional<int> positive;
             Optional<int> negative = kNoCode;
-            if (stick) {
+            if (mouse) {
+                binding.kind = InputBindingKind::MouseMovement;
+                binding.limit = row._sensitivity;
+                positive = MovementSideOf(row._mouse);
+                if (!std::isfinite(row._sensitivity) || row._sensitivity == 0.0f) {
+                    LOG_ERROR("InputActions: axes[{}] '{}' has a sensitivity of {}, it is a finite number and not 0", i, row._axis.ToStringView(), row._sensitivity);
+                    continue;
+                }
+            } else if (stick) {
                 binding.kind = InputBindingKind::Axis;
                 binding.limit = row._deadzone;
                 positive = GamepadAxisOf(row._gamepadAxis);
@@ -209,13 +232,17 @@ namespace BECore {
                 }
             }
             if (!positive || !negative) {
-                LOG_ERROR("InputActions: axes[{}] '{}' names no key, gamepad button or gamepad axis that exists", i, row._axis.ToStringView());
+                LOG_ERROR("InputActions: axes[{}] '{}' names no key, gamepad button, gamepad axis or mouse side that exists", i, row._axis.ToStringView());
                 continue;
             }
             binding.code = *positive;
             binding.negative = *negative;
 
             Optional<size_t> target = PlaceOf(_axisNames, row._axis);
+            if (target && _axes[*target].fromMouse != mouse) {
+                LOG_ERROR("InputActions: axes[{}] '{}' mixes mouse rows with others, an axis takes one or the other", i, row._axis.ToStringView());
+                continue;
+            }
             if (!target) {
                 if (_axisNames.size() == kMaxNames) {
                     LOG_ERROR("InputActions: axes[{}] '{}' is one axis too many, at most {}", i, row._axis.ToStringView(), kMaxNames);
@@ -223,7 +250,7 @@ namespace BECore {
                 }
                 target = _axisNames.size();
                 _axisNames.push_back(row._axis);
-                _axes.push_back({});
+                _axes.push_back({.fromMouse = mouse});
             }
             binding.target = static_cast<uint16_t>(*target);
             _bindings.push_back(binding);
@@ -320,18 +347,36 @@ namespace BECore {
     }
 
     void InputMap::SetInjectedAxis(PoolString axis, float value) {
-        if (const Optional<size_t> place = PlaceOf(_axisNames, axis)) {
+        if (const Optional<size_t> place = PlaceOf(_axisNames, axis); place && !_axes[*place].fromMouse) {
             _axes[*place].injected = Clamped(value);
             Commit();
         }
+    }
+
+    void InputMap::AddMouseMovement(float dx, float dy) {
+        _pendingMovement[0] += dx;
+        _pendingMovement[1] += dy;
+    }
+
+    void InputMap::LatchMouseMovement() {
+        constexpr Array<float, kMovementSides> kStill{};
+        if (_pendingMovement == kStill && _movement == kStill) {
+            return;
+        }
+        _movement = std::exchange(_pendingMovement, kStill);
+        Commit();
     }
 
     void InputMap::ReleaseAll() {
         _keys = {};
         _mouse = {};
         _gamepads = {};
+        _pendingMovement = {};
+        _movement = {};
         eastl::fill(_actions.begin(), _actions.end(), ActionState{});
-        eastl::fill(_axes.begin(), _axes.end(), AxisState{});
+        for (AxisState& axis : _axes) {
+            axis = {.fromMouse = axis.fromMouse};
+        }
     }
 
     bool InputMap::IsDown(PoolString action) const {
@@ -352,6 +397,11 @@ namespace BECore {
         return PlaceOf(_axisNames, axis).has_value();
     }
 
+    bool InputMap::IsMouseAxis(PoolString axis) const {
+        const Optional<size_t> place = PlaceOf(_axisNames, axis);
+        return place && _axes[*place].fromMouse;
+    }
+
     bool InputMap::IsBoundToKey(PoolString name, SDL_Scancode scancode) const {
         return eastl::any_of(_bindings.begin(), _bindings.end(), [this, name, code = static_cast<int>(scancode)](const Binding& binding) {
             const PoolString target = binding.toAxis ? _axisNames[binding.target] : _actionNames[binding.target];
@@ -361,7 +411,8 @@ namespace BECore {
 
     bool InputMap::IsAnyHeld() const {
         return eastl::any_of(_actions.begin(), _actions.end(), [](const ActionState& action) { return action.down; }) ||
-               eastl::any_of(_axes.begin(), _axes.end(), [](const AxisState& axis) { return axis.value != 0.0f; });
+               eastl::any_of(_axes.begin(), _axes.end(), [](const AxisState& axis) { return axis.value != 0.0f; }) ||
+               eastl::any_of(_pendingMovement.begin(), _pendingMovement.end(), [](float moved) { return moved != 0.0f; });
     }
 
     bool InputMap::IsCodeHeld(InputBindingKind kind, int code) const {
@@ -376,6 +427,7 @@ namespace BECore {
             case InputBindingKind::Button:
                 return eastl::any_of(_gamepads.begin(), _gamepads.end(), [code](const Gamepad& pad) { return (pad.buttons & (1u << static_cast<uint32_t>(code))) != 0; });
             case InputBindingKind::Axis:
+            case InputBindingKind::MouseMovement:
                 break;
         }
         return false;
@@ -392,6 +444,9 @@ namespace BECore {
     }
 
     float InputMap::ValueOf(const Binding& binding) const {
+        if (binding.kind == InputBindingKind::MouseMovement) {
+            return _movement[binding.code] * binding.limit;
+        }
         if (binding.kind != InputBindingKind::Axis) {
             return static_cast<float>(IsCodeHeld(binding.kind, binding.code)) - static_cast<float>(IsCodeHeld(binding.kind, binding.negative));
         }

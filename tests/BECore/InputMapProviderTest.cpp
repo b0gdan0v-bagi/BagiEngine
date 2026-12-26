@@ -44,6 +44,16 @@ namespace BECore::Tests {
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
         }
 
+        void PushMotion(uint32_t which, float dx, float dy) {
+            SDL_Event event{};
+            event.motion = Motion(10.0f, 10.0f);
+            event.motion.type = SDL_EVENT_MOUSE_MOTION;
+            event.motion.which = which;
+            event.motion.xrel = dx;
+            event.motion.yrel = dy;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
         void PushFinger(SDL_EventType type) {
             SDL_Event event{};
             event.type = type;
@@ -114,6 +124,10 @@ namespace BECore::Tests {
             bool OnMouseButtonDown(const SDL_MouseButtonEvent&) override {
                 return true;
             }
+
+            bool OnMouseMotion(const SDL_MouseMotionEvent&) override {
+                return true;
+            }
         };
 
         /// What the map said when the raw key event arrived
@@ -136,7 +150,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The window's events through the provider to the global map, whose bindings here are Space, the left mouse button and the pad's south button for
-    /// Jump, and the left stick for Move
+    /// Jump, the left stick for Move and the mouse's sideways movement for Look
     class InputMapProviderTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -157,9 +171,11 @@ namespace BECore::Tests {
             bindings._actions[1]._mouse = "left";
             bindings._actions[2]._action = "Jump"_intern;
             bindings._actions[2]._button = "a";
-            bindings._axes.resize(1);
+            bindings._axes.resize(2);
             bindings._axes[0]._axis = "Move"_intern;
             bindings._axes[0]._gamepadAxis = "leftx";
+            bindings._axes[1]._axis = "Look"_intern;
+            bindings._axes[1]._mouse = "x";
             Map().SetBindings(bindings);
         }
 
@@ -188,6 +204,13 @@ namespace BECore::Tests {
         float Move() {
             _provider.ProcessEvents();
             return Map().GetAxis("Move"_intern);
+        }
+
+        /// What one game frame reads after the events that wait
+        float Look() {
+            _provider.ProcessEvents();
+            Map().LatchMouseMovement();
+            return Map().GetAxis("Look"_intern);
         }
 
         SDLEventsProvider _provider;
@@ -300,6 +323,38 @@ namespace BECore::Tests {
         const Shield late;
         ASSERT_NO_FATAL_FAILURE(PushMouse(false));
         EXPECT_FALSE(IsJumpDown());
+    }
+
+    TEST_F(InputMapProviderTest, MouseMotionFeedsItsAxisInWindowUnits) {
+        // The window has a pixel density of 2, which the positions of the UI take and the movement does not
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_PEN_MOUSEID, 1.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 7.0f);
+    }
+
+    TEST_F(InputMapProviderTest, MotionOfAGatedGameAFingerOrOverTheUiFeedsNoAxis) {
+        CoreManager::GetPause().SetPaused(true);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+        _provider.ProcessEvents();
+        CoreManager::GetPause().SetPaused(false);
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "paused";
+
+        {
+            const Shield shield;
+            ASSERT_NO_FATAL_FAILURE(PushMotion(1, 6.0f, 0.0f));
+            EXPECT_FLOAT_EQ(Look(), 0.0f) << "taken by the UI";
+        }
+
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN));
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION));
+        ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a finger";
+
+        // Without finger events the synthesized mouse reaches the UI, and is a finger all the same
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION, false);
+        ASSERT_NO_FATAL_FAILURE(PushMotion(SDL_TOUCH_MOUSEID, 6.0f, 0.0f));
+        EXPECT_FLOAT_EQ(Look(), 0.0f) << "a synthesized touch";
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION, true);
     }
 
     TEST_F(InputMapProviderTest, AnInjectedClickPressesThroughAPauseAndNotWhileTheScenesAreEdited) {

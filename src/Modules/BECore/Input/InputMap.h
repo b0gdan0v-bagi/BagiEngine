@@ -23,7 +23,7 @@ namespace BECore {
     CORE_ENUM(InputSource, uint8_t, Device, Control)
 
     /// What a row of the bindings reads
-    CORE_ENUM(InputBindingKind, uint8_t, Key, Mouse, Button, Axis)
+    CORE_ENUM(InputBindingKind, uint8_t, Key, Mouse, Button, Axis, MouseMovement)
 
     /**
      * @brief What is held right now, by action and axis name, from the bindings of `InputActions`. `CoreManager::GetInputMap()`. Main thread only
@@ -66,20 +66,27 @@ namespace BECore {
         void SetInjectedAction(PoolString action, bool down);
         /// Emits the action once without holding it, nothing while it is down. False for a name that is not mapped, which emits nothing
         bool PressAction(PoolString action);
-        /// @p value in [-1, 1] competes with the bindings of the axis, 0 takes it back; nothing for a name that is not mapped
+        /// @p value in [-1, 1] competes with the bindings of the axis, 0 takes it back; nothing for a name that is not mapped or a mouse axis
         void SetInjectedAxis(PoolString axis, float value);
 
-        /// Forgets everything held, emitting nothing
+        /// Adds mouse movement in window units, +y down, to what the next LatchMouseMovement() takes
+        void AddMouseMovement(float dx, float dy);
+        /// Once per game frame: the mouse axes read what was added since the last call, until the next one
+        void LatchMouseMovement();
+
+        /// Forgets everything held and every movement, emitting nothing
         void ReleaseAll();
 
         [[nodiscard]] bool IsDown(PoolString action) const;
-        /// In [-1, 1]; 0 for a name that is not mapped
+        /// In [-1, 1], but a mouse axis is the movement of the last game frame times the sensitivity, not clamped; 0 for a name that is not mapped
         [[nodiscard]] float GetAxis(PoolString axis) const;
         [[nodiscard]] bool HasAction(PoolString action) const;
         [[nodiscard]] bool HasAxis(PoolString axis) const;
+        /// Whether the bindings give the axis @p axis to the movement of the mouse
+        [[nodiscard]] bool IsMouseAxis(PoolString axis) const;
         /// Whether a key binding of @p scancode drives the action or the axis @p name
         [[nodiscard]] bool IsBoundToKey(PoolString name, SDL_Scancode scancode) const;
-        /// Some action is down or some axis is off 0
+        /// Some action is down, some axis is off 0 or mouse movement waits for its frame
         [[nodiscard]] bool IsAnyHeld() const;
 
         /// The mapped names in the order of the bindings. Valid until the next Reload() or SetBindings()
@@ -96,9 +103,9 @@ namespace BECore {
             InputBindingKind kind = InputBindingKind::Key;
             bool toAxis = false;
             uint16_t target = 0;  // the place in _actions, or in _axes with toAxis
-            int code = 0;         // scancode, mouse button, gamepad button or gamepad axis; the positive one of a pair
+            int code = 0;         // scancode, mouse button, gamepad button or axis, side of the movement; the positive one of a pair
             int negative = 0;     // the other one of an axis pair, kNoCode for none
-            float limit = 0.0f;   // the threshold of an action, the deadzone of an axis
+            float limit = 0.0f;   // the threshold of an action, the deadzone of a stick axis, the sensitivity of mouse movement
         };
 
         struct ActionState {
@@ -110,6 +117,7 @@ namespace BECore {
         struct AxisState {
             float injected = 0.0f;
             float value = 0.0f;
+            bool fromMouse = false;  // of the bindings, so ReleaseAll() keeps it
         };
 
         struct Gamepad {
@@ -121,6 +129,7 @@ namespace BECore {
         static constexpr size_t kMouseButtons = 3;
 
         static constexpr int kNoCode = -1;
+        static constexpr size_t kMovementSides = 2;  // x, then y
 
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
@@ -145,6 +154,8 @@ namespace BECore {
         Array<uint8_t, SDL_SCANCODE_COUNT> _keys{};  // a bit per InputSource
         Array<uint16_t, kMouseButtons> _mouse{};     // bit 0 the mouse, then a bit per finger and one for the synthesized touch
         Array<Gamepad, kMaxGamepads> _gamepads{};
+        Array<float, kMovementSides> _pendingMovement{};  // added since the last latch
+        Array<float, kMovementSides> _movement{};         // what the mouse axes read in this game frame
     };
 
 }  // namespace BECore
