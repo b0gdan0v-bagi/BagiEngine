@@ -3,8 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/FunctionRef.h>
-#include <BECore/Utils/ToolProcess.h>
+#include <Widgets/Export/ExportOutput.h>
 #include <Widgets/Export/ExportProject.h>
 #include <atomic>
 #include <expected>
@@ -13,9 +12,6 @@ namespace BECore {
 
     // The export a downloaded macOS editor makes by itself: a project folder into an app of the package's own player, with no compiler and
     // no Python. `tools/export/data_project.py` with `package_app.py` makes the same app out of a build
-
-    /// Runs one tool of the system: `RunTool`, or a test's stand-in
-    using ExportToolRunner = FunctionRef<std::expected<ToolResult, String>(Span<const StringView> argv, const ToolRunLimits& limits)>;
 
     struct ExportAppRequest {
         /// The folder of the editor's package, `<bundle>.app/Contents/Resources`

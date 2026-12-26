@@ -45,6 +45,23 @@ namespace BECore::Tests {
         EXPECT_EQ(HashOfRepeated('a', 64), String("ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"));
     }
 
+    // Pieces that stop short of a block, that fill one exactly and that run over it, against the one-shot digest of the same bytes
+    TEST(Sha256Test, PiecesGiveTheDigestOfTheWhole) {
+        Vector<uint8_t> data;
+        for (size_t i = 0; i < 300; ++i) {
+            data.push_back(static_cast<uint8_t>(i * 7));
+        }
+        for (const size_t piece : {size_t{1}, size_t{63}, size_t{64}, size_t{65}, size_t{128}, size_t{299}}) {
+            SCOPED_TRACE(piece);
+            Sha256Hasher hasher;
+            for (size_t at = 0; at < data.size(); at += piece) {
+                hasher.Update(BytesOf(data).subspan(at, eastl::min(piece, data.size() - at)));
+                hasher.Update({});
+                EXPECT_EQ(Hex(hasher.Finish()), Hex(Sha256(BytesOf(data).first(eastl::min(at + piece, data.size())))));
+            }
+        }
+    }
+
     TEST(HmacSha256Test, Rfc4231Vectors) {
         const Vector<uint8_t> shortKey(20, uint8_t{0x0b});
         EXPECT_EQ(Hex(HmacSha256(BytesOf(shortKey), BytesOf("Hi There"))), String("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));

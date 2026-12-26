@@ -9,6 +9,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
 | `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
 | `ExportApp.{h,cpp}` | the export a macOS package of the editor makes by itself ("The export without the script"); no ImGui |
+| `ExportOutput.{h,cpp}` | what every export of a package shares: the rules of the output folder, the swap of `.partial` for it, the run's lines and tools, the config a player plays; no ImGui |
 | `ExportStreamed.{h,cpp}` | what a project's web page publishes beside itself: the files of its `streamed/` folders, their index and the refusal of a scene that names one; no ImGui |
 | `ExportWebApp.{h,cpp}` | the project's `web/app.json`, and the web app manifest and icons of its page; no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
