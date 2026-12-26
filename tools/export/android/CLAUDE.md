@@ -43,3 +43,11 @@ It lies outside every project, so no repository or package takes it along: `Bagi
 - An existing key is never replaced. One file without the other is refused, not completed.
 - A signature is checked with the public key before it is returned: a damaged key file is an error here, not an APK a phone refuses.
 - No line and no error text holds bytes of the key.
+
+## An APK written by the export's own code
+
+`apk_file.py` writes, aligns and signs an APK with no `zipalign` or `apksigner`, for a machine with no SDK and no JDK.
+
+- **Stored and aligned:** the system maps the libraries (`extractNativeLibs` is false) and the resource table straight from the file, on pages that may be 16 KB, so neither is deflated and each starts where the mapping can.
+- **Signature Scheme v2 alone:** the player's minimum is API 26 and every phone from API 24 on checks v2. v1 is for older phones; v3 adds the rotation of keys, which one key per person for good does without.
+- There is no zip64: what would need it is refused.
