@@ -2,9 +2,11 @@
 
 import base64
 import copy
+import hashlib
 import json
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,10 @@ import artgen_comfyui  # noqa: E402
 import artgen_cutout  # noqa: E402
 import artgen_order  # noqa: E402
 import artgen_preset  # noqa: E402
+import artgen_service  # noqa: E402
+import artgen_store  # noqa: E402
+import ci_generate  # noqa: E402
+from artgen_generators import GenerationError  # noqa: E402
 
 SKETCH = "artgen/sketches/gem.png"
 
@@ -221,3 +227,81 @@ def test_materialise_refuses_a_target_outside_its_folder(tmp_path):
     with pytest.raises(artgen_order.OrderError, match="outside"):
         artgen_order.materialise(order, tmp_path / "scratch")
     assert not (tmp_path / "out.png").exists() and not list((tmp_path / "scratch").iterdir())
+
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    """The engine's checkout of a job that orders for match3, with its own folder of temporary files."""
+    monkeypatch.setenv(ci_generate.APP_ENV, "match3")
+    monkeypatch.setenv(artgen_store.RUN_ENV, "7")
+    scratch = tmp_path / "temporary"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    root = tmp_path / "engine"
+    root.mkdir()
+    return root
+
+
+def run(checkout, data, *extra, any_app=True):
+    subject = checkout.parent / "entry.txt"
+    subject.write_text(text_of(data), encoding="utf-8")
+    return ci_generate.main(["--app-root", str(checkout), *(["--any-app"] if any_app else []), "--preset", "sprite", "--count", "1",
+                             "--generator", "fake", "--seed", "5", "--subject-file", str(subject), *extra])
+
+
+def records(checkout):
+    folder = checkout / "artgen" / "out" / "ci"
+    return {path.name.split("_")[0]: json.loads(path.read_text(encoding="utf-8")) for path in folder.glob("*.artgen.json")}
+
+
+def temporary_files(checkout):
+    return list((checkout.parent / "temporary").iterdir())
+
+
+def test_a_run_makes_the_orders_objects_with_its_preset_graphs_and_sketch(checkout, capsys):
+    data = good_order()
+    assert run(checkout, data) == ci_generate.EXIT_OK
+    made = records(checkout)
+    assert sorted(made) == ["gem", "rock"]
+    gem, rock = made["gem"], made["rock"]
+    assert (gem["app"], gem["preset"], gem["workflow"], gem["seed"]) == ("match3", "gem", "gem_edges", 5)
+    sketch = hashlib.sha256(base64.b64decode(data["files"][SKETCH])).hexdigest()
+    assert (gem["reference"]["mode"], gem["reference"]["image"], gem["reference"]["hash"]) == ("structure", SKETCH, sketch)
+    assert (rock["preset"], rock["presetSource"], rock["seed"]) == ("sprite", "engine", 6) and "reference" not in rock
+    assert "an order: its preset 'gem' replaces --preset sprite" in capsys.readouterr().out.splitlines()
+    assert not temporary_files(checkout) and not (checkout / "artgen" / "presets").exists()
+
+
+def test_an_order_may_name_a_preset_of_the_engine(checkout):
+    assert run(checkout, {"preset": "sfx", "subject": "a gem breaking"}) == ci_generate.EXIT_OK
+    (record,) = records(checkout).values()
+    assert (record["preset"], record["presetSource"], record["app"]) == ("sfx", "engine", "match3")
+    assert [path.suffix for path in (checkout / "artgen" / "out" / "ci").glob("*.flac")] == [".flac"]
+
+
+@pytest.mark.parametrize("change, any_app, reason", [
+    (put(["app"], "mahjong"), True, "written for the app 'mahjong'"),
+    (put(["app"], "match3"), False, "takes no order"),
+    (lambda data: node(data, "gem_plain", "9").update(filename_prefix="../x"), True, "plain name"),
+    (put(["preset"], "sprite_gemini"), True, "paid provider"),
+    (put(["preset"], "missing"), True, "no preset 'missing'"),
+    (put(["presets", "gem", "workflow"], "missing"), True, "no workflow 'missing'"),
+])
+def test_a_refused_order_writes_nothing(checkout, capsys, change, any_app, reason):
+    data = good_order()
+    change(data)
+    assert run(checkout, data, any_app=any_app) == ci_generate.EXIT_REFUSED
+    assert reason in capsys.readouterr().err
+    assert not list(checkout.iterdir()) and not artgen_store.root().exists() and not temporary_files(checkout)
+
+
+def test_the_orders_folder_is_removed_when_the_run_fails(checkout, monkeypatch):
+    seen = []
+
+    def fail(*args, **kwargs):
+        seen.extend(temporary_files(checkout))
+        raise GenerationError("no generator")
+
+    monkeypatch.setattr(artgen_service, "generate", fail)
+    assert run(checkout, good_order()) == ci_generate.EXIT_FAILED
+    assert seen and not temporary_files(checkout)

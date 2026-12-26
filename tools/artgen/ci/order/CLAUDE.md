@@ -1,6 +1,6 @@
 # An order
 
-One text in which a project hands the engine's pipeline (`../CLAUDE.md`, "The engine's pipeline") its own preset, workflow and pictures, so that the machine with ComfyUI needs no checkout of the project. It travels as the body of a todo entry, the only multi-line input the CI has. `artgen_order.py` in the parent folder's parent reads it: `parse_order` holds the text to this page and `materialise` lays it out as an app's `artgen/` in an empty folder.
+One text in which a project hands the engine's pipeline (`../CLAUDE.md`, "The engine's pipeline") its own preset, workflow and pictures, so that the machine with ComfyUI needs no checkout of the project. It travels as the body of a todo entry, the only multi-line input the CI has. `tools/artgen/artgen_order.py` reads it: `parse_order` holds the text to this page and `materialise` lays it out as an app's `artgen/` in an empty folder.
 
 ## Format
 
@@ -15,10 +15,19 @@ artgen-order: 1
  "files": {"artgen/sketches/gem_red.png": "<base64>"}}
 ```
 
-- `preset` is required: an order's own or an engine starter. Exactly one of `subject` (text) and `subjects` (`name`, `text`, optionally a `preset` of its own), under the rules of a listed subject file (`../CLAUDE.md`, "Many objects in one run"); `name` and the single subject are never cut, a text that is too long refuses the order.
+- `preset` is required: an order's own or an engine starter. Exactly one of `subject` (text) and `subjects` (`name`, `text`, optionally a `preset` of its own), under the rules of a listed subject file (`../CLAUDE.md`, "Many objects in one run"); nothing is cut, a text that is too long refuses the order.
 - `app` (optional) names the project the order was written from, under the rule of the page's parameter (`artgen_store.is_app_name`).
 - `presets` and `workflows` are what `<app>/artgen/presets/<name>.json` and `<app>/artgen/workflows/<name>.json` with its `.inputs.json` hold. They win over the engine's of the same name. `files` are the pictures a preset or a sketch needs, by the path they have in the app.
 - A line that is `artgen-order: <number>` alone makes the text an order: another number is refused, never read as a subject. No other key is allowed at any level this page names.
+
+## The run
+
+`ci_generate.py --any-app --subject-file <file>` takes a file with the marker line as an order, after the same file checks as a subject's (UTF-8, at most 64 KiB, no control character). The order is written into a temporary folder that is removed however the run ends; that folder is the run's app root for presets, workflows, sketches and references, and nothing else is read from the checkout. The outputs and the model store are where any run of the engine's pipeline puts them.
+
+- The order's `preset` replaces the page's (the run says so); `--count` and `--seed` stay the run's.
+- A sketch `artgen/sketches/<name>.png` among `files` is the shape of the listed object `<name>`, as in an app.
+- An `app` in the order must equal `ARTGEN_APP`: an entry run for another project is caught.
+- A preset is checked by the ordinary load, a paid one is refused, and a refusal of either exits 2 with nothing written. An app's own pipeline (no `--any-app`) takes no order.
 
 ## Rules
 

@@ -50,7 +50,7 @@ steps = ["${python} engine/tools/artgen/ci_folder.py --app-root ."]
 The engine's own `pipelines.toml` has `artgen` too, so that a project orders art with no block, preset or checkout of its own. `artgen.py pipeline --engine` prints it and `--engine --check pipelines.toml` holds the file to it, key by key. Everything above and below holds for it, except:
 
 - **The page.** `preset` offers the engine's starters of a local provider, `subject` is the todo form with the tag `engine`, and `app`, a param of its own, names the project. `app` is text from a page, so it travels in the environment only (`ARTGEN_APP`); a missing or bad name is a refusal (`artgen_store.is_app_name`: no Windows device, and not `inbox`, a folder of the model store).
-- **The run** (`ci_generate.py --any-app`) is in the engine's checkout, which is nobody's app: only the engine's presets, no sketch or reference from it. The name goes into the provenance (`app`), the store's folder `<app>/<run>` and a `for the app <name>` line.
+- **The run** (`ci_generate.py --any-app`) is in the engine's checkout, which is nobody's app: only the engine's presets, no sketch or reference from it. An entry may instead be an **order**, which brings a project's own preset, workflow and sketches (`order/CLAUDE.md`). The name goes into the provenance (`app`), the store's folder `<app>/<run>` and a `for the app <name>` line.
 - **The artifacts.** The page's preset decides whether a run makes models, so all three are declared for every run and a run without models leaves `none.txt` in the two beside the pictures.
 - No `artgen-folder`. An app's own block stays as it is until the app drops it.
 
