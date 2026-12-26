@@ -8,15 +8,6 @@
 
 namespace BECore {
 
-    /// The program that sends export folders to the person's own builds; its command line and output: `Upload/CLAUDE.md`
-    inline constexpr StringView kExportUploadProgram = "bagi-ci";
-
-    /// The program on this computer, or nothing. Looked for at the first call and kept for the run of the editor
-    [[nodiscard]] const Optional<String>& GetExportUploadTool();
-
-    /// Says what `GetExportUploadTool` answers, for a test: the program's path, or an empty one for a computer without it; nothing (the default) has it looked for
-    void SetExportUploadTool(Optional<String> tool);
-
     /// The arguments of one `put` of the export folders @p folders; an empty @p name or @p engineVersion leaves the tool its own
     [[nodiscard]] Vector<String> BuildExportUploadLaunch(StringView tool, StringView name, StringView engineVersion, Span<const String> folders);
 

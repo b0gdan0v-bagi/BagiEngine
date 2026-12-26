@@ -41,7 +41,7 @@ namespace BECore::Tests {
             entries.emplace_back(denial.entry);
         }
         EXPECT_EQ(entries, (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate",
-                                           "artgen.pasteToken", "artgen.signOut"}));
+                                           "artgen.pasteToken", "artgen.signOut", "project.lists.folder", "project.lists.openLocal", "project.lists.openBuild"}));
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
@@ -59,7 +59,8 @@ namespace BECore::Tests {
                                     "export.stop",       "editLayer.export",     "export.upload",      "export.uploadAnyway",        "editLayer.discard",  "remote.attach",
                                     "remote.detach",     "view.mcpConnect",      "mcpConnect.start",   "mcpConnect.showCalls",       "preferences.rebind", "preferences.clear",
                                     "preferences.reset", "preferences.resetAll", "preferences.swap",   "preferences.cancelRebind",   "file.quit",          "file.restart",
-                                    "project.open",      "project.new",          "project.new.create", "project.new.chooseFolder",   "mode.toggle"}) {
+                                    "project.open",      "project.new",          "project.new.create", "project.new.chooseFolder",   "project.lists",      "project.fetch",
+                                    "project.send",      "project.send.start",   "mode.toggle"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }

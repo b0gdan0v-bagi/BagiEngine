@@ -10,7 +10,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
-#include <Widgets/Export/Upload/ExportUpload.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -42,9 +42,12 @@ namespace BECore {
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};
 
+        /// What downloads or sends a project, which only `bagi-ci` can, matched like kNotInBrowser
+        constexpr StringView kNeedsBagiCi[] = {"project.fetch", "project.lists.openBuild", "project.send", "project.send.start"};
+
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
-        /// What sends a package to the builds, which takes the program of `Export/Upload`
+        /// What sends a package to the builds, which only `bagi-ci` does
         constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
@@ -75,6 +78,8 @@ namespace BECore {
         constexpr StringView kDeveloperCheckoutReason = "This program is not a downloaded editor,\nso it sends nobody to download one.";
         constexpr StringView kMakesAppsReason = "This editor makes new apps itself.";
         constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
+        constexpr StringView kNoBagiCiReason = "This computer has no bagi-ci, the program that keeps sent\n"
+                                               "builds: install it and sign it in.";
         constexpr StringView kNoUploadToolReason = "This computer has no bagi-ci,\nso nothing is uploaded.";
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
@@ -211,8 +216,11 @@ namespace BECore {
             if (IsListed(kNeedsEditLayer, commandId)) {
                 return kNoEditLayerReason;
             }
+            if (IsListed(kNeedsBagiCi, commandId) && !GetBagiCi()) {
+                return kNoBagiCiReason;
+            }
             if (HasEngineTool(commandId)) {
-                if (IsListed(kNeedsUploadTool, commandId) && !GetExportUploadTool().has_value()) {
+                if (IsListed(kNeedsUploadTool, commandId) && !GetBagiCi()) {
                     return kNoUploadToolReason;
                 }
                 return {};

@@ -1,6 +1,6 @@
 # Export/Upload
 
-A send of export folders to the person's own builds, by the program `bagi-ci` found on the computer (`ExportUpload.{h,cpp}`, no ImGui). The engine names no address, token or service: the program is set up and signed in by the person, outside the editor. **No test runs the real program**: the launcher's tests use a stand-in script, the model's a fake launcher. A test does not find it either: `SetExportUploadTool` replaces the lookup, and `BagiEngineTests` sets none for the whole program.
+A send of export folders to the person's own builds, by the program `bagi-ci` found on the computer (`ExportUpload.{h,cpp}`, no ImGui). The engine names no address, token or service: the program is set up and signed in by the person, outside the editor. **No test runs the real program**: the launcher's tests use a stand-in script, the model's a fake launcher. The editor has one lookup of it for the upload and the sent projects, `GetBagiCi` (`Projects/Builds/CLAUDE.md`, "Finding it"), so a test does not find it either.
 
 ## The program's contract
 

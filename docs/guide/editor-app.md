@@ -149,7 +149,7 @@ The editor draws with Vulkan, which your graphics driver brings. On a PC whose d
 In the plain editor, a project is an ordinary folder with your app in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New app...** and no **Open project...**: see "Which editor app is this".
 
 - **File**, then **New app...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
-- **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
+- **File**, then **Open project...**: pick a project in the dialog, or press **Open folder...** and choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes. The editor shows the same dialog when it starts with no project.
 - The **scene button** beside the menu button, which says the name of the open scene: its list has the scenes of the project, marks the one that is open and the one the app starts with, and has a button per row that opens a scene and one that deletes it. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. Scenes are switched, made and deleted only while the app is not playing.
 
 - In the scene's hierarchy (the **Scene** tab), right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
@@ -157,6 +157,33 @@ In the plain editor, a project is an ordinary folder with your app in it. It lie
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
 The editor itself is described in [The editor](editor.md). Its **Play** button runs your app.
+
+### A project from another computer
+
+The dialog of **Open project...** has two lists. **On this computer** holds the projects in the `Bagi` folder of your documents and those this editor opened before. **In builds** holds the projects sent to your builds, one row per project, the one sent last.
+
+Press the folder button of a row in **In builds**. The editor downloads the project into a new folder `Bagi/<name>` of your documents and opens it. It asks no question about the folder and writes over nothing. A version that is already here opens with no download. A project made with a newer engine is refused: update the editor first. The download button beside it only downloads.
+
+The list comes from the program `bagi-ci`, which the editor does not carry. Install it on that computer and sign it in with `bagi-ci token` and `bagi-ci drive login`. Without it the dialog says so, and **On this computer** still works.
+
+### Send a project to your builds
+
+Open the project, then choose **File**, then **Send project to builds...**. Write a note if you like, and press **Send**. The dialog shows the packing and the sending, and then the number the builds gave this version. The saved files are sent: when a file is not saved, the dialog names it, so save first. You can close the dialog while the send runs, but quitting the editor ends it. **Cancel send** stops it. A send needs `bagi-ci`, as the list does.
+
+These do not travel: the `dist/` folder with your exports, `.env` files and `.claude/settings.local.json`. The token of an agent belongs to the editor, not to the project. The key that signs your APK lies outside the project too, so a second computer signs with a key of its own. A phone then refuses the new version, unless you copy the key's folder to that computer first: see **Keep your key** in [An Android app of your project](#an-android-app-of-your-project).
+
+### When both computers have the project
+
+The editor remembers which version a folder came from and what its files were then. The dialog of **Open project...** says where each project stands:
+
+| Mark under On this computer | Meaning | What you can do |
+|---|---|---|
+| `same as in builds` | nothing changed | nothing |
+| `newer in builds` | another computer sent a later version | **Get the newer one** downloads it into a new folder, or send yours |
+| `changed here` | you edited the project | send it |
+| `changed here and in builds` | both changed | download the other one beside yours, or send yours, which makes it the latest |
+
+A row under **In builds** says whether that version is on this computer, or is newer than yours. A project with no mark cannot be compared, for example one that was never sent. Nothing is merged, and nothing is sent or downloaded until you press a button. A download never writes over a folder. To carry both sets of changes into one project, copy them by hand.
 
 ## 5. Connect an agent
 

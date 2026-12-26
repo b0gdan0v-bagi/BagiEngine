@@ -106,6 +106,8 @@ ANDROID_PARTS = {"apk/resources.arsc": b"table", "apk/classes.dex": b"dex", f"ap
 BUNDLE = "assets/bagi/"
 JOB_WAIT_SECONDS = 10  # of one job_status, well inside the time the client waits for an answer
 SCREENSHOT_SIZE = 1280
+STAND_IN_PROJECT = "Sent from elsewhere"  # the one build of `stand_in_bagi_ci`
+STAND_IN_SENT_BUILD = 2  # what its `put` answers
 # What a program keeps of the environment a person's machine gives it (macOS, then what Windows needs to run at all); everything
 # else, the developer's tools among it, is gone
 KEPT_VARIABLES = ("HOME", "TMPDIR", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING",
@@ -244,6 +246,27 @@ def check_untouched(package: Package, before: dict[Path, bytes], what: str) -> N
         check(result.returncode == 0, f"the signature of the app does not verify after {what}: {result.stderr}")
 
 
+def stand_in_bagi_ci(work: Path) -> str:
+    """What BAGI_CI names, so that no editor of a smoke reaches the person's own `bagi-ci` and builds: a script that answers `builds` with
+    one project and takes a `put` without sending anything, and on Windows, which runs no script as a program, a path with no file."""
+    program = work / "bagi-ci"
+    if os.name != "nt":
+        build = {"id": 1, "project": STAND_IN_PROJECT, "kind": "project", "file": "project.zip", "sha256": "0" * 64, "note": "",
+                 "machine": "stand-in", "madeAt": "2026-01-01T00:00:00Z", "size": 1, "platform": None, "engineVersion": None,
+                 "contentVersion": None}
+        report = json.dumps({"ok": True, "builds": [build], "page": None})
+        # A later id of the same project with the same time: the sent folder then reads as the same as in builds
+        put = json.dumps({"ok": True, "builds": [{**build, "id": STAND_IN_SENT_BUILD, "path": "project.zip", "status": "sent"}], "page": None})
+        program.write_text("#!/bin/sh\n"
+                           'case "$1" in\n'
+                           f"builds) echo '{report}' ;;\n"
+                           f"put) echo '[1/1] project.zip 100%' >&2; echo '{put}' ;;\n"
+                           "*) echo 'the stand-in only lists and takes' >&2; exit 2 ;;\n"
+                           "esac\n", encoding="utf-8")
+        program.chmod(0o755)
+    return str(program)
+
+
 def friend_environment(work: Path) -> None:
     """Leaves this process, whose environment its children take, with what a friend's machine would give the program."""
     kept = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
@@ -253,6 +276,7 @@ def friend_environment(work: Path) -> None:
     os.environ["BAGI_PYTHON"] = str(work / "no-python")
     os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
     os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+    os.environ["BAGI_CI"] = stand_in_bagi_ci(work)
     os.environ[android_signing.KEY_DIR_VARIABLE] = str(work / "keys")  # an export of an APK must never meet the person's key
     # What a Mac without MoltenVK or the Vulkan SDK sees: the loader is there, no driver is. A json that lists none leaves SDL without
     # "VK_KHR_surface". A window asked with SDL_WINDOW_VULKAN is then made again without it after a Warning (SDLMainWindow), which the

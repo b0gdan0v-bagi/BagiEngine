@@ -41,6 +41,12 @@
       asset="NewAppPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ProjectsPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="SendProjectPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="AttachPanel" />
     <widget
       type="ViewportWidget">

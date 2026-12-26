@@ -95,10 +95,29 @@ namespace BECore {
         BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
-        /// Opens the project of the folder in the argument in place of this editor, or asks for one and starts the program on it, and closes
-        /// the window that says why it did not. NewAppPanelModel owns both, offered like `project.new`
+        /// With a folder in the argument opens its project in place of this editor (NewAppPanelModel, as is the window that says why it did
+        /// not); with none opens the dialog of the projects (ProjectsPanelModel). Offered like `project.new`
         BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
+        /// Opens or refreshes the dialog of the projects, and closes it. `project.lists.openLocal` starts the program on the folder in the
+        /// argument (ProjectsPanelModel); `project.lists.folder` asks for a folder with the system dialog instead (NewAppPanelModel)
+        BE_EDITOR_COMMAND(kProjectLists, "project.lists", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsClose, "project.lists.close", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsFolder, "project.lists.folder", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsOpenLocal, "project.lists.openLocal", CATEGORY = File);
+        /// Of the sent projects (ProjectsPanelModel): `openBuild` downloads and opens the project named in the argument, `refresh` asks for
+        /// the list again, `cancel` stops a download. `project.fetch` downloads the project of the argument and opens nothing. The two that
+        /// download need `bagi-ci` (EditorHost.h)
+        BE_EDITOR_COMMAND(kProjectListsOpenBuild, "project.lists.openBuild", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsRefresh, "project.lists.refresh", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsCancel, "project.lists.cancel", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectFetch, "project.fetch", CATEGORY = File);
+        /// Opens the dialog that sends a project folder to the builds (SendProjectPanelModel): the folder of the argument, else the open
+        /// project. `start`, `cancel` and `close` are the dialog's buttons. Opening and sending need `bagi-ci` (EditorHost.h)
+        BE_EDITOR_COMMAND(kProjectSend, "project.send", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendStart, "project.send.start", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendCancel, "project.send.cancel", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectSendClose, "project.send.close", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
         BE_EDITOR_COMMAND(kHelpOpenRelease, "help.openRelease", CATEGORY = File);
         /// The next step of the program's own update, and the end of the one that runs (AppUpdate/CLAUDE.md). MainMenuModel owns both

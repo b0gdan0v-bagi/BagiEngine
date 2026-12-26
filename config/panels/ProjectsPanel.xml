@@ -1,0 +1,58 @@
+<?xml version="1.0"?>
+<PanelAsset id="Projects" title="Projects" command="project.lists" open="true" window="Dialogs">
+  <sources>
+    <item name="projects" model="ProjectsPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelPopup" id="dialog" title="Projects" open="projects.open" closeCommand="project.lists.close">
+      <elements>
+        <element type="PanelSeparator" id="localTitle" title="On this computer"/>
+        <element type="PanelChild" id="localBox" width="72" height="10">
+          <elements>
+            <element type="PanelText" id="noLocal" text="No project yet" style="Disabled" visible="projects.noLocal"/>
+            <element type="PanelTable" id="local" source="projects.local" header="false" visible="!projects.noLocal">
+              <columns>
+                <item type="Button" id="openLocal" icon="folder-open" tooltip="Open this project in a new window of this program" command="project.lists.openLocal" argument="folder" enableField="canOpen"/>
+                <item type="Button" id="getNewer" icon="download" tooltip="Get the newer one: download it into a new folder, this one stays as it is" command="project.lists.openBuild" argument="project" enableField="canGetNewer"/>
+                <item type="Button" id="sendLocal" icon="upload" tooltip="Send this project to builds" command="project.send" argument="folder" enableField="canSend"/>
+                <item type="Text" id="name" field="name" styleField="style" tooltipField="folder"/>
+                <item type="Text" id="folder" field="folder" styleField="style"/>
+                <item type="Text" id="mark" field="mark" styleField="style"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelSeparator" id="buildsTitle" title="In builds"/>
+        <element type="PanelChild" id="buildsBox" width="72" height="10">
+          <elements>
+            <element type="PanelText" id="buildsLine" bind="projects.buildsLine" style="Disabled" wrap="true" visible="projects.hasBuildsLine"/>
+            <element type="PanelTable" id="builds" source="projects.builds" visible="projects.hasBuilds">
+              <columns>
+                <item type="Button" id="openBuild" icon="folder-open" tooltip="Download when it is not here, and open it in a new window of this program" command="project.lists.openBuild" argument="project"/>
+                <item type="Button" id="fetch" icon="download" tooltip="Download it without opening" command="project.fetch" argument="project"/>
+                <item type="Text" id="project" title="Project" field="project" styleField="style"/>
+                <item type="Text" id="madeAt" title="Sent (UTC)" field="madeAt"/>
+                <item type="Text" id="machine" title="Computer" field="machine"/>
+                <item type="Text" id="note" title="Note" field="note" tooltipField="note"/>
+                <item type="Text" id="engineVersion" title="Engine" field="engineVersion"/>
+                <item type="Text" id="mark" title="" field="mark" styleField="style"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelProgress" id="progress" bind="projects.progress" visible="projects.busy"/>
+        <element type="PanelText" id="status" bind="projects.status" wrap="true" visible="projects.hasStatus"/>
+        <element type="PanelText" id="ready" bind="projects.ready" style="Disabled" wrap="true" visible="projects.hasReady"/>
+        <element type="PanelText" id="error" bind="projects.error" style="Error" wrap="true" visible="projects.hasError"/>
+        <element type="PanelRow" id="buttons">
+          <elements>
+            <element type="PanelButton" id="openFolder" text="Open folder..." command="project.lists.folder" tooltip="Choose the folder of a project that is not in the list"/>
+            <element type="PanelButton" id="refresh" icon="refresh-cw" text="Refresh" command="project.lists.refresh" tooltip="Ask for the sent projects again"/>
+            <element type="PanelButton" id="cancel" icon="x" text="Cancel download" command="project.lists.cancel" visible="projects.busy"/>
+            <element type="PanelButton" id="close" text="Close" command="project.lists.close"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>
