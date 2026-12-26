@@ -18,9 +18,11 @@ namespace BECore {
         /// The folder of the editor's package, `<bundle>.app/Contents/Resources`
         Path package;
         Path project;
-        /// Empty: `<project>/dist/<Name>-app`, `<Name>-web-release` for the web. A relative one is below the working folder
+        /// Empty: `<project>/dist/<Name>-app`, `<Name>-web-release` for the web, `<Name>-android-release` for Android. A relative one is below
+        /// the working folder
         Path output;
-        /// Which export it is: the app of `PlanExportApp`, or the page of `PlanExportWeb` (`ExportWeb.h`)
+        /// Which export it is: the app of `PlanExportApp`, the page of `PlanExportWeb` (`ExportWeb.h`) or the APK of `PlanExportAndroid`
+        /// (`ExportAndroid.h`)
         ExportPlatform platform = ExportPlatform::Desktop;
         /// The folder of the person's signing key, which no export removes. Empty: `GetExportKeyFolder`
         Path keyFolder = {};

@@ -15,6 +15,13 @@ namespace BECore {
     inline constexpr StringView kExportKeyName = "key.pk8";
     inline constexpr StringView kExportCertificateName = "cert.pem";
 
+    /// Whether this system makes a key and signs with it
+#ifdef PLATFORM_MACOS
+    inline constexpr bool kExportCanSign = true;
+#else
+    inline constexpr bool kExportCanSign = false;
+#endif
+
     /// Where the key lies, or will: the folder kExportKeyDirVariable names, else the one in the person's data. Empty when the system names no home
     [[nodiscard]] Path GetExportKeyFolder();
 

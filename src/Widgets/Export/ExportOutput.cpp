@@ -34,13 +34,6 @@ namespace BECore {
             return false;
         }
 
-        /// Whether @p path is @p folder or lies below it, also under another spelling of it (a link, another letter case)
-        bool IsWithin(const Path& path, const Path& folder) {
-            const Path target = CanonicalOr(folder);
-            // As written finds a link that lies in the folder, resolved one that leads into it from outside
-            return IsBelow(path, target) || IsBelow(CanonicalOr(path), target);
-        }
-
         /// A folder the export may delete: missing, empty, or a package (it has the marker)
         ExportOutcome CheckReplaceable(const Path& folder) {
             if (IsSymbolicLink(folder.View())) {
@@ -86,6 +79,12 @@ namespace BECore {
         return canonical ? Path(eastl::move(*canonical)) : path;
     }
 
+    bool IsExportWithin(const Path& path, const Path& folder) {
+        const Path target = CanonicalOr(folder);
+        // As written finds a link that lies in the folder, resolved one that leads into it from outside
+        return IsBelow(path, target) || IsBelow(CanonicalOr(path), target);
+    }
+
     std::expected<Path, String> ResolveExportOutput(const Path& requested, const Path& defaultFolder, const Path& project, const PackagedContentRoots& roots, const Path& bundle,
                                                     const Path& keyFolder) {
         Path raw = requested.Empty() ? defaultFolder : requested;
@@ -113,21 +112,21 @@ namespace BECore {
             if (root->Empty()) {
                 continue;
             }
-            if (IsWithin(CanonicalOr(*root), output)) {
+            if (IsExportWithin(CanonicalOr(*root), output)) {
                 return std::unexpected(Format("'{}' is or contains '{}': choose a folder of its own", output.View(), root->View()));
             }
             for (const StringView mount : kExportContentMounts) {
-                if (IsWithin(output, *root / mount)) {
+                if (IsExportWithin(output, *root / mount)) {
                     return std::unexpected(Format("'{}' is inside the content folder '{}'", output.View(), (*root / mount).View()));
                 }
             }
         }
-        if (IsWithin(output, bundle)) {
+        if (IsExportWithin(output, bundle)) {
             return std::unexpected(Format("'{}' is inside the editor itself ('{}')", output.View(), bundle.View()));
         }
         const Path keys = keyFolder.Empty() ? GetExportKeyFolder() : keyFolder;
         for (const Path& folder : {output, Sibling(output, kPartialSuffix), Sibling(output, kPreviousSuffix)}) {
-            if (!keys.Empty() && IsWithin(keys, folder)) {
+            if (!keys.Empty() && IsExportWithin(keys, folder)) {
                 return std::unexpected(
                     Format("the signing key cannot lie in the output folder: {} is inside {}, which the export removes ({} names it)", keys.View(), folder.View(), kExportKeyDirVariable));
             }

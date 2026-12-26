@@ -60,6 +60,8 @@ The same output with no Android SDK, NDK or JDK. The player file (its engine ver
 - Neither file may lie in the output folder or its partial and previous siblings, which the export removes: it is refused there.
 - `release` only, since the libraries of the player are release ones; there is no Android build, so no `--preset`.
 
+A package of the editor makes the same APK with no script (`ExportAndroid` of `src/Widgets/Export/`, "The APK"); `tests/android_bundle_cases.json` holds both to the same bundle index and stamp.
+
 ## The warning about touch
 
 A phone gives a project its screen and nothing else, so the export warns, on one `warning:` line with their names, of actions and axes no finger can give (`touch_controls.py`, over the staged copy; cases `tests/touch_cases.json`, which `ExportTouch` of the editor follows too). It never stops the export. A finger is the left mouse button: an action with a `mouse="left"` row in the map in force has a touch form, an axis never has.

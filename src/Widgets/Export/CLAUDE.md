@@ -1,6 +1,6 @@
 # Export
 
-The editor's side of the export, desktop and web. The work (build, package, cancel of the build, serving a web package) is `tools/export/export.py`; the editor starts it, reads its output and shows it. Only a package of the editor that has no script does a part of it itself. Read `tools/export/CLAUDE.md` first: the command line, the output lines and the exit codes are written twice, there and here. Editor only (`.claude/rules/widgets-module.md`).
+The editor's side of the export: desktop, web and Android. The work (build, package, cancel of the build, serving a web package) is `tools/export/export.py`; the editor starts it, reads its output and shows it. Only a package of the editor that has no script does a part of it itself. Read `tools/export/CLAUDE.md` first: the command line, the output lines and the exit codes are written twice, there and here. Editor only (`.claude/rules/widgets-module.md`).
 
 | File | What |
 |------|------|
@@ -13,6 +13,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportStreamed.{h,cpp}` | what a project's web page publishes beside itself: the files of its `streamed/` folders, their index and the refusal of a scene that names one; no ImGui |
 | `ExportWebApp.{h,cpp}` | the project's `web/app.json`, and the web app manifest and icons of its page; no ImGui |
 | `ExportWeb.{h,cpp}` | the web page a package of the editor makes of a project from the player it carries ("The export without the script"); no ImGui |
+| `ExportAndroid.{h,cpp}` | the APK a package of the editor makes of a project from the ready Android player it carries ("The APK"); no ImGui |
 | `ExportAndroidProject.{h,cpp}` | what a project says about its APK: `android/app.json`, `android/icon.png` and the Android section of `permissions.json` (`android_project.py`, `app_permissions.py`); no ImGui |
 | `ExportAndroidManifest.{h,cpp}` | the binary manifest of the ready Android player, read, written and rewritten for a project, byte for byte as `android_manifest.py`; no ImGui |
 | `ExportApkFile.{h,cpp}` | an APK written, aligned and signed (Signature Scheme v2) as `apk_file.py` does (`tools/export/android/CLAUDE.md`, "An APK written by the export's own code"); no ImGui |
@@ -36,7 +37,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 ## The export without the script
 
-A package makes a project folder into its macOS app (`ExportApp`) or its web page (`ExportWeb`; `ExportAppRequest::platform`) out of its own files, for a machine with no compiler and no Python. The plan (`PlanExportApp`, `PlanExportWeb`; main thread) finds everything that can be refused and writes nothing; the run only reads and writes files and runs `chmod`, `codesign` and `ditto`, so a worker thread may do it.
+A package makes a project folder into its macOS app (`ExportApp`), its web page (`ExportWeb`) or its APK (`ExportAndroid`), as `ExportAppRequest::platform` says, out of its own files, for a machine with no compiler and no Python. The plan (`PlanExportApp`, `PlanExportWeb`, `PlanExportAndroid`; main thread) finds everything that can be refused and writes nothing; the run only reads and writes files and runs `chmod`, `codesign` and `ditto`, so a worker thread may do it.
 
 ### The app
 
@@ -51,6 +52,13 @@ A package makes a project folder into its macOS app (`ExportApp`) or its web pag
 - **Shared with the script, and changed together with it** (`web_project.py`): what the pack holds and leaves out, the config rewrite, the title, `manifest.json`, the marker and what the zip holds.
 - **Where it differs:** no migration and no cook, so a project with shaders of its own is refused (a build of the engine exports it); `index.html` gets no compressed copies, so those of the player are removed.
 - The page is put together in a folder below `.partial` and zipped alone, then moved up beside the marker: the zip then holds `index.html` at its root and neither the marker nor itself.
+
+### The APK
+
+- **From the package:** `android-player/` (`tools/export/android/CLAUDE.md`, "The ready player"): the APK's parts, the engine's content, its cooked shaders and the phone's settings (`FindExportAndroidPlayer`: of this engine version and whole). No SDK, no JDK and no tool of the system runs. The signing key is the person's, the same files the script uses (`ExportSigningKey`).
+- **Shared with the script, and changed together with it** (`android_project.py`, `android_apk.py`): the settings, the rewritten manifest, the icons, the content bundle with its index and stamp (`tests/android_bundle_cases.json` of `tools/export/` holds both), the APK's bytes, the warning about touch, the marker and the lines.
+- **Where it differs:** no migration and no cook (a project with shaders of its own is refused), no second check of the notices, version code 1 unless `android/app.json` says one, the steps are `bundle`, `key` and `package`, and the content is read from the project itself, where the script reads a staged copy.
+- The plan rewrites the manifest, since only that sees a permission the player declares itself.
 
 ### Running
 
@@ -107,4 +115,4 @@ A package makes a project folder into its macOS app (`ExportApp`) or its web pag
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill, the package's page server over a real socket), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAndroidProjectTest`, `ExportTouchTest` and `ExportAndroidManifestTest` (the cases of an APK shared with the script; damaged manifests), `ExportSigningKeyTest` (the forms of a key in temp folders, never the person's; a real key on macOS; the output folder that would remove one), `ExportApkFileTest` (the APK read back as a phone does; the shared cases of the script), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportWebTest` (the web page over a fake player and fake tools, the shared streamed cases read back from the pack), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill, the package's page server over a real socket), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAndroidProjectTest`, `ExportTouchTest` and `ExportAndroidManifestTest` (the cases of an APK shared with the script; damaged manifests), `ExportAndroidTest` (the APK over a made-up player and a temp key folder, the refusals, the shared cases of the bundle), `ExportSigningKeyTest` (the forms of a key in temp folders, never the person's; a real key on macOS; the output folder that would remove one), `ExportApkFileTest` (the APK read back as a phone does; the shared cases of the script), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportWebTest` (the web page over a fake player and fake tools, the shared streamed cases read back from the pack), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.

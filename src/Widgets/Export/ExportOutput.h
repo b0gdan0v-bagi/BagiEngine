@@ -32,6 +32,9 @@ namespace BECore {
     /// @p path with its links resolved, as it is when that cannot be done
     [[nodiscard]] Path CanonicalOr(const Path& path);
 
+    /// Whether @p path is @p folder or lies below it, also under another spelling of it (a link, another letter case)
+    [[nodiscard]] bool IsExportWithin(const Path& path, const Path& folder);
+
     /**
      * @brief The canonical folder an export replaces: @p requested, else @p defaultFolder. A relative one is below the working folder.
      *

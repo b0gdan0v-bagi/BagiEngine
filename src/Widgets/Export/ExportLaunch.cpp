@@ -6,6 +6,7 @@
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
+#include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportWeb.h>
 #if BE_WITH_REMOTE_CONTROL
@@ -186,6 +187,13 @@ namespace BECore {
                     }
                     return StartOnThread([this, plan = std::move(*page)](File& file, const std::atomic<bool>& cancel) { return RunExportWeb(plan, file, _runTool, cancel); }, log);
                 }
+                if (request.platform == ExportPlatform::Android) {
+                    auto apk = PlanExportAndroid(request);
+                    if (!apk) {
+                        return std::unexpected(std::move(apk.error()));
+                    }
+                    return StartOnThread([this, plan = std::move(*apk)](File& file, const std::atomic<bool>& cancel) { return RunExportAndroid(plan, file, _runTool, cancel); }, log);
+                }
                 auto app = PlanExportApp(request);
                 if (!app) {
                     return std::unexpected(std::move(app.error()));
@@ -277,7 +285,7 @@ namespace BECore {
         } else {
             arguments.emplace_back("--project");
             arguments.emplace_back(request.project.data(), request.project.size());
-            // A project's web page is no app: the script makes it from the folder alone
+            // A project's web page and APK are no desktop app: the script makes each from the folder alone
             if (request.platform == ExportPlatform::Desktop) {
                 arguments.emplace_back("--app");
                 arguments.emplace_back("--play");
@@ -285,9 +293,9 @@ namespace BECore {
         }
         arguments.emplace_back("--config");
         arguments.emplace_back(request.config == ExportConfig::Release ? "release" : "debug");
-        if (request.platform == ExportPlatform::Web) {
+        if (request.platform != ExportPlatform::Desktop) {
             arguments.emplace_back("--platform");
-            arguments.emplace_back("web");
+            arguments.emplace_back(request.platform == ExportPlatform::Web ? "web" : "android");
         }
         if (!request.outputDirectory.empty()) {
             arguments.emplace_back("--out");
