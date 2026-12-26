@@ -96,6 +96,17 @@ namespace BECore {
         return true;
     }
 
+    void SceneManager::TakeScenes(SceneManager& from) {
+        BE_MEM_TAG(Scene);
+        const PoolString shown = _activeScene != nullptr ? _activeScene->GetName() : PoolString();
+        Activate(nullptr);
+        // Held to the end: the old scenes die once the list holds the new ones
+        const Vector<IntrusivePtr<Scene>> old = std::exchange(_scenes, std::exchange(from._scenes, {}));
+        from._activeScene = nullptr;
+        Scene* const same = shown.Empty() ? nullptr : GetSceneByName(shown);
+        Activate(same != nullptr || _scenes.empty() ? same : _scenes[0].Get());
+    }
+
     void SceneManager::ClearEditorFlags() {
         for (const auto& scene : _scenes) {
             if (scene) {

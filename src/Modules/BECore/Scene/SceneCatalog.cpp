@@ -8,6 +8,7 @@
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -120,6 +121,28 @@ namespace BECore {
         }
         ScenesRestoredEvent::Emit();
         return complete;
+    }
+
+    bool ReloadScenesFromConfig(SceneManager& scenes) {
+        NodeFileImages& images = CoreManager::GetNodeFileImages();
+        Vector<NodeFileImages::Change> changes;
+        images.CollectChanges(changes);
+        images.Take(eastl::move(changes));
+        const IntrusivePtr<SceneManager> fresh = LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), images);
+        if (fresh->GetScenes().empty()) {
+            return false;
+        }
+
+        Vector<uint64_t> old;
+        for (const IntrusivePtr<Scene>& scene : scenes.GetScenes()) {
+            CollectRuntimeIds(scene->GetRootNode(), old);
+        }
+        ScenesWillRestoreEvent::Emit();
+        CoreManager::GetDrawWriteLedger().Forget(Span<const uint64_t>(old.data(), old.size()));
+        CoreManager::GetSceneEditHistory().Clear();
+        scenes.TakeScenes(*fresh);
+        ScenesRestoredEvent::Emit();
+        return true;
     }
 
     bool ReloadSceneFromConfig(SceneManager& scenes, PoolString name) {

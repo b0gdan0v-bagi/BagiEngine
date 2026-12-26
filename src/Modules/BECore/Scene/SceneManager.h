@@ -46,6 +46,13 @@ namespace BECore {
          */
         bool RemoveScene(Scene& scene);
 
+        /**
+         * @brief Takes every scene of @p from, which is left empty, in place of the ones here, which die
+         *
+         * The scene of the active one's name is active afterwards, else the first. For a reload of the whole file.
+         */
+        void TakeScenes(SceneManager& from);
+
         /// Scene::ClearEditorFlags() of every loaded scene, the inactive ones too. The scene editor calls it when it goes away
         void ClearEditorFlags();
 

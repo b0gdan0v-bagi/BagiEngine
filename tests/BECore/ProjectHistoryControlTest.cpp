@@ -1,0 +1,327 @@
+// The restore points of a project in the running editor: when a call of a control client makes one, and what a restore under the editor leaves.
+
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneCatalog.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Widgets/Feedback/ProjectHistoryControl.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kScript = "assets/scripts/a.luau";
+        constexpr StringView kSceneFile = "config/SceneConfig.xml";
+
+        class ProjectHistoryControlTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _folder = TestTempDirectory("BagiEngineProjectHistoryControlTest");
+                RemoveDirectory(_folder);
+                _project = _folder / "project";
+                WriteFile(_project / "project.xml", R"(<project name="Test" startScene="Main"/>)");
+                WriteFile(_project / kSceneFile, SceneText(R"(<scene type="Scene" name="Main"><nodes><node name="Board"/></nodes></scene>)"));
+                WriteFile(_project / kScript, "return {}");
+                WriteFile(_folder / "root" / "config" / "Empty.xml", "<root/>");
+                _fileSystem.AddContentRoot(_folder / "root");
+                ASSERT_TRUE(_fileSystem.SetProjectFolder(_project).has_value());
+                _fileSystem.Initialize();
+
+                auto configs = MakeUnique<ConfigManager>(_fileSystem);
+                configs->Initialize();
+                _engineConfigs = EngineEnvironment::UseConfigManager(std::move(configs));
+                _scenes = LoadSceneManagerFromConfig(CoreManager::GetConfigManager(), _fileSystem);
+                _scenes->Initialize();
+                _scenes->SetActiveScene("Main"_intern);
+                EngineEnvironment::UseSceneManager(_scenes);
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().BeginEditing();
+
+                _agent = _service.OpenLocalClient("agent");
+                RegisterControlBuiltins(_service);
+                RegisterHandlers();
+                _session.Connect(_service, _fileSystem);
+                RegisterProjectHistoryControl(_service, _session);
+            }
+
+            void TearDown() override {
+                UnregisterProjectHistoryControl(_service);
+                _session.Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().Reset();
+                EngineEnvironment::UseSceneManager({});
+                _scenes.Reset();
+                static_cast<void>(EngineEnvironment::UseConfigManager(std::move(_engineConfigs)));
+                RemoveDirectory(_folder);
+            }
+
+            static String SceneText(StringView scenes, uint32_t version = kContentVersion) {
+                return Format(R"(<SceneManager contentVersion="{}"><scenes>{}</scenes></SceneManager>)", version, scenes);
+            }
+
+            void RegisterHandlers() {
+                const auto write = [this](JsonView params) { WriteFile(_project / *GetParamString(params, "path"), *GetParamString(params, "text")); };
+                _service.RegisterHandler("write_file", [write](ControlCall& call) {
+                    write(call.Params());
+                    call.ReplyEmpty();
+                });
+                _service.RegisterHandler("write_later", [write](ControlCall& call) {
+                    call.DeferFrames(1, [write](ControlCall& later) {
+                        write(later.Params());
+                        later.ReplyEmpty();
+                    });
+                });
+                _service.RegisterHandler("quiet_write", [write](ControlCall& call) {
+                    write(call.Params());
+                    call.ReplyEmpty();
+                });
+                _service.DescribeMethod("quiet_write", {"", {}, /*quiet=*/true});
+                _service.RegisterHandler("delete_file", [this](ControlCall& call) {
+                    ASSERT_TRUE(RemoveFile((_project / *GetParamString(call.Params(), "path")).View()).has_value());
+                    call.ReplyEmpty();
+                });
+                _service.RegisterHandler("script_reload", [this](ControlCall& call) {
+                    ++_scriptReloads;
+                    call.ReplyEmpty();
+                });
+                RegisterSceneSaveControl(_service, [this] { return _scenes->GetActiveScene(); }, [] { return &CoreManager::GetConfigManager(); });
+            }
+
+            /// The call of the client `agent`, answered at once
+            ControlReply Call(StringView method, StringView params = {}) {
+                ControlReply reply;
+                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _agent);
+                _service.Drain();
+                return reply;
+            }
+
+            static String WriteParams(StringView path, StringView text) {
+                String params;
+                JsonWriter writer(params);
+                writer.BeginObject();
+                writer.Member("path", path);
+                writer.Member("text", text);
+                writer.EndObject();
+                return params;
+            }
+
+            void AgentWrites(StringView path, StringView text) {
+                const ControlReply reply = Call("write_file", WriteParams(path, text));
+                ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            }
+
+            [[nodiscard]] Vector<ProjectPoint> Points() {
+                const ProjectHistory* const history = _session.FindHistory();
+                EXPECT_NE(history, nullptr);
+                auto points = history != nullptr ? history->Points() : std::unexpected(String("off"));
+                EXPECT_TRUE(points.has_value());
+                return points ? std::move(*points) : Vector<ProjectPoint>();
+            }
+
+            [[nodiscard]] uint64_t Newest() {
+                return Points().front().number;
+            }
+
+            [[nodiscard]] String Text(StringView path) {
+                const auto text = ReadTextFile((_project / path).View());
+                return text ? *text : String("<missing>");
+            }
+
+            ControlReply Restore(uint64_t point) {
+                return Call("project_restore", Format(R"({{"point":{}}})", point));
+            }
+
+            [[nodiscard]] bool HasNode(StringView scene, StringView node) {
+                Scene* const found = _scenes->GetSceneByName(PoolString::Intern(scene));
+                return found != nullptr && FindNodeBelow(found->GetRootNode(), String(node).c_str()) != nullptr;
+            }
+
+            Path _folder;
+            Path _project;
+            FileSystem _fileSystem;
+            UniquePtr<ConfigManager> _engineConfigs;
+            IntrusivePtr<SceneManager> _scenes;
+            ControlService _service;
+            ProjectHistorySession _session;
+            IntrusivePtr<ControlClient> _agent;
+            size_t _scriptReloads = 0;
+        };
+
+        TEST_F(ProjectHistoryControlTest, ActingCallLeavesAPointOfItsClient) {
+            WriteFile(_project / "notes.txt", "by the person's own tools");
+            AgentWrites(kScript, "return { speed = 1 }");
+
+            const Vector<ProjectPoint> points = Points();
+            ASSERT_EQ(points.size(), 3u);
+            EXPECT_STREQ(points[0].author.c_str(), "agent");
+            EXPECT_STREQ(points[0].label.c_str(), "write_file assets/scripts/a.luau");
+            ExpectTexts(points[0].changed, {kScript});
+            EXPECT_TRUE(points[1].author.empty()) << "what changed outside a call is nobody's";
+            ExpectTexts(points[1].added, {"notes.txt"});
+        }
+
+        TEST_F(ProjectHistoryControlTest, QuietAndEngineCallsMakeNone) {
+            const size_t before = Points().size();
+            ASSERT_TRUE(Call("quiet_write", WriteParams(kScript, "return { a = 1 }")).IsOk());
+            ASSERT_TRUE(CallControlText(_service, 2, "write_file", WriteParams(kScript, "return { b = 1 }")).IsOk());
+            EXPECT_EQ(Points().size(), before);
+        }
+
+        TEST_F(ProjectHistoryControlTest, BatchAndDeferredCallsKeepTheirAuthor) {
+            ASSERT_TRUE(Call("batch", Format(R"({{"calls":[{{"method":"write_file","params":{}}}]}})", WriteParams(kScript, "return { batch = 1 }"))).IsOk());
+            EXPECT_STREQ(Points().front().author.c_str(), "agent");
+            EXPECT_STREQ(Points().front().label.c_str(), "write_file assets/scripts/a.luau");
+
+            ControlReply reply;
+            _service.Post(MakeRequestText(3, "write_later", WriteParams(kScript, "return { later = 1 }")), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _agent);
+            _service.Drain();
+            const uint64_t before = Newest();
+            _service.EndFrame();
+            ASSERT_TRUE(reply.IsOk());
+            EXPECT_EQ(Newest(), before + 1);
+            EXPECT_STREQ(Points().front().author.c_str(), "agent");
+        }
+
+        TEST_F(ProjectHistoryControlTest, RestoreBringsBackAWrittenAndADeletedScript) {
+            const uint64_t opened = Newest();
+            AgentWrites(kScript, "return { broken");
+            ASSERT_TRUE(Call("delete_file", Format(R"({{"path":"{}"}})", kScript)).IsOk());
+
+            const ControlReply restored = Restore(opened);
+            ASSERT_TRUE(restored.IsOk()) << restored.ErrorMessage().c_str();
+            EXPECT_STREQ(Text(kScript).c_str(), "return {}");
+            EXPECT_STREQ(Points().front().author.c_str(), "agent");
+            _service.Drain();
+            EXPECT_EQ(_scriptReloads, 1u);
+        }
+
+        TEST_F(ProjectHistoryControlTest, SaveAfterARestoreWritesNothingOfTheUndoneState) {
+            const uint64_t opened = Newest();
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            Scene& scene = Require(_scenes->GetActiveScene());
+            history.Bind(scene);
+            ASSERT_TRUE(history.RenameNode(scene, Require(FindNodeBelow(scene.GetRootNode(), "Board")), "Renamed"_intern));
+            ASSERT_TRUE(Call("scene_save").IsOk());
+            ASSERT_TRUE(Text(kSceneFile).find("Renamed") != String::npos);
+            history.MarkSaved();
+
+            ASSERT_TRUE(Restore(opened).IsOk());
+            EXPECT_TRUE(HasNode("Main", "Board"));
+            EXPECT_FALSE(HasNode("Main", "Renamed"));
+            EXPECT_FALSE(history.IsDirty());
+            ASSERT_TRUE(Call("scene_save").IsOk());
+            EXPECT_EQ(Text(kSceneFile).find("Renamed"), String::npos);
+            EXPECT_NE(Text(kSceneFile).find("Board"), String::npos);
+        }
+
+        TEST_F(ProjectHistoryControlTest, RestoreFollowsASceneThatWasAdded) {
+            const uint64_t opened = Newest();
+            AgentWrites(kSceneFile, SceneText(R"(<scene type="Scene" name="Main"/><scene type="Scene" name="Extra"/>)"));
+            CoreManager::GetConfigManager().TakeInFile(kSceneFile);
+            ASSERT_TRUE(ReloadScenesFromConfig(*_scenes));
+            ASSERT_NE(_scenes->GetSceneByName("Extra"_intern), nullptr);
+            _scenes->SetActiveScene("Extra"_intern);
+
+            ASSERT_TRUE(Restore(opened).IsOk());
+            EXPECT_EQ(_scenes->GetSceneByName("Extra"_intern), nullptr);
+            ASSERT_NE(_scenes->GetActiveScene(), nullptr);
+            EXPECT_EQ(_scenes->GetActiveScene()->GetName(), "Main"_intern);
+            EXPECT_TRUE(HasNode("Main", "Board"));
+        }
+
+        TEST_F(ProjectHistoryControlTest, RestoreIsRefusedWhileItWouldBeUndoneBySave) {
+            const uint64_t opened = Newest();
+            AgentWrites(kScript, "return { kept = 1 }");
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            Scene& scene = Require(_scenes->GetActiveScene());
+            history.Bind(scene);
+
+            history.BeginGroup(scene, "open");
+            EXPECT_STREQ(Restore(opened).ErrorCode().c_str(), "edit_open");
+            static_cast<void>(history.EndGroup());
+
+            ASSERT_TRUE(history.RenameNode(scene, Require(FindNodeBelow(scene.GetRootNode(), "Board")), "Unsaved"_intern));
+            EditorDocuments& documents = CoreManager::GetEditorDocuments();
+            const EditorDocumentsHandle dirty = documents.Add([](Vector<EditorDocumentState>& out) { out.push_back({.id = "library:test", .dirty = true}); });
+            EXPECT_STREQ(Restore(opened).ErrorCode().c_str(), "unsaved_changes");
+
+            CoreManager::GetPlaySession().Reset();  // a session that plays
+            EXPECT_STREQ(Restore(opened).ErrorCode().c_str(), "restore_blocked");
+            EXPECT_STREQ(Text(kScript).c_str(), "return { kept = 1 }");
+        }
+
+        TEST_F(ProjectHistoryControlTest, WithoutAProjectThereIsNoHistory) {
+            FileSystem plain;
+            plain.AddContentRoot(_folder / "root");
+            plain.Initialize();
+            _session.Connect(_service, plain);
+
+            EXPECT_STREQ(Call("project_history").ErrorCode().c_str(), "no_history");
+            EXPECT_STREQ(Restore(1).ErrorCode().c_str(), "no_history");
+        }
+
+        TEST_F(ProjectHistoryControlTest, OlderContentIsMigratedAndNewerIsRefused) {
+            const String older = SceneText(R"(<scene type="Scene" name="Main"/>)", 1);
+            const String newer = SceneText(R"(<scene type="Scene" name="Main"/>)", kContentVersion + 1);
+            const String current = SceneText(R"(<scene type="Scene" name="Main"><nodes><node name="Now"/></nodes></scene>)");
+            AgentWrites(kSceneFile, older);
+            const uint64_t ofOlder = Newest();
+            AgentWrites(kSceneFile, newer);
+            const uint64_t ofNewer = Newest();
+            AgentWrites(kSceneFile, current);
+
+            EXPECT_STREQ(Restore(ofNewer).ErrorCode().c_str(), "restore_failed");
+            EXPECT_STREQ(Text(kSceneFile).c_str(), current.c_str());
+
+            const ControlReply restored = Restore(ofOlder);
+            ASSERT_TRUE(restored.IsOk()) << restored.ErrorMessage().c_str();
+            EXPECT_NE(Text(kSceneFile).find(Format("contentVersion=\"{}\"", kContentVersion)), String::npos);
+            EXPECT_FALSE(HasNode("Main", "Now"));
+        }
+
+        TEST_F(ProjectHistoryControlTest, HistoryListsPointsAndTheFilesOfOne) {
+            AgentWrites(kScript, "return { x = 1 }");
+
+            const ControlReply list = Call("project_history", R"({"limit":1})");
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_EQ(IntOf(list.Result(), "total"), Optional<int64_t>(2));
+            EXPECT_EQ(BoolOf(list.Result(), "truncated"), Optional<bool>(true));
+
+            const ControlReply one = Call("project_history", Format(R"({{"point":{}}})", Newest()));
+            ASSERT_TRUE(one.IsOk()) << one.ErrorMessage().c_str();
+            EXPECT_STREQ(StringOf(one.Result(), "author").c_str(), "agent");
+            EXPECT_STREQ(RawOf(one.Result(), "changed").c_str(), R"(["assets/scripts/a.luau"])");
+
+            EXPECT_STREQ(Call("project_history", R"({"point":99})").ErrorCode().c_str(), "unknown_point");
+            EXPECT_STREQ(Restore(99).ErrorCode().c_str(), "unknown_point");
+            EXPECT_STREQ(Call("project_restore", R"({"point":1,"paths":[]})").ErrorCode().c_str(), "invalid_params");
+        }
+
+    }  // namespace
+
+}  // namespace BECore::Tests

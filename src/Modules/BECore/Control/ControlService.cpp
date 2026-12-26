@@ -288,8 +288,30 @@ namespace BECore {
         return description != _descriptions.end() && description->second.movesApp;
     }
 
-    void ControlService::RecordCall(const ControlCall& call, StringView error) {
-        if (error == ControlErrors::kShuttingDown || call.IsQuiet()) {
+    void ControlService::WatchActingCall(ControlCall& call) {
+        ControlCall& outermost = call._outermost != nullptr ? *call._outermost : call;
+        if (!_actingWatch.begin || outermost._watched || call.GetClient() == nullptr) {
+            return;
+        }
+        const auto description = _descriptions.find(call.GetMethod());
+        if (description != _descriptions.end() && description->second.quiet) {
+            return;
+        }
+        outermost._watched = true;
+        outermost._actingMethod = call.GetMethod();
+        outermost._actingParams = call.Params();
+        _actingWatch.begin();
+    }
+
+    void ControlService::RecordCall(ControlCall& call, StringView error) {
+        if (error == ControlErrors::kShuttingDown) {
+            return;
+        }
+        // Set on an outermost call alone, and before the quiet ones return: a `batch` is quiet and its nested calls act
+        if (std::exchange(call._watched, false) && _actingWatch.end) {
+            _actingWatch.end(*call.GetClient(), call._actingMethod, call._actingParams);
+        }
+        if (call.IsQuiet()) {
             return;
         }
         const auto description = _descriptions.find(call.GetMethod());
@@ -581,6 +603,8 @@ namespace BECore {
             return;
         }
 
+        WatchActingCall(call);
+
         // The running handler is moved out of the table: it may register and remove handlers, its own too, and its capture must outlive the call
         const uint64_t generation = entry.generation;
         Handler handler = std::move(entry.handler);
@@ -612,6 +636,7 @@ namespace BECore {
         }
 
         auto nested = MakeUnique<ControlCall>(PassKey<ControlService>{}, *this, String(method), params, outer._client);
+        nested->_outermost = outer._outermost != nullptr ? outer._outermost : &outer;
         InvokeHandler(entry->second, *nested);
         return AwaitNested(outer, nested, onAnswer);
     }

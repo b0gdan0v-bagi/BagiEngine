@@ -12,6 +12,9 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 | `AgentChanges.{h,cpp}` | the cards of what agents changed and the person has not decided on, with Keep and Revert; no ImGui |
 | `AgentChangesView.{h,cpp}` | those cards on screen; ImGui |
 | `AgentChangesControl.{h,cpp}` | `editor_changes` and `editor_change_settle`, the same list for a control client (`.claude/rules/control-editor-api.md`) |
+| `ProjectHistorySession.{h,cpp}` | when the open project's restore points are made, and the restore under the running editor; no ImGui |
+| `ProjectRestoreFollow.{h,cpp}` | what takes the restored files into the running editor; no ImGui |
+| `ProjectHistoryControl.{h,cpp}` | `project_history` and `project_restore` (`.claude/rules/control-editor-api.md`) |
 | `ActivityPanelModel.{h,cpp}` | the model of the Activity panel (`config/panels/ActivityPanel.xml`): the control journal as rows; no ImGui |
 | `UIMotion.{h,cpp}` | what moves by the frame's time: `Fade`, `HoverBlendTable`, the durations; no ImGui |
 | `TouchHighlights.{h,cpp}` | the flashes and the "who changed it" marks of what control API clients touched; no ImGui |
@@ -76,6 +79,16 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 - **On screen** `AgentChangesView` draws the cards in each chat window and, with no chat, in the column's own window (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column"). What is pressed is carried out after the last card, because `Keep` and `Revert` invalidate what `GetGroups()` returned. A file row's path is cut in the middle (`ShortenPathMiddle`) so that the name and the author stay in sight; the tooltip has it whole. A line shows a file through `AssetRevealRequestEvent`, which opens a closed Files panel.
 - `EditorLayoutWidget` connects the list, updates it before the panels are drawn and resets it when it dies, as `TouchHighlights`.
 - `Update` reads the cards only when a history, the active scene, an open group, a remote program, a trial or the file record moved, and reads no content file: it takes `PeekSteps`, so a change of a document's file on disk shows at the next operation on it, which drops the steps.
+
+## Project history
+
+The points themselves are `ProjectHistory` (`BECore/FileSystem/CLAUDE.md`, "Project folder"). `ProjectHistorySession` is the one that makes them in the editor, so the control methods and a panel restore by the same rules.
+
+- **It is on for an open project folder with no content overlay.** An app with sources has git; an overlay takes the writes past the folder. `GetOffReason()` is what a client or a panel says.
+- **A point is made** at the editor's open, around every acting call of a client (`ControlService::SetActingCallWatch`: before it, what changed meanwhile, with no author; after it, with the client and the method) and after a person's save, at the next `Update` so that all files of a save are one point. Never per frame: each is a scan of the project.
+- **A restore is refused** while something would write the undone state back or cannot take it in: a Play, an attached program, an open edit group, any unsaved document. Content newer than the editor reads is undone again; older content is migrated, as at the open of a project.
+- **What follows a restore** (`TakeInRestoredFiles`) does not wait for a file watch, which may be off: cached assets, configs, the services that hold a copy of one, scripts (`script_reload`) and, when `SceneConfig` or a node file changed, the whole scene list anew with the scene history emptied. Something that holds a copy of a project file and hears no `ConfigChangedEvent` gets a line there.
+- Tests: `ProjectHistoryControlTest`.
 
 ## Motion
 

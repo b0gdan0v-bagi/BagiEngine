@@ -184,7 +184,12 @@ namespace BECore {
         bool _capturing = false;  // the answer goes to _captured, not to _reply
         bool _quiet = false;      // MarkQuiet()
         Optional<ControlAnswer> _captured;
-        uint64_t _touchedNode = 0;  // the first node the call reported (ControlService::ReportTouch), for its journal entry
+        uint64_t _touchedNode = 0;          // the first node the call reported (ControlService::ReportTouch), for its journal entry
+        ControlCall* _outermost = nullptr;  // of a nested call: the posted one it runs inside, which lives longer
+        // Of an outermost call between the two ends of ControlService::SetActingCallWatch(): the first acting method it ran
+        bool _watched = false;
+        String _actingMethod;
+        JsonView _actingParams = EmptyParamsView();
     };
 
 }  // namespace BECore

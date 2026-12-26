@@ -574,6 +574,28 @@ namespace BECore {
         return {};
     }
 
+    void ConfigManager::TakeInFile(StringView virtualPath) {
+        const StringView extension = PathExtension(virtualPath);
+        if (!PathIsUnder(virtualPath, PoolString(MountPoints::config).ToStringView()) || (extension != kXmlExtension && extension != kBinaryExtension)) {
+            return;
+        }
+        FileChange change{PoolString::Intern(virtualPath)};
+        const PoolString name = FindConfigByVirtualPath(virtualPath);
+        // Loaded from another file than the one that wins now: that one went, or a file above it came
+        if (!name.Empty() && GetConfigFilePath(name).LexicallyNormal() != GetFileSystem().ResolvePath(virtualPath).LexicallyNormal()) {
+            {
+                LockGuard lock(_writeMutex);
+                _configs.erase(name);
+            }
+            LoadNewConfig(change);
+            if (!HasConfig(name)) {
+                ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Reloaded);
+            }
+            return;
+        }
+        OnFileChanged(change);
+    }
+
     void ConfigManager::OnFileChanged(FileChange& change) {
         const PoolString name = FindConfigByVirtualPath(change.virtualPath.ToStringView());
         if (name.Empty()) {

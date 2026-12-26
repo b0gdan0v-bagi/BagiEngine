@@ -87,7 +87,7 @@ The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `
 
 ## Delete and rename
 
-`AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused with a sentence, the disk unchanged. A delete is permanent.
+`AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused with a sentence, the disk unchanged. It has no undo but the project's history.
 
 - **Which file** (`ResolveContentRootFile`). An asset of a mount point whose top file lies in that mount folder of `GetRootPath()` itself: an app never changes the engine's file, although the engine's checkout lies below the app's root. No symbolic link between the root and the file. Never with a content overlay, which cannot express a removal.
 - **Which kinds.** `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material`, `HeightMap` and `Other`. A config of the mount `config` and a scene file stay: code reads them by name, which no reference check sees. A document of a content root on `assets` is changed as an `Other` file (`AssetChangeKind`); a cooked file and a file of another mount are refused. A `.luau` of `assets/`, which the browser does not list, may go too (`asset_delete`).

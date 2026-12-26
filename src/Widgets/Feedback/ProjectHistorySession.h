@@ -1,0 +1,83 @@
+#pragma once
+
+#include <BECore/Control/ControlTypes.h>
+#include <BECore/FileSystem/ProjectHistory.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/Singleton.h>
+#include <Events/SubscriptionHolder.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    class ControlService;
+    class FileSystem;
+
+    namespace ConfigEvents {
+        struct ConfigChangedEvent;
+    }
+
+    namespace ProjectHistoryErrors {
+        inline constexpr StringView kNoHistory = "no_history";
+        inline constexpr StringView kUnknownPoint = "unknown_point";
+        inline constexpr StringView kUnsavedChanges = "unsaved_changes";
+        /// A Play or an attached program: a restore cannot run now
+        inline constexpr StringView kRestoreBlocked = "restore_blocked";
+        inline constexpr StringView kRestoreFailed = "restore_failed";
+    }  // namespace ProjectHistoryErrors
+
+    /**
+     * @brief The restore points of the open project in the running editor: when they are made, and the way back
+     *
+     * A point is made at Connect(), around every call of a control client that acts (with the client as its author) and after a person's save.
+     */
+    class ProjectHistorySession : public Singleton<ProjectHistorySession>, public SubscriptionHolder {
+    public:
+        ProjectHistorySession() = default;
+
+        /**
+         * @brief Keeps the history of the project folder of @p files, with a first point now, and watches the acting calls of @p service
+         *
+         * With no project folder, or with a content overlay, the history is off and GetOffReason() says why. @p service has to live until Reset().
+         */
+        void Connect(ControlService& service, const FileSystem& files, ProjectHistoryLimits limits = {});
+
+        void Reset();
+
+        /// Once a frame: the point after a person's save, which waits until every file of the save is written and no acting call is under way
+        void Update();
+
+        /// Null while off
+        [[nodiscard]] const ProjectHistory* FindHistory() const {
+            return _history ? &*_history : nullptr;
+        }
+
+        [[nodiscard]] StringView GetOffReason() const {
+            return _offReason;
+        }
+
+        /**
+         * @brief ProjectHistory::Restore() under the running editor, which then takes the files in (ProjectRestoreFollow.h)
+         *
+         * Refused during a Play, with an open edit group, unsaved documents or an attached program, so that no Save writes the undone state back.
+         * Content older than this editor writes is migrated; a point it cannot read is undone again and refused. Not to be called while a scene
+         * updates or draws.
+         */
+        [[nodiscard]] std::expected<ProjectRestore, ControlError> Restore(uint64_t point, Span<const String> paths, StringView author);
+
+    private:
+        void Capture(StringView author, StringView label);
+        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
+
+        /// Why a restore cannot run now
+        [[nodiscard]] Optional<ControlError> FindRestoreRefusal() const;
+
+        ControlService* _service = nullptr;
+        Optional<ProjectHistory> _history;
+        Path _folder;
+        String _offReason{"The editor is not running"};
+        uint32_t _actingCalls = 0;
+        bool _saveSeen = false;
+    };
+
+}  // namespace BECore

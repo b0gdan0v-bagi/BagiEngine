@@ -41,6 +41,8 @@
 #include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/AgentChangesControl.h>
+#include <Widgets/Feedback/ProjectHistoryControl.h>
+#include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -178,12 +180,14 @@ namespace BECore {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
             UnregisterAgentChangesControl(CoreManager::GetControlService());
+            UnregisterProjectHistoryControl(CoreManager::GetControlService());
         }
         if (_dock) {
             _dock->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
         AgentChanges::GetInstance().Reset();
+        ProjectHistorySession::GetInstance().Reset();
         SetActiveEditorLayout(DefaultEditorLayout());
         SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
         ClearPhonePageArea();
@@ -280,6 +284,8 @@ namespace BECore {
                                              &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
                                              []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; }});
         RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());
+        ProjectHistorySession::GetInstance().Connect(CoreManager::GetControlService(), CoreManager::GetFileSystem());
+        RegisterProjectHistoryControl(CoreManager::GetControlService(), ProjectHistorySession::GetInstance());
         _commandControlRegistered = true;
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
         // A guard, so that a script played with unsaved edits hears Back before the question
@@ -585,6 +591,7 @@ namespace BECore {
         // Before the panels that draw them, which come after this widget
         TouchHighlights::GetInstance().Update(ImGui::GetIO().DeltaTime);
         AgentChanges::GetInstance().Update();
+        ProjectHistorySession::GetInstance().Update();
         // Before the panels, which read the current page when they draw their windows
         SyncPhonePages();
         const bool paged = IsPagedLayout(GetActiveEditorLayout());

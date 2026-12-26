@@ -39,6 +39,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 - **`Park(maxSeconds, ready, done)`** waits for `ready()` or the wall-clock limit **without being a barrier**, so its answer may follow later ones (the `id` ties it): the one exception to the order. `CanPark()` is false in a `batch` call.
 - Stop the transport before `Shutdown()`, which answers everything pending with `shutting_down`.
 - A lookup by client text never interns, so a client cannot grow the `PoolString` pool.
+- **`SetActingCallWatch`** brackets every outermost call of a client that runs a method not described `quiet` (the editor's restore points): a new method that only reads is described `quiet`, or each call of it costs a scan of the project.
 
 ## JSON rules
 
@@ -116,6 +117,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start`, `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `Values/Explain/ValueExplainControl` | `explain_value`; `Values/Explain/CLAUDE.md` |
+| `Widgets/Feedback/ProjectHistoryControl` | `project_history`, `project_restore`; `control-editor-api.md` |
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
 | `Apps/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Apps/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
