@@ -19,6 +19,9 @@ A model or layout file is content from anywhere: a bad one is a refusal with a s
 | File | Does |
 |------|------|
 | `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp`, collision parts in `GltfCollision.cpp` |
+| `ModelSimplify.h` | Fewer triangles over a subset of a mesh's vertices |
+| `ModelCardThin.h` | The level of cut-out cards: whole cards dropped, the rest grown so the crown keeps its area |
+| `GltfLodWriter.h` | `MakeModelLods()` ("Making levels"), with `GltfLodRecord.h` |
 | `ModelImpostor.h` | `BakeModelImpostor()`: a flat picture of a model and its card ("Flat picture") |
 | `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks and joins them again; a chunk of an unknown type is not read |
@@ -45,6 +48,16 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - Of a level only the mesh and the skin are used, at the place of the level-0 node, so it is that node a clip animates.
 - Refused: a node that lists itself, levels on a node that is itself a level or below one (so no list leads back), an index out of range or a member of the wrong kind.
 - A warning: levels of a node without a mesh (the listed nodes stay hidden), a level with children or a transform of its own, a coverage list of the wrong length or not descending (the defaults of `GltfLods.h` are used), the extension on a material.
+
+## Making levels (`GltfLodWriter.h`)
+
+`MakeModelLods()` writes a `.glb` again with levels as `MSFT_lod`, their screen sizes meaning what "On the GPU" says, so a last value of 0 never drops the model.
+
+- **The file only grows:** level 0, materials, images, skins, animations, scenes, unknown extensions and chunks stay. The levels are new meshes of the same materials over a subset of level 0's vertices, so a skin stays right, and new nodes in no scene. Morph targets are not carried.
+- A cut-out, blended or two-sided material is thinned card by card, any other simplified.
+- A level hardly lighter than the one before ends a node's list; a model where no node gets one is refused.
+- **The record** `asset.extras.bagiLods` says what the file held before, which is what lets these levels be made again or removed (`levels` of 1). It is untrusted, so it is held against the whole document before anything is cut (`GltfLodRecord.h`).
+- **Refused:** levels of anyone else (`MSFT_lod` without a record, as after a tool that dropped it), a file changed since its levels were made, a reference that leads nowhere (it would lead into the levels).
 
 ## Collision parts (`GltfCollision.h`)
 

@@ -9,6 +9,7 @@
 #include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfJson.h>
+#include <BECore/Model/GltfLodRecord.h>
 #include <BECore/Model/GltfLods.h>
 #include <BECore/Model/ModelCardThin.h>
 #include <BECore/UI/UITidyMessage.h>
@@ -81,21 +82,6 @@ namespace BECore {
             return result;
         }
 
-        /// Writes the members of @p object into the open object of @p writer, except those named in @p skipped
-        void CopyMembers(JsonWriter& writer, JsonView object, std::initializer_list<StringView> skipped) {
-            String scratch;
-            for (const JsonMember member : object.Members()) {
-                bool isSkipped = false;
-                for (const StringView name : skipped) {
-                    isSkipped = isSkipped || member.key.TextEquals(name);
-                }
-                if (!isSkipped) {
-                    writer.Key(DecodedJsonText(member.key, scratch));
-                    WriteJson(writer, member.value);
-                }
-            }
-        }
-
         void CopyMember(JsonWriter& writer, JsonView object, StringView key) {
             if (const Optional<JsonView> value = object.Find(key)) {
                 writer.Key(key);
@@ -156,6 +142,11 @@ namespace BECore {
             uint32_t AddAccessor(String json) {
                 accessors.push_back(std::move(json));
                 return static_cast<uint32_t>(_firstAccessor + accessors.size() - 1);
+            }
+
+            /// The bytes of the buffer before anything was added
+            [[nodiscard]] size_t SourceBytes() const {
+                return _sourceBytes;
             }
 
             [[nodiscard]] Span<const uint8_t> Binary() const {
@@ -221,6 +212,9 @@ namespace BECore {
                 _meshes = std::move(*meshes);
                 _accessors = std::move(*accessors);
                 _views = std::move(*views);
+                if (const auto checked = CheckRecordFits(); !checked) {
+                    return std::unexpected(checked.error());
+                }
 
                 // A model without a buffer has no accessor that opens, so nothing of it is ever read
                 size_t byteLength = 0;
@@ -253,6 +247,19 @@ namespace BECore {
                     }
                 }
                 warnings.emplace_back(warning);
+            }
+
+            /// The record of the levels goes into `asset.extras`, which has to be able to hold it
+            std::expected<void, String> CheckRecordFits() const {
+                const Optional<JsonView> asset = _document.Find("asset");
+                if (asset && !asset->IsObject()) {
+                    return std::unexpected(String("its 'asset' is not an object"));
+                }
+                const Optional<JsonView> extras = asset ? asset->Find("extras") : Optional<JsonView>{};
+                if (extras && !extras->IsObject()) {
+                    return std::unexpected(String("its asset.extras is not an object, so the levels could not be recorded"));
+                }
+                return {};
             }
 
             std::expected<void, String> AddNodeLevels() {
@@ -589,14 +596,14 @@ namespace BECore {
 
                 writer.BeginObject();
                 if (takesCoverage) {
-                    CopyMembers(writer, node, {"extensions", "extras"});
+                    WriteJsonMembers(writer, node, {"extensions", "extras"});
                 } else {
-                    CopyMembers(writer, node, {"extensions"});
+                    WriteJsonMembers(writer, node, {"extensions"});
                 }
                 writer.Key("extensions");
                 writer.BeginObject();
                 if (extensions) {
-                    CopyMembers(writer, *extensions, {kGltfLodExtension});
+                    WriteJsonMembers(writer, *extensions, {kGltfLodExtension});
                 }
                 writer.Key(kGltfLodExtension);
                 writer.BeginObject();
@@ -607,7 +614,7 @@ namespace BECore {
                     writer.Key("extras");
                     writer.BeginObject();
                     if (extras) {
-                        CopyMembers(writer, *extras, {kGltfCoverageKey});
+                        WriteJsonMembers(writer, *extras, {kGltfCoverageKey});
                     }
                     writer.Key(kGltfCoverageKey);
                     writer.BeginArray();
@@ -641,7 +648,8 @@ namespace BECore {
                 String json;
                 JsonWriter writer(json);
                 writer.BeginObject();
-                CopyMembers(writer, _document, {"nodes", "meshes", "accessors", "bufferViews", "buffers", "extensionsUsed"});
+                WriteJsonMembers(writer, _document, {"asset", "nodes", "meshes", "accessors", "bufferViews", "buffers", "extensionsUsed"});
+                WriteGltfLodAsset(writer, _document.Find("asset"), {_nodes.size(), _meshes.size(), _accessors.size(), _views.size(), _added->SourceBytes()});
 
                 writer.Key("nodes");
                 writer.BeginArray();
@@ -664,7 +672,7 @@ namespace BECore {
                 writer.Key("buffers");
                 writer.BeginArray();
                 writer.BeginObject();
-                CopyMembers(writer, _buffer, {"byteLength"});
+                WriteJsonMembers(writer, _buffer, {"byteLength"});
                 writer.Member("byteLength", _added->Binary().size());
                 writer.EndObject();
                 writer.EndArray();
@@ -715,25 +723,37 @@ namespace BECore {
         if (bytes.size() > kMaxSourceBytes) {
             return std::unexpected(Format("the file is over {} bytes: too large to write again", kMaxSourceBytes));
         }
-        const auto model = ImportGlb(bytes);
+        auto model = ImportGlb(bytes);
         if (!model) {
-            return std::unexpected(model.error());
+            return std::unexpected(std::move(model.error()));
+        }
+        // Levels this tool made come off first; whatever levels are left are someone else's
+        auto cut = CutGltfLods(bytes);
+        if (!cut) {
+            return std::unexpected(std::move(cut.error()));
+        }
+        Vector<uint8_t> source = *cut ? std::move(**cut) : Vector<uint8_t>(bytes.begin(), bytes.end());
+        if (*cut) {
+            model = ImportGlb({source.data(), source.size()});
+            if (!model) {
+                return std::unexpected(std::move(model.error()));
+            }
         }
         for (const ModelNode& node : model->nodes) {
             if (node.isLowerLevel) {
-                return std::unexpected(String("it has levels of detail already"));
+                return std::unexpected(String("it has levels of detail already, and they were not made here"));
             }
         }
 
         ModelLodFile result;
         if (*resolved->levels == 1) {
-            result.bytes.assign(bytes.begin(), bytes.end());
             result.levels = CountModelLevels(*model);
+            result.bytes = std::move(source);
             return result;
         }
 
         JsonTape tape;
-        const auto chunks = GltfJson::ParseDocument(bytes, tape);
+        const auto chunks = GltfJson::ParseDocument({source.data(), source.size()}, tape);
         if (!chunks) {
             return std::unexpected(chunks.error());
         }
@@ -751,6 +771,10 @@ namespace BECore {
         const auto levelled = ImportGlb({made->data(), made->size()});
         if (!levelled) {
             return std::unexpected(levelled.error());
+        }
+        // A reference that led nowhere now leads into what was added, and then the levels could not come off again
+        if (const auto removable = CutGltfLods({made->data(), made->size()}); !removable) {
+            return std::unexpected(String("it has a reference that leads nowhere, so its levels could not be taken off again"));
         }
         result.bytes = std::move(*made);
         result.levels = CountModelLevels(*levelled);

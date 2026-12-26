@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonViewOps.h>
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfLodWriter.h>
@@ -146,6 +147,32 @@ namespace BECore::Tests {
             EXPECT_TRUE(Contains(made.error(), why)) << made.error().c_str();
         }
 
+        /// The file of @p file with @p from in its JSON text replaced by @p to
+        Vector<uint8_t> Edited(const Vector<uint8_t>& file, StringView from, StringView to) {
+            GlbChunks chunks = Require(SplitGlb({file.data(), file.size()}));
+            String json(chunks.json);
+            const size_t at = json.find(String(from));
+            EXPECT_NE(at, String::npos) << String(from).c_str();
+            if (at != String::npos) {
+                json.replace(at, from.size(), String(to));
+            }
+            chunks.json = json;
+            return JoinGlb(chunks);
+        }
+
+        /// The two files say the same JSON and hold the same binary chunk
+        void ExpectSameDocument(const Vector<uint8_t>& expected, const Vector<uint8_t>& actual) {
+            const GlbChunks first = Require(SplitGlb({expected.data(), expected.size()}));
+            const GlbChunks second = Require(SplitGlb({actual.data(), actual.size()}));
+            JsonTape firstTape;
+            JsonTape secondTape;
+            ASSERT_TRUE(firstTape.Parse(first.json).has_value());
+            ASSERT_TRUE(secondTape.Parse(second.json).has_value());
+            EXPECT_TRUE(JsonEquals(JsonView(firstTape, 0), JsonView(secondTape, 0))) << String(second.json).c_str();
+            ASSERT_EQ(first.binary.size(), second.binary.size());
+            EXPECT_EQ(std::memcmp(first.binary.data(), second.binary.data(), first.binary.size()), 0);
+        }
+
         void ExpectSamePrimitive(const ModelPrimitive& expected, const ModelPrimitive& actual) {
             EXPECT_EQ(expected.material, actual.material);
             ASSERT_EQ(expected.mesh.vertices.size(), actual.mesh.vertices.size());
@@ -218,6 +245,7 @@ namespace BECore::Tests {
                 EXPECT_FLOAT_EQ(primitive.influences[i].weights[0], 1.0f);
             }
         }
+        ExpectSameDocument(SkinnedTube(), Require(Make(made.bytes, {.levels = 1})).bytes);
     }
 
     TEST(GltfLodWriterTest, AListThatIsGivenSetsTheNumberOfLevels) {
@@ -241,6 +269,41 @@ namespace BECore::Tests {
         ExpectRefused(tree, {.ratios = {0.4f, 0.4f}}, "ratios");
         ExpectRefused(tree, {.screenSizes = {0.1f, 0.2f}}, "screen sizes");
         ExpectRefused(tree, {.screenSizes = {0.1f, -0.1f}}, "screen sizes");
+    }
+
+    TEST(GltfLodWriterTest, LevelsMadeHereAreMadeAgainAndTakenOff) {
+        const Vector<uint8_t> source = Tree();
+        const Vector<uint8_t> made = Require(Make(source)).bytes;
+
+        const Vector<uint8_t> remade = Require(Make(made, {.ratios = {0.5f}})).bytes;
+        EXPECT_EQ(remade, Require(Make(source, {.ratios = {0.5f}})).bytes);
+
+        const ModelLodFile removed = Require(Make(remade, {.levels = 1}));
+        ASSERT_EQ(removed.levels.size(), 1u);
+        ExpectSameDocument(source, removed.bytes);
+    }
+
+    TEST(GltfLodWriterTest, LevelsOfAnyoneElseAreNotTouched) {
+        const Vector<uint8_t> made = Require(Make(Tree())).bytes;
+        const Vector<uint8_t> byHand = Edited(made, R"("bagiLods")", R"("someLods")");
+        ExpectRefused(byHand, {}, "not made here");
+        ExpectRefused(byHand, {.levels = 1}, "not made here");
+    }
+
+    TEST(GltfLodWriterTest, ARecordThatTheFileDoesNotBearOutIsRefused) {
+        const Vector<uint8_t> made = Require(Make(Tree())).bytes;
+        const ModelLodSettings remove{.levels = 1};
+        ExpectRefused(Edited(made, R"("bagiLods":{"nodes":1,)", R"("bagiLods":{"nodes":9,)"), remove, "does not fit");
+        ExpectRefused(Edited(made, R"("bagiLods":{"nodes":1,)", R"("bagiLods":{"nodes":0,)"), remove, "changed");
+        ExpectRefused(Edited(made, R"("meshes":1,)", R"("meshes":0,)"), remove, "changed");
+        ExpectRefused(Edited(made, R"("binaryLength":)", R"("binaryLength":1)"), remove, "does not fit");
+        // Someone has put a level into the scene since
+        ExpectRefused(Edited(made, R"("scenes":[{"nodes":[0]}])", R"("scenes":[{"nodes":[0,1]}])"), remove, "changed");
+    }
+
+    TEST(GltfLodWriterTest, AFileWhoseLevelsCouldNotComeOffGetsNone) {
+        // No reader of the engine follows a scene, so the file is read; a new node would be what the scene names
+        ExpectRefused(Edited(Tree(), R"("scenes":[{"nodes":[0]}])", R"("scenes":[{"nodes":[0,1]}])"), {}, "leads nowhere");
     }
 
     TEST(GltfLodWriterTest, AModelWithNothingToSimplifyIsRefused) {

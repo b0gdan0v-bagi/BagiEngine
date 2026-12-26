@@ -36,6 +36,7 @@ namespace BECore {
     /**
      * @brief The `.glb` of @p bytes with levels of detail as `MSFT_lod`, or the sentence that says why there is none (`Model/CLAUDE.md`, "Making levels").
      *
+     * Levels made here before are replaced, and one level removes them; levels of anyone else are refused.
      * Safe on any bytes, and pure as ImportGlb is: no file, no service. What it answers, ImportGlb reads.
      */
     [[nodiscard]] std::expected<ModelLodFile, String> MakeModelLods(Span<const uint8_t> bytes, const ModelLodSettings& settings);

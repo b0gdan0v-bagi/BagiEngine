@@ -1,5 +1,6 @@
 #include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfImport.h>
+#include <BECore/Model/GltfLodWriter.h>
 #include <BECore/Model/ModelPose.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzTargets.h>
@@ -13,6 +14,8 @@ namespace BECore::Fuzz {
         /// How many clips of a model are sampled: every sample composes all its nodes, and a file may have as many clips as nodes
         constexpr size_t kMaxSampledClips = 8;
         constexpr float kUnitTolerance = 1e-4f;
+        /// The most vertices and indices a model may have and still get levels: primitives can share accessors, and the levels copy each one
+        constexpr size_t kMaxLevelledSize = 1 << 14;
 
         template <typename T>
         void CheckFinite(const T& value) {
@@ -209,6 +212,30 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// The writer of levels over a model that imported: what it answers imports, and the levels it made come off again
+        void CheckLevelWriter(Span<const uint8_t> bytes, const ModelData& model) {
+            size_t size = 0;
+            for (const ModelMesh& mesh : model.meshes) {
+                for (const ModelPrimitive& primitive : mesh.primitives) {
+                    size += primitive.mesh.vertices.size() + primitive.mesh.indices.size();
+                }
+            }
+            if (size > kMaxLevelledSize) {
+                return;
+            }
+            const std::expected<ModelLodFile, String> made = MakeModelLods(bytes, {});
+            if (!made) {
+                FUZZ_CHECK(!made.error().empty() && made.error().size() <= kMaxRefusalBytes);
+                FUZZ_CHECK(!HasControlCharacter(made.error()));
+                return;
+            }
+            const Span<const uint8_t> levelled(made->bytes.data(), made->bytes.size());
+            FUZZ_CHECK(ImportGlb(levelled).has_value());
+            const std::expected<ModelLodFile, String> removed = MakeModelLods(levelled, {.levels = 1});
+            FUZZ_CHECK(removed.has_value());
+            FUZZ_CHECK(ImportGlb({removed->bytes.data(), removed->bytes.size()}).has_value());
+        }
+
         /// Everything the model holds, field by field: structs have padding
         uint64_t DigestModel(const ModelData& model) {
             FuzzDigest digest;
@@ -327,6 +354,7 @@ namespace BECore::Fuzz {
         CheckClips(model);
         FUZZ_CHECK(DigestModel(model) == DigestModel(*second));
         SampleClips(model);
+        CheckLevelWriter({data, size}, model);
     }
 
 }  // namespace BECore::Fuzz
