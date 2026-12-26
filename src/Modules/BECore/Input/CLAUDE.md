@@ -47,6 +47,7 @@
 - `ActionEvent` is emitted when an action goes from up to down: not for a second input of a held one, not on release. Poll `IsDown` for the held state.
 - A feed changes the state first and emits after, so a handler may feed, release or rebuild the map. The map applies no gate: whoever feeds it does.
 - `SetInjectedAction`, `PressAction` and `SetInjectedAxis` work by name, beside the bindings.
+- **On-screen controls** hold by name per pointer (`SetPointerAction`, `SetPointerAxis`), apart from the bindings and the injected state, so a client's release never drops a finger's. A pointer's holds end by `ReleasePointer`, by its left up in `SetMouseButton` (every lifted or cancelled finger gets there, so a control that lost track of it leaves nothing stuck), by `ReleaseAll` and, all at once, by a change of the active scene.
 - Scripts poll it as the global `input` (`LuauHost/CLAUDE.md`, "Script API").
 
 **The doors.** A key goes through `DispatchKeyDown` / `DispatchKeyUp`: the text focus is asked first, then an Escape goes to `UIInput::DispatchBack()`, then the map, then `SDLEvents::KeyDownEvent`, so a handler of the raw key sees the new state. The mouse comes from `UIInput`: a down that nobody consumed (not while the scenes are edited) and every up, so a click on a button fires no binding.

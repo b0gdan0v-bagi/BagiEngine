@@ -1,5 +1,7 @@
 #include "SceneManager.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Memory/MemTag.h>
 #include <EASTL/algorithm.h>
 #include <Generated/SceneManager.gen.hpp>
@@ -46,6 +48,8 @@ namespace BECore {
     }
 
     void SceneManager::Activate(Scene* scene) {
+        // An on-screen control of the screen that goes away is not drawn again and must not keep its input held
+        CoreManager::GetInputMap().ReleasePointers();
         if (_activeScene) {
             _activeScene->SetActive(false, {});
         }

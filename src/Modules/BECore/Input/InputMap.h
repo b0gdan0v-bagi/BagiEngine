@@ -38,6 +38,8 @@ namespace BECore {
         static constexpr size_t kMaxGamepads = 8;
         /// How many actions, and how many axes, the bindings may name; a row of a further name is bad
         static constexpr size_t kMaxNames = 128;
+        /// How many holds of on-screen controls there are at once, one per pointer and name; a further one is not taken
+        static constexpr size_t kMaxPointerHolds = 32;
 
         InputMap();
 
@@ -68,6 +70,15 @@ namespace BECore {
         bool PressAction(PoolString action);
         /// @p value in [-1, 1] competes with the bindings of the axis, 0 takes it back; nothing for a name that is not mapped or a mouse axis
         void SetInjectedAxis(PoolString axis, float value);
+
+        /// Holds or releases an action for the on-screen control under the pointer @p which, beside the bindings and the injected state; nothing for a name that is not mapped
+        void SetPointerAction(uint32_t which, PoolString action, bool down);
+        /// @p value in [-1, 1] competes with the other holders of the axis, 0 takes it back; nothing for a name that is not mapped or a mouse axis
+        void SetPointerAxis(uint32_t which, PoolString axis, float value);
+        /// Releases what the pointer @p which holds through SetPointerAction() and SetPointerAxis(), as its left up in SetMouseButton() does
+        void ReleasePointer(uint32_t which);
+        /// The same for every pointer
+        void ReleasePointers();
 
         /// Adds mouse movement in window units, +y down, to what the next LatchMouseMovement() takes
         void AddMouseMovement(float dx, float dy);
@@ -120,6 +131,13 @@ namespace BECore {
             bool fromMouse = false;  // of the bindings, so ReleaseAll() keeps it
         };
 
+        struct PointerHold {
+            uint32_t which = 0;
+            uint16_t target = 0;  // the place in _actions, or in _axes with toAxis
+            bool toAxis = false;
+            float value = 0.0f;  // of an axis
+        };
+
         struct Gamepad {
             SDL_JoystickID id = 0;  // 0: a free place
             uint32_t buttons = 0;
@@ -142,6 +160,11 @@ namespace BECore {
         [[nodiscard]] Gamepad* FindGamepad(SDL_JoystickID id);
         [[nodiscard]] Gamepad* TakeGamepad(SDL_JoystickID id);
 
+        /// A @p value of 0 takes the hold back
+        void SetPointerHold(uint32_t which, bool toAxis, size_t target, float value);
+        /// False when @p which held nothing. No Commit()
+        bool ErasePointerHolds(uint32_t which);
+
         /// Works out what is down from what is held, then emits for the actions that just went down
         void Commit();
 
@@ -154,6 +177,7 @@ namespace BECore {
         Array<uint8_t, SDL_SCANCODE_COUNT> _keys{};  // a bit per InputSource
         Array<uint16_t, kMouseButtons> _mouse{};     // bit 0 the mouse, then a bit per finger and one for the synthesized touch
         Array<Gamepad, kMaxGamepads> _gamepads{};
+        FixedVector<PointerHold, kMaxPointerHolds> _pointerHolds;
         Array<float, kMovementSides> _pendingMovement{};  // added since the last latch
         Array<float, kMovementSides> _movement{};         // what the mouse axes read in this game frame
     };

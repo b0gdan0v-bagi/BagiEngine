@@ -213,11 +213,74 @@ namespace BECore::Tests {
         EXPECT_FALSE(_map.IsAnyHeld());
     }
 
+    TEST_F(InputMapTest, AnOnScreenControlHoldsForItsPointerUntilItTakesItBack) {
+        ActionLog log;
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAxis(kFinger, "Move"_intern, -0.5f);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.5f);
+        EXPECT_EQ(log.Count("Fire"), 1u);
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, false);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+        EXPECT_TRUE(_map.IsAnyHeld());
+        _map.SetPointerAxis(kFinger, "Move"_intern, 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, TwoPointersKeepAnActionUntilBothLetGoAndTheLargestAxisValueWins) {
+        ActionLog log;
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAction(kFinger + 1, "Fire"_intern, true);
+        _map.SetPointerAxis(kFinger, "Move"_intern, 0.25f);
+        _map.SetPointerAxis(kFinger + 1, "Move"_intern, -0.75f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.75f);
+
+        _map.ReleasePointer(kFinger + 1);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 0.25f);
+        _map.ReleasePointer(kFinger);
+        EXPECT_FALSE(_map.IsAnyHeld());
+        EXPECT_EQ(log.Count("Fire"), 1u);
+    }
+
+    TEST_F(InputMapTest, APointerHoldEndsByTheLeftUpOfItsPointerAndByNoOtherRelease) {
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+
+        _map.SetMouseButton(SDL_BUTTON_RIGHT, kFinger, false);
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, false);
+        _map.SetInjectedAction("Fire"_intern, false);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, false);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+
+        _map.SetPointerAction(kFinger, "Fire"_intern, true);
+        _map.SetPointerAxis(kMouse, "Move"_intern, 1.0f);
+        _map.ReleasePointers();
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, APointerHoldsNeitherAnUnmappedNameNorAMouseAxis) {
+        _map.SetPointerAction(kFinger, "Unmapped"_intern, true);
+        _map.SetPointerAxis(kFinger, "Unmapped"_intern, 1.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+
+        _map.SetBindings(ReadBindings(kMouseBindings));
+        _map.SetPointerAxis(kFinger, "LookX"_intern, 1.0f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("LookX"_intern), 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
     TEST_F(InputMapTest, ReleaseAllForgetsEveryHolder) {
         _map.SetKey(SDL_SCANCODE_SPACE, true);
         _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, true);
         _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
         _map.SetInjectedAxis("Move"_intern, 1.0f);
+        _map.SetPointerAction(kFinger, "Also"_intern, true);
         ActionLog log;
 
         _map.ReleaseAll();
@@ -361,6 +424,9 @@ namespace BECore::Tests {
             _map.LatchMouseMovement();
             _map.SetInjectedAction(fire, true);
             _map.RemoveGamepad(kFirstPad);
+            _map.SetPointerAction(kFinger, fire, true);
+            _map.SetPointerAxis(kFinger, move, -1.0f);
+            _map.ReleasePointer(kFinger);
             _map.ReleaseAll();
         };
         round();
@@ -411,6 +477,28 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(map.GetAxis(look), 0.0f);
 
         EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(InputMapConfigTest, AChangeOfTheActiveSceneReleasesEveryPointerHoldAndNoOtherInput) {
+        InputMap& map = CoreManager::GetInputMap();
+        map.Reload();
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Game"/><scene type="Scene" name="Menu"/></scenes></SceneManager>)"));
+        const IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(reader);
+        ASSERT_FALSE(reader.HasErrors());
+        scenes->Initialize();
+        map.SetPointerAction(kFinger, "Jump"_intern, true);
+        map.SetPointerAxis(kFinger + 1, "MoveX"_intern, 1.0f);
+        map.SetKey(SDL_SCANCODE_UP, true);
+
+        scenes->SetActiveScene("Game"_intern);
+        EXPECT_TRUE(map.IsDown("Jump"_intern)) << "the scene is active already";
+
+        scenes->SetActiveScene("Menu"_intern);
+        EXPECT_FALSE(map.IsDown("Jump"_intern));
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveX"_intern), 0.0f);
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveY"_intern), -1.0f);
     }
 
     TEST_F(InputMapConfigTest, AChangedConfigRebuildsTheMapAndReleasesAll) {
