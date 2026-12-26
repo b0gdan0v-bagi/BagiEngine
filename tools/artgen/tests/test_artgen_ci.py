@@ -145,7 +145,7 @@ def test_a_pipeline_name_that_is_no_toml_key_is_refused(game):
 
 # Each rule alone: the edit that breaks it, and the key the sentence names
 BREAKS = [
-    ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\"]", "params.preset.options: the game's preset 'sound' is missing"),
+    ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\"]", "params.preset.options: the app's preset 'sound' is missing"),
     ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\", \"sound\", \"ghost\"]", "params.preset.options: 'ghost' does not exist"),
     ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\", \"sound\", \"bad\"]", "params.preset.options: 'bad' is broken"),
     ("options = [\"a\", \"b\", \"sound\"]", "options = [\"a\", \"b\", \"sound\", \"gem\"]", "params.preset.options: 'gem' is paid"),
@@ -190,7 +190,7 @@ def test_a_preset_added_after_the_block_was_written_fails_the_options(game, bloc
     path = write_block(tmp_path, block)
     assert artgen_ci.check(path, game) == []
     write_preset(game, "c", IMAGE)
-    assert any("the game's preset 'c' is missing" in p for p in artgen_ci.check(path, game))
+    assert any("the app's preset 'c' is missing" in p for p in artgen_ci.check(path, game))
     (game / "artgen" / "presets" / "c.json").unlink()
     (game / "artgen" / "presets" / "a.json").unlink()
     assert any("'a' does not exist" in p for p in artgen_ci.check(path, game))

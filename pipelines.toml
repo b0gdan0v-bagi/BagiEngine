@@ -222,6 +222,7 @@ steps = [
     "cmake --preset windows-clang-debug",
     "cmake --build --preset windows-clang-debug",
     "ctest --preset windows-clang-debug-all",
+    "${python} CI/scripts/run_python_suites.py",
 ]
 
 # Art, sounds and 3D models for any project, made on the machine with ComfyUI (tools/artgen/ci/CLAUDE.md, "The engine's pipeline").

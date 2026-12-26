@@ -86,13 +86,15 @@ def test_local_json_comes_before_path_and_the_standard_places(places, monkeypatc
     on_path, named = places / "bin", places / "named"
     on_path.mkdir(), named.mkdir()
     program = blender_in(on_path)
-    program.rename(on_path / "blender")
+    program = program.rename(program.with_stem("blender"))
     monkeypatch.setenv("PATH", str(on_path))
     standard = blender_in(places)
     monkeypatch.setattr(artgen_blender, "MAC_PROGRAM", str(standard))
-    assert artgen_blender.find_blender() == str(on_path / "blender")
-    write_local(**{artgen_blender.BLENDER_SETTING: str(blender_in(named))})
-    assert artgen_blender.find_blender() == str(named / "engine")
+    # On Windows `which` may give the suffix in another case
+    assert os.path.normcase(artgen_blender.find_blender()) == os.path.normcase(program)
+    set_in_local = blender_in(named)
+    write_local(**{artgen_blender.BLENDER_SETTING: str(set_in_local)})
+    assert artgen_blender.find_blender() == str(set_in_local)
 
 
 def test_a_standard_place_is_the_last_resort(places, monkeypatch):
@@ -170,8 +172,9 @@ def test_an_exit_without_a_report_says_the_code_and_the_tail_of_stderr(tmp_path)
 
 
 def test_an_exit_of_zero_without_a_report_is_a_failure(tmp_path):
-    answer = artgen_blender.clean_model(blender_in(tmp_path, "print('hello')"), tmp_path / "in.glb", tmp_path / "out.glb")
-    assert answer == {"ok": False, "error": f"{tmp_path / 'engine'} printed no cleanup report"}
+    program = blender_in(tmp_path, "print('hello')")
+    answer = artgen_blender.clean_model(program, tmp_path / "in.glb", tmp_path / "out.glb")
+    assert answer == {"ok": False, "error": f"{program} printed no cleanup report"}
 
 
 def test_a_report_without_its_file_is_a_failure(tmp_path):
