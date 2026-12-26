@@ -1,11 +1,16 @@
 """android_manifest.py: the binary manifest of the ready Android player rewritten for a project.
 
 `android_manifest.bin` is what aapt2 links from the engine's template with the placeholder values of the player (and version 1.0.0),
-which an exporter written in C++ can be held to as well. It is made anew, with the SDK, by
+which the editor's export, in C++, is held to as well: `android_manifest_cases.json` names what both make of it. It is made anew, with
+the SDK, by
 
     .venv/bin/python tools/export/tests/test_android_manifest.py
+
+and the hashes of the cases then change with it.
 """
 
+import hashlib
+import json
 import re
 import struct
 import subprocess
@@ -25,6 +30,7 @@ import app_permissions  # noqa: E402
 from package_desktop import PackageError  # noqa: E402
 
 FIXTURE = Path(__file__).with_name("android_manifest.bin")
+CASES = json.loads(Path(__file__).with_name("android_manifest_cases.json").read_text(encoding="utf-8"))
 FIXTURE_VERSION = "1.0.0"
 LIBRARY = "BagiPlayer"
 # A literal that a resource string would take for a reference, with a character beyond the first 64 K
@@ -50,6 +56,26 @@ def elements(element: android_manifest.Element):
     yield element
     for child in element.children:
         yield from elements(child)
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case["name"])
+def test_the_rewrite_of_a_shared_case(case):
+    data = FIXTURE.read_bytes()
+    if case.get("utf8"):
+        manifest = android_manifest.read(data)
+        manifest.utf8 = True
+        data = android_manifest.write(manifest)
+    settings = case["settings"]
+    declarations = app_permissions.Declarations(
+        permissions=tuple(app_permissions.Permission(entry["name"], entry.get("maxSdkVersion"), entry.get("neverForLocation", False))
+                          for entry in settings.get("permissions", [])),
+        features=tuple(app_permissions.Feature(entry["name"], entry["required"]) for entry in settings.get("features", [])))
+
+    made = android_manifest.rewrite(data, package=settings["package"], version_code=settings["versionCode"],
+                                    version_name=settings["versionName"], orientation=settings["orientation"], label=settings["label"],
+                                    declarations=declarations)
+
+    assert hashlib.sha256(made).hexdigest() == case["sha256"]
 
 
 def test_the_projects_values_are_written_over_the_players():

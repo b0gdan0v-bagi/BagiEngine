@@ -92,3 +92,4 @@ It lies outside every project, so no repository or package takes it along: `Bagi
 - **Signature Scheme v2 alone:** the player's minimum is API 26 and every phone from API 24 on checks v2. v1 is for older phones; v3 adds the rotation of keys, which one key per person for good does without.
 - There is no zip64: what would need it is refused.
 - **The manifest** of a ready player is rewritten by `android_manifest.py`, with no `aapt2`; the resource table keeps the player's package name, as `aapt2 --rename-manifest-package` leaves it.
+- **Its C++ twin** (`ExportAndroidManifest` of `src/Widgets/Export/`, for the editor's export) makes the same bytes: `tests/android_manifest_cases.json` holds both, so a change of the rewrite changes the hashes there.
