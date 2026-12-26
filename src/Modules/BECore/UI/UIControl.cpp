@@ -38,6 +38,7 @@
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchLookComponent.h>
 #include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIValueText.h>
@@ -514,6 +515,10 @@ namespace BECore {
             }
             if (const auto* touch = element.GetComponent<UITouchButtonComponent>()) {
                 out.action = touch->action;
+                out.disabled = element.IsDisabled();
+            }
+            if (const auto* look = element.GetComponent<UITouchLookComponent>()) {
+                out.sensitivity = look->sensitivity;
                 out.disabled = element.IsDisabled();
             }
             if (const auto* field = element.GetComponent<UITextFieldComponent>()) {

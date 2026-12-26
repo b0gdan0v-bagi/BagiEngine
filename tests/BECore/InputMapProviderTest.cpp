@@ -216,6 +216,21 @@ namespace BECore::Tests {
   </component>
 </components></node></nodes></scene></scenes></SceneManager>)";
 
+        // The same with a look area in place of the button
+        constexpr const char* kLookScreenXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+    <elements>
+      <element type="UIElement" name="Stick" anchorMin="0,0" anchorMax="0.5,1">
+        <components><component type="UITouchStickComponent" axisX="Move"/></components>
+      </element>
+      <element type="UIElement" name="Look" anchorMin="0.5,0" anchorMax="1,1">
+        <components><component type="UITouchLookComponent"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
+
         /// What the map said when the raw key event arrived
         class KeyDownProbe : public SubscriptionHolder {
         public:
@@ -704,6 +719,43 @@ namespace BECore::Tests {
             EXPECT_EQ(Move(), 0.0f);
             EXPECT_FALSE(IsJumpDown());
             EXPECT_FALSE(Map().IsAnyHeld());
+        }
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
+    TEST_F(InputMapProviderTest, AFingerDragOnALookAreaFeedsTheMouseAxisWhileAnotherHoldsAStick) {
+        auto renderer = New<RecordingRenderer>();
+        renderer->width = 1600.0f;
+        renderer->height = 1200.0f;
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        {
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(kLookScreenXml));
+            auto scenes = New<SceneManager>();
+            scenes->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            scenes->Initialize();
+            scenes->DrawAll();
+            Look();  // what an earlier case of the process moved
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 1, 0.4f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_DOWN, 2, 0.75f));
+            EXPECT_EQ(Look(), 0.0f);
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 1, 0.1f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 2, 0.875f));
+            EXPECT_FLOAT_EQ(Look(), 100.0f) << "an eighth of the window in canvas units, which are two of its pixels at this density";
+            EXPECT_LT(Move(), 0.0f) << "the stick keeps its finger";
+
+            CoreManager::GetPause().SetPaused(true);
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_MOTION, 2, 0.75f));
+            _provider.ProcessEvents();
+            CoreManager::GetPause().SetPaused(false);
+            EXPECT_EQ(Look(), 0.0f) << "paused";
+
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP, 1, 0.1f));
+            ASSERT_NO_FATAL_FAILURE(PushFinger(SDL_EVENT_FINGER_UP, 2, 0.75f));
+            _provider.ProcessEvents();
+            Look();
         }
         CoreManager::GetRendererManager().SetRenderer({});
     }
