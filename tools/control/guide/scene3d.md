@@ -61,6 +61,13 @@
 - A model with collision parts (nodes named `UCX_*` in the `.glb`, which the art pipeline's cleanup makes) collides as one hull per part, with no field to set. Without them it is one hull, so a hollow is filled in. Parts are never drawn.
 - Ground and scenery that never move may use `MeshColliderComponent` instead (`bodyType` `Static`): the drawn triangles, parts left out.
 
+## A character that walks in 3D
+<!-- keywords: character controller, third person, walk, jump, hero, CharacterControllerComponent -->
+
+- `CharacterControllerComponent` makes its node a character: it stops at what is solid and pushes dynamic bodies. It needs `PhysicsWorld3DComponent` in the scene, a collider on its node (a `CapsuleColliderComponent`) and no `RigidBodyComponent`; the node is the middle of the capsule.
+- `moveVelocity` walks it, in scene units a second (y not used). `maxSlope` (degrees) and `stepHeight` (scene units) say what it climbs; `gravityScale`, `mass` (kg) and `maxPushForce` (N) how it falls, weighs and pushes.
+- Walking by the keys, jumping and a camera that stops at walls take scripts: where there are script tools, the topic `scripts` has them (recipes "Third-person hero").
+
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->
 
