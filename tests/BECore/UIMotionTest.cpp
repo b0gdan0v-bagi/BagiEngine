@@ -381,6 +381,9 @@ namespace BECore::Tests {
     TEST_F(UIMotionPanelTest, APanelAtRestAllocatesNothingOpenOrGone) {
         ASSERT_NO_FATAL_FAILURE(Start(false));
         _index.Disarm();
+        // The probe model's own log grows by a character a frame, which is no allocation of the panel
+        constexpr size_t kLogBytes = 1024;
+        HookPanelModel::log.reserve(kLogBytes);
         Toggle();
         Settle();
         ExpectNoAllocations([&] {
