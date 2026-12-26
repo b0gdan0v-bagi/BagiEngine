@@ -582,6 +582,92 @@ return Ball
 - `GetLinearVelocity()` is what the body has now, a push included after the next step; the field `linearVelocity` is what was written last.
 - In 3D the same calls take `z` too, and y grows upwards.
 
+## 3D rays, sweeps and overlaps
+<!-- keywords: raycast, shape cast, overlap, line of sight, PhysicsWorld3D, collision query -->
+
+The physics world of a 3D scene says what is solid where, so a script needs no collision maths:
+
+```lua
+local world = self:sceneSystem("PhysicsWorld3D")
+local hit = world:RayCast(from, to)            -- the nearest, or nil
+local hits = world:RayCastAll(from, to)        -- all, nearest first
+local first = world:ShapeCast({ kind = "Sphere", radius = 0.5 }, from, to)   -- a shape moved along it
+local near = world:Overlap({ kind = "Box", size = vector.create(2, 2, 2) }, center)
+```
+
+- `from`, `to` and `center` are vectors in scene units.
+- Shapes: `Sphere` (`radius`), `Box` (`size`, the full sides), `Capsule` (`radius`, `height` from end to end along Y). `rotation`, a `bagi.turn` table, turns a box or a capsule.
+- The optional last argument filters: `{ layers = { "Wall" }, ignoreBody = self:node() }`. `layers` names the `collisionLayer` of what counts; `ignoreBody` is a node with a rigid body or a character controller to leave out, usually the caster's.
+- A hit has `collider` (the component), `node` (its node), `bodyNode` (the body's), `point`, `normal` (towards the caster) and `distance` (how far the cast went; 0 for an overlap).
+- A list starts at 1 and is empty when nothing is met. Sensors are never met.
+- The world is as the last step left it: before the first step everything is `nil` or empty. The system is `nil` in a scene with no physics component.
+
+## Third-person hero: the walk
+<!-- keywords: third person, character controller, walk, jump, hero, CharacterControllerComponent -->
+
+The controller stops at what is solid and climbs slopes and steps. Nodes (3D: topic `scene3d`):
+
+- `World`: `PhysicsWorld3DComponent`.
+- Floor and walls: `TransformComponent`, `RigidBodyComponent` (`bodyType` `Static`), `BoxColliderComponent` (`size`), `MeshRendererComponent`.
+- `Hero`: `TransformComponent` (`y` 0.9 on a floor whose top is 0), `CharacterControllerComponent`, `CapsuleColliderComponent` (`radius` 0.3, `height` 1.8), this script, a `MeshRendererComponent` to draw it; no `RigidBodyComponent`. The node is the capsule's middle.
+
+```lua
+local Hero = { speed = 4, jump = 5 }
+
+function Hero:start()
+    self.body = self:component("CharacterControllerComponent")
+    self:on("ActionEvent", self.onAction)
+end
+
+function Hero:update()
+    -- MoveY is -1 for up: away from a camera that looks along -Z
+    local move = vector.create(input:axis("MoveX"), 0, input:axis("MoveY"))
+    if vector.magnitude(move) > 1 then move = vector.normalize(move) end
+    self.body.moveVelocity = move * self.speed
+end
+
+function Hero:onAction(event)
+    if event.action == "Jump" then
+        self.body:Jump(self.jump)   -- does nothing in the air
+    end
+end
+
+return Hero
+```
+
+- Walking is the field `moveVelocity`, units a second; its y is not used.
+- `self.body:GetGroundState()` is `"OnGround"`, `"OnSteepGround"`, `"NotSupported"` or `"InAir"`. Also `GetGroundNode`, `GetGroundNormal`, `GetVelocity` (zero against a wall).
+
+## Third-person hero: the camera
+<!-- keywords: follow camera, third person camera, camera collision, stop at walls, spring arm -->
+
+`Pivot` (`TransformComponent` with `rotation` "-15,0,0", this script) has a child `Camera` (`TransformComponent`, `Camera3DComponent`). The pivot follows `Hero`; the camera sits back along the pivot's Z, nearer when something solid is in the way.
+
+```lua
+local Follow = { height = 0.7, distance = 6, radius = 0.2 }
+
+function Follow:start()
+    self.place = self:component("TransformComponent")
+    self.camera = self:find("Pivot/Camera", "TransformComponent")
+    self.hero = self:node("Hero")
+    self.world = self:sceneSystem("PhysicsWorld3D")
+    self.shape = { kind = "Sphere", radius = self.radius }
+    self.filter = { ignoreBody = self.hero }
+end
+
+function Follow:update()
+    local from = self.hero:worldPosition() + vector.create(0, self.height, 0)
+    self.place.x, self.place.y, self.place.z = from.x, from.y, from.z
+    local far = self:node():worldPosition(vector.create(0, 0, self.distance))
+    local hit = self.world:ShapeCast(self.shape, from, far, self.filter)
+    self.camera.z = hit and hit.distance or self.distance
+end
+
+return Follow
+```
+
+- A sphere is swept, not a ray, so the view does not cut into a wall it grazes. Keep `radius` below the hero's, or the sweep can start inside a wall the hero touches.
+
 ## Sound, themes, Back
 <!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume -->
 
