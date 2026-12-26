@@ -30,6 +30,8 @@ namespace BECore {
         constexpr StringView kPasteDroppedText = "The entry id was not sent: the program ended";
         constexpr StringView kMcpNotStartedText = "The editor's MCP server did not start, so the chat did not begin. Start it in the MCP panel";
 
+        constexpr StringView kNothingAttachedText = "Select a node or a file to send it with your message";
+
         constexpr StringView kMcpOffBeforeBeginText = "MCP is off: a chat starts with the editor's MCP server, so its agent can read and change the project";
         constexpr StringView kMcpOffText = "MCP is off: this chat's program cannot reach the editor now";
         constexpr StringView kStaleTokenText = "This chat's MCP connection is not the server's now (it has none, or the server was restarted)";
@@ -60,6 +62,7 @@ namespace BECore {
     void TerminalChatModel::Initialize() {
         _view.supported = PtyProcess::IsAvailable();
         Subscribe<AssetSelectedEvent, &TerminalChatModel::OnAssetSelected>(this);
+        Subscribe<SceneNodeSelectedEvent, &TerminalChatModel::OnNodeSelected>(this);
     }
 
     TypedRef TerminalChatModel::GetObject() {
@@ -171,6 +174,7 @@ namespace BECore {
         const PoolString insertAsset = EditorCommandIds::kTerminalInsertAsset;
         const PoolString insertContext = EditorCommandIds::kTerminalInsertContext;
         const PoolString fileTodo = EditorCommandIds::kTerminalFileTodo;
+        const PoolString detach = EditorCommandIds::kTerminalDetach;
         if (id == begin.ToStringView()) {
             BeginProgram();
         } else if (id == closeConfirm.ToStringView()) {
@@ -194,6 +198,9 @@ namespace BECore {
             InsertContext();
         } else if (id == fileTodo.ToStringView()) {
             FileTodo();
+        } else if (id == detach.ToStringView()) {
+            _attachment.Detach();
+            _screenFocus = true;
         } else {
             return false;
         }
@@ -246,11 +253,14 @@ namespace BECore {
         }
         SyncClient(chat);
         SyncCanInsert(chat);
+        SyncAttachment(chat);
         SyncNotice(chat);
 
         if (chat.phase == _shownPhase && chat.exitCode == _shownExitCode && chat.message == _shownMessage) {
             return;
         }
+        // Another program, or none: nothing that was typed is in its input
+        _attachment.Forget();
         _shownPhase = chat.phase;
         _shownExitCode = chat.exitCode;
         _shownMessage = chat.message;
@@ -296,6 +306,8 @@ namespace BECore {
     void TerminalChatModel::SyncClient(const TerminalChatView& chat) {
         if (AssignIfDifferent(_view.clientText, chat.clientName)) {
             _view.hasClient = !chat.clientName.empty();
+            // A new client is a restarted program, which the phase may not show
+            _attachment.Forget();
         }
         // The rule reads the newest steps by reference and allocates nothing, so it is asked each frame: the history's position, an open group, a scene
         // switch and a person's step on top each change the answer, and none of them has a signal of its own
@@ -317,6 +329,48 @@ namespace BECore {
         _view.canInsertNode = node;
         _view.canInsertAsset = asset;
         _view.canInsertContext = running;
+    }
+
+    AgentAttachment* TerminalChatModel::GetAttachment() {
+        return _view.showAttachment ? &_attachment : nullptr;
+    }
+
+    void TerminalChatModel::SyncAttachment(const TerminalChatView& chat) {
+        const bool agent = chat.kind != TerminalLauncherKind::Shell;
+        if (agent) {
+            // Also before the program runs, so a file chosen then is not overtaken by an older selection
+            SyncAttachedNode();
+        }
+        _view.showAttachment = agent && chat.phase == TerminalSessionPhase::Running;
+        const StringView path = _view.showAttachment ? _attachment.GetPath() : StringView();
+        _view.hasAttachment = !path.empty();
+        if (AssignIfDifferent(_shownAttachment, path) || _view.attachmentText.empty()) {
+            _view.attachmentText = path.empty() ? String(kNothingAttachedText) : Format("With your message: {}", path);
+        }
+    }
+
+    // Attached to a program the local selection is dropped, as for the insert button
+    void TerminalChatModel::SyncAttachedNode() {
+        ISceneEditorHost* const host = RemoteSessionRegistry::GetInstance().GetRemote() == nullptr ? SceneEditorHostRegistry::GetInstance().Get() : nullptr;
+        if (host == nullptr || !host->GetInspected().hasSelection) {
+            _attachment.ChooseNode({});
+            _nodeChosen = true;
+            return;
+        }
+        // A rename, a move in the tree and their undo each move the version; a steady frame reads nothing
+        const uint64_t version = CoreManager::GetSceneEditHistory().Version();
+        if (!_nodeChosen && version == _readHistoryVersion) {
+            return;
+        }
+        const SceneSelectionRead selection = host->ReadSelection();
+        const StringView path = selection.nodes.empty() ? StringView() : StringView(selection.nodes.back().path);
+        if (_nodeChosen) {
+            _attachment.ChooseNode(path);
+        } else {
+            _attachment.MoveNode(path);
+        }
+        _nodeChosen = false;
+        _readHistoryVersion = version;
     }
 
     void TerminalChatModel::ShowCalls() {
@@ -388,6 +442,7 @@ namespace BECore {
 
     void TerminalChatModel::SetSelectedAsset(StringView path) {
         _context.SetAsset(String(path));
+        _attachment.ChooseFile(path);
     }
 
     // The event carries the title and the program and nothing else: the scrollback and the MCP client name (next to its token) stay here. The Todo panel is
@@ -405,7 +460,11 @@ namespace BECore {
     }
 
     void TerminalChatModel::OnAssetSelected(const AssetSelectedEvent& event) {
-        _context.SetAsset(String(event.path.ToStringView()));
+        SetSelectedAsset(event.path.ToStringView());
+    }
+
+    void TerminalChatModel::OnNodeSelected(const SceneNodeSelectedEvent& event) {
+        _nodeChosen = event.node != nullptr;
     }
 
 }  // namespace BECore

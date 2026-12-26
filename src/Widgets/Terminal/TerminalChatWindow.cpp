@@ -44,6 +44,7 @@ namespace BECore {
         }
         _model->Update();
         _screen.SetSession(_model->GetSession());
+        _screen.SetAttachment(_model->GetAttachment());
         if (_model->TakeScreenFocusRequest()) {
             _screen.RequestFocus();
         }

@@ -29,6 +29,12 @@
       </elements>
     </element>
     <element type="PanelSlot" id="changes" name="agentChanges"/>
+    <element type="PanelRow" id="attachment" visible="chat.showAttachment">
+      <elements>
+        <element type="PanelButton" id="detach" icon="x" command="terminal.detach" enableWhen="chat.hasAttachment" tooltip="Do not send it with your message; choosing another node or file attaches again"/>
+        <element type="PanelText" id="attached" icon="paperclip" bind="chat.attachmentText" style="Disabled"/>
+      </elements>
+    </element>
     <element type="PanelSlot" id="screen" name="terminalScreen" visible="chat.started"/>
     <element type="PanelPopup" id="closeChat" title="Close chat" open="chat.confirmClose" closeCommand="terminal.closeCancel">
       <elements>

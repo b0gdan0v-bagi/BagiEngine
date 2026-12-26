@@ -33,6 +33,15 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **File** emits `TodoNewEntryRequestEvent` (title and program label) when a Todo panel exists, else a toast: a chat never creates or opens the Todo panel.
 - **The asset** has no `command` and is listed in no `WidgetsConfig.xml`: the window makes its name, `<title>[ (ended)| (failed)]###chat<id>`, again only when the title or phase changes.
 
+## What goes with a message
+
+An agent's chat (not the Shell) has a line above the screen naming the node selected in the Scene Editor or the file selected in Files, whichever was chosen last, with a button that takes it off until another is chosen. The path is pasted into the program right before the Enter of a typed message (`AgentAttachment`, fed by the slot).
+
+- **Into the program's input, before its Enter**, because the program is another one: there is no other way into its message.
+- **The input box cannot be read**, so the message is inferred from the keys, and whatever is in doubt sends nothing (the cases: `AgentAttachment.h`). A wrong paste acts in the program: it answers a menu, or becomes a command's argument.
+- **The line is there while the program runs, with or without something to send:** a row that came and went with the selection would resize the terminal at every click, and a program redraws on a resize.
+- The path is data: it is cleaned of control characters, so a node's name cannot press Enter or end the paste.
+
 ## The widget
 
 - `TerminalChatsWidget` (in no `EditorPanelRegistry`) owns the chats and a window per chat. A window whose chat closed is erased in `Update`, never inside a draw, and `terminal.json` is written when `GetVersion()` moved. Inert without PTYs and in a browser.
