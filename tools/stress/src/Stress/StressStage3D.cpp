@@ -75,6 +75,7 @@ namespace BECore::Stress {
 
     void StressStage3D::ApplyPost(const StressPost& post) {
         _scene.post = MakePostSettings(post);
+        _scene.screenReflections = MakeScreenReflectionSettings(post);
         if (!post.lut) {
             return;
         }

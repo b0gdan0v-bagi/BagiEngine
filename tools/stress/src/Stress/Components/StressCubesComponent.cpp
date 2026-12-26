@@ -25,7 +25,8 @@ namespace BECore::Stress {
         constexpr float kFloorMargin = 2.0f;  // the floor past the field, both sides together
         constexpr float kFloorThickness = 0.2f;
         constexpr Color kFloorTint{150, 175, 205, 255};
-        constexpr uint32_t kCubeMotionOwner = 1;  // of MakeMotionId(); the part is the cube's index
+        constexpr float kReflectingFloorRoughness = 0.1f;  // under `--stress-post=ssr`: smooth enough to reflect, a little rough so that the blur is read
+        constexpr uint32_t kCubeMotionOwner = 1;           // of MakeMotionId(); the part is the cube's index
 
         // The decals keep their size whatever their count: a few lie within the field, many reach far past what the camera sees
         constexpr float kDecalPitch = kCubeFieldSide / 8.0f;
@@ -112,7 +113,8 @@ namespace BECore::Stress {
         }
         const float floorSide = kCubeFieldSide * static_cast<float>(settings.load.world) + kFloorMargin;
         const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});
-        scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint}, .model = floor});
+        const float floorRoughness = settings.post.screenReflections ? kReflectingFloorRoughness : 1.0f;
+        scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint, .roughness = floorRoughness}, .model = floor});
         Turn(CoreManager::GetTime().GetTotalTime());
         // The limits are written into the kept scene, so only a build that sets the shadow, the post, the occlusion and the scale anew undoes them
         scene.renderScale = 1.0f;

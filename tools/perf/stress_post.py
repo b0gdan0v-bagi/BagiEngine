@@ -42,6 +42,7 @@ ROWS = (
     ("tonemap+dof", "tonemap,dof", None),
     ("tonemap+taa", "tonemap,taa", None),
     ("tonemap+motionblur", "tonemap,motionblur", None),
+    ("tonemap+ssr", "tonemap,ssr", None),
     ("all", "all", None),
     ("tonemap+ao-low", "tonemap", "low"),
     ("tonemap+ao-medium", "tonemap", "medium"),
