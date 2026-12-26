@@ -6,6 +6,7 @@
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfLodWriter.h>
+#include <BECore/SyntheticTree.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -13,99 +14,18 @@
 #include <cmath>
 #include <cstring>
 #include <gtest/gtest.h>
-#include <numbers>
 
 namespace BECore::Tests {
 
     namespace {
 
-        constexpr uint32_t kSegments = 16;
-        constexpr uint32_t kRings = 6;
-        constexpr uint32_t kCardsPerSide = 5;
-        constexpr uint32_t kTrunkTriangles = kSegments * (kRings - 1) * 2;
-        constexpr uint32_t kCrownTriangles = kCardsPerSide * kCardsPerSide * kCardsPerSide * 2;
-
-        struct Geometry {
-            Vector<float> positions;
-            Vector<float> normals;
-            Vector<float> uvs;
-            Vector<uint16_t> indices;
-
-            uint16_t Add(float x, float y, float z, float nx, float nz) {
-                const auto index = static_cast<uint16_t>(positions.size() / 3);
-                for (const float value : {x, y, z}) {
-                    positions.push_back(value);
-                }
-                for (const float value : {nx, 0.0f, nz}) {
-                    normals.push_back(value);
-                }
-                uvs.push_back(x);
-                uvs.push_back(y);
-                return index;
-            }
-
-            void Quad(uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
-                for (const uint16_t index : {a, b, c, a, c, d}) {
-                    indices.push_back(index);
-                }
-            }
-
-            /// The primitive as JSON, with the members @p extra of its attributes
-            [[nodiscard]] String Primitive(GlbBuilder& builder, uint32_t material, StringView extra = {}) const {
-                const uint32_t position = builder.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
-                const uint32_t normal = builder.Accessor<float>("VEC3", Span<const float>(normals.data(), normals.size()));
-                const uint32_t uv = builder.Accessor<float>("VEC2", Span<const float>(uvs.data(), uvs.size()));
-                const uint32_t index = builder.Accessor<uint16_t>("SCALAR", Span<const uint16_t>(indices.data(), indices.size()));
-                return Format(R"({{"attributes":{{"POSITION":{},"NORMAL":{},"TEXCOORD_0":{}{}}},"indices":{},"material":{}}})", position, normal, uv, extra, index, material);
-            }
-        };
-
-        /// A closed-around tube that stands from 0 to 2
-        Geometry Trunk() {
-            Geometry result;
-            for (uint32_t ring = 0; ring < kRings; ++ring) {
-                for (uint32_t segment = 0; segment < kSegments; ++segment) {
-                    const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(segment) / kSegments;
-                    const float x = std::cos(angle);
-                    const float z = std::sin(angle);
-                    result.Add(x * 0.2f, 2.0f * static_cast<float>(ring) / (kRings - 1), z * 0.2f, x, z);
-                }
-            }
-            for (uint32_t ring = 0; ring + 1 < kRings; ++ring) {
-                for (uint32_t segment = 0; segment < kSegments; ++segment) {
-                    const auto at = [](uint32_t r, uint32_t s) { return static_cast<uint16_t>(r * kSegments + s % kSegments); };
-                    result.Quad(at(ring, segment), at(ring + 1, segment), at(ring + 1, segment + 1), at(ring, segment + 1));
-                }
-            }
-            return result;
-        }
-
-        /// A block of separate quads above the trunk
-        Geometry Crown() {
-            Geometry result;
-            for (uint32_t i = 0; i < kCardsPerSide * kCardsPerSide * kCardsPerSide; ++i) {
-                const float x = static_cast<float>(i % kCardsPerSide) * 0.5f - 1.0f;
-                const float y = static_cast<float>(i / kCardsPerSide % kCardsPerSide) * 0.5f + 2.0f;
-                const float z = static_cast<float>(i / (kCardsPerSide * kCardsPerSide)) * 0.5f - 1.0f;
-                result.Quad(result.Add(x, y, z, 0.0f, 1.0f), result.Add(x + 0.3f, y, z, 0.0f, 1.0f), result.Add(x + 0.3f, y + 0.3f, z, 0.0f, 1.0f), result.Add(x, y + 0.3f, z, 0.0f, 1.0f));
-            }
-            return result;
-        }
-
-        Vector<uint8_t> Tree() {
-            GlbBuilder builder;
-            const String trunk = Trunk().Primitive(builder, 0);
-            const String crown = Crown().Primitive(builder, 1);
-            return builder.Build(Format(R"("materials":[{{"name":"bark"}},{{"name":"leaves","alphaMode":"MASK","doubleSided":true}}],)"
-                                        R"("meshes":[{{"name":"tree","primitives":[{},{}]}}],)"
-                                        R"("nodes":[{{"name":"tree","mesh":0,"translation":[1,0,0],"extras":{{"model":"oak"}},"extensions":{{"EXT_other":{{"kept":7}}}}}}],)"
-                                        R"("scenes":[{{"nodes":[0]}}],"extensionsUsed":["EXT_other"])",
-                                        trunk, crown));
-        }
+        constexpr TreeShape kShape;
+        constexpr uint32_t kTrunkTriangles = kShape.TrunkTriangles();
+        constexpr uint32_t kCrownTriangles = kShape.CrownTriangles();
 
         /// A tube weighted to the lower joint below the middle and to the upper one above it
         Vector<uint8_t> SkinnedTube() {
-            const Geometry tube = Trunk();
+            const TreeGeometry tube = MakeTrunk(kShape);
             Vector<uint8_t> joints;
             Vector<float> weights;
             for (size_t i = 0; i < tube.positions.size() / 3; ++i) {
@@ -183,7 +103,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(GltfLodWriterTest, ATreeGetsThreeLevelsAndTheRestOfTheFileStays) {
-        const Vector<uint8_t> source = Tree();
+        const Vector<uint8_t> source = MakeTreeGlb();
         const ModelData before = Import(source);
 
         const ModelLodFile made = Require(Make(source));
@@ -249,18 +169,18 @@ namespace BECore::Tests {
     }
 
     TEST(GltfLodWriterTest, AListThatIsGivenSetsTheNumberOfLevels) {
-        const ModelLodFile fromRatios = Require(Make(Tree(), {.ratios = {0.5f}}));
+        const ModelLodFile fromRatios = Require(Make(MakeTreeGlb(), {.ratios = {0.5f}}));
         ASSERT_EQ(fromRatios.levels.size(), 2u);
         EXPECT_FLOAT_EQ(fromRatios.levels[0].screenSize, 0.25f);
         EXPECT_FLOAT_EQ(fromRatios.levels[1].screenSize, 0.0f);
 
-        const ModelLodFile fromSizes = Require(Make(Tree(), {.screenSizes = {0.5f, 0.2f, 0.1f, 0.05f}}));
+        const ModelLodFile fromSizes = Require(Make(MakeTreeGlb(), {.screenSizes = {0.5f, 0.2f, 0.1f, 0.05f}}));
         ASSERT_EQ(fromSizes.levels.size(), 4u);
         EXPECT_FLOAT_EQ(fromSizes.levels[3].screenSize, 0.05f);
     }
 
     TEST(GltfLodWriterTest, SettingsOutOfRangeOrThatDisagreeAreRefused) {
-        const Vector<uint8_t> tree = Tree();
+        const Vector<uint8_t> tree = MakeTreeGlb();
         ExpectRefused(tree, {.levels = 0}, "1 to 6");
         ExpectRefused(tree, {.levels = kMaxModelLodLevels + 1}, "1 to 6");
         ExpectRefused(tree, {.levels = 3, .ratios = {0.4f}}, "1 ratios for 3 levels");
@@ -272,7 +192,7 @@ namespace BECore::Tests {
     }
 
     TEST(GltfLodWriterTest, LevelsMadeHereAreMadeAgainAndTakenOff) {
-        const Vector<uint8_t> source = Tree();
+        const Vector<uint8_t> source = MakeTreeGlb();
         const Vector<uint8_t> made = Require(Make(source)).bytes;
 
         const Vector<uint8_t> remade = Require(Make(made, {.ratios = {0.5f}})).bytes;
@@ -284,14 +204,14 @@ namespace BECore::Tests {
     }
 
     TEST(GltfLodWriterTest, LevelsOfAnyoneElseAreNotTouched) {
-        const Vector<uint8_t> made = Require(Make(Tree())).bytes;
+        const Vector<uint8_t> made = Require(Make(MakeTreeGlb())).bytes;
         const Vector<uint8_t> byHand = Edited(made, R"("bagiLods")", R"("someLods")");
         ExpectRefused(byHand, {}, "not made here");
         ExpectRefused(byHand, {.levels = 1}, "not made here");
     }
 
     TEST(GltfLodWriterTest, ARecordThatTheFileDoesNotBearOutIsRefused) {
-        const Vector<uint8_t> made = Require(Make(Tree())).bytes;
+        const Vector<uint8_t> made = Require(Make(MakeTreeGlb())).bytes;
         const ModelLodSettings remove{.levels = 1};
         ExpectRefused(Edited(made, R"("bagiLods":{"nodes":1,)", R"("bagiLods":{"nodes":9,)"), remove, "does not fit");
         ExpectRefused(Edited(made, R"("bagiLods":{"nodes":1,)", R"("bagiLods":{"nodes":0,)"), remove, "changed");
@@ -303,7 +223,7 @@ namespace BECore::Tests {
 
     TEST(GltfLodWriterTest, AFileWhoseLevelsCouldNotComeOffGetsNone) {
         // No reader of the engine follows a scene, so the file is read; a new node would be what the scene names
-        ExpectRefused(Edited(Tree(), R"("scenes":[{"nodes":[0]}])", R"("scenes":[{"nodes":[0,1]}])"), {}, "leads nowhere");
+        ExpectRefused(Edited(MakeTreeGlb(), R"("scenes":[{"nodes":[0]}])", R"("scenes":[{"nodes":[0,1]}])"), {}, "leads nowhere");
     }
 
     TEST(GltfLodWriterTest, AModelWithNothingToSimplifyIsRefused) {

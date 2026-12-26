@@ -1,6 +1,7 @@
 #include "ModelScatterComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/ModelCheckCommand.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
@@ -10,6 +11,15 @@
 #include <cmath>
 
 namespace BECore {
+
+    Optional<String> DescribeHeavyScatterModel(const ModelResource& model) {
+        const Vector<ModelLevel> levels = CountModelLevels(model.GetData());
+        if (levels.size() > 1 || levels[0].triangles <= kHeavyScatterTriangles) {
+            return std::nullopt;
+        }
+        return Format("the model '{}' has {} triangles and no level of detail, so each copy of it that is drawn as a mesh draws them all: model_make_lods makes the levels",
+                      model.GetPath().ToStringView(), levels[0].triangles);
+    }
 
     void ModelScatterComponent::OnAttached() {
         Rebuild();
@@ -96,6 +106,11 @@ namespace BECore {
         }
         if (!(_drawDistance >= 0.0f) || !std::isfinite(_drawDistance)) {
             problems.Add(ContentSeverity::Warning, "drawDistance", "the draw distance is negative or not a number, so there is no limit");
+        }
+        for (const IntrusivePtr<ModelResource>& resource : _resources) {
+            if (const Optional<String> heavy = resource ? DescribeHeavyScatterModel(*resource) : std::nullopt) {
+                problems.Add(ContentSeverity::Warning, "models", *heavy);
+            }
         }
         // Placed without the map, which only takes candidates away
         Vector<float> weights;

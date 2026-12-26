@@ -107,6 +107,7 @@ namespace BECore {
         Vector<Field> _fields;
         Vector<FlatPicture> _pictures;
         Vector<PoolString> _warnedSkinned;  // the models whose skinned primitives were reported as left out
+        Vector<PoolString> _warnedHeavy;    // the models reported as heavy and with no level of detail
     };
 
 }  // namespace BECore
