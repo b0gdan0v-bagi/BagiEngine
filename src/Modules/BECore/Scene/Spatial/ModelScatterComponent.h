@@ -46,20 +46,20 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Takes the models `_models` names and has the next draw place the copies again: for code that writes the fields they are placed from
-        void Rebuild();
+        BE_CPP_ONLY("engine: OnPropertyWritten()") void Rebuild();
 
         /// How often Rebuild() ran: what was placed for another number is stale
-        [[nodiscard]] uint32_t GetRevision() const {
+        BE_CPP_ONLY("engine: ScatterSets") [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
         }
 
         /// The model of each entry of `_models`, null where it names none that loaded
-        [[nodiscard]] Span<const IntrusivePtr<ModelResource>> GetResources() const {
+        BE_CPP_ONLY("a call carries no Span") [[nodiscard]] Span<const IntrusivePtr<ModelResource>> GetResources() const {
             return {_resources.data(), _resources.size()};
         }
 
         /// What PlaceScatter() takes of the fields; @p weights is filled with those of the models and is what the answer spans
-        [[nodiscard]] ScatterParams MakeParams(Vector<float>& weights) const;
+        BE_CPP_ONLY("a call carries no ScatterParams") [[nodiscard]] ScatterParams MakeParams(Vector<float>& weights) const;
 
         BE_REFLECT_FIELD Vector<ScatterModel> _models;
         /// The copies written by hand, in the node's space; not empty: they are all there is, and area, spacing and densityMap are not read

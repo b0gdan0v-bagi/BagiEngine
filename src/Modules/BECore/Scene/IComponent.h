@@ -38,7 +38,7 @@ namespace BECore {
         IComponent() = default;
         ~IComponent() override = default;
 
-        virtual void Initialize() {}
+        BE_CPP_ONLY("engine: the loaders, once the fields are read") virtual void Initialize() {}
 
         /**
          * @brief Called when the component is attached to a node, with GetNode() and GetScene() ready: by the wiring of a scene (after deserialization) and AddComponent (runtime).
@@ -47,7 +47,7 @@ namespace BECore {
          * A component that updates registers in an update list of its scene from here (SubscribeInScene of SceneUpdateEvent, SceneFixedUpdateEvent or
          * SceneSimulationEvent); it leaves the list with its node (SceneNode::RemoveChild) or by SceneNode::RemoveComponent.
          */
-        virtual void OnAttached() {}
+        BE_CPP_ONLY("engine: the scene wiring and AddComponent") virtual void OnAttached() {}
 
         /**
          * @brief The last call while the component is in the live tree of its scene: GetNode() and GetScene() still answer and the tree is still whole
@@ -58,7 +58,7 @@ namespace BECore {
          * (SceneNode::TryGetScene() null: a node never wired, or in a subtree RemoveChild() took out) nothing calls it, so a component that registers
          * itself somewhere in OnAttached() asks that first. The handler does not edit the tree: it adds, removes and moves no node and no component.
          */
-        virtual void OnDetached() {}
+        BE_CPP_ONLY("engine: the removal of a component, a node or a scene") virtual void OnDetached() {}
 
         /**
          * @brief Called after a field of this component was written by name from outside (`scene_set`, a list edit of the scene history, an undo); @p field is the
@@ -66,14 +66,14 @@ namespace BECore {
          *
          * A component that keeps something made from a field makes it again here. A field that is read when it is used needs nothing.
          */
-        virtual void OnPropertyWritten(StringView /*field*/) {}
+        BE_CPP_ONLY("engine: the writers of a field by name") virtual void OnPropertyWritten(StringView /*field*/) {}
 
         /**
          * @brief True when the inspector has to call OnPropertyWritten({}) after its generic editor changed a field
          *
          * That editor writes the fields past the setters. For a component that keeps something made from them and cannot see the write otherwise.
          */
-        virtual bool WantsInspectorWrites() const {
+        BE_CPP_ONLY("engine: the inspector") virtual bool WantsInspectorWrites() const {
             return false;
         }
 
@@ -83,7 +83,7 @@ namespace BECore {
          * Asked of a deserialized component that is attached to nothing (TryGetNode() is null), so it reads its fields alone. An empty path and one
          * appended twice are ignored. The assets of `AssetRef` fields are found without it (CollectHardAssets, SceneReferences.h).
          */
-        virtual void CollectAssets(Vector<PoolString>& /*assets*/) const {}
+        BE_CPP_ONLY("engine: streaming loads the assets of a piece first") virtual void CollectAssets(Vector<PoolString>& /*assets*/) const {}
 
         /**
          * @brief Adds to @p problems what is wrong with where this component stands, for a check of content (`content_validate`)
@@ -93,7 +93,7 @@ namespace BECore {
          * disabled component too. A file the component names is looked up in `ComponentProblems::GetFiles()`, which is null when the check has no
          * file system.
          */
-        virtual void ReportProblems(const SceneNode& /*node*/, ComponentProblems& /*problems*/) const {}
+        BE_CPP_ONLY("engine: content_validate") virtual void ReportProblems(const SceneNode& /*node*/, ComponentProblems& /*problems*/) const {}
 
         /**
          * @brief Writes into the open object of a `scene_get` answer the member `live`: what the component has reached at run time where its fields do
@@ -101,7 +101,7 @@ namespace BECore {
          *
          * The keys of the object are written in byte order. It is no part of a snapshot, which has to go back through `scene_put`.
          */
-        virtual void WriteLiveMember(JsonWriter& /*writer*/) const {}
+        BE_CPP_ONLY("engine: scene_get") virtual void WriteLiveMember(JsonWriter& /*writer*/) const {}
 
         /**
          * @brief Whether the serialized field @p field goes into a scene file; @p field is its serialized name. May depend on the component's state.
@@ -109,7 +109,7 @@ namespace BECore {
          * False only for a field the component makes again from another one when it is attached, so a file holds no second copy of it. Reflection (`scene_get`, the
          * inspector, the cook) still sees every field.
          */
-        virtual bool IsFieldSaved(StringView /*field*/) const {
+        BE_CPP_ONLY("engine: scene saving and snapshots") virtual bool IsFieldSaved(StringView /*field*/) const {
             return true;
         }
 
@@ -118,14 +118,14 @@ namespace BECore {
          *
          * The component's own fields that are defaults are left out before the call; one that holds objects of a factory overrides it.
          */
-        virtual void DropNestedDefaults(pugi::xml_node fields) const;
+        BE_CPP_ONLY("engine: scene saving") virtual void DropNestedDefaults(pugi::xml_node fields) const;
 
         /**
          * @brief Writes for a state dump what this component holds at run time outside its reflected fields (`Dump/CLAUDE.md`, "Run state"); nothing by default
          *
          * Asked of an attached component. What it holds and cannot write it names in @p notes. The attributes `type` and `index` of the object written are the dump's.
          */
-        virtual void SaveRunState(ISerializer& /*serializer*/, RunStateNotes& /*notes*/) {}
+        BE_CPP_ONLY("engine: the state dump") virtual void SaveRunState(ISerializer& /*serializer*/, RunStateNotes& /*notes*/) {}
 
         /**
          * @brief Reads what SaveRunState() wrote into a detached component of this class that has the dumped fields, which only keeps the values
@@ -133,7 +133,7 @@ namespace BECore {
          * The text is untrusted. False, or an error of the reader, refuses the whole dump with the live app untouched, so a component that writes a run state
          * overrides this one.
          */
-        virtual bool ReadRunState(IDeserializer& /*deserializer*/) {
+        BE_CPP_ONLY("engine: the load of a state dump") virtual bool ReadRunState(IDeserializer& /*deserializer*/) {
             return false;
         }
 
@@ -144,14 +144,14 @@ namespace BECore {
          * takes the place of a dumped one. Only with a run state in the dump, and before ApplyRunState(). It may edit the tree as the
          * component may in a playing scene.
          */
-        virtual void StartRunState(const IComponent& /*dumped*/) {}
+        BE_CPP_ONLY("engine: the load of a state dump") virtual void StartRunState(const IComponent& /*dumped*/) {}
 
         /**
          * @brief Takes over on the live component what @p dumped, of the same class, read; once every node of every dumped scene stands, in tree order
          *
          * Called only when the dump holds a run state of the component: one that has to learn that there is nothing writes it so.
          */
-        virtual void ApplyRunState(const IComponent& /*dumped*/) {}
+        BE_CPP_ONLY("engine: the load of a state dump") virtual void ApplyRunState(const IComponent& /*dumped*/) {}
 
         /**
          * @brief Draw this component. Called once per frame while its scene is the active one, in the draw order of Scene::Draw().
@@ -162,7 +162,7 @@ namespace BECore {
          * layer or the editor flags: the draw list holds raw pointers to the components and is rebuilt only after such a change, so it
          * would be walked while stale (checked in Debug).
          */
-        virtual void OnDraw() {}
+        BE_CPP_ONLY("engine: Scene::Draw()") virtual void OnDraw() {}
 
         /**
          * @brief Whether OnDraw() does anything. The draw list asks once per rebuild, never per frame, and a component that says false has no entry in it.
@@ -170,7 +170,7 @@ namespace BECore {
          * True is the safe default: a component that overrides OnDraw() needs nothing here. The built-ins that never draw (and the renderers,
          * which SceneDrawSystem draws itself) say false.
          */
-        virtual bool HasOnDraw() const {
+        BE_CPP_ONLY("engine: the draw list") virtual bool HasOnDraw() const {
             return true;
         }
 
@@ -179,12 +179,12 @@ namespace BECore {
          *
          * Asked whenever the draw order is built, like HasOnDraw(), so an attached component keeps one answer.
          */
-        virtual bool IsDrawGroup() const {
+        BE_CPP_ONLY("engine: the draw order") virtual bool IsDrawGroup() const {
             return false;
         }
 
         /// Whether the component places or draws something in the 3D world, so the node's transform matters in all three dimensions (`Scene/Spatial/`)
-        [[nodiscard]] virtual bool IsSpatial() const {
+        BE_CPP_ONLY("engine: the origin shift and the inspector") [[nodiscard]] virtual bool IsSpatial() const {
             return false;
         }
 
@@ -192,7 +192,7 @@ namespace BECore {
          * @brief True when the node of the component is laid out on the screen, so its position is no place in the world: an origin shift leaves
          * the topmost transform at or above that node, unless something on the transform's node or below it IsSpatial()
          */
-        [[nodiscard]] virtual bool KeepsPlaceOnOriginShift() const {
+        BE_CPP_ONLY("engine: the origin shift") [[nodiscard]] virtual bool KeepsPlaceOnOriginShift() const {
             return false;
         }
 
@@ -202,7 +202,7 @@ namespace BECore {
          * The transforms moved already, so only what the component keeps in scene positions itself moves here. Called for every component of the
          * tree, disabled ones too. The handler does not edit the tree.
          */
-        virtual void OnOriginShift(const OriginShift& /*shift*/) {}
+        BE_CPP_ONLY("engine: the origin shift") virtual void OnOriginShift(const OriginShift& /*shift*/) {}
 
         /**
          * @brief The node and the scene of an attached component. Both assert where the matching TryGet is null.
@@ -211,8 +211,8 @@ namespace BECore {
          * died; code that may run on a detached one (a public method somebody who still holds it calls, a handler after it removed itself or its node)
          * asks TryGetNode() / TryGetScene(). A destructor runs detached.
          */
-        Scene& GetScene() const;
-        SceneNode& GetNode() const;
+        BE_CPP_ONLY("a call carries no Scene") Scene& GetScene() const;
+        BE_CPP_ONLY("engine: code that holds the component; a script starts from self") SceneNode& GetNode() const;
 
         /**
          * @brief False while the component sleeps: a saved state (`enabled="false"`), true unless a file or SetEnabled() says otherwise
@@ -222,42 +222,42 @@ namespace BECore {
          * and attached, gets OnPropertyWritten() and its plain Subscribe handlers (one that cares asks here), and answers the calls of code:
          * SceneNode::GetComponent() returns it.
          */
-        [[nodiscard]] bool IsEnabled() const {
+        BE_FUNCTION [[nodiscard]] bool IsEnabled() const {
             return _enabled;
         }
 
         /// The one write of the flag at run time: calls OnEnabledChanged() when it changes. Works on a detached component too
-        void SetEnabled(bool enabled);
+        BE_FUNCTION void SetEnabled(bool enabled);
 
         /**
          * @brief Whether a node may hold more than one component of this class
          *
          * Those of one node that say true update in their order on the node (SceneNode::GetComponents()). Of any other class a node keeps one.
          */
-        virtual bool AllowsSeveral() const {
+        BE_CPP_ONLY("engine: the editor, saving and the control API") virtual bool AllowsSeveral() const {
             return false;
         }
 
         /// What tells a component from the others of its class on its node, for a person: the file of a script. Empty for none
-        virtual StringView GetInstanceLabel() const {
+        BE_CPP_ONLY("engine: the editor and content_validate") virtual StringView GetInstanceLabel() const {
             return {};
         }
 
         /// False for a component with nothing to switch off: an editor offers no way to disable it
-        virtual bool CanBeDisabled() const {
+        BE_CPP_ONLY("engine: the editor and scene_set") virtual bool CanBeDisabled() const {
             return true;
         }
 
         /// The node, or null while the component is detached
-        [[nodiscard]] SceneNode* TryGetNode() const {
+        BE_CPP_ONLY("engine: code that may hold a detached component; a script cannot call one") [[nodiscard]] SceneNode* TryGetNode() const {
             return _node;
         }
 
         /// The scene of the node, or null while the component is detached and once the scene died. A node taken out by SceneNode::RemoveChild keeps its scene
-        [[nodiscard]] Scene* TryGetScene() const;
+        BE_CPP_ONLY("a call carries no Scene") [[nodiscard]] Scene* TryGetScene() const;
 
         /// True while this component's scene is the active one (see Scene::IsActive()). False without a scene (TryGetScene()).
-        bool IsSceneActive() const;
+        BE_CPP_ONLY("engine: SubscribeInScene filters its handlers by it") bool IsSceneActive() const;
 
     protected:
         /// Called by SetEnabled() after the flag changed, never by a load: for what a component keeps going between the calls the engine skips

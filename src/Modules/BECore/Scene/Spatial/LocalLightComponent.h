@@ -32,7 +32,7 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// At the node's place in the world. Needs a node
-        [[nodiscard]] virtual LocalLight MakeLight() const = 0;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] virtual LocalLight MakeLight() const = 0;
 
         BE_REFLECT_FIELD Color _color{255, 255, 255, 255};
         BE_REFLECT_FIELD float _intensity = kDefaultIntensity;      ///< LocalLight::intensity

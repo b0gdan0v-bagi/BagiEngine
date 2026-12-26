@@ -24,10 +24,10 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Spawn @p count particles now around (@p x, @p y) in scene units; -1 is the effect's `burstCount`. @p tint multiplies their color
-        void Burst(float x, float y, int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
+        BE_FUNCTION void Burst(float x, float y, int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
 
         /// `Burst` at the center of the node's upright rect: what the `burstAction` does
-        void BurstAtCenter(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
+        BE_FUNCTION void BurstAtCenter(int32_t count = kEffectBurstCount, Color tint = Color(255, 255, 255, 255));
 
     protected:
         void StepSimulation(float dt) override;

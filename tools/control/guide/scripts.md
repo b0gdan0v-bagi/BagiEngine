@@ -867,6 +867,13 @@ The block shows the form only. `script_guide` with `type` gives a stub of each m
 - A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
 - `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
 
+## Switch off, play a clip, burst particles
+<!-- keywords: disable component, SetEnabled, play animation, clip finished, particles, burst -->
+
+- `component:SetEnabled(false)` switches a component off and `true` on again, `component:IsEnabled()` reads it. One with nothing to switch off (a transform, a rect) goes on working.
+- An `AnimatorComponent` or `SkeletonComponent` plays the clip its fields `clip`, `loop` and `speed` name: write them to start one. `animator:IsFinished("")` says that a clip without `loop` reached its end; `GetTime`, `SetTime(seconds, "")`, `Stop("")` and `SetLayerWeight(layer, weight)` take a layer by its name, `""` being the base.
+- A particle emitter takes `emitter:Play()`, `Stop()`, `Clear()` and `IsEmitting()`. `emitter:BurstAtCenter(count, tint)` or `emitter:Burst(x, y, count, tint)` of a `ParticleEmitterComponent`, and `Burst(count, tint)` of a `ParticleEmitter3DComponent`, spawn at once: a count below 0 is the effect's `burstCount`, `tint` is `{ r = 255, g = 255, b = 255, a = 255 }`.
+
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->
 

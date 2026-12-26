@@ -36,9 +36,9 @@ namespace BECore {
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// The fog of the fields; a density of 0 (no fog) unless `_fogEnabled`
-        [[nodiscard]] Fog3D MakeFog() const;
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] Fog3D MakeFog() const;
 
-        [[nodiscard]] float GetYawRadians() const {
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] float GetYawRadians() const {
             return _yawDegrees * kDegreesToRadians;
         }
 

@@ -45,11 +45,11 @@ namespace BECore {
         void OnAttached() final;
         void OnDraw() final;
 
-        void SetShape(const PointerShape& shape) {
+        BE_CPP_ONLY("a call carries no PointerShape") void SetShape(const PointerShape& shape) {
             _shape = shape;
         }
 
-        [[nodiscard]] const PointerShape& GetShape() const {
+        BE_CPP_ONLY("a call carries no PointerShape") [[nodiscard]] const PointerShape& GetShape() const {
             return _shape;
         }
 
