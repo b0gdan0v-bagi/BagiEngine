@@ -24,6 +24,10 @@ TOKEN_PREFIX = "bagi_art_"
 TOKEN_BYTES = 32
 ID_BYTES = 6
 STORE_VERSION = 1
+# `order` orders and sees the orders of its name; `choose` sees and chooses among everyone's and can neither order nor cancel
+ORDER = "order"
+CHOOSE = "choose"
+KINDS = (ORDER, CHOOSE)
 FILE_MODE = 0o600
 # Windows refuses to rename over a file a reader has open, and the service reads it at every request
 REPLACE_ATTEMPTS = 50
@@ -39,6 +43,7 @@ class TokenError(Exception):
 class TokenRecord:
     id: str
     name: str  # whose the orders are: a token issued again under the name has them
+    kind: str
     created: str
     revoked: str | None
     sha256: str
@@ -62,7 +67,7 @@ def _parse(data):
         for record in records:
             texts = (record.id, record.name, record.created, record.sha256)
             if not all(isinstance(text, str) for text in texts) or not isinstance(record.revoked, str | None) \
-                    or not NAME.fullmatch(record.name) or not record.sha256.isascii():
+                    or record.kind not in KINDS or not NAME.fullmatch(record.name) or not record.sha256.isascii():
                 raise TokenError("a record holds a value of the wrong kind")
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise TokenError(f"it does not parse ({type(error).__name__})") from error
@@ -84,12 +89,14 @@ class TokenStore:
             raise TokenError(f"{self.path} cannot be read ({type(error).__name__})") from error
         return _parse(data)
 
-    def issue(self, name):
+    def issue(self, name, kind=ORDER):
         """A new token of `name` and its record. The token is in the answer and nowhere else."""
         if not NAME.fullmatch(name):
             raise TokenError("a name is 1 to 64 of A-Z a-z 0-9 _ . -")
+        if kind not in KINDS:
+            raise TokenError(f"a kind is one of: {', '.join(KINDS)}")
         token = TOKEN_PREFIX + secrets.token_urlsafe(TOKEN_BYTES)
-        record = TokenRecord(secrets.token_hex(ID_BYTES), name, _now(), None, _digest(token))
+        record = TokenRecord(secrets.token_hex(ID_BYTES), name, kind, _now(), None, _digest(token))
         self._change(lambda records: [*records, record])
         return token, record
 

@@ -22,6 +22,7 @@ import artgen_ci  # noqa: E402
 import artgen_comfyui  # noqa: E402
 import artgen_gpu_lock  # noqa: E402
 import artgen_server_orders as orders  # noqa: E402
+import artgen_server_tokens  # noqa: E402
 import ci_generate  # noqa: E402
 from artgen_generators import GeneratorState  # noqa: E402
 
@@ -33,6 +34,7 @@ SOCKET_TIMEOUT_SECONDS = 30
 # A socket closed with a request unread is reset, and the client may lose the refusal
 LINGER_SECONDS = 2.0
 CHUNK_BYTES = 64 * 1024
+PREFLIGHT_SECONDS = 600
 LENGTH = re.compile(r"[0-9]{1,10}")
 ORDER_ID = r"([A-Za-z0-9_-]{1,64})"
 ROUTES = (
@@ -42,7 +44,10 @@ ROUTES = (
     ("GET", re.compile(rf"/orders/{ORDER_ID}"), "view"),
     ("GET", re.compile(rf"/orders/{ORDER_ID}/files/([0-9]{{1,6}})"), "file"),
     ("POST", re.compile(rf"/orders/{ORDER_ID}/cancel"), "cancel"),
+    ("POST", re.compile(rf"/orders/{ORDER_ID}/choice"), "choice"),
 )
+# What a `choose` token is refused
+ORDERING = ("submit", "cancel")
 
 # The probe of the lock holds a free one for an instant: two at once would call it busy
 _PROBE = threading.Lock()
@@ -70,46 +75,54 @@ def machine_state(generator, url):
 
 class Api:
     """What a request of a token may do: each method answers the JSON of a route, or the Path of a file, or raises `orders.Refused`.
-    `machine` answers the `machine` of the status."""
+    `machine` answers the `machine` of the status; a page of one of `origins` may call from a browser."""
 
-    def __init__(self, store, tokens, machine):
+    def __init__(self, store, tokens, machine, origins=()):
         self.tokens = tokens
+        self.origins = frozenset(origins)
         self._store = store
         self._machine = machine
 
-    def route(self, method, path):
-        """(the method of the route, the groups of its path); a Refused (404) without one."""
+    def route(self, token, method, path):
+        """(the method of the route, the groups of its path); a Refused without one (404) or one the token's kind may not do (403)."""
         if path.startswith(BASE):
             for wanted, pattern, name in ROUTES:
                 if wanted == method and (match := pattern.fullmatch(path[len(BASE):])):
+                    if name in ORDERING and token.kind != artgen_server_tokens.ORDER:
+                        raise orders.Refused(403, "this token chooses among files; it cannot order or cancel")
                     return getattr(self, name), match.groups()
         raise orders.Refused(404, "there is no such request")
 
-    def _own(self, token, order_id):
-        """Another name's order is as unknown as one that never was."""
-        if self._store.record(order_id)["owner"] != token.name:
+    def _seen(self, token, order_id):
+        """To an `order` token another name's order is as unknown as one that never was."""
+        if token.kind != artgen_server_tokens.CHOOSE and self._store.record(order_id)["owner"] != token.name:
             raise orders.Refused(404, "there is no such order")
 
     def status(self, token, body):
         return {"machine": self._machine(), "presets": artgen_ci.engine_presets()}
 
     def rows(self, token, body):
-        return {"orders": self._store.rows(token.name)}
+        return {"orders": self._store.rows(None if token.kind == artgen_server_tokens.CHOOSE else token.name)}
 
     def submit(self, token, body):
         return {"id": self._store.submit(token.name, body)}
 
     def view(self, token, order_id, body):
-        self._own(token, order_id)
+        self._seen(token, order_id)
         return self._store.view(order_id)
 
     def file(self, token, order_id, n, body):
-        self._own(token, order_id)
+        self._seen(token, order_id)
         return self._store.file_path(order_id, int(n))
 
     def cancel(self, token, order_id, body):
-        self._own(token, order_id)
+        self._seen(token, order_id)
         self._store.cancel(order_id)
+        return {}
+
+    def choice(self, token, order_id, body):
+        self._seen(token, order_id)
+        self._store.choose(order_id, body)
         return {}
 
 
@@ -130,6 +143,32 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._serve("POST")
 
+    def do_OPTIONS(self):
+        if not self._allowed_origin():
+            self._serve("OPTIONS")
+            return
+        # A browser's preflight carries no token; it is answered to a listed page only
+        self.close_connection = True
+        self.send_response(204)
+        self._origin_headers()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Max-Age", str(PREFLIGHT_SECONDS))
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    def _allowed_origin(self):
+        """The page's `Origin` when it is a listed one. It only says which headers a browser gets: the token is the guard, no
+        cookie is read and no request is refused by its origin."""
+        headers = getattr(self, "headers", None)
+        origin = headers.get("Origin") if headers else None
+        return origin if origin in self.server.api.origins else None
+
+    def _origin_headers(self):
+        if origin := self._allowed_origin():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def handle_expect_100(self):
         return True  # "100 Continue" is sent once the token and the length are admitted
 
@@ -138,7 +177,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             # Before anything else of the request is looked at
             token = self._token()
-            route, groups = self.server.api.route(method, self.path)
+            route, groups = self.server.api.route(token, method, self.path)
             body = self._body() if method == "POST" else None
             self._answer(200, route(token, *groups, body))
         except orders.Refused as refusal:
@@ -190,6 +229,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         if status == 401:
             self.send_header("WWW-Authenticate", "Bearer")
+        self._origin_headers()
         self.end_headers()
 
     def _answer(self, status, payload):

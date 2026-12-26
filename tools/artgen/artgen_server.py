@@ -2,16 +2,18 @@
 The generation service of the machine with the GPU: it serves the order API the editor's "My GPU machine" talks to, and issues its
 tokens (tools/artgen/server/CLAUDE.md). Standard library only.
 
-    python3 tools/artgen/artgen_server.py token issue --name NAME
+    python3 tools/artgen/artgen_server.py token issue --name NAME [--kind order|choose]
     python3 tools/artgen/artgen_server.py token list
     python3 tools/artgen/artgen_server.py token revoke ID
     python3 tools/artgen/artgen_server.py serve [--port N] [--url URL] [--blender PATH] [--generator comfyui|fake] [--keep-days N]
+                                                 [--origin URL]
 
 Every command takes `--data DIR`, the service's folder (default `~/.bagi-artgen-server`).
 """
 
 import argparse
 import functools
+import re
 import signal
 import sys
 from pathlib import Path
@@ -30,6 +32,8 @@ TOKENS_FILE = "tokens.json"
 SERVICE_LOCK = "server.lock"
 EXIT_OK = 0
 EXIT_FAILED = 1
+# What a browser sends as `Origin`: a scheme and a host, no path
+ORIGIN = re.compile(r"https?://[^/\s?#*@]+")
 
 
 def _tokens(data):
@@ -39,8 +43,8 @@ def _tokens(data):
 def _token(args):
     tokens = _tokens(args.data)
     if args.action == "issue":
-        token, record = tokens.issue(args.name)
-        print(f"token of '{record.name}' (id {record.id}), shown only now:\n{token}")
+        token, record = tokens.issue(args.name, args.kind)
+        print(f"token of '{record.name}' ({record.kind}, id {record.id}), shown only now:\n{token}")
     elif args.action == "revoke":
         if not tokens.revoke(args.id):
             print(f"error: no token in use has the id {args.id!r}", file=sys.stderr)
@@ -49,7 +53,7 @@ def _token(args):
     else:
         for record in tokens.records():
             revoked = f"  revoked {record.revoked}" if record.revoked else ""
-            print(f"{record.id}  {record.name}  issued {record.created}{revoked}")
+            print(f"{record.id}  {record.name}  {record.kind}  issued {record.created}{revoked}")
     return EXIT_OK
 
 
@@ -68,7 +72,7 @@ def serve(args):
     try:
         store = orders.OrderStore(data, args.keep_days)
         machine = functools.partial(artgen_server_http.machine_state, args.generator, args.url)
-        api = artgen_server_http.Api(store, _tokens(data), machine)
+        api = artgen_server_http.Api(store, _tokens(data), machine, args.origin)
         # Listens before the queue starts: a port that is taken leaves every order as it is
         with artgen_server_http.Server(args.port, api) as server:
             runner = artgen_server_run.Runner(store, generator=args.generator, url=args.url, blender=args.blender)
@@ -89,6 +93,13 @@ def serve(args):
     return EXIT_OK
 
 
+def _origin(text):
+    origin = text.removesuffix("/").lower()
+    if not ORIGIN.fullmatch(origin):
+        raise argparse.ArgumentTypeError(f"{text!r} is no origin of a page: http(s)://host[:port]")
+    return origin
+
+
 def _parser():
     parser = argparse.ArgumentParser(description="The generation service of the machine with the GPU.")
     data = argparse.ArgumentParser(add_help=False)
@@ -98,6 +109,8 @@ def _parser():
     token = commands.add_parser("token", help="issue, list and revoke tokens").add_subparsers(dest="action", required=True)
     issue = token.add_parser("issue", parents=[data], help="a new token, printed once")
     issue.add_argument("--name", required=True, help="whose the orders are: 1 to 64 of A-Z a-z 0-9 _ . -")
+    issue.add_argument("--kind", default=artgen_server_tokens.ORDER, choices=artgen_server_tokens.KINDS,
+                       help="order: orders, and sees its own; choose: sees and chooses among all, orders nothing (default: %(default)s)")
     token.add_parser("list", parents=[data], help="the tokens, without their secrets")
     token.add_parser("revoke", parents=[data], help="ends a token, also under a running service").add_argument("id")
 
@@ -108,6 +121,8 @@ def _parser():
     run.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
     run.add_argument("--keep-days", type=int, default=orders.DEFAULT_KEEP_DAYS,
                      help="how long a finished order is kept (default: %(default)s)")
+    run.add_argument("--origin", type=_origin, action="append", default=[],
+                     help="a web page elsewhere that may call the API from a browser (repeatable)")
     return parser
 
 

@@ -36,11 +36,11 @@ MACHINE = {"state": "online", "note": ""}
 class Service:
     """The service's listener over a store with no queue behind it."""
 
-    def __init__(self, data, store):
+    def __init__(self, data, store, origins=()):
         self.data = data
         self.store = store
         self.tokens = server_tokens.TokenStore(data / artgen_server.TOKENS_FILE)
-        self.server = server_http.Server(0, server_http.Api(store, self.tokens, lambda: MACHINE))
+        self.server = server_http.Server(0, server_http.Api(store, self.tokens, lambda: MACHINE, origins))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         self.thread.start()
@@ -49,8 +49,8 @@ class Service:
         self.server.shutdown()
         self.server.server_close()
 
-    def token(self, name="mac"):
-        return self.tokens.issue(name)[0]
+    def token(self, name="mac", kind=server_tokens.ORDER):
+        return self.tokens.issue(name, kind)[0]
 
     def call(self, token, method, path, body=None, headers=None):
         """(status, headers, the parsed JSON or the bytes) of a request below the API's base."""
@@ -149,7 +149,7 @@ def test_a_refused_order_and_a_full_queue_say_why(service):
 
 @pytest.mark.parametrize("method, path", [
     ("GET", "/status"), ("GET", "/orders"), ("POST", "/orders"), ("GET", "/orders/{id}"), ("GET", "/orders/{id}/files/0"),
-    ("POST", "/orders/{id}/cancel"), ("GET", "/nothing"),
+    ("POST", "/orders/{id}/cancel"), ("POST", "/orders/{id}/choice"), ("GET", "/nothing"),
 ])
 def test_without_a_live_token_every_request_is_401(service, method, path):
     token, record = service.tokens.issue("mac")
@@ -204,6 +204,81 @@ def test_another_names_order_is_as_unknown_as_none(service):
     assert service.call(service.token("mac"), "GET", f"/orders/{order_id}")[0] == 200
 
 
+def test_a_choosing_token_sees_every_order_and_orders_nothing(service):
+    mine = service.done_order()
+    queued = service.store.submit("laptop", submission(key="k2"))
+    phone = service.token("phone", server_tokens.CHOOSE)
+    assert service.call(phone, "GET", "/status")[0] == 200
+    assert [row["id"] for row in service.call(phone, "GET", "/orders")[2]["orders"]] == [queued, mine]
+    assert service.call(phone, "GET", f"/orders/{queued}")[0] == 200
+    assert service.call(phone, "GET", f"/orders/{mine}/files/0")[2] == b"picture"
+    assert service.call(phone, "POST", f"/orders/{mine}/choice", {"files": {"0": "chosen"}})[::2] == (200, {})
+    assert service.call(phone, "POST", "/orders", submission(key="k3"))[0] == 403
+    assert service.call(phone, "POST", f"/orders/{queued}/cancel", {})[0] == 403
+    assert [row["state"] for row in service.store.rows()] == [orders.QUEUED, orders.DONE]
+    # The choice of an order token stays within its name
+    other = service.token("laptop")
+    assert service.call(other, "POST", f"/orders/{mine}/choice", {"files": {"0": "rejected"}})[0] == 404
+    assert service.store.view(mine)["files"][0]["choice"] == "chosen"
+
+
+def test_a_choice_is_set_cleared_and_read_after_a_restart(service):
+    token = service.token()
+    order_id = service.done_order()
+    folder = service.store.folder_of(order_id)
+    lay_out(folder / "run-1", "out/rook_2.png", b"another")
+    service.store.finish(order_id, orders.DONE, files=orders.files_of(folder / "run-1", folder))
+
+    def choose(files, of=order_id):
+        return service.call(token, "POST", f"/orders/{of}/choice", {"files": files})[0]
+
+    def choices(view):
+        return [row.get("choice") for row in view["files"]]
+
+    assert choose({"0": "chosen", "1": "rejected"}) == 200
+    assert choose({"1": "chosen"}) == 200
+    reloaded = orders.OrderStore(service.data)
+    assert choices(reloaded.view(order_id)) == ["chosen", "chosen"]
+    assert choose({"0": "none"}) == 200
+    view = service.call(token, "GET", f"/orders/{order_id}")[2]
+    assert "choice" not in view["files"][0] and choices(view) == [None, "chosen"]
+
+    assert choose({"0": "chosen", "9": "chosen"}) == 404
+    assert choose({"0": "chosen"}, of="0000") == 404
+    for body in ({}, {"files": []}, {"files": {"0": "maybe"}}, {"files": {"00": "chosen"}}, {"files": {"0": "chosen", "x": "none"}}):
+        assert service.call(token, "POST", f"/orders/{order_id}/choice", body)[0] == 422
+    assert choices(service.store.view(order_id)) == [None, "chosen"]
+    queued = service.store.submit("mac", submission(key="k2"))
+    assert choose({"0": "chosen"}, of=queued) == 409
+
+
+def test_a_listed_pages_browser_is_answered_and_others_get_no_header(tmp_path):
+    page, stranger = "https://phone.example", "https://elsewhere.example"
+    service = Service(tmp_path, orders.OrderStore(tmp_path), [page])
+    try:
+        preflight = {"Origin": page, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization"}
+        status, headers, _ = service.call(None, "OPTIONS", "/orders", headers=preflight)
+        assert status == 204 and headers["Access-Control-Allow-Origin"] == page
+        assert "Authorization" in headers["Access-Control-Allow-Headers"] and "POST" in headers["Access-Control-Allow-Methods"]
+        status, headers, _ = service.call(None, "OPTIONS", "/orders", headers={**preflight, "Origin": stranger})
+        assert status == 401 and "Access-Control-Allow-Origin" not in headers
+        token = service.token()
+        for origin, allowed in ((page, page), (stranger, None)):
+            status, headers, _ = service.call(token, "GET", "/orders", headers={"Origin": origin})
+            assert (status, headers["Access-Control-Allow-Origin"]) == (200, allowed)
+        # A refusal too, so that the page can say why
+        assert service.call("wrong", "GET", "/orders", headers={"Origin": page})[1]["Access-Control-Allow-Origin"] == page
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("text", ["*", "null", "phone.example", "https://phone.example/page", "ftp://phone.example"])
+def test_what_is_no_origin_of_a_page_is_refused_on_the_command_line(text, capsys):
+    with pytest.raises(SystemExit):
+        artgen_server.main(["serve", "--origin", text])
+    assert "no origin" in capsys.readouterr().err
+
+
 def test_only_the_requests_of_the_api_are_answered(service):
     token = service.token()
     order_id = service.done_order()
@@ -252,7 +327,7 @@ def test_the_tokens_are_issued_listed_and_revoked_on_the_command_line(tmp_path, 
     token = capsys.readouterr().out.split()[-1]
     store = server_tokens.TokenStore(tmp_path / artgen_server.TOKENS_FILE)
     record = store.verify(token)
-    assert record.name == "mac"
+    assert (record.name, record.kind) == ("mac", "order")
     assert artgen_server.main(["token", "list", *data]) == 0
     listed = capsys.readouterr().out
     assert record.id in listed and token not in listed and record.sha256 not in listed

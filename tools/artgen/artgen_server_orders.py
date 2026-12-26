@@ -34,6 +34,10 @@ FAILED = "failed"
 CANCELED = "canceled"
 OPEN_STATES = (QUEUED, RUNNING)
 STATES = (*OPEN_STATES, DONE, FAILED, CANCELED)
+# What a person says of a file of a done order; NO_CHOICE takes the word back
+CHOICES = ("chosen", "rejected")
+NO_CHOICE = "none"
+FILE_NUMBER = re.compile(r"0|[1-9][0-9]{0,5}")
 # An order with the source picture of a model; the CI's own limit for an entry is smaller
 MAX_ORDER_BYTES = 1024 * 1024
 # A queue longer than this is nobody's waiting: it keeps a looping client from filling the disk
@@ -291,6 +295,27 @@ class OrderStore:
                 record["cancel"] = True
                 self._save(record)
             self.changed.notify_all()
+
+    def choose(self, order_id, body):
+        """The choice of `POST /orders/{id}/choice`: only the files `body` names change, all of them or, with a Refused (404 for an
+        unknown order or number, 409 for an order that is not done, 422 for a bad body), none."""
+        with self.changed:
+            record = self._find(order_id)
+            if record["state"] != DONE:
+                raise Refused(409, "only the files of a done order are chosen")
+            words = body.get("files") if isinstance(body, dict) else None
+            if not isinstance(words, dict) or not all(FILE_NUMBER.fullmatch(n) and word in (*CHOICES, NO_CHOICE)
+                                                      for n, word in words.items()):
+                raise Refused(422, f"\"files\" must give each file number one of: {', '.join((*CHOICES, NO_CHOICE))}")
+            rows = {str(row["n"]): row for row in record["files"]}
+            if words.keys() - rows.keys():
+                raise Refused(404, "the order has no file of this number")
+            for n, word in words.items():
+                if word == NO_CHOICE:
+                    rows[n].pop("choice", None)
+                else:
+                    rows[n]["choice"] = word
+            self._save(record)
 
     def cancel_requested(self, order_id):
         with self.changed:
