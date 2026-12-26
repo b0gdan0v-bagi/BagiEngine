@@ -174,6 +174,24 @@ def test_what_cannot_be_packed_is_refused_before_any_command(tmp_path, capsys, p
     assert not phone.commands and not (project / "dist").exists() and not phone.keys.exists()
 
 
+@pytest.mark.parametrize("folder", ["", ".partial", ".previous"], ids=["output", "partial", "previous"])
+@pytest.mark.parametrize("option", [0, 1], ids=["android player", "host player"])
+def test_a_named_file_in_a_folder_the_export_replaces_is_refused_and_kept(tmp_path, capsys, phone, parts, option, folder):
+    project = shader_project(tmp_path)
+    out = apk_of(project).parent
+    replaced = out.with_name(out.name + folder)
+    write(replaced / "bagi-package.txt", "My Game.apk\n")
+    named = list(parts)
+    named[option] = parts[option].rename(replaced / parts[option].name)
+    before = tree(project / "dist")
+
+    code = with_player(phone, project, tuple(named))
+
+    assert code == 1 and "cannot lie in the output folder" in lines_of(capsys)[-1]
+    assert not phone.commands and not phone.keys.exists()
+    assert tree(project / "dist") == before
+
+
 def test_a_system_that_cannot_build_needs_the_desktop_player_named(tmp_path, capsys, phone, parts):
     code = with_player(phone, shader_project(tmp_path), parts, host=False, system="Linux")
 

@@ -223,6 +223,26 @@ The first run builds the program for the phone, so it takes a while. The last li
 
 `package` is what a phone knows your app by, so choose it before you give the app to anybody: another package is another app. `orientation` is `landscape`, `portrait` or `all`. A phone does not take a `versionCode` lower than the one it has; without this key it is the number of commits of your project, when the project is in git, and 1 otherwise. The permissions of the app come from [`permissions.json`](../../NEW_APP.md#permissions-and-usage-texts) of your project.
 
+### An Android app without Android Studio
+
+A computer with no Android SDK and no JDK can make the app too, out of a ready player: one file that holds the program for the phone. Somebody makes that file once, on a computer set up as above:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py android-player
+```
+
+The last line names the file, `dist/BagiAndroidPlayer-<version>.zip` in the folder of the engine.
+
+The other computer needs the file, the sources of the engine at the same version and commit, and what [step 1](#1-make-the-package) needs: it still builds the program for itself, which checks your project and compiles the shaders. Put the file into `dist` of those sources. Run this from the folder of the engine, with the version in the place of `<version>`:
+
+<!-- command -->
+```bash
+python3 tools/export/export.py build --project tools/player/projects/sample --config release --platform android --android-player dist/BagiAndroidPlayer-<version>.zip
+```
+
+The app lands in the same folder, and what is said above about your key, touch and the settings holds for it too. The key is made on the computer that runs this command, so keep to one computer or copy the key's folder. To put the app on a phone you still need `adb`, which Google also gives as a small download of its own, [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). After an update of the engine the old player file is refused, and somebody makes a new one.
+
 ## Update it
 
 When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
@@ -252,7 +272,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
 - The package makes no Windows app of your project: the Mac editor makes a Mac app and a web page (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
-- The package makes no Android app of your project: that takes the sources of the engine and Android Studio ([step 6](#an-android-app-of-your-project)).
+- The package makes no Android app of your project: that takes the sources of the engine, and Android Studio or a ready player file ([step 6](#an-android-app-of-your-project)).
 - The **Generate** panel is not there: it needs Python.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

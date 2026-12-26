@@ -55,7 +55,8 @@ The same output with no Android SDK, NDK or JDK. The player file (its engine ver
 | package | the manifest rewritten, the project's icon over the player's, the bundle, `apk_file.py` and the key | Python |
 
 - The engine's shaders are those of the player file, and those of the desktop cook when a source of the project replaces one of the engine's.
-- With `--host-player` the host may be Linux too.
+- With `--host-player` the host may be Linux too. It is only checked to be a file: that it is of this checkout is the caller's part.
+- Neither file may lie in the output folder or its partial and previous siblings, which the export removes: it is refused there.
 - `release` only, since the libraries of the player are release ones; there is no Android build, so no `--preset`.
 
 ## The warning about touch

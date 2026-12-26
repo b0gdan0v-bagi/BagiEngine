@@ -1,6 +1,6 @@
 # tools/export
 
-Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, a macOS or Windows app of a project folder of data, or a web page of an app or of a project folder. Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
+Turns an app into a folder that runs without the sources or the build: a desktop package, its macOS app, a package of the editor (macOS app, Windows folder), an app's own macOS app or Windows folder, a macOS or Windows app of a project folder of data, a web page of an app or of a project folder, or an APK of a project folder (`android/CLAUDE.md`). Python, standard library only. `export.py` is the command, `package_desktop.py`, `package_app.py`, `package_windows.py` and `package_web.py` the packaging, `scenes.py` what it leaves out.
 
 ## Command
 

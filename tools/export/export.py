@@ -520,6 +520,12 @@ def export_app_from_player(project: data_project.Project, out: Path, *, player_f
     android_signing.check(key_folder, project.folder, out)
     if host_player is not None and not host_player.is_file():
         raise ExportError(f"there is no --host-player {host_player}")
+    # An earlier package is replaceable, and a file the person put into it would go with it
+    for option, named in (("--android-player", player_file), ("--host-player", host_player)):
+        for replaced in package_desktop.replaced_folders(out):
+            if named is not None and package_desktop.is_within(named, replaced):
+                raise ExportError(f"the {option} file cannot lie in the output folder: {named} is inside {replaced}, which the export "
+                                  f"removes")
     with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"
         host = None if host_player else cook_player_on_host(system, run, dry_run)[0]
