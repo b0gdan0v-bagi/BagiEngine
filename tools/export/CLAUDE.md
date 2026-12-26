@@ -5,7 +5,7 @@ Turns an app into a folder that runs without the sources or the build: a desktop
 ## Command
 
 ```bash
-export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web]
+export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web|android]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
                 [--app [--play | [--release-url <url>] [--chat] [--web-player]] [--zip-name <name>.zip] [--require-identity]]
 export.py run --dir <package>
@@ -108,6 +108,10 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 ## A project's web page
 
 `export.py build --project <project folder> --platform web` puts the project beside a ready web build of `BagiPlayer`: `web/CLAUDE.md` of this folder.
+
+## A project's APK
+
+`export.py build --project <project folder> --platform android` packs `BagiPlayer` and the project into an APK: `android/CLAUDE.md` of this folder.
 
 ## The Windows package
 

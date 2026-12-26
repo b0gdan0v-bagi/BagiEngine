@@ -1,6 +1,6 @@
 """A project folder of data (tools/player/CLAUDE.md) made into an app of its own, for macOS or Windows: BagiPlayer under the
 project's name, over the project's content. Standard library only. The project is read, never written. Its web page is
-web_project.py's, over the same reading, staging and check.
+web_project.py's and its APK android_project.py's, over the same reading, staging and check.
 
 Reading the project and naming the app has nothing of a system in it: every system's export follows these rules, and so does an
 exporter written in C++. The command line is export.py; the rules: tools/export/CLAUDE.md, "A project's app".
@@ -9,6 +9,7 @@ exporter written in C++. The command line is export.py; the rules: tools/export/
 from __future__ import annotations
 
 import dataclasses
+import re
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -46,6 +47,12 @@ TEMP_PREFIX = "bagi-export-project-"
 WINDOWS_DEVICE_NAMES = ("CON", "PRN", "AUX", "NUL", *(f"{port}{number}" for port in ("COM", "LPT") for number in range(1, 10)))
 # A project's own icon of its Windows app, where an app of the engine keeps it (cmake/BagiWindowsResource.cmake)
 WINDOWS_ICON = Path("windows") / "AppIcon.ico"
+# The shaders of a content root and of a cook, which has one folder per layer (src/Modules/BECore/Cook/CLAUDE.md)
+SHADER_FOLDER = Path("config") / "shaders"
+SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
+SHADER_SUFFIX = ".shader"
+COOKED_SHADER_SUFFIX = ".shaderbin"
+LAYER_FOLDER = re.compile(r"layer([0-9]+)")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -157,6 +164,44 @@ def check_with_player(executable: Path, staged: Path, cooked: Path, runner: Runn
     code = runner([str(executable), f"--project={staged}", f"--cook={cooked}", "--cook-verify"], cooked.parent)
     if code != 0:
         raise PackageError(f"the player refused the project with exit code {code}: its report is above")
+
+
+@dataclasses.dataclass(frozen=True)
+class CookedShaders:
+    """The shaders of the cook check_with_player made of a staged copy."""
+
+    folders: list[Path]  # one per content layer, the lowest first: the engine's first, the project's last
+    own: list[Path]  # the binaries of the project's own descriptors
+    # A source of the project takes the place of one of the engine's, so the engine's shaders differ from those of a cook without it
+    replaced: bool
+
+
+def cooked_shaders(staged: Path, cooked: Path, engine_dir: Path) -> CookedShaders:
+    """What an export takes out of `cooked`, the cook of the player opened on `staged`. PackageError for a shader of the project with no
+    binary there."""
+    own = staged / SHADER_FOLDER
+    layers = sorted((int(match[1]), folder) for folder in cooked.glob("layer*") if (match := LAYER_FOLDER.fullmatch(folder.name)))
+    folders = [folder / SHADER_FOLDER for _, folder in layers]
+    # The project's layer is the last: its descriptors are cooked there
+    last = folders[-1] if folders else cooked
+    binaries = []
+    for descriptor in sorted(own.glob(f"*{SHADER_SUFFIX}")):
+        if descriptor.name.startswith("."):
+            continue  # no content
+        binary = last / (descriptor.stem + COOKED_SHADER_SUFFIX)
+        if not binary.is_file():
+            raise PackageError(f"the project's shader {(SHADER_FOLDER / descriptor.name).as_posix()} has no cooked {binary.name}: "
+                               "the report of the player's cook is above")
+        binaries.append(binary)
+    replaced = any((engine_dir / SHADER_FOLDER / source.name).is_file()
+                   for suffix in SHADER_SOURCE_SUFFIXES for source in own.glob(f"*{suffix}"))
+    return CookedShaders(folders, binaries, replaced)
+
+
+def shader_binaries(folders: list[Path]) -> list[Path]:
+    """The cooked shaders of `folders`, one of a name: that of the later folder."""
+    binaries = {binary.name: binary for folder in folders for binary in folder.glob(f"*{COOKED_SHADER_SUFFIX}")}
+    return [binaries[name] for name in sorted(binaries)]
 
 
 def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,

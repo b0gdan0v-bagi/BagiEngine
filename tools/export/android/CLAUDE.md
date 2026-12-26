@@ -2,6 +2,23 @@
 
 The APK of a project folder of data. What the project says about it: the docstring of `android_project.py`.
 
+## The command
+
+```bash
+export.py build --project <project folder> --config debug|release --platform android [--preset <p>] [--out <dir>]
+```
+
+On macOS or Windows with the Android SDK, its NDK, a JDK and the Vulkan SDK (the shader cook). The output, `<project>/dist/<Name>-android-<config>`, holds `<Name>.apk` and the marker, whose first line is that file's name; `run` refuses it and says how it reaches a phone. An app of a CMake project is not taken: `tools/mobile/apk_target.py`.
+
+What the settings, the key folder or a missing tool can refuse is refused before any build. Then:
+
+1. **configure:** the release player of the host cooks and checks a staged copy of the project, as for its web page (`../web/CLAUDE.md`), and `android-<config>` is configured in `<engine>/build/export/android-<config>-player`, tests off, apart from an app's own APK builds.
+2. **build:** `BagiPlayer`.
+3. **package:** `build_apk` of `tools/mobile/android_apk.py` over the description of that build, with the staged copy as the app root and a cook composed of two layers: the engine's shaders (those of every layer when a source of the project replaces one of the engine's) and the project's own. Signed with the person's key, the NDK's notices checked; only the APK goes into the output.
+
+- Both configurations strip the libraries. `debug` is also debuggable and signed with the same key, so the two install over each other.
+- The phone's settings are the engine's `mobile/config/` alone: the staged copy takes no `mobile/` folder of the project.
+
 ## The signing key
 
 One key per person signs the APKs of all their projects (`android_signing.py`). A phone installs an update only over an app signed with the same key, so **losing the folder ends the updates** of every app signed with it: the person has to uninstall, losing the app's data, and install again. Nothing can make the key a second time.
