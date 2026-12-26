@@ -60,6 +60,12 @@ namespace BECore {
 
         [[nodiscard]] SpatialMeshKey GetMeshKey() const;
 
+        /// Names this renderer in the MeshInstance::motionId of what it draws: no other one of its scene gets the value, also after this one is gone.
+        /// Set at each attach; 0 before the first
+        [[nodiscard]] uint32_t GetMotionOwner() const {
+            return _motionOwner;
+        }
+
         /// Loads the textures and material files of the materials again: for code that writes a sprite id, a texture path or a material path
         void ReloadTextures();
 
@@ -98,6 +104,7 @@ namespace BECore {
         LoadedPart _body;
         LoadedPart _face;
         SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _motionOwner = 0;
     };
 
 }  // namespace BECore

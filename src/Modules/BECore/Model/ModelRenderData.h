@@ -103,9 +103,11 @@ namespace BECore {
          * complementary MeshInstance::fade near a threshold; null draws level 0
          * @param exactSkinBounds a skinned instance is culled by its mesh's box in the pose, one per joint at every use, and not by the box of
          * every pose of the model made with this (MeshInstance::bounds): for a model whose layers or fades reach past that box
+         * @param motionOwner above 0 (MakeMotionId()): every instance gets a `motionId` of its own, which the primitive of a node keeps over
+         * the poses, the views and its levels of detail; of two levels that fade, the finer one has it and the coarser one another. 0: none
          */
         void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                             const Camera3D* view = nullptr, bool exactSkinBounds = false) const;
+                             const Camera3D* view = nullptr, bool exactSkinBounds = false, uint32_t motionOwner = 0) const;
         /**
          * @brief Appends what draws every level of every node in a pose, for whoever chooses among the levels later, as a LodFade does
          *

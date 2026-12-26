@@ -66,7 +66,8 @@ namespace BECore {
         /// The 3D passes of the scene, into the whole output over what is there; a reason not to draw is logged once per renderer
         void Draw();
 
-        /// Drops the kept pick. All else is read from the components at each Fill() and pick, which the shift has moved
+        /// Drops the kept pick and moves what the renderer remembers of the previous picture. All else is read from the components at each Fill()
+        /// and pick, which the shift has moved
         void OnOriginShift(const OriginShift& shift) override;
 
         /// Renderer3D::SetCullingEnabled() of the renderer of these passes
@@ -83,7 +84,8 @@ namespace BECore {
         /**
          * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
          * lacks on @p renderer and drops those no renderer component has a use for. A wind that moves a set asks for the next frame as a
-         * decorative loop. A steady frame allocates nothing.
+         * decorative loop. The moment of the picture (Scene3D::temporal) is the game frame, with a new cut for another view camera or its
+         * CutHistory(). A steady frame allocates nothing.
          * @return false when there is nothing to draw, or nothing to draw it with
          */
         bool Fill(IRenderer& renderer);
@@ -153,9 +155,11 @@ namespace BECore {
          */
         [[nodiscard]] const PointerTarget3DComponent* FindTargetAt(const Vec2& outputPoint);
 
-        void AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
+        /// @return MeshRendererComponent::GetMotionOwner()
+        uint32_t AddRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
         void RemoveRenderer(const MeshRendererComponent& component, PassKey<MeshRendererComponent>);
-        void AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
+        /// @return ModelRendererComponent::GetMotionOwner()
+        uint32_t AddModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
         void RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
         /// A model renderer took another model or material, or none
         void OnModelChanged(PassKey<ModelRendererComponent>);
@@ -231,6 +235,10 @@ namespace BECore {
         void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
         /// The wind of @p component (none: still). After the instance sets, which say whether it moves anything
         void FillWind(const WindComponent* component);
+        /// The moment and the cut of the picture seen through @p camera (null: none)
+        void FillTemporal(const Camera3DComponent* camera);
+        /// Asks for the next frame while a new moment would still refine the picture drawn
+        void KeepRefining();
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
         void OnApplicationCleanUp();
@@ -265,8 +273,13 @@ namespace BECore {
         Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment
         PoolString _environmentPath;           // what the component named when _environment was asked for, also when it failed
         WindClock _windClock;
-        Vector<String> _reported;  // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;  // 0 is never an id
+        const Camera3DComponent* _viewCamera = nullptr;  // of the last Fill(); compared only
+        uint32_t _viewCameraCuts = 0;                    // its GetHistoryCuts() then
+        uint64_t _cut = 0;
+        uint64_t _drawnFrame = 0;    // the moment of the last picture drawn
+        uint32_t _motionOwners = 0;  // handed out so far; 0 names nobody
+        Vector<String> _reported;    // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;    // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

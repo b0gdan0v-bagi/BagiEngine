@@ -70,6 +70,9 @@ namespace BECore {
             if (!limits._depthOfField) {
                 post.depthOfField.aperture = 0.0f;
             }
+            if (!limits._temporalAa) {
+                post.taa.enabled = false;
+            }
         }
 
         void LimitAmbientOcclusion(const RenderQualityLimits& limits, AmbientOcclusionSettings& occlusion) {

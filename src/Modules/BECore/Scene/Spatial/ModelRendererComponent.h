@@ -46,6 +46,12 @@ namespace BECore {
             return true;
         }
 
+        /// Names this renderer in the MeshInstance::motionId of what it draws: no other one of its scene gets the value, also after this one is gone.
+        /// Set at each attach; 0 before the first
+        [[nodiscard]] uint32_t GetMotionOwner() const {
+            return _motionOwner;
+        }
+
         /// Takes the model `_model` names, at rest, and the material `_materialPath` names: for code that writes either
         void ReloadModel();
 
@@ -107,6 +113,7 @@ namespace BECore {
         mutable bool _arePoseBoundsStale = true;
         SceneSpatialSystem* _system = nullptr;  // set while registered
         uint32_t _loadCount = 0;
+        uint32_t _motionOwner = 0;
     };
 
 }  // namespace BECore

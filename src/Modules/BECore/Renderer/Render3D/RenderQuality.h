@@ -43,6 +43,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _ambientOcclusion = true;
         BE_REFLECT_FIELD AmbientOcclusionQuality _ambientOcclusionQuality = AmbientOcclusionQuality::High;  ///< the most of AmbientOcclusionSettings::quality
         BE_REFLECT_FIELD bool _depthOfField = true;
+        BE_REFLECT_FIELD bool _temporalAa = true;  ///< PostSettings::taa
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants

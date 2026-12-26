@@ -13,6 +13,7 @@
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
+#include <limits>
 
 namespace BECore {
 
@@ -36,6 +37,11 @@ namespace BECore {
         /// each. 0: none, the camera's motion alone
         uint64_t motionId = 0;
     };
+
+    /// The MeshInstance::motionId of part @p part of the thing that @p owner, above 0, names: two different pairs give two different ids
+    [[nodiscard]] constexpr uint64_t MakeMotionId(uint32_t owner, uint32_t part) {
+        return (uint64_t{owner} << std::numeric_limits<uint32_t>::digits) | part;
+    }
 
     /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither
     /// has one (Mesh::GetBounds()). Allocates nothing

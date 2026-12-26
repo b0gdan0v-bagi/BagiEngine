@@ -24,7 +24,7 @@ namespace BECore {
         ReloadTextures();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddRenderer(*this, {});
+            _motionOwner = _system->AddRenderer(*this, {});
         }
     }
 
