@@ -146,6 +146,11 @@ def play_application_config(manifest: Manifest, overlay_folder: Path = PLATFORM_
     source = next((path for path in sources if path.is_file()), None)
     if source is None:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
+    return play_config_of(source, overlay_folder)
+
+
+def play_config_of(source: Path, overlay_folder: Path) -> bytes:
+    """The application config `source` with the renderers of `overlay_folder`'s and `mode="Play"`, the rest kept."""
     overlay = scenes.root_attributes((overlay_folder / APPLICATION_CONFIG_NAME).read_bytes())
     values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
     text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": PLAY_MODE})

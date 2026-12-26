@@ -44,6 +44,7 @@ class Project:
     folder: Path  # resolved
     name: str  # the program name
     start_scene: str
+    title: str  # the manifest's name as written
 
 
 def program_name(name: str) -> str:
@@ -101,7 +102,7 @@ def read_project(folder: Path) -> Project:
         raise PackageError(f"{manifest}: startScene {start_scene!r} is no scene of {SCENE_CONFIG.as_posix()}, "
                            f"which has {', '.join(present) or 'none'}")
     app_permissions.read(folder)  # refused here, where the message names the project's own file
-    return Project(folder, program_name(name), start_scene)
+    return Project(folder, program_name(name), start_scene, name)
 
 
 def check_output(project: Project, out: Path, engine_dir: Path, build_dir: Path) -> None:
