@@ -17,8 +17,8 @@ namespace BECore::Tests {
             }
 
             /// The source named by a path in the folder; its `.env` is written when @p env is given
-            PoolString SourcePath(const Vector<uint8_t>* env) {
-                const String source = _folder.PathOf("sky.hdr");
+            PoolString SourcePath(const Vector<uint8_t>* env, const char* name = "sky.hdr") {
+                const String source = _folder.PathOf(name);
                 if (env != nullptr) {
                     WriteFile(Path(source + ".env"), StringView(reinterpret_cast<const char*>(env->data()), env->size()));
                 }
@@ -71,6 +71,42 @@ namespace BECore::Tests {
         const String source = folder.PathOf("dir.hdr");
         MakeDirectory(Path(source + ".env"));
         ExpectErrorNames(LoadEnvironmentTexture(_renderer, PoolString::Intern(source)), PoolString::Intern(source), "cannot be read");
+    }
+
+    TEST_F(EnvironmentTextureTest, TwoSkiesBecomeOneTextureOfTwiceTheHeightWithTheIrradianceOfEach) {
+        const Vector<uint8_t> day = MakeEnvironmentFileBytes();
+        const Vector<uint8_t> dusk = MakeEnvironmentFileBytes({0.9f, 0.4f, 0.1f}, {0.05f, 0.02f, 0.02f});
+        const std::expected<EnvironmentData, String> first = ReadEnvironmentFile({day.data(), day.size()});
+        const std::expected<EnvironmentData, String> second = ReadEnvironmentFile({dusk.data(), dusk.size()});
+        ASSERT_TRUE(first.has_value() && second.has_value());
+
+        const auto loaded = LoadEnvironmentPairTexture(_renderer, SourcePath(&day), SourcePath(&dusk, "dusk.hdr"));
+
+        ASSERT_TRUE(loaded.has_value()) << loaded.error().c_str();
+        ASSERT_NE(loaded->specular, nullptr);
+        EXPECT_EQ(_renderer.texturesCreated, 1u);
+        EXPECT_EQ(loaded->specular->GetWidth(), static_cast<float>(kEnvironmentFileWidth));
+        EXPECT_EQ(loaded->specular->GetHeight(), static_cast<float>(2 * kEnvironmentFileHeight));
+        EXPECT_EQ(loaded->levelCount, kEnvironmentFileLevels);
+        EXPECT_EQ(loaded->irradiance, first->irradiance);
+        ASSERT_TRUE(loaded->blend.has_value());
+        EXPECT_EQ(loaded->blend->irradiance, second->irradiance);
+        EXPECT_NE(loaded->blend->irradiance, loaded->irradiance);
+        EXPECT_EQ(loaded->blend->weight, 0.0f);
+    }
+
+    TEST_F(EnvironmentTextureTest, ASecondSkyThatFailsGivesNoPairAndAnErrorThatNamesIt) {
+        const Vector<uint8_t> day = MakeEnvironmentFileBytes();
+        const PoolString first = SourcePath(&day);
+
+        const PoolString missing = SourcePath(nullptr, "missing.hdr");
+        ExpectErrorNames(LoadEnvironmentPairTexture(_renderer, first, missing), missing, "BagiTextureCook");
+
+        Vector<uint8_t> damaged = day;
+        damaged[damaged.size() / 2] ^= 0xFF;
+        const PoolString refused = SourcePath(&damaged, "damaged.hdr");
+        ExpectErrorNames(LoadEnvironmentPairTexture(_renderer, first, refused), refused, "refused");
+        EXPECT_EQ(_renderer.texturesCreated, 0u);
     }
 
     TEST_F(EnvironmentTextureTest, ARendererThatMakesNoTextureIsNamed) {

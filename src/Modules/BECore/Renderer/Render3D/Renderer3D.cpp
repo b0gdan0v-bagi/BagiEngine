@@ -117,7 +117,28 @@ namespace BECore {
             if (!std::isfinite(environment.yawRadians)) {
                 return "its yaw is not a number";
             }
+            if (environment.blend) {
+                if (!std::isfinite(environment.blend->weight)) {
+                    return "its blend weight is not a number";
+                }
+                if (static_cast<uint32_t>(environment.specular->GetHeight()) % 2 != 0) {
+                    return "its texture cannot hold a pair of skies, having an odd height";
+                }
+            }
             return {};
+        }
+
+        /// What the shaders read of a blend, both 0 for a single sky
+        struct SkyMix {
+            float skyHeight = 0.0f;  ///< level 0 of one sky of the pair texture, in texels
+            float weight = 0.0f;
+        };
+
+        SkyMix SkyMixOf(const Environment3D& environment) {
+            if (!environment.blend || !environment.specular) {
+                return {};
+            }
+            return {environment.specular->GetHeight() * 0.5f, std::clamp(environment.blend->weight, 0.0f, 1.0f)};
         }
 
         bool IsUsableFog(const Fog3D& fog) {
@@ -505,6 +526,9 @@ namespace BECore {
         constants.forward = Vec4(forward - right * (2.0f * jitter.x * halfHeight * aspect) + up * (2.0f * jitter.y * halfHeight), 0.0f);
         if (const Optional<Environment3D>& environment = scene.environment) {
             constants.sky = Vec4(environment->skyIntensity, std::cos(environment->yawRadians), std::sin(environment->yawRadians), 0.0f);
+            const SkyMix mix = SkyMixOf(*environment);
+            constants.right.w = mix.skyHeight;
+            constants.up.w = mix.weight;
         }
         return constants;
     }
@@ -513,9 +537,13 @@ namespace BECore {
         frame.irradiance = {};
         frame.environment = {};
         if (environment != nullptr) {
+            const SkyMix mix = SkyMixOf(*environment);
             for (size_t i = 0; i < kShCoefficients; ++i) {
-                frame.irradiance[i] = Vec4(environment->irradiance[i], 0.0f);
+                const Vec3 coefficient = environment->blend ? Lerp(environment->irradiance[i], environment->blend->irradiance[i], mix.weight) : environment->irradiance[i];
+                frame.irradiance[i] = Vec4(coefficient, 0.0f);
             }
+            frame.irradiance[0].w = mix.skyHeight;
+            frame.irradiance[1].w = mix.weight;
             frame.environment = Vec4(environment->intensity, static_cast<float>(environment->levelCount - 1), std::cos(environment->yawRadians), std::sin(environment->yawRadians));
         }
         frame.fogColor = Vec4(ColorToLinear(fog.color).XYZ(), 0.0f);

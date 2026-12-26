@@ -1,6 +1,7 @@
 // The environment light and the fog of the instanced lit shaders: EnvironmentShading.h of Render3D, the same numbers by the same names, in
 // linear light. The maps are those the cook writes (`Renderer/Environment/CLAUDE.md`): an equirectangular half-float texture whose levels are
-// the roughness levels, and nine spherical-harmonic coefficients in the Frame block.
+// the roughness levels, and nine spherical-harmonic coefficients in the Frame block. A blend of two skies is one texture of twice the height,
+// the first sky above the second: read it through SampleEnvironment.
 
 static const float kEnvPi = 3.14159265358979;
 static const float kEnvTwoPi = 6.28318530717959;
@@ -13,6 +14,33 @@ static const float kFogSeriesSecond = 1.0 / 6.0;
 float2 EquirectUv(float3 direction) {
     const float azimuth = (direction.x == 0.0 && direction.z == 0.0) ? 0.0 : atan2(direction.x, -direction.z);
     return float2(0.5 + azimuth / kEnvTwoPi, 0.5 - asin(clamp(direction.y, -1.0, 1.0)) / kEnvPi);
+}
+
+// Where `uv` of one sky lies in a pair texture, two skies one above the other (`second` 0: the upper one, 1: the lower). v is kept half a texel
+// of the coarser level `lod` blends inside its own sky, so that no filtering reaches the other one
+float2 EnvironmentPairUv(float2 uv, float second, float lod, float skyHeight) {
+    const float levelHeight = max(skyHeight / exp2(ceil(lod)), 1.0);
+    const float margin = 0.5 / levelHeight;
+    return float2(uv.x, (clamp(uv.y, margin, 1.0 - margin) + second) * 0.5);
+}
+
+// The sky's radiance toward `direction` at the level `lod`. `skyHeight` 0: the texture is one sky. Otherwise it is a pair of skies of that
+// level-0 height, and `weight` (0 to 1) mixes the first into the second; only between the ends are both read
+float3 SampleEnvironment(Sampler2D environmentMap, float3 direction, float lod, float skyHeight, float weight) {
+    const float2 uv = EquirectUv(direction);
+    float3 radiance;
+    if (skyHeight <= 0.0) {
+        radiance = environmentMap.SampleLevel(uv, lod).rgb;
+    } else if (weight <= 0.0) {
+        radiance = environmentMap.SampleLevel(EnvironmentPairUv(uv, 0.0, lod, skyHeight), lod).rgb;
+    } else if (weight >= 1.0) {
+        radiance = environmentMap.SampleLevel(EnvironmentPairUv(uv, 1.0, lod, skyHeight), lod).rgb;
+    } else {
+        const float3 first = environmentMap.SampleLevel(EnvironmentPairUv(uv, 0.0, lod, skyHeight), lod).rgb;
+        const float3 second = environmentMap.SampleLevel(EnvironmentPairUv(uv, 1.0, lod, skyHeight), lod).rgb;
+        radiance = lerp(first, second, weight);
+    }
+    return radiance;
 }
 
 // The vector turned about +Y by the angle of the cosine and sine given: +X goes toward -Z

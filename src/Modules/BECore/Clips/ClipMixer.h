@@ -99,8 +99,9 @@ namespace BECore {
      *
      * - No layer counts: nothing is written, the field keeps its value.
      * - One counts: its value, exactly (not divided by its weight).
-     * - Several count: `float` and `Vec2` take the mean weighted by the weights, `Color` the same per channel rounded to the nearest and
-     *   clamped to 0..255, `bool` the value of the heaviest, a tie to the layer started later. The weights need not add up to 1.
+     * - Several count: `float`, `Vec2` and the angles of a `Rotation` track take the mean weighted by the weights, `Color` the same per
+     *   channel rounded to the nearest and clamped to 0..255, `bool` the value of the heaviest, a tie to the layer started later. The
+     *   weights need not add up to 1.
      *
      * A channel is recomputed after every value a track hands over and after every change of a weight or removal of a layer, so whichever
      * tween runs last in a frame leaves the right field; a field that two layers write is therefore written twice in a frame, and

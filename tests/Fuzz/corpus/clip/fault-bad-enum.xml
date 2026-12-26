@@ -3,10 +3,10 @@
   <tracks>
     <item path="component/TransformComponent/scaleX" kind="Float">
       <keys>
-        <item time="0" ease="Linear" value="1" valueY="0" on="false">
+        <item time="0" ease="Linear" value="1" valueY="0" valueZ="0" on="false">
           <color r="255" g="255" b="255" a="255" />
         </item>
-        <item time="0.25" ease="BackOut" value="2" valueY="0" on="false">
+        <item time="0.25" ease="BackOut" value="2" valueY="0" valueZ="0" on="false">
           <color r="255" g="255" b="255" a="255" />
         </item>
       </keys>

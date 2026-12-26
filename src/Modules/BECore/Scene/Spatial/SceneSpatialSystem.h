@@ -238,10 +238,12 @@ namespace BECore {
         void Report(const String& reason);
         /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
         [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
-        /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the file is loaded when its path is
-        /// not the one held (also when that load failed: no retry until it changes). No environment for no component, no path, a file that cannot be
+        /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the files are loaded when a path is
+        /// not the one held (also when that load failed: no retry until one changes). No environment for no component, no path, a file that cannot be
         /// had and a renderer with no GPU device
         void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
+        /// Loads _environment from the held paths, _environmentPath not being empty. A second sky that cannot be had or paired leaves the first alone
+        void LoadEnvironment(IRenderer& renderer);
         /// The wind of @p component (none: still). After the instance sets, which say whether it moves anything
         void FillWind(const WindComponent* component);
         /// The moment, its time and the cut of the picture seen through @p camera (null: none)
@@ -281,8 +283,9 @@ namespace BECore {
         PostView _view = PostView::Picture;
         IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId
         PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed
-        Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment
+        Optional<Environment3D> _environment;  // the texture and irradiance of the two paths below, with the fields of the component: the picture's environment
         PoolString _environmentPath;           // what the component named when _environment was asked for, also when it failed
+        PoolString _blendEnvironmentPath;      // its second sky then
         WindClock _windClock;
         const Camera3DComponent* _viewCamera = nullptr;  // of the last Fill(); compared only
         uint32_t _viewCameraCuts = 0;                    // its GetHistoryCuts() then

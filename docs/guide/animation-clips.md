@@ -97,12 +97,14 @@ Here are three of the four tracks: the size, the colour and the arrow. (The four
 
 From `docs/guide/examples/clips/config/DemoClipPulse.xml`. Read the first track:
 
-- `path` is where the field is: `component/<Type>/<field>` on the node the clip plays on, or `child/<name>/component/<Type>/<field>` on a child, as the arrow's track does. The field has the name it has in the scene file, here the `scaleX` of the transform. The field must hold one plain value: a number, a flag, a colour or a point, not an item of a list.
-- `kind` is the kind of the value: `Float`, `Vec2` (a point), `Color` or `Bool`. A key reads only what its kind needs: `value` for a `Float`, `on` for a `Bool`, a `<color>` child for a `Color`.
+- `path` is where the field is: `component/<Type>/<field>` on the node the clip plays on, or `child/<name>/component/<Type>/<field>` on a child, as the arrow's track does. The field has the name it has in the scene file, here the `scaleX` of the transform. The field must hold one plain value: a number, a flag, a colour, a point or a turn, not an item of a list.
+- `kind` is the kind of the value: `Float`, `Vec2` (a point), `Color`, `Bool` or `Rotation` (a turn in 3D). A key reads only what its kind needs: `value` for a `Float`, `on` for a `Bool`, a `<color>` child for a `Color`.
 - `time` is in seconds from the start of the clip. The badge is 1 at the start, 1.5 at one second and 1 again at two.
 - **`ease` is the curve of the stretch that starts at that key.** The first stretch, from 0 to 1 second, runs along `QuadOut`: it rushes up and slows down near the top. The second runs along `QuadIn`: it starts slowly and falls faster. The last key's `ease` is not used, as nothing follows it. Half a second in, the badge is at 1.375, not 1.25, because `QuadOut` is already three quarters of the way there.
 
 A `Bool` has no way between: it is a **step**. The arrow's `flipX` is `false` until the key at one second and `true` after it, whatever `ease` says. A `Color` track blends red, green, blue and alpha one by one. The colour track goes from the blue of the node to teal at one second and back to blue at two, along `SineInOut` both ways. At half a second the colour is half way: 50, 155, 190.
+
+A `Rotation` track turns a node in 3D, for example `component/TransformComponent/rotation` of the sun of a 3D scene. Its keys hold three angles in degrees: `value` about X (up and down), `valueY` about Y (round) and `valueZ` about Z (roll). Each angle moves on its own, as a number does: from 350 to 370 is a small step of 20 degrees, and from 0 to 360 is a whole circle.
 
 Two keys at one time make a step for any kind: the later one wins from that time on.
 

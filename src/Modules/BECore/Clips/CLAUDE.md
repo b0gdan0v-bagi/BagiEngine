@@ -47,7 +47,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 ```
 
 - **Times are seconds from the start of the clip**, numbers are in the units of the field they write (a `Color` is 0..255 per channel). `repeat`, `yoyo` and `loop` are the timeline's (`Animation/CLAUDE.md`, rules 13, 16). `frameClass` unset: a `loop` is `DecorativeLoop`, any other clip `FiniteEffect`.
-- **A key reads only its track's value**: `value` for `Float` (and the x of `Vec2`), `valueY` for its y, `on` for `Bool`, the child `<color>` for `Color`; the rest is ignored.
+- **A key reads only its track's value**: `value` for `Float` (and the x of `Vec2`), `valueY` for its y, `on` for `Bool`, the child `<color>` for `Color`, `value`, `valueY` and `valueZ` for `Rotation` (degrees about X, Y, Z); the rest is ignored.
 - **`ease` is the curve of the stretch that starts at that key** (`Linear` by default). Two keys at one time are a step: the later one wins from that time on.
 - **`events`** are named moments; **`subTracks`** play from a `start`: `Clip` (config name `clip` at `speed` above 0, bounded by `AnimationPlayerComponent::kMinSpeed` / `kMaxSpeed`; only this kind reads them), `Particle` (the emitter on node `target`, empty is the root, for `length` seconds) or `Sound` (the file `target` at `volume` 0..1). The array wrappers take children of any name.
 
@@ -61,7 +61,8 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 
 `PlayClip` binds every track once and plays the result as one `Timeline`, so the handle is an ordinary one: `Seek`, `ScopedTween`, `co_await` and cancel need no code of their own.
 
-- **Paths:** `[child/<name>/]*component/<Type>/<property path>`. `child/<name>` is the first child of that name (compared as text), no `child/` part means `root`, `<Type>` is a registered component type, the rest a property path (`x`, `inner.depth`). The field must be **fixed** (held by value: not behind a list, map, optional or pointer) and of the track's kind; a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`.
+- **Paths:** `[child/<name>/]*component/<Type>/<property path>`. `child/<name>` is the first child of that name (compared as text), no `child/` part means `root`, `<Type>` is a registered component type, the rest a property path (`x`, `inner.depth`). The field must be **fixed** (held by value: not behind a list, map, optional or pointer) and of the track's kind (a `Rotation` track's is a `Quat`); a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`.
+- **A `Rotation` track interpolates the three angles, not the turns** (`QuatFromEulerDegrees` at the write): 350 to 370 is 20 degrees and 0 to 360 a whole circle, which a turn between two `Quat`s cannot say. Mixed layers take the mean per angle too, so two equal turns written with other angles do not blend to that turn.
 - **A track that cannot be bound** (a bad path or type, a `readonly` or `hidden` field, no key) is one `LOG_ERROR` `Clip '<name>': track <i> ('<path>'): <why>` and is skipped; the rest plays and `ClipBindReport` counts both. A clip with no bound track completes at once.
 - **The timeline:** each track holds its first key from time 0 (so a `Seek` before it still writes it); nothing writes after the last key. A `Bool` is a step whatever the `ease`.
 - **A write** refuses `readonly`, `hidden` and a value outside the field's `range` (such a key, or an overshooting ease, is **dropped in silence**), then calls `IComponent::OnPropertyWritten(<top-level field>)`.
@@ -101,7 +102,7 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 `ClipMixer::Play` plays a clip as a **layer**: the same `Timeline` as `PlayClip`'s, but its setters hand the sample to a **channel** (one field of one component object) that writes the blend. The API contracts are in `ClipMixer.h`.
 
-- **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float`, `Vec2` and `Color` take the mean weighted and normalized by the weights, `bool` the value of the heaviest, a tie to the layer started later.
+- **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float`, `Vec2`, `Color` and each angle of a `Rotation` take the mean weighted and normalized by the weights, `bool` the value of the heaviest, a tie to the layer started later.
 - **Weights** are 0..1, anything else is refused. `Fade` is a tween of the weight in game time, not scaled by the clip's `SetSpeed`; `CrossFade` brings one layer to 1 and removes the others (start the incoming layer at 0).
 - **Lifetime:** a component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer. `OnPropertyWritten` and `onCancel` may call back into the same mixer.
 

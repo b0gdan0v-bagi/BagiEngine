@@ -187,7 +187,7 @@ namespace BECore {
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
 
         /// The Frame block of the sky pass for a target of @p aspect: the camera's basis scaled to the view, and the environment's sky intensity
-        /// and yaw (0 and 0 when @p scene has no environment). @p jitter moves the sky as JitteredProjection() moves what else is drawn
+        /// and yaw (0 and 0 when @p scene has no environment), and in `right.w` and `up.w` its blend. @p jitter moves the sky as JitteredProjection() moves what else is drawn
         [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect, const Vec2& jitter = {});
 
         /// The description of the pipeline that draws the billboards of one blend mode into a target of @p format (the shader `Particle3D`: the

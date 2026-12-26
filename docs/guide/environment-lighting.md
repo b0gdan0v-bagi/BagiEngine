@@ -93,6 +93,74 @@ build/macos-debug/bin/BagiTextureCook tools/demo
 
 For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. An app that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
 
+## Turn day into dusk
+
+A scene can hold two skies and show a mix of them, so a time of day is one number. The example `docs/guide/examples/dusk` uses it: a day sky, an evening sky and one looping clip that goes from one to the other and back. Copy it into a folder of your own and give that folder to the demo:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-dusk
+cp -r docs/guide/examples/dusk/config $HOME/bagi-dusk/
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-dusk
+```
+
+In eight seconds the sky turns warm, the sun sinks and turns orange, the shadows grow long and the fog thickens; then it all runs back.
+
+The two skies are two fields of the environment:
+
+<!-- source: docs/guide/examples/dusk/config/SceneConfig.xml -->
+```xml
+<component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" blendEnvironment="assets/textures/demo_dusk_sky.hdr" blendWeight="0" fogEnabled="true" fogDensity="0.01" fogStartDistance="12">
+  <fogColor r="206" g="223" b="246" a="255" />
+</component>
+```
+
+- `blendEnvironment` is a second sky, named and cooked like the first.
+- `blendWeight` is its share, from 0 (the first sky alone) to 1 (the second alone). The background, the light on the surfaces and the reflections all follow it. Changing it costs nothing, so a clip can write it at every frame.
+
+What a pair asks of you:
+
+- Both pictures have the same size.
+- `intensity`, `yawDegrees`, `showSky` and `skyIntensity` hold for both.
+- A second sky that is missing or does not fit is left out: the scene shows the first alone and the log names the reason once.
+- A blend fades two pictures, it does not move anything in them. A hard sun disc in both skies shows as two suns on the way, so give the evening sky a soft glow instead.
+
+The blend changes the light of the sky only. The sun that casts the shadows is a node of its own, and the fog is three fields, so one [clip](animation-clips.md) on a node above them all drives the whole evening. Two of its tracks:
+
+<!-- source: docs/guide/examples/dusk/config/SceneConfig.xml -->
+```xml
+<track path="child/Environment/component/EnvironmentComponent/blendWeight" kind="Float">
+  <keys>
+    <key time="0" ease="SineInOut" value="0" />
+    <key time="8" value="1" />
+  </keys>
+</track>
+...
+<track path="child/Sun/component/TransformComponent/rotation" kind="Rotation">
+  <keys>
+    <key time="0" ease="SineInOut" value="-60" valueY="-59" valueZ="0" />
+    <key time="8" value="-8" valueY="-140" valueZ="0" />
+  </keys>
+</track>
+```
+
+The `Rotation` track gives the sun three angles in degrees: `value` is how far it looks down (negative), `valueY` which way it points. The other tracks write the fog's colour and density, the sun's colour and intensity and the camera's exposure.
+
+A clip is also a dial. When your app has a time of day of its own, a script on the same node can put the clip at that time with `Seek`, in seconds from the clip's start:
+
+<!-- illustration: a script an app writes for its own clock; the example has none -->
+```lua
+local DayClock = {
+    seconds = 6, -- where on the clip the day is: 0 noon, 8 dusk
+}
+
+function DayClock:update()
+    self:component("AnimationPlayerComponent"):Seek(self.seconds)
+end
+
+return DayClock
+```
+
 ## Darken corners and contacts
 
 The light of the sky reaches every surface from all sides, even a corner or the floor under a crate, so objects can look pasted onto the ground. **Ambient occlusion** takes some of that light away where other geometry is close. A camera asks for it, as the demo's camera above does with its last two fields. `ambientOcclusionStrength` runs from 0 (off, the default) to 1. `ambientOcclusionRadius` says how far geometry reaches, in world units. `ambientOcclusionQuality` is `Low`, `Medium` (the default) or `High`: a higher one is smoother and costs more. It needs no tonemap.

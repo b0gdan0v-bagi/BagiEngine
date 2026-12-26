@@ -25,6 +25,9 @@ namespace BECore::Tests {
         constexpr uint32_t kEnvironmentLevels = 2;
         constexpr uint32_t kEnvironmentTexels = 4 * 2 + 2 * 1;
         constexpr float kTolerance = 1e-5f;
+        // A pair of skies of 4 x 2 each, with their two levels
+        constexpr uint32_t kPairSkyHeight = 2;
+        constexpr uint32_t kPairTexels = 4 * 4 + 2 * 2;
         constexpr float kQuarterTurn = 1.5707964f;
         // The slots of the environment texture: behind the shadow map, if any, and behind the four maps of a surface shader
         constexpr size_t kPlainSlot = 1;
@@ -47,6 +50,19 @@ namespace BECore::Tests {
                 Environment3D environment;
                 environment.specular = texture;
                 environment.levelCount = kEnvironmentLevels;
+                return environment;
+            }
+
+            /// MakeEnvironment() with a second sky at @p weight
+            Environment3D MakePair(float weight) {
+                const Vector<uint16_t> texels(kPairTexels * kHdrImageComponents, 0);
+                Environment3D environment = MakeEnvironment();
+                environment.specular = renderer.CreateHdrTexture({kEnvironmentWidth, 2 * kPairSkyHeight, kEnvironmentLevels, texels});
+                environment.irradiance[0] = Vec3{1.0f, 2.0f, 4.0f};
+                environment.irradiance[1] = Vec3{0.5f, 0.5f, 0.5f};
+                environment.blend = EnvironmentBlend3D{};
+                environment.blend->irradiance[0] = Vec3{3.0f, 2.0f, 0.0f};
+                environment.blend->weight = weight;
                 return environment;
             }
 
@@ -102,10 +118,55 @@ namespace BECore::Tests {
         const LitFrameConstants frame = f.Frame();
         ExpectNear(frame.cameraPosition, Vec4(1.0f, 2.0f, 3.0f, 1.0f));
         ExpectNear(frame.irradiance[0], Vec4(0.25f, 0.5f, 0.75f, 0.0f));
+        ExpectNear(frame.irradiance[1], Vec4{});
         ExpectNear(frame.irradiance[8], Vec4(-1.0f, 2.0f, 3.0f, 0.0f));
         ExpectNear(frame.environment, Vec4(1.5f, 1.0f, std::cos(kQuarterTurn), std::sin(kQuarterTurn)));
         ExpectNear(frame.fogColor, Vec4(1.0f, 1.0f, 1.0f, 0.02f));
         ExpectNear(frame.fogParams, Vec4(0.5f, 3.0f, 4.0f, 0.0f));
+    }
+
+    TEST(Renderer3DEnvironmentTest, ABlendMixesTheIrradianceAndGivesBothShadersTheSkyHeightAndTheClampedWeight) {
+        struct Case {
+            float given;
+            float used;
+        };
+        for (const Case item : {Case{0.0f, 0.0f}, Case{0.25f, 0.25f}, Case{1.0f, 1.0f}, Case{-2.0f, 0.0f}, Case{3.0f, 1.0f}}) {
+            SCOPED_TRACE(::testing::Message() << "weight " << item.given);
+            EnvironmentFixture f;
+            f.scene.environment = f.MakePair(item.given);
+            f.Render();
+
+            const float height = static_cast<float>(kPairSkyHeight);
+            const LitFrameConstants frame = f.Frame();
+            ExpectNear(frame.irradiance[0], Vec4(1.0f + 2.0f * item.used, 2.0f, 4.0f - 4.0f * item.used, height));
+            ExpectNear(frame.irradiance[1], Vec4(Vec3{0.5f, 0.5f, 0.5f} * (1.0f - item.used), item.used));
+            EXPECT_EQ(frame.irradiance[2].w, 0.0f);
+            EXPECT_EQ(frame.environment.y, static_cast<float>(kEnvironmentLevels - 1));
+            const SkyConstants sky = f.device->draws[0].ConstantsAs<SkyConstants>(ConstantsSlot::Frame);
+            EXPECT_EQ(sky.right.w, height);
+            EXPECT_EQ(sky.up.w, item.used);
+        }
+    }
+
+    TEST(Renderer3DEnvironmentTest, ABlendWithoutAWeightThatIsANumberOrAPairTextureIsDropped) {
+        EnvironmentFixture f;
+        LogRecorder log;
+        f.scene.environment = f.MakePair(std::numeric_limits<float>::quiet_NaN());
+        f.Render();
+        EXPECT_EQ(f.Frame().environment, Vec4{});
+        EXPECT_EQ(CountSkyDraws(*f.device), 0u);
+
+        f.scene.environment = f.MakeEnvironment();
+        f.Render();
+        const Vector<uint16_t> texels(kEnvironmentWidth * 3 * kHdrImageComponents, 0);
+        f.scene.environment = f.MakePair(0.5f);
+        f.scene.environment->specular = f.renderer.CreateHdrTexture({kEnvironmentWidth, 3, 1, texels});
+        f.scene.environment->levelCount = 1;
+        f.Render();
+        EXPECT_EQ(f.Frame().environment, Vec4{});
+        EXPECT_EQ(CountSkyDraws(*f.device), 0u);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D", "environment"}), 2u);
     }
 
     TEST(Renderer3DEnvironmentTest, AWarmFrameWithAnEnvironmentAndFogAllocatesNothing) {
@@ -242,6 +303,8 @@ namespace BECore::Tests {
         ExpectNear(constants.up, expected.up);
         ExpectNear(constants.forward, expected.forward);
         ExpectNear(constants.sky, Vec4(2.5f, std::cos(kQuarterTurn), std::sin(kQuarterTurn), 0.0f));
+        EXPECT_EQ(constants.right.w, 0.0f) << "a single sky";
+        EXPECT_EQ(constants.up.w, 0.0f);
         // The lit draw after it has its own pipeline and block
         EXPECT_EQ(f.device->draws[1].constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(LitFrameConstants));
     }

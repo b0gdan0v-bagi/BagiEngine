@@ -1,0 +1,133 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="9">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- The time of day: one clip on this node writes the nodes below it, there and back for ever -->
+        <node name="Day">
+          <components>
+            <component type="AnimationPlayerComponent">
+              <clip loop="true" yoyo="true">
+                <tracks>
+                  <track path="child/Environment/component/EnvironmentComponent/blendWeight" kind="Float">
+                    <keys>
+                      <key time="0" ease="SineInOut" value="0" />
+                      <key time="8" value="1" />
+                    </keys>
+                  </track>
+                  <track path="child/Environment/component/EnvironmentComponent/fogColor" kind="Color">
+                    <keys>
+                      <key time="0" ease="SineInOut"><color r="206" g="223" b="246" a="255" /></key>
+                      <key time="8"><color r="191" g="129" b="101" a="255" /></key>
+                    </keys>
+                  </track>
+                  <track path="child/Environment/component/EnvironmentComponent/fogDensity" kind="Float">
+                    <keys>
+                      <key time="0" ease="SineInOut" value="0.01" />
+                      <key time="8" value="0.04" />
+                    </keys>
+                  </track>
+                  <track path="child/Sun/component/TransformComponent/rotation" kind="Rotation">
+                    <keys>
+                      <key time="0" ease="SineInOut" value="-60" valueY="-59" valueZ="0" />
+                      <key time="8" value="-8" valueY="-140" valueZ="0" />
+                    </keys>
+                  </track>
+                  <track path="child/Sun/component/DirectionalLightComponent/color" kind="Color">
+                    <keys>
+                      <key time="0" ease="SineInOut"><color r="255" g="244" b="230" a="255" /></key>
+                      <key time="8"><color r="255" g="135" b="60" a="255" /></key>
+                    </keys>
+                  </track>
+                  <track path="child/Sun/component/DirectionalLightComponent/intensity" kind="Float">
+                    <keys>
+                      <key time="0" ease="SineInOut" value="1.2" />
+                      <key time="8" value="0.7" />
+                    </keys>
+                  </track>
+                  <track path="child/Camera/component/Camera3DComponent/exposure" kind="Float">
+                    <keys>
+                      <key time="0" ease="SineInOut" value="1" />
+                      <key time="8" value="1.4" />
+                    </keys>
+                  </track>
+                </tracks>
+              </clip>
+            </component>
+          </components>
+          <children>
+            <node name="Camera">
+              <components>
+                <component type="TransformComponent" y="4" z="12">
+                  <rotation x="-0.12187" y="0" z="0" w="0.99255" />
+                </component>
+                <component type="Camera3DComponent" tonemap="Aces" exposure="1" fxaa="true" />
+              </components>
+            </node>
+            <node name="Sun">
+              <components>
+                <component type="TransformComponent">
+                  <rotation x="-0.43518" y="-0.42645" z="-0.24621" w="0.75375" />
+                </component>
+                <component type="DirectionalLightComponent" castShadow="true" shadowRadius="14" shadowResolution="2048" shadowBias="0.03" intensity="1.2">
+                  <color r="255" g="244" b="230" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="Environment">
+              <components>
+                <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" blendEnvironment="assets/textures/demo_dusk_sky.hdr" blendWeight="0" fogEnabled="true" fogDensity="0.01" fogStartDistance="12">
+                  <fogColor r="206" g="223" b="246" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="Floor">
+              <components>
+                <component type="TransformComponent" />
+                <component type="MeshRendererComponent" shape="Plane">
+                  <size x="60" y="0" z="60" />
+                  <material>
+                    <tint r="150" g="140" b="125" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="Block">
+              <components>
+                <component type="TransformComponent" x="-3" y="1" z="0" />
+                <component type="MeshRendererComponent" shape="RoundedBox">
+                  <size x="2" y="2" z="2" />
+                  <material>
+                    <tint r="200" g="90" b="70" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="Ball">
+              <components>
+                <component type="TransformComponent" x="0.5" y="1" z="1.5" />
+                <component type="MeshRendererComponent" shape="Sphere">
+                  <size x="2" y="2" z="2" />
+                  <material>
+                    <tint r="230" g="230" b="230" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+            <node name="Pillar">
+              <components>
+                <component type="TransformComponent" x="3.5" y="2" z="-2" />
+                <component type="MeshRendererComponent" shape="Box">
+                  <size x="1" y="4" z="1" />
+                  <material>
+                    <tint r="110" g="150" b="190" a="255" />
+                  </material>
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

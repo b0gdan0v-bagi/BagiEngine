@@ -32,7 +32,7 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
 
-        /// The image that is not cooked and the numbers that are no light or no fog
+        /// The images that are not cooked, two skies that cannot be blended and the numbers that are no light or no fog
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// The fog of the fields; a density of 0 (no fog) unless `_fogEnabled`
@@ -45,6 +45,10 @@ namespace BECore {
         /// The virtual path of the source image, a `.hdr` or a `.skybox.xml`; the loader reads the `.env` the cook (`BagiTextureCook`) made of it. Empty:
         /// no environment, and the fog still works
         BE_REFLECT_FIELD PoolString _environment;
+        /// A second sky to blend with `environment`, named the same way. Empty: one sky. Both have one yaw, one intensity and the same sky switches
+        BE_REFLECT_FIELD PoolString _blendEnvironment;
+        /// The share of the second sky in the picture and its light: 0 is `environment`, 1 `blendEnvironment` (`EnvironmentBlend3D::weight`)
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _blendWeight = 0.0f;
         /// A factor of the light the environment gives, 0 or more (`Environment3D::intensity`)
         BE_REFLECT_FIELD float _intensity = 1.0f;
         /// Degrees about +Y, positive turns the sky's +X toward -Z (`Environment3D::yawRadians`)

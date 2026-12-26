@@ -72,4 +72,16 @@ namespace BECore::Tests {
         ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToGoThroughTheTonemap(backend); });
     }
 
+    TEST(VulkanGpuEnvironmentPixelTest, ABlendIsTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectABlendToBeTheFirstSkyAtZeroTheSecondAtOneAndTheirMixBetween(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, NoSkyOfABlendBleedsIntoTheOtherAtThePoles) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectNoSkyOfABlendToBleedIntoTheOtherAtThePoles(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, TheYawTurnsBothSkiesOfABlend) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheYawToTurnBothSkiesOfABlend(backend); });
+    }
+
 }  // namespace BECore::Tests
