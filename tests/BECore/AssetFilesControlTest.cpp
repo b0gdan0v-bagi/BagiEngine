@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -394,6 +395,24 @@ namespace BECore::Tests {
         EXPECT_NE(byScript.ErrorMessage().find("assets/scripts/play.luau line 1"), String::npos) << byScript.ErrorMessage().c_str();
         EXPECT_TRUE(IsFile(_dir / "game" / "assets/textures/hero.png"));
         EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
+    }
+
+    TEST_F(AssetFilesControlTest, AHeightMapThatATileNamesIsKeptUntilTheTileLetsGo) {
+        const auto flat = MakeFlatR16(3);
+        ASSERT_TRUE(flat.has_value());
+        ASSERT_TRUE(Call("asset_import", Params(Source("hill.r16", StringView(reinterpret_cast<const char*>(flat->data()), flat->size())))).IsOk());
+        WriteFile(_dir / "game" / "config/Ground.xml", "<node><component type=\"TerrainComponent\" heightMap=\"assets/terrain/hill.r16\"/></node>");
+
+        const ControlReply listed = Call("asset_list", R"({"kind":"heightmap"})");
+        const ControlReply used = Call("asset_delete", R"({"path":"assets/terrain/hill.r16"})");
+
+        EXPECT_EQ(listed.Result().Raw(), R"({"assets":[{"kind":"HeightMap","path":"assets/terrain/hill.r16"}],"total":1,"truncated":false})");
+        EXPECT_EQ(used.ErrorCode(), AssetFilesControlErrors::kAssetInUse);
+        EXPECT_NE(used.ErrorMessage().find("config/Ground.xml line 1"), String::npos) << used.ErrorMessage().c_str();
+
+        WriteFile(_dir / "game" / "config/Ground.xml", "<node/>");
+        EXPECT_TRUE(Call("asset_delete", R"({"path":"assets/terrain/hill.r16"})").IsOk());
+        EXPECT_FALSE(PathExists(_dir / "game" / "assets/terrain/hill.r16"));
     }
 
     TEST_F(AssetFilesControlTest, ASourceThatCannotBeReadKeepsTheFile) {

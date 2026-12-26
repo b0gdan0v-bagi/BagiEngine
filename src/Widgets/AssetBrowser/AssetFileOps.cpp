@@ -114,7 +114,7 @@ namespace BECore {
 
     bool IsChangeableAssetKind(AssetKind kind) {
         return kind == AssetKind::Texture || kind == AssetKind::Font || kind == AssetKind::Sound || kind == AssetKind::UiDocument || kind == AssetKind::Node || kind == AssetKind::Model ||
-               kind == AssetKind::Material || kind == AssetKind::Other;
+               kind == AssetKind::Material || kind == AssetKind::Other || kind == AssetKind::HeightMap;
     }
 
     std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path) {

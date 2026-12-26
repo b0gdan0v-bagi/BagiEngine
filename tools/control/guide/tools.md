@@ -480,22 +480,22 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
 
 ## asset_list
-<!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
+<!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 
 The content files of the app by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
 
-- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
+- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config`, `HeightMap` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
 - `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
 - A picture's `sprites` are the sprite library entries that use the file. Scripts are not listed: `script_list`.
 - Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
 
 ## asset_import
-<!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
+<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, copy into assets -->
 
-Copies a picture, sound, font or model of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
-- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` (a height map) is `n x n` 16-bit samples with `n = 2^m + 1` from 3 to 4097 (`width` and `height` answer `n`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
 - `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
 - It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.

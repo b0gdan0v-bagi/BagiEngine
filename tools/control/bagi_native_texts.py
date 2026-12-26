@@ -167,7 +167,7 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model into assets/; never replaces a file; checks a model.",
+        "Copies a picture, sound, font, model or .r16 into assets/; never replaces a file; checks it.",
         {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: its sprite name"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),

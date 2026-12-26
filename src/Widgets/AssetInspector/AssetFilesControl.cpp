@@ -389,17 +389,18 @@ namespace BECore {
         service.RegisterHandler(kDeleteMethod, [&widget](ControlCall& call) { HandleDelete(call, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",
-                                             {{"kind", "string", false, "An AssetKind name, case ignored: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other"},
+                                             {{"kind", "string", false, "An AssetKind name, case ignored: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config, HeightMap or Other"},
                                               {"folder", "string", false, "A virtual folder such as assets/ui: every file below it"},
                                               {"name", "string", false, "A substring of the file name, case ignored"},
                                               {"limit", "integer", false, "1 to 500, default 200; total and truncated say how many matched"}},
                                              /*quiet=*/true});
-        service.DescribeMethod(kImportMethod, {"Copies a picture, sound, font or model from this machine into the app's assets, with a sprite entry for a picture if asked; never replaces a file; a "
-                                               "model the engine's import refuses is unsupported_asset",
-                                               {{"source", "string", true, "The absolute path of an existing file on this machine"},
-                                                {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds or models by the kind"},
-                                                {"name", "string", false, "The new file's name without the extension; default the source's"},
-                                                {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
+        service.DescribeMethod(kImportMethod,
+                               {"Copies a picture, sound, font, model or height map from this machine into the app's assets, with a sprite entry for a picture if asked; never replaces a file; a "
+                                "model the engine's import refuses is unsupported_asset",
+                                {{"source", "string", true, "The absolute path of an existing file on this machine"},
+                                 {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds, models or terrain by the kind"},
+                                 {"name", "string", false, "The new file's name without the extension; default the source's"},
+                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
         service.DescribeMethod(kMakeMethod, {"Draws a simple picture (a PNG) or synthesizes a simple sound (a WAV) into the app's assets, answered as asset_import; never replaces a file",
                                              {{"kind", "string", true, "circle, ring, square, rounded, triangle or star (a picture); beep, hit or coin (a sound)"},
                                               {"name", "string", true, "The new file's name without the extension"},

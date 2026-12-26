@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/algorithm.h>
@@ -54,7 +55,9 @@ namespace BECore {
                 }
             }
             if (kind == AssetKind::None) {
-                return Format("'{}' is not a file the engine reads: an import takes a picture (.png .jpg .jpeg .bmp), a sound (.wav .ogg .flac), a font (.ttf .otf) or a model (.glb)", shown);
+                return Format(
+                    "'{}' is not a file the engine reads: an import takes a picture (.png .jpg .jpeg .bmp), a sound (.wav .ogg .flac), a font (.ttf .otf), a model (.glb) or a height map (.r16)",
+                    shown);
             }
             return Format("'{}' is a {} file, which an import does not bring in: a scene, node file, screen, material or config is made with the doc_* and scene_* tools", shown,
                           EnumUtils<AssetKind>::ToString(kind));
@@ -121,6 +124,13 @@ namespace BECore {
                         return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a TrueType or OpenType font: its first bytes say another format", shown));
                     }
                     return Judged{};
+                case AssetKind::HeightMap: {
+                    const auto side = FindR16Side(bytes);
+                    if (!side) {
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a height map: {}", shown, side.error()));
+                    }
+                    return Judged{*side, *side};
+                }
                 default: {
                     auto report = InspectModel(bytes);
                     if (!report) {
@@ -153,6 +163,8 @@ namespace BECore {
                 return "assets/sounds";
             case AssetKind::Model:
                 return "assets/models";
+            case AssetKind::HeightMap:
+                return "assets/terrain";
             default:
                 return {};
         }

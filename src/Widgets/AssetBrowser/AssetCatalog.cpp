@@ -18,7 +18,7 @@ namespace BECore {
             return static_cast<uint8_t>(filter) == static_cast<uint8_t>(kind);
         }
 
-        static_assert(IsSameValue(AssetTypeFilter::Texture, AssetKind::Texture) && IsSameValue(AssetTypeFilter::Other, AssetKind::Other), "a filter value names the kind it lets through");
+        static_assert(IsSameValue(AssetTypeFilter::Texture, AssetKind::Texture) && IsSameValue(AssetTypeFilter::HeightMap, AssetKind::HeightMap), "a filter value names the kind it lets through");
 
         struct AssetExtension {
             StringView extension;
@@ -27,9 +27,9 @@ namespace BECore {
 
         /// Every extension the browser lists, with the kind a file of it has unless a rule of `AssetKindOfName` says otherwise
         constexpr AssetExtension kAssetExtensions[] = {
-            {".png", AssetKind::Texture}, {".jpg", AssetKind::Texture}, {".jpeg", AssetKind::Texture}, {".bmp", AssetKind::Texture},     {".ttf", AssetKind::Font},  {".otf", AssetKind::Font},
-            {".wav", AssetKind::Sound},   {".ogg", AssetKind::Sound},   {".flac", AssetKind::Sound},   {".html", AssetKind::UiDocument}, {".glb", AssetKind::Model}, {".css", AssetKind::Other},
-            {".rcss", AssetKind::Other},  {".rml", AssetKind::Other},   {".json", AssetKind::Other},   {".xml", AssetKind::Other},
+            {".png", AssetKind::Texture}, {".jpg", AssetKind::Texture}, {".jpeg", AssetKind::Texture}, {".bmp", AssetKind::Texture},     {".ttf", AssetKind::Font},      {".otf", AssetKind::Font},
+            {".wav", AssetKind::Sound},   {".ogg", AssetKind::Sound},   {".flac", AssetKind::Sound},   {".html", AssetKind::UiDocument}, {".glb", AssetKind::Model},     {".css", AssetKind::Other},
+            {".rcss", AssetKind::Other},  {".rml", AssetKind::Other},   {".json", AssetKind::Other},   {".xml", AssetKind::Other},       {".r16", AssetKind::HeightMap},
         };
 
         constexpr size_t CountTextureExtensions() {

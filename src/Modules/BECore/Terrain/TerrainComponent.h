@@ -79,12 +79,12 @@ namespace BECore {
             return _revision;
         }
 
-        BE_REFLECT_FIELD PoolString _heightMap;       ///< a `.r16` file of raw 16-bit samples
-        BE_REFLECT_FIELD Vec2 _size{64.0f, 64.0f};    ///< metres along X and (`y` here) Z
-        BE_REFLECT_FIELD float _minHeight = 0.0f;     ///< of a sample of 0 in the file, above the node
-        BE_REFLECT_FIELD float _maxHeight = 10.0f;    ///< of a sample of 65535
-        BE_REFLECT_FIELD uint32_t _chunkCells = 64;   ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
-        BE_REFLECT_FIELD float _lodDistance = 64.0f;  ///< from the camera to a chunk, below which it is drawn in full; 0: always
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(HeightMap)) PoolString _heightMap;  ///< a `.r16` file of raw 16-bit samples
+        BE_REFLECT_FIELD Vec2 _size{64.0f, 64.0f};                                ///< metres along X and (`y` here) Z
+        BE_REFLECT_FIELD float _minHeight = 0.0f;                                 ///< of a sample of 0 in the file, above the node
+        BE_REFLECT_FIELD float _maxHeight = 10.0f;                                ///< of a sample of 65535
+        BE_REFLECT_FIELD uint32_t _chunkCells = 64;                               ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
+        BE_REFLECT_FIELD float _lodDistance = 64.0f;                              ///< from the camera to a chunk, below which it is drawn in full; 0: always
         BE_REFLECT_FIELD MeshRendererMaterial _material;
         BE_REFLECT_FIELD Vector<TerrainStrip> _strips;  ///< in the node's space; a later one wins
 

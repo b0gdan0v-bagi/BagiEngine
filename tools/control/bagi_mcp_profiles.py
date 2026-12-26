@@ -286,14 +286,14 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
     def asset_list(kind: str | None = None, folder: str | None = None, name: str | None = None, limit: int | None = None) -> dict[str, Any]:
         """Lists the content files of the app by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
 
-        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
+        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config, HeightMap or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
         limit: 1 to 500, default 200. A picture's `sprites` are the library entries that use it. Scripts are script_list's.
         """
         return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
 
     @reports_refusals
     def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
-        """Copies a picture, sound, font or model of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+        """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
         the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.

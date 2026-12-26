@@ -37,6 +37,8 @@ namespace BECore {
                     return made("assets/[<folder>/]<name>.glb", "a model is a binary file made outside the engine: asset_import copies one in");
                 case AssetKind::Other:
                     return made("assets/[<folder>/]<name>", "a binary or unknown file is made by its own tool");
+                case AssetKind::HeightMap:
+                    return made("assets/[<folder>/]<name>.r16", "a height map is a binary file: asset_import copies one in");
             }
             return std::nullopt;
         }

@@ -4,6 +4,7 @@
 #include <BECore/Format/Format.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -336,6 +337,29 @@ namespace BECore::Tests {
         ExpectRefused(Request(Source("fake.otf", "")), AssetImportCode::UnsupportedAsset, "font");
         ExpectRefused(Request(Source("fake.glb", "gl")), AssetImportCode::UnsupportedAsset, "model");
         ExpectRefused(Request(Source("magic.glb", MagicFile("glTF"))), AssetImportCode::UnsupportedAsset, "model");
+    }
+
+    TEST_F(AssetImportTest, AHeightMapLandsUnderTheTerrainFolderWithItsSamplesASide) {
+        constexpr uint32_t kSide = 5;
+        const auto flat = MakeFlatR16(kSide);
+        ASSERT_TRUE(flat.has_value());
+        const String source = Source("hill.R16", StringView(reinterpret_cast<const char*>(flat->data()), flat->size()));
+
+        const auto imported = Import(Request(source));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/hill.r16");
+        EXPECT_EQ(imported->kind, AssetKind::HeightMap);
+        EXPECT_EQ(imported->width, kSide);
+        EXPECT_EQ(imported->height, kSide);
+        EXPECT_EQ(ReadFileBytes(InGame("assets/terrain/hill.r16")), ReadFileBytes(Path(source)));
+    }
+
+    TEST_F(AssetImportTest, BytesThatAreNoSquareOfSixteenBitSamplesWithASideOfAPowerOfTwoPlusOneAreNoHeightMap) {
+        // 4 x 4 samples, a whole square of a wrong side; then 3 x 3 and a byte more
+        ExpectRefused(Request(Source("four.r16", String(32, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
+        ExpectRefused(Request(Source("odd.r16", String(19, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
+        ExpectRefused(Request(Source("empty.r16", "")), AssetImportCode::UnsupportedAsset, "2^m + 1");
     }
 
     TEST_F(AssetImportTest, AModelIsImportedWithWhatTheEngineMakesOfIt) {

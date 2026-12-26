@@ -53,8 +53,8 @@ namespace BECore {
         Path target;  ///< real, in the top layer of the mount
         String path;  ///< virtual
         AssetKind kind = AssetKind::None;
-        Vector<uint8_t> bytes;  ///< what the source held when it was checked, so what is written is what was judged
-        Optional<uint32_t> width;
+        Vector<uint8_t> bytes;     ///< what the source held when it was checked, so what is written is what was judged
+        Optional<uint32_t> width;  ///< of a picture, or the samples a side of a height map
         Optional<uint32_t> height;
         Optional<String> sprite;
         Optional<ModelReport> model;  ///< a model only: what the engine's own import made of the bytes
@@ -79,7 +79,7 @@ namespace BECore {
         FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
     };
 
-    /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`; empty for a kind that is not imported
+    /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`, `assets/terrain`; empty for a kind that is not imported
     [[nodiscard]] StringView DefaultImportFolder(AssetKind kind);
 
     /**
@@ -118,7 +118,7 @@ namespace BECore {
     /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *
-     * Reads the source whole to judge it (a picture, a sound and a model are read by the engine's own importer, a font begins with its magic bytes).
+     * Reads the source whole to judge it (a picture, a sound, a model and a height map are read by the engine's own reader, a font begins with its magic bytes).
      * @p library is the one a `sprite` entry would join (null: none).
      */
     [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library);
