@@ -91,7 +91,10 @@ namespace BECore {
      * occlusion is jittered by JitterOfKey() (culling, shadows and picking are not), and the depth of the previous moment is kept besides.
      * NeedsTemporalFrames() says whether drawing the next moment would still refine a still picture.
      *
-     * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
+     * With a tonemap and `post.motionBlur` on, what moved since the previous moment is blurred along its way (MotionBlurChain) by the time
+     * between the two (TemporalFrame::seconds); NeedsTemporalFrames() then also says that the picture drawn holds a streak of a movement.
+     *
+     * With a tonemap and `post.taa` or `post.motionBlur` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
      * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
      * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
      * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's, and so is that of the
@@ -140,10 +143,11 @@ namespace BECore {
         /// Lets go of the device and what was made on it
         void Reset();
 
-        /// Whether the last Render() anti-aliased and less than a jitter cycle of moments (Scene3D::temporal) has passed since the camera or an
-        /// instance with a `motionId` moved or the history was dropped: a caller that draws on demand draws further moments while it says so
+        /// Whether a further moment (Scene3D::temporal) would give another picture, so that a caller that draws on demand draws further moments
+        /// while it says so: the last Render() anti-aliased and less than a jitter cycle of moments has passed since the camera or an instance
+        /// with a `motionId` moved or the history was dropped, or it blurred by the motion and one of those moved since the previous moment
         [[nodiscard]] bool NeedsTemporalFrames() const {
-            return _post.NeedsTemporalFrames();
+            return _blurredMovement || _post.NeedsTemporalFrames();
         }
 
         /// Every position of the scene loses @p offset from the next Render() on (an origin shift): moves what is remembered of the previous
@@ -358,6 +362,7 @@ namespace BECore {
         TemporalState _temporal;
         TemporalStep _temporalStep = TemporalStep::Drop;  ///< what PrepareMotion() took the last picture as
         uint64_t _temporalKey = 0;                        ///< and its moment
+        bool _blurredMovement = false;                    ///< the last picture holds the streak of a movement
         MotionHistory _motionHistory;                     ///< of the same moments as _temporal
         MotionBatches _motionBatches;
         uint64_t _renderCount = 0;                ///< the key of a picture whose scene gives none

@@ -73,6 +73,10 @@ namespace BECore {
         /// often it is drawn; a new key makes what was drawn last the previous one. None: Renderer3D counts its own Render() calls
         Optional<uint64_t> frame;
         uint64_t cut = 0;  ///< a value that differs from the last picture's drops what was remembered, as after a jump of the camera
+        /// The time of the moment drawn, in seconds on any clock that only grows: by it the motion blur makes of the motion since the previous
+        /// moment a streak that does not follow the frame rate (MakeMotionBlurShutter()). None: the two count as kMotionBlurReferenceInterval
+        /// apart, and the streak follows the frame rate. A moment drawn again keeps the time it was first drawn with
+        Optional<double> seconds;
     };
 
     /**

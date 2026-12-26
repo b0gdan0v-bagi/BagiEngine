@@ -137,6 +137,7 @@ namespace BECore {
         uint64_t cut = 0;      ///< TemporalFrame::cut
         uint32_t width = 0;    ///< of the picture, in pixels
         uint32_t height = 0;
+        Optional<double> seconds;  ///< TemporalFrame::seconds
     };
 
     /// What a picture does with what was remembered of the last one
@@ -157,12 +158,16 @@ namespace BECore {
             if (step == TemporalStep::Commit) {
                 _previous = _current;
                 _previousWind = _wind;
+                _previousSeconds = _seconds;
                 _hasPrevious = true;
             } else if (step == TemporalStep::Drop) {
                 _hasPrevious = false;
             }
             _current = view;
             _wind = wind;
+            if (step != TemporalStep::Repeat) {
+                _seconds = moment.seconds;
+            }
             _moment = moment;
             return step;
         }
@@ -179,6 +184,15 @@ namespace BECore {
         /// The wind of the previous moment; as Previous(), the current one with none
         [[nodiscard]] const WindConstants& PreviousWind() const {
             return _hasPrevious ? _previousWind : _wind;
+        }
+
+        /// The seconds from the previous moment to the current one; 0 when nothing says them: no previous moment, or one of the two without a
+        /// time. A moment drawn again has the interval of its first drawing
+        [[nodiscard]] float Interval() const {
+            if (!_hasPrevious || !_seconds || !_previousSeconds) {
+                return 0.0f;
+            }
+            return static_cast<float>(*_seconds - *_previousSeconds);
         }
 
         /// The next Advance() drops
@@ -202,6 +216,8 @@ namespace BECore {
         CameraView _previous;
         WindConstants _wind;  ///< of the last Advance()
         WindConstants _previousWind;
+        Optional<double> _seconds;  ///< of the first Advance() of the current moment
+        Optional<double> _previousSeconds;
         bool _hasPrevious = false;
     };
 

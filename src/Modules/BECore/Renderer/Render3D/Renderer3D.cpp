@@ -525,6 +525,7 @@ namespace BECore {
         _post.Reset();
         _motion.Reset();
         _temporal.Drop();
+        _blurredMovement = false;
         _upscale.Reset();
         _ambientOcclusion.Reset();
         _occluderDraws.clear();
@@ -852,7 +853,7 @@ namespace BECore {
         const std::expected<void, String> prepared = _motion.Prepare(renderer, device, size.width, size.height);
         if (prepared) {
             const Optional<uint64_t>& key = scene.temporal.frame;
-            const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height};
+            const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height, scene.temporal.seconds};
             _temporalKey = moment.frame;
             _temporalStep = _temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind);
             _motionHistory.Begin(_temporalStep);
@@ -1204,6 +1205,8 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
+        // Only a picture that gets as far as its moment says whether it holds a streak
+        _blurredMovement = false;
         const bool hasMeshes = std::any_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; });
         const Span<const InstanceSet> sets{scene.instanceSets.data(), scene.instanceSets.size()};
         const bool hasSets = std::any_of(sets.begin(), sets.end(), InstanceSetDraws::IsDrawable);
@@ -1299,7 +1302,9 @@ namespace BECore {
 
         // A view replaces the anti-aliasing with the rest of the chain, which then makes none of it
         const bool antiAliases = PreparePreviousDepth(gpu, *size, tonemapped && _post.TemporalActive());
-        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || antiAliases);
+        // The blur asks for the motion alone: no jitter and no previous depth
+        const bool blurAsked = tonemapped && _post.MotionBlurActive();
+        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || antiAliases || blurAsked);
         // What the motion pass draws again of the lit pass; its blocks of the frame are filled in once they are added
         MotionGeometry redrawn{.sets = sets,
                                .setDraws = _setDraws.LitDraws(),
@@ -1316,11 +1321,12 @@ namespace BECore {
         const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion, redrawn);
         // Without motion vectors there is nothing to follow the history by, and a camera that jitters with nothing to blend it away would shake
         const bool blends = antiAliases && moves;
+        const bool changed = moves && (!SameView(_temporal.Current(), _temporal.Previous()) || !_motionBatches.Draws().empty());
+        _blurredMovement = blurAsked && changed;
         Vec2 jitter;
         if (blends) {
             const Vec2 offset = JitterOfKey(_temporalKey);
             jitter = Vec2{offset.x / static_cast<float>(size->width), offset.y / static_cast<float>(size->height)};
-            const bool changed = !SameView(_temporal.Current(), _temporal.Previous()) || !_motionBatches.Draws().empty();
             if (_post.AdvanceTemporal(_temporalStep, jitter, changed)) {
                 std::swap(_depth, _previousDepth);
             }
@@ -1508,7 +1514,7 @@ namespace BECore {
                 const Camera3D& previous = _temporal.Previous().camera;
                 history = {_previousDepth.Get(), PreviousFromView(_temporal.Current(), _temporal.Previous()), previous.nearPlane, previous.farPlane};
             }
-            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr, blends ? &history : nullptr);
+            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr, blends ? &history : nullptr, _temporal.Interval());
         }
         if (size->scaled) {
             _upscale.Record(gpu, base, outputWidth, outputHeight);
