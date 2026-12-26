@@ -7,6 +7,22 @@ namespace BECore {
 
     namespace {
 
+        StringView StateWord(ExportTargetState state) {
+            switch (state) {
+                case ExportTargetState::Waiting:
+                    return "waiting";
+                case ExportTargetState::Running:
+                    return "running";
+                case ExportTargetState::Succeeded:
+                    return "succeeded";
+                case ExportTargetState::Failed:
+                    return "failed";
+                case ExportTargetState::Cancelled:
+                    return "cancelled";
+            }
+            return {};
+        }
+
         StringView KindWord(ExportLineKind kind) {
             switch (kind) {
                 case ExportLineKind::Plain:
@@ -21,6 +37,54 @@ namespace BECore {
             return {};
         }
 
+        StringView UploadWord(ExportUploadStatus status) {
+            switch (status) {
+                case ExportUploadStatus::Sent:
+                    return "sent";
+                case ExportUploadStatus::Already:
+                    return "already";
+                case ExportUploadStatus::Failed:
+                    return "failed";
+            }
+            return {};
+        }
+
+        /// The result of an ended run; the folder is that of the first target that succeeded
+        void WriteResult(String& out, uint32_t errors, uint32_t warnings, const String& folder, StringView page, const Vector<ExportTargetRun>& targets) {
+            JsonWriter writer(out);
+            writer.BeginObject();
+            writer.Member("errors", errors);
+            if (!folder.empty()) {
+                writer.Member("folder", folder);
+            }
+            if (!page.empty()) {
+                writer.Member("page", page);
+            }
+            writer.Key("targets");
+            writer.BeginArray();
+            for (const ExportTargetRun& target : targets) {
+                writer.BeginObject();
+                writer.Member("platform", EnumUtils<ExportPlatform>::ToString(target.platform));
+                writer.Member("state", StateWord(target.state));
+                if (!target.folder.empty()) {
+                    writer.Member("folder", target.folder);
+                }
+                if (!target.error.empty()) {
+                    writer.Member("error", target.error);
+                }
+                if (target.upload) {
+                    writer.Member("upload", UploadWord(*target.upload));
+                }
+                if (!target.uploadError.empty()) {
+                    writer.Member("uploadError", target.uploadError);
+                }
+                writer.EndObject();
+            }
+            writer.EndArray();
+            writer.Member("warnings", warnings);
+            writer.EndObject();
+        }
+
     }  // namespace
 
     bool ExportJobKind::IsRunning() const {
@@ -33,16 +97,9 @@ namespace BECore {
         _model.SyncView();
         reading.text = _model._view.status;
         switch (_model._state) {
-            case ExportState::Succeeded: {
+            case ExportState::Succeeded:
                 reading.state = ControlJobState::Succeeded;
-                JsonWriter writer(reading.result);
-                writer.BeginObject();
-                writer.Member("errors", _model._log.GetErrorCount());
-                writer.Member("folder", _model._view.resultFolder);
-                writer.Member("warnings", _model._log.GetWarningCount());
-                writer.EndObject();
                 break;
-            }
             case ExportState::Failed:
                 reading.state = ControlJobState::Failed;
                 reading.error = _model._reason;
@@ -53,8 +110,12 @@ namespace BECore {
             case ExportState::Idle:
             case ExportState::Running:
                 reading.state = ControlJobState::Running;
-                break;
+                if (_model._send.IsRunning()) {
+                    reading.fraction = _model._send.GetFraction();
+                }
+                return;
         }
+        WriteResult(reading.result, _model._log.GetErrorCount(), _model._log.GetWarningCount(), _model._view.resultFolder, _model._view.pageUrl, _model._targets);
     }
 
     ControlJobLineWindow ExportJobKind::ReadLines(uint64_t from, size_t max, Vector<ControlJobLine>& out) {

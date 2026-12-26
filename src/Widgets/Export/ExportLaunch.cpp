@@ -1,6 +1,7 @@
 #include "ExportLaunch.h"
 
 #include <BECore/File/FileStream.h>
+#include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
@@ -9,6 +10,7 @@
 #include <Widgets/Export/ExportAndroid.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportWeb.h>
+#include <Widgets/Export/Upload/ExportUpload.h>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/PageServer.h>
 #endif
@@ -248,6 +250,11 @@ namespace BECore {
                 static_cast<void>(log);
                 return std::unexpected(String("this build has no server to try the page with"));
 #endif
+            }
+
+            std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) override {
+                // Destroying a send waits for its end, so never as long as a build is given
+                return StartExportUpload(arguments, log, static_cast<uint32_t>(std::min<uint64_t>(_killGraceMs, kDefaultChildKillGraceMs)));
             }
 
             std::expected<void, String> StartDetached(Span<const String> arguments) override {

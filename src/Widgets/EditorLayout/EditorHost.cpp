@@ -10,6 +10,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
+#include <Widgets/Export/Upload/ExportUpload.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -43,6 +44,8 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
+        /// What sends a package to the builds, which takes the program of `Export/Upload`
+        constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
         /// The rest of Generate, and the Art Inbox with it, works over the service or over "My GPU machine", which takes sockets and no script
@@ -72,6 +75,7 @@ namespace BECore {
         constexpr StringView kDeveloperCheckoutReason = "This program is not a downloaded editor,\nso it sends nobody to download one.";
         constexpr StringView kMakesAppsReason = "This editor makes new apps itself.";
         constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
+        constexpr StringView kNoUploadToolReason = "This computer has no bagi-ci,\nso nothing is uploaded.";
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
                                                    "for a Mac exports a project, and a build of the engine's\n"
@@ -208,6 +212,9 @@ namespace BECore {
                 return kNoEditLayerReason;
             }
             if (HasEngineTool(commandId)) {
+                if (IsListed(kNeedsUploadTool, commandId) && !GetExportUploadTool().has_value()) {
+                    return kNoUploadToolReason;
+                }
                 return {};
             }
             if (!IsListed(kNeedsExportScript, commandId)) {

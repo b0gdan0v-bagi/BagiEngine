@@ -55,20 +55,11 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowThatStartsAProgramOrStopsShortOfTheBorderIsAllowed) {
-        for (const StringView id : {"shaders.open",       "help.openRelease",
-                                    "help.getEditor",     "todo.entries.openDashboard",
-                                    "export.openFolder",  "export.run",
-                                    "export.stop",        "editLayer.export",
-                                    "editLayer.discard",  "remote.attach",
-                                    "remote.detach",      "view.mcpConnect",
-                                    "mcpConnect.start",   "mcpConnect.showCalls",
-                                    "preferences.rebind", "preferences.clear",
-                                    "preferences.reset",  "preferences.resetAll",
-                                    "preferences.swap",   "preferences.cancelRebind",
-                                    "file.quit",          "file.restart",
-                                    "project.open",       "project.new",
-                                    "project.new.create", "project.new.chooseFolder",
-                                    "mode.toggle"}) {
+        for (const StringView id : {"shaders.open",      "help.openRelease",     "help.getEditor",     "todo.entries.openDashboard", "export.openFolder",  "export.run",
+                                    "export.stop",       "editLayer.export",     "export.upload",      "export.uploadAnyway",        "editLayer.discard",  "remote.attach",
+                                    "remote.detach",     "view.mcpConnect",      "mcpConnect.start",   "mcpConnect.showCalls",       "preferences.rebind", "preferences.clear",
+                                    "preferences.reset", "preferences.resetAll", "preferences.swap",   "preferences.cancelRebind",   "file.quit",          "file.restart",
+                                    "project.open",      "project.new",          "project.new.create", "project.new.chooseFolder",   "mode.toggle"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
@@ -111,6 +102,14 @@ namespace BECore::Tests {
                 row.argument.meaning.find("index") != StringView::npos || row.argument.meaning.find("position") != StringView::npos || row.argument.meaning.find("runtime id") != StringView::npos;
             EXPECT_EQ(row.argument.kind == EditorArgumentKind::Integer, indexes) << String(row.id).c_str() << ": an index or an id is a whole number, never a Number";
             EXPECT_EQ(FindCommandArgument(row.id), &row.argument) << String(row.id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, TheRowsOfAnExportedPackageCanDoWithoutItsPlatform) {
+        for (const StringView id : {"export.openFolder", "export.run", "export.upload"}) {
+            const EditorCommandArgument& argument = Require(FindCommandArgument(id));
+            EXPECT_EQ(argument.kind, EditorArgumentKind::Text) << String(id).c_str();
+            EXPECT_FALSE(argument.required) << String(id).c_str();
         }
     }
 
