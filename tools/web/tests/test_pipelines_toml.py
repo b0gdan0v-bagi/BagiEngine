@@ -177,7 +177,7 @@ class MacosPipelineTest(unittest.TestCase):
         self.assertEqual(list(self.document["pipelines"]["desktop"]["jobs"]), ["windows"])
 
     def test_the_windows_editor_hands_on_the_folder_the_build_step_writes(self):
-        (job,) = self.jobs_of("editor-windows").values()
+        job = self.jobs_of("editor-windows")["windows"]
         self.assertEqual(job["runs-on"], ["windows"])
         build = job["steps"][-1]
         self.assertEqual(option_of(build, "--target"), "BagiPlayer")
@@ -187,6 +187,17 @@ class MacosPipelineTest(unittest.TestCase):
         # export.py refuses these on Windows, and there is no page to ask for a newer release
         for option in ("--play", "--chat", "--zip-name", "--require-identity", "--web-player", "--android-player", "--release-url"):
             self.assertNotIn(option, words)
+
+    def test_the_windows_editor_that_was_built_goes_to_the_builds(self):
+        jobs = self.jobs_of("editor-windows")
+        self.assertEqual(list(jobs), ["windows", "send"])
+        job = jobs["send"]
+        self.assertEqual(job["needs"], ["windows"])
+        (step,) = job["steps"]
+        self.assertEqual(shlex.split(step)[:3], ["bagi-ci", "put", "${artifacts.windows.package}"])
+        self.assertEqual(option_of(step, "--name"), package_windows.APP_FOLDER)
+        # One argument with both, so that the list of the builds tells the commits apart
+        self.assertEqual(option_of(step, "--note"), "${branch} ${sha}")
 
 
 if __name__ == "__main__":
