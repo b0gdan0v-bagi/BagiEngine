@@ -198,6 +198,179 @@ namespace BECore::Tests {
             }
         }
 
+        ProjectRestore Restore(ProjectHistory& history, uint64_t number, const Paths& paths = {}, StringView author = {}) {
+            auto restored = history.Restore(number, paths, author, "restore");
+            EXPECT_TRUE(restored.has_value()) << (restored ? "" : restored.error().c_str());
+            return restored ? std::move(*restored) : ProjectRestore();
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreRewritesRemakesAndRemoves) {
+            Write("assets/b.txt", "kept");
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "changed");
+            Remove("assets/b.txt");
+            Write("assets/new/c.txt", "made since");
+            Capture(history, "Claude");
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(restored.written, (Paths{"assets/a.txt", "assets/b.txt"}));
+            EXPECT_EQ(restored.removed, Paths{"assets/new/c.txt"});
+            EXPECT_EQ(restored.before, 2u);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "one");
+            EXPECT_EQ(ReadFile(_project / "assets/b.txt"), "kept");
+            EXPECT_FALSE(PathExists(_project / "assets/new/c.txt"));
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreCanItselfBeRestored) {
+            ProjectHistory history(_project);
+            Capture(history);
+            // Not captured: the restore has to keep it before it writes
+            Write("assets/a.txt", "not yet in a point");
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "one");
+            Restore(history, restored.before);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "not yet in a point");
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreReadsAFileItsSizeAndTimeHide) {
+            ProjectHistory history(_project);
+            Capture(history);
+            const Path kept = _root.Root() / "time";
+            WriteFile(kept, "");
+            CopyWriteTime(_project / "assets/a.txt", kept);
+            Write("assets/a.txt", "eno");
+            CopyWriteTime(kept, _project / "assets/a.txt");
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "one");
+            Restore(history, restored.before);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "eno");
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreOfNamedFilesLeavesTheOthers) {
+            Write("assets/b.txt", "b");
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "a2");
+            Write("assets/b.txt", "b2");
+
+            EXPECT_EQ(Restore(history, 1, {"assets/a.txt"}).written, Paths{"assets/a.txt"});
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "one");
+            EXPECT_EQ(ReadFile(_project / "assets/b.txt"), "b2");
+            EXPECT_FALSE(history.Restore(1, Paths{"assets/none.txt"}, {}, "restore").has_value());
+        }
+
+        TEST_F(ProjectHistoryTest, AFolderAndAFileMaySwapTheirNames) {
+            Write("assets/x", "a file");
+            ProjectHistory history(_project);
+            Capture(history);
+            Remove("assets/x");
+            Write("assets/x/y.txt", "below a folder");
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(ReadFile(_project / "assets/x"), "a file");
+            Restore(history, restored.before);
+            EXPECT_EQ(ReadFile(_project / "assets/x/y.txt"), "below a folder");
+        }
+
+        TEST_F(ProjectHistoryTest, ANameChangedInItsCaseAloneDoesNotLoseTheFile) {
+            ProjectHistory history(_project);
+            Capture(history);
+            ASSERT_TRUE(RenameFile((_project / "assets/a.txt").View(), (_project / "assets/A.txt").View()).has_value());
+
+            Restore(history, 1);
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "one");
+        }
+
+        TEST_F(ProjectHistoryTest, AMissingOrDamagedCopyWritesNothing) {
+            Write("assets/b.txt", "b");
+            ProjectHistory history(_project);
+            Capture(history);
+            const Paths first = Objects();
+            Write("assets/a.txt", "a2");
+            Write("assets/b.txt", "b2");
+            Write("assets/c.txt", "c");
+            Capture(history);
+            // The copy of the old b.txt, told by its size
+            for (const String& name : first) {
+                const Path object = _store / "objects" / name;
+                if (ReadFile(object) == "b") {
+                    WriteFile(object, "?");
+                }
+            }
+
+            EXPECT_FALSE(history.Restore(1, {}, {}, "restore").has_value());
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "a2");
+            EXPECT_TRUE(PathExists(_project / "assets/c.txt"));
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoreGoesThroughNoLinkAndOutOfNoFolder) {
+            const Path outside = _root.Root() / "outside";
+            WriteFile(outside / "shared.txt", "outside");
+            ProjectHistory history(_project);
+            Capture(history);
+            CreateSymlink(_project / "assets" / "linked", outside);
+            Write("assets/a.txt", "a2");
+            Capture(history);
+
+            EXPECT_FALSE(history.Restore(1, {}, {}, "restore").has_value()) << "it would remove through the link";
+            EXPECT_TRUE(PathExists(outside / "shared.txt"));
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), "a2");
+            EXPECT_FALSE(history.Restore(1, Paths{"../outside/shared.txt"}, {}, "restore").has_value());
+
+            RemoveDirectory(_project / "assets" / "linked");
+            Remove("assets/a.txt");
+            CreateSymlink(_project / "assets" / "a.txt", outside / "shared.txt");
+            EXPECT_FALSE(history.Restore(1, {}, {}, "restore").has_value()) << "it would write through the link";
+            EXPECT_EQ(ReadFile(outside / "shared.txt"), "outside");
+        }
+
+        TEST_F(ProjectHistoryTest, AFileTooLargeToCopyIsLeftAsItIs) {
+            ProjectHistory history(_project, {.maxFileBytes = 64});
+            Capture(history);
+            const String large(100, 'x');
+            Write("assets/a.txt", large);
+            Write("assets/large.bin", large);
+
+            const ProjectRestore restored = Restore(history, 1);
+            EXPECT_EQ(restored.left, (Paths{"assets/a.txt", "assets/large.bin"}));
+            EXPECT_EQ(ReadFile(_project / "assets/a.txt"), large);
+            EXPECT_TRUE(PathExists(_project / "assets/large.bin"));
+        }
+
+        TEST_F(ProjectHistoryTest, TheMakerOfAContentIsKnownWhileItStays) {
+            ProjectHistory history(_project);
+            Capture(history);
+            EXPECT_EQ(history.LastAuthorOf("assets/a.txt"), std::nullopt) << "it was there before any client";
+            Write("assets/b.txt", "b");
+            Capture(history, "Claude");
+            EXPECT_EQ(history.LastAuthorOf("assets/b.txt"), Optional<String>("Claude"));
+
+            ASSERT_TRUE(RenameFile((_project / "assets/b.txt").View(), (_project / "assets/moved.txt").View()).has_value());
+            Capture(history);
+            EXPECT_EQ(history.LastAuthorOf("assets/moved.txt"), Optional<String>("Claude"));
+
+            Write("assets/moved.txt", "the person's");
+            EXPECT_EQ(history.LastAuthorOf("assets/moved.txt"), std::nullopt) << "edited, in no point yet";
+            Capture(history);
+            EXPECT_EQ(history.LastAuthorOf("assets/moved.txt"), std::nullopt);
+        }
+
+        TEST_F(ProjectHistoryTest, ARestoredContentStaysItsMakers) {
+            ProjectHistory history(_project);
+            Capture(history);
+            Write("assets/a.txt", "agent's");
+            Capture(history, "Claude");
+
+            Restore(history, 1, {}, "Claude");
+            EXPECT_EQ(history.LastAuthorOf("assets/a.txt"), std::nullopt) << "the person's file, though an agent brought it back";
+            Restore(history, 2);
+            EXPECT_EQ(history.LastAuthorOf("assets/a.txt"), Optional<String>("Claude"));
+            EXPECT_EQ(Points(history).front().changed, Paths{"assets/a.txt"});
+        }
+
         TEST_F(ProjectHistoryTest, TheStoreIsNotPartOfWhatASendTakes) {
             const auto before = HashProjectFiles(_project);
             ProjectHistory history(_project);

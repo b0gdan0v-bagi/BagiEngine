@@ -10,6 +10,7 @@
 #include <BECore/FileSystem/ProjectFileList.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <chrono>
 
@@ -59,6 +60,11 @@ namespace BECore {
         struct CaptureRequest {
             StringView author;
             StringView label;
+            /// Every file is read, whatever its size and write time say
+            bool readAll = false;
+            bool prune = true;
+            /// The files a restore wrote, with the maker of the content each got
+            const HashMap<String, String>* restored = nullptr;
         };
 
         struct Captured {
@@ -408,13 +414,18 @@ namespace BECore {
                     return std::unexpected(Format("'{}' has a name the history cannot keep", entry.path));
                 }
                 const HistoryFile* old = newest ? FindFile(newest->files, entry.path) : nullptr;
+                const String* restored = nullptr;
+                if (request.restored != nullptr) {
+                    const auto found = request.restored->find(entry.path);
+                    restored = found != request.restored->end() ? &found->second : nullptr;
+                }
                 const bool unmoved = old != nullptr && old->size == entry.size && old->modifyTimeNs == entry.modifyTimeNs;
 
                 HistoryFile file{entry.path, entry.size, entry.modifyTimeNs, {}, {}};
                 bool same = false;
                 if (entry.size > limits.maxFileBytes) {
                     same = unmoved && old->digest.empty();
-                } else if (unmoved && !old->digest.empty() && HasObject(history, old->digest, old->size)) {
+                } else if (unmoved && !request.readAll && restored == nullptr && !old->digest.empty() && HasObject(history, old->digest, old->size)) {
                     file.digest = old->digest;
                     same = true;
                 } else {
@@ -430,7 +441,7 @@ namespace BECore {
                 if (same) {
                     file.author = old->author;
                 } else {
-                    file.author = String(request.author);
+                    file.author = restored != nullptr ? *restored : String(request.author);
                     if (newest) {
                         (old != nullptr ? current.changed : current.added).push_back(file.path);
                     }
@@ -444,7 +455,10 @@ namespace BECore {
                         continue;
                     }
                     current.removed.push_back(old.path);
-                    // A moved file: the content stays its maker's
+                    // A moved file: the content stays its maker's. A restore brings each file's maker with it
+                    if (request.restored != nullptr) {
+                        continue;
+                    }
                     for (HistoryFile& file : current.files) {
                         if (!old.digest.empty() && file.digest == old.digest && FindFile(newest->files, file.path) == nullptr) {
                             file.author = old.author;
@@ -465,8 +479,144 @@ namespace BECore {
                 return std::unexpected(std::move(written.error()));
             }
             captured.made = true;
-            Prune(history, limits);
+            if (request.prune) {
+                Prune(history, limits);
+            }
             return captured;
+        }
+
+        /// What a restore does to the files, each list in the order of the paths
+        struct RestorePlan {
+            /// As the point holds them
+            Vector<HistoryFile> writes;
+            Vector<String> removes;
+            Vector<String> left;
+        };
+
+        RestorePlan PlanRestore(const HistoryRecord& target, const HistoryRecord& current, const Vector<String>& paths) {
+            RestorePlan plan;
+            for (const String& path : paths) {
+                const HistoryFile* then = FindFile(target.files, path);
+                const HistoryFile* now = FindFile(current.files, path);
+                if (then != nullptr && now != nullptr) {
+                    const bool unkept = then->digest.empty() || now->digest.empty();
+                    const bool same = unkept ? then->digest == now->digest && then->size == now->size && then->modifyTimeNs == now->modifyTimeNs : then->digest == now->digest;
+                    if (!same) {
+                        if (unkept) {
+                            plan.left.push_back(path);
+                        } else {
+                            plan.writes.push_back(*then);
+                        }
+                    }
+                } else if (then != nullptr) {
+                    if (then->digest.empty()) {
+                        plan.left.push_back(path);
+                    } else {
+                        plan.writes.push_back(*then);
+                    }
+                } else if (now != nullptr) {
+                    if (now->digest.empty()) {
+                        plan.left.push_back(path);
+                    } else {
+                        plan.removes.push_back(path);
+                    }
+                }
+            }
+            return plan;
+        }
+
+        /// Whether a name on the way from @p folder to @p path, the last one included, is a symbolic link
+        bool IsThroughLink(const Path& folder, const Path& path) {
+            for (Path step = path; step != folder && step.IsUnder(folder); step = step.Parent()) {
+                if (IsSymbolicLink(step.View())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether only folders and files that go are below the folder @p path
+        bool IsEmptiedBy(const Path& folder, const String& path, const HashSet<String>& removes) {
+            const Path real = folder / path;
+            bool emptied = true;
+            const auto walked = WalkDirectory(real.View(), WalkMode::Tree, [&](StringView name, FileKind kind) {
+                emptied = !IsSymbolicLink((real / name).View()) && (kind == FileKind::Directory || removes.find(Format("{}/{}", path, name)) != removes.end());
+                return emptied;
+            });
+            return walked.has_value() && emptied;
+        }
+
+        /// Everything that can be told before the first write: whether each file of the plan may be written or removed, and each copy read
+        std::expected<void, String> CheckPlan(const Path& folder, const Path& history, const RestorePlan& plan, const HistoryRecord& current) {
+            const HashSet<String> removes(plan.removes.begin(), plan.removes.end());
+            const auto linked = [](StringView path) { return std::unexpected(Format("'{}' is reached through a symbolic link", path)); };
+            const auto blocked = [](StringView path, StringView what) { return std::unexpected(Format("'{}' cannot be written: {} is in its way", path, what)); };
+            for (const String& path : plan.removes) {
+                if (IsThroughLink(folder, folder / path)) {
+                    return linked(path);
+                }
+            }
+            Vector<uint8_t> piece;
+            for (const HistoryFile& file : plan.writes) {
+                const Path target = folder / file.path;
+                // The write goes through this name (WriteFileAtomically)
+                const String temp = Format("{}{}", file.path, kAtomicTempSuffix);
+                if (IsThroughLink(folder, target) || IsSymbolicLink((folder / temp).View())) {
+                    return linked(file.path);
+                }
+                if (FindFile(current.files, temp) != nullptr && removes.find(temp) == removes.end()) {
+                    return blocked(file.path, "the file of its name with .tmp");
+                }
+                const auto content = HashFile(history / kObjectsFolder / file.digest, piece);
+                if (!content || content->digest != file.digest || content->size != file.size) {
+                    return std::unexpected(Format("The copy of '{}' is missing or damaged", file.path));
+                }
+                for (size_t slash = file.path.find('/'); slash != String::npos; slash = file.path.find('/', slash + 1)) {
+                    const String above = file.path.substr(0, slash);
+                    const Optional<FileInfo> info = GetFileInfo((folder / above).View());
+                    if (info && info->kind != FileKind::Directory && removes.find(above) == removes.end()) {
+                        return blocked(file.path, "a file");
+                    }
+                }
+                const Optional<FileInfo> info = GetFileInfo(target.View());
+                if (info && info->kind == FileKind::Directory) {
+                    if (!IsEmptiedBy(folder, file.path, removes)) {
+                        return blocked(file.path, "a folder with files");
+                    }
+                } else if (info && FindFile(current.files, file.path) == nullptr) {
+                    // A file system that ignores case: the name is taken by a file of another spelling, which may go only if it is removed
+                    const bool goes = std::any_of(plan.removes.begin(), plan.removes.end(), [&file](const String& path) { return AsciiText::EqualsIgnoreCase(path, file.path); });
+                    if (!goes) {
+                        return blocked(file.path, "a file of another spelling");
+                    }
+                }
+            }
+            return {};
+        }
+
+        std::expected<void, String> ApplyPlan(const Path& folder, const Path& history, const RestorePlan& plan) {
+            // The removals first: a file may go to make room for a folder, or for its name spelt in another case
+            for (const String& path : plan.removes) {
+                if (auto removed = RemoveFile((folder / path).View()); !removed) {
+                    return removed;
+                }
+            }
+            for (const HistoryFile& file : plan.writes) {
+                const Path target = folder / file.path;
+                if (IsDirectory(target.View())) {
+                    if (auto removed = RemoveTree(target.View()); !removed) {
+                        return removed;
+                    }
+                }
+                const auto bytes = ReadFileBytes((history / kObjectsFolder / file.digest).View(), static_cast<size_t>(file.size));
+                if (!bytes) {
+                    return std::unexpected(bytes.error());
+                }
+                if (auto written = WriteFileAtomically(target.View(), Span<const uint8_t>{bytes->data(), bytes->size()}); !written) {
+                    return written;
+                }
+            }
+            return {};
         }
 
         ProjectPoint ToPoint(HistoryRecord&& record) {
@@ -521,6 +671,87 @@ namespace BECore {
             }
         }
         return ToPoint(std::move(*record));
+    }
+
+    std::expected<ProjectRestore, String> ProjectHistory::Restore(uint64_t number, Span<const String> paths, StringView author, StringView label) {
+        const Path history = HistoryRoot(_folder);
+        const auto target = ReadRecord(history, number);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        const auto refuse = [number](StringView why) { return std::unexpected(Format("Nothing was restored from point {}: {}", number, why)); };
+        for (const String& path : paths) {
+            if (!IsRecordPath(path)) {
+                return refuse(Format("'{}' is not a file of the project", path));
+            }
+        }
+
+        // No author: what changed since the newest point is not the work of who restores. Nothing is pruned, the point restored from may be old
+        const String beforeLabel = Format("Before restoring point {}", number);
+        const auto before = CapturePoint(_folder, _limits, {.author = {}, .label = beforeLabel, .readAll = true, .prune = false});
+        if (!before) {
+            return refuse(before.error());
+        }
+        const HistoryRecord& current = before->current;
+
+        Vector<String> chosen(paths.begin(), paths.end());
+        if (chosen.empty()) {
+            for (const Vector<HistoryFile>* files : {&target->files, &current.files}) {
+                for (const HistoryFile& file : *files) {
+                    chosen.push_back(file.path);
+                }
+            }
+        } else {
+            for (const String& path : chosen) {
+                if (FindFile(target->files, path) == nullptr && FindFile(current.files, path) == nullptr) {
+                    return refuse(Format("'{}' is a file neither of the point nor of the project now", path));
+                }
+            }
+        }
+        std::sort(chosen.begin(), chosen.end());
+        chosen.erase(std::unique(chosen.begin(), chosen.end()), chosen.end());
+
+        const RestorePlan plan = PlanRestore(*target, current, chosen);
+        if (auto checked = CheckPlan(_folder, history, plan, current); !checked) {
+            return refuse(checked.error());
+        }
+        if (auto applied = ApplyPlan(_folder, history, plan); !applied) {
+            return std::unexpected(Format("Restoring point {} stopped: {}. The files as they were are in point {}", number, applied.error(), current.number));
+        }
+
+        ProjectRestore restored{{}, plan.removes, plan.left, current.number};
+        HashMap<String, String> makers;
+        for (const HistoryFile& file : plan.writes) {
+            restored.written.push_back(file.path);
+            makers[file.path] = file.author;
+        }
+        if (const auto after = CapturePoint(_folder, _limits, {.author = author, .label = label, .restored = &makers}); !after) {
+            LOG_WARNING("[ProjectHistory] The restore is done, its point is not made: {}", after.error());
+        }
+        return restored;
+    }
+
+    Optional<String> ProjectHistory::LastAuthorOf(StringView path) const {
+        const Path history = HistoryRoot(_folder);
+        const auto numbers = ListNumbers(history);
+        if (!numbers || numbers->empty() || !IsRecordPath(path)) {
+            return std::nullopt;
+        }
+        const auto newest = ReadRecord(history, numbers->back());
+        const HistoryFile* file = newest ? FindFile(newest->files, path) : nullptr;
+        if (file == nullptr || file->author.empty()) {
+            return std::nullopt;
+        }
+        const Path real = _folder / path;
+        if (file->digest.empty()) {
+            const Optional<FileInfo> info = GetFileInfo(real.View());
+            const bool unmoved = info && info->size == file->size && info->modifyTimeNs == file->modifyTimeNs;
+            return unmoved ? Optional<String>(file->author) : std::nullopt;
+        }
+        // Read, not told by its time: the answer may decide whether a file is replaced without asking
+        Vector<uint8_t> piece;
+        const auto content = HashFile(real, piece);
+        return content && content->digest == file->digest ? Optional<String>(file->author) : std::nullopt;
     }
 
 }  // namespace BECore

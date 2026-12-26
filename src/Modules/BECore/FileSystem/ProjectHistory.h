@@ -35,6 +35,16 @@ namespace BECore {
         Vector<String> notKept;
     };
 
+    struct ProjectRestore {
+        /// Rewritten or made again
+        Vector<String> written;
+        Vector<String> removed;
+        /// Differ from the point and were not touched: the point has no copy of them, or what is there now is too large to be copied first
+        Vector<String> left;
+        /// The point that holds the files as they were before this restore
+        uint64_t before = 0;
+    };
+
     /**
      * @brief The restore points of a project folder: copies of the files a send of it takes (ProjectFileList.h)
      *
@@ -59,6 +69,24 @@ namespace BECore {
 
         /// Refused for a record that does not read, or a point that lacks a copy
         [[nodiscard]] std::expected<ProjectPoint, String> Point(uint64_t number) const;
+
+        /**
+         * @brief Brings the project, or the files @p paths of it (all of it when empty), back to what point @p number held, and removes the
+         * files made since
+         *
+         * The files as they are now are made a point first, and what the restore leaves is another, of @p author and @p label. Everything it
+         * needs is read and checked before the first file is written; nothing is written or removed outside the folder or through a symbolic
+         * link. An error after the first write names the point that has the files as they were.
+         */
+        [[nodiscard]] std::expected<ProjectRestore, String> Restore(uint64_t number, Span<const String> paths, StringView author, StringView label);
+
+        /**
+         * @brief Who made the content the file @p path has now, as the newest point knows it
+         *
+         * Nothing when no client did, when the content is not the one of the newest point, or when there is no such file. A restored
+         * content, and a moved one, stays its maker's.
+         */
+        [[nodiscard]] Optional<String> LastAuthorOf(StringView path) const;
 
     private:
         Path _folder;
