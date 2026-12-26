@@ -6,6 +6,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen_blender  # noqa: E402
 import artgen_ci_models  # noqa: E402
+import artgen_gpu_lock  # noqa: E402
 import artgen_setup  # noqa: E402
 import artgen_store  # noqa: E402
 import ci_generate  # noqa: E402
@@ -715,3 +717,163 @@ def test_a_picture_run_says_none_only_where_the_pipeline_declares_models(game, s
     assert names_of(out.parent) == (["ci", "ci-models", "ci-scene"] if has_model_preset else ["ci"])
     assert all(names_of(folder) == ["none.txt"] for folder in beside if folder.exists())
     assert not artgen_store.root().exists()
+
+
+# --- one job per GPU, and the cancel of a run
+
+
+@pytest.fixture
+def busy_gpu():
+    """The GPU's lock, held as another job of this machine holds it."""
+    lock = artgen_gpu_lock.FileLock(artgen_gpu_lock.gpu_lock_path())
+    assert lock.try_acquire()
+    yield lock
+    lock.release()
+
+
+def test_a_second_process_says_it_waits_and_runs_once_the_gpu_is_free(game, subject, busy_gpu):
+    command = [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--app-root", str(game), "--preset", "wood", "--count", "1",
+               "--generator", "fake"]
+    job = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    watchdog = threading.Timer(120, job.kill)  # a job that never says a line must not hang the suite
+    watchdog.start()
+    try:
+        assert job.stdout.readline().strip() == ci_generate.WAITING_LINE
+        assert not PROGRESS_LINE.match(ci_generate.WAITING_LINE)
+        assert job.poll() is None and not (game / "artgen" / "out").exists()
+        busy_gpu.release()
+        out, err = job.communicate(timeout=120)
+    finally:
+        watchdog.cancel()
+        job.kill()
+        job.wait()
+    assert job.returncode == ci_generate.EXIT_OK, err
+    assert PROGRESS_LINE.findall(out) == [("1", "1")]
+
+
+def test_a_refusal_never_waits(game, subject, busy_gpu, capsys):
+    assert run(game, preset="nope") == ci_generate.EXIT_REFUSED
+    assert ci_generate.WAITING_LINE not in capsys.readouterr().out
+
+
+def test_a_folder_filled_while_the_run_waited_is_refused(game, subject, busy_gpu, capsys):
+    def other_job():
+        out_of(game).mkdir(parents=True)
+        (out_of(game) / "earlier.png").write_bytes(b"x")
+        busy_gpu.release()
+
+    timer = threading.Timer(0.3, other_job)
+    timer.start()
+    try:
+        assert run(game) == ci_generate.EXIT_REFUSED
+    finally:
+        timer.join()
+    assert "not empty" in capsys.readouterr().err and [path.name for path in out_of(game).iterdir()] == ["earlier.png"]
+
+
+def test_a_cancel_file_ends_a_waiting_run(game, subject, busy_gpu, tmp_path, capsys):
+    stop = tmp_path / "stop"
+    timer = threading.Timer(0.3, stop.touch)
+    timer.start()
+    try:
+        assert run(game, "--cancel-file", str(stop)) == ci_generate.EXIT_CANCELLED
+    finally:
+        timer.join()
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [ci_generate.WAITING_LINE] and "cancelled" in captured.err
+    assert not (game / "artgen" / "out").exists()
+
+
+def test_a_cancel_file_stops_a_generation_and_keeps_what_was_made(game, subject, tmp_path, monkeypatch):
+    stop = tmp_path / "stop"
+
+    class Slowed(FakeGenerator):
+        """The cancel comes while the second picture is on its way."""
+
+        def render(self, job, seed, on_progress=None, cancel=None):
+            if self.seeds:
+                stop.touch()
+            return super().render(job, seed, on_progress, cancel)
+
+    generator = Slowed()
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
+    assert run(game, "--cancel-file", str(stop), "--seed", "5") == ci_generate.EXIT_CANCELLED
+    assert [path.name for path in out_of(game).glob("*.png")] == ["white_knight_5.png"]
+    assert not artgen_gpu_lock.is_held(artgen_gpu_lock.gpu_lock_path())
+
+
+def test_a_cancel_while_comfyui_starts_makes_nothing_and_stops_it(game, comfyui, tmp_path, monkeypatch):
+    stop = tmp_path / "stop"
+
+    def start(root, url, **kwargs):
+        stop.touch()
+        return comfyui.start(root, url, **kwargs)
+
+    monkeypatch.setattr(artgen_setup, "start", start)
+    assert run_comfyui(game, "--cancel-file", str(stop)) == ci_generate.EXIT_CANCELLED
+    assert [call[0] for call in comfyui.calls] == ["start", "stop"] and comfyui.generator.seeds == []
+
+
+def test_the_gpu_is_held_from_before_comfyui_starts_until_it_is_down(game, comfyui, monkeypatch):
+    held = []
+
+    def watched(name, call):
+        def seen(*args, **kwargs):
+            held.append((name, artgen_gpu_lock.is_held(artgen_gpu_lock.gpu_lock_path())))
+            return call(*args, **kwargs)
+
+        monkeypatch.setattr(artgen_setup, name, seen)
+
+    watched("start", comfyui.start)
+    watched("stop", comfyui.stop)
+    assert run_comfyui(game) == ci_generate.EXIT_OK
+    assert held == [("start", True), ("stop", True)]
+    assert not artgen_gpu_lock.is_held(artgen_gpu_lock.gpu_lock_path())
+
+
+def test_the_gpu_is_still_held_while_blender_works_on_the_models(toys, subject, blender, monkeypatch):
+    blender()
+    held, hand_on = [], artgen_ci_models.hand_on
+
+    def watched(*args):
+        held.append(artgen_gpu_lock.is_held(artgen_gpu_lock.gpu_lock_path()))
+        return hand_on(*args)
+
+    monkeypatch.setattr(artgen_ci_models, "hand_on", watched)
+    assert run(toys, preset="toy", count="1") == ci_generate.EXIT_OK
+    assert held == [True]
+
+
+@pytest.mark.parametrize("script", ["blender_views.py", "blender_scene.py"])
+def test_a_cancel_file_stops_the_blender_work_of_a_model_run(toys, subject, blender, tmp_path, monkeypatch, script):
+    stand_in = blender()
+    stop = tmp_path / "stop"
+    hand_on = artgen_ci_models.hand_on
+
+    def watched(store, pictures, program, tell_picture, tell_scene):
+        def cancelling(tell):
+            def said(line):
+                stop.touch()
+                tell(line)
+
+            return said
+
+        if script == "blender_views.py":
+            return hand_on(store, pictures, program, cancelling(tell_picture), tell_scene)
+        return hand_on(store, pictures, program, tell_picture, cancelling(tell_scene))
+
+    monkeypatch.setattr(artgen_ci_models, "hand_on", watched)
+    assert run(toys, "--cancel-file", str(stop), preset="toy", count="2") == ci_generate.EXIT_CANCELLED
+    assert script in [name for name, _ in stand_in.runs()]
+    assert not artgen_ci_models.models_folder(out_of(toys)).exists()
+
+
+def test_the_named_blender_is_the_one_a_model_run_uses(toys, subject, tmp_path, monkeypatch):
+    # No Blender of this machine: only `--blender` names one
+    monkeypatch.setattr(artgen_blender, "_local_setting", lambda: None)
+    monkeypatch.setattr(artgen_blender.shutil, "which", lambda name: None)
+    monkeypatch.setattr(artgen_blender, "standard_places", lambda: [])
+    stand_in = fake_blender.install(tmp_path / "named")
+    assert run(toys, preset="toy", count="1") == ci_generate.EXIT_REFUSED
+    assert run(toys, "--blender", stand_in.program, preset="toy", count="1") == ci_generate.EXIT_OK
+    assert {name for name, _ in stand_in.runs()} == {"blender_clean.py", "blender_views.py", "blender_scene.py"}
