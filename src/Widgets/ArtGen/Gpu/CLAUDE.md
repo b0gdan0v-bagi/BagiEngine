@@ -1,10 +1,10 @@
 # My GPU machine
 
-The editor's way to order art from the owner's machine with ComfyUI through a server on the net, with no Python and no service on this computer. The editor orders an order text (`tools/artgen/ci/order/CLAUDE.md`), the server runs it, the editor takes the files back. Editor only.
+The editor's way to order art from the owner's machine with ComfyUI through a server on the net, with no Python and no service on this computer. The editor orders an order text (`tools/artgen/ci/order/CLAUDE.md`), a server runs it, the editor takes the files back. Editor only.
 
 ## The server's API
 
-This is the contract the server implements; a change here is a change of the server. Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
+This is the contract a server must implement. **No server implements the contract yet**; the first one will be the generation service on the GPU machine. Base `<url>/api/art/v1`, `Authorization: Bearer <token>`, JSON; a refusal is `{"detail": "..."}`.
 
 | Request | Answer |
 |---|---|
@@ -16,7 +16,7 @@ This is the contract the server implements; a change here is a change of the ser
 | `POST /orders/{id}/cancel` `{}` | `{}` |
 
 - An `id` is 1 to 64 of `A-Z a-z 0-9 _ -`. `artifact` is `art` or `models`; `name` is a plain file name; `sha256` is hex of the file's bytes; `provenance` is the file's `.artgen.json` record as an object.
-- What the server does behind it: it runs the pipeline `artgen` of the engine's repository with the job `generate` only (no gate `pick`, no `pack`), hands `order` to the step as the subject's file and `app` and `count` as the params, lists the files of the artifacts `art` and `models`, serves their bytes itself and issues and revokes a token that can do only this.
+- What any server owes the client behind the API: it runs `order` as the job `generate` of the engine's pipeline `artgen` does (`tools/artgen/ci/CLAUDE.md`, "The engine's pipeline"), with no gate `pick` and no `pack`; it takes `app` and `count` as that job's params; it lists pictures and sounds as the artifact `art` and models as `models`; it serves the files' bytes itself; and it issues and revokes a token that can do only this.
 
 ## Reading an answer
 
