@@ -168,7 +168,8 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(_device->errors.empty());
         ASSERT_GE(shaders.size(), 6u);
         const size_t firstPost = shaders.size() - 6;
-        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::depthOfFieldComposite) << "the camera's fields ask for it";
+        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::motionBlurGather) << "the camera's fields ask for it";
+        EXPECT_EQ(shaders[firstPost - 5], ShaderIds::depthOfFieldComposite) << "and for the depth of field";
         EXPECT_NE(std::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::temporalResolve)), shaders.end()) << "and so for the anti-aliasing";
         EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
         EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);

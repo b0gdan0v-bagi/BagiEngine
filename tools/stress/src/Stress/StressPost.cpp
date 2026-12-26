@@ -16,6 +16,8 @@ namespace BECore::Stress {
         constexpr float kDofAperture = 1.0f;
         constexpr float kDofFocusDistance = 14.0f;
         constexpr float kDofMaxBlur = 0.02f;
+        // Far longer than a camera's shutter: the turning cubes move under a pixel between two frames, and the blur has to have work to do
+        constexpr float kMotionBlurStrength = 16.0f;
         constexpr float kGradeCurve = 0.4f;  // how much of the smoothstep replaces the identity
         constexpr float kMaxByte = 255.0f;
         constexpr uint32_t kBytesPerPixel = 4;
@@ -48,6 +50,9 @@ namespace BECore::Stress {
             settings.depthOfField = DepthOfFieldSettings{kDofAperture, kDofFocusDistance, kDofMaxBlur};
         }
         settings.taa.enabled = post.taa;
+        if (post.motionBlur) {
+            settings.motionBlur.strength = kMotionBlurStrength;
+        }
         settings.view = post.view;
         return settings;
     }

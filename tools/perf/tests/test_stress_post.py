@@ -13,7 +13,7 @@ import stress_frames  # noqa: E402
 import stress_post  # noqa: E402
 
 BASE_FRAME_MS = 2.0
-STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "dof": 1.5, "taa": 0.75, "all": 2.0, "depth": 0.1, "normals": 0.4}
+STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "dof": 1.5, "taa": 0.75, "motionblur": 1.25, "all": 2.0, "depth": 0.1, "normals": 0.4}
 AO_COST_MS = {"low": 0.2, "medium": 0.4, "high": 0.8}
 
 
@@ -66,6 +66,7 @@ def test_the_deltas_are_against_the_row_without_the_flag(monkeypatch, capsys, tm
     assert rows["all"][3] == "+2.00"
     assert rows["tonemap+dof"][3] == "+2.00"
     assert rows["tonemap+taa"][3] == "+1.25"
+    assert rows["tonemap+motionblur"][3] == "+1.75"
     assert rows["tonemap+depth"][3] == "+0.60" and rows["tonemap+normals"][3] == "+0.90"
     assert rows["tonemap+ao-low"][3] == "+0.70" and rows["tonemap+ao-medium"][3] == "+0.90" and rows["tonemap+ao-high"][3] == "+1.30"
     assert "Output 1920 x 1080, count 200" in out and "Machine: `" in out

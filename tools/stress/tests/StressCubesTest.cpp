@@ -328,7 +328,8 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
         ASSERT_GE(shaders.size(), 8u);
         const size_t firstPost = shaders.size() - 6;
-        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::depthOfFieldComposite) << "the bloom reads the blurred picture";
+        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::motionBlurGather) << "the bloom reads the blurred picture";
+        EXPECT_EQ(shaders[firstPost - 5], ShaderIds::depthOfFieldComposite) << "the motion blur is of the focused picture";
         const auto resolve = eastl::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::temporalResolve));
         const auto blur = eastl::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::depthOfFieldPrefilter));
         EXPECT_LT(resolve - shaders.begin(), blur - shaders.begin()) << "the anti-aliasing is ahead of the other steps";
