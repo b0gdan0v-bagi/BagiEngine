@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlUndo.h>
@@ -56,6 +57,16 @@ namespace BECore::Tests {
   <node name="Second"><components><component type="EnvironmentComponent" environment="{}"/></components></node>
 </nodes></scene></scenes></SceneManager>)",
                                           _skyA.ToStringView(), _skyB.ToStringView());
+                LoadScene(xml);
+                _first = Node("First").GetComponent<EnvironmentComponent>();
+                _second = Node("Second").GetComponent<EnvironmentComponent>();
+                ASSERT_NE(_first, nullptr);
+                ASSERT_NE(_second, nullptr);
+            }
+
+            /// Replaces the scene of the case by the one of @p xml, named "Space"
+            void LoadScene(StringView xml) {
+                _manager.Reset();
                 XmlDeserializer deserializer;
                 ASSERT_TRUE(deserializer.LoadFromString(xml));
                 _manager = New<SceneManager>();
@@ -66,10 +77,6 @@ namespace BECore::Tests {
                 ASSERT_NE(_scene, nullptr);
                 _system = _scene->FindSystem<SceneSpatialSystem>();
                 ASSERT_NE(_system, nullptr);
-                _first = Node("First").GetComponent<EnvironmentComponent>();
-                _second = Node("Second").GetComponent<EnvironmentComponent>();
-                ASSERT_NE(_first, nullptr);
-                ASSERT_NE(_second, nullptr);
             }
 
             void TearDown() override {
@@ -255,9 +262,157 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"missing.hdr"}), 0u);
     }
 
+    TEST_F(SceneSpatialEnvironmentTest, ANamedSecondSkyIsOneUploadOfBothAndAWeightThatMovesUploadsNothing) {
+        ASSERT_TRUE(Fill());
+        EXPECT_FALSE(Require(Filled().environment).blend.has_value()) << "one sky";
+        _first->_blendWeight = 0.5f;
+        ASSERT_TRUE(Fill());
+        EXPECT_EQ(_renderer->texturesCreated, 1u) << "a weight with no second sky is not read";
+
+        _first->_blendEnvironment = _skyB;
+        ASSERT_TRUE(Fill());
+        const Environment3D& environment = Require(Filled().environment);
+        ASSERT_TRUE(environment.blend.has_value());
+        EXPECT_EQ(environment.blend->weight, 0.5f);
+        ASSERT_NE(environment.specular, nullptr);
+        EXPECT_EQ(environment.specular->GetHeight(), static_cast<float>(2 * kEnvironmentFileHeight));
+        EXPECT_EQ(_renderer->texturesCreated, 2u);
+        EXPECT_GE(_renderer->waitIdleCalls, 1u) << "the single sky is let go after the GPU is idle";
+        const IntrusivePtr<ITexture> pair = environment.specular;
+        const uint32_t waits = _renderer->waitIdleCalls;
+
+        for (const float weight : {0.0f, 1.0f, 0.25f}) {
+            _first->_blendWeight = weight;
+            ASSERT_TRUE(Fill());
+            EXPECT_EQ(Require(Require(Filled().environment).blend).weight, weight);
+        }
+        EXPECT_EQ(Require(Filled().environment).specular, pair);
+        EXPECT_EQ(_renderer->texturesCreated, 2u);
+        EXPECT_EQ(_renderer->waitIdleCalls, waits);
+
+        _first->_blendEnvironment = {};
+        ASSERT_TRUE(Fill());
+        EXPECT_FALSE(Require(Filled().environment).blend.has_value());
+        EXPECT_EQ(_renderer->texturesCreated, 3u);
+        EXPECT_GT(_renderer->waitIdleCalls, waits);
+    }
+
+    TEST_F(SceneSpatialEnvironmentTest, ASecondSkyThatFailsOrDoesNotFitLeavesTheFirstAloneWithOneReportAndNoRetry) {
+        _first->_blendEnvironment = _skyMissing;
+        _first->_blendWeight = 1.0f;
+        LogRecorder log;
+
+        ASSERT_TRUE(Fill());
+        ASSERT_TRUE(Fill());
+        LogEvent::Flush();
+
+        EXPECT_FALSE(Require(Filled().environment).blend.has_value());
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Space", "missing.hdr.env", "first sky alone"}), 1u);
+
+        MakeSource("missing.hdr", true);
+        ASSERT_TRUE(Fill());
+        EXPECT_FALSE(Require(Filled().environment).blend.has_value()) << "no retry until a path changes";
+
+        const Vector<uint8_t> wide = MakeEnvironmentFileBytes({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 2 * kEnvironmentFileWidth);
+        const String widePath = _folder.PathOf("wide.hdr");
+        WriteFile(Path(widePath + ".env"), StringView(reinterpret_cast<const char*>(wide.data()), wide.size()));
+        _first->_blendEnvironment = PoolString::Intern(widePath);
+        ASSERT_TRUE(Fill());
+        ASSERT_TRUE(Fill());
+        LogEvent::Flush();
+        EXPECT_FALSE(Require(Filled().environment).blend.has_value());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"wide.hdr", "cannot be blended"}), 1u) << "a long temporary path cuts the end of the line off";
+
+        _first->_blendEnvironment = _skyB;
+        ASSERT_TRUE(Fill());
+        EXPECT_TRUE(Require(Filled().environment).blend.has_value());
+    }
+
+    TEST_F(SceneSpatialEnvironmentTest, AFirstSkyThatFailsWithASecondNamedIsOneReportAndTheFlatAmbient) {
+        _first->_environment = _skyMissing;
+        _first->_blendEnvironment = _skyB;
+        LogRecorder log;
+
+        ASSERT_TRUE(Fill());
+        ASSERT_TRUE(Fill());
+        LogEvent::Flush();
+
+        EXPECT_FALSE(Filled().environment.has_value());
+        EXPECT_EQ(log.Count(LogLevel::Error, {"missing.hdr.env"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"missing.hdr.env", "flat ambient"}), 1u);
+    }
+
+    TEST_F(SceneSpatialEnvironmentTest, ADeviceResetLoadsThePairAgain) {
+        _first->_blendEnvironment = _skyB;
+        ASSERT_TRUE(Fill());
+
+        RenderEvents::DeviceResetEvent::Emit(false);
+        _renderer->SetGpuDevice(New<RecordingGpuDevice>());
+        ASSERT_TRUE(Fill());
+
+        EXPECT_TRUE(Require(Filled().environment).blend.has_value());
+        EXPECT_EQ(_renderer->texturesCreated, 2u);
+    }
+
+    TEST_F(SceneSpatialEnvironmentTest, AClipMovesTheBlendTheFogTheSunAndTheExposureOfTheFilledScene) {
+        const String xml = Format(R"(
+<SceneManager><scenes><scene type="Scene" name="Space"><nodes>
+  <node name="Day"><components><component type="AnimationPlayerComponent"><clip><tracks>
+    <track path="child/Environment/component/EnvironmentComponent/blendWeight" kind="Float"><keys><key time="0" value="0"/><key time="1" value="1"/></keys></track>
+    <track path="child/Environment/component/EnvironmentComponent/fogDensity" kind="Float"><keys><key time="0" value="0.25"/><key time="1" value="0.75"/></keys></track>
+    <track path="child/Environment/component/EnvironmentComponent/fogColor" kind="Color"><keys>
+      <key time="0"><color r="0" g="0" b="0" a="255"/></key><key time="1"><color r="200" g="100" b="50" a="255"/></key></keys></track>
+    <track path="child/Sun/component/DirectionalLightComponent/color" kind="Color"><keys>
+      <key time="0"><color r="255" g="255" b="255" a="255"/></key><key time="1"><color r="255" g="105" b="5" a="255"/></key></keys></track>
+    <track path="child/Sun/component/DirectionalLightComponent/intensity" kind="Float"><keys><key time="0" value="2"/><key time="1" value="1"/></keys></track>
+    <track path="child/Camera/component/Camera3DComponent/exposure" kind="Float"><keys><key time="0" value="1"/><key time="1" value="2"/></keys></track>
+  </tracks></clip></component></components>
+  <children>
+    <node name="Camera"><components><component type="Camera3DComponent" tonemap="Agx"/></components></node>
+    <node name="Sun"><components><component type="DirectionalLightComponent"/></components></node>
+    <node name="Environment"><components><component type="EnvironmentComponent" environment="{}" blendEnvironment="{}" fogEnabled="true"/></components></node>
+    <node name="Box"><components><component type="MeshRendererComponent"/></components></node>
+  </children></node>
+</nodes></scene></scenes></SceneManager>)",
+                                  _skyA.ToStringView(), _skyB.ToStringView());
+        ASSERT_NO_FATAL_FAILURE(LoadScene(xml));
+        AnimationPlayerComponent& player = Require(Node("Day").GetComponent<AnimationPlayerComponent>());
+
+        ASSERT_TRUE(player.Seek(0.5f));
+        ASSERT_TRUE(Fill());
+
+        EXPECT_EQ(Require(Require(Filled().environment).blend).weight, 0.5f);
+        EXPECT_EQ(Filled().fog.density, 0.5f);
+        EXPECT_EQ(Filled().fog.color.r, 100);
+        EXPECT_EQ(Filled().fog.color.g, 50);
+        EXPECT_EQ(Filled().light.intensity, 1.5f);
+        EXPECT_EQ(Filled().light.color.g, 180);
+        EXPECT_EQ(Filled().post.exposure, 1.5f);
+        const IntrusivePtr<ITexture> pair = Require(Filled().environment).specular;
+
+        ASSERT_TRUE(player.Seek(1.0f));
+        ASSERT_TRUE(Fill());
+
+        EXPECT_EQ(Require(Require(Filled().environment).blend).weight, 1.0f);
+        EXPECT_EQ(Filled().light.color.g, 105);
+        EXPECT_EQ(Filled().post.exposure, 2.0f);
+        EXPECT_EQ(Require(Filled().environment).specular, pair);
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+    }
+
     TEST_F(SceneSpatialEnvironmentTest, ASteadyFrameWithAnEnvironmentAndFogAllocatesNothing) {
         ASSERT_TRUE(Fill());
         SceneSpatialSystem& system = *_system;
+
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+    }
+
+    TEST_F(SceneSpatialEnvironmentTest, ASteadyFrameWithABlendWhoseWeightMovesAllocatesNothing) {
+        _first->_blendEnvironment = _skyB;
+        ASSERT_TRUE(Fill());
+        SceneSpatialSystem& system = *_system;
+        _first->_blendWeight = 0.5f;
 
         ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
     }
@@ -282,8 +437,8 @@ namespace BECore::Tests {
                 ContentValidateFixture::TearDown();
             }
 
-            void Cook(const char* file = "assets/sky.hdr.env") const {
-                const Vector<uint8_t> bytes = MakeEnvironmentFileBytes();
+            void Cook(const char* file = "assets/sky.hdr.env", uint32_t width = kEnvironmentFileWidth) const {
+                const Vector<uint8_t> bytes = MakeEnvironmentFileBytes({0.2f, 0.4f, 0.8f}, {0.5f, 0.3f, 0.1f}, width);
                 Write(file, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
             }
 
@@ -317,6 +472,36 @@ namespace BECore::Tests {
         EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Component Sky|EnvironmentComponent|environment"});
     }
 
+    TEST_F(EnvironmentContentTest, ASecondSkyThatIsNotCookedOrDoesNotFitIsAnErrorOfItsField) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Sky"><components><component type="EnvironmentComponent" environment="assets/sky.hdr" blendEnvironment="assets/dusk.hdr"/></components></node>)"));
+        const String field = "Error Component Sky|EnvironmentComponent|blendEnvironment";
+        Cook();
+
+        const ContentValidateAnswer missing = Validate();
+        ASSERT_EQ(BriefsOf(missing), Vector<String>{field});
+        EXPECT_NE(MessageOf(missing, field).find("dusk.hdr.env"), String::npos) << MessageOf(missing, field).c_str();
+
+        Cook("assets/dusk.hdr.env");
+        EXPECT_TRUE(BriefsOf(Validate()).empty());
+
+        Cook("assets/dusk.hdr.env", 2 * kEnvironmentFileWidth);
+        const ContentValidateAnswer unlike = Validate();
+        ASSERT_EQ(BriefsOf(unlike), Vector<String>{field});
+        const String message = MessageOf(unlike, field);
+        for (const char* part : {"assets/sky.hdr", "assets/dusk.hdr", "16 x 8", "32 x 16"}) {
+            EXPECT_NE(message.find(part), String::npos) << message.c_str();
+        }
+    }
+
+    TEST_F(EnvironmentContentTest, ASecondSkyWithoutAFirstIsAWarning) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Sky"><components><component type="EnvironmentComponent" blendEnvironment="assets/dusk.hdr"/></components></node>)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Warning Component Sky|EnvironmentComponent|blendEnvironment"});
+        EXPECT_TRUE(answer.ok);
+    }
+
     TEST_F(EnvironmentContentTest, NumbersThatAreNoLightOrNoFogAreErrorsAndAFogWithNoImageIsClean) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Sky"><components><component type="EnvironmentComponent" fogEnabled="true"/></components></node>)"));
         EXPECT_TRUE(BriefsOf(Validate()).empty()) << "an empty path is no image, and the fog works";
@@ -344,8 +529,8 @@ namespace BECore::Tests {
         const ControlReply got = Control("scene_get", R"({"node":"Sky","component":"EnvironmentComponent"})");
         ASSERT_TRUE(got.IsOk()) << got.ErrorMessage().c_str();
         const String listed(got.Text());
-        for (const char* field :
-             {"environment", "intensity", "yawDegrees", "showSky", "skyIntensity", "fogEnabled", "fogColor", "fogDensity", "fogHeightFalloff", "fogBaseHeight", "fogStartDistance"}) {
+        for (const char* field : {"environment", "blendEnvironment", "blendWeight", "intensity", "yawDegrees", "showSky", "skyIntensity", "fogEnabled", "fogColor", "fogDensity", "fogHeightFalloff",
+                                  "fogBaseHeight", "fogStartDistance"}) {
             EXPECT_NE(listed.find(Format("\"{}\"", field)), String::npos) << field;
         }
 

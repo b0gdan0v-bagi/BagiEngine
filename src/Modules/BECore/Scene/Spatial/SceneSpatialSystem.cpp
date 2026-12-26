@@ -658,19 +658,16 @@ namespace BECore {
             return;
         }
         const PoolString path = component->_environment;
-        if (path != _environmentPath) {
+        const PoolString blendPath = component->_blendEnvironment;
+        if (path != _environmentPath || blendPath != _blendEnvironmentPath) {
             if (_environment) {
                 renderer.WaitIdle();  // the frame in flight may still read the maps
                 _environment.reset();
             }
             _environmentPath = path;
+            _blendEnvironmentPath = blendPath;
             if (!path.Empty()) {
-                std::expected<Environment3D, String> loaded = LoadEnvironmentTexture(renderer, path);
-                if (loaded) {
-                    _environment = std::move(*loaded);
-                } else {
-                    Report(Format("{}; the scene draws with the flat ambient", loaded.error()));
-                }
+                LoadEnvironment(renderer);
             }
         }
         if (_environment) {
@@ -678,8 +675,33 @@ namespace BECore {
             _environment->yawRadians = component->GetYawRadians();
             _environment->showSky = component->_showSky;
             _environment->skyIntensity = component->_skyIntensity;
+            if (_environment->blend) {
+                _environment->blend->weight = component->_blendWeight;
+            }
         }
         _scene3D.environment = _environment;
+    }
+
+    void SceneSpatialSystem::LoadEnvironment(IRenderer& renderer) {
+        String pairRefusal;
+        if (!_blendEnvironmentPath.Empty()) {
+            std::expected<Environment3D, String> pair = LoadEnvironmentPairTexture(renderer, _environmentPath, _blendEnvironmentPath);
+            if (pair) {
+                _environment = std::move(*pair);
+                return;
+            }
+            pairRefusal = std::move(pair.error());
+        }
+        std::expected<Environment3D, String> single = LoadEnvironmentTexture(renderer, _environmentPath);
+        // One report: when the first sky fails too, its own reason is the one that matters
+        if (!single) {
+            Report(Format("{}; the scene draws with the flat ambient", single.error()));
+            return;
+        }
+        _environment = std::move(*single);
+        if (!pairRefusal.empty()) {
+            Report(Format("{}; the scene draws with the first sky alone", pairRefusal));
+        }
     }
 
     void SceneSpatialSystem::FillWind(const WindComponent* component) {
@@ -708,6 +730,7 @@ namespace BECore {
         _lutPath = {};
         _environment.reset();
         _environmentPath = {};
+        _blendEnvironmentPath = {};
         // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
         const bool isHeld = !_meshes.empty() || !_models.empty() || _terrainSets.HoldsMeshes() || _rendered;
         if (isHeld) {

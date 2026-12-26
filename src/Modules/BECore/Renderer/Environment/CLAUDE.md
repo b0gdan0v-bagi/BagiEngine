@@ -14,6 +14,7 @@ Light is linear in radiance, so a mix of two skies is the linear mix of what is 
 
 - **Limits** (`CheckEnvironmentPair()`): one width, height and level count, and a height divisible by 2^(levels - 1), else a level of the pair would not be twice the sky's.
 - **No bleeding:** the shader keeps `v` half a texel of the coarser level of the lod inside its own sky (`EnvironmentPairUv()`), so near a pole a level between two differs a little from the single sky's.
+- **A second sky that cannot be had or paired** leaves `EnvironmentComponent` drawing the first alone, with one report of the reason and no retry until one of its two paths changes.
 
 ## The file
 
