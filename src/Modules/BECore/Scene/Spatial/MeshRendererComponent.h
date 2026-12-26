@@ -80,6 +80,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t _segments = 4;                        ///< of the rounding of a RoundedBox or of a Sphere, as MakeRoundedBox() counts them
         BE_REFLECT_FIELD MeshRendererMaterial _material;                ///< of a plane, and of a box but for its face when that has its own
         BE_REFLECT_FIELD Optional<MeshRendererMaterial> _faceMaterial;  ///< of the +Y side of a box; unset: `_material`
+        BE_REFLECT_FIELD bool _receiveDecals = true;                    ///< MeshInstance::receiveDecals of what it draws
 
         /// What one part loaded, with the names it was loaded for. A component with a MeshRendererMaterial of its own draws it through these too
         struct LoadedPart {

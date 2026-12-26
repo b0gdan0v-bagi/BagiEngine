@@ -123,6 +123,7 @@ namespace BECore {
             {"square", ICON_LC_SQUARE},
             {"square-dashed", ICON_LC_SQUARE_DASHED},
             {"step-forward", ICON_LC_STEP_FORWARD},
+            {"sticker", ICON_LC_STICKER},
             {"sun", ICON_LC_SUN},
             {"tablet", ICON_LC_TABLET},
             {"terminal", ICON_LC_TERMINAL},

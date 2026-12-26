@@ -15,6 +15,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `ParticleEmitter3DComponent` | A particle effect born at the node, its cone along the node's +Y, drawn as billboards (`Particles/CLAUDE.md`, "The component") |
 | `EnvironmentComponent` | Nothing: it is not placed. It is the sky, the light from it and the fog of the scene ("The pass") |
 | `WindComponent` | Nothing: it is not placed. It is the wind of the scene ("The pass") |
+| `DecalComponent` | A box of `size` under the world matrix that projects a material along its -Y onto what lies inside it ("Decals") |
 | `BoneAttachmentComponent` | Draws nothing, is not spatial and writes the node's transform instead ("Following a joint") |
 
 ## The pose of a model
@@ -29,9 +30,17 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **Placed once** (`ScatterSets`): an instance buffer per primitive of each level of a model, in the rest pose, drawn and culled by groups (`InstanceSet`); skinned primitives are left out. Placed again when a field it is placed from changes (`OnPropertyWritten()`; code calls `Rebuild()`), the node's world matrix changes, a model reloads or the renderer goes: a field is meant to stand still.
 - **Levels of detail** (`MSFT_lod`): every level holds all the copies, and the GPU keeps of each the level its own size on screen asks for (`InstanceSet::fade`). The sphere is that of the drawn (not skinned) parts of level 0 of the whole model, so the parts of a copy change at one distance.
 - **Flat picture** (`flatSize`; 0: none): below that screen size a card of two crossed planes stands for a copy, and the levels of the meshes end there instead of at the last size of the file. It is baked (`Model/CLAUDE.md`, "Flat picture") at the first placing that needs it, once per model and scene, and kept while a field draws the model; its textures go after `WaitIdle()`. A model it refuses is one warning and draws as with 0.
-- `density`, `shadowDistance`, `drawDistance` and `flatSize` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again). A hidden one keeps its buffers.
+- `density`, `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw (a `flatSize` that becomes 0, or stops being it, places again). A hidden one keeps its buffers.
 - **In the wind** (`bend`) what bends is the height above the model's **origin**, over all its parts: a plant stays one, and is modelled with its origin at the root. `translucency` goes to its two-sided and cut-out parts.
 - The copies take no point or spot light, are not picked and have no collision.
+
+## Decals
+
+`DecalComponent` fills a `Decal` of `Scene3D::decals` while it takes part ("The pass"); how one is drawn and what it reads of a material: `rendering-module.md`, "Decals".
+
+- **A side of `size` at or below 0 draws nothing** (a `ReportProblems()` error); a node scale mirrors or flattens the box as it does any other. A material file with a shader of its own is a warning: the decal is the lit surface.
+- **Who takes them** is `receiveDecals` of the renderer, the terrain or the scatter, read at every draw. On for all but `ModelScatterComponent`, so that a mark on the ground does not paint the plants beside it.
+- Decals draw nothing by themselves (a scene with only decals has no 3D pass) and are not picked.
 
 ## The animator
 
@@ -68,7 +77,7 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - `Scene::Draw()` runs the system before the 2D draws, and only when a spatial component made it: a 2D scene asks the renderer nothing.
 - It covers the **whole output**, not the scene's view (the camera's aspect is the output's), over the frame's clear colour. **Every 2D layer, negative ones too, is over it.**
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and directional light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No directional light: the defaults of `Scene3D`.
-- Every point and spot light that takes part goes to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights").
+- Every decal that takes part goes to `Scene3D::decals`, and every point and spot light to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights").
 - **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. Its `environment` names the **source** (`.hdr`, `.skybox.xml`), of which the cooked `.env` is read; the other fields are read at every frame. The fog fields work with an empty path (fog and no image), and `fogEnabled` false is a density of 0.
 - **The wind** is the first shown `WindComponent`: `Scene3D::wind` from its fields and the app's total time; it stands in a pause and while the scenes are edited. It bends the instance sets that name a sway (`rendering-module.md`, "Wind"). Only while it moves one does it ask for frames, as a decorative loop, and while those are held it keeps its time (`WindClock`).
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.

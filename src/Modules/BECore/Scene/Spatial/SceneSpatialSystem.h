@@ -26,6 +26,7 @@
 namespace BECore {
 
     class Camera3DComponent;
+    class DecalComponent;
     class DirectionalLightComponent;
     class EnvironmentComponent;
     class IComponent;
@@ -168,6 +169,10 @@ namespace BECore {
         void RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>);
         /// A mesh renderer took other textures or material files
         void OnMaterialChanged(PassKey<MeshRendererComponent>);
+        void AddDecal(const DecalComponent& component, PassKey<DecalComponent>);
+        void RemoveDecal(const DecalComponent& component, PassKey<DecalComponent>);
+        /// A decal took another texture or material file
+        void OnDecalMaterialChanged(PassKey<DecalComponent>);
         void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void RemoveCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
         void AddLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
@@ -260,6 +265,7 @@ namespace BECore {
         Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
         Vector<const TerrainComponent*> _terrains;
+        Vector<const DecalComponent*> _decals;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;

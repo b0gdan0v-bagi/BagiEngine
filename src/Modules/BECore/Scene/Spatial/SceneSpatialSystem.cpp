@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DecalComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
@@ -259,6 +260,7 @@ namespace BECore {
         _scene3D.instanceSets.clear();
         _scene3D.localLights.clear();
         _scene3D.billboardGroups.clear();
+        _scene3D.decals.clear();
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
@@ -310,10 +312,12 @@ namespace BECore {
             if (shared->body) {
                 _scene3D.instances.push_back({shared->body.Get(), component->MakeBodyMaterial(), model});
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kBodyPart);
+                _scene3D.instances.back().receiveDecals = component->_receiveDecals;
             }
             if (shared->face) {
                 _scene3D.instances.push_back({shared->face.Get(), component->MakeFaceMaterial(), model});
                 _scene3D.instances.back().motionId = MakeMotionId(component->GetMotionOwner(), kFacePart);
+                _scene3D.instances.back().receiveDecals = component->_receiveDecals;
             }
         }
         for (const ModelRendererComponent* component : _modelRenderers) {
@@ -335,7 +339,11 @@ namespace BECore {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
                                               &_scene3D.camera, component->_exactBounds, component->GetMotionOwner());
-                component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
+                const Span<MeshInstance> appended{_scene3D.instances.data() + first, _scene3D.instances.size() - first};
+                component->OverrideMaterials(appended);
+                for (MeshInstance& instance : appended) {
+                    instance.receiveDecals = component->_receiveDecals;
+                }
             }
         }
         for (ParticleEmitter3DComponent* component : _emitters) {
@@ -377,6 +385,14 @@ namespace BECore {
         _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
         FillEnvironment(renderer, environment);
         FillWind(FindShown(_winds));
+        for (const DecalComponent* component : _decals) {
+            if (!IsShown(*component)) {
+                continue;
+            }
+            if (Optional<Decal> decal = component->MakeDecal()) {
+                _scene3D.decals.push_back(std::move(*decal));
+            }
+        }
         // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
         _scene3D.renderScale = 1.0f;
         // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
@@ -682,6 +698,7 @@ namespace BECore {
 
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.decals.clear();
         _scene3D.instanceSets.clear();
         _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
@@ -762,6 +779,19 @@ namespace BECore {
 
     void SceneSpatialSystem::OnMaterialChanged(PassKey<MeshRendererComponent>) {
         _scene3D.instances.clear();
+    }
+
+    void SceneSpatialSystem::AddDecal(const DecalComponent& component, PassKey<DecalComponent>) {
+        _decals.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveDecal(const DecalComponent& component, PassKey<DecalComponent>) {
+        RemoveFrom(_decals, component);
+        _scene3D.decals.clear();
+    }
+
+    void SceneSpatialSystem::OnDecalMaterialChanged(PassKey<DecalComponent>) {
+        _scene3D.decals.clear();
     }
 
     void SceneSpatialSystem::AddScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {

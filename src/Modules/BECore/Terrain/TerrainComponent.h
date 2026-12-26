@@ -85,6 +85,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _lodDistance = 64.0f;  ///< from the camera to a chunk, below which it is drawn in full; 0: always
         BE_REFLECT_FIELD MeshRendererMaterial _material;
         BE_REFLECT_FIELD Vector<TerrainStrip> _strips;  ///< in the node's space; a later one wins
+        BE_REFLECT_FIELD bool _receiveDecals = true;    ///< MeshInstance::receiveDecals of the chunks, read at every draw
 
     private:
         /// The fields the height field is made from, as it was last made
