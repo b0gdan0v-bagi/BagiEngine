@@ -5,8 +5,8 @@ namespace BECore::Tests {
 
     using SdlGpuSwapchainPolicy::ChoosePresentMode;
 
-    TEST(SdlGpuSwapchainPolicyTest, AGameWaitsForTheDisplayAndTakesMailboxWhereOffered) {
-        EXPECT_EQ(ChoosePresentMode(true, true, false), SDL_GPU_PRESENTMODE_MAILBOX);
+    TEST(SdlGpuSwapchainPolicyTest, AnAppWaitsForTheDisplayWhateverIsOffered) {
+        EXPECT_EQ(ChoosePresentMode(true, true, false), SDL_GPU_PRESENTMODE_VSYNC);
         EXPECT_EQ(ChoosePresentMode(true, false, false), SDL_GPU_PRESENTMODE_VSYNC);
     }
 
