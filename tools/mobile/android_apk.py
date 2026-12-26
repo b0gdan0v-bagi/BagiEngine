@@ -45,6 +45,8 @@ ENGINE_FOLDER = "engine"
 APP_FOLDER = "app"
 PLATFORM_FOLDER = "platform"
 MOUNT_FOLDERS = ("config", "assets")
+# The app root's file beside the mount folders: an app root that is a project folder names itself and its start scene there
+PROJECT_FILE = "project.xml"
 # A phone has no shader tool: a desktop cook's `layer<k>/config/shaders/<Name>.shaderbin` stands for a descriptor's sources
 SHADER_FOLDER = "shaders"
 SHADER_SOURCE_SUFFIXES = (".slang", ".slangh")
@@ -181,6 +183,9 @@ def bundle_sources(build: AppBuild) -> dict[str, Path]:
                     if mount == "config" and relative.startswith(SHADER_FOLDER + "/") and relative.endswith(SHADER_SOURCE_SUFFIXES):
                         continue
                     sources[f"{CONTENT_FOLDER}/{name}/{mount}/{relative}"] = file
+    project = build.app_root / PROJECT_FILE
+    if project.is_file():
+        sources[f"{CONTENT_FOLDER}/{APP_FOLDER}/{PROJECT_FILE}"] = project
     sources.update(_cooked_shaders(build, [(name, root) for name, root in all_roots if (root / "config").is_dir()]))
     # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
     for overlay in (build.engine_root / "mobile" / "config", build.app_root / "mobile" / "config"):
@@ -399,9 +404,13 @@ def _xml_text(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "\\'").replace('"', '\\"')
 
 
-def write_resources(folder: Path, label: str) -> None:
-    """SDL's template resources (its icon and theme) with the app's name as the label."""
+def write_resources(folder: Path, label: str, icon: Path | None = None) -> None:
+    """SDL's template resources (its theme, and its icon unless @p icon is given) with the app's name as the label. One PNG serves every
+    screen density: Android scales it."""
     shutil.copytree(SDL_RES, folder, dirs_exist_ok=True)
+    if icon is not None:
+        for template in folder.glob("mipmap-*/ic_launcher.png"):
+            shutil.copyfile(icon, template)
     (folder / "values" / "strings.xml").write_text(
         f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_xml_text(label)}</string>\n</resources>\n',
         encoding="utf-8")
@@ -441,6 +450,8 @@ class ApkOptions:
     orientation: str
     strip: bool
     debuggable: bool = False  # aapt2 --debug-mode: `adb shell run-as` reads the app's storage (the pull command)
+    icon: Path | None = None  # A PNG in place of SDL's launcher icon
+    size_warning: bool = True  # Off for an APK that does not go to the site, whose limit the warning is about
 
 
 def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
@@ -452,6 +463,8 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
         raise ApkError(f"{build.notices} is not built (the third-party notices of {build.target})")
     if options.version_code < 1:
         raise ApkError("the version code must be 1 or more")
+    if options.icon is not None and not options.icon.is_file():
+        raise ApkError(f"the icon {options.icon} does not exist")
     # Before the work folder and the tools: a wrong permissions.json is refused at once
     try:
         declarations = app_permissions.read(build.app_root)
@@ -476,7 +489,7 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     manifest = work / "AndroidManifest.xml"
     manifest.write_text(manifest_source, encoding="utf-8")
     resources = work / "res"
-    write_resources(resources, options.label)
+    write_resources(resources, options.label, options.icon)
     compiled = work / "res.zip"
     run_tool([tools.tool("aapt2"), "compile", "--dir", str(resources), "-o", str(compiled)], runner)
     linked = work / "linked.apk"
@@ -512,7 +525,7 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     size = options.out.stat().st_size
     log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
         f"({options.version_code}))")
-    if size > MAX_APK_BYTES:
+    if options.size_warning and size > MAX_APK_BYTES:
         log(f"warning: {size} bytes is more than the {MAX_APK_BYTES} the site takes; a release build with --strip is smaller")
     print(f"BUILD_VERSION={options.version_code}")
     return options.out
