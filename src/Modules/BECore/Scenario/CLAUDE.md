@@ -4,6 +4,8 @@ A scenario is a file of JSON lines, `scenarios/<name>.jsonl` of a project: the c
 
 - `ScenarioFile.h`: `ParseScenario` / `WriteScenario`. A step keeps `params` and `expect` as the JSON text of the line. A file may come from somebody else: it is bounded by `ScenarioLimits`, and `state` and `reference.png` have to stay in the scenario's folder (the Python player refuses only absolute paths).
 - `ScenarioExpect.h`: the judge, pure and with no engine service: one call's `ScenarioOutcome` against its `expect`.
+- `ScenarioRunner.h`: plays a list of them over the control service and ends with a `ScenarioReport`. What it needs of the program around it is `IScenarioHost` (`EngineScenarioHost` over `CoreManager`).
+- `ScenarioMethods.h`: what a line may call.
 
 ## The same verdict as `scenario.py`
 
@@ -26,3 +28,18 @@ For the members both have, a line must pass or fail alike in both players: a cas
 `find` looks at every object of the answer, at any depth: the ones that have every member of `where` with that value. `equal` is judged on the first of them in document order, so an element of a UI tree or a value of a script's state is named by what it is, not by where it sits. `count` is how many there are (0: it is gone, and takes no `equal`); without it at least one has to be there.
 
 `reference` belongs to a `screenshot` or a `viewport_screenshot` line: in the editor the game's picture is the viewport's.
+
+## A run
+
+The runner is a local client that posts one request at a time, so it holds nobody else back. It moves only in `BeforeDrain()` and `AfterDrain()`, which its owner calls around every `ControlService::Drain()`: a reply function only keeps the text. Per scenario:
+
+1. The test values of `bagi.store` are emptied (a scenario gives the same result each time; the person's values are never touched). The header's `scene` is opened, in the frame that runs `play {"paused": true}`, so the scene editor's history of the person's scene is set aside by the Play and not dropped by the switch.
+2. One frame starts the app; the header's `state` is loaded; `app` is checked against `list_apps.active` (`flags` are ignored).
+3. The lines, in order. `within` tries a call again with a frame of 1/60 before each try, only for a method described `quiet`; an `event` is waited for in such frames too, its `timeout` counted in game time and not on the wall clock. A script error an answer carries fails the line, unless it expects an error.
+4. `stop`, on every way out, then the person's scene is opened again in that frame. `logClean` and `logNoErrors` are judged here over the log since the scenario started, and the failure names the line that asked.
+
+A failure does not stop the next scenario. A run is refused while a Play runs, and ends without touching that Play when the person starts one during it; their `stop` ends the whole run. A cancel ends the run after the line under way, which stops waiting.
+
+## What a line may call
+
+`ScenarioMethods.cpp` lists it: time, input, the UI and scene reads, the app's actions and the reads of a run. A scenario is a file of a project that may come from somebody else and a person runs it with one click, so nothing that writes a file, ends the program or reaches the editor is there (`imgui_input` drives the editor's own panels, so it is not either). A file that names another method is refused when it is read. The one path a line may name, of `state_load`, is relative to the scenario's folder and confined to it.

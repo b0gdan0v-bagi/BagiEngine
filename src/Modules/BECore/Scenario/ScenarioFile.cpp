@@ -6,7 +6,7 @@
 #include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scenario/ScenarioExpect.h>
-#include <BECore/Text/Utf8.h>
+#include <BECore/Scenario/ScenarioMethods.h>
 #include <cmath>
 
 namespace BECore {
@@ -119,8 +119,11 @@ namespace BECore {
                 const StringView raw = expect->Raw();
                 step.expect.assign(raw.begin(), raw.end());
                 if (expect->Find("reference") && step.method != "screenshot" && step.method != "viewport_screenshot") {
-                    return Refuse("expect.reference belongs to a \"screenshot\" or \"viewport_screenshot\" call, not to \"{}\""_format(Utf8::CutToBytes(step.method, kScenarioTextLimit)));
+                    return Refuse("expect.reference belongs to a \"screenshot\" or \"viewport_screenshot\" call, not to \"{}\""_format(CutScenarioText(step.method)));
                 }
+            }
+            if (auto call = CheckScenarioCall(step.method, line.Find("params").value_or(JsonView{})); !call) {
+                return call;
             }
             if (auto note = ReadNote(line, "note", step.note); !note) {
                 return note;

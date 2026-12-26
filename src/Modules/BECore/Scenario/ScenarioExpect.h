@@ -16,6 +16,9 @@ namespace BECore {
     /// How long an `event` expectation without a `timeout` waits
     inline constexpr double kDefaultScenarioEventSeconds = 5.0;
 
+    /// @p text cut to kScenarioTextLimit between two characters, with `...` when something was cut
+    [[nodiscard]] String CutScenarioText(StringView text);
+
     /// What a comparison of the line's picture with its `reference` came to; `expected` and `actual` are the texts of a failure
     struct ScenarioReferenceCheck {
         bool ok = true;

@@ -34,15 +34,6 @@ namespace BECore {
         // Texts
         // =============================================================================
 
-        String Cut(StringView text) {
-            const StringView cut = Utf8::CutToBytes(text, kScenarioTextLimit);
-            String result(cut.begin(), cut.end());
-            if (cut.size() < text.size()) {
-                result += "...";
-            }
-            return result;
-        }
-
         String Shown(JsonView value) {
             if (!value.IsValid()) {
                 return "<absent>";
@@ -50,11 +41,11 @@ namespace BECore {
             String text;
             JsonWriter writer(text);
             WriteJson(writer, value);
-            return Cut(text);
+            return CutScenarioText(text);
         }
 
         String ErrorText(const ControlError& error) {
-            return Cut(error.message.empty() ? error.code : "{}: {}"_format(error.code, error.message));
+            return CutScenarioText(error.message.empty() ? error.code : "{}: {}"_format(error.code, error.message));
         }
 
         /// A part of the answer; a failed call has none, and the error says why
@@ -66,7 +57,7 @@ namespace BECore {
             String text = "{} line(s):"_format(lines.size());
             for (size_t i = 0; i < lines.size() && i < kScenarioLogLinesShown; ++i) {
                 text += "\n    ";
-                text += Cut(lines[i]);
+                text += CutScenarioText(lines[i]);
             }
             return text;
         }
@@ -80,7 +71,7 @@ namespace BECore {
                 if (i != 0) {
                     note += ", ";
                 }
-                note += Cut(events[i]);
+                note += CutScenarioText(events[i]);
             }
             note += ")";
             return note;
@@ -162,7 +153,7 @@ namespace BECore {
                     const StringView key = DecodedJsonText(member.key, scratch);
                     const JsonView actual = MemberOf(matches.first, key);
                     if (!JsonEquals(actual, member.value)) {
-                        return Fail(kFind, "{}: {} = {}"_format(name, Cut(key), Shown(member.value)), "{} = {}"_format(Cut(key), Shown(actual)));
+                        return Fail(kFind, "{}: {} = {}"_format(name, CutScenarioText(key), Shown(member.value)), "{} = {}"_format(CutScenarioText(key), Shown(actual)));
                     }
                 }
             }
@@ -178,7 +169,8 @@ namespace BECore {
                 const Optional<double> value = actual.AsDouble();
                 const double limit = member.value.AsDouble().value_or(0.0);
                 if (!value || (isUpper ? *value > limit : *value < limit)) {
-                    return Fail(expectation, "{} {} {}"_format(Cut(pointer), isUpper ? "<=" : ">=", Shown(member.value)), "{} = {}"_format(Cut(pointer), AnswerText(outcome, actual)));
+                    return Fail(expectation, "{} {} {}"_format(CutScenarioText(pointer), isUpper ? "<=" : ">=", Shown(member.value)),
+                                "{} = {}"_format(CutScenarioText(pointer), AnswerText(outcome, actual)));
                 }
             }
             return {};
@@ -211,7 +203,7 @@ namespace BECore {
                 return Refuse("expect.reference needs \"png\", the reference picture as a path relative to the scenario file");
             }
             if (!IsConfinedVirtualPath(png)) {
-                return Refuse("expect.reference.png has to be a path inside the scenario's folder, not '{}'"_format(Cut(png)));
+                return Refuse("expect.reference.png has to be a path inside the scenario's folder, not '{}'"_format(CutScenarioText(png)));
             }
             if (const JsonView threshold = MemberOf(reference, "threshold"); threshold.IsValid()) {
                 const Optional<int64_t> value = threshold.AsInt64();
@@ -310,6 +302,15 @@ namespace BECore {
 
     }  // namespace
 
+    String CutScenarioText(StringView text) {
+        const StringView cut = Utf8::CutToBytes(text, kScenarioTextLimit);
+        String result(cut.begin(), cut.end());
+        if (cut.size() < text.size()) {
+            result += "...";
+        }
+        return result;
+    }
+
     Optional<int64_t> ScenarioVersionOf(JsonView result) {
         return MemberOf(result, "version").AsInt64();
     }
@@ -351,7 +352,7 @@ namespace BECore {
                     }
                     list.append(candidate.begin(), candidate.end());
                 }
-                return Refuse("unknown member \"{}\" in {} (known: {})"_format(Cut(name), where, list));
+                return Refuse("unknown member \"{}\" in {} (known: {})"_format(CutScenarioText(name), where, list));
             }
         }
         return {};
@@ -414,10 +415,10 @@ namespace BECore {
             String code;
             wanted.ReadText(code);
             if (error == nullptr) {
-                return Fail(kError, Cut(code), "no error (the call succeeded)");
+                return Fail(kError, CutScenarioText(code), "no error (the call succeeded)");
             }
             if (error->code != code) {
-                return Fail(kError, Cut(code), ErrorText(*error));
+                return Fail(kError, CutScenarioText(code), ErrorText(*error));
             }
         } else if (error != nullptr) {
             return Fail(kError, "no error", ErrorText(*error));
@@ -432,14 +433,14 @@ namespace BECore {
             const StringView key = DecodedJsonText(member.key, scratch);
             const JsonView actual = MemberOf(answer, key);
             if (!JsonEquals(actual, member.value)) {
-                return Fail(kEqual, "{} = {}"_format(Cut(key), Shown(member.value)), "{} = {}"_format(Cut(key), AnswerText(outcome, actual)));
+                return Fail(kEqual, "{} = {}"_format(CutScenarioText(key), Shown(member.value)), "{} = {}"_format(CutScenarioText(key), AnswerText(outcome, actual)));
             }
         }
         for (const JsonMember member : MemberOf(expect, kPointers).Members()) {
             const StringView pointer = DecodedJsonText(member.key, scratch);
             const JsonView actual = AtPointer(answer, pointer);
             if (!JsonEquals(actual, member.value)) {
-                return Fail(kPointers, "{} = {}"_format(Cut(pointer), Shown(member.value)), "{} = {}"_format(Cut(pointer), AnswerText(outcome, actual)));
+                return Fail(kPointers, "{} = {}"_format(CutScenarioText(pointer), Shown(member.value)), "{} = {}"_format(CutScenarioText(pointer), AnswerText(outcome, actual)));
             }
         }
         if (const JsonView find = MemberOf(expect, kFind); find.IsValid()) {
