@@ -38,6 +38,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
   - `logClean: true`: no Warning or above in the app's log since start.
 - **A recording** writes only `error` and `versionStep` in the default `minimal` mode, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). The other members are written by hand.
 - Not recorded: the session's own `list_apps` / `status`, a `SessionError` or a trailing `quit`.
+- The engine's own player of a project's scenarios reads more members (`src/Modules/BECore/Scenario/CLAUDE.md`), which `bagi_play.py` refuses; a rule both judge has a case in `tests/data/scenario_expect_cases.json`.
 - A node id of a scene call or answer belongs to one run, so a scenario names nodes by path and pins no `id` of a scene answer (`full` mode writes it into `result`: cut it).
 
 ### Playing a scenario

@@ -1,0 +1,8 @@
+{"scenario":1,"app":"Player","flags":["--headless"],"title":"walk to the shop","scene":"Level","state":"states/shop.state.xml","maxFrameMs":33.5}
+{"method":"ui_click","params":{"name":"start","canvas":"menu"},"expect":{"logNoErrors":true},"note":"start the game"}
+
+{"method":"ui_tree","params":{},"expect":{"find":[{"where":{"name":"gold"},"equal":{"text":"10"}},{"where":{"name":"popup"},"count":0}]},"within":5}
+{"method":"script_state","expect":{"atMost":{"/health":100},"atLeast":{"/health":1},"pointers":{"/inventory/0":"coin"},"equal":{"version":2},"versionStep":1}}
+{"method":"perform_action","params":{"type":"buy"},"expect":{"error":"illegal_action","event":{"name":"state_changed","equal":{"app":"Player"},"timeout":1.5}}}
+{"method":"viewport_screenshot","expect":{"reference":{"png":"references/shop.png","threshold":4,"maxShare":0.01,"region":[0,0,100,100]},"logClean":true}}
+{"method":"step","params":{"frames":2},"expect":{"result":{"frame":2}}}
