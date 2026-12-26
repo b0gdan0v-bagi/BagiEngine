@@ -91,6 +91,12 @@ namespace BECore {
             return workspace == WorkspaceId(EditorWorkspace::Scene) || workspace == WorkspaceId(EditorWorkspace::Chat);
         }
 
+        /// A window of the chats' node: a registered chat, or the window that holds their place
+        bool IsChatWindow(ImGuiID windowId) {
+            const Span<const String> chats = EditorChatWindows::GetInstance().GetIds();
+            return windowId == ImHashStr(kChatPlaceholderName) || eastl::any_of(chats.begin(), chats.end(), [windowId](const String& chat) { return ImHashStr(chat.c_str()) == windowId; });
+        }
+
         void SetNodeGuard(ImGuiID id, bool guarded) {
             if (ImGuiDockNode* const node = ImGui::DockBuilderGetNode(id)) {
                 const ImGuiDockNodeFlags flags = node->LocalFlags;
@@ -265,6 +271,7 @@ namespace BECore {
             }
         }
 
+        SplitColumn(size);
         const bool intact = ReadSkeleton();
         const bool loaded = std::exchange(_checkLoaded, false);
         // What a preset, a restart or a loaded text left is no move of the person, so such a tree is made anew before the screen is noted
@@ -381,10 +388,16 @@ namespace BECore {
     }
 
     ImGuiID PanelDock::GetNodeId(PanelPlace place) const {
-        if (place == PanelPlace::Left) {
-            return _nodes.left;
+        switch (place) {
+            case PanelPlace::Left:
+                return _nodes.left;
+            case PanelPlace::Bottom:
+                return _nodes.bottom;
+            case PanelPlace::Right:
+                return _nodes.right;
+            default:
+                return 0;
         }
-        return place == PanelPlace::Bottom ? _nodes.bottom : 0;
     }
 
     void PanelDock::CollectPanels() {
@@ -408,6 +421,36 @@ namespace BECore {
         _model.SetPanels(catalog.GetEntries());
     }
 
+    void PanelDock::SplitColumn(ImVec2 size) {
+        const ImGuiDockNode* const root = ImGui::DockBuilderGetNode(_dockspace);
+        if (root == nullptr || !root->IsSplitNode() || root->SplitAxis != ImGuiAxis_X || !root->ChildNodes[0]->IsSplitNode()) {
+            return;
+        }
+        ImGuiDockNode* const column = root->ChildNodes[1];
+        if (!column->IsLeafNode() || column->IsCentralNode()) {
+            return;
+        }
+        const bool panels = eastl::any_of(column->Windows.begin(), column->Windows.end(), [](const ImGuiWindow* window) { return !IsChatWindow(window->ID); });
+        const ImGuiID selected = column->SelectedTabId;
+        const float share = _model.GetRightBottomHeight();
+        ImGuiID chat = 0;
+        ImGuiID right = 0;
+        // What the node holds goes to the half away from the direction of the split
+        if (panels) {
+            ImGui::DockBuilderSplitNode(column->ID, ImGuiDir_Up, 1.0f - share, &chat, &right);
+        } else {
+            ImGui::DockBuilderSplitNode(column->ID, ImGuiDir_Down, share, &right, &chat);
+        }
+        // A node read from imgui.ini has no size before its first DockSpace(), so the halves take theirs from the dock space
+        ImGuiDockNode* const lower = ImGui::DockBuilderGetNode(right);
+        lower->SizeRef.y = ImTrunc(size.y * share);
+        ImGui::DockBuilderGetNode(chat)->SizeRef.y = size.y - lower->SizeRef.y;
+        // ImGui moves the windows of a split node but not the tab a node without a tab bar yet is to select
+        ImGui::DockBuilderGetNode(panels ? right : chat)->SelectedTabId = selected;
+        _seenRight = 0.0f;
+        ImGui::MarkIniSettingsDirty();
+    }
+
     bool PanelDock::ReadSkeleton() {
         const auto isSplit = [](const ImGuiDockNode* node, ImGuiAxis axis) { return node != nullptr && node->IsSplitNode() && node->SplitAxis == axis; };
         const auto isLeaf = [](const ImGuiDockNode* node) { return node != nullptr && node->IsLeafNode(); };
@@ -417,8 +460,13 @@ namespace BECore {
             return false;
         }
         const ImGuiDockNode* const main = root->ChildNodes[0];
-        const ImGuiDockNode* const chat = root->ChildNodes[1];
-        if (!isSplit(main, ImGuiAxis_X) || !isLeaf(chat)) {
+        const ImGuiDockNode* const column = root->ChildNodes[1];
+        if (!isSplit(main, ImGuiAxis_X) || !isSplit(column, ImGuiAxis_Y)) {
+            return false;
+        }
+        const ImGuiDockNode* const chat = column->ChildNodes[0];
+        const ImGuiDockNode* const right = column->ChildNodes[1];
+        if (!isLeaf(chat) || !isLeaf(right)) {
             return false;
         }
         const ImGuiDockNode* const left = main->ChildNodes[0];
@@ -431,7 +479,7 @@ namespace BECore {
         if (!isLeaf(viewport) || !viewport->IsCentralNode() || !isLeaf(bottom)) {
             return false;
         }
-        _nodes = Nodes{left->ID, viewport->ID, bottom->ID, chat->ID};
+        _nodes = Nodes{left->ID, viewport->ID, bottom->ID, column->ID, chat->ID, right->ID};
         return true;
     }
 
@@ -440,17 +488,20 @@ namespace BECore {
         if (root->Size.x <= 0.0f || root->Size.y <= 0.0f) {
             return;
         }
-        // A side column and the part under the viewport keep the size ImGui refers to, which only a splitter moves
-        const auto record = [this, root](ImGuiID id, ImGuiAxis axis, float& seen, void (PanelShellModel::*store)(float)) {
-            const float size = ImGui::DockBuilderGetNode(id)->SizeRef[axis];
+        // A node keeps the size ImGui refers to, which only a splitter moves
+        const auto sizeOf = [](ImGuiID id, ImGuiAxis axis) { return ImGui::DockBuilderGetNode(id)->SizeRef[axis]; };
+        const auto record = [this](float size, float whole, float& seen, void (PanelShellModel::*store)(float)) {
             if (size > 0.0f && (_adoptSizes || (seen > 0.0f && size != seen))) {
-                (_model.*store)(size / root->Size[axis]);
+                (_model.*store)(size / whole);
             }
             seen = size;
         };
-        record(_nodes.left, ImGuiAxis_X, _seenLeft, &PanelShellModel::SetLeftWidth);
-        record(_nodes.bottom, ImGuiAxis_Y, _seenBottom, &PanelShellModel::SetBottomHeight);
-        record(_nodes.chat, ImGuiAxis_X, _seenChat, &PanelShellModel::SetChatWidth);
+        record(sizeOf(_nodes.left, ImGuiAxis_X), root->Size.x, _seenLeft, &PanelShellModel::SetLeftWidth);
+        record(sizeOf(_nodes.bottom, ImGuiAxis_Y), root->Size.y, _seenBottom, &PanelShellModel::SetBottomHeight);
+        record(sizeOf(_nodes.column, ImGuiAxis_X), root->Size.x, _seenChat, &PanelShellModel::SetChatWidth);
+        // Of the two halves of the column ImGui keeps the ratio, whatever their sum is
+        const float right = sizeOf(_nodes.right, ImGuiAxis_Y);
+        record(right, right + sizeOf(_nodes.chat, ImGuiAxis_Y), _seenRight, &PanelShellModel::SetRightBottomHeight);
         _adoptSizes = false;
     }
 
@@ -487,9 +538,10 @@ namespace BECore {
         ImGui::DockBuilderRemoveNode(_dockspace);
         ImGui::DockBuilderAddNode(_dockspace, ImGuiDockNodeFlags_DockSpace);
         ImGui::DockBuilderSetNodeSize(_dockspace, size);
-        // The chat column is split off the whole height first, then the left column, then the part under what is left of the middle
+        // The right column is split off the whole height first, then the left column, then the part under what is left of the middle
         ImGuiID main = 0;
-        ImGui::DockBuilderSplitNode(_dockspace, ImGuiDir_Right, _model.GetChatWidth(), &_nodes.chat, &main);
+        ImGui::DockBuilderSplitNode(_dockspace, ImGuiDir_Right, _model.GetChatWidth(), &_nodes.column, &main);
+        ImGui::DockBuilderSplitNode(_nodes.column, ImGuiDir_Down, _model.GetRightBottomHeight(), &_nodes.right, &_nodes.chat);
         ImGuiID center = 0;
         const float leftOfMain = ImClamp(_model.GetLeftWidth() / (1.0f - _model.GetChatWidth()), kMinDockShare, kMaxDockShare);
         ImGui::DockBuilderSplitNode(main, ImGuiDir_Left, leftOfMain, &_nodes.left, &center);
@@ -516,6 +568,7 @@ namespace BECore {
         _seenLeft = 0.0f;
         _seenBottom = 0.0f;
         _seenChat = 0.0f;
+        _seenRight = 0.0f;
         _adoptSizes = false;
         _rebuild = false;
     }
@@ -527,7 +580,7 @@ namespace BECore {
             if (eastl::find(_knownChats.begin(), _knownChats.end(), id) != _knownChats.end()) {
                 continue;
             }
-            // Without the column, in the middle of a drag, the chat waits for the next frame
+            // Without their node, in the middle of a drag, the chat waits for the next frame
             if (ImGui::DockBuilderGetNode(_nodes.chat) == nullptr) {
                 return;
             }
@@ -571,6 +624,7 @@ namespace BECore {
             gone = gone || (place != PanelPlace::Window && ImGui::DockBuilderGetNode(GetNodeId(place)) == nullptr);
         }
         _moved.clear();
+        SplitColumn(size);
         if ((gone || !ReadSkeleton()) && GImGui->MovingWindow == nullptr) {
             Build(size, false);
         }
@@ -615,7 +669,14 @@ namespace BECore {
             return;
         }
         const ImGuiID current = DockOfWindow(panel.windowId);
-        const PanelNodeRole wanted = place == PanelPlace::Left ? PanelNodeRole::Left : place == PanelPlace::Bottom ? PanelNodeRole::Bottom : PanelNodeRole::Outside;
+        PanelNodeRole wanted = PanelNodeRole::Outside;
+        if (place == PanelPlace::Left) {
+            wanted = PanelNodeRole::Left;
+        } else if (place == PanelPlace::Bottom) {
+            wanted = PanelNodeRole::Bottom;
+        } else if (place == PanelPlace::Right) {
+            wanted = PanelNodeRole::Right;
+        }
         // A window a workspace or a command made one of its own gets a size and a place when ImGui has none or keeps those of a node. One that is a window by
         // its asset draws itself so
         const bool made = ImGui::FindWindowByID(panel.windowId) != nullptr || ImGui::FindWindowSettingsByID(panel.windowId) != nullptr;
@@ -642,6 +703,8 @@ namespace BECore {
                         sighting.place = PanelPlace::Left;
                     } else if (role == PanelNodeRole::Bottom) {
                         sighting.place = PanelPlace::Bottom;
+                    } else if (role == PanelNodeRole::Right) {
+                        sighting.place = PanelPlace::Right;
                     } else if (role == PanelNodeRole::Outside) {
                         sighting.place = PanelPlace::Window;
                     }
@@ -687,9 +750,11 @@ namespace BECore {
         const ImGuiWindow* const moving = GImGui->MovingWindow;
         // The viewport and a chat window can still be dragged back to their own places
         SetNodeGuard(_nodes.viewport, moving == nullptr || moving->ID != ImHashStr(ViewportWindowName()));
-        const Span<const String> chats = EditorChatWindows::GetInstance().GetIds();
-        const bool movingChat = moving != nullptr && eastl::any_of(chats.begin(), chats.end(), [moving](const String& chat) { return ImHashStr(chat.c_str()) == moving->ID; });
-        SetNodeGuard(_nodes.chat, !movingChat);
+        const bool movingChat = moving != nullptr && IsChatWindow(moving->ID);
+        // ImGui delivers a drop in the frame of the release, in which nothing moves any more
+        const bool draggedChat = std::exchange(_movingChat, movingChat) || movingChat;
+        SetNodeGuard(_nodes.chat, !draggedChat);
+        SetNodeGuard(_nodes.right, draggedChat);
     }
 
     PanelNodeRole PanelDock::RoleOf(ImGuiID node) const {
@@ -714,6 +779,9 @@ namespace BECore {
         if (node == _nodes.bottom) {
             return PanelNodeRole::Bottom;
         }
+        if (node == _nodes.right) {
+            return PanelNodeRole::Right;
+        }
         if (node == _nodes.chat) {
             return PanelNodeRole::Chat;
         }
@@ -726,6 +794,8 @@ namespace BECore {
                 return _nodes.left;
             case PanelNodeRole::Bottom:
                 return _nodes.bottom;
+            case PanelNodeRole::Right:
+                return _nodes.right;
             case PanelNodeRole::Chat:
                 return _nodes.chat;
             case PanelNodeRole::Center:

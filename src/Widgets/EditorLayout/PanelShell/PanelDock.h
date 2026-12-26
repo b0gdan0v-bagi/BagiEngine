@@ -15,7 +15,7 @@ namespace BECore {
     class IEditorPanel;
 
     /// What a dock node is in the skeleton of PanelDock. Outside: floating or another tree; Stale: a node that is gone, or a split of the tree
-    CORE_ENUM(PanelNodeRole, uint8_t, Outside, Left, Bottom, Chat, Center, Stale)
+    CORE_ENUM(PanelNodeRole, uint8_t, Outside, Left, Bottom, Right, Chat, Center, Stale)
 
     /// Before the Begin of the window @p window, of the size @p size (a side of 0 is unknown): one ImGui has no place for opens in a cascade inside the work
     /// area, so no two lie exactly on each other
@@ -117,7 +117,7 @@ namespace BECore {
         /// The dock node of a place; 0 for a window of its own and before the first Draw
         [[nodiscard]] ImGuiID GetNodeId(PanelPlace place) const;
 
-        /// The dock node of the chat column; 0 before the first Draw
+        /// The dock node the chats are in, the upper half of the right column; 0 before the first Draw
         [[nodiscard]] ImGuiID GetChatNodeId() const {
             return _nodes.chat;
         }
@@ -127,7 +127,9 @@ namespace BECore {
             ImGuiID left = 0;
             ImGuiID viewport = 0;
             ImGuiID bottom = 0;
+            ImGuiID column = 0;  // the right column, split into the chats and the panels under them
             ImGuiID chat = 0;
+            ImGuiID right = 0;
         };
 
         struct Shown {
@@ -143,12 +145,15 @@ namespace BECore {
         void CollectPanels();
         /// Has the next Draw put the screen at what a preset left in the model
         void FollowPreset(WorkspaceId preset);
+        /// Splits the right column again around what it holds when it is one node: ImGui merges the half that is left into it when the last window of the other one
+        /// leaves, and a tree saved by an older build has the chats there alone. The windows of the node, closed ones too, keep their places. @p size: of the dock space
+        void SplitColumn(ImVec2 size);
         /// Takes the node ids of the skeleton; false when the tree is not the skeleton, and the ids of before stay
         [[nodiscard]] bool ReadSkeleton();
         void RecordSizes();
         /// Makes the skeleton anew and docks what stood in the tree; @p fresh, of a preset or a reset, brings every chat window into the column
         void Build(ImVec2 size, bool fresh);
-        /// Docks the chat windows that are new into the column
+        /// Docks the chat windows that are new into the node of the chats
         void SyncChats();
         /// The window that holds the place of the chats while there is none: the button that makes one and the cards of what agents changed. After the
         /// DockSpace() of the frame
@@ -163,7 +168,7 @@ namespace BECore {
         [[nodiscard]] const PanelOrders& NoteScreen();
         void Execute(const PanelOrders& orders);
         void BringToFront(Span<const PoolString> panels);
-        /// Keeps panels off the viewport and the chat column
+        /// Keeps panels off the viewport and the chats, and a dragged chat out of the panels under them
         void GuardNodes();
         [[nodiscard]] PanelNodeRole RoleOf(ImGuiID node) const;
         [[nodiscard]] ImGuiID NodeOfRole(PanelNodeRole role) const;
@@ -183,8 +188,9 @@ namespace BECore {
         uint64_t _catalogVersion = 0;
         float _seenLeft = 0.0f;  // the SizeRef of the node at the last frame, 0 when not seen since the skeleton was built
         float _seenBottom = 0.0f;
-        float _seenChat = 0.0f;
-        String _desktopLayout;  // of a paged layout
+        float _seenChat = 0.0f;   // of the right column
+        float _seenRight = 0.0f;  // of the panels under the chats
+        String _desktopLayout;    // of a paged layout
         Optional<String> _pendingLayout;
         Optional<bool> _viewportOpen;  // what a preset asks of the viewport
         Optional<bool> _viewportBeforePaged;
@@ -195,6 +201,7 @@ namespace BECore {
         bool _readIni = false;      // the run began in a paged layout, so ImGui has not read its file
         bool _drawn = false;
         bool _paged = false;
+        bool _movingChat = false;  // a chat window was being dragged at the last frame
     };
 
 }  // namespace BECore

@@ -70,10 +70,11 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
 `PanelDock` puts the model on screen; `EditorLayoutWidget` owns it. It replaces whole-layout switching: the tree is fixed and only the windows in it move.
 
-- **The skeleton:** the chat column over the whole height on the right, then the left column, then the part under the middle only, the Viewport in the central node. It hangs under a dock space id of its own, so a tree an older build left in `imgui.ini` is never applied.
+- **The skeleton:** the right column over the whole height, split into the chats above and the panels of the right place below, then the left column, then the part under the middle only, the Viewport in the central node. It hangs under a dock space id of its own, so a tree an older build left in `imgui.ini` is never applied.
 - **Built** at a preset or reset, over a tree of a run or a loaded text that is not the skeleton, and after a move of the person took a node away (ImGui drops a node whose last window leaves): then only once the move is noted and the drag is over. Never in a steady frame.
-- **Sizes** are the person's: a share of the dock space, stored when a splitter moves it or a loaded layout brings it, so a rebuild, an empty column and a restart keep it. Only taking a workspace of the app sets those it says.
-- **Docking:** no window splits a node or lies over the Viewport or the chat column (the guard is lifted while the Viewport or a chat is dragged back). A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
+- **The split of the right column** is made again in place, mid-drag too (`SplitColumn`): when one half is left ImGui merges it into the column node, whose id is neither half's. A tree from before the split reads the same way, which a rebuild could not: it forgets the places of chats not made yet.
+- **Sizes** are the person's: a share of the dock space, stored when a splitter moves it or a loaded layout brings it, so a rebuild, an empty column and a restart keep it. Of the two halves of the right column it is their ratio. Only taking a workspace of the app sets those it says.
+- **Docking:** no window splits a node or lies over the Viewport or the chats (the guard is lifted while the Viewport or a chat is dragged back), and a dragged chat cannot lie over the panels under them. A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
 - **A column no panel stands in** takes no room and no drop: a panel gets there by a preset, a loaded layout or a move by a command.
 - **A command's move** (`view.movePanel*`) re-docks an open window too, and makes the skeleton anew when the window took its node away. The pins (`view.pinPanel`, `view.unpinPanel`) touch the model alone. A paged layout, an unknown id and a panel with no place (the Viewport, a debug panel, a chat) are a toast.
 - **A window of its own** that a workspace or a command made (`IsPutInWindow`), with no place in ImGui or docked until now, takes a step of the cascade and the size its asset asks for, also when the panel is listed later. One that is a window by its asset places itself.
@@ -85,11 +86,11 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
 ## The chat column
 
-The chats are not a place of panels: no tab covers or closes them.
+The chats are not a place of panels: no tab covers or closes them. They have the upper half of the right column, all of it while no panel stands below; hidden, they leave the column to that panel.
 
 - **There where chats can be made or an agent's change is pending** (a maker of chats lists itself in `EditorChatWindows`, the terminal's widget while it is active; `AgentChanges::HasPending`, so an agent over MCP alone is seen where no chat can be made), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
 - **Hidden** (`view.agent`; stored with the places) means the chat windows are not drawn while their programs go on. A new chat shows the column: `terminal.newChat`, the widget that made the chat (`IEditorLayoutHost::ShowChatColumn`) and the `Chat` preset.
-- **With no chat** the column holds the window `Agent`: the cards of what agents changed and, where there is a maker of chats, a "New chat..." button, which starts no program by itself. It is put into the column in every frame, so it needs no place of its own. A column the person hid stays hidden when a change arrives.
+- **With no chat** their half holds the window `Agent`: the cards of what agents changed and, where there is a maker of chats, a "New chat..." button, which starts no program by itself. It is put into the column in every frame, so it needs no place of its own. A column the person hid stays hidden when a change arrives.
 - **A rebuild** keeps the place of a chat that is not drawn, which ImGui holds in no node.
 
 ## Saved layouts
