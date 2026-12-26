@@ -9,6 +9,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuCatalog.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 
@@ -167,6 +168,7 @@ namespace BECore {
             _gpu->client.SetLogin(std::move(*login));
         }
         RefreshGpuRow();
+        ReadGpuCatalog();
         BindGpuProject();
         ++_version;
     }
@@ -241,6 +243,10 @@ namespace BECore {
     void ArtGenSession::TickGpu(std::chrono::steady_clock::time_point now) {
         if (!_gpu) {
             return;
+        }
+        // A service that went away leaves its report behind
+        if (!_gpu->filesListed && !IsServiceConnected()) {
+            ReadGpuCatalog();
         }
         BindGpuProject();
         if (_gpu->bound) {
@@ -377,6 +383,20 @@ namespace BECore {
         _gpu->copyError.clear();
         AskGpuFrame();
         return {};
+    }
+
+    void ArtGenSession::ReadGpuCatalog() {
+        if (!_gpu || IsServiceConnected()) {
+            return;
+        }
+        ArtGenGpuCatalog catalog = ReadArtGenGpuCatalog(Path(StringView(_appRoot)), _gpu->engineFolder);
+        _status.presets = std::move(catalog.presets);
+        _status.workflows = std::move(catalog.workflows);
+        // The next report of a service is read whatever it said the last time
+        _catalogPresets.clear();
+        _catalogWorkflows.clear();
+        _gpu->filesListed = true;
+        ++_version;
     }
 
     void ArtGenSession::RefreshGpuRow() {

@@ -502,6 +502,8 @@ namespace BECore {
         void SyncGpuRun();
         void TakeGpuVariant(const ArtGenVariant& variant);
         void RefreshGpuRow();
+        /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
+        void ReadGpuCatalog();
         /// What a control call or a queued job left for TickGpu() is done in the next frame
         void AskGpuFrame() const;
         void ReadCatalog(JsonView params);

@@ -94,7 +94,7 @@ namespace BECore::Tests {
         void Start() {
             _session.reset();
             _service = MakeUnique<ControlService>();
-            _session = MakeUnique<ArtGenSession>([] { return 100.0; });
+            _session = MakeUnique<ArtGenSession>([this] { return _seconds; });
             auto server = MakeUnique<FakeArtGenGpuServer>();
             _server = server.get();
             _server->Answer(ArtGenGpuMethod::Get, kArtGenGpuStatusPath, 200, String(kReady));
@@ -144,11 +144,26 @@ namespace BECore::Tests {
 
         TestTempFolder _folder{"artgen_gpu_session"};
         std::chrono::steady_clock::time_point _now{std::chrono::hours(1)};
+        double _seconds = 100.0;
         UniquePtr<ControlService> _service;
         UniquePtr<ArtGenSession> _session;
         FakeArtGenGpuServer* _server = nullptr;
         int64_t _nextId = 0;
     };
+
+    TEST_F(ArtGenGpuSessionTest, TheFilesAreListedWhileNoServiceReportsThem) {
+        ASSERT_NE(_session->FindPreset("sprite"), nullptr);
+        ASSERT_TRUE(Call("artgen_poll", R"({"state":"ready","presets":[{"name":"reported","kind":"image"}]})").IsOk());
+        Pump();
+        EXPECT_EQ(_session->FindPreset("sprite"), nullptr);
+        EXPECT_NE(_session->FindPreset("reported"), nullptr);
+
+        _seconds += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        Pump();
+
+        EXPECT_NE(_session->FindPreset("sprite"), nullptr);
+        EXPECT_EQ(_session->FindPreset("reported"), nullptr);
+    }
 
     TEST_F(ArtGenGpuSessionTest, ARunForTheGpuMachineNeverReachesTheService) {
         ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem","count":2,"provider":"gpu"})").IsOk());

@@ -24,6 +24,8 @@ namespace BECore {
         String loginNotice;
         /// The client drives the project of the session's app root
         bool bound = false;
+        /// The session's presets and workflows are those of the files, not a service's report
+        bool filesListed = false;
         /// GetVersion() of the client that the run and the row were taken from
         Optional<uint32_t> seenVersion;
         /// Variants of the order that were looked at for the run

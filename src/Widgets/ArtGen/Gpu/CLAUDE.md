@@ -63,3 +63,7 @@ This is the contract the server implements; a change here is a change of the ser
 - **A run is one order**: what cannot be ordered is refused at the request (a set's job fails with the sentence and the queue goes on), and `Cancel` is the client's.
 - **The order's context** holds what makes the run again, so a restart or a switch of the app root shows the open order as its run or set job and sends nothing twice.
 - **Files** of a set's job are copied from the order's folder into the job's, under the service's names, so a set looks the same whoever made it. A single run's stay in the order's folder.
+
+## With no service
+
+While no service is connected the form lists what `ArtGenGpuCatalog` reads: the project's `artgen/presets/` and `artgen/workflows/`, and the engine's in `tools/artgen/` of a content root, which a package of the editor carries too (`tools/export/CLAUDE.md`). A service's report replaces the lists, and the files are read again once it is gone, after a Save and on a switch of the app root. Only `comfyui` presets are listed, a combo input has no choices (ComfyUI alone knows them), and the catalog checks a preset's shape and its workflow only: the rest is the run's to refuse.

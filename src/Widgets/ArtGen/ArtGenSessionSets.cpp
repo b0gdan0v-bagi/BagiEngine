@@ -195,6 +195,7 @@ namespace BECore {
         }
         if (_gpu) {
             _gpu->bound = false;
+            ReadGpuCatalog();
             BindGpuProject();
         }
         ++_version;

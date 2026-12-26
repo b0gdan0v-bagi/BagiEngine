@@ -509,6 +509,7 @@ namespace BECore {
             _status.presets.push_back(std::move(saved));
         }
         _refreshCatalog = true;
+        ReadGpuCatalog();
         ++_version;
         return String(path.View());
     }
@@ -763,6 +764,9 @@ namespace BECore {
         }
         _catalogPresets.assign(presetsText.data(), presetsText.size());
         _catalogWorkflows.assign(workflowsText.data(), workflowsText.size());
+        if (_gpu) {
+            _gpu->filesListed = false;
+        }
         _status.presets.clear();
         for (const JsonView item : presets.Items()) {
             if (!item.IsObject()) {
