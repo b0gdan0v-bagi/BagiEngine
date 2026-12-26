@@ -8,6 +8,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <CoreSDL/ImageFile.h>
 #include <Demo/DemoGame.h>
 #include <Physics/Components/SphereColliderComponent.h>
 #include <tests/DemoPictureStandIn.h>
@@ -15,6 +16,7 @@
 
 namespace BECore::Demo::Tests {
 
+    using BECore::Tests::At;
     using BECore::Tests::Require;
 
     namespace {
@@ -54,6 +56,13 @@ namespace BECore::Demo::Tests {
             Draw();
             return GetScene().FindSystem<SceneSpatialSystem>()->GetFilledScene();
         }
+
+        /// The model of the road: its top is the first primitive, the kerbs the one after it
+        std::expected<ModelData, String> ImportRoad() {
+            const PoolString path = Component<ModelRendererComponent>(kRoadNode)._model;
+            const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(DemoRoot() / Path(path.ToStringView()));
+            return ImportGlb({bytes.data(), bytes.size()});
+        }
     };
 
     TEST_F(DemoTerrainTest, TheSceneLoadsItsTilesAndDrawsWithACleanLog) {
@@ -72,6 +81,28 @@ namespace BECore::Demo::Tests {
             const Vector<String> messages = log.Messages(level, {});
             EXPECT_TRUE(messages.empty()) << messages.front().c_str();
         }
+    }
+
+    // The setting alone shows nothing: a surface has to be smoother than the camera takes, which the puddles of the road's map are
+    TEST_F(DemoTerrainTest, TheCameraAsksForReflectionsAndTheRoadHasWhereToShowThem) {
+        const Scene3D& picture = Picture();
+        ASSERT_TRUE(IsScreenReflectionOn(picture.screenReflections));
+        EXPECT_NE(picture.post.tonemap, Tonemap::None) << "without a tonemap there is nothing to reflect";
+
+        const std::expected<ModelData, String> model = ImportRoad();
+        ASSERT_TRUE(model.has_value()) << model.error().c_str();
+        const ModelPrimitive& top = At(At(model->meshes, 0).primitives, 0);
+        const ModelMaterial& material = At(model->materials, Require(top.material));
+        const ModelImage& map = At(model->images, Require(material.metallicRoughnessImage));
+        const std::expected<PixelBuffer, String> pixels = DecodePngOrJpegImage({map.bytes.data(), map.bytes.size()}, kNoImageSideLimit);
+        ASSERT_TRUE(pixels.has_value()) << pixels.error().c_str();
+        constexpr size_t kChannels = 4;
+        constexpr size_t kRoughnessChannel = 1;  // glTF's: green
+        uint8_t smoothest = 255;
+        for (size_t at = kRoughnessChannel; at < pixels->rgba.size(); at += kChannels) {
+            smoothest = std::min(smoothest, pixels->rgba[at]);
+        }
+        EXPECT_LT(material.roughnessFactor * static_cast<float>(smoothest) / 255.0f, picture.screenReflections.maxRoughness);
     }
 
     // A decal marks only what lies inside its box: one that hangs above the ground or sinks under it would be gone without a word
@@ -124,13 +155,11 @@ namespace BECore::Demo::Tests {
 
     // The road is a model and the bed under it comes from the strips of the tiles: the two are written from one line, and this holds them together
     TEST_F(DemoTerrainTest, TheRoadLiesJustAboveTheGroundEverywhere) {
-        const PoolString path = Component<ModelRendererComponent>(kRoadNode)._model;
-        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(DemoRoot() / Path(path.ToStringView()));
-        const std::expected<ModelData, String> model = ImportGlb({bytes.data(), bytes.size()});
+        const std::expected<ModelData, String> model = ImportRoad();
         ASSERT_TRUE(model.has_value()) << model.error().c_str();
         ASSERT_FALSE(model->meshes.empty());
         ASSERT_FALSE(model->meshes.front().primitives.empty());
-        const MeshData& mesh = model->meshes.front().primitives.front().mesh;  // the top of the road; the kerbs are the primitive after it
+        const MeshData& mesh = model->meshes.front().primitives.front().mesh;
 
         const Scene& scene = GetScene();
         size_t checked = 0;

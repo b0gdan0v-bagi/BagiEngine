@@ -12,6 +12,7 @@
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/Render3D/ScreenReflections.h>
 #include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
 #include <limits>
@@ -100,7 +101,8 @@ namespace BECore {
      *
      * The instance sets are drawn group by group before the instances of the list, in the order of `instanceSets`.
      *
-     * With a decal in view over something that takes it, what takes decals is drawn first, the decals over it, and then everything else.
+     * With a decal in view over something that takes it, what takes decals is drawn first, the decals over it, and then everything else. With
+     * screen-space reflections in the picture what is see-through, billboards included, is drawn last, over them.
      */
     struct Scene3D {
         Camera3D camera;
@@ -133,6 +135,9 @@ namespace BECore {
         /// Boxes that lay a material over what takes decals (MeshInstance::receiveDecals, InstanceSet::receiveDecals) inside them, in the order of
         /// Decal::order; they cast and take no shadow of their own
         Vector<Decal> decals;
+        /// What smooth opaque surfaces reflect of the picture itself (ScreenReflectionPass); read only with a tonemap, the default is off and
+        /// costs nothing
+        ScreenReflectionSettings screenReflections;
     };
 
 }  // namespace BECore

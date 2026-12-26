@@ -85,8 +85,8 @@ def host_folder(ndk: Path) -> tuple[Path | None, str | None]:
     if len(hosts) == 1:
         return hosts[0], None
     if not hosts:
-        return None, f"{prebuilt}: no host folder"
-    return None, f"{prebuilt}: more than one host folder ({', '.join(path.name for path in hosts)}), cannot tell which built this"
+        return None, f"{prebuilt.as_posix()}: no host folder"
+    return None, f"{prebuilt.as_posix()}: more than one host folder ({', '.join(path.name for path in hosts)}), cannot tell which built this"
 
 
 def parts_for(ndk: Path, host: Path, debug: bool) -> list[Part]:
@@ -105,13 +105,13 @@ def render_section(parts: list[Part]) -> tuple[str, list[str]]:
     out = [MARKER, RULE, "", INTRO]
     for part in parts:
         if not part.path.is_file():
-            problems.append(f"{part.path}: the NDK's text is not there ({part.title})")
+            problems.append(f"{part.path.as_posix()}: the NDK's text is not there ({part.title})")
             continue
         text = read_text(part.path)
         if part.leading_comment:
             text = leading_comment(text)
             if text is None:
-                problems.append(f"{part.path}: no leading comment with the licence text")
+                problems.append(f"{part.path.as_posix()}: no leading comment with the licence text")
                 continue
         out += [SUB_RULE, TITLE_PREFIX + part.title, FILE_PREFIX + part.shown_path, SUB_RULE, text]
     return "\n".join(out), problems

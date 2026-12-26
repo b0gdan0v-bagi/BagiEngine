@@ -5,6 +5,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/WindowsProcessText.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -49,37 +50,6 @@ namespace BECore::Detail {
         private:
             HANDLE _handle = nullptr;
         };
-
-        Vector<wchar_t> Wide(StringView text) {
-            const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-            Vector<wchar_t> wide(static_cast<size_t>(size) + 1, L'\0');
-            MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), size);
-            return wide;
-        }
-
-        /// One argument as the C runtime of the program splits it back: backslashes count only in front of a quote
-        void AppendArgument(String& line, StringView argument) {
-            if (!line.empty()) {
-                line.push_back(' ');
-            }
-            if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == StringView::npos) {
-                line.append(argument.data(), argument.size());
-                return;
-            }
-            line.push_back('"');
-            size_t backslashes = 0;
-            for (const char letter : argument) {
-                if (letter == '\\') {
-                    ++backslashes;
-                    continue;
-                }
-                line.append(letter == '"' ? backslashes * 2 + 1 : backslashes, '\\');
-                backslashes = 0;
-                line.push_back(letter);
-            }
-            line.append(backslashes * 2, '\\');
-            line.push_back('"');
-        }
 
         bool OpenPipe(Handle& readEnd, Handle& writeEnd) {
             SECURITY_ATTRIBUTES inherited{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -178,16 +148,11 @@ namespace BECore::Detail {
 
         String commandLine;
         for (const String& argument : arguments) {
-            AppendArgument(commandLine, argument);
+            WindowsProcessText::AppendArgument(commandLine, argument);
         }
-        Vector<wchar_t> wideCommandLine = Wide(commandLine);
-        Vector<wchar_t> block;
-        for (const String& variable : environment) {
-            const Vector<wchar_t> wide = Wide(variable);
-            block.insert(block.end(), wide.begin(), wide.end());
-        }
-        block.push_back(L'\0');
-        const Vector<wchar_t> folder = Wide(workingDirectory);
+        Vector<wchar_t> wideCommandLine = WindowsProcessText::Wide(commandLine);
+        Vector<wchar_t> block = WindowsProcessText::EnvironmentBlock(environment);
+        const Vector<wchar_t> folder = WindowsProcessText::Wide(workingDirectory);
 
         // The list keeps every other inheritable handle of this process out of the program
         HANDLE handles[] = {input.Get(), outputEnd.Get(), errorEnd.Get()};

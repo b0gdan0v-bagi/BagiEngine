@@ -72,6 +72,80 @@ namespace BECore {
             }
         }
 
+        /// A key as the Windows console names it
+        struct ConsoleKey {
+            uint16_t virtualKey = 0;
+            uint16_t character = 0;
+            bool shift = false;  ///< the character needs Shift held
+        };
+
+        constexpr uint16_t kVirtualKeyBackspace = 0x08;
+        constexpr uint16_t kVirtualKeyTab = 0x09;
+        constexpr uint16_t kVirtualKeyEnter = 0x0D;
+        constexpr uint16_t kVirtualKeyEscape = 0x1B;
+        constexpr uint16_t kVirtualKeySpace = 0x20;
+        constexpr uint16_t kVirtualKeyPeriod = 0xBE;
+        constexpr uint16_t kVirtualKeyLeftBracket = 0xDB;
+        constexpr uint16_t kVirtualKeyBackslash = 0xDC;
+        constexpr uint16_t kVirtualKeyRightBracket = 0xDD;
+
+        constexpr char kEscapeCharacter = '\x1b';
+
+        constexpr uint16_t kCharacterBackspace = 0x08;
+        constexpr uint16_t kCharacterLineFeed = 0x0A;
+        constexpr uint16_t kCharacterDelete = 0x7F;
+
+        constexpr unsigned kConsoleLeftAlt = 0x02;
+        constexpr unsigned kConsoleLeftCtrl = 0x08;
+        constexpr unsigned kConsoleShift = 0x10;
+
+        /// Enter, Tab, Backspace and Escape: the other named keys are xterm sequences the console reads
+        Optional<ConsoleKey> ConsoleNamedKey(TerminalKey key, bool ctrl) {
+            switch (key) {
+                case TerminalKey::Enter:
+                    return ConsoleKey{kVirtualKeyEnter, ctrl ? kCharacterLineFeed : kVirtualKeyEnter};
+                case TerminalKey::Tab:
+                    return ConsoleKey{kVirtualKeyTab, kVirtualKeyTab};
+                case TerminalKey::Backspace:
+                    return ConsoleKey{kVirtualKeyBackspace, ctrl ? kCharacterDelete : kCharacterBackspace};
+                case TerminalKey::Escape:
+                    return ConsoleKey{kVirtualKeyEscape, kVirtualKeyEscape};
+                default:
+                    return std::nullopt;
+            }
+        }
+
+        /// The key of a character a text stroke carries. A letter's and a digit's virtual key is its upper case ASCII code.
+        Optional<ConsoleKey> ConsoleCharacterKey(char text, bool ctrl) {
+            const uint16_t character = static_cast<uint16_t>(static_cast<unsigned char>(text));
+            if (text >= 'a' && text <= 'z') {
+                return ConsoleKey{static_cast<uint16_t>(character - 'a' + 'A'), character};
+            }
+            if (text >= 'A' && text <= 'Z') {
+                return ConsoleKey{character, character, true};
+            }
+            if (text == ' ') {
+                return ConsoleKey{kVirtualKeySpace, character};
+            }
+            // With Ctrl the console gives these keys no character
+            const uint16_t typed = ctrl ? uint16_t{0} : character;
+            if (text >= '0' && text <= '9') {
+                return ConsoleKey{character, typed};
+            }
+            switch (text) {
+                case '.':
+                    return ConsoleKey{kVirtualKeyPeriod, typed};
+                case '[':
+                    return ConsoleKey{kVirtualKeyLeftBracket, typed};
+                case '\\':
+                    return ConsoleKey{kVirtualKeyBackslash, typed};
+                case ']':
+                    return ConsoleKey{kVirtualKeyRightBracket, typed};
+                default:
+                    return std::nullopt;
+            }
+        }
+
         TerminalKeyStroke TextStroke(char text, uint8_t modifiers) {
             TerminalKeyStroke stroke;
             stroke.isText = true;
@@ -149,6 +223,52 @@ namespace BECore {
             return TextStroke(' ', kTerminalModAlt);
         }
         return std::nullopt;
+    }
+
+    Optional<FixedString<kTerminalEncodedStrokeBytes>> EncodeTerminalStroke(const TerminalKeyStroke& stroke, TerminalInputPlatform platform, bool bracketedPaste) {
+        if (platform != TerminalInputPlatform::Windows) {
+            return std::nullopt;
+        }
+        const bool ctrl = (stroke.modifiers & kTerminalModCtrl) != 0;
+        const bool alt = (stroke.modifiers & kTerminalModAlt) != 0;
+        const bool shift = (stroke.modifiers & kTerminalModShift) != 0;
+        // A lone ESC, also the one of Ctrl + `[`, and ESC DEL: the console holds such bytes back once it has read a sequence of its own
+        const bool escape = stroke.isText ? stroke.text == kEscapeCharacter : stroke.key == TerminalKey::Escape;
+        const bool altBackspace = !stroke.isText && stroke.key == TerminalKey::Backspace && alt;
+        Optional<ConsoleKey> key;
+        if ((escape || altBackspace) && !ctrl && !shift) {
+            key = ConsoleNamedKey(escape ? TerminalKey::Escape : TerminalKey::Backspace, false);
+        } else if (bracketedPaste) {
+            return std::nullopt;
+        } else if (!stroke.isText) {
+            if (ctrl || shift) {
+                key = ConsoleNamedKey(stroke.key, ctrl);
+            }
+        } else if (const bool letter = (stroke.text >= 'a' && stroke.text <= 'z') || (stroke.text >= 'A' && stroke.text <= 'Z'); ctrl ? !letter : alt) {
+            key = ConsoleCharacterKey(stroke.text, ctrl);
+        }
+        if (!key) {
+            return std::nullopt;
+        }
+        unsigned state = 0;
+        state |= shift || key->shift ? kConsoleShift : 0U;
+        state |= alt ? kConsoleLeftAlt : 0U;
+        state |= ctrl ? kConsoleLeftCtrl : 0U;
+        // The console keeps Ctrl + Escape and Alt + Escape for the system: a program gets the plain Escape
+        if (key->virtualKey == kVirtualKeyEscape) {
+            state &= kConsoleShift;
+        }
+        FixedString<kTerminalEncodedStrokeBytes> bytes;
+        for (const int down : {1, 0}) {
+            const auto sequence = Format("\x1b[{};0;{};{};{};1_", key->virtualKey, key->character, down, state);
+            bytes.append(sequence.begin(), sequence.end());
+        }
+        return bytes;
+    }
+
+    bool IsTerminalAltGrText(uint8_t modifiers, bool hasTypedCharacters, TerminalInputPlatform platform) {
+        const uint8_t altGr = kTerminalModCtrl | kTerminalModAlt;
+        return platform == TerminalInputPlatform::Windows && (modifiers & altGr) == altGr && hasTypedCharacters;
     }
 
 }  // namespace BECore

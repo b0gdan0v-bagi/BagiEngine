@@ -356,6 +356,17 @@ namespace BECore::Tests {
         EXPECT_EQ(probe.Take(), "a");
     }
 
+    TEST(TerminalScreenTest, AskingForTheBracketedPasteModeSendsNothing) {
+        Probe probe;
+        EXPECT_FALSE(probe.screen.IsBracketedPaste());
+        probe.screen.Write(Escape("[?2004h"));
+        EXPECT_TRUE(probe.screen.IsBracketedPaste());
+        // A reset of the terminal ends the mode too
+        probe.screen.Write(Escape("c"));
+        EXPECT_FALSE(probe.screen.IsBracketedPaste());
+        EXPECT_EQ(probe.Take(), "");
+    }
+
     TEST(TerminalScreenTest, APasteCannotEndItsOwnBracketOrRunAsKeys) {
         Probe probe;
         probe.screen.Write(Escape("[?2004h"));

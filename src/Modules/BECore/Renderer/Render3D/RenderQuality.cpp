@@ -179,6 +179,9 @@ namespace BECore {
         }
         LimitPost(limits, scene.post);
         LimitAmbientOcclusion(limits, scene.ambientOcclusion);
+        if (!limits._screenReflections) {
+            scene.screenReflections.strength = 0.0f;
+        }
         for (InstanceSet& set : scene.instanceSets) {
             LimitInstanceSet(limits, set);
         }

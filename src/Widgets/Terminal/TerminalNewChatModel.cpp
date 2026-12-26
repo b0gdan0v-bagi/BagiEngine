@@ -1,6 +1,5 @@
 #include "TerminalNewChatModel.h"
 
-#include <BECore/Utils/ChildProcess.h>
 #include <Generated/TerminalNewChatModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -52,7 +51,7 @@ namespace BECore {
             _settingsFile = folder.Empty() ? Path() : folder / kTerminalSettingsFile;
         }
         const TerminalLauncherKind last = LoadTerminalSettings(_settingsFile).launcher;
-        const auto find = [this](StringView program) { return _finder ? _finder(program) : FindProgram(program); };
+        const auto find = [this](StringView program) { return _finder ? _finder(program) : FindTerminalProgram(program); };
         _view.launchers.clear();
         for (const TerminalLauncherInfo& info : DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)>(find))) {
             TerminalNewChatRow row;

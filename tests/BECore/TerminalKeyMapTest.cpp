@@ -12,6 +12,24 @@ namespace BECore::Tests {
             return stroke.value_or(TerminalKeyStroke{});
         }
 
+        TerminalKeyStroke KeyStroke(TerminalKey key, uint8_t modifiers) {
+            return {.key = key, .modifiers = modifiers};
+        }
+
+        TerminalKeyStroke CharacterStroke(char text, uint8_t modifiers) {
+            return {.isText = true, .text = text, .modifiers = modifiers};
+        }
+
+        /// The press of the console's input sequence `vk;scan;char;down;state;repeat`, without its release; empty when nothing is encoded
+        String Press(const TerminalKeyStroke& stroke, bool bracketedPaste = false, TerminalInputPlatform platform = TerminalInputPlatform::Windows) {
+            const auto bytes = EncodeTerminalStroke(stroke, platform, bracketedPaste);
+            if (!bytes) {
+                return {};
+            }
+            const String all(bytes->data(), bytes->size());
+            return all.substr(0, all.find('_') + 1);
+        }
+
     }  // namespace
 
     TEST(TerminalKeyMapTest, NamedKeysMapWithTheirModifiers) {
@@ -248,6 +266,53 @@ namespace BECore::Tests {
 
         const TerminalImGuiMods all{.ctrl = true, .shift = true, .alt = true};
         EXPECT_EQ(GetTerminalModifiers(all, false), kTerminalModCtrl | kTerminalModShift | kTerminalModAlt);
+    }
+
+    TEST(TerminalKeyMapTest, TheWindowsConsoleIsToldTheKeyOfAStrokeItCannotReadFromXtermBytes) {
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Enter, kTerminalModShift)), "\x1b[13;0;13;1;16;1_");
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Backspace, kTerminalModCtrl)), "\x1b[8;0;127;1;8;1_");
+        EXPECT_EQ(Press(CharacterStroke(' ', kTerminalModCtrl)), "\x1b[32;0;32;1;8;1_");
+        EXPECT_EQ(Press(CharacterStroke('1', kTerminalModCtrl)), "\x1b[49;0;0;1;8;1_");
+        // Alt + a character is named too, so the keyboard layout of the console does not choose the key
+        EXPECT_EQ(Press(CharacterStroke('X', kTerminalModAlt)), "\x1b[88;0;88;1;18;1_");
+        // The system keeps Ctrl + Escape, so the program gets the plain key
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Escape, kTerminalModCtrl)), "\x1b[27;0;27;1;0;1_");
+
+        // What the console reads as it is
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Enter, kNoMods)), "");
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Enter, kTerminalModAlt)), "");
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Up, kTerminalModCtrl)), "");
+        EXPECT_EQ(Press(CharacterStroke('c', kTerminalModCtrl)), "");
+
+        const auto both = EncodeTerminalStroke(KeyStroke(TerminalKey::Tab, kTerminalModCtrl), TerminalInputPlatform::Windows, false);
+        ASSERT_TRUE(both.has_value());
+        EXPECT_EQ(String(both->data(), both->size()), "\x1b[9;0;9;1;8;1_\x1b[9;0;9;0;8;1_") << "a key goes down and comes up";
+    }
+
+    TEST(TerminalKeyMapTest, AProgramThatAskedForBracketedPasteIsGivenTheXtermBytesBesidesTheLoneEscapes) {
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Enter, kTerminalModShift), true), "");
+        EXPECT_EQ(Press(CharacterStroke('x', kTerminalModAlt), true), "");
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Escape, kTerminalModShift), true), "");
+
+        // The console holds these back once it has read a sequence of its own, whatever the program reads
+        EXPECT_NE(Press(KeyStroke(TerminalKey::Escape, kNoMods), true), "");
+        EXPECT_NE(Press(CharacterStroke('\x1b', kNoMods), true), "");
+        EXPECT_NE(Press(KeyStroke(TerminalKey::Backspace, kTerminalModAlt), true), "");
+    }
+
+    TEST(TerminalKeyMapTest, NothingIsEncodedForATty) {
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Enter, kTerminalModShift), false, TerminalInputPlatform::Posix), "");
+        EXPECT_EQ(Press(KeyStroke(TerminalKey::Escape, kNoMods), false, TerminalInputPlatform::Posix), "");
+        EXPECT_EQ(Press(CharacterStroke('x', kTerminalModAlt), false, TerminalInputPlatform::Posix), "");
+    }
+
+    TEST(TerminalKeyMapTest, CtrlAndAltThatTypedCharactersAreAltGrOnWindows) {
+        constexpr uint8_t kAltGr = kTerminalModCtrl | kTerminalModAlt;
+        EXPECT_TRUE(IsTerminalAltGrText(kAltGr, true, TerminalInputPlatform::Windows));
+        EXPECT_FALSE(IsTerminalAltGrText(kAltGr, false, TerminalInputPlatform::Windows));
+        EXPECT_FALSE(IsTerminalAltGrText(kTerminalModAlt, true, TerminalInputPlatform::Windows));
+        EXPECT_FALSE(IsTerminalAltGrText(kTerminalModCtrl, true, TerminalInputPlatform::Windows));
+        EXPECT_FALSE(IsTerminalAltGrText(kAltGr, true, TerminalInputPlatform::Posix));
     }
 
     TEST(TerminalKeyMapTest, PasteIsCmdVOnMacAndCtrlShiftVElsewhere) {

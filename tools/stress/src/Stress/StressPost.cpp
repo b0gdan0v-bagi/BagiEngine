@@ -57,6 +57,10 @@ namespace BECore::Stress {
         return settings;
     }
 
+    ScreenReflectionSettings MakeScreenReflectionSettings(const StressPost& post) {
+        return {.strength = post.screenReflections ? 1.0f : 0.0f};
+    }
+
     AmbientOcclusionSettings MakeAmbientOcclusionSettings(Optional<AmbientOcclusionQuality> quality) {
         if (!quality) {
             return {};

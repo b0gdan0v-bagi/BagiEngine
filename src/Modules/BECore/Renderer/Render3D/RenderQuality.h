@@ -45,6 +45,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _depthOfField = true;
         BE_REFLECT_FIELD bool _temporalAa = true;  ///< PostSettings::taa
         BE_REFLECT_FIELD bool _motionBlur = true;
+        BE_REFLECT_FIELD bool _screenReflections = true;
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants

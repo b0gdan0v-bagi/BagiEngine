@@ -36,6 +36,15 @@ Entry: `artgen-inbox-panel`. Merge: 2. Bump: minor.
 
 - `artgen_inbox` with `choice: none` takes the mark off a set's pick too, in the inbox only.
 
+## 1.75.1 - 2026-12-26 - Tests: the Python tool suites of artgen, export, mobile and CI/scripts are green on Windows
+
+Entry: `tests-python-windows-red`. Bump: patch.
+
+### Changed
+
+- `artgen_stock.py` and the notices of an Android build print and write paths with `/` on Windows too.
+- The `windows-tests` pipeline runs the pytest suites of `artgen`, `export`, `mobile` and `CI/scripts` after ctest, through `CI/scripts/run_python_suites.py`; one red suite does not hide the others.
+
 ## 1.75.0 - 2026-12-26 - Editor: an app has little say in its editor's layout: places, sizes, open state, pinned tabs and the chat column of its workspace
 
 Entry: `editor-workspace-left-turns`. Bump: minor.
@@ -49,6 +58,16 @@ Entry: `editor-workspace-left-turns`. Bump: minor.
 
 - A workspace file is now applied as it is written. `leftWidth`, `rightWidth` and `centerBottomHeight` take effect; `slot="Right"` is the right column and no longer a place under the Viewport; of two `Left` panels one is open and the other waits closed behind it. Adapt: look at the app's editor once and correct its `EditorWorkspaces.xml`; name the Viewport in each workspace, one that does not closes it.
 - **Reset to Defaults** gives the workspace of `EditorConfig::workspace` instead of the engine's start layout. Adapt: nothing, unless the app names a workspace it does not want to start in.
+
+## 1.74.0 - 2026-12-26 - 3D: wet roads and polished floors reflect what stands on them
+
+Entry: `render-screen-reflections`. Bump: minor.
+
+### Added
+
+- Screen-space reflections: `screenReflectionStrength` of `Camera3DComponent` (0, off, by default; needs a `tonemap`), with `screenReflectionMaxRoughness`, `screenReflectionMaxDistance` and `screenReflectionThickness`. Opaque meshes and models with the engine's surface material reflect by their roughness; terrain, skinned meshes, instance sets and own shaders show no reflections themselves. Guide: `docs/guide/screen-reflections.md`.
+- `screenReflections` of a level in `config/RenderQualityConfig.xml`: `low` and `medium` turn the reflections off. An app with a `RenderQualityConfig.xml` of its own sets the attribute there.
+- BagiDemo: a wet road with puddles and lamp posts in `--terrain`. BagiStress: the step `ssr` of `--stress-post`.
 
 ## 1.73.0 - 2026-12-26 - Art generation: the editor cannot use a generator on the owner's other computer directly, only through the CI server
 
@@ -105,6 +124,18 @@ Entry: `artgen-panel-test-shared-folder`. Bump: patch.
 ### Changed
 
 - The tests of the art generation session and panel use a temporary folder each. They wrote into one relative folder below the build folder, so two shards that ran at once could fail on each other's files.
+
+## 1.70.0 - 2026-12-26 - Editor on Windows: the terminal and the agent chats
+
+Entry: `editor-terminal-conpty`. Bump: minor.
+
+### Added
+
+- The editor's chats run on Windows, through a pseudo console (ConPTY): Shell (`pwsh`, else Windows PowerShell, else `cmd.exe`), Claude, OpenCode and Gemini, with the **Agent** column and the change cards above a chat. An agent installed as a `.cmd` of npm starts too; an `.exe` is preferred.
+
+### Changed
+
+- The editor on Windows needs Windows 10 version 1809 or newer (it was 1803): the terminal links `CreatePseudoConsole`. Builds without the editor are not touched.
 
 ## 1.69.1 - 2026-12-26 - Art generation: the second Ctrl+C stops a paid run that was started in the background
 

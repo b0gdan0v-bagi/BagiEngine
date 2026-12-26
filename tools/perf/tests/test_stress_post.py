@@ -13,7 +13,7 @@ import stress_frames  # noqa: E402
 import stress_post  # noqa: E402
 
 BASE_FRAME_MS = 2.0
-STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "dof": 1.5, "taa": 0.75, "motionblur": 1.25, "all": 2.0, "depth": 0.1, "normals": 0.4}
+STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "dof": 1.5, "taa": 0.75, "motionblur": 1.25, "ssr": 1.75, "all": 2.0, "depth": 0.1, "normals": 0.4}
 AO_COST_MS = {"low": 0.2, "medium": 0.4, "high": 0.8}
 
 
