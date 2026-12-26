@@ -63,6 +63,11 @@ namespace BECore {
 
         /// Asks the process to give up; `Poll` tells when it has
         virtual void Cancel() = 0;
+
+        /// The line a send ends with (`Upload/ExportUpload.h`), empty until it came and for every other process
+        [[nodiscard]] virtual StringView GetReport() const {
+            return {};
+        }
     };
 
     /// Runs one tool for the export a package makes by itself; called on the export's thread
@@ -91,6 +96,9 @@ namespace BECore {
          * then ends at once with exit code 1. Else it lives until it is cancelled.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartPageServer(StringView folder, StringView log) = 0;
+
+        /// Starts a send of packages (`StartExportUpload`), with its lines written to the file @p log, which is replaced
+        [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> StartUpload(Span<const String> arguments, StringView log) = 0;
 
         /// Starts @p arguments with no standard streams and forgets them: nothing tells how they ended
         [[nodiscard]] virtual std::expected<void, String> StartDetached(Span<const String> arguments) = 0;

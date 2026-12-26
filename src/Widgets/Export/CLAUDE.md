@@ -19,6 +19,7 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | `ExportApkFile.{h,cpp}` | an APK written, aligned and signed (Signature Scheme v2) as `apk_file.py` does (`tools/export/android/CLAUDE.md`, "An APK written by the export's own code"); no ImGui |
 | `ExportTouch.{h,cpp}` | the actions and axes of a project a touch screen cannot give (`touch_controls.py`); no ImGui |
 | `ExportSigningKey.{h,cpp}` | the person's key for APKs, found, made and signed with in the files of `android_signing.py` and `rsa_key.py` (`tools/export/android/CLAUDE.md`, "The signing key"); no ImGui |
+| `Upload/` | a send of export folders to the person's builds by `bagi-ci` (`Upload/CLAUDE.md`); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
