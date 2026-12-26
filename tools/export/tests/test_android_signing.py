@@ -153,9 +153,9 @@ def test_a_key_folder_in_the_project_is_refused(tmp_path):
     project.mkdir()
 
     with pytest.raises(PackageError, match="cannot lie in the project"):
-        android_signing.check(project / "keys", project)
+        android_signing.check(project / "keys", project, tmp_path / "out")
 
-    android_signing.check(tmp_path / "keys", project)
+    android_signing.check(tmp_path / "keys", project, tmp_path / "out")
     assert not (project / "keys").exists() and not (tmp_path / "keys").exists()
 
 

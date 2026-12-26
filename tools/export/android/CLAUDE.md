@@ -31,7 +31,7 @@ A phone gives a project its screen and nothing else, so the export warns, on one
 
 One key per person signs the APKs of all their projects (`android_signing.py`). A phone installs an update only over an app signed with the same key, so **losing the folder ends the updates** of every app signed with it: the person has to uninstall, losing the app's data, and install again. Nothing can make the key a second time.
 
-It lies outside every project, so no repository or package takes it along: `BagiEngine/android-signing` of the person's data (`~/Library/Application Support/`, `%APPDATA%\`, else `~/.local/share/`), or the folder `BAGI_ANDROID_KEY_DIR` names.
+It lies outside every project, so no repository or package takes it along: `BagiEngine/android-signing` of the person's data (`~/Library/Application Support/`, `%APPDATA%\`, else `~/.local/share/`), or the folder `BAGI_ANDROID_KEY_DIR` names. A folder inside the project, or inside a folder the export removes (the output folder and its partial and previous siblings), is refused.
 
 | File | What |
 |------|------|

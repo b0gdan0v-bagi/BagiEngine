@@ -71,10 +71,14 @@ def existing_key(folder: Path) -> android_apk.KeyFiles | None:
     return None
 
 
-def check(folder: Path, project: Path) -> None:
-    """Refuses before anything is built a key folder no export can sign from; nothing is made or written."""
+def check(folder: Path, project: Path, out: Path) -> None:
+    """Refuses before anything is built a key folder no export into `out` can sign from; nothing is made or written."""
     if package_desktop.is_within(folder, project):
         raise PackageError(f"the signing key cannot lie in the project: {folder} is inside {project} ({KEY_DIR_VARIABLE} names it)")
+    for replaced in package_desktop.replaced_folders(out):
+        if package_desktop.is_within(folder, replaced):
+            raise PackageError(f"the signing key cannot lie in the output folder: {folder} is inside {replaced}, which the export "
+                               f"removes ({KEY_DIR_VARIABLE} names it)")
     existing_key(folder)
 
 

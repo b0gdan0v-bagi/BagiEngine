@@ -21,6 +21,7 @@ import android_apk
 import android_notices
 import android_project
 import export
+import package_desktop
 
 PLAYER = "BagiPlayer"
 # Before a test stands in for it
@@ -306,6 +307,24 @@ def test_wrong_settings_and_keys_are_refused_before_any_command(tmp_path, capsys
 
     assert code == 1 and reason in lines_of(capsys)[-1]
     assert not phone.commands
+
+
+@pytest.mark.parametrize("removed", range(3), ids=["out", "partial", "previous"])
+def test_a_key_folder_in_the_output_is_refused_and_kept(tmp_path, capsys, phone, monkeypatch, removed):
+    project = shader_project(tmp_path)
+    out = tmp_path / "apk"
+    package = package_desktop.replaced_folders(out.resolve())[removed]
+    write(package / "bagi-package.txt", "My Game.apk\n")
+    write(package / "keys" / "key.pk8", "key")
+    write(package / "keys" / "cert.pem", "certificate")
+    monkeypatch.setenv("BAGI_ANDROID_KEY_DIR", str(package / "keys"))
+    before = tree(package)
+
+    code = phone.export(project, "--out", str(out))
+
+    assert code == 1 and "cannot lie in the output folder" in lines_of(capsys)[-1]
+    assert not phone.commands
+    assert tree(package) == before
 
 
 def test_a_missing_sdk_fails_before_any_command_and_names_what_to_install(tmp_path, capsys, phone, monkeypatch):

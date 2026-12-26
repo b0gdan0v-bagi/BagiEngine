@@ -422,7 +422,7 @@ def export_android_app(project: data_project.Project, out: Path, *, release: boo
     # All of this before the long builds: the settings, the key's folder and the tools are refused at once
     settings = android_project.read(project, ENGINE_DIR)
     key_folder = android_signing.key_folder()
-    android_signing.check(key_folder, project.folder)
+    android_signing.check(key_folder, project.folder, out)
     tools, java = (None, None) if dry_run else android_project.find_tools()
     with tempfile.TemporaryDirectory(prefix=APK_TEMP_PREFIX) as temp:
         staged, cooked = Path(temp) / "content", Path(temp) / "cooked"

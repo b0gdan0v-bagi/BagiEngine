@@ -122,6 +122,11 @@ def app_slug(target: str) -> str:
     return slug
 
 
+def replaced_folders(out: Path) -> tuple[Path, Path, Path]:
+    """The folders an export into `out` may delete with everything below them: `out` and the two partial_package works in."""
+    return out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)
+
+
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:
     """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the app would read.
 
@@ -134,7 +139,7 @@ def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, bu
             raise PackageError(f"{out} is inside the content folder {content}")
     if is_within(out, build_dir):
         raise PackageError(f"{out} is inside the build folder {build_dir}")
-    for folder in (out, _sibling(out, PARTIAL_SUFFIX), _sibling(out, PREVIOUS_SUFFIX)):
+    for folder in replaced_folders(out):
         _check_replaceable(folder)
 
 
