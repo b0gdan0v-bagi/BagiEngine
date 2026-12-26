@@ -167,18 +167,26 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model into assets/; never replaces a file; checks a model.",
-        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: its sprite name"},
+        "Copies a picture, sound, font, model or .r16 into assets/; never replaces a file.",
+        {"source": "absolute path", "folder": "under assets/", "name": "without extension"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
-        "Makes a simple PNG or WAV in assets/; never replaces a file.",
-        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin", "color": "#RRGGBB"},
+        "Makes a simple PNG, WAV or flat .r16 in assets/; never replaces a file.",
+        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin; heightmap", "color": "#RRGGBB"},
     ),
     "asset_delete": Text(
         "Deletes an assets/ file for good: only one you made or were told to remove.",
     ),
     "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
+    "terrain_edit": Text(
+        "Reshapes a .r16 by `ops`, or `undo`; first guide(\"tools\").",
+        {"ops": "{op: level|noise|hill|flat|road, ...}", "tile_size": "{x,y}"},
+    ),
+    "terrain_paint": Text(
+        "Paints a terrain weight map PNG; first guide(\"tools\").",
+        {"rules": "{layer, where: fill|slope|height|circle|road, ...}"},
+    ),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},

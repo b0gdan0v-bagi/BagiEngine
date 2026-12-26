@@ -12,6 +12,7 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
 
@@ -103,7 +104,7 @@ namespace BECore {
         ReadCommonPart(*window);
         if (AssetInspectorType* const type = Registry().Find(path, file->kind)) {
             window->inspectorId = type->id;
-            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files(), Documents()});
+            window->inspector = type->create(AssetInspectorContext{file->path, file->kind, Files(), Documents(), *this});
         }
         _windows.push_back(std::move(window));
         return {AssetOpenOutcome::Opened, _windows.back().get(), {}};
@@ -146,6 +147,12 @@ namespace BECore {
             if (PathIsUnder(own, virtualPath) || (style && AsciiText::EndsWithIgnoreCase(own, ".ui.html"))) {
                 window->changed = true;
             }
+        }
+    }
+
+    void AssetInspectorHost::AssetFilesChanged() const {
+        if (!IsWatching()) {
+            EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
         }
     }
 

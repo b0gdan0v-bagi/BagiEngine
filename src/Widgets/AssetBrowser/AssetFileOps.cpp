@@ -68,6 +68,15 @@ namespace BECore {
 
     }  // namespace
 
+    bool IsListedAsset(const FileSystem& fileSystem, StringView path) {
+        const StringView extension = PathExtension(path);
+        if (extension.empty()) {
+            return false;
+        }
+        const Vector<PoolString> listed = fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
+        return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
+    }
+
     std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name) {
         for (const Path& layer : fileSystem.GetMountLayers(mount)) {
             const Path directory = folder.empty() ? layer : layer / folder;
@@ -114,7 +123,7 @@ namespace BECore {
 
     bool IsChangeableAssetKind(AssetKind kind) {
         return kind == AssetKind::Texture || kind == AssetKind::Font || kind == AssetKind::Sound || kind == AssetKind::UiDocument || kind == AssetKind::Node || kind == AssetKind::Model ||
-               kind == AssetKind::Material || kind == AssetKind::Other;
+               kind == AssetKind::Material || kind == AssetKind::Other || kind == AssetKind::HeightMap;
     }
 
     std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path) {

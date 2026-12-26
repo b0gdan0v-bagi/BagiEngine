@@ -26,6 +26,8 @@ namespace BECore {
                 return ICON_LC_AXIS_3D;
             case AssetKind::Material:
                 return ICON_LC_PALETTE;
+            case AssetKind::HeightMap:
+                return ICON_LC_MOUNTAIN;
             case AssetKind::None:
             case AssetKind::Other:
                 break;

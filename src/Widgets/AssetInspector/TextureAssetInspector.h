@@ -26,7 +26,8 @@ namespace BECore {
     /**
      * @brief The window of a picture: the picture itself, its size and the sprites of the Sprite Library that use it
      *
-     * The sprites are read from the live library in each frame, so an edit of the Sprite Library that is not saved shows too.
+     * The sprites are read from the live library in each frame, so an edit of the Sprite Library that is not saved shows too. A picture that an
+     * import would take as a height map has a button that imports it as one.
      */
     class TextureAssetInspector final : public IAssetInspector {
     public:
@@ -41,12 +42,18 @@ namespace BECore {
         void OnFileChanged() override;
 
     private:
-        void ReadFileSize();
+        void ReadFile();
+        void DrawHeightMapButton();
+        void MakeHeightMap();
         static void DrawPicture(const ITexture& texture);
         void DrawSprites() const;
 
         PoolString _path;
         const FileSystem& _fileSystem;
+        AssetInspectorHost& _host;
+        String _heightMapNote;  // what the last Make height map did
+        bool _isHeightMapPicture = false;
+        bool _isHeightMapRefused = false;
         SpriteTextureCache _textures;  // the one handle of the picture, loaded at the first draw
         String _fileSize;              // empty: the size cannot be read
     };

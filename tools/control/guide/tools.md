@@ -480,34 +480,35 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
 
 ## asset_list
-<!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
+<!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 
 The content files of the app by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
 
-- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
+- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config`, `HeightMap` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
 - `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
 - A picture's `sprites` are the sprite library entries that use the file. Scripts are not listed: `script_list`.
 - Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
 
 ## asset_import
-<!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
+<!-- keywords: asset_import, import, file from disk, png, r16, font, sprite entry, copy into assets -->
 
-Copies a picture, sound, font or model of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
-- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
 - `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
-- It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
+- `height_map: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
+- It never replaces a file; a failed call changes nothing. A field takes the answered `path` (`scene_set`, `doc_set`), never a path of this machine: `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_make
 <!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
 
-Makes a simple picture or sound and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder or a plain shape or blip; real art and sound are a file of the person's or their Generate panel.
+Makes a simple picture, sound or flat height map and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder, a plain shape or blip, or ground to shape; real art and sound are a file of the person's or their Generate panel.
 
-- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV.
-- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. A param of the other sort is `invalid_params`.
-- `name`, `folder` (`assets/textures` or `assets/sounds` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
+- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV; `heightmap` writes a `.r16` of sample 0, the lowest height.
+- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. Of a height map: `size`, the samples a side, `2^m + 1` from 3 to 4097, default 257. A param of another sort is `invalid_params`.
+- `name`, `folder` (`assets/textures`, `assets/sounds` or `assets/terrain` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
 - Errors: `invalid_params`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_delete
@@ -529,6 +530,36 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 - `source`: the absolute path of a file on this machine, or a virtual path of the app under `assets/`. The name must end in `.glb`; at most 64 MiB.
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
+
+## terrain_edit
+<!-- keywords: terrain_edit, terrain, height map, hill, noise, flat ground, road bed -->
+
+Reshapes a `.r16` height map under `assets/` and writes it at once: `{path, side, lowest, highest, clipped}`. Tiles of the loaded scenes that name it follow, their colliders too. `asset_make` `heightmap` gives a flat one.
+
+- `path` as `asset_list` gives it. `tile_size` `{x, y}`, `min_height`, `max_height`: those of the tile's `TerrainComponent`, required with `ops`. The file holds no metres, so other values give other ground.
+- `ops`, 1 to 64, in order, in the tile's metres (x, z from its middle, heights above its node); a member left out has a default:
+  - `{op: "level", height}`: the whole tile.
+  - `{op: "noise", amplitude, wavelength, seed, offsetX, offsetZ}`: hills of +-amplitude added. Neighbour tiles agree if the offsets are the world x, z of their middles.
+  - `{op: "hill", x, z, radius, height}`: a smooth bell added; a negative height is a hollow.
+  - `{op: "flat", x, z, radius, blend, height}`: a site at `height`, blended back over `blend`.
+  - `{op: "road", points: [{x, y, z}], width, depth, shoulder}`: a bed along the line, `depth` below its `y`. For a road that may move use the component's `strips`.
+- Heights outside the range are held at its end and counted in `clipped`. One wrong operation refuses them all.
+- `undo: true` instead of `ops` puts back what the file held before the last edit (16 steps a file, gone when the editor quits); refused (`file_changed`) if somebody else wrote it since.
+
+## terrain_paint
+<!-- keywords: terrain_paint, weight map, splat map, paint terrain, ground layers, slope -->
+
+Writes the weight map a `Terrain` material reads as `weightMap`, from a height map and rules: `{path, resolution, shares}`, `shares` what each of the layers 0 to 3 got.
+
+- `path`: a `.png` under `assets/`; `replace: true` to write over one. `height_map`, `tile_size`, `min_height`, `max_height`: the tile's.
+- `rules`, 1 to 64: the tile starts as layer 0 and each paints `layer` over what is there, so order matters:
+  - `{layer, where: "fill"}`: all of it.
+  - `{layer, where: "slope", from, to}`: degrees from level, a ramp from nothing at `from` to all at `to`.
+  - `{layer, where: "height", from, to}`: the same by metres; `from` above `to` turns a ramp round.
+  - `{layer, where: "circle", x, z, radius, blend}`: a place.
+  - `{layer, where: "road", points: [{x, z}], width, blend}`: a band along a line.
+- `resolution`: pixels a side, a power of two from 4 to 4096, default 256.
+- A material: `doc_open(path="assets/terrain/<name>.material.xml", create="material", of="Terrain")`.
 
 ## play
 <!-- keywords: play, play, start app, run the app -->

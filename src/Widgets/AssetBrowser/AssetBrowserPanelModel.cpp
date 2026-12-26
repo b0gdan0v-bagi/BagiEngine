@@ -6,6 +6,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/HeightField.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -13,6 +14,7 @@
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
+#include <Widgets/AssetBrowser/LoadedTerrains.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
@@ -28,6 +30,11 @@ namespace BECore {
         constexpr StringView kChangedMeanwhile = "The file or what uses it changed since the dialog showed it: look again, then confirm";
         /// The choice of a new content file that sends no `of`
         constexpr StringView kNoChoice = "(none)";
+
+        /// The `2^m` of a height map's side of `2^m + 1` samples at @p index of the sides the popup offers
+        uint32_t CellsOfSide(size_t index) {
+            return (kMinHeightFieldSide - 1) << index;
+        }
 
         /// The rows of the shapes and sounds come first in the Kind combo, one per value of the enum
         size_t CountMadeAssetRows() {
@@ -421,6 +428,16 @@ namespace BECore {
         const auto picked = static_cast<size_t>(make.kind);
         const String pickedLabel = picked < make.kinds.size() ? make.kinds[picked].label : String();
 
+        if (make.sides.empty()) {
+            for (size_t i = 0; CellsOfSide(i) < kMaxHeightFieldSide; ++i) {
+                const uint32_t side = CellsOfSide(i) + 1;
+                if (side == kDefaultMakeSamples) {
+                    make.side = static_cast<int32_t>(i);
+                }
+                make.sides.push_back(Format("{}", side));
+            }
+        }
+
         make.kinds.clear();
         for (const AssetMakeKind kind : EnumUtils<AssetMakeKind>::Values()) {
             make.kinds.emplace_back().label = String(EnumUtils<AssetMakeKind>::ToString(kind));
@@ -466,7 +483,8 @@ namespace BECore {
         const auto kind = static_cast<AssetMakeKind>(make.kind);
         make.isContent = content != nullptr;
         make.isSound = !make.isContent && IsSoundMake(kind);
-        make.isPicture = !make.isContent && !make.isSound;
+        make.isHeightMap = !make.isContent && kind == AssetMakeKind::HeightMap;
+        make.isPicture = !make.isContent && !make.isSound && !make.isHeightMap;
         make.hasChoices = content != nullptr && !content->of.empty();
         make.choices.clear();
         make.choice = 0;
@@ -502,6 +520,8 @@ namespace BECore {
             // The controls' limits are floats, whose rounding can fall just outside
             request.pitch = eastl::clamp(make.pitch, kMinMakePitch, kMaxMakePitch);
             request.seconds = eastl::clamp(make.seconds, kMinMakeSeconds, kMaxMakeSeconds);
+        } else if (kind == AssetMakeKind::HeightMap) {
+            request.size = CellsOfSide(static_cast<size_t>(eastl::clamp<int32_t>(make.side, 0, static_cast<int32_t>(make.sides.size()) - 1))) + 1;
         } else {
             request.color = make.color;
             request.size = make.size;
@@ -511,7 +531,7 @@ namespace BECore {
         TextureLibrary& library = _library != nullptr ? *_library : CoreManager::GetTextureLibrary();
         const auto save = [this, &library]() { return _saveLibrary ? _saveLibrary() : library.Save(); };
         const auto evict = [this](StringView path) { EvictOwnChange(path); };
-        const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict});
+        const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict, ReloadLoadedTerrains});
         if (!made) {
             ShowMakeProblem(made.error().message);
             return;

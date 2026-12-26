@@ -4,7 +4,9 @@
 #include <BECore/Format/Format.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/TerrainShaping.h>
 #include <Common/GlbBuilder.h>
+#include <Common/PngBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -40,6 +42,22 @@ namespace BECore::Tests {
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
+        /// A grayscale PNG of 16 bits of @p samples, row by row from the top
+        String GrayPng16(uint32_t width, uint32_t height, Span<const uint16_t> samples) {
+            Vector<uint8_t> rows;
+            for (const uint16_t sample : samples) {
+                rows.push_back(static_cast<uint8_t>(sample >> 8));
+                rows.push_back(static_cast<uint8_t>(sample & 0xFF));
+            }
+            return BuildPng(width, height, 16, kPngGray, {rows.data(), rows.size()});
+        }
+
+        /// A black PNG of @p width x @p height pixels of @p bytesPerPixel
+        String BlankPng(uint32_t width, uint32_t height, uint8_t bitDepth, uint8_t colorType, size_t bytesPerPixel) {
+            const Vector<uint8_t> rows(size_t{width} * height * bytesPerPixel, 0);
+            return BuildPng(width, height, bitDepth, colorType, {rows.data(), rows.size()});
+        }
+
         /// What a save of the library writes: its sprites into the file the test reads back
         struct LibrarySave {
             TextureLibrary* library = nullptr;
@@ -62,6 +80,14 @@ namespace BECore::Tests {
 
             void operator()(StringView path) {
                 paths.push_back(String(path));
+            }
+        };
+
+        struct ReloadLog {
+            Vector<PoolString> paths;
+
+            void operator()(PoolString path) {
+                paths.push_back(path);
             }
         };
 
@@ -125,7 +151,7 @@ namespace BECore::Tests {
         }
 
         std::expected<AssetImported, AssetImportError> Import(const AssetImportRequest& request) {
-            return ImportAsset(Files(), request, AssetImportServices{&_library, _save, _evicted});
+            return ImportAsset(Files(), request, AssetImportServices{&_library, _save, _evicted, _reloaded});
         }
 
         /// Every file and folder under the game with its size: what a refusal must leave as it was
@@ -169,6 +195,7 @@ namespace BECore::Tests {
         TextureLibrary _library;
         LibrarySave _save;
         EvictLog _evicted;
+        ReloadLog _reloaded;
     };
 
     TEST_F(AssetImportTest, EachKindLandsUnderItsDefaultFolder) {
@@ -202,6 +229,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(InGame("assets/fonts/serif.ttf")), ReadFile(Path(font)));
         EXPECT_EQ(_evicted.paths.size(), 4u);
         EXPECT_EQ(_evicted.paths.front(), "assets/textures/hero.png");
+        EXPECT_TRUE(_reloaded.paths.empty());
         EXPECT_EQ(_save.calls, 0);
         EXPECT_EQ(_library.GetAll().size(), 0u);
     }
@@ -338,6 +366,78 @@ namespace BECore::Tests {
         ExpectRefused(Request(Source("magic.glb", MagicFile("glTF"))), AssetImportCode::UnsupportedAsset, "model");
     }
 
+    TEST_F(AssetImportTest, AHeightMapLandsUnderTheTerrainFolderWithItsSamplesASide) {
+        constexpr uint32_t kSide = 5;
+        const auto flat = MakeFlatR16(kSide);
+        ASSERT_TRUE(flat.has_value());
+        const String source = Source("hill.R16", StringView(reinterpret_cast<const char*>(flat->data()), flat->size()));
+
+        const auto imported = Import(Request(source));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/hill.r16");
+        EXPECT_EQ(imported->kind, AssetKind::HeightMap);
+        EXPECT_EQ(imported->width, kSide);
+        EXPECT_EQ(imported->height, kSide);
+        EXPECT_EQ(ReadFileBytes(InGame("assets/terrain/hill.r16")), ReadFileBytes(Path(source)));
+        ASSERT_EQ(_reloaded.paths.size(), 1u);
+        EXPECT_EQ(_reloaded.paths.front(), "assets/terrain/hill.r16"_intern);
+    }
+
+    TEST_F(AssetImportTest, BytesThatAreNoSquareOfSixteenBitSamplesWithASideOfAPowerOfTwoPlusOneAreNoHeightMap) {
+        // 4 x 4 samples, a whole square of a wrong side; then 3 x 3 and a byte more
+        ExpectRefused(Request(Source("four.r16", String(32, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
+        ExpectRefused(Request(Source("odd.r16", String(19, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
+        ExpectRefused(Request(Source("empty.r16", "")), AssetImportCode::UnsupportedAsset, "2^m + 1");
+    }
+
+    TEST_F(AssetImportTest, AGrayscalePngOfSixteenBitsBecomesAHeightMapOfTheSameValuesFromTheTopRow) {
+        const Array<uint16_t, 9> samples = {0x0000, 0x0001, 0x1234, 0x7FFF, 0x8000, 0xABCD, 0x00FF, 0xFF00, 0xFFFF};
+        AssetImportRequest request = Request(Source("hill.PNG", GrayPng16(3, 3, {samples.data(), samples.size()})));
+        request.heightMap = true;
+
+        const auto imported = Import(request);
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/hill.r16");
+        EXPECT_EQ(imported->kind, AssetKind::HeightMap);
+        EXPECT_EQ(imported->width, 3);
+        EXPECT_EQ(imported->bytes, 18);
+        // Little-endian, the first row of the picture first: the -Z edge
+        const Vector<uint8_t> expected = {0x00, 0x00, 0x01, 0x00, 0x34, 0x12, 0xFF, 0x7F, 0x00, 0x80, 0xCD, 0xAB, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF};
+        EXPECT_EQ(ReadFileBytes(InGame("assets/terrain/hill.r16")), expected);
+    }
+
+    TEST_F(AssetImportTest, APictureThatIsNoSquareSixteenBitGrayscaleOfAHeightFieldsSideMakesNoHeightMap) {
+        const auto refused = [this](StringView name, const String& bytes, AssetImportCode code, StringView part) {
+            AssetImportRequest request = Request(Source(name, bytes));
+            request.heightMap = true;
+            ExpectRefused(request, code, part);
+        };
+
+        refused("eight.png", BlankPng(3, 3, 8, kPngGray, 1), AssetImportCode::UnsupportedAsset, "8 bits");
+        refused("colour.png", BlankPng(3, 3, 16, kPngRgb, 6), AssetImportCode::UnsupportedAsset, "colour");
+        refused("alpha.png", BlankPng(3, 3, 16, kPngGrayAlpha, 4), AssetImportCode::UnsupportedAsset, "alpha");
+        refused("even.png", BlankPng(4, 4, 16, kPngGray, 2), AssetImportCode::UnsupportedAsset, "4x4");
+        refused("wide.png", BlankPng(5, 3, 16, kPngGray, 2), AssetImportCode::UnsupportedAsset, "5x3");
+        refused("text.png", "this is text", AssetImportCode::UnsupportedAsset, "no PNG");
+        refused("photo.jpg", "this is text", AssetImportCode::InvalidParams, "heightMap");
+        refused("boom.wav", "this is text", AssetImportCode::InvalidParams, "heightMap");
+    }
+
+    TEST_F(AssetImportTest, AHeightMapOfAPictureTakesNoSpriteAndAHeightMapSourceIsTakenAsItIs) {
+        AssetImportRequest withSprite = Request(Source("hill.png", BlankPng(3, 3, 16, kPngGray, 2)), {}, {}, "hill");
+        withSprite.heightMap = true;
+        ExpectRefused(withSprite, AssetImportCode::InvalidParams, "sprite");
+
+        AssetImportRequest map = Request(Source("flat.r16", String(18, '\0')));
+        map.heightMap = true;
+        const auto imported = Import(map);
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/flat.r16");
+    }
+
     TEST_F(AssetImportTest, AModelIsImportedWithWhatTheEngineMakesOfIt) {
         const String model = Source("rock.glb", ModelBytes());
 
@@ -427,7 +527,7 @@ namespace BECore::Tests {
         ExpectRefused(Request(picture, "", "", "a.b"), AssetImportCode::InvalidParams, "sprite name");
         ExpectRefused(Request(picture, "", "", String(kMaxSpriteNameLength + 1, 'a')), AssetImportCode::InvalidParams, "sprite name");
 
-        const auto withoutLibrary = ImportAsset(Files(), Request(picture, "", "", "Hero"), AssetImportServices{nullptr, _save, _evicted});
+        const auto withoutLibrary = ImportAsset(Files(), Request(picture, "", "", "Hero"), AssetImportServices{nullptr, _save, _evicted, _reloaded});
         ASSERT_FALSE(withoutLibrary.has_value());
         EXPECT_EQ(withoutLibrary.error().code, AssetImportCode::InvalidParams);
         EXPECT_FALSE(IsFile(InGame("assets/textures/hero.png")));
@@ -453,7 +553,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(set.has_value()) << set.error().c_str();
         overlaid.Initialize();
 
-        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted, _reloaded});
 
         ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
         EXPECT_TRUE(IsFile(_dir / "overlay" / "assets" / "textures" / "hero.png"));
@@ -470,7 +570,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(overlaid.SetContentOverlay(_dir / "overlay").has_value());
         overlaid.Initialize();
 
-        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted, _reloaded});
 
         ASSERT_FALSE(imported.has_value());
         EXPECT_EQ(imported.error().code, AssetImportCode::AssetExists);

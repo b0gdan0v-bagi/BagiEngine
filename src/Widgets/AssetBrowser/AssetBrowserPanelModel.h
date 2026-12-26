@@ -79,6 +79,7 @@ namespace BECore {
         BE_REFLECT_FIELD String folder;
         BE_REFLECT_FIELD bool isPicture = true;
         BE_REFLECT_FIELD bool isSound = false;
+        BE_REFLECT_FIELD bool isHeightMap = false;
         BE_REFLECT_FIELD bool isContent = false;
         /// A content file's virtual path; a kind of one file has it fixed
         BE_REFLECT_FIELD String path;
@@ -89,6 +90,9 @@ namespace BECore {
         BE_REFLECT_FIELD int32_t choice = 0;
         BE_REFLECT_FIELD String color = "#FFFFFF";
         BE_REFLECT_FIELD int32_t size = static_cast<int32_t>(kDefaultMakeSize);
+        /// The samples a side of a height map: the picked one of `sides`, every side a height field has
+        BE_REFLECT_FIELD Vector<String> sides;
+        BE_REFLECT_FIELD int32_t side = 0;
         /// Empty: no sprite entry
         BE_REFLECT_FIELD String sprite;
         /// Of the kind's defaults again each time another kind is picked

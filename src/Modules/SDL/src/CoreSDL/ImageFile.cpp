@@ -73,6 +73,12 @@ namespace BECore {
             return size >= kPngSignature.size() && std::equal(kPngSignature.begin(), kPngSignature.end(), bytes);
         }
 
+        /// The largest block stb may ask for while it decodes a PNG of @p size bytes with these sides: twice, for the buffers it grows by doubling
+        size_t StbBlockLimit(int width, int height, size_t size) {
+            const size_t rawBytes = static_cast<size_t>(height) * (static_cast<size_t>(width) * kMaxRawPixelBytes + 1);
+            return 2 * std::max(rawBytes, size) + kStbSlackBytes;
+        }
+
         // SDL_image on Apple decodes a PNG through ImageIO, which premultiplies the colour by the alpha and never reverses it, so the colour of every
         // partly transparent pixel would differ from the file and from the other platforms. stb_image gives the file's own bytes everywhere
         std::expected<RgbaImage, String> DecodePng(const uint8_t* bytes, size_t size, uint32_t maxSide) {
@@ -90,9 +96,7 @@ namespace BECore {
                 return std::unexpected(std::move(sides.error()));
             }
 
-            // Twice, for the buffers stb grows by doubling
-            const size_t rawBytes = static_cast<size_t>(height) * (static_cast<size_t>(width) * kMaxRawPixelBytes + 1);
-            gStbBlockLimit = 2 * std::max(rawBytes, size) + kStbSlackBytes;
+            gStbBlockLimit = StbBlockLimit(width, height, size);
             ScopeGuard limitGuard([]() { gStbBlockLimit = std::numeric_limits<size_t>::max(); });
 
             int decodedChannels = 0;
@@ -200,6 +204,46 @@ namespace BECore {
             return std::unexpected(String("the data is no PNG"));
         }
         return DecodePng(bytes.data(), bytes.size(), maxSide);
+    }
+
+    std::expected<Gray16Image, String> DecodeGray16Png(Span<const uint8_t> bytes, uint32_t maxSide) {
+        if (!IsPng(bytes.data(), bytes.size())) {
+            return std::unexpected(String("the data is no PNG"));
+        }
+        if (bytes.size() > static_cast<size_t>(INT_MAX)) {
+            return std::unexpected(String("the PNG file is too large"));
+        }
+        const int length = static_cast<int>(bytes.size());
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        if (stbi_info_from_memory(bytes.data(), length, &width, &height, &channels) == 0) {
+            return std::unexpected(Format("cannot read the PNG: {}", stbi_failure_reason()));
+        }
+        if (auto sides = CheckSides(width, height, maxSide); !sides) {
+            return std::unexpected(std::move(sides.error()));
+        }
+        if (channels != 1) {
+            return std::unexpected(String(channels == kGreyAlphaChannels ? "the picture has an alpha channel, not grayscale alone" : "the picture is in colour, not grayscale"));
+        }
+        if (stbi_is_16_bit_from_memory(bytes.data(), length) == 0) {
+            return std::unexpected(String("the picture has 8 bits or fewer a pixel, not 16"));
+        }
+
+        gStbBlockLimit = StbBlockLimit(width, height, bytes.size());
+        ScopeGuard limitGuard([]() { gStbBlockLimit = std::numeric_limits<size_t>::max(); });
+
+        stbi_us* decoded = stbi_load_16_from_memory(bytes.data(), length, &width, &height, &channels, 1);
+        if (decoded == nullptr) {
+            return std::unexpected(Format("cannot decode the PNG: {}", stbi_failure_reason()));
+        }
+        ScopeGuard decodedGuard([decoded]() { stbi_image_free(decoded); });
+
+        Gray16Image image;
+        image.width = static_cast<uint32_t>(width);
+        image.height = static_cast<uint32_t>(height);
+        image.samples.assign(decoded, decoded + static_cast<size_t>(image.width) * image.height);
+        return image;
     }
 
     std::expected<PixelBuffer, String> DecodePngOrJpegImage(Span<const uint8_t> bytes, uint32_t maxSide) {

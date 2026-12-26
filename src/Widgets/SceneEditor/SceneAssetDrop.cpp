@@ -92,6 +92,7 @@ namespace BECore {
             case AssetKind::Model:
             case AssetKind::Material:
             case AssetKind::Other:
+            case AssetKind::HeightMap:
                 break;
         }
         return false;

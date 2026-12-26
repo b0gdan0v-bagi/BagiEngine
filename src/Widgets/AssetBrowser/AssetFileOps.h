@@ -51,6 +51,9 @@ namespace BECore {
     /// Whether @p stem is a file name a rename or an import may give: letters, digits, `_` and `-`; with @p allowDots also single dots between them
     [[nodiscard]] bool IsAssetStem(StringView stem, bool allowDots);
 
+    /// Whether @p path is a file under `assets/` in the very letters its listing has, so that a change takes no other spelling of it
+    [[nodiscard]] bool IsListedAsset(const FileSystem& fileSystem, StringView path);
+
     /// Fails with the sentence when a layer of the mount @p mount holds, in its folder @p folder (below the mount, `/`-separated, empty for the mount itself),
     /// a name that is @p name on a file system that ignores case; a folder that does not exist in a layer holds none
     [[nodiscard]] std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name);

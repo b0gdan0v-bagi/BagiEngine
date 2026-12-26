@@ -91,7 +91,9 @@ namespace BECore::Tests {
         Game("assets/ui/data.v2.json", "data");
         Game("config/nodes/Hud.xml", "<node name=\"Hud\"/>");
         Game("assets/water.material.xml", "<Material/>");
+        Game("assets/terrain/hill.r16", "heights");
 
+        const auto map = RenameAsset(Files(), "assets/terrain/hill.r16", "ridge");
         const auto document = RenameAsset(Files(), "assets/ui/menu.ui.xml", "main.menu");
         const auto material = RenameAsset(Files(), "assets/water.material.xml", "sea");
         const auto data = RenameAsset(Files(), "assets/ui/data.v2.json", "data");
@@ -101,6 +103,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(data.has_value()) << data.error().c_str();
         ASSERT_TRUE(node.has_value()) << node.error().c_str();
         ASSERT_TRUE(material.has_value()) << material.error().c_str();
+        ASSERT_TRUE(map.has_value()) << map.error().c_str();
+        EXPECT_EQ(map->newPath, "assets/terrain/ridge.r16");
         EXPECT_EQ(material->newPath, "assets/sea.material.xml");
         EXPECT_EQ(document->newPath, "assets/ui/main.menu.ui.xml");
         EXPECT_EQ(data->newPath, "assets/ui/data.json");

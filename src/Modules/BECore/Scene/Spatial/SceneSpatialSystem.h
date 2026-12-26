@@ -133,6 +133,9 @@ namespace BECore {
             return _terrains;
         }
 
+        /// TerrainComponent::ReloadHeightMap() of every tile whose `heightMap` is @p path; the number of them
+        size_t ReloadHeightMaps(PoolString path);
+
         /// The target that takes the pointer on what @p drawn shows: the first enabled one on its node, else on the nearest node above that has one
         [[nodiscard]] const PointerTarget3DComponent* FindTargetOf(const IComponent& drawn) const;
 

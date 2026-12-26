@@ -557,6 +557,29 @@ namespace BECore::Tests {
         EXPECT_EQ(View().selectedPath, "assets/sounds/ding.wav");
     }
 
+    TEST_F(AssetBrowserPanelModelTest, CreateMakesAHeightMapOfThePickedSide) {
+        Open();
+        ASSERT_TRUE(Command(EditorCommandIds::kAssetBrowserMake));
+        ASSERT_NO_FATAL_FAILURE(PickKind("HeightMap"));
+        ASSERT_TRUE(View().make.isHeightMap);
+        EXPECT_FALSE(View().make.isPicture);
+        EXPECT_FALSE(View().make.isSound);
+        const auto shown = static_cast<size_t>(View().make.side);
+        ASSERT_LT(shown, View().make.sides.size());
+        EXPECT_EQ(View().make.sides[shown], "257");
+        EXPECT_EQ(View().make.sides.front(), "3");
+        EXPECT_EQ(View().make.sides.back(), "4097");
+        View().make.side = static_cast<int32_t>(eastl::find(View().make.sides.begin(), View().make.sides.end(), String("129")) - View().make.sides.begin());
+        View().make.name = "ground";
+
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
+        EXPECT_EQ(View().selectedPath, "assets/terrain/ground.r16");
+        EXPECT_EQ(View().selectedKind, AssetKind::HeightMap);
+        EXPECT_EQ(ReadFile(_dir / "assets/terrain/ground.r16").size(), size_t{129} * 129 * 2);
+    }
+
     TEST_F(AssetBrowserPanelModelTest, ARefusedCreateStaysOpenWithItsSentence) {
         Open();
         Command(EditorCommandIds::kAssetBrowserMake);
