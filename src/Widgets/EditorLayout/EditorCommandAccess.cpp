@@ -24,6 +24,8 @@ namespace BECore {
             {"help.cancelUpdate", kSelfUpdateReason},
             {"artgen.pasteToken", kGpuSignInReason},
             {"artgen.signOut", kGpuSignInReason},
+            {"project.lists.folder", "The system folder dialog is answered by a person: run project.open with the folder."},
+            {"project.lists.openLocal", "It starts a second program, which an agent cannot reach: run project.open with the folder."},
         };
 
         constexpr StringView kOtherProjectClosing = "The editor restarts on the other project, and its chats and a running export end.";

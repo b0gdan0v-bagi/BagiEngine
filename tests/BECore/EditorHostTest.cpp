@@ -119,6 +119,7 @@ namespace BECore::Tests {
             const ScopedProjectTemplates templates(shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
+            EXPECT_EQ(IsEditorCommandAvailable("project.lists"), shipped);
             EXPECT_EQ(Offers(FilterCommands("new app", GetEditorCommands()), "project.new"), shipped);
         }
     }

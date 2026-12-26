@@ -1,19 +1,16 @@
 #include "NewAppPanelModel.h"
 
 #include <BECore/Application/CommandLine.h>
-#include <BECore/Application/RunMode.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/NewAppPanelModel.gen.hpp>
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
@@ -91,12 +88,10 @@ namespace BECore {
             ChooseFolder(argument);
         } else if (is(EditorCommandIds::kProjectNewCancel)) {
             _view.open = false;
-        } else if (is(EditorCommandIds::kProjectOpen)) {
-            if (argument.empty()) {
-                ChooseProject();
-            } else {
-                TakeProjectPath(argument);
-            }
+        } else if (is(EditorCommandIds::kProjectOpen) && !argument.empty()) {
+            TakeProjectPath(argument);
+        } else if (is(EditorCommandIds::kProjectListsFolder)) {
+            ChooseProject();
         } else if (is(EditorCommandIds::kProjectOpenClose)) {
             _view.openFailed = false;
         } else {
@@ -175,22 +170,7 @@ namespace BECore {
     }
 
     std::expected<void, String> NewAppPanelModel::OpenProject(StringView folder) {
-        const CommandLine& commandLine = _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine();
-        const auto program = ResolveExportExecutable(commandLine.GetProgramPath());
-        if (!program) {
-            return std::unexpected(Format("the file of this program is not found, start it with {}={}", kProjectFlag, folder));
-        }
-        Vector<String> arguments;
-        arguments.emplace_back(*program);
-        arguments.emplace_back(RunModeArguments::kEditor);
-        arguments.emplace_back(Format("{}={}", kProjectFlag, folder));
-        if (auto launched = _launcher({arguments.data(), arguments.size()}); !launched) {
-            return launched;
-        }
-        if (Files().GetProjectFolder().Empty()) {
-            CoreManager::GetLifecycle().RequestQuit();
-        }
-        return {};
+        return OpenInNewProgram(folder, _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine(), Files(), _launcher);
     }
 
     std::expected<void, String> NewAppPanelModel::ReplaceEditor(const Path& folder) {

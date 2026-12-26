@@ -105,9 +105,9 @@ namespace BECore::Tests {
                 return _model.GetView();
             }
 
-            /// What a person does with File > Open project...: the command, then the dialog's answer
+            /// What a person does with "Open folder..." of the dialog of the projects: the command, then the dialog's answer
             void OpenChosen(Optional<String> folder) {
-                Run(EditorCommandIds::kProjectOpen);
+                Run(EditorCommandIds::kProjectListsFolder);
                 ASSERT_TRUE(_dialog);
                 _dialog(std::move(folder));
                 _model.Update();

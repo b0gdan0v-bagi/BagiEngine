@@ -13,9 +13,13 @@ namespace BECore {
         constexpr StringView kConsolePanel = "ConsolePanel";
 
         bool NeedsArgument(const EditorCommand& command) {
-            // `project.open` needs one from an agent only: a person's run asks for the folder
+            // `project.open` needs one from an agent only: a person's run opens the dialog of the projects
             if (command.id == EditorCommandIds::kProjectOpen) {
                 return false;
+            }
+            // Denied to an agent, so it has no row of arguments, yet the palette has nothing to hand it
+            if (command.id == EditorCommandIds::kProjectListsOpenLocal) {
+                return true;
             }
             const EditorCommandArgument* const argument = FindCommandArgument(command.id.ToStringView());
             return argument != nullptr && argument->required;

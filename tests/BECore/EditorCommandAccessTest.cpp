@@ -41,7 +41,7 @@ namespace BECore::Tests {
             entries.emplace_back(denial.entry);
         }
         EXPECT_EQ(entries, (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate",
-                                           "artgen.pasteToken", "artgen.signOut"}));
+                                           "artgen.pasteToken", "artgen.signOut", "project.lists.folder", "project.lists.openLocal"}));
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
@@ -68,7 +68,7 @@ namespace BECore::Tests {
                                     "file.quit",          "file.restart",
                                     "project.open",       "project.new",
                                     "project.new.create", "project.new.chooseFolder",
-                                    "mode.toggle"}) {
+                                    "project.lists",      "mode.toggle"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
