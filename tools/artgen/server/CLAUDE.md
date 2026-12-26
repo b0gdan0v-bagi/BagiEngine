@@ -6,11 +6,12 @@ The service of the machine with the GPU: it serves the order API of the editor's
 
 | File | Purpose |
 |------|---------|
-| `artgen_server.py` | The command line: `token`, `serve` |
+| `artgen_server.py` | The command line: `token`, `serve`, `autostart` |
 | `artgen_server_http.py` | The requests, who they answer, the machine's state |
 | `artgen_server_tokens.py` | The token file |
 | `artgen_server_orders.py` | What an order must be, its folder, the files that are served |
 | `artgen_server_run.py` | The queue and the child that runs an order |
+| `artgen_server_autostart.py` | The start at the Windows logon and the log of a service without a console |
 
 ## Running it
 
@@ -24,6 +25,21 @@ python tools/artgen/artgen_server.py serve                      # --help: the po
 The data folder (`--data`, taken by every command; default `~/.bagi-artgen-server`) holds `tokens.json` and `orders/<id>/`: the record, the order's text and a folder `run-<k>/` per attempt with its log and files. One service per data folder: a second one is refused.
 
 **Loopback only.** There is no `--host`. Another computer reaches the service through an https front of your own private network on this machine, for example `tailscale serve --bg 8791` (the port of `serve`): the editor takes `https`, or `http` to its own machine only.
+
+## Setup on Windows
+
+In this order, from the engine's checkout, as the Windows user who will stay logged on:
+
+1. `python tools/artgen/artgen_setup.py install` (`--audio` for sounds, `--model` for 3D; `comfyui/CLAUDE.md`, "Setup").
+2. For 3D models, install Blender; `serve --blender PATH` when it is not found by itself.
+3. `python tools/artgen/artgen_server.py token issue --name mac`, and give the person the token.
+4. `python tools/artgen/artgen_server.py autostart install` with the flags of `serve`, then `autostart status`. It starts at the next logon; `serve` starts it now.
+5. The https front of the private network (`tailscale serve --bg 8791`).
+
+- `autostart install` writes the value `BagiArtServer` of the user's `Run` key: `pythonw.exe` of the Python that ran the command, the script by its absolute path and the flags, `--data` and `--blender` made absolute. A second `install` replaces it; a moved checkout or Python needs one.
+- Windows takes a short command line there, so a longer one is refused: use shorter paths.
+- It is a start **at logon, not at boot**: after a reboot with nobody signed in nothing serves.
+- With no console the output goes to `<data>/server.log`, started anew past a size limit. `autostart remove` ends the next starts only; a running service is ended in Task Manager (`pythonw.exe`), and an order it ran is queued once more.
 
 ## Orders
 
@@ -50,4 +66,4 @@ The token is checked first, before the route is looked for and before the body i
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/artgen/tests/test_artgen_server_*.py`: the store, the queue over the fake generator, and the API over real sockets on a free loopback port.
+`.venv/bin/python -m pytest tools/artgen/tests/test_artgen_server_*.py`: the store, the queue over the fake generator, the API over real sockets on a free loopback port, and the autostart over a stand-in registry.
