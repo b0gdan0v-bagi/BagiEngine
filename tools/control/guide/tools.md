@@ -233,14 +233,15 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
 - `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
+- `creatable: true` answers instead `{kinds: [{create?, path, of?, reason?}]}` sorted by `path`, whatever `kind` and `scope` say: every kind of content file. A kind with `create` is made by `doc_open` at `path` (a pattern where a name is yours), `of` the choices of its `of`; one with `reason` is not made that way, and the reason says what does.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
-<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new bindings -->
+<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new material -->
 
 Opens a content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools. Opening an open document keeps its edits.
 
-- `create` makes a file that does not exist, in the content overlay when there is one, and opens it: `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules), `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements) or `config` (`config/<Name>.xml` of a name the program has a type for, such as `AppParticlePresets`, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, and a name with no type, are refused with nothing written. There is no undo of the file.
+- `create` makes a file that does not exist, in the content overlay when there is one, and opens it. The word and the path are a row of `doc_list(creatable=true)`: `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements), `material` (`assets/[<folder>/]<name>.material.xml`; `of` is its shader, without it the engine's lit surface), `node` (`config/nodes/[<folder>/]<name>.xml`, one empty node), `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules) or `config` (a config the program has a type for, such as `AppParticlePresets`, the strings file or a content root's document, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, a name with no type, an unknown `of` and an `of` for a kind that takes none are refused with nothing written. There is no undo of the file.
 - Without `create` a file that does not exist is not made.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`, `save_failed`.
 

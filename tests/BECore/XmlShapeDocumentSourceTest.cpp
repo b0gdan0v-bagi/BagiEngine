@@ -1,8 +1,14 @@
 // The source of the shaped documents: what it lists, opens and finds, over a registry and a content root of the test's own.
 
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -193,6 +199,40 @@ namespace BECore::Tests {
         ASSERT_TRUE(document->Save().has_value());
         EXPECT_EQ(ReadFile(_root / "config" / "Cfg.xml"), kCfg);
         EXPECT_EQ(document->GetInfo().file, String((_base / "overlay" / "config" / "Cfg.xml").View()));
+    }
+
+    TEST_F(XmlShapeDocumentSourceTest, AStringsFileMadeFromNothingTakesAStringSavesAndChecksClean) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*withProject=*/true));
+        ConfigManager manager{_fileSystem};
+        manager.Initialize();
+        // The built-in shapes alone: the case's own entry of the project file comes before the manifest's
+        XmlShapeRegistry builtIn;
+        XmlShapeDocumentSource source{_fileSystem, builtIn, [&manager] { return &manager; }};
+        ContentDocuments documents;
+        const ContentDocumentsHandle handle = documents.Add(source);
+        EditorDocuments panels;
+        ControlService service;
+        RegisterDocumentControl(service, documents, panels, [] { return true; });
+        RegisterContentValidateControl(service, {[] { return nullptr; }, [&manager] { return &manager; }, [] { return nullptr; }, &documents, &panels, [] { return true; }});
+        const auto call = [&service](StringView method, StringView params) { return CallControlText(service, 1, method, params); };
+        constexpr StringView kMake = R"({"path":"config/UIStrings.xml","create":"config"})";
+
+        const ControlReply made = call("doc_open", kMake);
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "id"), "config:UIStrings");
+        EXPECT_TRUE(manager.HasConfig(StringView("UIStrings")));
+        const ControlReply added = call("doc_list_insert", R"({"document":"config:UIStrings","path":"languages[0].strings","value":{"key":"title","text":"Pond"}})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        ASSERT_TRUE(call("doc_save", R"({"document":"config:UIStrings"})").IsOk());
+        EXPECT_NE(ReadFile(_project / "config" / "UIStrings.xml").find(R"(key="title")"), String::npos);
+        const ControlReply checked = call("content_validate", R"({"document":"config:UIStrings"})");
+        EXPECT_EQ(IntOf(checked.Result(), "errors"), Optional<int64_t>(0)) << checked.Text().data();
+
+        EXPECT_EQ(call("doc_open", kMake).ErrorCode(), "invalid_params") << "the file is there";
+        const ControlReply manifest = call("doc_open", R"({"path":"project.xml","create":"config"})");
+        EXPECT_EQ(manifest.ErrorCode(), "invalid_params");
+        EXPECT_NE(manifest.ErrorMessage().find("project.new"), String::npos) << manifest.ErrorMessage().c_str();
     }
 
 }  // namespace BECore::Tests

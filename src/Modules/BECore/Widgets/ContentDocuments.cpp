@@ -8,10 +8,6 @@ namespace BECore {
     namespace {
 
         constexpr size_t kMaxNewNameBytes = 64;
-        constexpr StringView kConfigFolder = "config/";
-        constexpr StringView kAssetsFolder = "assets/";
-        constexpr StringView kConfigSuffix = ".xml";
-        constexpr StringView kScreenSuffix = ".ui.xml";
 
         bool IsNewName(StringView name) {
             return !name.empty() && name.size() <= kMaxNewNameBytes && eastl::all_of(name.begin(), name.end(), [](char symbol) {
@@ -19,38 +15,69 @@ namespace BECore {
             });
         }
 
+        /// The row of a kind of asset that is no document; none for a kind a source answers for
+        Optional<NewContentKind> RowOfAssetKind(AssetKind kind) {
+            const auto made = [kind](StringView path, StringView reason) { return Optional<NewContentKind>(NewContentKind{.path = String(path), .reason = String(reason), .asset = kind}); };
+            // No default: a new kind is a -Wswitch warning here
+            switch (kind) {
+                case AssetKind::None:
+                case AssetKind::Scene:
+                case AssetKind::Node:
+                case AssetKind::UiDocument:
+                case AssetKind::Config:
+                case AssetKind::Material:
+                    return std::nullopt;
+                case AssetKind::Texture:
+                    return made("assets/[<folder>/]<name>.png", "a picture is a binary file: asset_make draws a new one, asset_import copies one in");
+                case AssetKind::Sound:
+                    return made("assets/[<folder>/]<name>.wav", "a sound is a binary file: asset_make makes a new one, asset_import copies one in");
+                case AssetKind::Font:
+                    return made("assets/[<folder>/]<name>.ttf", "a font is a binary file made outside the engine: asset_import copies one in");
+                case AssetKind::Model:
+                    return made("assets/[<folder>/]<name>.glb", "a model is a binary file made outside the engine: asset_import copies one in");
+                case AssetKind::Other:
+                    return made("assets/[<folder>/]<name>", "a binary or unknown file is made by its own tool");
+            }
+            return std::nullopt;
+        }
+
+        /// The row of a kind of document that has no source; none for one that has
+        Optional<NewContentKind> RowOfDocumentKind(EditorDocumentKind kind) {
+            // No default: a new kind is a -Wswitch warning here
+            switch (kind) {
+                case EditorDocumentKind::Scene:
+                case EditorDocumentKind::NodeFile:
+                case EditorDocumentKind::Config:
+                case EditorDocumentKind::Library:
+                case EditorDocumentKind::UIDocument:
+                case EditorDocumentKind::Material:
+                    return std::nullopt;
+                case EditorDocumentKind::AppDocument:
+                    return Optional<NewContentKind>(
+                        NewContentKind{.path = "<a file of the app's own kind>", .reason = "an app's document is made by the command of its kind: editor_command '<kind>.new'", .document = kind});
+            }
+            return std::nullopt;
+        }
+
     }  // namespace
 
-    StringView NewDocumentKindName(NewDocumentKind kind) {
-        // No default: a new kind is a -Wswitch warning here
-        switch (kind) {
-            case NewDocumentKind::Bindings:
-                return "bindings";
-            case NewDocumentKind::Screen:
-                return "screen";
-            case NewDocumentKind::Config:
-                return "config";
-        }
-        return {};
+    String NewFilePlace::Pattern() const {
+        return Format("{}{}<name>{}", folder, subfolders ? StringView("[<folder>/]") : StringView(), suffix);
     }
 
-    std::expected<void, ControlError> CheckNewDocumentPath(NewDocumentKind kind, StringView path) {
-        const bool screen = kind == NewDocumentKind::Screen;
-        const StringView folder = screen ? kAssetsFolder : kConfigFolder;
-        const StringView suffix = screen ? kScreenSuffix : kConfigSuffix;
-        bool fits = path.size() > folder.size() + suffix.size() && path.starts_with(folder) && path.ends_with(suffix);
+    std::expected<void, ControlError> CheckNewDocumentPath(StringView word, const NewFilePlace& place, StringView path) {
+        bool fits = path.size() > place.folder.size() + place.suffix.size() && path.starts_with(place.folder) && path.ends_with(place.suffix);
         if (fits) {
-            StringView names = path.substr(folder.size(), path.size() - folder.size() - suffix.size());
-            // A config is found by its file name, so it takes no folder of its own
-            for (size_t slash = names.find('/'); screen && slash != StringView::npos; slash = names.find('/')) {
+            StringView names = path.substr(place.folder.size(), path.size() - place.folder.size() - place.suffix.size());
+            for (size_t slash = names.find('/'); place.subfolders && slash != StringView::npos; slash = names.find('/')) {
                 fits = fits && IsNewName(names.substr(0, slash));
                 names.remove_prefix(slash + 1);
             }
             fits = fits && IsNewName(names);
         }
         if (!fits) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("create '{}' takes a path '{}{}', names of up to {} characters A-Z a-z 0-9 _ -", NewDocumentKindName(kind),
-                                                                                          folder, screen ? StringView("[<folder>/]<name>.ui.xml") : StringView("<name>.xml"), kMaxNewNameBytes)));
+            return std::unexpected(
+                MakeControlError(ControlErrors::kInvalidParams, Format("create '{}' takes a path '{}', names of up to {} characters A-Z a-z 0-9 _ -", word, place.Pattern(), kMaxNewNameBytes)));
         }
         return {};
     }
@@ -103,7 +130,7 @@ namespace BECore {
         return {};
     }
 
-    std::expected<ContentDocument*, ControlError> ContentDocumentSource::Create(NewDocumentKind /*kind*/, StringView /*path*/) {
+    std::expected<ContentDocument*, ControlError> ContentDocumentSource::Create(const NewContentRequest& /*request*/) {
         return nullptr;
     }
 
@@ -161,9 +188,25 @@ namespace BECore {
         return nullptr;
     }
 
-    std::expected<ContentDocument*, ControlError> ContentDocuments::Create(NewDocumentKind kind, StringView path) {
+    void ContentDocuments::AppendNewKinds(Vector<NewContentKind>& out) {
         for (ContentDocumentSource* const source : _sources) {
-            std::expected<ContentDocument*, ControlError> made = source->Create(kind, path);
+            source->AppendNewKinds(out);
+        }
+        for (const AssetKind kind : EnumUtils<AssetKind>::Values()) {
+            if (Optional<NewContentKind> row = RowOfAssetKind(kind)) {
+                out.push_back(std::move(*row));
+            }
+        }
+        for (const EditorDocumentKind kind : EnumUtils<EditorDocumentKind>::Values()) {
+            if (Optional<NewContentKind> row = RowOfDocumentKind(kind)) {
+                out.push_back(std::move(*row));
+            }
+        }
+    }
+
+    std::expected<ContentDocument*, ControlError> ContentDocuments::Create(const NewContentRequest& request) {
+        for (ContentDocumentSource* const source : _sources) {
+            std::expected<ContentDocument*, ControlError> made = source->Create(request);
             if (!made || *made != nullptr) {
                 return made;
             }

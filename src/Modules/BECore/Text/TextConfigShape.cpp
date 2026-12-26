@@ -10,6 +10,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kStem = "TextConfig";
+        constexpr StringView kNewText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<TextConfig>\n</TextConfig>\n";
 
         const XmlShape& FaceShape() {
             static const XmlShape shape{
@@ -194,7 +195,7 @@ namespace BECore {
 
     void AddTextConfigShape(XmlShapeRegistry& registry) {
         if (registry.FindByStem(kStem) == nullptr) {
-            registry.Register({.stem = kStem, .projectFile = {}, .rootElement = "TextConfig", .shape = &GetTextConfigShape(), .check = CheckTextConfig});
+            registry.Register({.stem = kStem, .projectFile = {}, .rootElement = "TextConfig", .shape = &GetTextConfigShape(), .check = CheckTextConfig, .newText = kNewText});
         }
     }
 

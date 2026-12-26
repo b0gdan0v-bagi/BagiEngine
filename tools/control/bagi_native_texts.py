@@ -48,7 +48,7 @@ class Text:
 
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
-        "Lists the active scene's nodes: path, id, layer, name, components.",
+        "Lists the active scene's nodes with ids and components.",
         {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
@@ -113,7 +113,7 @@ TEXTS: dict[str, Text] = {
     "scene_save": Text("Saves the scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the project; writes nothing.",
-        {"cook": "also cook; use before a save", "project": "not with document"},
+        {"cook": "also cook, before a save", "project": "not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents.",
@@ -121,7 +121,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_open": Text(
         "Opens a content file as a document.",
-        {"create": "new file: bindings, screen or config"},
+        {"create": "new file; words and paths: doc_list creatable", "of": "a material's shader"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
     "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
@@ -158,7 +158,7 @@ TEXTS: dict[str, Text] = {
         {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
     ),
     "script_reload": Text("Reloads changed scripts into the running code."),
-    "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
+    "script_log": Text("Reads what scripts printed and their errors.", {"mark": "`next` of an answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
@@ -167,8 +167,8 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model into assets/; never replaces a file; checks a model (unsupported_asset).",
-        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
+        "Copies a picture, sound, font or model into assets/; never replaces a file; checks a model.",
+        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: its sprite name"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
@@ -178,14 +178,14 @@ TEXTS: dict[str, Text] = {
     "asset_delete": Text(
         "Deletes an assets/ file for good: only one you made or were told to remove.",
     ),
-    "model_check": Text("Checks a .glb as import would; imports nothing.", {"source": "absolute path, or assets/..."}),
+    "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},
     ),
     "editor_command": Text(
         "Runs a command row as a click; `ran` means sent, not changed. Long: `job`.",
-        {"argument": "only for a row that takes one"},
+        {"argument": "if the row takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),
@@ -231,7 +231,7 @@ TEXTS: dict[str, Text] = {
     "ui_type": Text("Types into an app text field: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
         "Clicks a point of the app.",
-        {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
+        {"space": "output (default) or scene units", "button": "left (default), right or middle"},
     ),
     "drag_at": Text("Drags from x, y to to_x, to_y, as click_at."),
     "scene_click": Text("Clicks a 3D node of the app by name."),

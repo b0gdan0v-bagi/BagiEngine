@@ -9,7 +9,7 @@
         <element type="PanelInput" id="search" bind="browser.search" hint="Search" icon="search" width="16" tooltip="Files at any depth below the folder whose name holds this text"/>
         <element type="PanelCombo" id="type" bind="browser.typeFilter" width="9" tooltip="Show only the files of one type, at any depth below the folder"/>
         <element type="PanelButton" id="rescan" icon="refresh-cw" text="Rescan" command="assetBrowser.rescan" tooltip="List the content files again"/>
-        <element type="PanelButton" id="make" icon="plus" text="New" command="assetBrowser.make" tooltip="Make a simple picture or sound in the app's assets"/>
+        <element type="PanelButton" id="make" icon="plus" text="New" command="assetBrowser.make" tooltip="Make a new file: a simple picture or sound, or a content file at its defaults"/>
         <element type="PanelButton" id="rename" icon="pencil" text="Rename" command="assetBrowser.rename" enableWhen="browser.canChange" tooltipBind="browser.renameHint"/>
         <element type="PanelButton" id="delete" icon="trash-2" text="Delete" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
       </elements>
@@ -38,11 +38,13 @@
         </element>
       </elements>
     </element>
-    <element type="PanelPopup" id="makeAsset" title="New shape or sound" open="browser.make.open" closeCommand="assetBrowser.cancel">
+    <element type="PanelPopup" id="makeAsset" title="New file" open="browser.make.open" closeCommand="assetBrowser.cancel">
       <elements>
-        <element type="PanelCombo" id="makeKind" bind="browser.make.kind" width="16" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV"/>
-        <element type="PanelInput" id="makeName" bind="browser.make.name" width="16" focus="true" text="Name" tooltip="The new file's name without the extension"/>
-        <element type="PanelInput" id="makeFolder" bind="browser.make.folder" width="16" text="Folder" hint="by kind" tooltip="A folder under assets/; empty for assets/textures or assets/sounds"/>
+        <element type="PanelCombo" id="makeKind" bind="browser.make.kind" items="browser.make.kinds" itemField="label" separatorField="separator" enableField="enabled" tooltipField="reason" width="28" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV; below them the content files"/>
+        <element type="PanelInput" id="makeName" bind="browser.make.name" width="16" focus="true" text="Name" visible="!browser.make.isContent" tooltip="The new file's name without the extension"/>
+        <element type="PanelInput" id="makeFolder" bind="browser.make.folder" width="16" text="Folder" hint="by kind" visible="!browser.make.isContent" tooltip="A folder under assets/; empty for assets/textures or assets/sounds"/>
+        <element type="PanelInput" id="makePath" bind="browser.make.path" width="28" text="Path" visible="browser.make.isContent" enableWhen="browser.make.pathEditable" tooltip="The new file; a kind of one file has it fixed"/>
+        <element type="PanelCombo" id="makeShader" bind="browser.make.choice" items="browser.make.choices" width="28" text="Shader" visible="browser.make.hasChoices" tooltip="The shader the new material draws with"/>
         <element type="PanelInput" id="makeColor" bind="browser.make.color" width="16" text="Color" visible="browser.make.isPicture" tooltip="#RRGGBB, #RRGGBBAA or r,g,b,a"/>
         <element type="PanelNumber" id="makeSize" bind="browser.make.size" min="8" max="1024" width="16" text="Size" unit="px" input="true" visible="browser.make.isPicture"/>
         <element type="PanelInput" id="makeSprite" bind="browser.make.sprite" width="16" text="Sprite" hint="no sprite entry" visible="browser.make.isPicture" tooltip="The name of a sprite library entry for the whole picture"/>

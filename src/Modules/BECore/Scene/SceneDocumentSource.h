@@ -34,6 +34,7 @@ namespace BECore {
         /// `no_scene` for the file of the scene config while there is no scene
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        void AppendNewKinds(Vector<NewContentKind>& out) override;
 
     private:
         UniquePtr<SceneDocument> _document;

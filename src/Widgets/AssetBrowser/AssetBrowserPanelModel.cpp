@@ -8,6 +8,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
@@ -25,6 +26,13 @@ namespace BECore {
         constexpr StringView kRenameHint = "Rename the file. Nothing that names it is rewritten";
         constexpr StringView kDeleteHint = "Delete the file for good";
         constexpr StringView kChangedMeanwhile = "The file or what uses it changed since the dialog showed it: look again, then confirm";
+        /// The choice of a new content file that sends no `of`
+        constexpr StringView kNoChoice = "(none)";
+
+        /// The rows of the shapes and sounds come first in the Kind combo, one per value of the enum
+        size_t CountMadeAssetRows() {
+            return EnumUtils<AssetMakeKind>::Values().size();
+        }
 
         bool IsCommand(StringView id, PoolString command) {
             return id == command.ToStringView();
@@ -75,6 +83,14 @@ namespace BECore {
     void AssetBrowserPanelModel::SetDocuments(const EditorDocuments& documents) {
         _documents = &documents;
         _actionsStale = true;
+    }
+
+    ContentDocuments& AssetBrowserPanelModel::Contents() const {
+        return _contentDocuments != nullptr ? *_contentDocuments : CoreManager::GetContentDocuments();
+    }
+
+    void AssetBrowserPanelModel::SetContentDocuments(ContentDocuments& documents) {
+        _contentDocuments = &documents;
     }
 
     void AssetBrowserPanelModel::SetTextureLibrary(TextureLibrary& library, SaveLibrary save) {
@@ -396,27 +412,93 @@ namespace BECore {
         make.sprite.clear();
         make.hasProblem = false;
         make.problem.clear();
+        ListMakeKinds();
         make.open = true;
+    }
+
+    void AssetBrowserPanelModel::ListMakeKinds() {
+        AssetMakeView& make = _view.make;
+        const auto picked = static_cast<size_t>(make.kind);
+        const String pickedLabel = picked < make.kinds.size() ? make.kinds[picked].label : String();
+
+        make.kinds.clear();
+        for (const AssetMakeKind kind : EnumUtils<AssetMakeKind>::Values()) {
+            make.kinds.emplace_back().label = String(EnumUtils<AssetMakeKind>::ToString(kind));
+        }
+        _contentKinds.clear();
+        Contents().AppendNewKinds(_contentKinds);
+        // Left out: a file that is there already, and the kinds of asset that are no document, whose doors are not this popup
+        const auto leftOut = [](const NewContentKind& kind) { return kind.taken || (kind.create.empty() && !kind.document); };
+        _contentKinds.erase(eastl::remove_if(_contentKinds.begin(), _contentKinds.end(), leftOut), _contentKinds.end());
+        eastl::sort(_contentKinds.begin(), _contentKinds.end(),
+                    [](const NewContentKind& a, const NewContentKind& b) { return a.create.empty() != b.create.empty() ? b.create.empty() : a.path < b.path; });
+        if (!_contentKinds.empty()) {
+            make.kinds.emplace_back().separator = true;
+        }
+        for (const NewContentKind& kind : _contentKinds) {
+            AssetMakeRow& row = make.kinds.emplace_back();
+            // The word too: a path alone does not say that `config/<name>.xml` is a bindings file
+            row.label = kind.create.empty() ? kind.path : Format("{}: {}", kind.create, kind.path);
+            row.enabled = !kind.create.empty();
+            row.reason = kind.reason;
+        }
+
+        const auto found = eastl::find_if(make.kinds.begin(), make.kinds.end(), [&pickedLabel](const AssetMakeRow& row) { return !row.separator && row.label == pickedLabel; });
+        make.kind = found != make.kinds.end() ? static_cast<int32_t>(found - make.kinds.begin()) : 0;
+        // A content kind's fields are prefilled at each open; a shape keeps what was set
+        if (static_cast<size_t>(make.kind) >= CountMadeAssetRows()) {
+            _shownMakeKind.reset();
+        }
+    }
+
+    const NewContentKind* AssetBrowserPanelModel::FindPickedContent() const {
+        // Wraps around for the rows before the content ones, the separator included
+        const size_t index = static_cast<size_t>(_view.make.kind) - CountMadeAssetRows() - 1;
+        return index < _contentKinds.size() ? &_contentKinds[index] : nullptr;
     }
 
     void AssetBrowserPanelModel::ShowMakeKind() {
         AssetMakeView& make = _view.make;
-        make.isSound = IsSoundMake(make.kind);
-        make.isPicture = !make.isSound;
+        const NewContentKind* const content = FindPickedContent();
+        if (content == nullptr && static_cast<size_t>(make.kind) >= CountMadeAssetRows()) {
+            make.kind = 0;
+        }
+        const auto kind = static_cast<AssetMakeKind>(make.kind);
+        make.isContent = content != nullptr;
+        make.isSound = !make.isContent && IsSoundMake(kind);
+        make.isPicture = !make.isContent && !make.isSound;
+        make.hasChoices = content != nullptr && !content->of.empty();
+        make.choices.clear();
+        make.choice = 0;
         if (make.isSound) {
-            make.pitch = GetDefaultMakePitch(make.kind);
-            make.seconds = GetDefaultMakeSeconds(make.kind);
+            make.pitch = GetDefaultMakePitch(kind);
+            make.seconds = GetDefaultMakeSeconds(kind);
+        }
+        if (content != nullptr) {
+            make.path = content->suggested.empty() ? content->path : content->suggested;
+            make.pathEditable = content->path.find('<') != String::npos;
+        }
+        if (make.hasChoices) {
+            make.choices.emplace_back(kNoChoice);
+            for (const PoolString choice : content->of) {
+                make.choices.emplace_back(choice.ToStringView());
+            }
         }
         _shownMakeKind = make.kind;
     }
 
     void AssetBrowserPanelModel::ConfirmMake() {
+        if (const NewContentKind* const content = FindPickedContent()) {
+            ConfirmContent(*content);
+            return;
+        }
         AssetMakeView& make = _view.make;
+        const auto kind = static_cast<AssetMakeKind>(make.kind);
         AssetMakeRequest request;
-        request.kind = String(EnumUtils<AssetMakeKind>::ToString(make.kind));
+        request.kind = String(EnumUtils<AssetMakeKind>::ToString(kind));
         request.name = make.name;
         request.folder = make.folder;
-        if (IsSoundMake(make.kind)) {
+        if (IsSoundMake(kind)) {
             // The controls' limits are floats, whose rounding can fall just outside
             request.pitch = eastl::clamp(make.pitch, kMinMakePitch, kMaxMakePitch);
             request.seconds = eastl::clamp(make.seconds, kMinMakeSeconds, kMaxMakeSeconds);
@@ -431,18 +513,50 @@ namespace BECore {
         const auto evict = [this](StringView path) { EvictOwnChange(path); };
         const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict});
         if (!made) {
-            make.problem = made.error().message;
-            make.hasProblem = true;
+            ShowMakeProblem(made.error().message);
             return;
         }
-        make.open = false;
+        ShowMadeFile(made->path);
+    }
+
+    void AssetBrowserPanelModel::ConfirmContent(const NewContentKind& kind) {
+        AssetMakeView& make = _view.make;
+        if (kind.create.empty()) {
+            ShowMakeProblem(kind.reason);
+            return;
+        }
+        const auto choice = static_cast<size_t>(make.choice);
+        const StringView of = choice > 0 && choice < make.choices.size() ? StringView(make.choices[choice]) : StringView();
+        const auto made = Contents().Create({.create = kind.create, .path = make.path, .of = of});
+        if (!made) {
+            ShowMakeProblem(made.error().message);
+            return;
+        }
+        if (*made == nullptr) {
+            ShowMakeProblem(Format("No '{}' file is made at '{}'", kind.create, make.path));
+            return;
+        }
+        const EditorDocumentState state = (*made)->GetInfo();
+        // Opened only to be made. A source without Close() (configs, XML shapes) refuses and keeps its document open
+        static_cast<void>(Contents().Close(state.id));
+        ShowMadeFile(state.path);
+        _openedAsset = PoolString::Intern(state.path);
+    }
+
+    void AssetBrowserPanelModel::ShowMadeFile(StringView path) {
+        _view.make.open = false;
         // Nothing the person typed or picked before may hide the new file
-        _view.folder = String(PathParent(made->path));
+        _view.folder = String(PathParent(path));
         _view.search.clear();
         _view.typeFilter = AssetTypeFilter::All;
         _catalogStale = true;
         Update();
-        SetSelection(_catalog.Find(made->path));
+        SetSelection(_catalog.Find(path));
+    }
+
+    void AssetBrowserPanelModel::ShowMakeProblem(String problem) {
+        _view.make.problem = std::move(problem);
+        _view.make.hasProblem = true;
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {

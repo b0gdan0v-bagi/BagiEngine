@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -29,6 +30,7 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
+        constexpr int kScrollSteps = 20;
         constexpr int kSteadyFrames = 8;
         /// Longer than ImGui waits before a tooltip: its window is made by then
         constexpr int kTooltipFrames = 60;
@@ -72,6 +74,35 @@ namespace BECore::Tests {
             }
             return false;
         }
+
+        /// A source of one content kind with choices, that keeps what it was asked and refuses it
+        class NewKindProbe final : public ContentDocumentSource {
+        public:
+            [[nodiscard]] EditorDocumentKind GetKind() const override {
+                return EditorDocumentKind::Material;
+            }
+
+            void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+                return nullptr;
+            }
+
+            [[nodiscard]] ContentDocument* Find(StringView /*id*/) override {
+                return nullptr;
+            }
+
+            void AppendNewKinds(Vector<NewContentKind>& out) override {
+                out.push_back({.create = "probe", .path = "assets/<name>.probe", .suggested = "assets/new.probe", .of = {"first"_intern}, .document = EditorDocumentKind::Material});
+            }
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(const NewContentRequest& request) override {
+                asked = Format("{} {} of '{}'", request.create, request.path, request.of);
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the probe makes nothing"));
+            }
+
+            String asked;
+        };
 
     }  // namespace
 
@@ -119,6 +150,7 @@ namespace BECore::Tests {
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
             AssetBrowserTestModel::fileSystem = nullptr;
+            AssetBrowserTestModel::contentDocuments = nullptr;
             for (const PoolString path : _cached) {
                 CoreManager::GetResourceManager().Evict(path.ToStringView());
             }
@@ -179,12 +211,43 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// A combo gives ImGui no label: the unlabelled item of the window of @p input that is nearest above or below it. Null when there is none
+        const ImGuiItemRecord* FindComboNextTo(const ImGuiItemRecord& input, bool above) {
+            const ImGuiItemRecord* nearest = nullptr;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                const bool onSide = above ? item.maxY <= input.minY : item.minY >= input.maxY;
+                if (item.visible && item.label.empty() && item.window == input.window && onSide && (nearest == nullptr || (above ? item.maxY > nearest->maxY : item.minY < nearest->minY))) {
+                    nearest = &item;
+                }
+            }
+            return nearest;
+        }
+
+        /// Turns the wheel over the list that shows the row @p over until the row holding @p part is in view
+        void ScrollTo(StringView part, StringView over) {
+            const ImGuiItemRecord* row = Find(over);
+            ASSERT_NE(row, nullptr) << String(over).c_str();
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(row->CenterX(), row->CenterY());
+            Frame();
+            for (int i = 0; i < kScrollSteps && Find(part) == nullptr; ++i) {
+                io.AddMouseWheelEvent(0.0f, -1.0f);
+                Settle();
+            }
+        }
+
         /// A click on the centre of the item, which must be there
         void Click(StringView part) {
             const ImGuiItemRecord* item = Find(part);
             ASSERT_NE(item, nullptr) << String(part).c_str();
+            ClickItem(*item);
+        }
+
+        void ClickItem(const ImGuiItemRecord& record) {
+            // A copy: the next frame makes the list again
+            const ImGuiItemRecord item = record;
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            io.AddMousePosEvent(item.CenterX(), item.CenterY());
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
@@ -372,6 +435,39 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
         EXPECT_EQ(View().selectedPath, "assets/textures/browser_probe_made.png");
         EXPECT_TRUE(IsFile(_dir / "content/assets/textures/browser_probe_made.png"));
+    }
+
+    TEST_F(AssetBrowserAssetTest, TheNewPopupOfAContentKindShowsItsPathAndChoicesAndSendsThemToCreate) {
+        CacheProbe(kBoard);
+        NewKindProbe probe;
+        ContentDocuments documents;
+        const ContentDocumentsHandle handle = documents.Add(probe);
+        AssetBrowserTestModel::contentDocuments = &documents;
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        ASSERT_NO_FATAL_FAILURE(Click(" New"));
+        ASSERT_TRUE(View().make.open);
+        const ImGuiItemRecord* input = Find("##makeName");
+        ASSERT_NE(input, nullptr);
+        const ImGuiItemRecord* combo = FindComboNextTo(*input, /*above=*/true);
+        ASSERT_NE(combo, nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*combo));
+        // The content rows come after the shapes and sounds, below what an open combo shows
+        ASSERT_NO_FATAL_FAILURE(ScrollTo("probe: assets/<name>.probe", "Ring"));
+        ASSERT_NO_FATAL_FAILURE(Click("probe: assets/<name>.probe"));
+
+        EXPECT_EQ(Find("##makeName"), nullptr);
+        input = Find("##makePath");
+        ASSERT_NE(input, nullptr);
+        combo = FindComboNextTo(*input, /*above=*/false);
+        ASSERT_NE(combo, nullptr) << "the choices of the kind";
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*combo));
+        ASSERT_NO_FATAL_FAILURE(Click("first"));
+        ASSERT_NO_FATAL_FAILURE(Click(" Create"));
+
+        EXPECT_EQ(probe.asked, "probe assets/new.probe of 'first'");
+        EXPECT_TRUE(View().make.open) << "a refusal stays in the popup";
+        EXPECT_EQ(View().make.problem, "the probe makes nothing");
     }
 
     TEST_F(AssetBrowserAssetTest, ASteadyFrameAllocatesNothing) {

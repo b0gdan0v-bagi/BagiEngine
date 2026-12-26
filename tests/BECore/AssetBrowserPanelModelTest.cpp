@@ -1,14 +1,25 @@
 #include <BECore/AssetInspectorProbe.h>
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/Material/MaterialDocumentSource.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/XmlShape.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
@@ -43,11 +54,36 @@ namespace BECore::Tests {
                 out.push_back(std::move(scene));
             });
             _model.SetDocuments(_documents);
+            _model.SetContentDocuments(_contentDocuments);
             _model.SetTextureLibrary(_library, []() { return true; });
         }
 
         void TearDown() override {
+            if (!_engineLayers.empty()) {
+                FileSystem& engine = CoreManager::GetFileSystem();
+                engine.Unmount(MountPoints::assets);
+                for (const Path& layer : _engineLayers) {
+                    engine.Mount(MountPoints::assets, layer);
+                }
+            }
             RemoveDirectory(_dir);
+        }
+
+        /// Lets the resource loaders find the files of the test's `assets`. Use through ASSERT_NO_FATAL_FAILURE
+        void MountForLoaders() {
+            EngineEnvironment::EnsureCoreServices();
+            FileSystem& engine = CoreManager::GetFileSystem();
+            _engineLayers = engine.GetMountLayers(MountPoints::assets);
+            ASSERT_TRUE(engine.Mount(MountPoints::assets, _dir / "assets"));
+        }
+
+        /// Picks the row of the Kind combo with @p label, as a click in it does, and lets the model show its fields
+        void PickKind(StringView label) {
+            const Vector<AssetMakeRow>& rows = View().make.kinds;
+            const auto found = eastl::find_if(rows.begin(), rows.end(), [label](const AssetMakeRow& row) { return StringView(row.label) == label; });
+            ASSERT_NE(found, rows.end()) << String(label).c_str();
+            View().make.kind = static_cast<int32_t>(found - rows.begin());
+            _model.Update();
         }
 
         /// What the widget does with a model it has made: `Initialize`, then the first frame
@@ -107,6 +143,8 @@ namespace BECore::Tests {
         IntrusivePtr<FakeFileWatchBackend> _backend;
         Vector<String> _evicted;
         TextureLibrary _library;
+        ContentDocuments _contentDocuments;
+        Vector<Path> _engineLayers;
         AssetBrowserPanelModel _model;
         double _now = 1.0;
     };
@@ -504,7 +542,7 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kAssetBrowserMake);
         EXPECT_TRUE(View().make.name.empty());
-        View().make.kind = AssetMakeKind::Coin;
+        View().make.kind = static_cast<int32_t>(AssetMakeKind::Coin);
         _model.Update();
         EXPECT_TRUE(View().make.isSound);
         EXPECT_FALSE(View().make.isPicture);
@@ -534,6 +572,64 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kAssetBrowserCancel);
         EXPECT_FALSE(View().make.open);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, CreateMakesAContentFileThroughTheContentDocumentsAndAsksForItsWindow) {
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        ShaderLibrary shaders;
+        CompiledShader shader;
+        shader.name = "BrowserProbe";
+        shaders.Add(std::move(shader));
+        ConfigManager configs{_fileSystem};
+        configs.Initialize();
+        MaterialDocumentSource materials{_fileSystem, shaders, CoreManager::GetResourceManager()};
+        XmlShapeDocumentSource shapes{_fileSystem, XmlShapeRegistry::GetInstance(), [&configs] { return &configs; }};
+        const ContentDocumentsHandle materialsHandle = _contentDocuments.Add(materials);
+        const ContentDocumentsHandle shapesHandle = _contentDocuments.Add(shapes);
+        const OpenRequestProbe opened;
+        Open();
+        View().search = "rook";
+
+        Command(EditorCommandIds::kAssetBrowserMake);
+        ASSERT_NO_FATAL_FAILURE(PickKind("material: assets/[<folder>/]<name>.material.xml"));
+        EXPECT_TRUE(View().make.isContent);
+        EXPECT_TRUE(View().make.pathEditable);
+        const Vector<String>& choices = View().make.choices;
+        const auto choice = eastl::find(choices.begin(), choices.end(), String("BrowserProbe"));
+        ASSERT_NE(choice, choices.end());
+        View().make.choice = static_cast<int32_t>(choice - choices.begin());
+
+        View().make.path = "config/water.material.xml";
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        EXPECT_TRUE(View().make.open);
+        EXPECT_TRUE(View().make.hasProblem) << "a material is made under assets/ only";
+        EXPECT_FALSE(OnDisk("config/water.material.xml"));
+
+        View().make.path = "assets/materials/water.material.xml";
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        _model.EndUpdate();
+
+        EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
+        EXPECT_NE(ReadFile(_dir / "assets/materials/water.material.xml").find("BrowserProbe"), String::npos);
+        EXPECT_EQ(View().selectedPath, "assets/materials/water.material.xml");
+        EXPECT_EQ(opened.paths, (Vector<PoolString>{"assets/materials/water.material.xml"_intern}));
+
+        Command(EditorCommandIds::kAssetBrowserMake);
+        ASSERT_NO_FATAL_FAILURE(PickKind("config: config/UIStrings.xml"));
+        EXPECT_FALSE(View().make.pathEditable) << "a kind of one file";
+        EXPECT_FALSE(View().make.hasChoices);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        _model.EndUpdate();
+
+        EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
+        EXPECT_EQ(View().selectedPath, "config/UIStrings.xml");
+        EXPECT_EQ(Back(opened.paths).ToStringView(), "config/UIStrings.xml");
+
+        // A file that is there is offered no more
+        Command(EditorCommandIds::kAssetBrowserMake);
+        const Vector<AssetMakeRow>& rows = View().make.kinds;
+        EXPECT_TRUE(eastl::none_of(rows.begin(), rows.end(), [](const AssetMakeRow& row) { return row.label == "config: config/UIStrings.xml"; }));
+        CoreManager::GetResourceManager().ClearCache();
     }
 
     TEST_F(AssetBrowserPanelModelTest, ASteadyUpdateAllocatesNothing) {

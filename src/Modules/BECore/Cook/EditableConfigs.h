@@ -17,6 +17,10 @@ namespace BECore {
         StringView stem;         ///< The file stem; empty for a document found by its root element alone
         StringView rootElement;  ///< The name of the document element, for a file of any stem
         Vector<EditableListElement> listElements;
+        StringView createWord;  ///< The word of `doc_open {create}` for a new document found by its root element; a stem's document is made by `config`
+        /// What `create` writes as a new file. Empty: a stem's document is the type at its defaults, one found by root element is not made
+        StringView newText;
+        StringView newStem;  ///< The stem suggested for a new document found by its root element
     };
 
     /**
@@ -30,6 +34,9 @@ namespace BECore {
         StringView rootType;                   ///< The reflected type of the document element's contents
         MakeRootFunction* makeRoot = nullptr;  ///< An empty object of @ref rootType
         Vector<EditableListElement> listElements;
+        StringView createWord;  ///< As `EditableConfigNames`
+        StringView newText;
+        StringView newStem;
     };
 
     /// The reasons a document of a root type must not be saved; empty when it may. The argument is the root object of that type
@@ -62,6 +69,11 @@ namespace BECore {
         /// Adds the check of the document type @p rootType; a second one for a type is a programming error (`ASSERT`), and the first stays
         void RegisterCheck(StringView rootType, ConfigCheckFunction check);
 
+        /// Every entry, in registration order
+        [[nodiscard]] const Vector<EditableConfigEntry>& All() const {
+            return _entries;
+        }
+
         /// The entry of the file stem @p stem, or null; allocates nothing
         [[nodiscard]] const EditableConfigEntry* FindByStem(StringView stem) const;
 
@@ -82,8 +94,9 @@ namespace BECore {
     /**
      * @brief A registrar object (namespace scope, in the module that owns the type) that lets the editor open a config as the reflected type @p T
      *
-     * `EditableConfig<T> registrar{{.stem = "Stem"}};` or `{{.rootElement = "Root", .listElements = {{"presets", "preset"}}}}`. The file
-     * is read as the editor reads any config (strict values), and a list named in `listElements` is saved with the element name of the file.
+     * `EditableConfig<T> registrar{{.stem = "Stem"}};` or `{{.rootElement = "Root", .createWord = "root", .newText = "<Root/>"}}` (a document found by
+     * its root element is made only with both). The file is read as the editor reads any config (strict values), and a list named in `listElements`
+     * (`{{"presets", "preset"}}`) is saved with the element name of the file.
      * Registering claims that the file loads as @p T and saves unchanged, and that its hand-written reader reads what the editor writes.
      *
      * @tparam T A reflected type, a plain struct or `RefCounted`; its `GetStaticTypeName()` is the root type
@@ -92,7 +105,7 @@ namespace BECore {
     class EditableConfig {
     public:
         explicit EditableConfig(EditableConfigNames names, EditableConfigRegistry& registry = EditableConfigRegistry::GetInstance()) {
-            registry.Register({names.stem, names.rootElement, T::GetStaticTypeName(), &CookDetail::MakeRootObject<T>, eastl::move(names.listElements)});
+            registry.Register({names.stem, names.rootElement, T::GetStaticTypeName(), &CookDetail::MakeRootObject<T>, eastl::move(names.listElements), names.createWord, names.newText, names.newStem});
         }
     };
 

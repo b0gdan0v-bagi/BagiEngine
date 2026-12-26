@@ -169,7 +169,42 @@ namespace BECore {
             return row;
         }
 
+        /// `doc_list {creatable: true}`
+        void HandleNewKinds(ControlCall& call, DocumentContext& context) {
+            Vector<NewContentKind> kinds;
+            context.documents.AppendNewKinds(kinds);
+            eastl::sort(kinds.begin(), kinds.end(), [](const NewContentKind& a, const NewContentKind& b) { return a.path != b.path ? a.path < b.path : a.create < b.create; });
+
+            NewContentListAnswer answer;
+            answer.kinds.reserve(kinds.size());
+            for (const NewContentKind& kind : kinds) {
+                NewContentKindAnswer& row = answer.kinds.emplace_back();
+                row.path = TextView(kind.path);
+                if (!kind.create.empty()) {
+                    row.create = TextView(kind.create);
+                }
+                if (!kind.of.empty()) {
+                    row.of.emplace(kind.of.begin(), kind.of.end());
+                }
+                if (!kind.reason.empty()) {
+                    row.reason = TextView(kind.reason);
+                }
+            }
+            call.ReplyObject(answer);
+        }
+
         void HandleList(ControlCall& call, DocumentContext& context) {
+            if (FindParam(call.Params(), "creatable")) {
+                const Optional<bool> creatable = GetParamBool(call.Params(), "creatable");
+                if (!creatable) {
+                    call.Fail(ControlErrors::kInvalidParams, "'creatable' is a boolean");
+                    return;
+                }
+                if (*creatable) {
+                    HandleNewKinds(call, context);
+                    return;
+                }
+            }
             const auto kind = ReadKind(call.Params());
             if (!kind) {
                 call.Fail(kind.error());
@@ -206,37 +241,75 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        /// The kind `create` names
-        std::expected<NewDocumentKind, ControlError> ReadCreate(JsonView params) {
-            const std::expected<String, ControlError> name = RequireParamString(params, "create");
-            if (!name) {
-                return std::unexpected(name.error());
+        /// The word of what @p row is about, which a client may name in `create` although none is made
+        String KindWordOf(const NewContentKind& row) {
+            if (row.document) {
+                return String(EditorDocumentKindName(*row.document).ToStringView());
             }
-            for (const NewDocumentKind kind : EnumUtils<NewDocumentKind>::Values()) {
-                if (NewDocumentKindName(kind) == StringView(*name)) {
-                    return kind;
+            String word(EnumUtils<AssetKind>::ToString(row.asset));
+            if (!word.empty()) {
+                word[0] = static_cast<char>(word[0] - 'A' + 'a');
+            }
+            return word;
+        }
+
+        /// Why @p request names no file that is made, by the rows of every kind
+        std::expected<void, ControlError> CheckCreateWord(const Vector<NewContentKind>& kinds, StringView word, bool namesOf) {
+            const auto made = [word](const NewContentKind& row) { return row.create == word && !row.create.empty(); };
+            if (eastl::none_of(kinds.begin(), kinds.end(), made)) {
+                const auto unmade = eastl::find_if(kinds.begin(), kinds.end(), [word](const NewContentKind& row) { return !row.reason.empty() && StringView(KindWordOf(row)) == word; });
+                if (unmade != kinds.end()) {
+                    return Refused(ControlErrors::kInvalidParams, Format("'{}' is not made by 'create': {}", word, unmade->reason));
                 }
+                Vector<StringView> words;
+                for (const NewContentKind& row : kinds) {
+                    if (!row.create.empty() && eastl::find(words.begin(), words.end(), row.create) == words.end()) {
+                        words.push_back(row.create);
+                    }
+                }
+                eastl::sort(words.begin(), words.end());
+                String list;
+                for (const StringView each : words) {
+                    list.append(list.empty() ? "" : ", ");
+                    list.append(each.data(), each.size());
+                }
+                return Refused(ControlErrors::kInvalidParams, Format("'{}' is nothing 'create' makes: {}", ShownClientText(word), list));
             }
-            return Refused(ControlErrors::kInvalidParams, Format("'{}' is nothing 'create' makes: bindings, screen or config", ShownClientText(*name)));
+            if (namesOf && eastl::none_of(kinds.begin(), kinds.end(), [&made](const NewContentKind& row) { return made(row) && !row.of.empty(); })) {
+                return Refused(ControlErrors::kInvalidParams, Format("create '{}' takes no 'of'", word));
+            }
+            return {};
         }
 
         void HandleCreate(ControlCall& call, DocumentContext& context, StringView path) {
-            const auto kind = ReadCreate(call.Params());
-            if (!kind) {
-                call.Fail(kind.error());
+            const auto word = RequireParamString(call.Params(), "create");
+            if (!word) {
+                call.Fail(word.error());
                 return;
             }
-            if (const auto fits = CheckNewDocumentPath(*kind, path); !fits) {
-                call.Fail(fits.error());
+            const bool namesOf = FindParam(call.Params(), "of").has_value();
+            String of;
+            if (namesOf) {
+                std::expected<String, ControlError> named = RequireParamString(call.Params(), "of");
+                if (!named) {
+                    call.Fail(named.error());
+                    return;
+                }
+                of = std::move(*named);
+            }
+            Vector<NewContentKind> kinds;
+            context.documents.AppendNewKinds(kinds);
+            if (const auto known = CheckCreateWord(kinds, *word, namesOf); !known) {
+                call.Fail(known.error());
                 return;
             }
-            const std::expected<ContentDocument*, ControlError> made = context.documents.Create(*kind, path);
+            const std::expected<ContentDocument*, ControlError> made = context.documents.Create({.create = *word, .path = path, .of = of});
             if (!made) {
                 call.Fail(made.error());
                 return;
             }
             if (*made == nullptr) {
-                call.Fail(ContentDocumentErrors::kUnsupportedKind, Format("this program makes no '{}' document", NewDocumentKindName(*kind)));
+                call.Fail(ContentDocumentErrors::kUnsupportedKind, Format("this program makes no '{}' file at '{}'", *word, ShownClientText(path)));
                 return;
             }
             const EditorDocumentState state = (*made)->GetInfo();
@@ -593,11 +666,13 @@ namespace BECore {
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
                                             {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
-                                             {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"}},
+                                             {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"},
+                                             {"creatable", "boolean", false, "The kinds of content file instead: 'kinds' rows of what 'create' makes and where, or why none is made"}},
                                             /*quiet=*/true});
         service.DescribeMethod("doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits",
                                             {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"},
-                                             {"create", "string", false, "Makes the file, which must not exist, as an empty one and opens it: 'bindings', 'screen' or 'config'"}}});
+                                             {"create", "string", false, "Makes the file, which must not exist, as an empty one and opens it: a word of doc_list {creatable: true}"},
+                                             {"of", "string", false, "With 'create', for a kind with choices: one of the 'of' of its row"}}});
         service.DescribeMethod("doc_get", {"One value of a document", {listed, path, node, component, index}, /*quiet=*/true});
         const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
         service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});

@@ -95,6 +95,13 @@ ROWS = [
     ("doc_list", {}, "doc_list", {"scope": "app"}),
     ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
+    (
+        "doc_open",
+        {"path": "assets/materials/water.material.xml", "create": "material", "of": "Terrain"},
+        "doc_open",
+        {"path": "assets/materials/water.material.xml", "create": "material", "of": "Terrain"},
+    ),
+    ("doc_list", {"creatable": True}, "doc_list", {"scope": "app", "creatable": True}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
     (
         "doc_get",
