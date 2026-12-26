@@ -1,4 +1,4 @@
-// What a script does with the 3D world: the queries of PhysicsWorld3D
+// What a script does with the 3D world: the queries of PhysicsWorld3D and the methods of a CharacterControllerComponent
 
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/ScriptSceneFixture.h>
@@ -147,6 +147,43 @@ end)");
         PhysicsSimulation::GetInstance().SetPaused(false);
 
         EXPECT_EQ(Script("Actor")._error, "");
+    }
+
+    TEST_F(PhysicsScript3DTest, AScriptWalksACharacterByItsFieldJumpsItAndReadsWhatItStandsOn) {
+        WriteScript("hero.luau", R"(
+function S:start()
+    self.body = self:component("CharacterControllerComponent")
+    self.body.moveVelocity = vector.create(2, 0, 0)
+end
+function S:update()
+    self.frames = (self.frames or 0) + 1
+    local body = self.body
+    if self.frames == 32 then
+        local velocity = body:GetVelocity()
+        self:note(body:GetGroundState() .. "," .. body:GetGroundNode().name)
+        self:note(string.format("%s,%.1f,%.2f", typeof(velocity), velocity.x, body:GetGroundNormal().y))
+        body:Jump(5)
+    elseif self.frames == 40 then
+        self:note(body:GetGroundState() .. "," .. tostring(body:GetGroundNode()))
+    end
+end)");
+        // The capsule stands on the floor at y = 0 with its centre, the node, at half its height
+        Load(Format(R"({}{}<node name="Hero"><components><component type="TransformComponent" y="0.9"/><component type="ScriptComponent" script="{}"/>
+            <component type="CharacterControllerComponent"/><component type="CapsuleColliderComponent" radius="0.3" height="1.8"/></components></node>)",
+                    kWorld3D, ContactFloor3D(), VirtualPath("hero.luau")));
+        const TransformComponent& hero = Require(Node("Hero").FindTransform());
+
+        for (int i = 0; i < 32; ++i) {
+            Frame();
+        }
+        EXPECT_NEAR(hero.GetPosition().x, 1.0f, 0.1f);
+        for (int i = 0; i < 8; ++i) {
+            Frame();
+        }
+
+        EXPECT_EQ(Script("Hero")._error, "");
+        EXPECT_EQ(TakeNotes(), "OnGround,Floor vector,2.0,1.00 InAir,nil");
+        EXPECT_GT(hero.GetPosition().y, 1.2f);
     }
 
 }  // namespace BECore::Tests
