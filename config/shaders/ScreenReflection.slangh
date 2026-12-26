@@ -19,7 +19,7 @@ struct DrawConstants {
 
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> reflection;
 
-static const int kReflectionSteps = 64;
+static const int kReflectionSteps = 128;              // a thing thinner than a long ray's step is reflected in bands
 static const int kReflectionRefineSteps = 6;
 static const int kReflectionBlurLevels = 4;            // kScreenReflectionBlurLevels
 static const float kReflectionOwnPixels = 1.5;         // the steps this near the start on the screen would find the surface the ray leaves
