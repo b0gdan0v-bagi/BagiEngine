@@ -566,6 +566,8 @@ end
 return Look
 ```
 
+Keep it as a file and give it to a node: `script_write(path="assets/scripts/look.luau", text=...)`, then `scene_add_node(name="<name>", components=[{"type": "TransformComponent"}, {"type": "ScriptComponent", "script": "assets/scripts/look.luau"}])`.
+
 - No `dt`: the value is a distance, not a speed. Read it in `update`; `fixedUpdate` can run twice a frame and would turn twice.
 - `input:captureCursor()` hides and locks the cursor, `input:releaseCursor()` gives it back. A pause only suspends the capture.
 - Release before you show a menu: while captured, a click hits no element, and a modal canvas swallows it.

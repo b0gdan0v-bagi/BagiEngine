@@ -1,0 +1,458 @@
+"""Can a project of data and scripts still use the engine? Makes a project from the `empty` template and fills it through the MCP tools
+of the editor alone, following the recipes of the guide that editor serves, then plays it (ctest BagiPlayerDataOnly, and
+BagiPlayerDataOnlySealed with --sealed: the flat package of the editor on a friend's environment, as app_smoke.py makes it).
+
+    python tools/player/tests/data_only_smoke.py --exe build/macos-debug/bin/BagiPlayer
+    python tools/player/tests/data_only_smoke.py --exe build/macos-debug/bin/BagiPlayer --sealed
+
+What is carried out is read from a recipe's text: its calls in backticks and its fenced blocks, the placeholders (`<name>`, `...`) filled
+here. So a recipe that names a lost tool or an argument the editor refuses fails the run by its name. The program is started and quit
+over the control API, as a person does it; only MCP calls write a file of the project.
+Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor).
+"""
+
+import argparse
+import ast
+import contextlib
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import app_smoke  # noqa: E402  (puts tools/control and tools/export on the path)
+import player_smoke  # noqa: E402
+from app_process import AppLaunchError, free_port  # noqa: E402
+from bagi_control_client import ControlError  # noqa: E402
+from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
+
+# (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
+FOLLOWED = (
+    ("format", "make-or-open-a-project"),
+    ("bindings", "add-a-rule"),
+    ("content", "a-ui-button"),
+    ("content", "a-key-on-a-button"),
+    ("scripts", "mouse-look"),
+    ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
+    ("scene3d", "ground-from-nothing-material-node-walker"),
+    ("scripts", "3d-rays-sweeps-and-overlaps"),
+    ("commands", "long-rows"),
+    ("content", "check-and-save"),
+    ("commands", "playing"),
+)
+
+PROJECT_NAME = "Data only"
+TEMPLATE = "Empty project"  # the manifest name of the template `empty`, which the dialog lists
+BINDINGS = "AppBindings"  # the bindings document of that template
+CANVAS = "Screen"  # its node with a UICanvasComponent
+LABEL_SHOWN = "1"  # the label of the rule's recipe once the rule ran
+LOOK_NODE = "Look"
+GROUND = "ground"  # the file name of the terrain
+GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks about
+HERO_NODE = "Hero"
+PROBE_NODE = "Probe"
+PROBE_SCRIPT = "assets/scripts/probe.luau"
+SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
+# A headless editor has no GPU device and says so as an Error once a scene has a camera over 3D content, which the recipes make
+NO_3D = "cannot draw in 3D: the SDL 2D renderer"
+# Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met
+PROBE = """local Probe = {{}}
+
+function Probe:update()
+    local from = vector.create(10, 30, 10)
+    local to = vector.create(10, -10, 10)
+    local center = vector.create(10, 3, 10)
+{block}
+    self.hitNode = if hit then hit.node.name else ""
+    self.ground = self:find("{hero}", "CharacterControllerComponent"):GetGroundState()
+end
+
+return Probe
+"""
+CONNECT_SECONDS = 30.0
+POLL_SECONDS = 0.1
+
+_FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+_SPAN = re.compile(r"`([^`\n]+)`")
+_CALL = re.compile(r"[a-z][a-z0-9_]*\(.*\)")  # a tool's name: `input:captureCursor()` or `GetHeightAt(x, z)` of a script is none
+_PLACEHOLDER = re.compile(r"<[A-Za-z]+>")
+_LITERALS = {"true": True, "false": False, "null": None}
+
+
+@dataclass(frozen=True)
+class Call:
+    """A call as a recipe writes it: `tool(positional, key=value)`. `...` and a bare word are placeholders."""
+
+    text: str
+    node: ast.Call
+
+    @property
+    def tool(self) -> str:
+        return self.node.func.id
+
+    def has(self, literal: dict) -> bool:
+        written = {keyword.arg: keyword.value for keyword in self.node.keywords}
+        for name, value in literal.items():
+            node = written.get(name)
+            if isinstance(node, ast.Name):
+                if _LITERALS.get(node.id, node.id) != value:
+                    return False
+            elif not isinstance(node, ast.Constant) or node.value != value:
+                return False
+        return True
+
+
+def value_of(node: ast.expr, name: str, fill: dict, where: str):
+    """The value written at `node`, the argument or member `name`: placeholders are taken from `fill`, by `name` or by `<...>`."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        text = node.value
+        for placeholder in _PLACEHOLDER.findall(text):
+            check(placeholder in fill, f"{where}: no value for {placeholder}")
+            text = text.replace(placeholder, fill[placeholder])
+        return text
+    if isinstance(node, ast.Constant) and node.value is not Ellipsis:
+        return node.value
+    if isinstance(node, ast.Name) and node.id in _LITERALS:
+        return _LITERALS[node.id]
+    if isinstance(node, (ast.Constant, ast.Name)):
+        check(name in fill, f"{where}: no value for the placeholder of `{name}`")
+        return fill[name]
+    if isinstance(node, ast.Dict):
+        return {key.value: value_of(value, key.value, fill, where) for key, value in zip(node.keys, node.values)}
+    if isinstance(node, ast.List):
+        return [value_of(item, name, fill, where) for item in node.elts]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -value_of(node.operand, name, fill, where)
+    raise SmokeFailure(f"{where}: cannot read the value of `{name}`")
+
+
+class Server:
+    """The MCP server of a running editor, over the helper of app_smoke: no `mcp` package."""
+
+    def __init__(self, port: int, token_file: Path):
+        self._port = port
+        self._token = ""
+        self._id = 0
+        deadline = time.monotonic() + CONNECT_SECONDS
+        while True:
+            try:
+                self._token = token_file.read_text(encoding="utf-8").strip()
+                opened = self._request("initialize", {"protocolVersion": app_smoke.MCP_PROTOCOL, "capabilities": {},
+                                                      "clientInfo": {"name": "data_only_smoke", "version": "1"}})
+                break
+            except OSError as error:
+                check(time.monotonic() < deadline, f"no MCP server on port {port} in {CONNECT_SECONDS} s: {error}")
+                time.sleep(POLL_SECONDS)
+        check("serverInfo" in opened.get("result", {}), f"initialize answered {opened}")
+        listed = self._request("tools/list", {})
+        self.tools = {tool["name"]: tool["inputSchema"] for tool in listed["result"]["tools"]}
+
+    def _request(self, method: str, params: dict) -> dict:
+        self._id += 1
+        return app_smoke.mcp_call(self._port, self._token, {"jsonrpc": "2.0", "id": self._id, "method": method, "params": params})
+
+    def text(self, tool: str, arguments: dict, why: str) -> str:
+        answer = self._request("tools/call", {"name": tool, "arguments": arguments})
+        check("result" in answer, f"{why}: {tool} answered {answer}")
+        text = "\n".join(item["text"] for item in answer["result"]["content"] if item["type"] == "text")
+        check(not answer["result"].get("isError"), f"{why}: {tool} {json.dumps(arguments)} was refused: {text}")
+        return text
+
+    def ask(self, tool: str, arguments: dict | None = None, why: str = "the check") -> dict:
+        return json.loads(self.text(tool, arguments or {}, why))
+
+
+class Recipe:
+    def __init__(self, server: Server, topic: str, slug: str):
+        self.server = server
+        self.name = f"the recipe {topic}/{slug}"
+        text = server.text("guide", {"topic": topic, "recipe": slug}, self.name)
+        self.blocks: dict[str, list[str]] = {}
+        for language, block in _FENCE.findall(text):
+            self.blocks.setdefault(language, []).append(block)
+        self.calls: list[Call] = []
+        for span in _SPAN.findall(_FENCE.sub("", text)):
+            if not _CALL.fullmatch(span):
+                continue
+            try:
+                node = ast.parse(span, mode="eval").body
+            except SyntaxError:
+                raise SmokeFailure(f"{self.name}: cannot read the call `{span}`") from None
+            self.calls.append(Call(span, node))
+        unknown = sorted({call.tool for call in self.calls} - server.tools.keys())
+        check(not unknown, f"{self.name} names tools the server lacks: {', '.join(unknown)}")
+
+    def block(self, language: str) -> str:
+        check(language in self.blocks, f"{self.name} has no {language} block")
+        return self.blocks[language][0]
+
+    def follow_all(self, fill: dict) -> None:
+        """Every call the recipe writes, in the order of its text; `document` is what its last doc_open answered."""
+        check(bool(self.calls), f"{self.name} writes no call")
+        fill = dict(fill)
+        for call in self.calls:
+            answer = self.server.ask(call.tool, self._read(call, fill), self.name)
+            if call.tool == "doc_open":
+                fill["document"] = answer["id"]
+
+    def arguments(self, tool: str, fill: dict | None = None, **literal) -> dict:
+        """The arguments of the first call of `tool` the recipe writes with the values of `literal`."""
+        wanted = ", ".join(f"{name}={value!r}" for name, value in literal.items())
+        found = [call for call in self.calls if call.tool == tool and call.has(literal)]
+        check(bool(found), f"{self.name} writes no call {tool}({wanted})")
+        return self._read(found[0], fill or {})
+
+    def _read(self, call: Call, fill: dict) -> dict:
+        required = self.server.tools[call.tool].get("required", [])
+        check(len(call.node.args) <= len(required), f"{self.name}: `{call.text}` has more arguments by place than {call.tool} requires")
+        written = [*zip(required, call.node.args), *((keyword.arg, keyword.value) for keyword in call.node.keywords)]
+        return {name: value_of(value, name, fill, f"{self.name}, `{call.tool}`") for name, value in written}
+
+    def run(self, tool: str, fill: dict | None = None, **literal) -> dict:
+        return self.server.ask(tool, self.arguments(tool, fill, **literal), self.name)
+
+
+def follow(server: Server) -> dict[str, Recipe]:
+    """Every followed recipe as the server serves it, by its slug: a listed one that is gone fails before anything is made."""
+    return {slug: Recipe(server, topic, slug) for topic, slug in FOLLOWED}
+
+
+@contextlib.contextmanager
+def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator[Server]:
+    port = free_port()
+    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, process):
+        yield Server(port, work / "editor" / "mcp-token")
+        # `running` fails on any Warning or worse at the end of the block, and this Error is the run's own, not the project's
+        logged = process.log_problems
+        process.log_problems = lambda: [line for line in logged() if NO_3D not in line]
+
+
+def make_project(server: Server, folder: Path) -> None:
+    recipe = follow(server)["make-or-open-a-project"]
+    row = recipe.run("editor_commands", id="project.new")
+    check(row["available"] is True, f"{recipe.name}: this editor cannot make a project: {row}")
+    recipe.run("editor_command", id="project.new")
+    fill = {"<name>": PROJECT_NAME, "<folder>": str(folder), "<template>": TEMPLATE, "argument": "only"}
+    for bind in ("newApp.name", "newApp.folder", "newApp.templateIndex"):
+        recipe.run("editor_panel_set", fill, bind=bind)
+    recipe.run("editor_command", fill, id="project.new.create")
+    if not (folder / "project.xml").is_file():
+        raise SmokeFailure(f"{recipe.name} made no project in {folder}: {server.ask('editor_panels', {'id': 'NewAppPanel'})}")
+    manifest = (folder / "project.xml").read_text(encoding="utf-8")
+    check(f'name="{PROJECT_NAME}"' in manifest and (folder / "config" / f"{BINDINGS}.xml").is_file(),
+          f"{recipe.name}: {folder} is not a project of the template {TEMPLATE!r}: {manifest}")
+
+
+@dataclass(frozen=True)
+class Made:
+    """What the recipes named, to press it, read it and find it in the files."""
+
+    button: str
+    key: str
+    label: str
+    script: str
+    source: str
+
+
+def add_content(recipes: dict[str, Recipe]) -> Made:
+    fill = {"<Name>": BINDINGS, "<canvas>": CANVAS}
+    rule = recipes["add-a-rule"]
+    for tool in ("doc_list", "doc_open", "doc_list_insert", "doc_save", "scene_list_insert"):
+        rule.run(tool, fill)
+
+    button = recipes["a-ui-button"]
+    element = json.loads(button.block("json"))
+    button.run("scene_list_insert", {**fill, "value": element})
+
+    key = recipes["a-key-on-a-button"]
+    for tool in ("doc_open", "doc_list_insert", "doc_save"):
+        key.run(tool)
+
+    look = recipes["mouse-look"]
+    source = look.block("lua")
+    look.run("script_write", {"text": source})
+    look.run("scene_add_node", {"<name>": LOOK_NODE})
+    return Made(element["name"], key.arguments("doc_list_insert")["value"]["key"], rule.arguments("scene_list_insert", fill)["value"]["name"],
+                look.arguments("script_write", {"text": source})["path"], source)
+
+
+def add_ground(server: Server, recipes: dict[str, Recipe]) -> dict[str, str]:
+    """The ground and the walker by their recipes, and the probe of the queries. Answers the files the project has to hold, each with
+    the name of the recipe that writes its path."""
+    fill = {"<name>": GROUND}
+    shape, scene = recipes["ground-from-nothing-height-map-and-weight-map"], recipes["ground-from-nothing-material-node-walker"]
+    shape.follow_all(fill)
+    scene.follow_all(fill)
+
+    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE)
+    server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})
+    server.ask("scene_add_node", {"name": PROBE_NODE, "components": [{"type": "ScriptComponent", "script": PROBE_SCRIPT}]})
+    # No check of the editor reports a texture of a material that is not there
+    textures = scene.arguments("doc_put", {**fill, "document": ""}, path="textures")["value"]  # only the value is read
+    made = [shape.arguments("terrain_edit", fill)["path"], shape.arguments("terrain_paint", fill)["path"]]
+    return {**{texture["texturePath"]: scene.name for texture in textures.values()}, **dict.fromkeys(made, shape.name),
+            scene.arguments("doc_open", fill)["path"]: scene.name}
+
+
+def check_export(recipes: dict[str, Recipe]) -> None:
+    """The row of the export says whether this editor has it; no export runs (BagiEditorExportSmoke does)."""
+    rows = recipes["long-rows"]
+    row = rows.run("editor_commands", id="export.start")
+    check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
+
+
+def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
+    """In a play: the walker comes to stand, and a ray of the probe meets the ground."""
+    for _ in range(SETTLE_STEPS):
+        playing.run("step")
+        state = server.ask("script_state", {"node": PROBE_NODE})["state"]
+        if state.get("ground") == "OnGround":
+            break
+    # A block that fails leaves the probe's state empty, which would read as a fault of the walker
+    printed = server.ask("script_log", {"mark": 0})["lines"]
+    errors = [line["message"] for line in printed if line["level"] == "error" and PROBE_SCRIPT in line["message"]]
+    check(not errors, f"{queries.name}: its block failed: {errors}")
+    check(state.get("ground") == "OnGround", f"the walker does not stand on the ground: {state}")
+    check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
+
+
+def check_and_save(recipes: dict[str, Recipe]) -> None:
+    save = recipes["check-and-save"]
+    checked = save.run("content_validate")
+    check(checked["ok"], f"{save.name}: the project has errors: {checked['findings']}")
+    save.run("scene_save")
+
+
+def label_text(server: Server, label: str) -> str:
+    def walk(elements: list[dict]) -> Iterator[dict]:
+        for element in elements:
+            yield element
+            yield from walk(element.get("children", []))
+
+    tree = server.ask("ui_tree")
+    found = [element for canvas in tree["canvases"] for element in walk(canvas["elements"]) if element["name"] == label]
+    check(len(found) == 1, f"ui_tree shows no one element {label!r}: {tree}")
+    return found[0].get("text", "")
+
+
+def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
+    """Presses the button and then its key, each in a play of its own (a Stop forgets the variable), and turns the look script."""
+    playing = recipes["playing"]
+
+    def start() -> None:
+        playing.run("play", paused=True)
+        playing.run("step")
+        shown = label_text(server, made.label)
+        check(shown == "", f"{made.label!r} shows {shown!r} before anything was pressed")
+
+    def step_and_read(press: str) -> None:
+        playing.run("step")
+        shown = label_text(server, made.label)
+        check(shown == LABEL_SHOWN, f"after {press} the element {made.label!r} shows {shown!r}, not {LABEL_SHOWN!r}")
+
+    start()
+    check_ground(server, playing, recipes["3d-rays-sweeps-and-overlaps"])
+    playing.run("ui_click", {"name": made.button})
+    step_and_read(f"a click of {made.button!r}")
+    playing.run("stop")
+
+    start()
+    playing.run("key_down", {"key": made.key})
+    playing.run("step")
+    playing.run("key_up", {"key": made.key})
+    step_and_read(f"the key {made.key}")
+
+    turned = {"node": LOOK_NODE, "component": "TransformComponent", "path": "rotation"}
+    before = server.ask("scene_get", turned)["value"]
+    playing.run("mouse_move")
+    playing.run("step")
+    after = server.ask("scene_get", turned)["value"]
+    check(before != after, f"a mouse movement did not turn the node of the look script: its rotation stays {after}")
+    playing.run("stop")
+
+
+def check_logs(server: Server) -> None:
+    logged = server.ask("log_since", {"mark": 0, "level": "error"})
+    lines = [line for line in logged["lines"] if NO_3D not in line["message"]]
+    check(not lines and logged["dropped"] == 0, f"the editor logged errors: {lines}, dropped {logged['dropped']}")
+    printed = server.ask("script_log", {"mark": 0})
+    errors = [line for line in printed["lines"] if line["level"] == "error"]
+    check(not errors, f"the scripts logged errors: {errors}")
+
+
+def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
+    for relative, text in ((player_smoke.SCENE_CONFIG, f'name="{made.button}"'), (player_smoke.SCENE_CONFIG, f'name="{made.label}"'),
+                           (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
+                           (Path(made.script), made.source)):
+        path = project / relative
+        check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
+    for relative, recipe in ground.items():
+        check((project / relative).is_file(), f"{recipe}: the project has no {relative}")
+
+
+def check_data_only(package: app_smoke.Package, work: Path) -> None:
+    project = work / "project"
+    print("making a project: running", flush=True)
+    with editor(package, work, []) as server:
+        make_project(server, project)
+    print("filling and playing it: running", flush=True)
+    with editor(package, work, [f"--project={project}"]) as server:
+        recipes = follow(server)
+        made = add_content(recipes)
+        ground = add_ground(server, recipes)
+        check_and_save(recipes)
+        play(server, recipes, made)
+        check_export(recipes)
+        check_logs(server)
+    check_saved(project, made, ground)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--exe", type=Path, required=True, help="a built BagiPlayer with the editor")
+    parser.add_argument("--sealed", action="store_true", help="play the flat package of that build on a friend's environment")
+    args = parser.parse_args(argv)
+    exe = args.exe.expanduser().resolve()
+    if not exe.is_file():
+        print(f"SKIPPED: there is no {exe}")
+        return EXIT_SKIPPED
+
+    checkout = None if args.sealed else player_smoke.checkout_files()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+        work = Path(temp_dir).resolve()  # the editor answers with resolved paths, and /tmp of macOS is a link
+        try:
+            if args.sealed:
+                release = work / "latest.json"
+                release.write_text(json.dumps({"version": "0.0.0", "url": app_smoke.RELEASE_LINK}), encoding="utf-8")
+                package = app_smoke.make_package(exe, work, release.as_uri(), flat=True)
+                before = app_smoke.package_files(package)
+                app_smoke.friend_environment(work)
+                check_data_only(package, work)
+                app_smoke.check_untouched(package, before, "making and playing a project")
+            else:
+                user = work / "user"
+                user.mkdir()
+                os.environ["BAGI_PACKAGE_USER_DIR"] = str(user)
+                os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+                # The program writes its engine.log where it starts, which `running` looks for in the user folder
+                check_data_only(app_smoke.Package(exe.parent, exe, player_smoke.ENGINE_DIR, "", user, bundle=False), work)
+                player_smoke.check_checkout_unchanged(checkout, "making and playing a project")
+        except app_smoke.Skipped as reason:
+            print(f"SKIPPED: {reason}")
+            return EXIT_SKIPPED
+        except (SmokeFailure, AppLaunchError, ControlError, OSError, app_smoke.package_desktop.PackageError,
+                app_smoke.scenes.SceneError) as error:
+            print(f"FAILED: {error}")
+            return EXIT_FAILED
+    print("PASSED")
+    return EXIT_PASSED
+
+
+if __name__ == "__main__":
+    sys.exit(main())
