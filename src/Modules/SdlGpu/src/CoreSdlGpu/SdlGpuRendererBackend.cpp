@@ -42,7 +42,6 @@ namespace BECore {
         constexpr uint32_t kMinimizedSleepMs = 16;
         // The same after a back buffer that could not be made, so that a lasting failure does not log at every frame
         constexpr uint32_t kResizeFailedSleepMs = 100;
-        constexpr const char* kHintEnabled = "1";
         // What a target is cleared with when no Clear() named a colour
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 #if !defined(SDL_PLATFORM_APPLE)

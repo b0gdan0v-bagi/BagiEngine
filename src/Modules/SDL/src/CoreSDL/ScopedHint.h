@@ -1,8 +1,12 @@
 #pragma once
 
+#include <BECore/Types/Types.h>
 #include <SDL3/SDL_hints.h>
 
 namespace BECore {
+
+    /// What turns on an SDL hint that is a switch
+    inline constexpr const char* kHintEnabled = "1";
 
     /// Sets an SDL hint for the length of a scope and puts the previous value back
     class ScopedHint {

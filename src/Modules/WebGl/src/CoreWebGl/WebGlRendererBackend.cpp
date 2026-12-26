@@ -177,7 +177,7 @@ void main() {
 
     bool WebGlRendererBackend::StartVideo() {
         // Read only when this call starts the subsystem: an offscreen run shows nothing, so the display may sleep
-        const ScopedHint screenSaver(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+        const ScopedHint screenSaver(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, kHintEnabled);
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             LOG_ERROR("WebGlRendererBackend: cannot start the video system: {}", SDL_GetError());
             return false;

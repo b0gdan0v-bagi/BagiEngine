@@ -11,6 +11,7 @@
 #include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
 #include <CoreSDL/SDLWindowFile.h>
+#include <CoreSDL/ScopedHint.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SDLEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
@@ -25,7 +26,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kHeadlessVideoDriver = "dummy";
-        constexpr const char* kHintEnabled = "1";
         constexpr int kOffscreenPosition = -16000;  // beyond any arrangement of displays
 
         // Here and not in a file of its own: a test executable links the module as a plain library, and only the objects it names are kept
