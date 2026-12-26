@@ -330,12 +330,22 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def model_check(source: str) -> dict[str, Any]:
-        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
+        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, levels, warnings}}; imports nothing.
 
         source: the absolute path of the file on this machine, or a virtual path of the app (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
         """
         return call("model_check", {"source": source})
 
+    @reports_refusals
+    def model_make_lods(path: str, levels: int | None = None, ratios: list[float] | None = None, screenSizes: list[float] | None = None) -> dict[str, Any]:
+        """Writes levels of detail into a .glb of the app's assets/ in place and reloads it: {path, levels: [{triangles, screenSize}], warnings}.
+
+        path: the virtual path of a .glb under assets/, the app's own file. levels: counting the full model, 1 to 6, default 3; 1 removes the levels made here. ratios: triangles of each level after the
+        first as a share of the full model's, default [0.4, 0.16]. screenSizes: one per level, the share of the picture's height down to which it is drawn, default [0.25, 0.125, 0].
+        """
+        return call("model_make_lods", bagi_mcp.given(path=path, levels=levels, ratios=ratios, screenSizes=screenSizes))
+
+    @reports_refusals
     @reports_refusals
     def terrain_edit(
         path: str,
@@ -380,6 +390,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         "asset_make": asset_make,
         "asset_delete": asset_delete,
         "model_check": model_check,
+        "model_make_lods": model_make_lods,
         "terrain_edit": terrain_edit,
         "terrain_paint": terrain_paint,
     }

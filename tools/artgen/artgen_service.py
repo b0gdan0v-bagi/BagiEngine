@@ -92,6 +92,12 @@ def check_request(request):
             f"the preset '{request.preset.name}' asks for a cleanup in Blender and none is found: "
             f"pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json"
         )
+    lods = (request.preset.cleanup or {}).get("lods")
+    if lods is not None and artgen_model.asks_for_levels(lods) and not request.engine_program:
+        raise RequestError(
+            f"the preset '{request.preset.name}' asks for levels of detail and there is no engine program to make them: "
+            f"pass --engine or set \"{artgen_model.ENGINE_SETTING}\" in tools/artgen/local.json"
+        )
     if request.extra:
         if request.preset.kind == artgen_preset.KIND_MODEL:
             raise RequestError("extra is for an image: a model is not made again when its check fails")
@@ -147,9 +153,10 @@ def prepare_reference(request):
 
 
 def clean_variant(request, raw_bytes, raw_path, path):
-    """Writes the generator's model as `raw_path` and cleans it into `path` (artgen_blender.py); the `cleanup` record of the
-    provenance: {"ok", the script's report or "error", "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of
-    the run: the raw bytes are written as the variant itself, so what was waited or paid for is kept."""
+    """Writes the generator's model as `raw_path`, cleans it into `path` (artgen_blender.py) and has the engine make its levels of
+    detail there (artgen_model.py); the `cleanup` record of the provenance: {"ok", the script's report or "error", "lods",
+    "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of the run: the raw bytes are written as the variant
+    itself, so what was waited or paid for is kept. So are failing levels: the variant stays without them."""
     raw_path.write_bytes(raw_bytes)
     raw = artgen_blender.raw_record(raw_path.name, raw_bytes)
     answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"),
@@ -157,7 +164,11 @@ def clean_variant(request, raw_bytes, raw_path, path):
     if not answer["ok"]:
         path.write_bytes(raw_bytes)
         return {"ok": False, "error": answer["error"], "raw": raw}
-    return {**answer["report"], "raw": raw}
+    record = {**answer["report"], "raw": raw}
+    lods = artgen_model.cleanup_lods(request.engine_program, path, request.preset.cleanup.get("lods"))
+    if lods is not None:
+        record["lods"] = lods
+    return record
 
 
 def job_of(preset, subject, references=(), file_prefix="artgen"):

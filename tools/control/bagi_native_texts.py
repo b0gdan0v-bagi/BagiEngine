@@ -13,7 +13,6 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-CHILD_INDEX = "child position; none: last"
 TREE_LIMIT = "1 to 5000, default 500"
 LIST_PATH = "ends at the list: elements, elements[0].children"
 DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
@@ -68,11 +67,11 @@ TEXTS: dict[str, Text] = {
     "scene_set_node": Text("Sets a node's draw layer; higher draws above."),
     "scene_add_node": Text(
         "Adds a node; without `parent`, below the scene root.",
-        {"index": CHILD_INDEX, "components": "as in scene_snapshot"},
+        {"components": "as in scene_snapshot"},
         next="scene_set changes a field, scene_add_component adds one more component.",
     ),
     "scene_remove_node": Text("Removes a node and what is below it."),
-    "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
+    "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root"}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a subtree as '<name> (copy)'; `node` is its path.",
@@ -91,10 +90,7 @@ TEXTS: dict[str, Text] = {
         {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
         next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
-    "scene_list_remove": Text(
-        "Removes an element of a component's list.",
-        {"at": "position from 0"},
-    ),
+    "scene_list_remove": Text("Removes an element of a component's list."),
     "scene_snapshot": Text(
         "Reads a node and all below as exact JSON, for scene_put.",
         {"node": "none: the scene root", "depth": "0: the node alone; none: all"},
@@ -105,7 +101,6 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_import_layout": Text(
         "Makes or updates a layout .glb's nodes by name; read `skipped`.",
-        {"file": "assets/... path"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
@@ -152,7 +147,7 @@ TEXTS: dict[str, Text] = {
     "describe_type": Text("Describes a type: bases, fields, ranges.", {"fields": "methods, allEvents, derived, help, example"}),
     "editor_state": Text("Lists the editor's documents and unsaved changes."),
     "script_list": Text("Lists the Luau script files."),
-    "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
+    "script_read": Text("Reads a Luau script file."),
     "script_write": Text(
         'Writes a Luau script, with no undo; first guide("scripts") and script_guide.',
         {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
@@ -168,7 +163,7 @@ TEXTS: dict[str, Text] = {
     ),
     "asset_import": Text(
         "Copies a picture, sound, font, model or .r16 into assets/; never replaces a file.",
-        {"source": "absolute path", "folder": "under assets/", "name": "without extension"},
+        {"source": "absolute path"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
@@ -179,6 +174,7 @@ TEXTS: dict[str, Text] = {
         "Deletes an assets/ file for good: only one you made or were told to remove.",
     ),
     "model_check": Text("Checks a .glb as import would.", {"source": "absolute path, or assets/..."}),
+    "model_make_lods": Text("Writes levels of detail into an assets/ .glb.", {"levels": "1 removes them"}),
     "terrain_edit": Text(
         "Reshapes a .r16 by `ops`, or `undo`; first guide(\"tools\").",
         {"ops": "{op: level|noise|hill|flat|road, ...}", "tile_size": "{x,y}"},
@@ -189,11 +185,10 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
-        {"query": "words of a row's label", "id": "one row, read in full"},
+        {"query": "words of a row's label"},
     ),
     "editor_command": Text(
         "Runs a command row as a click; `ran` means sent, not changed. Long: `job`.",
-        {"argument": "if the row takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),

@@ -9,6 +9,8 @@
 namespace BECore {
 
     inline constexpr StringView kGltfLodExtension = "MSFT_lod";
+    /// The member of a node's `extras` that gives the screen sizes of its levels
+    inline constexpr StringView kGltfCoverageKey = "MSFT_screencoverage";
 
     /// The screen size level 0 is drawn down to when the file names none
     inline constexpr float kDefaultLodScreenSize = 0.25f;
