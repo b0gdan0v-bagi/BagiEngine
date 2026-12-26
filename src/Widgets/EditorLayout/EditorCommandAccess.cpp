@@ -11,6 +11,8 @@ namespace BECore {
         constexpr StringView kTerminalReason = "The terminal and the chat windows run any program of the person's machine.";
         constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
+        constexpr StringView kGpuSignInReason = "Signing in to the person's GPU machine is theirs: the token comes from their clipboard.";
+
         constexpr AgentDenial kDenials[] = {
             {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
             {"mcpConnect.copySetup", "It issues a token of a client, which only the person hands out."},
@@ -20,6 +22,8 @@ namespace BECore {
             {"todo.entries.startAgent", "It starts a chat in the terminal, which runs any program of the person's machine."},
             {"help.updateApp", kSelfUpdateReason},
             {"help.cancelUpdate", kSelfUpdateReason},
+            {"artgen.pasteToken", kGpuSignInReason},
+            {"artgen.signOut", kGpuSignInReason},
         };
 
         constexpr StringView kOtherProjectClosing = "The editor restarts on the other project, and its chats and a running export end.";

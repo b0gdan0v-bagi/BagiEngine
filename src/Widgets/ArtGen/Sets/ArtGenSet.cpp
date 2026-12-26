@@ -579,6 +579,9 @@ namespace BECore {
         if (state) {
             writer.Member("state", *state);
         }
+        if (set.target == ArtGenTarget::Gpu) {
+            writer.Member("target", kArtGenGpuProvider);
+        }
         writer.EndObject();
     }
 
@@ -692,6 +695,17 @@ namespace BECore {
                 return std::unexpected(Format("manifest: 'atlas' '{}' is not a valid atlas group name", *group));
             }
             set.atlas = std::move(*group);
+        }
+        // Written only for a set of "My GPU machine", so the key is additive too
+        if (FindGiven(manifest, "target")) {
+            auto target = RequireString(manifest, "target", top);
+            if (!target) {
+                return std::unexpected(target.error());
+            }
+            if (StringView(*target) != kArtGenGpuProvider) {
+                return std::unexpected(Format("manifest: 'target' '{}' is not known to this editor", *target));
+            }
+            set.target = ArtGenTarget::Gpu;
         }
         return set;
     }

@@ -10,6 +10,8 @@ import pytest
 import bagi_mcp_tools
 from bagi_mcp_tools import (
     APP_TOOLS,
+    ART_TOOLS,
+    ART_WRITE_TOOLS,
     CONTENT_TOOLS,
     DENIED_BUILT_INS,
     GROUP_ENDING_TOOLS,
@@ -99,6 +101,7 @@ def test_every_method_of_the_editors_write_gate_that_is_a_content_tool_is_a_scen
     gate = set(re.findall(r'"([a-z_]+)"', body[: body.index("};")]))
     assert gate, "the list was not found: the test needs an update"
     assert (gate & set(CONTENT_TOOLS)) <= set(SCENE_WRITE_TOOLS), sorted((gate & set(CONTENT_TOOLS)) - set(SCENE_WRITE_TOOLS))
+    assert gate & set(ART_TOOLS) == set(ART_WRITE_TOOLS)
 
 
 def test_a_script_file_is_no_scene_write_and_ends_no_group():
@@ -129,8 +132,9 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
         "play", "stop", "step", "state_dump", "state_load", "status", "frame_stats", "script_profile", "script_state", "screenshot", "audio_state", "audio_set", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "drag_at", "scene_click", "scene_pick",
         "key_down", "key_up", "input_action", "mouse_move", "input_play", "input_state", "log_mark", "log_since",
     )  # fmt: skip
+    art = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept")
     changes = ("editor_changes", "editor_change_settle")
-    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + run + GUIDE_TOOLS + ("howto",)
+    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + changes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
     assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
 

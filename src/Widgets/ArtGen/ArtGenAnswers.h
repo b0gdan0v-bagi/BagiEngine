@@ -356,10 +356,39 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<double> total;
     };
 
-    /// The `run` of `artgen_state`: no `seed` when the request drew none, no `reference` without one, no `maxCost` and no `cost` without them
+    /// The order of the project on "My GPU machine": the one on its way, else the last one that ended
+    struct ArtGenGpuOrderAnswer {
+        BE_CLASS(ArtGenGpuOrderAnswer)
+
+        BE_REFLECT_FIELD Optional<int32_t> ahead;
+        BE_REFLECT_FIELD bool cancelRequested = false;
+        BE_REFLECT_FIELD String error;
+        BE_REFLECT_FIELD String id;
+        BE_REFLECT_FIELD String note;
+        BE_REFLECT_FIELD Optional<int32_t> percent;
+        BE_REFLECT_FIELD String phase;
+        BE_REFLECT_FIELD uint32_t skippedFiles = 0;
+    };
+
+    /// The `gpu` of `artgen_state`. No token: `url` is the address signed in to, absent while signed out
+    struct ArtGenGpuStateAnswer {
+        BE_CLASS(ArtGenGpuStateAnswer)
+
+        BE_REFLECT_FIELD String machine;
+        BE_REFLECT_FIELD String machineNote;
+        BE_REFLECT_FIELD String notice;
+        BE_REFLECT_FIELD Optional<ArtGenGpuOrderAnswer> order;
+        BE_REFLECT_FIELD String reason;
+        BE_REFLECT_FIELD String state;
+        BE_REFLECT_FIELD Optional<String> url;
+    };
+
+    /// The `run` of `artgen_state`: no `seed` when the request drew none, no `reference` without one, no `maxCost` and no `cost` without them;
+    /// `target`, `ahead`, `percent` and `note` only of a run on "My GPU machine"
     struct ArtGenRunAnswer {
         BE_CLASS(ArtGenRunAnswer)
 
+        BE_REFLECT_FIELD Optional<int32_t> ahead;
         BE_REFLECT_FIELD bool cancelRequested = false;
         BE_REFLECT_FIELD Optional<ArtGenCostAnswer> cost;
         BE_REFLECT_FIELD int32_t count = 0;
@@ -368,6 +397,8 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t id = 0;
         BE_REFLECT_FIELD int32_t image = 0;
         BE_REFLECT_FIELD Optional<double> maxCost;
+        BE_REFLECT_FIELD Optional<String> note;
+        BE_REFLECT_FIELD Optional<int32_t> percent;
         BE_REFLECT_FIELD String preset;
         BE_REFLECT_FIELD Optional<ArtGenReferenceAnswer> reference;
         BE_REFLECT_FIELD Optional<int64_t> seed;
@@ -375,6 +406,7 @@ namespace BECore {
         BE_REFLECT_FIELD int32_t step = 0;
         BE_REFLECT_FIELD int32_t steps = 0;
         BE_REFLECT_FIELD String subject;
+        BE_REFLECT_FIELD Optional<String> target;
         BE_REFLECT_FIELD Vector<ArtGenVariantAnswer> variants;
     };
 
@@ -435,6 +467,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArtGenReferenceAnswer> reference;
         BE_REFLECT_FIELD int64_t seed = 0;
         BE_REFLECT_FIELD String state;
+        BE_REFLECT_FIELD Optional<String> target;
     };
 
     /// `artgen_state`: the art generation service as the editor sees it, the run in work, the setup action and a summary of each set
@@ -442,10 +475,12 @@ namespace BECore {
         BE_CLASS(ArtGenStateAnswer)
 
         BE_REFLECT_FIELD String appRoot;
+        BE_REFLECT_FIELD Optional<ArtGenGpuStateAnswer> gpu;
         BE_REFLECT_FIELD ArtGenRunAnswer run;
         BE_REFLECT_FIELD ArtGenServiceAnswer service;
         BE_REFLECT_FIELD Vector<ArtGenSetSummaryAnswer> sets;
         BE_REFLECT_FIELD ArtGenSetupAnswer setup;
+        BE_REFLECT_FIELD Optional<String> target;
     };
 
 }  // namespace BECore

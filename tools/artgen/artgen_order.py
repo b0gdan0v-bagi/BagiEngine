@@ -18,12 +18,13 @@ import artgen_ci
 import artgen_comfyui
 import artgen_preset
 import artgen_reference
+import artgen_service
 import artgen_store
 
 # The first line of the order's own text; what is above it is the title of the todo entry it travelled in
 MARKER = re.compile(r"artgen-order:[ \t]*([0-9]+)")
 VERSION = 1
-ORDER_KEYS = ("app", "preset", "subject", "subjects", "presets", "workflows", "files")
+ORDER_KEYS = ("app", "preset", "subject", "subjects", "seed", "presets", "workflows", "files")
 OBJECT_KEYS = ("name", "text", "preset")
 WORKFLOW_KEYS = ("graph", "inputs")
 MAX_PRESETS = 32
@@ -71,6 +72,7 @@ class Order:
     presets: dict  # name -> preset JSON
     workflows: dict  # name -> (graph, inputs)
     files: dict  # path -> bytes
+    seed: "int | None" = None  # the first seed of the run when the run is given none
 
 
 def _lines(text):
@@ -353,6 +355,9 @@ def parse_order(text):
         raise OrderError(f"\"app\" must be 1 to 40 of A-Z a-z 0-9 _ -, no Windows device and not '{artgen_store.INBOX}', not {app!r}")
     preset = _name(data.get("preset"), "\"preset\"")
     items = _items(data)
+    seed = data.get("seed")
+    if "seed" in data and not (type(seed) is int and 0 <= seed < artgen_service.SEED_LIMIT):
+        raise OrderError(f"\"seed\" must be a non-negative integer below 2**63, not {seed!r}")
     files = _files(data)
     presets = _named(data, "presets", MAX_PRESETS)
     for name, content in presets.items():
@@ -361,7 +366,7 @@ def parse_order(text):
     node_types = _node_types()
     for name, content in workflows.items():
         _check_workflow(name, content, node_types)
-    return Order(app, preset, items, presets, {name: (content["graph"], content["inputs"]) for name, content in workflows.items()}, files)
+    return Order(app, preset, items, presets, {name: (content["graph"], content["inputs"]) for name, content in workflows.items()}, files, seed)
 
 
 def _json_bytes(value):

@@ -77,6 +77,12 @@ namespace BECore {
         [[nodiscard]] bool operator==(const ArtGenSetProcessing&) const = default;
     };
 
+    /// Where a comfyui preset runs: the generation service on this computer, or "My GPU machine" (Gpu/CLAUDE.md)
+    CORE_ENUM(ArtGenTarget, uint8_t, Service, Gpu)
+
+    /// The name "My GPU machine" goes by beside the providers; a preset file never holds it
+    inline constexpr StringView kArtGenGpuProvider = "gpu";
+
     /// A named batch: one preset applied to a list of subjects, one job per subject, all with the same first seed so the style matches.
     /// Plain data over the manifest; the session runs it, the store keeps it (Sets/CLAUDE.md)
     struct ArtGenSet {
@@ -93,6 +99,7 @@ namespace BECore {
         Optional<ArtGenSetProcessing> processing;  // an image set: none until the first Accept all (or for good, see IsLegacyAccepted)
         Optional<ArtGenReference> reference;       // the picture every job's run is given (a style source); none: the preset's own `reference` applies
         String atlas;                              // an image set: the atlas group its sprites join and are packed into; empty: loose PNGs
+        ArtGenTarget target = ArtGenTarget::Service;
     };
 
     /// The set name or job name from a subject: "White Knight!" -> "white_knight". Lowercase letters and digits, one `_` between words,

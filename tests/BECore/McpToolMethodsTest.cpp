@@ -1,4 +1,4 @@
-// Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
+// Every tool of the MCP table is a method the editor registers. A file of its own: some of them come from editor widgets.
 
 #include <Apps/StateDumpControl.h>
 #include <BECore/Audio/AudioControl.h>
@@ -37,6 +37,7 @@
 #include <Common/EngineEnvironment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/AssetInspector/TerrainFilesControl.h>
@@ -63,6 +64,7 @@ namespace BECore::Tests {
         ViewportCaptureSlot viewport;
         AudioManager audio;
         AgentChanges changes;
+        ArtGenSession artGen;
         ControlService service;
         const auto scene = []() -> Scene* { return nullptr; };
         const auto editor = [] { return true; };
@@ -102,6 +104,7 @@ namespace BECore::Tests {
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
         RegisterTerrainFilesControl(service, *assets);
+        artGen.RegisterControl(service);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {

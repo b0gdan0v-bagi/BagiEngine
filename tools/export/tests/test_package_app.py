@@ -130,6 +130,17 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
     }
 
 
+def test_the_editors_app_carries_the_art_starters_and_no_script_of_the_pipeline(tmp_path):
+    game = MacGame(tmp_path)
+    for name in ("presets/sprite.json", "workflows/base.json", "workflows/base.inputs.json", "workflows/CLAUDE.md", "artgen_bridge.py"):
+        write(game.engine_root / "tools" / "artgen" / name)
+
+    out = make(game, tmp_path / "out")
+
+    assert files_of(out / "BagiEngine.app/Contents/Resources/content/engine/tools") == {
+        "artgen/presets/sprite.json", "artgen/workflows/base.json", "artgen/workflows/base.inputs.json"}
+
+
 def test_an_editor_app_with_a_page_has_its_own_bundle_id():
     assert package_app.editor_bundle_id("BagiDemo") == "dev.bagi.demoeditor"
     assert package_app.editor_bundle_id("BagiPlayer") == "dev.bagi.editor"

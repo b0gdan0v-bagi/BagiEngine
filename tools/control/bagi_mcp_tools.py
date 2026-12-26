@@ -101,6 +101,13 @@ JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 # Editor-only: the gateway serves no such method
 ASSET_TOOLS = ("asset_list", "asset_import", "asset_make", "asset_delete", "model_check", "model_make_lods", "terrain_edit", "terrain_paint")
 
+# Art from the owner's GPU machine or the art service, control methods of the same names (`control-artgen-api.md`), registered by the Generate panel's
+# model. Editor-only: the gateway serves no art. Signing in has no method, so it stays the person's
+ART_TOOLS = ("artgen_state", "artgen_generate", "artgen_cancel", "artgen_accept")
+
+# Those of ART_TOOLS that write what an edit group covers (a node's sprite, clip or model under `useOnSelected`), so the table marks them `writes`
+ART_WRITE_TOOLS = ("artgen_accept",)
+
 # Playing, saving and loading a moment of it, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
 EDITOR_RUN_TOOLS = (
@@ -162,6 +169,7 @@ APP_TOOLS = (
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS
+    + ART_TOOLS
     + EDITOR_RUN_TOOLS
     + GUIDE_TOOLS
     + HOWTO_TOOLS

@@ -1,0 +1,3 @@
+subjects:
+- gem_red: a red gem
+- gem_blue [sprite]: a blue   gem

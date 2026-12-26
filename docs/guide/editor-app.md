@@ -271,6 +271,20 @@ python3 tools/export/export.py build --project tools/player/projects/sample --co
 
 The app lands in the same folder, and what is said above about your key, touch and the settings holds for it too. The key is made on the computer that runs this command, so keep to one computer or copy the key's folder. Put the app on a phone by copying the file, as above, or with `adb`, which Google also gives as a small download of its own, [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). After an update of the engine the old player file is refused, and somebody makes a new one.
 
+## 7. Order art from your GPU machine
+
+The **Generate** panel can order pictures, sounds and 3D models from a PC of yours that runs ComfyUI, with no Python on this computer. It needs a server between the two, which takes the order and gives it to the PC. The package does not bring one: ask whoever runs your machine for the server's address and a token of yours. The editor is only tried against a stand-in server, not yet against a real one.
+
+Sign in once. Only you do this; an agent cannot.
+
+1. Open your project, then **Assets**, then **Generate Art**.
+2. Type the server's address into **Server**. It starts with `https://`, and may have a port. `http://` works only for a server on this computer.
+3. Copy your token, then press **Paste token**. The token is never shown. It stays in a file of the editor's own folder that only you can read, not in your project.
+
+Then pick a preset, type what you want into the subject field and press **Generate**. The panel shows your place in the queue and the progress, and **Cancel** stops the order. A machine that is off keeps your order until it is on. Pick the variant you like and accept it: it becomes a file of your project, in `assets/artgen`. You can close the editor while you wait: it finds the order again when you open the project.
+
+**Sign out** forgets the token. An agent you connected (step 5) can order, follow, cancel and accept for you once you have signed in: ask it, for example, "make me a sprite of a red apple".
+
 ## Update it
 
 When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
@@ -301,7 +315,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - A shader that your project adds is not compiled: the package has no shader tools.
 - The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
-- The **Generate** panel is not there: it needs Python.
+- The **Generate** panel orders only from your own GPU machine, behind a server ([step 7](#7-order-art-from-your-gpu-machine)). A generator on this computer and the paid ones need Python and the sources of the engine.
 - The Windows editor and the demo's editor app have no **Export**, and their **Build** menu says why.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

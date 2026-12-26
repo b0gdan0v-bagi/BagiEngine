@@ -18,6 +18,7 @@
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
 #include <cmath>
@@ -230,20 +231,24 @@ namespace BECore {
         service.RegisterHandler("artgen_state", [this](ControlCall& call) { call.ReplyObject(BuildState()); });
         RegisterSetControl(service);
 
-        service.DescribeMethod("artgen_generate",
-                               ControlMethodInfo{"Asks the art generation service for images of a style preset of the app (the Generate panel's button)",
-                                                 {ControlParamInfo{"preset", "string|object", true, "a preset name (the app's, else the engine's starter), or a preset object (a draft)"},
-                                                  ControlParamInfo{"presetName", "string", false, "with a draft: the name it is shown under"},
-                                                  ControlParamInfo{"subject", "string", false,
-                                                                   "what to draw; replaces {subject} in the preset's prompt. Required, except with a 'source' reference: then the picture's file "
-                                                                   "name when missing"},
-                                                  ControlParamInfo{"count", "integer", false, "images, 1 to 16 (default 4)"},
-                                                  ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
-                                                  ControlParamInfo{"reference", "object", false,
-                                                                   "a picture the images start from: {mode (init), image (a path relative to the app root, or absolute), weight (0 to 1, how "
-                                                                   "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference. For a model preset: {mode "
-                                                                   "(source), image}, the picture the model is made from, without a weight"},
-                                                  ControlParamInfo{"maxCost", "number", false, "USD this run may spend on a paid provider at most; it can only lower the service's limit of a run"}}});
+        service.DescribeMethod(
+            "artgen_generate",
+            ControlMethodInfo{
+                "Asks the art generation service for images of a style preset of the app (the Generate panel's button)",
+                {ControlParamInfo{"preset", "string|object", true, "a preset name (the app's, else the engine's starter), or a preset object (a draft)"},
+                 ControlParamInfo{"presetName", "string", false, "with a draft: the name it is shown under"},
+                 ControlParamInfo{"subject", "string", false,
+                                  "what to draw; replaces {subject} in the preset's prompt. Required, except with a 'source' reference: then the picture's file "
+                                  "name when missing"},
+                 ControlParamInfo{"count", "integer", false, "images, 1 to 16 (default 4)"}, ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
+                 ControlParamInfo{"reference", "object", false,
+                                  "a picture the images start from: {mode (init), image (a path relative to the app root, or absolute), weight (0 to 1, how "
+                                  "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference. For a model preset: {mode "
+                                  "(source), image}, the picture the model is made from, without a weight"},
+                 ControlParamInfo{"maxCost", "number", false, "USD this run may spend on a paid provider at most; it can only lower the service's limit of a run"},
+                 ControlParamInfo{"provider", "string", false,
+                                  "where a comfyui preset runs: \"gpu\" (My GPU machine, signed in to in the panel) or \"comfyui\" (the generation service on this computer); "
+                                  "missing takes the panel's choice"}}});
         service.DescribeMethod(
             "artgen_accept",
             ControlMethodInfo{
@@ -262,11 +267,14 @@ namespace BECore {
                  ControlParamInfo{"useOnSelected", "boolean", false, "also put it on the node selected in the scene editor"}}});
         service.DescribeMethod(
             "artgen_cancel",
-            ControlMethodInfo{"Stops the run of the art generation service (a set's running job; the set goes on); the images made stay. With job or set, cancels that job, or every job of the set",
-                              {ControlParamInfo{"job", "string", false, "a job of a set: cancel it (a pending one at once, the running one through the service)"},
-                               ControlParamInfo{"set", "string", false, "the set of the job (default: the only active set that has the job), or with all the set to cancel"},
-                               ControlParamInfo{"all", "boolean", false, "with set: cancel every pending job and the running one"}}});
-        service.DescribeMethod("artgen_state", ControlMethodInfo{"The art generation service as the editor sees it, the current run with its images, and a summary of each set", {}, /*quiet=*/true});
+            ControlMethodInfo{
+                "Stops the run (of the art generation service or an order on My GPU machine; of a set the running job, the set goes on); the images made stay. With job or set, cancels that job, or "
+                "every job of the set",
+                {ControlParamInfo{"job", "string", false, "a job of a set: cancel it (a pending one at once, the running one through the service)"},
+                 ControlParamInfo{"set", "string", false, "the set of the job (default: the only active set that has the job), or with all the set to cancel"},
+                 ControlParamInfo{"all", "boolean", false, "with set: cancel every pending job and the running one"}}});
+        service.DescribeMethod(
+            "artgen_state", ControlMethodInfo{"The art generation service and My GPU machine as the editor sees them, the current run with its images, and a summary of each set", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_setup", ControlMethodInfo{"Asks the art generation service to plan, install, start or stop its generator (the panel's Set up / Start / Stop)",
                                                                  {ControlParamInfo{"action", "string", true, "Plan, Install, Start, Stop, or cancel (an install in work)"}}});
         Register<&ArtGenSession::HandleSavePreset>(service, *this, "artgen_save_preset");
@@ -286,21 +294,21 @@ namespace BECore {
     }
 
     std::expected<uint32_t, String> ArtGenSession::Request(StringView preset, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants, Optional<ArtGenReference> reference,
-                                                           Optional<double> maxCost) {
+                                                           Optional<double> maxCost, Optional<ArtGenTarget> target) {
         for (const auto& known : _status.presets) {
             if (StringView(known.name) == preset && !known.error.empty()) {
                 return std::unexpected(Format("the preset '{}' is broken: {}", preset, known.error));
             }
         }
-        return Queue(preset, String(), subject, count, seed, keepVariants, std::move(reference), maxCost);
+        return Queue(preset, String(), subject, count, seed, keepVariants, std::move(reference), maxCost, target);
     }
 
     std::expected<uint32_t, String> ArtGenSession::RequestDraft(StringView name, StringView presetText, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants,
-                                                                Optional<ArtGenReference> reference, Optional<double> maxCost) {
+                                                                Optional<ArtGenReference> reference, Optional<double> maxCost, Optional<ArtGenTarget> target) {
         if (auto shape = CheckArtGenPresetText(presetText); !shape) {
             return std::unexpected(Format("the draft is not a preset: {}", shape.error()));
         }
-        return Queue(name.empty() ? StringView("draft") : name, String(presetText), subject, count, seed, keepVariants, std::move(reference), maxCost);
+        return Queue(name.empty() ? StringView("draft") : name, String(presetText), subject, count, seed, keepVariants, std::move(reference), maxCost, target);
     }
 
     void ArtGenSession::SetReferenceSlot(ArtGenReference reference) {
@@ -318,16 +326,38 @@ namespace BECore {
         }
     }
 
+    std::expected<ArtGenTarget, String> ArtGenSession::TargetFor(Optional<ArtGenTarget> asked, StringView provider) const {
+        const bool comfy = provider == kArtGenDefaultProvider;
+        if (!asked) {
+            return comfy && GetTarget() == ArtGenTarget::Gpu ? ArtGenTarget::Gpu : ArtGenTarget::Service;
+        }
+        if (*asked == ArtGenTarget::Gpu) {
+            if (!_gpu) {
+                return std::unexpected(String("My GPU machine is not available here"));
+            }
+            if (!comfy) {
+                return std::unexpected(Format("only a comfyui preset runs on My GPU machine, not one of '{}'", provider));
+            }
+        }
+        return *asked;
+    }
+
     std::expected<uint32_t, String> ArtGenSession::Queue(StringView preset, String presetData, StringView subject, int32_t count, Optional<int64_t> seed, bool keepVariants,
-                                                         Optional<ArtGenReference> reference, Optional<double> maxCost) {
+                                                         Optional<ArtGenReference> reference, Optional<double> maxCost, Optional<ArtGenTarget> asked) {
+        // First: the order that lies with the project is the run in work
+        BindGpuProject();
         if (IsBusy()) {
             return std::unexpected(String("a run is in work; cancel it or wait"));
         }
-        if (IsSetupBusy()) {
-            return std::unexpected(String("the generator is being set up; wait for it"));
-        }
         if (preset.empty()) {
             return std::unexpected(String("no preset"));
+        }
+        const auto target = TargetFor(asked, StringView(ProviderOfPreset(StringView(presetData), preset)));
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (*target == ArtGenTarget::Service && IsSetupBusy()) {
+            return std::unexpected(String("the generator is being set up; wait for it"));
         }
         if (count < 1 || count > kMaxCount) {
             return std::unexpected(Format("count must be 1 to {}", kMaxCount));
@@ -338,33 +368,43 @@ namespace BECore {
         if (maxCost && !(std::isfinite(*maxCost) && *maxCost >= 0.0)) {
             return std::unexpected(String("maxCost must be a number of USD, 0 or more"));
         }
-        // The variants of a set's job belong to its row in the manifest, so the next single run does not carry them
-        Vector<ArtGenVariant> kept;
-        if (keepVariants && _run.setName.empty()) {
-            kept = std::move(_run.variants);
-        }
-        _run = ArtGenRun{};
-        _run.variants = std::move(kept);
-        _run.keptVariants = static_cast<int32_t>(_run.variants.size());
-        _run.id = _nextId++;
-        _run.state = ArtGenRunState::Queued;
-        _run.preset = String(preset);
-        _run.presetData = std::move(presetData);
-        _run.subject = String(subject);
+        ArtGenRun next;
+        next.id = _nextId++;
+        next.state = ArtGenRunState::Queued;
+        next.preset = String(preset);
+        next.presetData = std::move(presetData);
+        next.subject = String(subject);
         // A run from a picture needs no text, but its files and the Accept field are named after the subject
-        if (_run.subject.empty() && reference && StringView(reference->mode) == kArtGenReferenceSourceMode) {
-            _run.subject = String(PathStem(ArtGenReferenceFileName(StringView(reference->image))));
+        if (next.subject.empty() && reference && StringView(reference->mode) == kArtGenReferenceSourceMode) {
+            next.subject = String(PathStem(ArtGenReferenceFileName(StringView(reference->image))));
         }
-        _run.count = count;
-        _run.seed = seed;
-        _run.reference = std::move(reference);
-        _run.maxCost = maxCost;
+        next.count = count;
+        next.seed = seed;
+        next.reference = std::move(reference);
+        next.maxCost = maxCost;
+        next.target = *target;
+        // Before the last run is replaced: a refused order leaves it as it was
+        if (next.target == ArtGenTarget::Gpu) {
+            if (auto sent = SubmitGpuRun(next, false); !sent) {
+                return std::unexpected(sent.error());
+            }
+        }
+        // The variants of a set's job belong to its row in the manifest, so the next single run does not carry them
+        if (keepVariants && _run.setName.empty()) {
+            next.variants = std::move(_run.variants);
+        }
+        next.keptVariants = static_cast<int32_t>(next.variants.size());
+        _run = std::move(next);
         ++_version;
         return _run.id;
     }
 
     void ArtGenSession::Cancel() {
-        if (_run.state == ArtGenRunState::Queued) {
+        if (_run.target == ArtGenTarget::Gpu && IsRunInWork()) {
+            _gpu->client.Cancel();
+            SyncGpuRun();
+            AskGpuFrame();
+        } else if (_run.state == ArtGenRunState::Queued) {
             // The service never saw it: nothing to stop there
             _run.state = ArtGenRunState::Cancelled;
             ++_version;
@@ -422,6 +462,9 @@ namespace BECore {
     }
 
     const ArtGenProvider* ArtGenSession::FindProvider(StringView name) const {
+        if (_gpu && name == kArtGenGpuProvider) {
+            return &_gpu->row;
+        }
         for (const auto& provider : _status.providers) {
             if (StringView(provider.name) == name) {
                 return &provider;
@@ -473,6 +516,7 @@ namespace BECore {
             _status.presets.push_back(std::move(saved));
         }
         _refreshCatalog = true;
+        ReadGpuCatalog();
         ++_version;
         return String(path.View());
     }
@@ -511,6 +555,10 @@ namespace BECore {
     }
 
     bool ArtGenSession::IsProviderReady(StringView name) const {
+        // Needs no service
+        if (name == kArtGenGpuProvider) {
+            return _gpu && StringView(_gpu->row.state) == kGeneratorReady;
+        }
         if (!IsServiceConnected()) {
             return false;
         }
@@ -603,7 +651,7 @@ namespace BECore {
         Optional<uint32_t> setupCancel;
         if (shutdown) {
             // The service exits on this answer and reports nothing more: what it was doing ends here, and it is gone at once
-            if (_run.state == ArtGenRunState::Running) {
+            if (_run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service) {
                 _run.state = ArtGenRunState::Cancelled;
                 _run.step = 0;
                 // Only the running job ends; the others stay Pending and go on when a service polls again
@@ -617,11 +665,12 @@ namespace BECore {
             ++_version;
         } else {
             PumpSets();
-            if (_run.state == ArtGenRunState::Queued) {
+            const bool ours = _run.target == ArtGenTarget::Service;
+            if (ours && _run.state == ArtGenRunState::Queued) {
                 sendRequest = true;
                 _run.state = ArtGenRunState::Running;
                 ++_version;
-            } else if (_run.state == ArtGenRunState::Running && _run.cancelRequested) {
+            } else if (ours && _run.state == ArtGenRunState::Running && _run.cancelRequested) {
                 cancel = _run.id;
             }
             if (_setup.state == ArtGenSetupState::Queued) {
@@ -722,6 +771,9 @@ namespace BECore {
         }
         _catalogPresets.assign(presetsText.data(), presetsText.size());
         _catalogWorkflows.assign(workflowsText.data(), workflowsText.size());
+        if (_gpu) {
+            _gpu->filesListed = false;
+        }
         _status.presets.clear();
         for (const JsonView item : presets.Items()) {
             if (!item.IsObject()) {
@@ -779,7 +831,7 @@ namespace BECore {
 
     ArtGenRun* ArtGenSession::RunOf(JsonView params) {
         const auto id = GetParamInt(params, "id");
-        if (id && _run.state == ArtGenRunState::Running && *id == static_cast<int64_t>(_run.id)) {
+        if (id && _run.state == ArtGenRunState::Running && _run.target == ArtGenTarget::Service && *id == static_cast<int64_t>(_run.id)) {
             return &_run;
         }
         return nullptr;
@@ -920,10 +972,14 @@ namespace BECore {
                 return std::unexpected(InvalidParams("'maxCost' must be a number of USD, 0 or more"));
             }
         }
+        const auto target = ReadTargetParam(params);
+        if (!target) {
+            return std::unexpected(InvalidParams(target.error()));
+        }
         const int32_t clamped = *count > kMaxCount || *count < 0 ? 0 : static_cast<int32_t>(*count);
-        auto id =
-            draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), subject.value_or(String()), clamped, seed, false, std::move(reference), maxCost)
-                  : Request(*preset, subject.value_or(String()), clamped, seed, false, std::move(reference), maxCost);
+        auto id = draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), subject.value_or(String()), clamped, seed, false, std::move(reference),
+                                       maxCost, *target)
+                        : Request(*preset, subject.value_or(String()), clamped, seed, false, std::move(reference), maxCost, *target);
         if (!id) {
             const StringView code = IsBusy() ? kBusyCode : ControlErrors::kInvalidParams;
             return std::unexpected(ControlError{String(code), id.error()});
@@ -1175,6 +1231,14 @@ namespace BECore {
         run.steps = _run.steps;
         run.error = _run.error;
         run.cancelRequested = _run.cancelRequested;
+        if (_run.target == ArtGenTarget::Gpu) {
+            run.target = String(kArtGenGpuProvider);
+            run.ahead = _run.ahead;
+            run.percent = _run.percent;
+            if (!_run.note.empty()) {
+                run.note = _run.note;
+            }
+        }
         for (const auto& variant : _run.variants) {
             ArtGenVariantAnswer item;
             item.seed = variant.seed;
@@ -1208,6 +1272,10 @@ namespace BECore {
 
         state.sets = BuildSetSummaries();
         state.appRoot = _appRoot;
+        if (_gpu) {
+            AddArtGenGpuState(*_gpu, state);
+            state.target = String(GetTarget() == ArtGenTarget::Gpu ? kArtGenGpuProvider : kArtGenDefaultProvider);
+        }
         return state;
     }
 

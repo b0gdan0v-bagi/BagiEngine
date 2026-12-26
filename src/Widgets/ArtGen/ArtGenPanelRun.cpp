@@ -4,6 +4,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 
 namespace BECore {
@@ -17,6 +18,8 @@ namespace BECore {
         constexpr StringView kNothingDrawn = "Nothing is drawn: Accept would refuse this picture";
         constexpr StringView kPlaceholderName = "<name>";
         constexpr size_t kMoreSize = 32;
+        constexpr size_t kStageSize = 96;
+        constexpr StringView kWaitsForService = "Waiting for the service to take the request...";
 
     }  // namespace
 
@@ -187,7 +190,13 @@ namespace BECore {
     bool ArtGenPanelModel::IsGenerateGated() const {
         const ArtGenSession& session = GetSession();
         // With no service a request waits for one, so it is not held here
-        return !_form.IsEmpty() && session.IsServiceConnected() && !session.IsProviderReady(StringView(_form.GetProvider()));
+        if (_form.IsEmpty()) {
+            return false;
+        }
+        if (RunsOnGpu()) {
+            return !session.IsProviderReady(kArtGenGpuProvider);
+        }
+        return session.IsServiceConnected() && !session.IsProviderReady(StringView(_form.GetProvider()));
     }
 
     bool ArtGenPanelModel::HasRunInput() const {
@@ -198,7 +207,8 @@ namespace BECore {
         const ArtGenSession& session = GetSession();
         const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
         const ArtGenReference* sent = _view.run.images && slot ? &*slot : nullptr;
-        const Optional<ArtGenQuote> quote = _form.IsEmpty() ? Optional<ArtGenQuote>() : session.QuoteOfForm(_form, 1, _view.run.count, sent);
+        // "My GPU machine" charges nothing
+        const Optional<ArtGenQuote> quote = _form.IsEmpty() || RunsOnGpu() ? Optional<ArtGenQuote>() : session.QuoteOfForm(_form, 1, _view.run.count, sent);
         const ArtGenSpend* spend = quote ? session.SpendOf(StringView(_form.GetProvider())) : nullptr;
         char text[kArtGenPriceTextSize] = {};
         char spendText[kArtGenPriceTextSize] = {};
@@ -259,7 +269,21 @@ namespace BECore {
         // Before the first file the run says no kind; the preset it was sent with does
         const bool models = view.hasModels || (run.variants.empty() && PresetKind() == kKindModel);
         const char* const noun = models ? "model" : "image";
-        view.progressText = run.state == ArtGenRunState::Running ? Format("{} {} of {}, step {} of {}", noun, made + 1, run.count, run.step, run.steps) : String();
+        const bool gpu = run.target == ArtGenTarget::Gpu;
+        const bool inWork = run.state == ArtGenRunState::Queued || run.state == ArtGenRunState::Running;
+        char stage[kStageSize] = {};
+        if (gpu && inWork) {
+            FormatArtGenGpuStage(session, stage, sizeof(stage));
+        }
+        if (run.state != ArtGenRunState::Running) {
+            view.progressText.clear();
+        } else {
+            view.progressText = gpu ? String(static_cast<const char*>(stage)) : Format("{} {} of {}, step {} of {}", noun, made + 1, run.count, run.step, run.steps);
+        }
+        view.queuedText = String(gpu && run.state == ArtGenRunState::Queued ? StringView(static_cast<const char*>(stage)) : kWaitsForService);
+        // A failed run shows its error as the failure itself
+        view.noteText = !gpu || run.state == ArtGenRunState::Failed ? String() : (inWork ? run.note : run.error);
+        view.hasNote = !view.noteText.empty();
         view.doneText = run.state == ArtGenRunState::Done ? Format("{} {}(s) of \"{}\"", run.variants.size(), noun, run.subject) : String();
         view.failedText = run.state == ArtGenRunState::Failed ? Format("Failed: {}", run.error) : String();
         view.cancelledText = run.state == ArtGenRunState::Cancelled ? Format("Cancelled; {} {}(s) kept", run.variants.size(), noun) : String();

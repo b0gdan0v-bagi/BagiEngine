@@ -1,0 +1,11 @@
+{
+  "prompt": ["6", "text"],
+  "negative": ["7", "text"],
+  "seed": ["3", "seed"],
+  "width": ["5", "width"],
+  "height": ["5", "height"],
+  "steps": ["3", "steps"],
+  "cfg": ["3", "cfg"],
+  "output": "9",
+  "reference": {"init": "flat_guided", "structure": "flat_guided"}
+}

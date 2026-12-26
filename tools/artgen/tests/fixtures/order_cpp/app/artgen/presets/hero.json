@@ -1,0 +1,10 @@
+{
+  "preset": 1,
+  "title": "Hero piece",
+  "workflow": "flat",
+  "prompt": "{subject}, a héros piece / \"flat\"\u007f\u0085",
+  "negative": "blurry\tlow quality",
+  "size": [512, 512],
+  "params": {"steps": 8, "cfg": 2.5},
+  "reference": {"mode": "init", "image": "art/base.png", "weight": 0.5}
+}
