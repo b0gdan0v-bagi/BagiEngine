@@ -14,6 +14,9 @@ namespace BECore {
     struct ColliderTag3D;
     struct PhysicsWorld3DState;
 
+    /// How far past the radius of the walker the reach goes when none is given
+    inline constexpr float kPathReachMarginMetres = 0.5f;
+
     /**
      * @brief PhysicsWorld3D::FindPath() for a walker of the module's own; lengths are in scene units
      * @param walker the tag of the walker's shape, with which only what its layer and mask meet is there; null for no walker

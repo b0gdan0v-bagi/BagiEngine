@@ -12,6 +12,7 @@
 #include <BECore/Types/Types.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Jolt/Character/PhysicsWalk3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 
 /**
@@ -35,6 +36,7 @@ namespace BECore {
         IntrusivePtr<SceneNode> ground;                                   // the node of the collider under it after the last step
         Vec3 velocity;                                                    // reached by the last step, in scene units per second
         float jumpSpeed = 0.0f;                                           // of a Jump() for the next step, in scene units per second; 0 for none
+        PhysicsCharacterWalk3D walk;                                      // while Walking it takes the place of `moveVelocity`
         PhysicsCharacterRefusal refused = PhysicsCharacterRefusal::None;  // why there is no character, and that was logged
         bool stale = true;                                                // fields written since they were checked
         bool noRoom = false;                                              // that the world had no body for it, and that was logged

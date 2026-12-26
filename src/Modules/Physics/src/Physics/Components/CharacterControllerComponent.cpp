@@ -100,6 +100,7 @@ namespace BECore {
         if (!IsEnabled()) {
             return;
         }
+        StopWalk();  // a dump holds no walk
         _heldMotion = static_cast<const CharacterControllerComponent&>(dumped)._heldMotion;
         if (_world3D != nullptr) {
             _world3D->ApplyHeldMotion(*this, {});
@@ -119,6 +120,20 @@ namespace BECore {
         if (_world3D != nullptr) {
             _world3D->Jump(*this, speed, {});
         }
+    }
+
+    bool CharacterControllerComponent::WalkTo(const Vec3& point, const Optional<CharacterWalkOptions>& options) {
+        return _world3D != nullptr && _world3D->WalkTo(*this, point, options ? *options : CharacterWalkOptions{}, {});
+    }
+
+    void CharacterControllerComponent::StopWalk() {
+        if (_world3D != nullptr) {
+            _world3D->StopWalk(*this, {});
+        }
+    }
+
+    CharacterWalkState CharacterControllerComponent::GetWalkState() const {
+        return _world3D != nullptr ? _world3D->FindWalkState(*this, {}) : CharacterWalkState::Idle;
     }
 
     Vec3 CharacterControllerComponent::GetVelocity() const {

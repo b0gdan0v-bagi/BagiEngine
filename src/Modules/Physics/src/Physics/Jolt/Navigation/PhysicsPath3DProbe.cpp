@@ -33,8 +33,6 @@ namespace BECore {
 
         constexpr float kMinCellMetres = 0.1f;
         constexpr float kMaxCellMetres = 4.0f;
-        /// How far past the radius of the walker the default reach goes
-        constexpr float kReachMarginMetres = 0.5f;
         /// What a walker of no step height still gets over, as the padding and the round bottom of a character do
         constexpr float kMinRiseMetres = 0.05f;
         /// The casts start and end this far out, so that a surface exactly at a limit is met
@@ -261,7 +259,7 @@ namespace BECore {
         request.from = start;
         request.to = target;
         request.cell = eastl::clamp(cellSize > 0.0f ? cellSize : body.radius, kMinCellMetres, kMaxCellMetres);
-        request.reach = reach > 0.0f ? reach : body.radius + kReachMarginMetres;
+        request.reach = reach > 0.0f ? reach : body.radius + kPathReachMarginMetres;
         request.maxRise = eastl::max(stepHeight, kMinRiseMetres);
         // Points so near that the steepest slope rises no more than a step from one to the next: a higher ledge shows, a ramp passes
         request.piece = eastl::clamp(request.maxRise / tangent, request.cell / kMaxPiecesPerCell, request.cell);

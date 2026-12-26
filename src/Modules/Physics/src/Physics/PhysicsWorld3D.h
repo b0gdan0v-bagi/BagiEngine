@@ -128,6 +128,9 @@ namespace BECore {
         /// After a field of the character was written: the next step takes it
         void ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         void Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>);
+        bool WalkTo(const CharacterControllerComponent& component, const Vec3& point, const CharacterWalkOptions& options, PassKey<CharacterControllerComponent>);
+        void StopWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        [[nodiscard]] CharacterWalkState FindWalkState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         /// Gives a character that exists what a load left in the component
         void ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         /// What the character carries into its next step; empty while there is no character

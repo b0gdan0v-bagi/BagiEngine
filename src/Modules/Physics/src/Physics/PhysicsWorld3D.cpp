@@ -383,6 +383,18 @@ namespace BECore {
         }
     }
 
+    bool PhysicsWorld3D::WalkTo(const CharacterControllerComponent& component, const Vec3& point, const CharacterWalkOptions& options, PassKey<CharacterControllerComponent>) {
+        return StartPhysicsWalk3D(*_state, _state->characters.Get(component), point, options);
+    }
+
+    void PhysicsWorld3D::StopWalk(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        StopPhysicsWalk3D(_state->characters.Get(component).walk);
+    }
+
+    CharacterWalkState PhysicsWorld3D::FindWalkState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        return _state->characters.Get(component).walk.state;
+    }
+
     void PhysicsWorld3D::ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
         PhysicsCharacterRecord3D& record = _state->characters.Get(component);
         if (record.character != nullptr) {

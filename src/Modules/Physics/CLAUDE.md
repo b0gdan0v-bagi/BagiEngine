@@ -4,7 +4,7 @@
 
 2D physics over Box2D and 3D over Jolt (`src/Physics/Jolt/CLAUDE.md`) through the same components. **Only this module and its tests include Box2D and Jolt** (`PRIVATE` links): the headers an app uses include neither, those that do are in `Internal/`. BECore knows nothing of this module.
 
-Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.md`.
+Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.md`. So are paths on foot (`src/Physics/Jolt/Navigation/CLAUDE.md`) and a character that walks one (`src/Physics/Jolt/Character/CLAUDE.md`, "Walk").
 
 An origin shift of the scene moves the 3D world with it; the 2D one does not follow (`BECore/Scene/Origin/CLAUDE.md`).
 

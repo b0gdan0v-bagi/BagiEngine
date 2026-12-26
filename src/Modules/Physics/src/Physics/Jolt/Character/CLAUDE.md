@@ -2,7 +2,7 @@
 
 `CharacterControllerComponent` (`../../Components/`, whose header says what the fields mean) on Jolt's `CharacterVirtual`. A character is no rigid body: it is moved by casts of its shape, once a step, and the rest of the world meets the inner body below.
 
-A script calls `Jump`, `GetVelocity`, `GetGroundState` (the name of the value), `GetGroundNormal` and `GetGroundNode` on the component, and **walks it by writing the field `moveVelocity`**: no method is marked for that, as the write already reaches the world.
+A script calls `Jump`, `GetVelocity`, `GetGroundState` (the name of the value), `GetGroundNormal` and `GetGroundNode` on the component, and **walks it by writing the field `moveVelocity`**: no method is marked for that, as the write already reaches the world. `WalkTo`, `StopWalk` and `GetWalkState` walk it to a point ("Walk").
 
 ## What it is made of
 
@@ -32,3 +32,13 @@ A `CharacterVirtual` is nothing to the physics system, so it carries an **inner 
 - **Jolt wakes nothing left behind** by a body that is set to its place, so what is in touch is woken when the character moves, is reshaped or leaves (`WakePhysicsPartners()`).
 - **Its ends are the world's to report** (`KeepPhysicsPairsOf()`), before the body is destroyed or reshaped.
 - It counts towards `maxBodies`. With no room there is one error, and the character still moves but nothing meets it.
+
+## Walk
+
+`WalkTo()` (`PhysicsWalk3D`) takes a path (`../Navigation/CLAUDE.md`) for the size of the character's shape and its padding, its `stepHeight`, `maxSlope`, layer and mask, and the step follows it. The walk is in the character record and in no field, so content and state dumps hold none of it.
+
+- **While Walking the walk's horizontal velocity takes the place of `moveVelocity`**, so a game's script that writes it every frame does not turn the walk aside; the field is not written. A game stops a walk by `StopWalk()`, not by writing a velocity. Jumping, gravity and the ground's velocity are as ever; nothing turns the node.
+- It goes no farther than the next point in a step, and is Arrived where the search would have ended: within reach of the target and about its height.
+- **One that gets no nearer for a while of game time** finds its path anew from where it stands, so a wall put across the way is gone round; after a few times, or with no path, it is Stuck. A teleport is found the same way.
+- A walk ends with the character (disabled, refused, its world dropped) and with a load of a state dump. An origin shift moves its points.
+- Following a path allocates nothing on the engine's side; finding one, in `WalkTo()` or anew in the step, is not a per-frame call.

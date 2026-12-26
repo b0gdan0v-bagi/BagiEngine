@@ -20,6 +20,17 @@ namespace BECore {
      */
     CORE_ENUM(CharacterGroundState, uint8_t, OnGround, OnSteepGround, NotSupported, InAir)
 
+    /// Of the walk to a point: Idle before one and after StopWalk(), Arrived within its reach, Stuck when it could not get on
+    CORE_ENUM(CharacterWalkState, uint8_t, Idle, Walking, Arrived, Stuck)
+
+    /// How WalkTo() walks; a script gives it as a table, whose keys are the field names
+    struct CharacterWalkOptions {
+        BE_CLASS(CharacterWalkOptions)
+
+        BE_REFLECT_FIELD float speed = 0.0f;  // in scene units a second; 0 is 4 m/s
+        BE_REFLECT_FIELD float reach = 0.0f;  // how near the target the walk ends, horizontally; 0 is the radius and half a metre
+    };
+
     /// The fields of a CharacterControllerComponent as they are written
     struct CharacterSettings {
         Vec3 moveVelocity;
@@ -45,7 +56,8 @@ namespace BECore {
      * of its node, which the step writes; its turn is the rotation of the node, which the step only reads. +Y is up. A write of the transform from
      * outside teleports it. The flag of IComponent::IsEnabled() takes the character out of the world.
      *
-     * `moveVelocity` is what the character walks with, in scene units per second; its y is not used. `maxSlope` is in degrees, `stepHeight` in scene
+     * `moveVelocity` is what the character walks with, in scene units per second; its y is not used. While it walks to a point (WalkTo()) the walk's
+     * velocity takes its place, and the field is left as it is. `maxSlope` is in degrees, `stepHeight` in scene
      * units (how high it walks up, and how far it sticks to the floor going down), `mass` in kg (what it weighs on what it stands on) and
      * `maxPushForce` in N.
      */
@@ -77,6 +89,13 @@ namespace BECore {
         BE_CPP_ONLY("a script writes the field moveVelocity") void SetMoveVelocity(const Vec3& velocity);
         /// The next step throws the character up at @p speed, in scene units per second, if it stands on ground then; else the call does nothing
         BE_FUNCTION void Jump(float speed);
+
+        /// Walks on foot to @p point around what is solid and static, from the next step on (`Jolt/Character/CLAUDE.md`, "Walk"). False, with the walk
+        /// Idle, before the character is made (at the first step), when there is no path and for options that cannot be used
+        BE_FUNCTION bool WalkTo(const Vec3& point, const Optional<CharacterWalkOptions>& options = {});
+        /// Ends the walk: `moveVelocity` walks the character again
+        BE_FUNCTION void StopWalk();
+        BE_FUNCTION [[nodiscard]] CharacterWalkState GetWalkState() const;
 
         /// How fast the last step moved the character, in scene units per second: zero against a wall whatever the move velocity says
         BE_FUNCTION [[nodiscard]] Vec3 GetVelocity() const;
