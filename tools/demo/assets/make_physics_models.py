@@ -125,8 +125,8 @@ class Primitive(NamedTuple):
     clamped: bool = False
 
 
-def png(width: int, height: int, pixel) -> bytes:
-    """An 8-bit RGB PNG of `pixel(x, y)` -> (r, g, b), 0 to 255 (rounded and clamped here).
+def png(width: int, height: int, pixel, channels: int = 3) -> bytes:
+    """An 8-bit PNG of `pixel(x, y)` -> (r, g, b), or (r, g, b, a) with `channels` 4, 0 to 255 (rounded and clamped here).
 
     Each row takes the filter of the three simple ones (none, sub, up) that leaves the smallest bytes; the level of zlib is fixed.
     """
@@ -138,9 +138,9 @@ def png(width: int, height: int, pixel) -> bytes:
         return sum(abs(value - 256 if value > 127 else value) for value in row)
 
     raw = bytearray()
-    previous = bytes(width * 3)
+    previous = bytes(width * channels)
     for row in rows:
-        sub = bytes((row[i] - (row[i - 3] if i >= 3 else 0)) & 255 for i in range(len(row)))
+        sub = bytes((row[i] - (row[i - channels] if i >= channels else 0)) & 255 for i in range(len(row)))
         up = bytes((row[i] - previous[i]) & 255 for i in range(len(row)))
         kind, best = min(((0, row), (1, sub), (2, up)), key=lambda candidate: signed_sum(candidate[1]))
         raw.append(kind)
@@ -150,7 +150,7 @@ def png(width: int, height: int, pixel) -> bytes:
     def chunk(name: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2 if channels == 3 else 6, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
 
 

@@ -4,18 +4,30 @@ You will lay a mark on a floor or a wall of a 3D scene, say what takes it, order
 
 You need the build from [Run the demo](run-the-demo.md), a 3D scene (a camera and something to mark), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.
 
+## See them in the demo
+
+<!-- command -->
+```bash
+cmake --build --preset macos-debug --target BagiDemo
+build/macos-debug/bin/BagiDemo --terrain
+```
+
+The scene has a road across two tiles of land. On the road are a crossing, three arrows, cracks and patches of oil. On the ground are more stains and a round sticker. The balls lie on the sticker and stay clean, since they take no decal. All of them are nodes below the node `Decals`. Their pictures are written by `tools/demo/assets/make_decals.py`.
+
 ## Add one
 
-A decal is a node with a `TransformComponent` and a `DecalComponent`:
+A decal is a node with a `TransformComponent` and a `DecalComponent`. This is the crossing of the demo:
 
-<!-- illustration: a sketch of one decal node; the path of the picture is made up -->
+<!-- source: tools/demo/config/SceneConfig.xml -->
 ```xml
-<node name="Stain">
+<node name="Crossing">
   <components>
-    <component type="TransformComponent" x="2" y="0" z="-1"/>
+    <component type="TransformComponent" x="-2" y="3.65" z="-0.81">
+      <rotation x="0" y="-0.192" z="0" w="0.9814" />
+    </component>
     <component type="DecalComponent">
-      <size x="1.5" y="0.5" z="1.5"/>
-      <material texturePath="assets/decals/stain.png"/>
+      <size x="2.4" y="0.8" z="3.2" />
+      <material materialPath="assets/decals/paint.material.xml" texturePath="assets/decals/crossing.png" />
     </component>
   </components>
 </node>
@@ -29,7 +41,7 @@ The component is a **box** about the node. Whatever surface lies inside the box 
 
 For a wall, turn the node so that its +Y points out of the wall. In the inspector, a `rotation` of 90 degrees about X marks a wall that faces +Z.
 
-The picture is named as a mesh renderer names one: a sprite of the Sprite Library (`spriteId`) or an image file (`texturePath`), with a `tint`. The alpha of the picture is the shape of the mark.
+The picture is named as a mesh renderer names one: a sprite of the Sprite Library (`spriteId`) or an image file (`texturePath`), with a `tint`. The alpha of the picture is the shape of the mark. Many decals of one picture or one material file are drawn together, so reuse them.
 
 ## What takes a decal
 
@@ -58,6 +70,20 @@ A material file (`materialPath`) gives a decal more than a picture: a normal map
 - `Alpha`, the default, lays the picture over the surface and lights it: paint, a poster, a road marking.
 - `Multiply` darkens what is under it and adds no light of its own, so the surface keeps its shading: dirt, a crack, a burn.
 - `Add` brightens what is under it, with no light: a glow.
+
+The cracks of the demo are one file, which every crack of the scene names:
+
+<!-- source: tools/demo/assets/decals/crack.material.xml -->
+```xml
+<Material blend="Multiply">
+  <parameters>
+    <item name="roughnessFactor" x="0.9"/>
+  </parameters>
+  <textures>
+    <item name="baseColor" texturePath="assets/decals/crack.png"/>
+  </textures>
+</Material>
+```
 
 A shader of the material's own is not used: a decal is always drawn as the lit surface. What a decal does not read either is the material's emission, occlusion and translucency.
 

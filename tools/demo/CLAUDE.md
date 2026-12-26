@@ -54,6 +54,7 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 - **`assets/make_terrain.py` writes the land**: height maps, weight maps, layers, the road's model and the tile node files `nodes/DemoTerrain*.xml`, so the road and the `strips` come from one line. Change the script, not its output; the two `.material.xml` are by hand.
 - **The balls are dropped on a flat place** the script levels for them, so that they stay there.
+- **Decals** (the node `Decals`, `Scene/Spatial/CLAUDE.md`, "Decals"): paint, cracks and oil on the road, stains and a sticker on the ground, with the pictures and material files of `assets/make_decals.py`. Their nodes are placed by hand from the road's line: one that moves in the script leaves its marks behind. The balls and the water take none.
 
 ## The showcase scene
 

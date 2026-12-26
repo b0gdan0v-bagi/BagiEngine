@@ -24,7 +24,8 @@ namespace BECore::Demo::Tests {
 
         IntrusivePtr<IResource> LoadSync(PoolString path) override {
             const StringView name = path.ToStringView();
-            if (!(name.starts_with("assets/textures/") || name.starts_with("assets/terrain/")) || !CoreManager::GetFileSystem().Exists(name)) {
+            const bool isPicture = name.starts_with("assets/textures/") || name.starts_with("assets/terrain/") || name.starts_with("assets/decals/");
+            if (!isPicture || !CoreManager::GetFileSystem().Exists(name)) {
                 return {};
             }
             return New<BECore::Tests::RecordedTexture>(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * kBytesPerPixel, 255), kSide, kSide);
