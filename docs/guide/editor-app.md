@@ -203,6 +203,10 @@ On a computer where the program `bagi-ci` is installed and signed in, the window
 
 A package that could not be sent stays in its folder, and the window says why it was not sent.
 
+To send a package you made before, press the button **Upload to builds** next to **Export**: it sends every package of the last export. In the list of several results each row has a button that sends that one alone.
+
+When you saved your project after the package was made, the editor does not send it and says so. Press **Export** again, or press **Upload anyway** to send the package as it is.
+
 ### A web page of your project
 
 The same window makes a page that runs in a browser, with no compiler and no Python either:

@@ -50,7 +50,14 @@
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
         <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.offersOpenFolder" tooltip="Show the package in the file manager"/>
         <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersSingleRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="send" icon="upload" text="Upload to builds" command="export.upload" visible="export.offersSend" tooltip="Send every package of the last export to your builds page with bagi-ci"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="held" visible="export.uploadHeld">
+      <elements>
+        <element type="PanelButton" id="uploadAnyway" icon="upload" text="Upload anyway" command="export.uploadAnyway" enableWhen="!export.running" tooltip="Send the packages as they are, without the files saved since"/>
+        <element type="PanelText" id="staleUpload" bind="export.staleUpload" style="Warning" wrap="true"/>
       </elements>
     </element>
     <element type="PanelText" id="serveUrl" bind="export.serveUrl" mono="true" visible="export.serving"/>
@@ -65,6 +72,7 @@
         <item type="Text" id="target" title="Package" field="label"/>
         <item type="Text" id="result" title="Result" field="status" styleField="style"/>
         <item type="Button" id="openResult" icon="folder-open" command="export.openFolder" argument="platform" enableField="canOpen" tooltip="Show this package in the file manager"/>
+        <item type="Button" id="sendResult" icon="upload" command="export.upload" argument="platform" enableField="canUpload" tooltip="Send this package to your builds page with bagi-ci"/>
         <item type="Button" id="runResult" icon="play" command="export.run" argument="platform" enableField="canRun" tooltip="Start this package. A web page is served on this computer and opened in the browser"/>
       </columns>
     </element>

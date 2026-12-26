@@ -192,7 +192,10 @@ namespace BECore::Tests {
         {
             const ScopedExportUploadTool upload(true);
             EXPECT_TRUE(IsEditorCommandAvailable("export.openPage"));
+            EXPECT_TRUE(IsEditorCommandAvailable("export.upload"));
         }
+        EXPECT_FALSE(IsEditorCommandAvailable("export.upload"));
+        EXPECT_FALSE(IsEditorCommandAvailable("export.uploadAnyway"));
         EXPECT_TRUE(IsEditorCommandAvailable("export.start"));
         const Optional<StringView> reason = FindEditorCommandUnavailableReason("export.openPage");
         ASSERT_TRUE(reason.has_value());

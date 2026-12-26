@@ -45,7 +45,7 @@ namespace BECore {
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
         /// What sends a package to the builds, which takes the program of `Export/Upload`
-        constexpr StringView kNeedsUploadTool[] = {"export.openPage"};
+        constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What only the generation service does, which the editor runs from the engine's bridge script
         constexpr StringView kNeedsArtGenBridge[] = {"artgen.setup", "artgen.service"};
         /// The rest of Generate, and the Art Inbox with it, works over the service or over "My GPU machine", which takes sockets and no script

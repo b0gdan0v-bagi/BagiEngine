@@ -12,6 +12,7 @@
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
 #include <Widgets/Export/ExportSlots.h>
+#include <Widgets/Export/Upload/ExportInputStamp.h>
 #include <Widgets/Export/Upload/ExportSend.h>
 #include <Widgets/Export/Upload/ExportUploadChoice.h>
 #include <Widgets/Feedback/EditorProgress.h>
@@ -90,6 +91,7 @@ namespace BECore {
         BE_REFLECT_FIELD String folder;
         BE_REFLECT_FIELD bool canOpen = false;
         BE_REFLECT_FIELD bool canRun = false;
+        BE_REFLECT_FIELD bool canUpload = false;
     };
 
     /**
@@ -127,6 +129,12 @@ namespace BECore {
         BE_REFLECT_FIELD String pageUrl;
         /// There is a page to open and nothing runs
         BE_REFLECT_FIELD bool offersPage = false;
+        /// There is a result that can be sent now
+        BE_REFLECT_FIELD bool offersSend = false;
+        /// A send waits for the person's word, since the project's files were saved after its packages were made
+        BE_REFLECT_FIELD bool uploadHeld = false;
+        /// What is held and why; empty while nothing is
+        BE_REFLECT_FIELD String staleUpload;
         /// The export takes a choice of Debug or Release: a package of the editor holds one build of its program
         BE_REFLECT_FIELD bool offersConfig = true;
         BE_REFLECT_FIELD String status;
@@ -183,7 +191,8 @@ namespace BECore {
      * The assets are checked on command and at each start; a finding never stops an export.
      *
      * With "Upload to builds" ticked the targets that succeeded are then sent in one `put` (`Upload/CLAUDE.md`), a last phase of the same run.
-     * Nothing is sent after a cancel.
+     * Nothing is sent after a cancel. A result can be sent later too, as an operation of its own. A send of packages older than the project's
+     * saved files is held, the run's too, until `export.uploadAnyway`.
      *
      * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves once, when the run launches its first process, so only a start that took is a job.
      *
@@ -191,7 +200,8 @@ namespace BECore {
      * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
-     * `export.stop`, `export.check` and `export.openPage`. `export.openFolder` and `export.run` take the name of a target's platform, or nothing.
+     * `export.stop`, `export.check`, `export.openPage`, `export.upload` and `export.uploadAnyway`. `export.openFolder`, `export.run` and `export.upload`
+     * take the name of a target's platform, or nothing.
      */
     class ExportPanelModel : public IPanelModel {
         BE_CLASS(ExportPanelModel)
@@ -302,9 +312,21 @@ namespace BECore {
         [[nodiscard]] StringView LabelOf(ExportPlatform platform) const;
         /// Sends the targets that succeeded when the run was to, else ends it
         void FinishTargets();
-        /// Starts the send as the run's last phase; false when there is nothing to send or it did not start
-        [[nodiscard]] bool StartSend();
+        /// Starts a send of @p targets (indices into `_targets`); false when it did not start
+        [[nodiscard]] bool StartSend(Vector<size_t> targets);
         void FinishSend(int exitCode);
+        /// Sends the result of @p platform (empty: every one), or holds it when the files were saved since
+        void Upload(StringView platform);
+        void UploadHeld();
+        /// A send that is an operation of its own, after the run
+        void SendAlone(Vector<size_t> targets);
+        void EndSendAlone();
+        /// The targets of the last run that left a package and fit @p platform (empty: any)
+        [[nodiscard]] Vector<size_t> FindPackages(StringView platform) const;
+        /// Whether the project's saved files are not those the run started from
+        [[nodiscard]] bool IsStale() const;
+        void Hold(Vector<size_t> targets);
+        void Release();
         /// The state, the reason and the result of the run from its targets
         void EndRun();
         /// Makes the export's log anew and follows it, keeping the lines of the run; its path
@@ -372,8 +394,12 @@ namespace BECore {
         Optional<String> _uploadTool;
         ExportUploadChoice _uploadChoice;
         ExportSend _send;
-        /// Why the run's send did not take everything
+        /// Why the last send did not take everything
         String _uploadError;
+        /// The project's files when the run started
+        ExportInputStamp _stamp;
+        /// The targets of a send that waits for `export.uploadAnyway`
+        Vector<size_t> _held;
         /// Why the export failed
         String _reason;
         /// The targets of the last run
@@ -400,6 +426,10 @@ namespace BECore {
         bool _stopRequested = false;
         /// The run was started to send what succeeds
         bool _sendWanted = false;
+        /// The operation is a send of an earlier run's packages
+        bool _sendAlone = false;
+        /// The last send brought a package the builds did not have
+        bool _sentNew = false;
         bool _uploadChoiceRead = false;
         uint32_t _shownRevision = 0;
         bool _viewStale = true;

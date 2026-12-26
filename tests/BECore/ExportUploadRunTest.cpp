@@ -75,6 +75,22 @@ namespace BECore::Tests {
                 _model->Update();
             }
 
+            void Upload(PoolString command = EditorCommandIds::kExportUpload, StringView platform = {}) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), platform));
+            }
+
+            /// A run that sends nothing and leaves a package in "/pkg"
+            void Export() {
+                View().upload = false;
+                Run(EditorCommandIds::kExportStart);
+                Succeed("/pkg");
+            }
+
+            /// Saves @p name of the project
+            void SaveFile(StringView name, StringView text) {
+                WriteFile(_fixture.files.GetProjectFolder() / name, text);
+            }
+
             Path ChoiceFile() const {
                 return Path(_fixture.logPath).Parent() / "export.json";
             }
@@ -85,6 +101,129 @@ namespace BECore::Tests {
         };
 
     }  // namespace
+
+    TEST_F(ExportUploadRunTest, AResultThatIsThereIsSentAsAnOperationOfItsOwn) {
+        _service = MakeUnique<ControlService>();
+        _model->SetControlService(*_service);
+        _model->Initialize();
+        ControlJobs& jobs = _service->Jobs();
+        Export();
+        EXPECT_TRUE(View().offersSend);
+        const uint64_t before = *jobs.GetOperation("export");
+
+        Upload();
+
+        const Optional<String> id = jobs.Adopt("export", {}, before);
+        ASSERT_TRUE(id.has_value()) << "a send is a job of its own";
+        ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(_fixture.launcher.uploaded.back(), "/pkg");
+        EXPECT_EQ(_model->GetState(), ExportState::Running);
+        EXPECT_FALSE(View().offersSend);
+        // One operation at a time
+        Upload();
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(_fixture.launcher.starts, 1);
+
+        EndUpload(0, kOneSent);
+
+        EXPECT_EQ(_model->GetState(), ExportState::Succeeded);
+        EXPECT_EQ(View().status, "Uploaded to builds");
+        EXPECT_EQ(View().pageUrl, String(kPage));
+        jobs.Poll();
+        const ControlJob* job = jobs.Find(*id);
+        ASSERT_NE(job, nullptr);
+        EXPECT_EQ(job->GetState(), ControlJobState::Succeeded);
+        EXPECT_TRUE(Contains(job->GetReading().result, "\"upload\":\"sent\"")) << job->GetReading().result.c_str();
+
+        Upload();
+        EndUpload(1, R"({"ok": false, "builds": [{"status": "failed", "error": "too large"}], "page": null})");
+        EXPECT_EQ(_model->GetState(), ExportState::Failed);
+        EXPECT_EQ(View().status, "Upload failed: too large");
+        EXPECT_TRUE(View().offersSend) << "it can be tried again";
+
+        Upload();
+        Run(EditorCommandIds::kExportCancel);
+        EXPECT_TRUE(_fixture.launcher.upload.cancelled);
+        EndUpload(1, R"({"ok": false, "error": "stopped", "builds": [], "page": null})");
+        EXPECT_EQ(View().status, "Upload cancelled");
+    }
+
+    TEST_F(ExportUploadRunTest, OneRowSendsItsPackageAlone) {
+        View().android = true;
+        Run(EditorCommandIds::kExportStart);
+        Succeed("/dist/mac");
+        Fail("no compiler");
+        ASSERT_EQ(View().results.size(), 2u);
+        EXPECT_TRUE(View().results[0].canUpload);
+        EXPECT_FALSE(View().results[1].canUpload);
+
+        Upload(EditorCommandIds::kExportUpload, "Android");
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
+        EXPECT_EQ(View().statusStyle, PanelTextStyle::Error);
+
+        Upload(EditorCommandIds::kExportUpload, "Desktop");
+        ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(_fixture.launcher.uploaded.back(), "/dist/mac");
+        EndUpload(0, kOneSent);
+        // The send alone decides its end: the target that failed before is no part of it
+        EXPECT_EQ(_model->GetState(), ExportState::Succeeded);
+        EXPECT_EQ(View().results[0].status, "Sent");
+    }
+
+    TEST_F(ExportUploadRunTest, ASaveAfterTheRunHoldsTheSendUntilThePersonSaysSo) {
+        SaveFile("config/Old.xml", "<Old/>");
+        for (const StringView change : {StringView("config/Old.xml"), StringView("assets/new.png"), StringView("permissions.json"), StringView("removed")}) {
+            Export();
+            const int starts = _fixture.launcher.uploadStarts;
+            if (change == "removed") {
+                ASSERT_TRUE(RemoveFile((_fixture.files.GetProjectFolder() / "config/Old.xml").View()).has_value());
+            } else {
+                SaveFile(change, "changed since the run");
+            }
+
+            Upload();
+
+            EXPECT_EQ(_fixture.launcher.uploadStarts, starts) << change.data();
+            EXPECT_TRUE(View().uploadHeld) << change.data();
+            EXPECT_FALSE(View().staleUpload.empty()) << change.data();
+            EXPECT_EQ(_model->GetState(), ExportState::Succeeded) << change.data();
+
+            Upload(EditorCommandIds::kExportUploadAnyway);
+            EXPECT_EQ(_fixture.launcher.uploadStarts, starts + 1) << change.data();
+            EXPECT_FALSE(View().uploadHeld) << change.data();
+            EXPECT_TRUE(View().staleUpload.empty()) << change.data();
+            EndUpload(0, kOneSent);
+        }
+        Upload(EditorCommandIds::kExportUploadAnyway);
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 4) << "nothing is held";
+    }
+
+    TEST_F(ExportUploadRunTest, WhatAnExportWritesDoesNotMakeItsPackageOld) {
+        Export();
+        SaveFile("dist/Sky Fort-app/bagi-package.txt", "marker");
+        Upload();
+        EXPECT_FALSE(View().uploadHeld);
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 1);
+    }
+
+    TEST_F(ExportUploadRunTest, ASaveDuringTheRunHoldsItsOwnSend) {
+        Start();
+        SaveFile("config/New.xml", "<New/>");
+        Succeed("/pkg");
+
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
+        EXPECT_TRUE(View().uploadHeld);
+        EXPECT_EQ(_model->GetState(), ExportState::Failed) << "a send that was asked for did not happen";
+        EXPECT_TRUE(Contains(View().status, "Not uploaded")) << View().status.c_str();
+        EXPECT_TRUE(View().hasResult);
+
+        // A new run forgets what was held
+        Export();
+        EXPECT_FALSE(View().uploadHeld);
+        Upload(EditorCommandIds::kExportUploadAnyway);
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
+    }
 
     TEST_F(ExportUploadRunTest, TheBoxIsThereOnlyWithTheToolAndAProjectAndIsOffAtFirst) {
         EXPECT_TRUE(View().offersUpload);

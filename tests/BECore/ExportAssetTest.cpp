@@ -195,6 +195,24 @@ namespace BECore::Tests {
         EXPECT_EQ(_fixture.openedUrl, "https://example.invalid/builds");
     }
 
+    TEST_F(ExportAssetTest, AResultIsSentByItsButtonAndAnOldOneByUploadAnyway) {
+        const Path project = _fixture.OpenProject();
+        WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
+        ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        Settle();
+
+        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+        WriteFile(project / "config" / "New.xml", "<New/>");
+        ASSERT_NO_FATAL_FAILURE(Click(" Upload to builds"));
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
+        ASSERT_NO_FATAL_FAILURE(Click(" Upload anyway"));
+        EXPECT_EQ(_fixture.launcher.uploadStarts, 1);
+        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+    }
+
     TEST_F(ExportAssetTest, TheButtonsRunTheirCommandsAndFollowTheState) {
         EXPECT_EQ(Find(" Open folder"), nullptr);
         EXPECT_EQ(Find(" Run"), nullptr);

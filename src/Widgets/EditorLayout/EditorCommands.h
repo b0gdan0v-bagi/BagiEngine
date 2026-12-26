@@ -356,7 +356,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
         /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open. openFolder and run take the platform of one
         /// package of the last run (empty: the first that can) and do nothing before an export succeeded; run of a web package serves it until stop;
-        /// check lists the missing and unused assets
+        /// check lists the missing and unused assets; upload sends the named package (empty: every one) to the builds, holding it when the project was
+        /// saved since, and uploadAnyway sends what is held
         BE_EDITOR_COMMAND(kExportStart, "export.start", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCancel, "export.cancel", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportOpenFolder, "export.openFolder", CATEGORY = Build);
@@ -365,6 +366,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kExportCheck, "export.check", CATEGORY = Build);
         /// Opens the builds page the last send named, when it is a web address
         BE_EDITOR_COMMAND(kExportOpenPage, "export.openPage", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUpload, "export.upload", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportUploadAnyway, "export.uploadAnyway", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open

@@ -21,6 +21,16 @@ A send of export folders to the person's own builds, by the program `bagi-ci` fo
 - The page's address is a program's text: `export.openPage` hands the system only `http://` and `https://`.
 - The send's lines go to `export-upload.log`, so `export.log` still holds the last target's.
 
+## A send of its own
+
+`export.upload` sends the packages of the window's last run, all or the one of a platform; folders of `dist/` found otherwise are not results. It is an operation like a run (`ExportPanelModel::SendAlone`): a new job, `running`, the same progress, cancel and report, one operation at a time. Its end is the send's alone, whatever targets of the run failed.
+
+## A package older than the files
+
+- A run takes `ExportInputStamp` before its first process, and every send compares it, the run's own too: what was saved, added, removed or renamed since is not in the packages. A file the stamp should cover and does not is a silent send of an old package, so a new input of an export is added to `ExportInputStamp.cpp`.
+- The stamp is of the files and not of the package's time, so no clock of the package is trusted; `dist/` is outside it.
+- A stale send starts nothing and makes no job: it is held, `staleUpload` says why, and `export.uploadAnyway` sends what was held. A run or another send forgets it. A held send of a run ends the run as failed, like any send that was asked for and did not happen.
+
 ## The process
 
 - It runs over `ChildProcess` with `errorLines`, not as the export script's process: the report has to be told apart from the messages, and both have to be read while it runs, which a file the two streams share cannot give. The lines reach the log only through `Poll`.
