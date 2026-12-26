@@ -33,7 +33,7 @@ namespace BECore::Tests {
     }
 
     TEST(WebGlSkinningTest, TheSampleModelIsDrawnInItsPose) {
-        WithPassBackend([](WebGlRendererBackend& backend) { ExpectTheSampleModelToBeDrawnInItsPose(backend); });
+        WithPassBackend([](WebGlRendererBackend& backend) { ExpectTheSampleModelToBeDrawnInItsPose(backend, Path("/model/sample_rig.glb")); });
     }
 
     // Short blocks come first, so the textures that held them are replaced by taller ones
