@@ -9,7 +9,9 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **The token is on no command line.** Claude gets the `bagi-editor` server through `--mcp-config` as `${BAGI_MCP_URL}` / `${BAGI_MCP_TOKEN}`, which claude expands itself, and the project's `.mcp.json` copy of the server is turned off, so it is neither asked about nor listed twice.
 - **OpenCode starts with `--standalone`** where its `--help` lists it. Without the flag OpenCode 2 talks to a shared background service, which expands the `{env:BAGI_MCP_*}` of the project's `opencode.json` from its own environment, not from the chat's, so `bagi-editor` never connects; a private server gets the chat's. The probe runs in the shell of the chat, on the same `PATH` as the program and off the main thread.
 - **The agent hints** (`TerminalLaunchers.h`; which one a chat gets: `ChooseTerminalAgentHint`) are ASCII with no `'`, and the content and no-project ones have no `"` or `\` either: `tools/control/eval/eval_agent.py` reads the content text from the header. The no-project one names the plain editor's page (`kPlainEditorPageUrl`, `EditorHost.h`), where an app of one's own is made.
-- **Availability** is `FindProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
+- **Availability** is `FindTerminalProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
+- **Windows** has no login profile to set `PATH`, so an agent is started without a shell (`MakeWindowsLauncherArguments`). An `.exe` anywhere on `PATH` wins over a `.cmd`, since its arguments meet no `cmd.exe` rules. A batch file (an npm install) and OpenCode, for the probe, go through `cmd.exe` with `verbatimArguments`.
+- **`cmd.exe` reads a line before the program does:** it expands `%` and `!` even inside quotes, and a quote of the text turns its quoting off, so an argument it would read otherwise is refused, never escaped. Hence a hint has no `%`, `!` or `"`. Programs are named by full path: `cmd.exe` looks in the chat's folder first.
 - **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher` (`shell`, `claude`, `opencode`, `gemini`: the last pick of the New chat dialog), `chats` (a list of `{id, kind, title}`, what `TerminalChats::Restore` takes) and `nextChatId`. A bad or wrong-typed value is the default, a chat entry of the wrong type is dropped alone, a title is cleaned and cut; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
 
 ## Chats and tokens
@@ -68,6 +70,14 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 - **The mouse** is the program's only when it asked for it (modes 1000, 1002, 1003; libvterm picks the encoding); otherwise the wheel scrolls the scrollback, which the alternate screen does not have. While the view is scrolled back nothing is reported: the cells on screen are not the ones the program has there. A terminal reset (RIS, `reset`) clears libvterm's mouse flags without a callback, so the kept mode goes stale and whether bytes went out is what counts.
 - Bold is a brighter colour; italic and blink are not drawn.
 
+On Windows the console stands between: it parses what is written back into key presses, and a program reads either those (PowerShell, `cmd`) or VT sequences the console makes of them (the agents). The terminal cannot see which.
+
+- **Named to the console.** It drops CSI u and looks a character up in the keyboard layout (with a Russian one ESC `x` is no Alt + X), so those strokes go as its own input sequence (`EncodeTerminalStroke`). Once it has read one, it holds a lone ESC and ESC DEL for the start of another, hence Escape and Alt + Backspace go that way for every program.
+- **Which program.** One that asked for bracketed paste reads VT sequences (the shells do not ask): it gets CSI u as written, since the console would turn a named Shift + Enter into CR, which submits an agent's message.
+- **What it cannot say.** Ctrl + Escape and Alt + Escape are the system's and arrive as a plain Escape. A program that reads VT sequences and did not ask for bracketed paste gets the console's legacy byte for a named stroke.
+- **Paste and mouse** pass as they are: the console hands a program's request for bracketed paste and the mouse modes to the terminal, asks for the mouse itself for a program that reads mouse records, and takes the paste markers out for one that reads keys.
+- **AltGr** is Ctrl + Alt to ImGui: a frame with both and typed characters sends the characters alone.
+
 ## PtyProcess
 
 - **Why not `ChildProcess`** (`BECore/Utils`): that is two pipes and no standard input; a PTY gives the program a controlling terminal and a window size.
@@ -75,4 +85,17 @@ An agent's chat (not the Shell) has a line above the screen naming the node sele
 - **The input bound** holds what the terminal has not taken, not what the program has not read: in line mode the terminal drops unread input past its line limit instead of pushing back, so a test of the bound puts the terminal in non-canonical mode first.
 - **Exit.** The thread polls `waitpid(WNOHANG)`, because a grandchild may keep the terminal open after the program has ended.
 - **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`; signals are blocked across the fork and the child resets the handlers it copied (SDL ignores `SIGPIPE`). `TERM` and `COLORTERM` are the caller's `environment`.
-- **Platforms.** Only macOS and Linux can start one (`forkpty`); elsewhere `Start` is an error.
+- **Platforms.** `Start` works on macOS and Linux (`forkpty`) and on Windows (ConPTY, `PtyProcessWindows.cpp`; Windows 10 1809 is the floor of an editor build); elsewhere it is an error. `IsAvailable()`, which turns the chats on, is true on those three.
+
+On Windows the contract is the same, by other means:
+
+- **Pipes.** The console takes plain handles and the thread must wait on reads, writes and the program at once, so they are named pipes with only this process's end overlapped.
+- **No standard handles for the program** (`STARTF_USESTDHANDLES`, all null): redirected ones of this process (a test runner) would take its output past the console.
+- **The end.** The output pipe outlives the program: the thread waits for the process, lets the output settle, since the console draws a moment after the write, and closes the console. `ClosePseudoConsole` runs on a thread of its own: before Windows 11 24H2 it waits for the output to be read.
+- **One thread owns the console handle**, so `Resize` only leaves the size for it.
+- **The job** ends what the program started only when the end was asked: a program with a window started from the shell survives `exit`. It has no kill-on-close for that reason.
+- **The bytes are the console's, not the program's:** it draws the text anew with its own cursor moves and title, so a test cannot count them.
+- **The console reads input whether the program does or not**, so the input bound holds only what it has not taken.
+- **Ctrl+C.** A process may have inherited "ignore Ctrl+C" from what launched it, and hands it on, so it is cleared while the program is made, and set back: a Ctrl+C sent to a shared console (Python's `os.kill(pid, 0)` sends one) ends every process there that does not ignore it.
+- **No batch file by name:** `cmd.exe` would read the quoted arguments by its own rules; who needs one makes the line of `cmd.exe` itself.
+- **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it; the layers above run scripts in the shell Git brings (`tests/Common/TestShell.h`) and are skipped without it.

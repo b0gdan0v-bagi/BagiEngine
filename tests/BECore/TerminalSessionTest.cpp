@@ -1,7 +1,7 @@
 #include <BECore/TerminalViewText.h>
 #include <BECore/Text/Utf8.h>
+#include <Common/TestShell.h>
 #include <Common/Wait.h>
-#include <SDL3/SDL_platform_defines.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <gtest/gtest.h>
 
@@ -9,7 +9,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kShell = "/bin/sh";
         constexpr uint16_t kStartRows = 24;
         constexpr uint16_t kStartCols = 80;
         constexpr uint32_t kShortGraceMs = 300;
@@ -20,7 +19,7 @@ namespace BECore::Tests {
 
         TerminalSessionOptions ShellOptions(StringView script) {
             TerminalSessionOptions options;
-            options.arguments = {String(kShell), "-c", String(script)};
+            options.arguments = TestShellArguments(script);
             options.rows = kStartRows;
             options.cols = kStartCols;
             options.killGraceMs = kShortGraceMs;
@@ -72,16 +71,24 @@ namespace BECore::Tests {
             EXPECT_EQ(session.GetState().phase, TerminalSessionPhase::Failed);
         }
 
-#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
+        /// The cases whose program is a shell script
+        class TerminalSessionShellTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                if (TestShell().empty()) {
+                    GTEST_SKIP() << "no POSIX shell: install Git";
+                }
+            }
+        };
 
-        TEST(TerminalSessionTest, TheProgramsOutputIsInTheCells) {
+        TEST_F(TerminalSessionShellTest, TheProgramsOutputIsInTheCells) {
             TerminalSession session;
             session.Start(ShellOptions("echo hello-from-session"));
             ASSERT_EQ(session.GetState().phase, TerminalSessionPhase::Running);
             EXPECT_TRUE(WaitForText(session, "hello-from-session"));
         }
 
-        TEST(TerminalSessionTest, TheMouseIsTheProgramsOnlyWhileItRuns) {
+        TEST_F(TerminalSessionShellTest, TheMouseIsTheProgramsOnlyWhileItRuns) {
             TerminalSession session;
             session.Start(ShellOptions("printf '\\033[?1000h'; echo ready; read line"));
             ASSERT_TRUE(WaitForText(session, "ready"));
@@ -94,7 +101,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(session.SendMouseButton(0, 0, TerminalMouseButton::WheelUp, true));
         }
 
-        TEST(TerminalSessionTest, TermAndColorTermAreSetUnlessTheCallerNamesThem) {
+        TEST_F(TerminalSessionShellTest, TermAndColorTermAreSetUnlessTheCallerNamesThem) {
             TerminalSession session;
             TerminalSessionOptions options = ShellOptions("echo t:$TERM:$COLORTERM");
             options.environment = {{"COLORTERM", "24bit"}};
@@ -102,7 +109,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(session, "t:xterm-256color:24bit"));
         }
 
-        TEST(TerminalSessionTest, TypedTextAndEnterReachTheProgram) {
+        TEST_F(TerminalSessionShellTest, TypedTextAndEnterReachTheProgram) {
             TerminalSession session;
             session.Start(ShellOptions("read line; echo got:$line"));
             session.SendText("hello");
@@ -110,7 +117,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(session, "got:hello"));
         }
 
-        TEST(TerminalSessionTest, AResizeReachesTheProgramAsSigwinch) {
+        TEST_F(TerminalSessionShellTest, AResizeReachesTheProgramAsSigwinch) {
             TerminalSession session;
             session.Start(ShellOptions("trap 'stty size' WINCH; echo ready; while :; do sleep 0.05; done"));
             ASSERT_TRUE(WaitForText(session, "ready"));
@@ -121,7 +128,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(session, "30 90"));
         }
 
-        TEST(TerminalSessionTest, APasteIsBracketedOnlyAfterTheProgramAsked) {
+        TEST_F(TerminalSessionShellTest, APasteIsBracketedOnlyAfterTheProgramAsked) {
             TerminalSession asking;
             asking.Start(ShellOptions("stty -echo; printf '\\033[?2004h'; echo ready; cat -v"));
             ASSERT_TRUE(WaitForText(asking, "ready"));
@@ -138,7 +145,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(ShowsText(plain, "200~"));
         }
 
-        TEST(TerminalSessionTest, AnExitedProgramKeepsItsLastPictureAndItsCode) {
+        TEST_F(TerminalSessionShellTest, AnExitedProgramKeepsItsLastPictureAndItsCode) {
             TerminalSession session;
             session.Start(ShellOptions("echo last-picture; exit 5"));
             ASSERT_TRUE(WaitForExit(session));
@@ -151,7 +158,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(ShowsText(session, "last-picture"));
         }
 
-        TEST(TerminalSessionTest, AFloodIsTakenOverSeveralUpdatesAndItsEndArrives) {
+        TEST_F(TerminalSessionShellTest, AFloodIsTakenOverSeveralUpdatesAndItsEndArrives) {
             TerminalSession session;
             session.Start(ShellOptions(Format("head -c {} /dev/zero | tr '\\0' 'a'; echo; echo flood-end", kFloodBytes)));
             ASSERT_GT(kFloodBytes, kTerminalFrameOutputBytes);
@@ -159,7 +166,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForExit(session));
         }
 
-        TEST(TerminalSessionTest, ScrollMovesTheViewBackAndTypingBringsItHome) {
+        TEST_F(TerminalSessionShellTest, ScrollMovesTheViewBackAndTypingBringsItHome) {
             TerminalSession session;
             session.Start(ShellOptions(Format("seq 1 {}; echo seq-done; stty -echo; cat", kLinesBeforeScroll)));
             ASSERT_TRUE(WaitForText(session, "seq-done"));
@@ -180,7 +187,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(ShowsText(session, "seq-done"));
         }
 
-        TEST(TerminalSessionTest, StartingAgainReplacesTheProgramAndTheScreen) {
+        TEST_F(TerminalSessionShellTest, StartingAgainReplacesTheProgramAndTheScreen) {
             TerminalSession session;
             session.Start(ShellOptions("echo first-run; sleep 60"));
             ASSERT_TRUE(WaitForText(session, "first-run"));
@@ -189,8 +196,6 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(session, "second-run"));
             EXPECT_FALSE(ShowsText(session, "first-run"));
         }
-
-#endif
 
     }  // namespace
 

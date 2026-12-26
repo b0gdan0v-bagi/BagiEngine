@@ -47,6 +47,7 @@
 - **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
 - **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
 - **The destructor waits** for the end, at most about the kill grace.
+- **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
 
 ## EASTL operators
 

@@ -6,6 +6,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Utils/PassKey.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -25,11 +26,15 @@ namespace BECore {
 
     struct PtyOptions {
         /// The program and its arguments, as they reach it. A name without a folder is looked up on `PATH` and the usual install folders; a
-        /// path with a folder must be absolute (the program starts after the change of folder, so a relative one would mean another file)
+        /// path with a folder must be absolute (the program starts after the change of folder, so a relative one would mean another file).
+        /// Windows: the arguments are quoted for the C runtime of the program, and a batch file is refused (`cmd.exe` reads them by other rules)
         Vector<String> arguments;
+        /// Windows only: the arguments after the first are joined as they are, with no quoting. For `cmd.exe`, which reads its line by rules of
+        /// its own; the caller answers for every byte of it
+        bool verbatimArguments = false;
         /// The folder the program starts in; empty: the one of this process. Must exist
         String workingDirectory;
-        /// Variables added to the inherited environment; one that is inherited too is replaced
+        /// Variables added to the inherited environment; one that is inherited too is replaced. Windows compares variable names without case
         Vector<Pair<String, String>> environment;
         /// An inherited `NAME=value` entry that starts with one of these is not passed on: `NAME=` drops one variable, `PREFIX_` a family
         Vector<String> removedVariablePrefixes;
@@ -44,19 +49,28 @@ namespace BECore {
      * @brief A program in a pseudo-terminal: its own controlling terminal, its own session, the window size of the caller's choice.
      *
      * No ImGui and no terminal emulation: bytes in, bytes out (`TerminalScreen` reads them). A thread of the object reads the program's output
-     * into a bounded buffer and writes what `Write` queued, so no call here ever waits for the program. Only POSIX with PTYs (macOS, Linux)
-     * can start one; elsewhere `Start` is an error that says so.
+     * into a bounded buffer and writes what `Write` queued, so no call here ever waits for the program. POSIX with PTYs (macOS, Linux) and
+     * Windows (a pseudo console, ConPTY) can start one; elsewhere `Start` is an error that says so.
      *
      * One thread (the main thread) uses an object, except `onActivity`, which runs on the thread of the object.
      */
     class PtyProcess {
+#if defined(SDL_PLATFORM_WINDOWS)
+        /// The pseudo console and the handles around it (PtyProcessWindows.cpp)
+        struct Console;
+#endif
+
     public:
-        /// Whether this platform can start a program in a pseudo-terminal at all
+        /// Whether this platform can start a program in a pseudo-terminal at all (macOS, Linux, Windows): what turns the chats on
         [[nodiscard]] static bool IsAvailable();
 
         [[nodiscard]] static std::expected<UniquePtr<PtyProcess>, String> Start(PtyOptions options);
 
+#if defined(SDL_PLATFORM_WINDOWS)
+        PtyProcess(PassKey<PtyProcess>, PtyOptions options, UniquePtr<Console> console, int32_t process);
+#else
         PtyProcess(PassKey<PtyProcess>, PtyOptions options, int master, int wakeRead, int wakeWrite, int32_t process);
+#endif
         /// Hangs the program up and reaps it, at most about the kill grace
         ~PtyProcess();
 
@@ -80,11 +94,14 @@ namespace BECore {
         /// What `Drain` would hand over now (a test reads it to see the back-pressure)
         [[nodiscard]] size_t GetBufferedOutputBytes() const;
 
-        /// The window size; the kernel sends SIGWINCH to the foreground process group. Ignored once the program is gone
+        /// The window size; the kernel sends SIGWINCH to the foreground process group (Windows: the console tells the program). Ignored once the
+        /// program is gone
         void Resize(uint16_t rows, uint16_t cols);
 
         /**
          * @brief The exit code (negative: the signal that ended the program) once it has ended and `Drain` has handed over all its output.
+         *
+         * Windows has no signals: it is the code of the process as `int`, so a negative one is an `NTSTATUS`.
          *
          * Reported only after the last byte, so a consumer that drains and then asks never loses the end of the output.
          */
@@ -95,7 +112,8 @@ namespace BECore {
             return _process;
         }
 
-        /// Hangs the program up (SIGHUP to its groups) and kills it after the grace. Returns at once; `GetExitCode` tells the end
+        /// Hangs the program up (SIGHUP to its groups; Windows: the pseudo console closes) and kills it after the grace. Returns at once;
+        /// `GetExitCode` tells the end. Windows ends what the program started too, which an exit of its own leaves running
         void Terminate();
 
     private:
@@ -105,9 +123,13 @@ namespace BECore {
         void WakeThread() const;
 
         PtyOptions _options;
+#if defined(SDL_PLATFORM_WINDOWS)
+        UniquePtr<Console> _console;
+#else
         int _master = -1;
         int _wakeRead = -1;
         int _wakeWrite = -1;
+#endif
         int32_t _process = -1;
 
         mutable Mutex _mutex{BE_LOCK_SITE("Pty process")};

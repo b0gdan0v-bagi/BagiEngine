@@ -1,5 +1,6 @@
 #include <BECore/TerminalViewText.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/TestShell.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/ImGuiFonts.h>
@@ -11,8 +12,6 @@
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
-
-#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
 
 namespace BECore::Tests {
 
@@ -54,6 +53,9 @@ namespace BECore::Tests {
             SetActiveImGuiFonts(_fonts);
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
             _slots.Register(PanelSlots::GetInstance());
+            if (TestShell().empty()) {
+                GTEST_SKIP() << "no POSIX shell: install Git";
+            }
         }
 
         void TearDown() override {
@@ -63,7 +65,7 @@ namespace BECore::Tests {
 
         void Start(StringView script) {
             TerminalSessionOptions options;
-            options.arguments = {"/bin/sh", "-c", String(script)};
+            options.arguments = TestShellArguments(script);
             options.killGraceMs = kShortGraceMs;
             options.scrollbackLines = kScrollbackLines;
             _session.Start(std::move(options));
@@ -194,6 +196,28 @@ namespace BECore::Tests {
         EXPECT_TRUE(FramesUntilText("033 [ A 033 b"));
     }
 
+#if defined(SDL_PLATFORM_WINDOWS)
+    // Elsewhere Ctrl + Alt is a chord whatever was typed with it: AltGr is a key of its own there
+    TEST_F(TerminalSlotsTest, AltGrTypesItsCharacterAndSendsNoStroke) {
+        Start("read line; echo \"got:[$line]\"");
+        ClickTheSlot();
+
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(ImGuiMod_Alt, true);
+        io.AddKeyEvent(ImGuiKey_Q, true);
+        io.AddInputCharactersUTF8("@");
+        Frame();
+        io.AddKeyEvent(ImGuiKey_Q, false);
+        io.AddKeyEvent(ImGuiMod_Alt, false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        Settle();
+        PressKey(ImGuiKey_Enter);
+
+        EXPECT_TRUE(FramesUntilText("got:[@]"));
+    }
+#endif
+
     TEST_F(TerminalSlotsTest, ATypedKeyDoesNotRunAHotkeyWhileTheSlotIsFocusedButDoesElsewhere) {
         Start("while :; do sleep 0.05; done");
         PressKey(ImGuiKey_F6);
@@ -316,7 +340,7 @@ namespace BECore::Tests {
         Start("read line; echo got:$line");
         TerminalSession other;
         TerminalSessionOptions options;
-        options.arguments = {"/bin/sh", "-c", "read line; echo other:$line"};
+        options.arguments = TestShellArguments("read line; echo other:$line");
         options.killGraceMs = kShortGraceMs;
         other.Start(std::move(options));
         ASSERT_EQ(other.GetState().phase, TerminalSessionPhase::Running);
@@ -370,5 +394,3 @@ namespace BECore::Tests {
     }
 
 }  // namespace BECore::Tests
-
-#endif

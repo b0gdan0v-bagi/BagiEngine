@@ -195,6 +195,7 @@ namespace BECore {
         bool altScreen = false;
         TerminalMouseMode mouseMode = TerminalMouseMode::Off;
         uint64_t outputCount = 0;
+        bool holdOutput = false;
         String titleBuilding;
         String title;
 
@@ -341,7 +342,7 @@ namespace BECore {
         static void OnOutput(const char* bytes, size_t length, void* user) {
             auto* self = static_cast<Impl*>(user);
             ++self->outputCount;
-            if (self->output) {
+            if (self->output && !self->holdOutput) {
                 self->output(StringView{bytes, length});
             }
         }
@@ -524,6 +525,16 @@ namespace BECore {
         const uint64_t before = impl.outputCount;
         vterm_mouse_button(impl.vterm, ToVTermButton(button), pressed, ToVTermModifier(modifiers));
         return moved || impl.outputCount != before;
+    }
+
+    bool TerminalScreen::IsBracketedPaste() {
+        Impl& impl = *_impl;
+        // libvterm keeps the mode to itself: the marker it opens a paste with, written nowhere, tells
+        const uint64_t before = impl.outputCount;
+        impl.holdOutput = true;
+        vterm_keyboard_start_paste(impl.vterm);
+        impl.holdOutput = false;
+        return impl.outputCount != before;
     }
 
     void TerminalScreen::Paste(StringView text) {

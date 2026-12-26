@@ -137,6 +137,9 @@ namespace BECore {
         /// turned the mouse off: the screen keeps which buttons are down. True when bytes went out.
         bool SendMouseButton(uint16_t row, uint16_t col, TerminalMouseButton button, bool pressed, uint8_t modifiers = 0);
 
+        /// Whether the program asked for bracketed paste (ESC [ ? 2004 h)
+        [[nodiscard]] bool IsBracketedPaste();
+
         /// Text of a paste. Wrapped in the bracketed-paste markers when the program asked for them (ESC [ ? 2004 h). Line breaks become CR,
         /// and the control characters other than tab are left out so the text cannot end the bracket or run as keys.
         void Paste(StringView text);

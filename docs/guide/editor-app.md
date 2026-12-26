@@ -7,7 +7,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 | Package | It runs on |
 |---------|------------|
 | Mac | a Mac with Apple silicon (M1 or newer) and macOS 26 or newer |
-| Windows | a 64-bit (x64) PC with Windows 10 version 1803 or newer |
+| Windows | a 64-bit (x64) PC with Windows 10 version 1809 or newer |
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
 
@@ -150,7 +150,7 @@ The editor itself is described in [The editor](editor.md). Its **Play** button r
 
 ## 5. Connect an agent
 
-The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
+The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, the native installer of Claude Code gives `claude.exe`; the `claude.cmd` of an npm install works too.
 
 In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **+** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 

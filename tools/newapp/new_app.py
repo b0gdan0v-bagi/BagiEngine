@@ -58,7 +58,7 @@ ENGINE_AREA = "engine"
 RESERVED_NAMES = (
     "Engine", "App", "Demo", "Stress", "Player", "Runtime", "Test", "Migrate", "RoomStoreCheck", "RoomClientProbe",
     "NativePrograms", "NativeProgramsTool", "NativeProgramSet", "Box2dDeterminismScene", "EngineTestSupport", "TestPch",
-    "FuzzTargets", "Fuzzers",
+    "FuzzTargets", "Fuzzers", "PtyProbe",
     "EngineTests", "VulkanTests", "SdlGpuTests", "WebGlTests", "WebGpuTests", "BagiEngine", "BagiVulkan", "BagiSdlGpu", "BagiWebGl", "BagiWebGpu",
     # Bagi<Name> would be the cook target of an engine executable
     "DemoCook", "StressCook", "PlayerCook",

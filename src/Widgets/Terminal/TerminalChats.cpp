@@ -6,8 +6,8 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -16,7 +16,11 @@ namespace BECore {
 
     namespace {
 
+#if defined(SDL_PLATFORM_WINDOWS)
+        constexpr const char* kCommandProcessorVariable = "COMSPEC";
+#else
         constexpr const char* kShellVariable = "SHELL";
+#endif
         /// What an outer IDE leaves in the editor's environment when the editor was started from its terminal. A chat's program must not see it:
         /// claude would attach to that IDE (`CLAUDE_CODE_SSE_PORT`) and take the file open there as its context, or think it runs nested in claude
         constexpr StringView kOuterIdeVariables[] = {
@@ -35,10 +39,17 @@ namespace BECore {
         constexpr unsigned char kContinuationMask = 0xC0;
         constexpr unsigned char kContinuation = 0x80;
 
+#if defined(SDL_PLATFORM_WINDOWS)
+        String CommandProcessorPath() {
+            const char* const processor = SDL_getenv(kCommandProcessorVariable);
+            return processor != nullptr && processor[0] != '\0' ? String(processor) : String(kTerminalFallbackCommandProcessor);
+        }
+#else
         String ShellPath() {
             const char* const shell = SDL_getenv(kShellVariable);
             return shell != nullptr ? String(shell) : String();
         }
+#endif
 
         /// The n of a title `<label> <n>`; 0 for any other text
         uint32_t ParseTitleNumber(StringView title, StringView label) {
@@ -123,7 +134,7 @@ namespace BECore {
     }
 
     Optional<String> TerminalChats::LookUpProgram(StringView name) {
-        return _programFinder ? _programFinder(name) : FindProgram(name);
+        return _programFinder ? _programFinder(name) : FindTerminalProgram(name);
     }
 
     McpServerState TerminalChats::GetServerState() {
@@ -185,13 +196,19 @@ namespace BECore {
             chat.view.message = info.whyNot;
             return TerminalBeginResult::Unavailable;
         }
+        // Made before a token is issued and the old program loses its own: a line that cannot be made changes nothing
+        std::expected<TerminalStartLine, String> line = MakeStartLine(chat.view.kind);
+        if (!line) {
+            chat.view.message = std::move(line.error());
+            return TerminalBeginResult::Unavailable;
+        }
         Optional<McpTerminalEnvironment> environment = _environmentSource ? _environmentSource() : IssueMcpTerminalEnvironment();
         if (!environment) {
             return TerminalBeginResult::NeedsMcp;
         }
         // The old program loses its token only now that the new one is in hand
         Revoke(chat);
-        Start(chat, std::move(*environment));
+        Start(chat, std::move(*line), std::move(*environment));
         return TerminalBeginResult::Started;
     }
 
@@ -306,17 +323,33 @@ namespace BECore {
         return *_chats.back();
     }
 
-    void TerminalChats::Start(Chat& chat, McpTerminalEnvironment environment) {
-        TerminalSessionOptions options;
-        if (_program.empty()) {
-            const IApp* const game = AppManager::GetInstance().GetSelected();
-            const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
-            const TerminalAgentHint hint =
-                ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsEditorSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
-            options.arguments = MakeLauncherArguments(chat.view.kind, ShellPath(), hint);
-        } else {
-            options.arguments = _program;
+    std::expected<TerminalStartLine, String> TerminalChats::MakeStartLine(TerminalLauncherKind kind) {
+        if (!_program.empty()) {
+            return TerminalStartLine{_program};
         }
+        const IApp* const game = AppManager::GetInstance().GetSelected();
+        const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
+        const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsEditorSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
+#if defined(SDL_PLATFORM_WINDOWS)
+        const String commandProcessor = CommandProcessorPath();
+        String program;
+        if (kind == TerminalLauncherKind::Shell) {
+            program = ChooseWindowsShell([this](StringView name) { return LookUpProgram(name); }, commandProcessor);
+        } else if (Optional<String> found = LookUpProgram(GetTerminalLauncherProgram(kind))) {
+            program = std::move(*found);
+        } else {
+            return std::unexpected(Format("{} was not found on PATH", GetTerminalLauncherProgram(kind)));
+        }
+        return MakeWindowsLauncherArguments(kind, program, commandProcessor, hint);
+#else
+        return TerminalStartLine{MakeLauncherArguments(kind, ShellPath(), hint)};
+#endif
+    }
+
+    void TerminalChats::Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment) {
+        TerminalSessionOptions options;
+        options.arguments = std::move(line.arguments);
+        options.verbatimArguments = line.verbatimArguments;
         options.workingDirectory = WorkingDirectory();
         options.killGraceMs = _killGraceMs;
         options.environment.emplace_back(String(kMcpUrlVariable), std::move(environment.url));
