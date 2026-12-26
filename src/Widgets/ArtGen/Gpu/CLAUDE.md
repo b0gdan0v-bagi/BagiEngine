@@ -66,7 +66,7 @@ This is the contract of a server; the one that implements it is the generation s
 `ArtGenSession` owns the client from `EnableGpu` on (the panel's model enables it for the editor's own session); what it adds is in `ArtGenSessionGpu`.
 
 - **The provider row `gpu`** is listed with and without a service and is ready once signed in, until the token is refused or the server takes no orders. A machine that is off does not unready it: orders wait.
-- **The target** a request does not name is the person's choice, else the service where the editor can run one, else the machine.
+- **The target** a request does not name is the person's choice, else the service where the editor can run one, else the machine. The choice is kept in `artgen-target.json` of the editor's user folder; a kept service is no choice for an editor with no bridge.
 - **A run is one order**: what cannot be ordered is refused at the request (a set's job fails with the sentence and the queue goes on), and `Cancel` is the client's.
 - **The order's context** holds what makes the run again, so a restart or a switch of the app root shows the open order as its run or set job and sends nothing twice.
 - **Files** of a set's job are copied from the order's folder into the job's, under the service's names, so a set looks the same whoever made it. A single run's stay in the order's folder.
