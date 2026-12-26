@@ -71,8 +71,10 @@ namespace BECore {
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
                                                    "for a Mac exports a project, and a build of the engine's\n"
-                                                   "sources does with\n"
-                                                   "python3 tools/export/export.py build --project <folder>";
+                                                   "sources does with this one command:\n"
+                                                   "python3 tools/export/export.py build --project <folder>\n"
+                                                   "--config release --app --play\n"
+                                                   "(or --platform web or --platform android for --app --play).";
         constexpr StringView kNoExportNoProjectsReason = "This editor has no export tool and no projects.\n"
                                                          "Make an app of your own in the plain BagiEngine editor\n"
                                                          "(File > Get the editor to make an app...).";
