@@ -17,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_mcp_profiles  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
+from bagi_mcp_tools import APP_TOOLS, ART_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -97,7 +97,9 @@ def test_the_file_lists_the_commands_and_the_play_between_the_context_tools_and_
     names = [tool["name"] for tool in table()["tools"]]
     assert names[-2:] == ["guide", "howto"]
     assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) : -2]) == EDITOR_RUN_TOOLS
-    jobs_end = -2 - len(EDITOR_RUN_TOOLS)
+    art_end = -2 - len(EDITOR_RUN_TOOLS)
+    assert tuple(names[art_end - len(ART_TOOLS) : art_end]) == ART_TOOLS
+    jobs_end = art_end - len(ART_TOOLS)
     assert tuple(names[jobs_end - len(JOB_TOOLS) : jobs_end]) == JOB_TOOLS
     assert tuple(names[jobs_end - len(JOB_TOOLS) - len(COMMAND_TOOLS) : jobs_end - len(JOB_TOOLS)]) == COMMAND_TOOLS
     assert names[names.index("viewport_screenshot") + 1] == COMMAND_TOOLS[0]
@@ -167,7 +169,7 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate"}
 
 
 def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():

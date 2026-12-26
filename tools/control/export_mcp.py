@@ -34,7 +34,7 @@ RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap"}, "terrain_edit": {"tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "terrain_paint": {"height_map": "heightMap", "tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap"}, "terrain_edit": {"tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "terrain_paint": {"height_map": "heightMap", "tile_size": "tileSize", "min_height": "minHeight", "max_height": "maxHeight"}, "artgen_accept": {"use_on_selected": "useOnSelected"}}
 # The text arguments the C++ server adds when the client gave none; the Python tool sends the same ones from its own code
 DEFAULTS = {"doc_list": {"scope": "app"}, "scene_pick": {"view": "viewport"}}
 
@@ -87,7 +87,7 @@ def build() -> dict[str, Any]:
     import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
-    from bagi_mcp_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import ART_WRITE_TOOLS, DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_mcp_profiles.APP
@@ -110,7 +110,7 @@ def build() -> dict[str, Any]:
                 "inputSchema": slim_schema(tool.model_dump(mode="json", by_alias=True)["inputSchema"]),
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
-                "writes": tool.name in SCENE_WRITE_TOOLS,
+                "writes": tool.name in SCENE_WRITE_TOOLS + ART_WRITE_TOOLS,
                 "endsGroup": tool.name in GROUP_ENDING_TOOLS + NATIVE_GROUP_ENDING_TOOLS,
             }
         )

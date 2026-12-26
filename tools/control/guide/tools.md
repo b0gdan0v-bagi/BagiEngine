@@ -835,3 +835,33 @@ The warnings and errors logged since a mark of `log_mark` (0 is the start): `{li
 
 - `level`: "warning" (warnings and errors) or "error". `errors` 0 and `dropped` 0 is a clean run; `next` is the mark for the next check.
 - What scripts print is `script_log`'s.
+
+## artgen_state
+<!-- keywords: artgen_state, art run, variants, progress, presets, gpu machine -->
+
+Answers `{target?, gpu?: {state, reason, url?, machine, machineNote, notice, order?}, service: {connected, state, presets, providers, workflows}, run: {id, state, preset, subject, count, seed?, target?, ahead?, percent?, note?, error, cancelRequested, variants: [{seed, path, provenance, kind}]}, sets, setup, appRoot}`.
+
+- `gpu.state` is `ready`, `signed_out` or `no_orders`; `run.state` is `Idle`, `Queued`, `Running`, `Done`, `Failed` or `Cancelled`. No answer holds the token.
+- `unknown_method`: a program with no Generate panel.
+
+## artgen_generate
+<!-- keywords: artgen_generate, order art, generate picture, generate sound, generate model -->
+
+Starts one run and answers `{id, serviceConnected}`: the files come later, in `artgen_state`.
+
+- `preset` a name of `service.presets`; `count` 1 to 16; `seed` none: a random one. `provider` none: the person's choice in the Generate panel.
+- `reference` `{mode, image, weight?}` gives the run a picture of the project to follow.
+- Errors: `artgen_busy`, `invalid_params` (an unknown preset, `gpu` for a preset of another provider, an order that cannot be sent: the sentence says why).
+
+## artgen_cancel
+<!-- keywords: artgen_cancel, cancel art, stop the order -->
+
+Cancels the run or order in work; of a set, its running job only. Errors: `artgen_no_run`.
+
+## artgen_accept
+<!-- keywords: artgen_accept, accept variant, sprite, sound, model -->
+
+Writes one variant of the current run into the app: a picture needs `sprite`, a model `name`, a sound `name` or `clip` (the virtual path of an app's sound to replace). Answers what was written (`sprite` and `texturePath`, `clip`, or `model`, and `usedOn`).
+
+- `use_on_selected=true`: onto the selected node's sprite, sound or model component, as one step of the scene history; the files are no step, `undo` leaves them.
+- Errors: `artgen_no_variant`, `invalid_params`, `artgen_accept_failed` (a bad name, no sprite library, no selected node or component).

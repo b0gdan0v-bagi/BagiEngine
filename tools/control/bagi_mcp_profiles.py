@@ -68,7 +68,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Not served: image generation, the app's files.
+Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Art: artgen_*, guide("art"). Not served: the app's files.
 Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
@@ -429,6 +429,40 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     return {"job_status": job_status, "job_cancel": job_cancel, "job_list": job_list}
 
 
+def make_art_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the Generate panel's session, control methods of the same names; a member left out is not sent. Signing in has none: it is the
+    person's."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def artgen_state() -> dict[str, Any]:
+        """Art generation: where a run goes, the presets, the sign-in of My GPU machine, the run with its progress and variants."""
+        return call("artgen_state", {})
+
+    @reports_refusals
+    def artgen_generate(
+        preset: str, subject: str, count: int | None = None, seed: int | None = None, reference: dict[str, Any] | None = None, provider: str | None = None
+    ) -> dict[str, Any]:
+        """Orders pictures, a sound or a 3D model of a preset: {id, serviceConnected}. Follow the run with artgen_state.
+
+        preset: a name of artgen_state's presets. count: 1 to 16. reference: {mode, image, weight?}. provider: "gpu" for My GPU machine, "comfyui" for the art service of this machine.
+        """
+        return call("artgen_generate", bagi_mcp.given(preset=preset, subject=subject, count=count, seed=seed, reference=reference, provider=provider))
+
+    @reports_refusals
+    def artgen_cancel() -> dict[str, Any]:
+        """Cancels the art run in work."""
+        return call("artgen_cancel", {})
+
+    @reports_refusals
+    def artgen_accept(seed: int, sprite: str | None = None, name: str | None = None, clip: str | None = None, use_on_selected: bool | None = None) -> dict[str, Any]:
+        """Writes a variant of the run into the app's assets. A picture takes `sprite`, a sound `name` or `clip`, a model `name`."""
+        return call("artgen_accept", bagi_mcp.given(seed=seed, sprite=sprite, name=name, clip=clip, useOnSelected=use_on_selected))
+
+    return {"artgen_state": artgen_state, "artgen_generate": artgen_generate, "artgen_cancel": artgen_cancel, "artgen_accept": artgen_accept}
+
+
 def make_list_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """`scene_list_insert` with the `value` of the control method, which `bagi_mcp`'s does not take."""
 
@@ -693,6 +727,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_context_tools(current_link),
         **make_command_tools(current_link),
         **make_job_tools(current_link),
+        **make_art_tools(current_link),
         **make_asset_tools(current_link),
         **make_list_tools(current_link),
         **make_run_tools(current_link),

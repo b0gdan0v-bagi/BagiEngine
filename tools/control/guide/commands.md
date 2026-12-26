@@ -12,9 +12,9 @@ Menus, palette and hotkeys run one row table. `editor_commands()` lists its grou
 ## Long rows
 <!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->
 
-Over many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (progress) and, when the panel took the command, `job`, an id; no `job`: it refused (a run is going), see `watch`. `export.check` ends in one frame, no job. `editor_commands(id="export.start")`: `available` says it runs here.
+Over many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (progress) and, when the panel took it, `job`, an id; no `job`: it refused (a run is going), see `watch`. `export.check` makes none. `artgen_generate`: topic `art`. `editor_commands(id="export.start")`: `available` says it runs here.
 
-Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` cancels. An export lands in `result.folder` (a project's: under `<project>/dist/`).
+Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` cancels. An export lands in `result.folder` (a project's: in `dist/`).
 
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->

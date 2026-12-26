@@ -7,7 +7,8 @@ BagiPlayerDataOnlySealed with --sealed: the flat package of the editor on a frie
 
 What is carried out is read from a recipe's text: its calls in backticks and its fenced blocks, the placeholders (`<name>`, `...`) filled
 here. So a recipe that names a lost tool or an argument the editor refuses fails the run by its name. The program is started and quit
-over the control API, as a person does it; only MCP calls write a file of the project.
+over the control API, as a person does it; only MCP calls write a file of the project. Art is ordered from a fake server of "My GPU machine"
+on the loopback, signed in by the login file the editor keeps: signing in is the person's, so no call does it.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (no executable, a build without the editor).
 """
 
@@ -20,16 +21,18 @@ import re
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "artgen" / "tests"))
 
 import app_smoke  # noqa: E402  (puts tools/control and tools/export on the path)
 import player_smoke  # noqa: E402
 from app_process import AppLaunchError, free_port  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
+from fake_art_server import HELD_SUBJECT, TOKEN, FakeArtServer  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 # (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
@@ -47,6 +50,9 @@ FOLLOWED = (
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
     ("commands", "playing"),
+    ("art", "order-a-picture-a-sound-or-a-model"),
+    ("art", "accept-a-variant"),
+    ("art", "cancel-an-order"),
 )
 
 PROJECT_NAME = "Data only"
@@ -87,6 +93,16 @@ end
 
 return Probe
 """
+LOGIN_FILE = "artgen-gpu-login.json"  # in the editor's folder, private: src/Widgets/ArtGen/Gpu/CLAUDE.md, "The sign-in"
+# (preset, subject, the member of artgen_accept that names the asset, the name, the file the project gets)
+ART = (
+    ("sprite", "a red square", "sprite", "square", "assets/artgen/square.png"),
+    ("sfx", "a short tone", "name", "tone", "assets/artgen/tone.wav"),
+    ("model", "a small rig", "name", "rig", "assets/artgen/rig.glb"),
+)
+ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
+ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
+ART_SECONDS = 60.0  # the editor looks at an order every few seconds
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
 
@@ -352,6 +368,48 @@ def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
     check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
 
 
+def follow_run(server: Server, recipe: Recipe, reached: Callable[[dict], bool], what: str) -> dict:
+    """The answer of the recipe's artgen_state once `reached` says so of its run."""
+    deadline = time.monotonic() + ART_SECONDS
+    while True:
+        state = recipe.run("artgen_state")
+        if reached(state["run"]):
+            return state
+        check(time.monotonic() < deadline, f"{recipe.name}: the run is not {what} in {ART_SECONDS} s: {state['run']}, {state.get('gpu')}")
+        time.sleep(POLL_SECONDS)
+
+
+def order_art(server: Server, recipes: dict[str, Recipe], art: FakeArtServer) -> list[str]:
+    """A picture, a sound and a model ordered, followed and accepted by the recipes, and one order cancelled. Answers the files the project has to
+    hold."""
+    order, accept, cancel = (recipes[slug] for slug in ("order-a-picture-a-sound-or-a-model", "accept-a-variant", "cancel-an-order"))
+    state = order.run("artgen_state")
+    check(state.get("gpu", {}).get("state") == "ready", f"{order.name}: the editor is not signed in: {state.get('gpu')}")
+    presets = {preset["name"] for preset in state["service"]["presets"]}
+    check({preset for preset, *_ in ART} <= presets, f"{order.name}: the editor lists no such presets: {sorted(presets)}")
+    for preset, subject, member, name, _file in ART:
+        order.run("artgen_generate", {"<preset>": preset, "<subject>": subject})
+        run = follow_run(server, order, lambda run: run["state"] in ("Done", "Failed", "Cancelled"), "over")["run"]
+        check(run["state"] == "Done" and run["variants"], f"{order.name}: the {preset} run ended so: {run}")
+        accept.run("artgen_accept", {"seed": run["variants"][0]["seed"], "<name>": name}, **{member: "<name>"})
+
+    order.run("artgen_generate", {"<preset>": ART[0][0], "<subject>": HELD_SUBJECT})
+    follow_run(server, order, lambda run: run.get("ahead") == 1, "in the server's queue")
+    cancel.run("artgen_cancel")
+    follow_run(server, cancel, lambda run: run["state"] == "Cancelled", "cancelled")
+    held = [item.state for item in art.orders.values() if item.subject == HELD_SUBJECT]
+    check(held == ["canceled"], f"{cancel.name}: the server was not told: {held}")
+    return [file for *_, file in ART]
+
+
+def sign_in(editor_folder: Path, url: str) -> None:
+    """The login file as the panel's "Paste token" writes it."""
+    editor_folder.mkdir(exist_ok=True)
+    login = editor_folder / LOGIN_FILE
+    login.touch(mode=0o600)
+    login.write_text(json.dumps({"url": url, "token": TOKEN}), encoding="utf-8")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -447,16 +505,21 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
     with editor(package, work, []) as server:
         make_project(server, project)
     print("filling and playing it: running", flush=True)
-    with editor(package, work, [f"--project={project}"]) as server:
-        recipes = follow(server)
-        made = add_content(recipes)
-        ground = add_ground(server, recipes, made)
-        check_and_save(recipes)
-        play(server, recipes, made)
-        play_touch(server, recipes, made)
-        check_export(server, recipes)
-        check_logs(server)
+    with FakeArtServer(sound=ART_SOUND, model=ART_MODEL) as art:
+        sign_in(work / "editor", art.url)
+        with editor(package, work, [f"--project={project}"]) as server:
+            recipes = follow(server)
+            made = add_content(recipes)
+            ground = add_ground(server, recipes, made)
+            check_and_save(recipes)
+            play(server, recipes, made)
+            play_touch(server, recipes, made)
+            check_export(server, recipes)
+            accepted = order_art(server, recipes, art)
+            check_logs(server)
     check_saved(project, made, ground)
+    for relative in accepted:
+        check((project / relative).is_file(), f"the recipe art/accept-a-variant: the project has no {relative}")
 
 
 def main(argv: list[str] | None = None) -> int:

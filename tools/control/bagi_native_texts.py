@@ -203,6 +203,17 @@ TEXTS: dict[str, Text] = {
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
+    "artgen_state": Text("Art generation: sign-in, presets, the run, its variants; first guide(\"art\")."),
+    "artgen_generate": Text(
+        "Orders pictures, a sound or a 3D model of a preset.",
+        {"preset": "a name of artgen_state's", "count": "1 to 16, default 4", "reference": "{mode, image, weight?}", "provider": "gpu or comfyui"},
+        next="artgen_state shows the run; ask again every few seconds until it ends.",
+    ),
+    "artgen_cancel": Text("Cancels the art run in work."),
+    "artgen_accept": Text(
+        "Writes a variant into the app: a picture as `sprite`, else `name`.",
+        {"seed": "of run.variants", "clip": "an app's sound to replace"},
+    ),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
         {"paused": "true holds it, false releases"},

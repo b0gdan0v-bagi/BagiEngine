@@ -57,6 +57,11 @@ HINTS: dict[str, str] = {
     "delete_failed": "The disk did not remove the file, and the message says why: tell the person.",
     # Jobs
     "unknown_job": f"No job has that id, or it was among the oldest finished ones and was dropped: job_list names the jobs ({NATIVE_ONLY}), and the command that started the job answered its id.",
+    # Art generation
+    "artgen_busy": f"A run or a set is in work: artgen_state shows it ({NATIVE_ONLY}); wait for it to end, or artgen_cancel a run you started.",
+    "artgen_no_run": f"Nothing is in work, so there is nothing to cancel: artgen_state says how the last run ended ({NATIVE_ONLY}).",
+    "artgen_no_variant": f"The run holds no variant of that seed: take one from run.variants of artgen_state ({NATIVE_ONLY}); a new run replaces them.",
+    "artgen_accept_failed": "Nothing was accepted, and the message says why (the name, the app's sprite library, the selected node): fix that and accept again.",
     # Addresses
     "no_scene": "No scene is active: check what editor_state says, and that the app's scene file loads without errors.",
     "node_not_found": "List the nodes with scene_tree and take a path or id from it: a path changes when nodes are renamed or moved, an id does not survive a restart.",
@@ -149,6 +154,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the picture of the app": ("not_screen_view", "viewport_not_shown", "capture_failed"),
     "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
+    "art generation": ("artgen_busy", "artgen_no_run", "artgen_no_variant", "artgen_accept_failed"),
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
     "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large", "bad_layout"),

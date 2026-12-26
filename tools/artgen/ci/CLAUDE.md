@@ -54,6 +54,7 @@ The engine's own `pipelines.toml` has `artgen` too, so that a project orders art
 - **The artifacts.** The page's preset decides whether a run makes models, so all three are declared for every run and a run without models leaves `none.txt` in the two beside the pictures.
 - **After the gate** the job `pack` makes one archive of the picks (below).
 - No `artgen-folder`. An app's own block stays as it is until the app drops it.
+- **The editor is a client too** ("My GPU machine"): it writes an order and a server runs `generate` of this pipeline for it (`src/Widgets/ArtGen/Gpu/CLAUDE.md`).
 
 ### The archive of the picks
 

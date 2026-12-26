@@ -6,7 +6,7 @@ paths:
 
 # The `artgen_*` control methods
 
-Registered by `ArtGenSession::RegisterControl`; a method called before the Generate panel exists is `unknown_method`. The contract around them (how answers are written, the pull model, one run at a time, cancel, the threads): `src/Widgets/ArtGen/CLAUDE.md`, "The contract" and "Lifetime and threads". The `<Folder>/CLAUDE.md` paths below are under `src/Widgets/ArtGen/`. The error codes are declared in `ArtGenSessionControl.h`.
+Registered by `ArtGenSession::RegisterControl`; a method called before the Generate panel exists is `unknown_method`. The contract around them (how answers are written, the pull model, one run at a time, cancel, the threads): `src/Widgets/ArtGen/CLAUDE.md`, "The contract" and "Lifetime and threads". The `<Folder>/CLAUDE.md` paths below are under `src/Widgets/ArtGen/`. The error codes are declared in `ArtGenSessionControl.h`. The editor's MCP server serves `artgen_state`, `artgen_generate`, `artgen_cancel` and `artgen_accept` as tools (`tools/control/CLAUDE.md`, "The editor's own MCP server"; guide topic `art`).
 
 | Method | Caller | Params | Answer |
 |--------|--------|--------|--------|
