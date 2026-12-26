@@ -1,5 +1,6 @@
 """A built BagiPlayer with the editor against `artgen_server.py serve` (the fake generator, a stand-in Blender): a project of data
-orders over the service's own HTTP, accepts what comes back, cancels an order that waits and finds an open one after a restart.
+orders over the service's own HTTP, accepts what comes back, cancels an order that waits and finds an open one after a restart, and
+takes into the Art Inbox what another computer ordered while the editor was closed.
 
 Skipped when that build is missing or has no editor."""
 
@@ -53,7 +54,8 @@ class Service:
         self.log = folder / "service.log"
         self.gpu_lock = folder / "gpu.lock"
         self.blender = fake_blender.install(folder / "blender").program
-        self.token = artgen_server_tokens.TokenStore(self.data / artgen_server.TOKENS_FILE).issue(NAME)[0]
+        self.tokens = []
+        self.token = self.issue()
         self.process = None
         self.url = ""
 
@@ -78,8 +80,13 @@ class Service:
             self.process.kill()
             self.process.wait()
 
-    def call(self, path, body=None):
-        headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
+    def issue(self, kind=artgen_server_tokens.ORDER):
+        """One more token of the editor's name: another computer's, or with `choose` a web page's."""
+        self.tokens.append(artgen_server_tokens.TokenStore(self.data / artgen_server.TOKENS_FILE).issue(NAME, kind)[0])
+        return self.tokens[-1]
+
+    def call(self, path, body=None, token=None):
+        headers = {"Authorization": f"Bearer {token or self.token}", "Content-Type": "application/json"}
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(f"{self.url}/api/art/v1{path}", data=data, headers=headers)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -90,11 +97,14 @@ class Service:
         return [row for row in self.call("/orders")["orders"] if row["subject"] == subject]
 
     def check_token_unlogged(self):
-        """Neither what the service printed nor a file of its data folder holds the token; its own record holds a hash."""
+        """Neither what the service printed nor a file of its data folder holds a token; its own record holds a hash."""
         written = [path for path in self.data.rglob("*") if path.is_file()]
         assert any(path.name == "log" for path in written), "no run left a log to look into"
         for path in [self.log, *written]:
-            assert self.token.encode("ascii") not in path.read_bytes(), f"{path} holds the token"
+            self.check_no_token(path.read_bytes(), path)
+
+    def check_no_token(self, content, where):
+        assert not any(token.encode("ascii") in content for token in self.tokens), f"{where} holds a token"
 
 
 class Project:
@@ -225,4 +235,76 @@ def test_a_waiting_order_is_canceled_and_an_open_one_outlives_the_editor(project
     # The restart sent nothing twice
     assert [row["state"] for row in service.orders_of(HELD)] == ["done"]
     assert (project.folder / "assets" / "artgen" / "held.png").is_file()
+    service.check_token_unlogged()
+
+
+def wait_for(read, what):
+    """What `read` answers once it is neither empty nor false."""
+    deadline = time.monotonic() + DEADLINE_SECONDS
+    while not (found := read()):
+        assert time.monotonic() < deadline, f"no {what} in {DEADLINE_SECONDS} s"
+        time.sleep(data_only_smoke.POLL_SECONDS)
+    return found
+
+
+def test_what_another_computer_ordered_is_chosen_and_accepted_from_the_art_inbox(project, service):
+    elsewhere, web_page = service.issue(), service.issue(artgen_server_tokens.CHOOSE)
+    order = {"app": project.folder.name, "count": 2, "key": "far", "preset": "sprite",
+             "order": 'artgen-order: 1\n{"preset": "sprite", "subject": "a far owl"}\n'}
+    remote = service.call("/orders", order, token=elsewhere)["id"]
+
+    def served():
+        return service.call(f"/orders/{remote}")
+
+    done = wait_for(lambda: (answer := served())["state"] == "done" and answer, "done order")
+    numbers = {row["name"]: str(row["n"]) for row in done["files"]}
+
+    def word_of(number):
+        return next(row.get("choice") for row in served()["files"] if str(row["n"]) == number)
+
+    with project.editor() as server:
+        recipe = data_only_smoke.Recipe(server, "art", "what-has-arrived")
+
+        def listed():
+            orders = recipe.run("artgen_inbox", refresh=True)["orders"]
+            # The order is listed from its first file on, so both are waited for
+            return next((row for row in orders if row["id"].startswith(f"gpu-{remote}#") and row["count"] == 2), None)
+
+        row = wait_for(listed, "order of two pictures in the inbox")
+        assert not row["seen"], row
+
+        def command(name, **argument):
+            answer = server.ask("editor_command", {"id": name, **argument})
+            assert answer["ran"], answer
+
+        command("view.artInbox")
+        shown = server.ask("editor_panels", {"id": "ArtInboxPanel", "bind": "inbox.orders"})
+        assert shown["count"] == 1 and "a far owl" in json.dumps(shown["rows"]), shown
+
+        fill = {"<order>": row["id"], "<name>": "owl"}
+        first, second = recipe.run("artgen_inbox", fill, order="<order>")["variants"]
+        # The panel picks the first variant of an order nobody has chosen from
+        command("artInbox.select", argument=row["id"])
+        command("artInbox.choose")
+        chosen, other = (numbers[Path(variant["path"]).name] for variant in (first, second))
+        wait_for(lambda: word_of(chosen) == "chosen", "choice at the service")
+        assert word_of(other) is None
+
+        service.call(f"/orders/{remote}/choice", {"files": {other: "rejected"}}, token=web_page)
+
+        def rejected_there():
+            variants = server.ask("artgen_inbox", {"order": row["id"], "refresh": True})["variants"]
+            return [(variant["chosen"], variant["rejected"]) for variant in variants] == [(True, False), (False, True)]
+
+        wait_for(rejected_there, "word of the web page")
+        recipe.run("artgen_accept", {**fill, "seed": first["seed"]}, order="<order>")
+        data_only_smoke.check_logs(server)
+        service.check_no_token(json.dumps(server.ask("log_since", {"mark": 0})).encode("utf-8"), "the editor's log")
+
+    assert (project.folder / "assets" / "artgen" / "owl.png").stat().st_size > 0
+    assert (word_of(chosen), word_of(other)) == ("chosen", "rejected")
+    # The login file of the editor is where the token belongs
+    for path in project.work.rglob("*"):
+        if path.is_file() and path.name != data_only_smoke.LOGIN_FILE:
+            service.check_no_token(path.read_bytes(), path)
     service.check_token_unlogged()
