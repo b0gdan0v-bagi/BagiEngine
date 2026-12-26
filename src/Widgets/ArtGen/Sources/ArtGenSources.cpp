@@ -205,28 +205,40 @@ namespace BECore {
         return answer;
     }
 
-    std::expected<ArtGenSourcesAnswer, ControlError> ArtGenSession::HandleSources(JsonView params) {
-        if (IsGiven(params, "target")) {
-            const Optional<String> word = GetParamString(params, "target");
-            if (word && StringView(*word) == kArtGenGpuProvider) {
-                if (!IsGpuEnabled()) {
-                    return std::unexpected(InvalidParams("My GPU machine cannot be the default: this editor has no folder to keep a sign-in in"));
-                }
-                SetTarget(ArtGenTarget::Gpu);
-            } else if (word && StringView(*word) == kArtGenDefaultProvider) {
-                if (!_localService && !IsServiceConnected()) {
-                    return std::unexpected(InvalidParams("this computer cannot be the default: this editor cannot run the generation service and none is connected"));
-                }
-                SetTarget(ArtGenTarget::Service);
-            } else {
-                return std::unexpected(InvalidParams("'target' must be \"comfyui\" or \"gpu\": the CI and Gemini cannot be the default"));
+    std::expected<void, String> ArtGenSession::SetDefaultSource(StringView id) {
+        if (id == kArtGenGpuProvider) {
+            if (!IsGpuEnabled()) {
+                return std::unexpected(String("My GPU machine cannot be the default: this editor has no folder to keep a sign-in in"));
             }
+            SetTarget(ArtGenTarget::Gpu);
+        } else if (id == kArtGenDefaultProvider) {
+            if (!_localService && !IsServiceConnected()) {
+                return std::unexpected(String("this computer cannot be the default: this editor cannot run the generation service and none is connected"));
+            }
+            SetTarget(ArtGenTarget::Service);
+        } else {
+            return std::unexpected(String("'target' must be \"comfyui\" or \"gpu\": the CI and Gemini cannot be the default"));
         }
+        return {};
+    }
+
+    void ArtGenSession::AskSources() {
         RefreshGpuStatus();
         if (_inboxServer) {
             _inboxServer->AskList();
             AskGpuFrame();
         }
+    }
+
+    std::expected<ArtGenSourcesAnswer, ControlError> ArtGenSession::HandleSources(JsonView params) {
+        if (IsGiven(params, "target")) {
+            // A value that is no text is no source either
+            const Optional<String> word = GetParamString(params, "target");
+            if (auto set = SetDefaultSource(word ? StringView(*word) : StringView()); !set) {
+                return std::unexpected(InvalidParams(set.error()));
+            }
+        }
+        AskSources();
         return BuildSources();
     }
 

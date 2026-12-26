@@ -514,6 +514,10 @@ namespace BECore {
         std::expected<ArtGenSourcesAnswer, ControlError> HandleSources(JsonView params);
         /// Where art can be made, as `artgen_sources` and the panel Art Sources show it (Sources/CLAUDE.md)
         [[nodiscard]] ArtGenSourcesAnswer BuildSources() const;
+        /// Makes the source @p id the default; why it cannot be, and then nothing changes
+        std::expected<void, String> SetDefaultSource(StringView id);
+        /// Asks the server of "My GPU machine" for its status and its list again; nothing waits
+        void AskSources();
 
     private:
         /// The write of an accept of a variant, whoever holds it: the run or the inbox

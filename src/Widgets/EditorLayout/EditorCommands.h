@@ -287,6 +287,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtInboxRejectOrder, "artInbox.rejectOrder", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxListen, "artInbox.listen", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kArtInboxAccept, "artInbox.accept", CATEGORY = Assets);
+        /// Shows and hides the Art Sources panel: the `command` of config/panels/ArtSourcesPanel.xml
+        BE_EDITOR_COMMAND(kViewArtSources, "view.artSources", CATEGORY = Assets);
+        /// The Art Sources panel's buttons: ArtSourcesPanelModel runs them only while its panel is open. The argument of `use` is the id of a source
+        BE_EDITOR_COMMAND(kArtSourcesRefresh, "artSources.refresh", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtSourcesUse, "artSources.use", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
         /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
