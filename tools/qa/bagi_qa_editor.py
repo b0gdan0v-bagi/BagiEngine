@@ -19,6 +19,9 @@ label) is a constant here, the one place to fix when the editor renames it. What
   tab name a panel by its short label (`tab_label`), and `places` of `editor_panels` says where each stands and whether it is pinned (`panel_row`).
 - **A panel's header has a button** for each place it is not at and, while it is not pinned, a pin (`press_header`). A docked panel's buttons are items of
   the dock space's window, not of the panel's, so they are found by where they stand; `shown_place` reads the place off the screen.
+- **What agents changed is in cards** (`editor_changes` says which; `keep_change`, `revert_change`, `keep_file_change` press them). The calls of
+  the session are an agent's, so its own writes make cards, and where no chat can be made they open the chat column.
+- **A menu under the pointer opens again** after Escape, so the pointer leaves a menu before it is closed (`menu_items`).
 - **A panel is as wide as the dock gave it.** `widen_left_dock` drags the splitter between the left column and the viewport, as a person would, for a
   value too long for the column. What is scrolled out of the Scene Editor's hierarchy or of the inspector under it is not `visible`.
 
@@ -95,6 +98,11 @@ PLACE_BOTTOM = "Bottom"
 PLACE_WINDOW = "Window"
 EDGE_TOLERANCE = 1.0  # output pixels
 PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closing panel, whose window is drawn until it ends
+CARDS_CHILD = "##agentChanges"  # the child window that holds the cards of what agents changed, in a chat window or in the chat column's own
+CARD_CHILD = "/##card_"  # one card, newest first
+FILES_CARD_CHILD = "/##files_"  # the block of the files made or deleted, which can only be kept
+KEEP_BUTTON = "Keep"
+REVERT_BUTTON = "Revert"
 
 
 @dataclass(frozen=True)
@@ -174,8 +182,9 @@ def panel_open(session: Any, title: str) -> bool:
 
 def menu_items(session: Any, menu: str) -> list[str]:
     """The names of a menu's items in the order it lists them (a label without its `###<id>`); the menu is closed again (Escape) when this returns."""
-    _open_menu(session, menu)
+    button = _open_menu(session, menu)
     labels = [item["label"].split("##")[0] for item in _menu_window_items(session, menu) if item["label"]]
+    session.imgui_input([{"type": "move", "x": button["x"] + button["width"] / 2, "y": button["y"] + button["height"] / 2}])
     for _ in range(MENU_ESCAPES):
         session.imgui_key("Escape")
     return labels
@@ -219,14 +228,16 @@ def _toggle_from_menu(session: Any, title: str) -> None:
     _click_menu_item(session, panel.menu, panel.menu_item)
 
 
-def _open_menu(session: Any, menu: str) -> None:
+def _open_menu(session: Any, menu: str) -> dict[str, Any]:
     """Opens the popup of the toolbar's menu button and in it the menu `menu`. A tab of the rail (Scene, App) or a toolbar button of an app's workspace can
-    carry the same text, so the title is read from the popup."""
-    click_item(session, find_item(session, child=TOOLBAR_CHILD, label_contains=MENU_BUTTON_MARK))
+    carry the same text, so the title is read from the popup. The answer is the button."""
+    button = find_item(session, child=TOOLBAR_CHILD, label_contains=MENU_BUTTON_MARK)
+    click_item(session, button)
     found = [item for item in find_items(session, label=menu) if item["visible"] and item.get("window", "").startswith(MENU_POPUP)]
     if len(found) != 1:
         raise SessionError(f"{len(found)} visible menus of the menu button are called '{menu}'")
     click_item(session, found[0])
+    return button
 
 
 def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
@@ -578,3 +589,38 @@ def close_palette(session: Any) -> None:
         session.imgui_key("Escape")
     if palette_open(session):
         raise SessionError("the search is still open after Escape")
+
+
+def keep_change(session: Any, card: int = 0) -> None:
+    """Keeps the changes of a card (0 is the newest): they leave the list, and no Revert takes them back."""
+    _press_on_card(session, CARD_CHILD, KEEP_BUTTON, card)
+
+
+def revert_change(session: Any, card: int = 0) -> None:
+    """Takes the changes of a card back. A Revert that is off (its tooltip says why) does nothing, which is a SessionError here."""
+    _press_on_card(session, CARD_CHILD, REVERT_BUTTON, card)
+
+
+def keep_file_change(session: Any, row: int = 0) -> None:
+    """Keeps a file an agent made or deleted."""
+    _press_on_card(session, FILES_CARD_CHILD, KEEP_BUTTON, row)
+
+
+def _listed_changes(session: Any) -> int:
+    answer = session.call("editor_changes")
+    if not answer.accepted:
+        raise SessionError(f"editor_changes is refused ({answer.error_code}): {answer.error_message}")
+    return int(answer.result["total"]) + len(answer.result["files"])
+
+
+def _press_on_card(session: Any, child: str, button: str, index: int) -> None:
+    """Clicks the `index`-th visible `button` of the cards' `child` windows; the list must be shorter afterwards."""
+    listed = _listed_changes(session)
+    found = [item for item in find_items(session, child=CARDS_CHILD, label_contains=button)
+             if child in item["window"] and item["visible"] and item["label"].split(" ", 1)[-1] == button]
+    if index >= len(found):
+        raise SessionError(f"{len(found)} visible {button} buttons on the cards, none number {index}: {listed} changes are listed")
+    click_item(session, found[index])
+    session.step(1)
+    if _listed_changes(session) >= listed:
+        raise SessionError(f"a press of {button} left the {listed} changes listed: a Revert that is off says why in its tooltip")

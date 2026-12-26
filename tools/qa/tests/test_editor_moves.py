@@ -330,6 +330,8 @@ class FakeEditor:
         if event["key"] == "Escape" and self.menu_popup:
             # One Escape closes one popup: the open menu first, then the popup of the titles
             if self.menu_open:
+                if self.hover_target and self.hover_target[1] == MENU_POPUP:
+                    return  # the title under the pointer opens its menu again
                 self.menu_open = None
             else:
                 self.menu_popup = False
