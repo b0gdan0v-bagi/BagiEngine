@@ -30,6 +30,9 @@ namespace BECore {
     class ControlService;
     struct ArtGenVariantDropEvent;
     struct SceneSelectionChangedEvent;
+    namespace RenderEvents {
+        struct NewFrameEvent;
+    }
 
     /// The literal `argument`s of the `artgen.*` buttons (EditorCommands.h); any other text does nothing
     namespace ArtGenPanelArgs {
@@ -575,6 +578,8 @@ namespace BECore {
 
         [[nodiscard]] ControlServerStatus ControlStatus();
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
+        /// Moves the order on "My GPU machine", the panel open or not
+        void OnNewFrame(const RenderEvents::NewFrameEvent& event);
         void RunService(StringView argument);
         void RunSetup(StringView argument);
         void StartBridge(uint16_t port);

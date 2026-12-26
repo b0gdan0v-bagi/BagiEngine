@@ -5,6 +5,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenSessionGpu.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 #include <random>
@@ -182,11 +183,19 @@ namespace BECore {
         if (StringView(_appRoot) == root) {
             return;
         }
+        // The order of an app left stays in its file and becomes the run again when the root comes back
+        if (_run.target == ArtGenTarget::Gpu && IsRunInWork()) {
+            _run = ArtGenRun{};
+        }
         _appRoot = String(root);
         _sets.clear();
         _setQueue.clear();
         if (!_appRoot.empty()) {
             _sets = LoadSets(RootPath(_appRoot));
+        }
+        if (_gpu) {
+            _gpu->bound = false;
+            BindGpuProject();
         }
         ++_version;
     }
@@ -317,6 +326,7 @@ namespace BECore {
         if (std::none_of(_setQueue.begin(), _setQueue.end(), [&](const String& queued) { return StringView(queued) == name; })) {
             _setQueue.push_back(String(name));
         }
+        AskGpuFrame();
     }
 
     std::expected<String, String> ArtGenSession::EnqueueSet(ArtGenSetRequest request) {
@@ -365,8 +375,14 @@ namespace BECore {
             inherited = source->processing;
         }
 
+        const auto target = TargetFor(request.target, StringView(ProviderOfPreset(StringView(request.presetData), StringView(request.preset))));
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+
         const auto now = std::chrono::system_clock::now();
         ArtGenSet set;
+        set.target = *target;
         const auto taken = [&](const String& name) { return FindSet(name) != nullptr || !NewSetFolderFree(RootPath(_appRoot), name); };
         if (request.name.empty()) {
             // The name has a resolution of a second: a second set of the same preset in it takes the next number
@@ -427,6 +443,10 @@ namespace BECore {
         if (auto written = WriteManifest(RootPath(_appRoot), set); !written) {
             return std::unexpected(Format("the set cannot be kept: {}", written.error()));
         }
+        // A server that took no orders may take them now
+        if (set.target == ArtGenTarget::Gpu && _gpu->client.GetLink() == ArtGenGpuLink::NoOrders) {
+            RefreshGpuStatus();
+        }
         QueueSet(set.name);
         String name = set.name;
         _sets.push_back(std::move(set));
@@ -445,6 +465,9 @@ namespace BECore {
     }
 
     StringView ArtGenSession::ProviderOfSet(const ArtGenSet& set) const {
+        if (set.target == ArtGenTarget::Gpu) {
+            return kArtGenGpuProvider;
+        }
         if (!set.presetData.empty()) {
             return set.provider;
         }
@@ -458,16 +481,22 @@ namespace BECore {
     }
 
     bool ArtGenSession::CanStartJobOf(const ArtGenSet& set) const {
+        if (set.target == ArtGenTarget::Gpu) {
+            return _gpu && _gpu->bound && IsProviderReady(kArtGenGpuProvider);
+        }
         return CanTellProviderOf(set) && IsProviderReady(ProviderOfSet(set));
     }
 
     bool ArtGenSession::WaitsForProvider(const ArtGenSet& set) const {
+        if (set.target == ArtGenTarget::Gpu) {
+            return !IsProviderReady(kArtGenGpuProvider);
+        }
         // With no service nobody can say what is ready, and the set goes as soon as one polls
         return IsServiceConnected() && CanTellProviderOf(set) && !IsProviderReady(ProviderOfSet(set));
     }
 
     void ArtGenSession::PumpSets() {
-        if (IsRunInWork() || IsSetupBusy() || !IsServiceConnected()) {
+        if (IsRunInWork()) {
             return;
         }
         for (size_t index = 0; index < _setQueue.size();) {
@@ -477,39 +506,53 @@ namespace BECore {
                 _setQueue.erase(_setQueue.begin() + static_cast<ptrdiff_t>(index));
                 continue;
             }
-            // A set whose provider is not ready keeps its place (a job started then would only fail) and holds back no other
-            if (!CanStartJobOf(*set)) {
+            // A job of the service needs one that polls and is not setting the generator up. A set whose provider is not ready keeps its
+            // place (a job started then would only fail) and holds back no other
+            const bool waits = set->target == ArtGenTarget::Service && (IsSetupBusy() || !IsServiceConnected());
+            if (waits || !CanStartJobOf(*set)) {
                 ++index;
                 continue;
             }
-            StartJob(*set, *job);
-            return;
+            if (StartJob(*set, *job)) {
+                return;
+            }
         }
     }
 
-    void ArtGenSession::StartJob(ArtGenSet& set, ArtGenSetJob& job) {
+    bool ArtGenSession::StartJob(ArtGenSet& set, ArtGenSetJob& job) {
         set.kind = KindOfSet(set);
+        ArtGenRun next;
+        next.id = _nextId++;
+        next.state = ArtGenRunState::Queued;
+        next.preset = set.preset;
+        next.presetData = set.presetData;
+        next.subject = job.subject;
+        // A more-run has its own count and fresh seed: the set's are the first run's
+        next.count = job.more ? job.more->count : set.count;
+        next.seed = job.more ? job.more->seed : set.seed;
+        next.outDir = OutDirOf(set.name, job.name);
+        next.name = job.name;
+        next.setName = set.name;
+        next.jobName = job.name;
+        next.reference = set.reference;
+        next.target = set.target;
+        if (next.target == ArtGenTarget::Gpu) {
+            if (auto sent = SubmitGpuRun(next, job.more.has_value()); !sent) {
+                EndArtGenJob(job, ArtGenSetJobState::Failed, StringView(sent.error()));
+                SaveSet(set);
+                ++_version;
+                return false;
+            }
+        }
         job.state = ArtGenSetJobState::Running;
         job.error.clear();
         if (_run.setName.empty() && _run.id != 0) {
             _lastSingleRun = std::move(_run);
         }
-        _run = ArtGenRun{};
-        _run.id = _nextId++;
-        _run.state = ArtGenRunState::Queued;
-        _run.preset = set.preset;
-        _run.presetData = set.presetData;
-        _run.subject = job.subject;
-        // A more-run has its own count and fresh seed: the set's are the first run's
-        _run.count = job.more ? job.more->count : set.count;
-        _run.seed = job.more ? job.more->seed : set.seed;
-        _run.outDir = OutDirOf(set.name, job.name);
-        _run.name = job.name;
-        _run.setName = set.name;
-        _run.jobName = job.name;
-        _run.reference = set.reference;
+        _run = std::move(next);
         SaveSet(set);
         ++_version;
+        return true;
     }
 
     void ArtGenSession::EndSetJob(StringView cancelReason) {
@@ -829,7 +872,8 @@ namespace BECore {
                                   "variants use it; a sound or a model has none, so the jobs of such a set fail"},
                  ControlParamInfo{"atlas", "string", false,
                                   "an image set: the atlas group its sprites join, packed into assets/atlases/<group>.png (Accept all packs once); \"\" for none; missing takes the preset's "
-                                  "atlas key at this call, and the set keeps it; refused for a sound or model set"}}});
+                                  "atlas key at this call, and the set keeps it; refused for a sound or model set"},
+                 ControlParamInfo{"provider", "string", false, "where every job runs, as for artgen_generate: \"gpu\" or \"comfyui\"; the set keeps it"}}});
         service.DescribeMethod("artgen_set", ControlMethodInfo{"One set as its manifest.json, plus state (Active while a job is pending or running, else Complete)",
                                                                {ControlParamInfo{"set", "string", true, "the set's name"}},
                                                                /*quiet=*/true});
@@ -920,6 +964,11 @@ namespace BECore {
             }
             request.atlas = *atlas;
         }
+        const auto target = ReadTargetParam(params);
+        if (!target) {
+            return std::unexpected(InvalidParams(target.error()));
+        }
+        request.target = *target;
         auto name = EnqueueSet(std::move(request));
         if (!name) {
             return std::unexpected(InvalidParams(name.error()));
@@ -1410,6 +1459,9 @@ namespace BECore {
             }
             if (!set.atlas.empty()) {
                 item.atlas = set.atlas;
+            }
+            if (set.target == ArtGenTarget::Gpu) {
+                item.target = String(kArtGenGpuProvider);
             }
             sets.push_back(std::move(item));
         }

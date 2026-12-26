@@ -98,6 +98,11 @@ namespace BECore {
             _statusWanted = true;
         }
 
+        /// Drops the request in flight, for an owner that stops ticking; the next Tick() asks again
+        void Suspend() {
+            DropRequest();
+        }
+
         /// Takes the reply that came and starts the request that is due
         void Tick(ArtGenGpuClock::time_point now);
 

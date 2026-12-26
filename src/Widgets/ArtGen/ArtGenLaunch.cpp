@@ -1,5 +1,6 @@
 #include "ArtGenLaunch.h"
 
+#include <BECore/File/File.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_properties.h>
@@ -9,6 +10,16 @@ namespace BECore {
 
     Optional<Path> FindArtGenBridge(const Vector<Path>& configLayers) {
         return FindEngineScript(configLayers, kArtGenBridgeScript);
+    }
+
+    Path FindArtGenEngineFolder(const Vector<Path>& configLayers) {
+        for (const Path& layer : configLayers) {
+            Path folder = layer.Parent() / kArtGenEngineFolder;
+            if (IsDirectory((folder / "workflows").View())) {
+                return folder;
+            }
+        }
+        return {};
     }
 
     Path ArtGenBridgeLogPath(const Path& userFolder) {

@@ -682,6 +682,15 @@ namespace BECore {
 
     }  // namespace
 
+    String ArtGenOrderAppName(const Path& appRoot) {
+        const auto real = CanonicalPath(appRoot.View());
+        return FitAppName((real ? Path(*real) : appRoot).Filename().View());
+    }
+
+    String ArtGenOrderPresetName(StringView name) {
+        return FitPresetName(name);
+    }
+
     std::expected<String, String> WriteArtGenOrder(const ArtGenOrderRequest& request) {
         const auto appRoot = CanonicalPath(request.appRoot.View());
         if (!appRoot || !IsDirectory(*appRoot)) {

@@ -15,13 +15,15 @@ namespace BECore {
             StringView words;
         };
 
-        constexpr Array<StateWords, 6> kStateWords = {{
+        constexpr Array<StateWords, 8> kStateWords = {{
             {"no_key", "no API key"},
             {"quota", "quota used up"},
             {"billing", "billing problem"},
             {"offline", "offline"},
             {"not_installed", "not installed"},
             {"not_running", "not running"},
+            {"signed_out", "not signed in"},
+            {"no_orders", "takes no orders yet"},
         }};
 
         String TextOf(JsonView object, StringView key) {

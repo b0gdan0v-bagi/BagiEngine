@@ -39,6 +39,12 @@ namespace BECore {
         Optional<ArtGenReference> reference;
     };
 
+    /// The name an order gives the project of @p appRoot when the request names none; the server is told the same one
+    [[nodiscard]] String ArtGenOrderAppName(const Path& appRoot);
+
+    /// The name an order carries an unsaved preset under: @p name made a valid preset name
+    [[nodiscard]] String ArtGenOrderPresetName(StringView name);
+
     /**
      * @brief The order of @p request: the presets, workflows and pictures the run reads from the project and the machine does not have
      *

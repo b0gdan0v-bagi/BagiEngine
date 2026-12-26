@@ -53,3 +53,13 @@ This is the contract the server implements; a change here is a change of the ser
 - **Cancel** of an order that never left, or of a done one whose files are coming, is local. Else the server is asked, and a second cancel while it cannot be reached ends the order here, so a dead server never blocks the next one.
 - **Files** go to `<project>/artgen/out/gpu-<id>/`, each with `<name>.artgen.json`, and only when size and `sha256` are the promised ones; one already there with those bytes is not asked for. A run that made `.glb` models gives only those (the pictures show them). A file of no known kind or with no `seed` in its provenance, gone, or wrong `kArtGenGpuFileAttempts` times is left out; an order with none left has failed.
 - **`artgen-gpu-orders.json`** of the editor's user folder (`ArtGenGpuOrders`) holds, per project root, the open order and the last ended one, with the caller's own `context` and the taken files by name and seed. A save rewrites one project's row only, so editors of two projects do not lose each other's; a file that cannot be used is kept as `.bad`.
+
+## In the session
+
+`ArtGenSession` owns the client from `EnableGpu` on (the panel's model enables it for the editor's own session); what it adds is in `ArtGenSessionGpu`.
+
+- **The provider row `gpu`** is listed with and without a service and is ready once signed in, until the token is refused or the server takes no orders. A machine that is off does not unready it: orders wait.
+- **The target** a request does not name is the person's choice, else the service where the editor can run one, else the machine.
+- **A run is one order**: what cannot be ordered is refused at the request (a set's job fails with the sentence and the queue goes on), and `Cancel` is the client's.
+- **The order's context** holds what makes the run again, so a restart or a switch of the app root shows the open order as its run or set job and sends nothing twice.
+- **Files** of a set's job are copied from the order's folder into the job's, under the service's names, so a set looks the same whoever made it. A single run's stay in the order's folder.

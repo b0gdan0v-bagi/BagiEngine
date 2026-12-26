@@ -6,13 +6,16 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Time/FrameDemand.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
 #include <Generated/ArtGenPanelModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenAtlasAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuTransport.h>
 #include <Widgets/ArtGen/Model3D/ArtGenModelAccept.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -52,6 +55,14 @@ namespace BECore {
             return LaunchArtGenBridge(*script, port, ArtGenBridgeLogPath(EditorUserDirectory()), error, executable ? StringView(*executable) : StringView());
         }
 
+        void EnableEditorGpu(ArtGenSession& session) {
+            const Vector<Path> layers = CoreManager::GetFileSystem().GetMountLayers(MountPoints::config);
+            session.SetLocalServiceAvailable(FindArtGenBridge(layers).has_value());
+            if (const Path user = EditorUserDirectory(); !user.Empty()) {
+                session.EnableGpu(MakeArtGenGpuTransport(), user, FindArtGenEngineFolder(layers));
+            }
+        }
+
         StringView DoingOf(ArtGenSetupAction action) {
             switch (action) {
                 case ArtGenSetupAction::Plan:
@@ -78,6 +89,10 @@ namespace BECore {
     }
 
     ArtGenPanelModel::~ArtGenPanelModel() {
+        // Nothing ticks the order until the next model: its request must not stay in flight
+        if (_services.session == nullptr && ArtGenSession::IsInstanceCreated()) {
+            ArtGenSession::GetInstance().SuspendGpu();
+        }
         StopSound();
         DropThumbnails();
         DropSounds();
@@ -114,6 +129,11 @@ namespace BECore {
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
         session.SetAcceptBatch(&BeginAcceptBatch, &EndAcceptBatch);
+        // A session that was handed in (a test) reads no sign-in of this computer and reaches no server
+        if (_services.session == nullptr) {
+            EnableEditorGpu(session);
+        }
+        Subscribe<RenderEvents::NewFrameEvent, &ArtGenPanelModel::OnNewFrame>(this);
         ControlService& service = _services.control != nullptr ? *_services.control : CoreManager::GetControlService();
         session.RegisterControl(service);
         _runJobHandle = service.Jobs().RegisterKind(kArtGenRunJobKind, _runJobKind);
@@ -150,6 +170,14 @@ namespace BECore {
     void ArtGenPanelModel::OnSelectionChanged(const SceneSelectionChangedEvent& event) {
         // The pointers are valid for this event only: the session holds the node and checks it alive before use
         GetSession().SetSelectedNode(event.nodes.empty() ? IntrusivePtr<SceneNode>() : IntrusivePtr<SceneNode>(event.nodes.back()));
+    }
+
+    void ArtGenPanelModel::OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
+        ArtGenSession& session = GetSession();
+        session.TickGpu(std::chrono::steady_clock::now());
+        if (const auto next = session.GetNextGpuRequestTime()) {
+            CoreManager::GetFrameDemand().WakeAt(*next);
+        }
     }
 
     void ArtGenPanelModel::Update() {

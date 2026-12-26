@@ -11,6 +11,12 @@ namespace BECore {
 
     inline constexpr StringView kArtGenBridgeLog = "artgen-bridge.log";
 
+    /// The folder of the engine's starter presets and workflows, relative to the engine's content root
+    inline constexpr StringView kArtGenEngineFolder = "tools/artgen";
+
+    /// kArtGenEngineFolder of the first content root that has its workflows (the parent of a `config` layer is a root); empty: none
+    [[nodiscard]] Path FindArtGenEngineFolder(const Vector<Path>& configLayers);
+
     /// The generation service's bridge among the content roots (`FindEngineScript`); nullopt in a packaged build and on the web
     [[nodiscard]] Optional<Path> FindArtGenBridge(const Vector<Path>& configLayers);
 

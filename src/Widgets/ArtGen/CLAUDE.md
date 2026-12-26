@@ -2,7 +2,7 @@
 
 ## Overview
 
-The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**; the editor knows no model, and a provider only as the service describes it. Editor only.
+The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenPanelModel`, command `view.generate`, View → Generate Art): a style preset of the app and a subject become image variants, and a chosen one becomes a sprite of the app. The images come from the art generation service (`tools/artgen/CLAUDE.md`), a Python **client of the control API**, or from the owner's GPU machine through a server (`Gpu/CLAUDE.md`); the editor knows no model, and a provider only as the service describes it. Editor only.
 
 The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
 
@@ -16,6 +16,7 @@ The answers are the reflected structs of `ArtGenAnswers.h`, written by the gener
 
 The service **pulls**: a request made before the service connects is not lost, and the polls are how the editor knows the service is alive (`kServiceTimeoutSeconds` silent: gone). No push events (`Publish` is lost when nobody listens). Every method answers at once; a run is never a deferred call.
 
+- **The target** of a run is the service or "My GPU machine" (provider `gpu`), beside the preset's `provider`: only a `comfyui` preset has the choice, and a preset file never holds `gpu`. A run of the machine never reaches the service (`Gpu/CLAUDE.md`, "In the session").
 - **One run at a time.** A request is `Queued` until a poll hands it over (`Running`), then `Done`, `Failed` or `Cancelled` by `artgen_done`. A report whose `id` is not the running one is answered `{"stale": true}` and changes nothing.
 - **Cancel.** A queued run is cancelled at once; a running one when the service, after it saw `cancel` in a poll, answers `artgen_done` `cancelled`.
 - **Setup actions** (`ArtGenSetup`) travel the same way and never beside a run (`RequestSetup` and `Request` refuse each other's time). Install is offered only under the plan: the service downloads without asking.
@@ -24,7 +25,7 @@ The service **pulls**: a request made before the service connects is not lost, a
 
 ## Lifetime and threads
 
-The control API cannot drop a handler and the panel is re-created at every switch of the run mode, so the session registers the methods (`RegisterControl`, once per `ControlService`, from the model's `Initialize`) and they capture it, never the widget. Before the panel exists the service gets `unknown_method`. Main thread only. No method or poll needs a frame: the whole flow runs in `--editor --headless --manual-clock` with no `step` (`tools/artgen/headless_check.py`).
+The control API cannot drop a handler and the panel is re-created at every switch of the run mode, so the session registers the methods (`RegisterControl`, once per `ControlService`, from the model's `Initialize`) and they capture it, never the widget. Before the panel exists the service gets `unknown_method`. Main thread only. No method or poll needs a frame: the whole flow runs in `--editor --headless --manual-clock` with no `step` (`tools/artgen/headless_check.py`). An order on "My GPU machine" is moved by `TickGpu`, which the model calls on every frame, open or not, with the real clock.
 
 ## The panel
 
