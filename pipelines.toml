@@ -189,6 +189,25 @@ steps = [
 ]
 artifacts = { package = "dist/BagiDemo-windows" }
 
+# The plain editor for Windows (tools/export/windows/CLAUDE.md, "The Windows package"): what pipeline editor makes for macOS, without the web and
+# Android players, which only the macOS app carries. Build only: app_target.py publishes macOS apps, and the site has no page for this one, so
+# the package asks for no newer release either (no --release-url).
+[pipelines.editor-windows]
+title = "The plain editor for Windows"
+
+[pipelines.editor-windows.jobs.windows]
+title = "The editor's folder, unsigned"
+runs-on = ["windows"]
+timeout-minutes = 120
+keep = ["build/", ".venv/"]
+steps = [
+    "${python} -m venv .venv",
+    "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
+    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --out dist/BagiPlayer-windows",
+]
+# The folder and not the zip beside it, whose name holds the engine's version
+artifacts = { package = "dist/BagiPlayer-windows/BagiEngine" }
+
 # Every test on Windows, which nothing runs by itself today.
 [pipelines.windows-tests]
 title = "Every test on Windows"
