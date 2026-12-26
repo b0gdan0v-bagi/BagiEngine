@@ -174,6 +174,86 @@ namespace BECore::Tests {
         EXPECT_EQ(_fixture.launcher.served, served);
     }
 
+    TEST_F(ExportPanelModelTest, AndroidIsOfferedInABuildOnlyOfAProjectAndItsApkIsNotRun) {
+        Open();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_FALSE(View().offersAndroid);
+        // Left from a project that was open: the export of the running program takes it as Desktop
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
+        EXPECT_EQ(eastl::find(_fixture.launcher.started.begin(), _fixture.launcher.started.end(), "--platform"), _fixture.launcher.started.end());
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        _model->Update();
+        EXPECT_TRUE(View().offersRun);
+
+        const Path project = _fixture.OpenProject();
+        ComeBack();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_TRUE(View().offersAndroid);
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+
+        const Vector<String> expected{_fixture.launcher.started.at(0), _fixture.script, "build", "--project", String(project.View()), "--config", "debug", "--platform", "android",
+                                      "--cancel-on-stdin-close"};
+        EXPECT_EQ(_fixture.launcher.started, expected);
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+
+        EXPECT_TRUE(View().hasResult);
+        EXPECT_FALSE(View().offersRun);
+        EXPECT_FALSE(View().canRun);
+        EXPECT_TRUE(Contains(View().status, "copy the .apk to the phone")) << View().status.c_str();
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        EXPECT_EQ(_fixture.launcher.serverStarts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageOffersTheTargetsItCarriesAPlayerForAndOfAProjectOnly) {
+        _model->SetPackage(_fixture.WritePackageWithAndroidPlayer());
+        Open();
+        EXPECT_FALSE(View().offersPlatform);
+        EXPECT_FALSE(View().offersAndroid);
+
+        _fixture.OpenProject();
+        ComeBack();
+        EXPECT_TRUE(View().offersPlatform);
+        EXPECT_TRUE(View().offersAndroid);
+        EXPECT_FALSE(View().offersWeb);
+        EXPECT_FALSE(View().offersConfig);
+
+        View().platform = ExportPlatform::Web;
+        Run(EditorCommandIds::kExportStart);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
+        _fixture.launcher.End(1);
+        _model->Update();
+
+        View().platform = ExportPlatform::Android;
+        Run(EditorCommandIds::kExportStart);
+        ASSERT_EQ(_fixture.launcher.packageStarts, 2);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Android);
+        EXPECT_EQ(_fixture.launcher.starts, 0);
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        _model->Update();
+        Run(EditorCommandIds::kExportRun);
+        EXPECT_FALSE(View().offersRun);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+    }
+
+    TEST_F(ExportPanelModelTest, APackageWithoutTheAndroidPlayerExportsTheDesktopAppInstead) {
+        _fixture.OpenProject();
+        _model->SetPackage(_fixture.WritePackageWithWebPlayer());
+        Open();
+        EXPECT_TRUE(View().offersWeb);
+        EXPECT_FALSE(View().offersAndroid);
+        View().platform = ExportPlatform::Android;
+
+        Run(EditorCommandIds::kExportStart);
+
+        EXPECT_EQ(View().platform, ExportPlatform::Desktop);
+        EXPECT_EQ(_fixture.launcher.packageRequest.platform, ExportPlatform::Desktop);
+    }
+
     TEST_F(ExportPanelModelTest, APackageWithoutAProjectAsksToOpenOne) {
         _model->SetPackage(Path("/editor.app/Contents/Resources"));
         Open();

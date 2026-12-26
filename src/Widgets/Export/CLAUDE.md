@@ -28,8 +28,8 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | The editor | A project open | What is exported |
 |------------|----------------|------------------|
 | run from a build | no | the running program, by the script (`--exe`), desktop or web |
-| run from a build | yes (`FileSystem::GetProjectFolder`) | by the script, every scene: the project as an app of its own (`--project --app --play`), or its web page (`--project --platform web`, `tools/export/web/CLAUDE.md`) |
-| a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp`, or, when the package carries the web player, its web page, by `ExportWeb` |
+| run from a build | yes (`FileSystem::GetProjectFolder`) | by the script, every scene: the project as an app of its own (`--project --app --play`), its web page (`--project --platform web`, `tools/export/web/CLAUDE.md`) or its APK (`--project --platform android`, `tools/export/android/CLAUDE.md`) |
+| a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp`; its web page, by `ExportWeb`, or its APK, by `ExportAndroid`, when the package carries that player |
 | such a package | no | nothing: the export fails and asks to open a project |
 
 - **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export stays hidden (`EditorHost.cpp`).
@@ -111,7 +111,7 @@ A package makes a project folder into its macOS app (`ExportApp`), its web page 
 
 ## Window
 
-`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Scenes are hidden for a project, the configuration in a package, and Target in a package without the web player (`offersScenes`, `offersPlatform`, `offersConfig`). The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and the script's real server.
+`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. Scenes are hidden for a project and the configuration in a package. The radio of a target that cannot be made is hidden (`offersWeb`, `offersAndroid`), and the Target row when Desktop is alone (`offersPlatform`); a choice left on a hidden one goes back to Desktop at the next start. An APK result has no Run (`offersRun`): the status says how it reaches a phone. The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and the script's real server.
 
 ## Tests
 
