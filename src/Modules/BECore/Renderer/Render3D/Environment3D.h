@@ -10,11 +10,20 @@
 
 namespace BECore {
 
+    /// The second sky of a blend. Light is linear in radiance, so the sky, what mirrors it and the diffuse light are the linear mix of the two
+    struct EnvironmentBlend3D {
+        /// The diffuse light of the second sky, as `Environment3D::irradiance`
+        Array<Vec3, kShCoefficients> irradiance{};
+        /// 0 gives the first sky, 1 the second; clamped to that range. A value that is not finite drops the environment
+        float weight = 0.0f;
+    };
+
     /// The sky as the light of the lit instanced shaders (`Renderer/Environment/CLAUDE.md` says what the maps hold): what a surface gets from
     /// every direction in place of the flat `Ambient`, which a scene with an environment does not use
     struct Environment3D {
         /// The prefiltered radiance, the result of `IRenderer::CreateHdrTexture()` on `EnvironmentData::AsHdrImage()`; its own levels are the
-        /// roughness levels. Null: no environment
+        /// roughness levels. Null: no environment. With `blend` it is the pair texture, two skies of one size one above the other
+        /// (`MakeEnvironmentPair()`, `LoadEnvironmentPairTexture()`)
         IntrusivePtr<ITexture> specular;
         /// The diffuse light as nine spherical-harmonic coefficients, `EnvironmentData::irradiance`
         Array<Vec3, kShCoefficients> irradiance{};
@@ -29,6 +38,8 @@ namespace BECore {
         bool showSky = true;
         /// A factor of the sky's linear light, above 0 and finite for the sky to be drawn; it lights nothing
         float skyIntensity = 1.0f;
+        /// Set: `specular` holds two skies and the picture is their mix. `irradiance` is the first's, `levelCount` that of each
+        Optional<EnvironmentBlend3D> blend;
     };
 
     /// Exponential fog along the view ray (`FogOpticalDepth` of `EnvironmentShading.h`), applied to the lit instanced shaders' colour last. The

@@ -24,4 +24,15 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<Environment3D, String> LoadEnvironmentTexture(IRenderer& renderer, PoolString sourcePath);
 
+    /**
+     * @brief LoadEnvironmentTexture() of two skies to blend between: the cooked files of both, read into one pair texture (`MakeEnvironmentPair()`)
+     *
+     * The result has the pair as its texture, the irradiance of @p firstPath and a `blend` with that of @p secondPath at weight 0, which is the
+     * caller's to set.
+     *
+     * @return why there is no environment: a file fails as for LoadEnvironmentTexture(), the two cannot be paired (both paths are named) or the
+     * renderer made no texture of the pair
+     */
+    [[nodiscard]] std::expected<Environment3D, String> LoadEnvironmentPairTexture(IRenderer& renderer, PoolString firstPath, PoolString secondPath);
+
 }  // namespace BECore

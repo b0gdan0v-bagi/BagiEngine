@@ -99,6 +99,34 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(EnvironmentShadingTest, APairKeepsEachSkyInItsHalfAtEveryLevelALodBlends) {
+        constexpr float kSkyHeight = 32.0f;
+        constexpr float kTexelNear = 1e-3f;
+        for (const float lod : {0.0f, 0.5f, 1.0f, 2.5f, 3.0f, 5.0f}) {
+            for (const float level : {std::floor(lod), std::ceil(lod)}) {
+                SCOPED_TRACE(::testing::Message() << "lod " << lod << " level " << level);
+                const float levelHeight = kSkyHeight / std::exp2(level);
+                // The row the bilinear filter of this level starts at, of the pair's 2 * levelHeight rows
+                const auto row = [&](float v, bool second) { return EnvironmentPairUv({0.3f, v}, second, lod, kSkyHeight).y * 2.0f * levelHeight - 0.5f; };
+                EXPECT_GE(row(0.0f, false), -kTexelNear);
+                EXPECT_LE(row(1.0f, false), levelHeight - 1.0f + kTexelNear) << "the first sky reads the second";
+                EXPECT_GE(row(0.0f, true), levelHeight - kTexelNear) << "the second sky reads the first";
+                EXPECT_LE(row(1.0f, true), 2.0f * levelHeight - 1.0f + kTexelNear);
+            }
+        }
+    }
+
+    TEST(EnvironmentShadingTest, APairUvAwayFromThePolesIsTheSkyUvInItsHalf) {
+        const Vec2 first = EnvironmentPairUv({0.3f, 0.4f}, false, 1.5f, 32.0f);
+        const Vec2 second = EnvironmentPairUv({0.3f, 0.4f}, true, 1.5f, 32.0f);
+        EXPECT_EQ(first.x, 0.3f);
+        EXPECT_EQ(second.x, 0.3f);
+        EXPECT_NEAR(first.y, 0.2f, kNear);
+        EXPECT_NEAR(second.y, 0.7f, kNear);
+        // A level of one row has no other place to read than its own row
+        EXPECT_NEAR(EnvironmentPairUv({0.3f, 0.9f}, false, 5.0f, 32.0f).y, 0.25f, kNear);
+    }
+
     TEST(EnvironmentShadingTest, EquirectCentreIsMinusZAndPlusXIsAThreeQuarters) {
         const Vec2 centre = EquirectUv({0.0f, 0.0f, -1.0f});
         EXPECT_NEAR(centre.x, 0.5f, kNear);
