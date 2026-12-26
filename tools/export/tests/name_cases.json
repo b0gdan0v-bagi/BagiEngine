@@ -35,6 +35,7 @@
   {"name": "PLAYER", "refused": true},
   {"name": "Editor", "refused": true},
   {"name": "shader-cache", "refused": true},
+  {"name": "Android-Signing", "refused": true},
   {"name": "bagiEngine", "refused": true},
   {"name": "Bagi*Engine", "refused": true},
   {"name": "Bagi.Engine.", "program": "Bagi.Engine", "bundleId": "dev.bagiengine.engine"},

@@ -345,6 +345,20 @@ def packed(tmp_path: Path, **changes) -> tuple[android_apk.ApkOptions, list[str]
     return options, log
 
 
+def test_a_key_of_two_files_signs_with_no_password(tmp_path, java_folders):
+    build, options = apk_build(tmp_path, "{}")
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest/>")
+    key = android_apk.KeyFiles(tmp_path / "key.pk8", tmp_path / "cert.pem")
+    runner = PackingRunner()
+
+    android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), key, runner=runner, log=lambda line: None)
+
+    sign = runner.commands[-1]
+    aligned = options.out.parent / "BagiDemo.work" / "aligned.apk"
+    assert Path(sign[0]).name.startswith("apksigner")
+    assert sign[1:] == ["sign", "--key", str(key.key), "--cert", str(key.certificate), "--out", str(options.out), str(aligned)]
+
+
 @pytest.fixture
 def template_resources(tmp_path, monkeypatch) -> None:
     for density in ("mdpi", "xxhdpi"):

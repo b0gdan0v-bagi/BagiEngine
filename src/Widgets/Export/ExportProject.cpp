@@ -14,8 +14,9 @@ namespace BECore {
         constexpr StringView kForbiddenCharacters = "/\\:*?\"<>|";
         constexpr StringView kTrimmedAtTheEnds = " .";
         constexpr size_t kMaxNameCodePoints = 64;
-        /// The per-user folders of the player, the editor and the shader cache; the last is the editor's bundle and zip name
-        constexpr StringView kReservedNames[] = {"player", "editor", "shader-cache", "bagiengine"};
+        /// The per-user folders of the player, the editor and the shader cache, the editor's bundle and zip name, and the folder of the
+        /// person's Android signing key (tools/export/android_signing.py)
+        constexpr StringView kReservedNames[] = {"player", "editor", "shader-cache", "bagiengine", "android-signing"};
 
         constexpr StringView kBundleIdPrefix = "dev.bagiengine.";
         /// macOS would take an app with one of these ids for the editor or the player itself

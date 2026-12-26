@@ -318,6 +318,13 @@ class Signing:
     key_password: str
 
 
+@dataclass(frozen=True)
+class KeyFiles:
+    """A key that apksigner takes with no password: unencrypted PKCS#8 DER and its certificate (tools/export/android_signing.py)."""
+    key: Path
+    certificate: Path
+
+
 def debug_signing(tools: Tools, runner: Runner | None = None) -> Signing:
     """The SDK's own debug key (~/.android/debug.keystore), made the way Android Studio makes it when there is none."""
     keystore = Path.home() / ".android" / "debug.keystore"
@@ -458,7 +465,7 @@ class ApkOptions:
     size_warning: bool = True  # Off for an APK that does not go to the site, whose limit the warning is about
 
 
-def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
+def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing | KeyFiles, runner: Runner | None = None,
               log: Callable[[str], None] = print) -> Path:
     for library in build.libraries:
         if not library.is_file():
@@ -523,9 +530,13 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     run_tool([tools.tool("zipalign"), "-f", "-P", PAGE_ALIGN_KB, "4", str(unaligned), str(aligned)], runner)
 
     options.out.parent.mkdir(parents=True, exist_ok=True)
-    run_tool([tools.tool("apksigner"), "sign", "--ks", str(signing.keystore), "--ks-key-alias", signing.alias, "--ks-pass",
-              "env:BAGI_APK_STORE_PASS", "--key-pass", "env:BAGI_APK_KEY_PASS", "--out", str(options.out), str(aligned)],
-             _with_passwords(runner, signing))
+    if isinstance(signing, KeyFiles):
+        key_arguments, signer = ["--key", str(signing.key), "--cert", str(signing.certificate)], runner
+    else:
+        key_arguments = ["--ks", str(signing.keystore), "--ks-key-alias", signing.alias, "--ks-pass", "env:BAGI_APK_STORE_PASS",
+                         "--key-pass", "env:BAGI_APK_KEY_PASS"]
+        signer = _with_passwords(runner, signing)
+    run_tool([tools.tool("apksigner"), "sign", *key_arguments, "--out", str(options.out), str(aligned)], signer)
     size = options.out.stat().st_size
     log(f"apk: {options.out} ({size / 1024 / 1024:.1f} MB, content {stamp[:12]}, {options.package} {options.version_name} "
         f"({options.version_code}))")
