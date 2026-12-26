@@ -282,8 +282,9 @@ def add_content(recipes: dict[str, Recipe]) -> Made:
                 look.arguments("script_write", {"text": source})["path"], source)
 
 
-def add_ground(server: Server, recipes: dict[str, Recipe]) -> list[str]:
-    """The ground and the walker by their recipes, and the probe of the queries. Answers the files the recipes made."""
+def add_ground(server: Server, recipes: dict[str, Recipe]) -> dict[str, str]:
+    """The ground and the walker by their recipes, and the probe of the queries. Answers the files the project has to hold, each with
+    the name of the recipe that writes its path."""
     fill = {"<name>": GROUND}
     shape, scene = recipes["ground-from-nothing-height-map-and-weight-map"], recipes["ground-from-nothing-material-node-walker"]
     shape.follow_all(fill)
@@ -292,8 +293,11 @@ def add_ground(server: Server, recipes: dict[str, Recipe]) -> list[str]:
     source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE)
     server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})
     server.ask("scene_add_node", {"name": PROBE_NODE, "components": [{"type": "ScriptComponent", "script": PROBE_SCRIPT}]})
-    return [shape.arguments("terrain_edit", fill)["path"], shape.arguments("terrain_paint", fill)["path"],
-            scene.arguments("doc_open", fill)["path"]]
+    # No check of the editor reports a texture of a material that is not there
+    textures = scene.arguments("doc_put", {**fill, "document": ""}, path="textures")["value"]  # only the value is read
+    made = [shape.arguments("terrain_edit", fill)["path"], shape.arguments("terrain_paint", fill)["path"]]
+    return {**{texture["texturePath"]: scene.name for texture in textures.values()}, **dict.fromkeys(made, shape.name),
+            scene.arguments("doc_open", fill)["path"]: scene.name}
 
 
 def check_export(recipes: dict[str, Recipe]) -> None:
@@ -303,13 +307,17 @@ def check_export(recipes: dict[str, Recipe]) -> None:
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
 
 
-def check_ground(server: Server, playing: Recipe) -> None:
+def check_ground(server: Server, playing: Recipe, queries: Recipe) -> None:
     """In a play: the walker comes to stand, and a ray of the probe meets the ground."""
     for _ in range(SETTLE_STEPS):
         playing.run("step")
         state = server.ask("script_state", {"node": PROBE_NODE})["state"]
         if state.get("ground") == "OnGround":
             break
+    # A block that fails leaves the probe's state empty, which would read as a fault of the walker
+    printed = server.ask("script_log", {"mark": 0})["lines"]
+    errors = [line["message"] for line in printed if line["level"] == "error" and PROBE_SCRIPT in line["message"]]
+    check(not errors, f"{queries.name}: its block failed: {errors}")
     check(state.get("ground") == "OnGround", f"the walker does not stand on the ground: {state}")
     check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
 
@@ -317,8 +325,7 @@ def check_ground(server: Server, playing: Recipe) -> None:
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
-    errors = [finding for finding in checked["findings"] if finding["severity"] == "error"]
-    check(not errors, f"{save.name}: the project has errors: {errors}")
+    check(checked["ok"], f"{save.name}: the project has errors: {checked['findings']}")
     save.run("scene_save")
 
 
@@ -350,7 +357,7 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
         check(shown == LABEL_SHOWN, f"after {press} the element {made.label!r} shows {shown!r}, not {LABEL_SHOWN!r}")
 
     start()
-    check_ground(server, playing)
+    check_ground(server, playing, recipes["3d-rays-sweeps-and-overlaps"])
     playing.run("ui_click", {"name": made.button})
     step_and_read(f"a click of {made.button!r}")
     playing.run("stop")
@@ -379,14 +386,14 @@ def check_logs(server: Server) -> None:
     check(not errors, f"the scripts logged errors: {errors}")
 
 
-def check_saved(project: Path, made: Made, ground: list[str]) -> None:
+def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
     for relative, text in ((player_smoke.SCENE_CONFIG, f'name="{made.button}"'), (player_smoke.SCENE_CONFIG, f'name="{made.label}"'),
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source)):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
-    for relative in ground:
-        check((project / relative).is_file(), f"the project has no {relative}")
+    for relative, recipe in ground.items():
+        check((project / relative).is_file(), f"{recipe}: the project has no {relative}")
 
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
