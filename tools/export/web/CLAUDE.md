@@ -45,6 +45,8 @@ It is the bare player of "Steps", in the same build folder, always release and s
 | `page/` | the folder `package.py` wrote, whole |
 | `ApplicationConfig.xml` | the engine's `web/config/ApplicationConfig.xml`, whose renderers a project's own application config takes on a page |
 
+The editor fills that page without the script (`src/Widgets/Export/ExportWeb.cpp`), so what the export puts on the page, below and in "What the export puts on the page", is written twice and changed together.
+
 The page has no `.gz` / `.br` copies (`package.py --no-compressed`): they would not shrink in the download's zip, and the editor, which changes `index.html`, has no compressor to make its copies again.
 
 ## What a host has to do
@@ -53,4 +55,4 @@ Serve the folder's files as they are, over `http://` or `https://` (a page opene
 
 ## Tests
 
-`../tests/test_web_project.py` (the page from a made-up build and cook) and the project folder cases of `../tests/test_export_command.py`; neither builds anything. A made page is played in a browser by `../../web/tests/project_page_smoke.py` (`../../web/tests/CLAUDE.md`).
+`../tests/test_web_project.py` (the page from a made-up build and cook) and the project folder cases of `../tests/test_export_command.py`; neither builds anything. The editor's writer: `ExportWebTest` of `tests/BECore/`, which reads the streamed cases of `../tests/web_page_cases.json` as the script's tests do. A made page is played in a browser by `../../web/tests/project_page_smoke.py` (`../../web/tests/CLAUDE.md`).

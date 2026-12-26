@@ -19,6 +19,9 @@ namespace BECore {
 
     using ExportOutcome = std::expected<void, String>;
 
+    /// The folders of a project, and of a content root, that hold its content
+    inline constexpr StringView kExportContentMounts[] = {"config", "assets"};
+
     inline constexpr StringView kExportChmod = "/bin/chmod";
     inline constexpr StringView kExportDitto = "/usr/bin/ditto";
 
@@ -43,6 +46,9 @@ namespace BECore {
      * `package_app.play_config_of` makes it. Main thread: it reads XML.
      */
     [[nodiscard]] std::expected<String, String> RewritePlayConfig(const Path& source, const Path& overlay);
+
+    /// @p text with `&`, `<` and `>` escaped, for the text of an element of XML or HTML
+    [[nodiscard]] String EscapeMarkup(StringView text);
 
     /// One run of an export: what it says goes to the log, and the partial folder is its own to fill, to put in the output's place or to remove
     class ExportRun {

@@ -12,6 +12,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportOutput.{h,cpp}` | what every export of a package shares: the rules of the output folder, the swap of `.partial` for it, the run's lines and tools, the config a player plays; no ImGui |
 | `ExportStreamed.{h,cpp}` | what a project's web page publishes beside itself: the files of its `streamed/` folders, their index and the refusal of a scene that names one; no ImGui |
 | `ExportWebApp.{h,cpp}` | the project's `web/app.json`, and the web app manifest and icons of its page; no ImGui |
+| `ExportWeb.{h,cpp}` | the web page a package of the editor makes of a project from the player it carries ("The export without the script"); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
@@ -30,18 +31,30 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 ## The export without the script
 
-`ExportApp` makes a project folder into its macOS app out of the editor's own package, for a machine with no compiler and no Python. `PlanExportApp` (main thread) finds everything that can be refused and writes nothing; `RunExportApp` only copies files and runs `chmod`, `codesign` and `ditto`, so a worker thread may run it.
+A package makes a project folder into its macOS app (`ExportApp`) or its web page (`ExportWeb`; `ExportAppRequest::platform`) out of its own files, for a machine with no compiler and no Python. The plan (`PlanExportApp`, `PlanExportWeb`; main thread) finds everything that can be refused and writes nothing; the run only reads and writes files and runs `chmod`, `codesign` and `ditto`, so a worker thread may do it.
+
+### The app
 
 - **From the package** (its folder is `Contents/Resources`): every file of `Contents/MacOS`, the program renamed; `content/engine` whole, with the cooked shaders (nothing here compiles one, hence the refusal of a project's own shaders); the renderers of `content/platform`'s `ApplicationConfig.xml`; the notices and the icon. The editor's own `content/app` and the rest of its platform folder stay out.
 - **Shared with the script, and changed together with it:** the naming and refusals (`ExportProject`, `data_project.py`); the bundle's layout, `Info.plist` and the config rewrite (`package_app.py`); the rules of the output folder and its `.partial` / `.previous` (`package_desktop.py`); the lines and exit codes ("Output").
 - **Where it differs:** no migration (the editor migrated the project when it opened it) and no cook, so the app ships the project's configs as XML, not cooked (a release app of the script ships them cooked); the bundle is signed ad hoc and a signing that fails is only a warning, `CFBundleVersion` is 1, and of `permissions.json` only `apple.usage` is taken.
 - Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.
+
+### The web page
+
+- **From the package:** `web-player/` (`tools/export/web/CLAUDE.md`, "The player the editor carries"): its page is copied whole and filled with the pack, `streamed/`, the name, the icons and `manifest.json`. A package without all of it has no web export (`FindExportWebPlayer`).
+- **Shared with the script, and changed together with it** (`web_project.py`): what the pack holds and leaves out, the config rewrite, the title, `manifest.json`, the marker and what the zip holds.
+- **Where it differs:** no migration and no cook, so a project with shaders of its own is refused (a build of the engine exports it); `index.html` gets no compressed copies, so those of the player are removed.
+- The page is put together in a folder below `.partial` and zipped alone, then moved up beside the marker: the zip then holds `index.html` at its root and neither the marker nor itself.
+
+### Running
+
 - **Thread.** `StartPackageExport` plans on the main thread, so a refusal is a failed start, and runs the export on a thread of its own. Destroying the process cancels and joins it: a detached thread could outlive the services it uses. A cancel kills the running tool (`ToolRunLimits::cancel`), so neither waits for one. The tools have a far longer limit than `RunTool`'s own, since `ditto` and `codesign` take as long as the project is large.
 - `export.run` of its result starts the app with `open -n`; the app's name is read from the marker of the result folder.
 
 ## The rules of a web page written twice
 
-`ExportStreamed` follows `tools/web/streamed_split.py` as `web_project.py` runs it on a project, `ExportWebApp` follows `read_app_file` / `write_web_app` of `tools/web/package.py`. **`tools/export/tests/web_page_cases.json` holds both sides to the same output**: a change of either rule adds or changes a case there.
+`ExportWeb` follows `tools/export/web_project.py`; of its parts, `ExportStreamed` follows `tools/web/streamed_split.py` as that script runs it on a project, `ExportWebApp` follows `read_app_file` / `write_web_app` of `tools/web/package.py`. **`tools/export/tests/web_page_cases.json` holds both sides to the same output**: a change of either rule adds or changes a case there.
 
 - The index is the script's byte for byte (order, Python's escaping and URL quoting); the refusal sentences are the script's. The web manifest is the same JSON, not the same text, and a generated icon the same picture, not the same file.
 - The names a scene and its node files bring are read from the parsed XML, where the script matches patterns in the text, and from the project itself, where the script reads a staged copy. A node file that does not parse stops an export only when the scene loads it.
@@ -88,4 +101,4 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportStreamedTest` and `ExportWebAppTest` (the shared cases of a web page), `ExportAppTest` (the export without the script over a fake package and fake tools, its thread, which package can export), `ExportWebTest` (the web page over a fake player and fake tools, the shared streamed cases read back from the pack), `ExportPanelModelTest` (the states, the three kinds, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.

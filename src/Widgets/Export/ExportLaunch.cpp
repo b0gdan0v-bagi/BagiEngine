@@ -7,6 +7,7 @@
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
 #include <Widgets/Export/ExportApp.h>
+#include <Widgets/Export/ExportWeb.h>
 
 namespace BECore {
 
@@ -80,11 +81,14 @@ namespace BECore {
             bool _killed = false;
         };
 
+        /// What runs a planned export of a package to its exit code
+        using PackageExport = MoveOnlyFunction<int(File& log, const std::atomic<bool>& cancel)>;
+
         /// The export of a package on a thread of its own
         class PackageExportProcess final : public IExportProcess {
         public:
-            PackageExportProcess(ExportAppPlan plan, File log, ExportStoredRunner& runTool) : _plan(std::move(plan)), _log(std::move(log)), _runTool(runTool) {
-                _thread = Thread("ExportApp", [this] { Run(); });
+            PackageExportProcess(PackageExport run, File log) : _run(std::move(run)), _log(std::move(log)) {
+                _thread = Thread("ExportPackage", [this] { Run(); });
             }
 
             ~PackageExportProcess() override {
@@ -115,16 +119,15 @@ namespace BECore {
             static constexpr int kStillRunning = -1;
 
             void Run() {
-                const int code = RunExportApp(_plan, _log, _runTool, _cancel);
+                const int code = _run(_log, _cancel);
                 // Every line was flushed as it was written, so a close that fails loses nothing
                 static_cast<void>(_log.Close());
                 // Last: who reads the code reads the whole log after it
                 _exitCode.store(code, std::memory_order_release);
             }
 
-            const ExportAppPlan _plan;
+            PackageExport _run;
             File _log;
-            ExportStoredRunner& _runTool;
             std::atomic<bool> _cancel{false};
             std::atomic<int> _exitCode{kStillRunning};
             Thread _thread;
@@ -142,15 +145,18 @@ namespace BECore {
                 if constexpr (!Thread::kAvailable) {
                     return std::unexpected(String("this build has no thread to export on"));
                 }
-                auto plan = PlanExportApp(request);
-                if (!plan) {
-                    return std::unexpected(std::move(plan.error()));
+                if (request.platform == ExportPlatform::Web) {
+                    auto page = PlanExportWeb(request);
+                    if (!page) {
+                        return std::unexpected(std::move(page.error()));
+                    }
+                    return StartOnThread([this, plan = std::move(*page)](File& file, const std::atomic<bool>& cancel) { return RunExportWeb(plan, file, _runTool, cancel); }, log);
                 }
-                auto file = File::Open(log, FileMode::Write);
-                if (!file) {
-                    return std::unexpected(std::move(file.error()));
+                auto app = PlanExportApp(request);
+                if (!app) {
+                    return std::unexpected(std::move(app.error()));
                 }
-                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(*plan), std::move(*file), _runTool));
+                return StartOnThread([this, plan = std::move(*app)](File& file, const std::atomic<bool>& cancel) { return RunExportApp(plan, file, _runTool, cancel); }, log);
             }
 
             std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) override {
@@ -185,6 +191,14 @@ namespace BECore {
             }
 
         private:
+            static std::expected<UniquePtr<IExportProcess>, String> StartOnThread(PackageExport run, StringView log) {
+                auto file = File::Open(log, FileMode::Write);
+                if (!file) {
+                    return std::unexpected(std::move(file.error()));
+                }
+                return UniquePtr<IExportProcess>(MakeUnique<PackageExportProcess>(std::move(run), std::move(*file)));
+            }
+
             ExportStoredRunner _runTool;
             uint64_t _killGraceMs = 0;
         };

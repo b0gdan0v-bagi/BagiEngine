@@ -7,7 +7,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kContentMounts[] = {"config", "assets"};
         /// What a config takes of an overlay; the rest stays its own
         constexpr StringView kRendererAttributes[] = {"renderer", "fallbackRenderer"};
         constexpr StringView kPartialSuffix = ".partial";
@@ -110,7 +109,7 @@ namespace BECore {
             if (IsWithin(CanonicalOr(*root), output)) {
                 return std::unexpected(Format("'{}' is or contains '{}': choose a folder of its own", output.View(), root->View()));
             }
-            for (const StringView mount : kContentMounts) {
+            for (const StringView mount : kExportContentMounts) {
                 if (IsWithin(output, *root / mount)) {
                     return std::unexpected(Format("'{}' is inside the content folder '{}'", output.View(), (*root / mount).View()));
                 }
@@ -125,6 +124,22 @@ namespace BECore {
             }
         }
         return output;
+    }
+
+    String EscapeMarkup(StringView text) {
+        String escaped;
+        for (const char byte : text) {
+            if (byte == '&') {
+                escaped += "&amp;";
+            } else if (byte == '<') {
+                escaped += "&lt;";
+            } else if (byte == '>') {
+                escaped += "&gt;";
+            } else {
+                escaped.push_back(byte);
+            }
+        }
+        return escaped;
     }
 
     std::expected<String, String> RewritePlayConfig(const Path& source, const Path& overlay) {

@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportOutput.h>
 #include <Widgets/Export/ExportProject.h>
 #include <atomic>
@@ -17,8 +18,10 @@ namespace BECore {
         /// The folder of the editor's package, `<bundle>.app/Contents/Resources`
         Path package;
         Path project;
-        /// Empty: `<project>/dist/<Name>-app`. A relative one is below the working folder
+        /// Empty: `<project>/dist/<Name>-app`, `<Name>-web-release` for the web. A relative one is below the working folder
         Path output;
+        /// Which export it is: the app of `PlanExportApp`, or the page of `PlanExportWeb` (`ExportWeb.h`)
+        ExportPlatform platform = ExportPlatform::Desktop;
     };
 
     /// What an export was found to need before anything is written

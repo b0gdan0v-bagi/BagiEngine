@@ -17,7 +17,6 @@ namespace BECore {
         /// The folder of a project that holds its own icon
         constexpr StringView kProjectMacFolder = "macos";
         constexpr StringView kApplicationConfig = "config/ApplicationConfig.xml";
-        constexpr StringView kContentMounts[] = {"config", "assets"};
 
         constexpr StringView kCodesign = "/usr/bin/codesign";
         constexpr StringView kOpen = "/usr/bin/open";
@@ -38,25 +37,9 @@ namespace BECore {
             return RewritePlayConfig(source, roots.platform / kApplicationConfig);
         }
 
-        String EscapedXmlText(StringView text) {
-            String escaped;
-            for (const char byte : text) {
-                if (byte == '&') {
-                    escaped += "&amp;";
-                } else if (byte == '<') {
-                    escaped += "&lt;";
-                } else if (byte == '>') {
-                    escaped += "&gt;";
-                } else {
-                    escaped.push_back(byte);
-                }
-            }
-            return escaped;
-        }
-
         /// The keys of `package_app.info_plist` for an app. CFBundleVersion is 1: a friend's Mac has no `git` to count commits with
         String InfoPlist(const ExportProject& project) {
-            const String name = EscapedXmlText(StringView(project.name.data(), project.name.size()));
+            const String name = EscapeMarkup(StringView(project.name.data(), project.name.size()));
             String plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n";
@@ -73,7 +56,7 @@ namespace BECore {
             add("CFBundleVersion", "1");
             add("LSMinimumSystemVersion", kMinimumSystem);
             for (const ExportUsageText& usage : project.usage) {
-                add(usage.key, EscapedXmlText(StringView(usage.text.data(), usage.text.size())));
+                add(usage.key, EscapeMarkup(StringView(usage.text.data(), usage.text.size())));
             }
             plist += "  <key>NSHighResolutionCapable</key>\n  <true/>\n</dict>\n</plist>\n";
             return plist;
@@ -134,7 +117,7 @@ namespace BECore {
                 if (auto copied = CopyContent(_plan.engineContent, content / PackageLayout::kEngineFolder); !copied) {
                     return copied;
                 }
-                for (const StringView mount : kContentMounts) {
+                for (const StringView mount : kExportContentMounts) {
                     if (const Path from = _plan.project.folder / mount; IsDirectory(from.View())) {
                         if (auto copied = CopyContent(from, appContent / mount); !copied) {
                             return copied;

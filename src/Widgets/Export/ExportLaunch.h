@@ -77,8 +77,8 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<UniquePtr<IExportProcess>, String> Start(Span<const String> arguments, StringView log) = 0;
 
         /**
-         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`), with its lines written to the file @p log, which is
-         * replaced
+         * @brief Starts the export the editor's package makes by itself (`ExportApp.h`, or `ExportWeb.h` for the web platform), with its lines
+         * written to the file @p log, which is replaced
          *
          * Main thread: everything that can be refused is found here, so a refusal is a failed start. The process must not outlive the launcher.
          */

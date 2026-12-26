@@ -12,14 +12,9 @@ namespace BECore {
 
         constexpr StringView kConfigFolder = "config";
         constexpr StringView kContentFolders[] = {"assets", "config"};
-        constexpr StringView kStreamedFolderName = "streamed";
         constexpr StringView kStreamedRefPrefix = "streamed/";
         constexpr StringView kStreamedConfigPrefix = "config/streamed/";
         constexpr StringView kStreamedAssetPrefix = "assets/streamed/";
-        // The virtual root of a project's pack, BE_WEB_PROJECT_ROOT of cmake/BagiWeb.cmake
-        constexpr StringView kPackRoot = "/bagi/project";
-        // A page compiles no shader, so the script publishes no source
-        constexpr StringView kShaderSourceSuffixes[] = {".slang", ".slangh"};
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
         constexpr StringView kNodeTag = "node";
@@ -204,21 +199,21 @@ namespace BECore {
         }
 
         std::expected<void, String> AddStreamedFiles(const Path& project, StringView contentFolder, Vector<ExportStreamedFile>& files) {
-            const Path folder = project / contentFolder / kStreamedFolderName;
+            const Path folder = project / contentFolder / kExportStreamedName;
             const Optional<FileInfo> info = GetFileInfo(folder);
             if (!info || info->kind != FileKind::Directory) {
                 return {};
             }
             return WalkExportContent(folder, [&](const Path& relative, FileKind kind) -> std::expected<void, String> {
                 const StringView extension = PathExtension(relative.View());
-                if (kind != FileKind::File || eastl::find(eastl::begin(kShaderSourceSuffixes), eastl::end(kShaderSourceSuffixes), extension) != eastl::end(kShaderSourceSuffixes)) {
+                if (kind != FileKind::File || eastl::find(eastl::begin(kExportShaderSources), eastl::end(kExportShaderSources), extension) != eastl::end(kExportShaderSources)) {
                     return {};
                 }
                 const Optional<FileInfo> file = GetFileInfo(folder / relative);
                 if (!file) {
                     return std::unexpected(Format("'{}' cannot be read", (folder / relative).View()));
                 }
-                files.push_back(ExportStreamedFile{Format("{}/{}/{}", contentFolder, kStreamedFolderName, relative.View()), file->size});
+                files.push_back(ExportStreamedFile{Format("{}/{}/{}", contentFolder, kExportStreamedName, relative.View()), file->size});
                 return {};
             });
         }
@@ -276,7 +271,7 @@ namespace BECore {
             String text = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<streamed>\n";
             for (const ExportStreamedFile& file : files) {
                 const String url = Format("{}/{}", kExportStreamedFolder, QuotedUrlPath(StringView(file.path.data(), file.path.size())));
-                text += Format("  <file path=\"{}\" root=\"{}\" url=\"{}\" size=\"{}\"/>\n", HtmlEscaped(StringView(file.path.data(), file.path.size())), kPackRoot,
+                text += Format("  <file path=\"{}\" root=\"{}\" url=\"{}\" size=\"{}\"/>\n", HtmlEscaped(StringView(file.path.data(), file.path.size())), kExportPackRoot,
                                HtmlEscaped(StringView(url.data(), url.size())), file.size);
             }
             Vector<String> needed;

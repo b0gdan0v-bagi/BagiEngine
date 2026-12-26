@@ -234,7 +234,8 @@ namespace BECore {
                 const String extension = AsciiLowerText(PathExtension(relative.View()));
                 for (const StringView shader : kShaderExtensions) {
                     if (kind == FileKind::File && StringView(extension.data(), extension.size()) == shader) {
-                        return std::unexpected(Format("'{}': the app cannot be exported with shaders of its own, which the editor's package cannot compile", (config / relative).View()));
+                        return std::unexpected(Format("'{}': this editor cannot export a project with shaders of its own, since its package has no shader compiler; a build of the engine can",
+                                                      (config / relative).View()));
                     }
                 }
                 return {};
@@ -387,6 +388,7 @@ namespace BECore {
             return std::unexpected(name.error());
         }
         project.name = eastl::move(*name);
+        project.title = manifest->_name;
         return project;
     }
 

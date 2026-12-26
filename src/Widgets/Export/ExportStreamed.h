@@ -9,6 +9,15 @@ namespace BECore {
     // The `streamed/` folders of a project's web page: `tools/web/streamed_split.py`, as `tools/export/web_project.py` runs it on a project,
     // does the same for the script, so the two change together; `tools/export/tests/web_page_cases.json` holds both to the same output
 
+    /// The virtual root of a project's pack, `BE_WEB_PROJECT_ROOT` of `cmake/BagiWeb.cmake`
+    inline constexpr StringView kExportPackRoot = "/bagi/project";
+
+    /// A top-level folder of this name in `config/` or `assets/` is published beside the page and not packed
+    inline constexpr StringView kExportStreamedName = "streamed";
+
+    /// A page compiles no shader, so no source is packed or published
+    inline constexpr StringView kExportShaderSources[] = {".slang", ".slangh"};
+
     /// Where the published files lie below the page's folder: `<page>/streamed/project/<path>`
     inline constexpr StringView kExportStreamedFolder = "streamed/project";
 
