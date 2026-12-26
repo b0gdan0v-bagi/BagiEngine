@@ -261,6 +261,16 @@ namespace BECore {
         }
     }
 
+    TypedRef Scene::FindScriptObject(StringView typeName) const {
+        for (const SystemEntry& entry : _systems) {
+            const TypedRef object = entry.system->GetScriptObject();
+            if (object && object.type->Name() == typeName) {
+                return object;
+            }
+        }
+        return {};
+    }
+
     void Scene::VisitPickShapes(FunctionRef<void(const IComponent&)> visit) const {
         for (const SystemEntry& entry : _systems) {
             entry.system->VisitPickShapes(visit);

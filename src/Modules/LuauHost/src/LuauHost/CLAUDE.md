@@ -132,6 +132,10 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - **A node file is read once** per scene (`ScriptSpawner`), and again after a `ConfigChangedEvent` or a `ScenesWillRestoreEvent`.
 - **`stop` must not edit the tree:** `remove`, `spawn` and `clone` while any `stop` hook runs, while a state dump calls `save`, or by an instance that has ended, are `not_callable`.
 
+## Scene systems
+
+`self:sceneSystem(name)` takes the name of a type and gives the object of the scene's system of it (`SceneSystem::GetScriptObject`), `nil` while the scene has made none: a script makes none. One value per system, `stale_handle` once the scene is gone.
+
 ## The app calls
 
 `bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack` reach services of the app that are no control root (`LuauAppCalls.cpp`):

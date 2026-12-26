@@ -43,6 +43,19 @@ namespace BECore {
         /// Closes what is still open and the document's object; later calls are ignored until Restart
         void Finish();
 
+        /**
+         * @brief Makes the links part of the document: a node is its runtime id, a component `{"component": "TypeName", "node": id}`
+         *
+         * Off by default, so that a document that is read back (content, a snapshot) holds none. A null link and one outside a live node write
+         * nothing. A setting, so Restart() keeps it.
+         */
+        void SetWritesLinks(bool writes) {
+            _writesLinks = writes;
+        }
+
+        void WriteNodeLink(StringView name, const SceneNode* node) override;
+        void WriteComponentLink(StringView name, const IComponent* component) override;
+
         using ISerializer::Write;
         using ISerializer::WriteAttribute;
 
@@ -129,6 +142,7 @@ namespace BECore {
         String _nameText;
         String _pending;
         bool _isCut = false;
+        bool _writesLinks = false;
     };
 
 }  // namespace BECore

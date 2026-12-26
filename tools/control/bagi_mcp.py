@@ -1010,7 +1010,7 @@ def set_property(root: str, path: str, value: bool | int | float | str) -> dict[
 @server.tool()
 @reports_errors
 def call_method(root: str, method: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments).
+    """Calls a reflected method of the object under a root: {root, method, result?}. arguments is an object by parameter name (none: no arguments); a node is its scene_tree id, a component {node, component}.
 
     Errors: unknown_root, no_object, unknown_function, not_callable, const_object, bad_arguments, interning, invalid_params.
     """

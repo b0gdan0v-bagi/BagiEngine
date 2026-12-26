@@ -58,7 +58,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 **Run state:** what a component holds outside reflected fields is in a state dump only through `SaveRunState()` / `ReadRunState()` / `StartRunState()` / `ApplyRunState()` (`Dump/CLAUDE.md`, "Run state").
 
-**Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
+**Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. One with `BE_CLASS` that answers `GetScriptObject()` with itself is open to scripts, its reflected fields and `BE_FUNCTION` methods (`self:sceneSystem`). `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
 
 **Sleeping** (`enabled="false"`, the saved, hidden field). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.
 - Off: the update lists, `SubscribeInScene` handlers, the draw pass (`OnDraw()`, quad, sprite, clip), mouse input. Read at each call: no list is rebuilt.

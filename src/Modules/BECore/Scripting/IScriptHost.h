@@ -4,12 +4,15 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scripting/IScriptObject.h>
+#include <BECore/Scripting/IScriptValues.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <Events/EventsByName.h>
 #include <expected>
 
 namespace BECore {
+
+    class ISerializer;
 
     /**
      * @brief Reflected objects as a script language sees them: handles, properties and, per value, a `ScriptValue`
@@ -90,11 +93,20 @@ namespace BECore {
         /**
          * @brief Calls a `BE_FUNCTION` method, parameter `i` taking `arguments[i]`; the result, `monostate` for none
          *
-         * A parameter or a result is a bool, a number, a text, an enum by name, a math value or an `Optional` of one; a method with
-         * another is `unsupported_type`. An `Optional` parameter may be left out or be `monostate`. A refused call does not run the
-         * method. The method may call back into the host.
+         * A parameter or a result is a bool, a number, a text, an enum by name, a math value, a `NodeId`, a link to a node or a component,
+         * a struct or a list of these, or an `Optional` of one; a method with another anywhere in its types is `unsupported_type`, and so is
+         * one that needs a thing this call was not given: @p values for a struct or list parameter, @p result for such a result, the links of
+         * the host for a link. A struct or list argument is a `ScriptTable`, a node a `NodeId`, a component its `ScriptHandle`. A struct or
+         * list result is written to @p result under the key `result` and the call gives `monostate`; a node or component result is a `NodeId`
+         * or a `ScriptHandle`. An `Optional` parameter may be left out or be `monostate`. A refused call does not run the method. The method
+         * may call back into the host.
          */
-        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) = 0;
+        [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments, IScriptValues* values, ISerializer* result) = 0;
+
+        /// `Call` of a method that takes and gives no struct and no list
+        [[nodiscard]] std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) {
+            return Call(handle, method, arguments, nullptr, nullptr);
+        }
 
         /**
          * @brief Subscribes @p handler in @p subscriptions to the event member @p event of the object of @p handle

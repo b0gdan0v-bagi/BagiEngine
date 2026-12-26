@@ -7,6 +7,9 @@
 
 namespace BECore {
 
+    class IComponent;
+    class SceneNode;
+
     /// The element name of an array whose elements have no name of their own (reflected containers other than factory lists and maps).
     /// XmlDeserializer takes a child element of any name for it, and only the asked name for every other element name.
     inline constexpr StringView kGenericElementName = "item";
@@ -121,6 +124,13 @@ namespace BECore {
         virtual void WriteAttribute(StringView name, double value) = 0;
         virtual void WriteAttribute(StringView name, StringView value) = 0;
         virtual void WriteAttribute(StringView name, const PoolString& value) = 0;
+
+        // =================================================================
+        // Links to live objects of a scene (`LinkTraits.h`). A serializer that cannot name one writes nothing, so content never holds a link
+        // =================================================================
+
+        virtual void WriteNodeLink(StringView /*name*/, const SceneNode* /*node*/) {}
+        virtual void WriteComponentLink(StringView /*name*/, const IComponent* /*component*/) {}
 
         // =================================================================
         // Char pointers: a text. Without these a string literal picks `bool`. A null pointer is an empty text.

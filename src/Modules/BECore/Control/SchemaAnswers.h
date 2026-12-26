@@ -30,6 +30,8 @@ namespace BECore {
 
         BE_REFLECT_FIELD Optional<ArenaVector<IntrusivePtr<TypeSchemaDesc>>> alternatives;
         BE_REFLECT_FIELD Optional<uint64_t> capacity;
+        /// Set for a `node` or `component` link whose pointee is `const`
+        BE_REFLECT_FIELD Optional<bool> constPointee;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> element;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> key;
         BE_REFLECT_FIELD TextView kind;

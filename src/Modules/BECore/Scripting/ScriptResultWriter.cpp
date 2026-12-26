@@ -33,6 +33,25 @@ namespace BECore {
         _value.emplace<StringView>(value.ToStringView());
     }
 
+    void ScriptResultWriter::WriteNodeLink(StringView /*name*/, const SceneNode* node) {
+        if (node == nullptr || _links == nullptr) {
+            return;
+        }
+        // A result with a `const` pointee is refused before the call (`ScriptShapeOf`), so what is written here was not `const`
+        if (const Optional<NodeId> id = _links->HandOutNode(const_cast<SceneNode&>(*node))) {
+            _value = *id;
+        }
+    }
+
+    void ScriptResultWriter::WriteComponentLink(StringView /*name*/, const IComponent* component) {
+        if (component == nullptr || _links == nullptr) {
+            return;
+        }
+        if (const Optional<ScriptHandle> handle = _links->HandOutComponent(const_cast<IComponent&>(*component))) {
+            _value = *handle;
+        }
+    }
+
     bool ScriptResultWriter::BeginObject(StringView /*name*/) {
         const TypeDesc& type = _type.kind == TypeKind::Optional ? *_type.element : _type;
         const Optional<MathType> math = MathTypeOf(type);
@@ -89,6 +108,10 @@ namespace BECore {
             _value.emplace<double>(static_cast<double>(value));
         } else if constexpr (std::is_signed_v<T>) {
             _value.emplace<int64_t>(static_cast<int64_t>(value));
+        } else if (const TypeDesc& type = _type.kind == TypeKind::Optional ? *_type.element : _type; type.nodeId) {
+            if (value != 0) {
+                _value.emplace<NodeId>(NodeId{static_cast<uint64_t>(value)});
+            }
         } else {
             _value.emplace<uint64_t>(static_cast<uint64_t>(value));
         }
