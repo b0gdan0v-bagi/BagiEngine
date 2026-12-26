@@ -90,6 +90,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 |---------------|---------|
 | `Control/ControlBuiltins` | `client_hello` (`control-activity.md`), `ping`, `status` (`ControlStatusAnswer`), `step`, `pause` / `resume`, `list_methods`, `quit`, `log_mark`, `log_since`, `log_subscribe`, `batch` (the last four: `control-qa-api.md`) |
 | `Control/ControlJobsControl` | `job_status`, `job_cancel`, `job_list`; `control-jobs-api.md` |
+| `Scenario/ScenarioControl` | `scenario_list`, `scenario_write`, `scenario_run`; `control-scenario-api.md` |
 | `Control/PlayControl` | `play`, `stop`, `set_time_scale`; `PlayControl.h` |
 | `Control/ControlWindow` | `set_window` and the `window` object of `status`; `control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot`; `SDLScreenshot.h` |

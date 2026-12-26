@@ -47,6 +47,8 @@ namespace BECore {
     class RemoteContent;
     class RenderQuality;
     class RendererManager;
+    class EngineScenarioHost;
+    class ScenarioControl;
     class ResourceManager;
     class Scene;
     class NodeFileDocumentSource;
@@ -219,6 +221,11 @@ namespace BECore {
 
         static ControlService& GetControlService() {
             return *GetInstance()._controlService;
+        }
+
+        /// The playtest scenarios of the project and their runs (`Scenario/CLAUDE.md`). Main thread only
+        static ScenarioControl& GetScenarios() {
+            return *GetInstance()._scenarios;
         }
 
         /// The text clipboard: SetText, RequestText (answered from Update), RequestPaste and ClipboardEvents::PasteEvent; the backend is the platform's (`Clipboard/CLAUDE.md`). Main thread only
@@ -488,6 +495,8 @@ namespace BECore {
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
         UniquePtr<ScriptStore> _scriptStore;
+        UniquePtr<EngineScenarioHost> _scenarioHost;
+        UniquePtr<ScenarioControl> _scenarios;                    // over _scenarioHost and _controlService
         UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
         UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods

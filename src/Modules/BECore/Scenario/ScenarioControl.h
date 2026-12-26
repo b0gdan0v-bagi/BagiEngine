@@ -1,0 +1,95 @@
+#pragma once
+
+#include <BECore/Control/ControlJobs.h>
+#include <BECore/Scenario/ScenarioJobKind.h>
+#include <BECore/Scenario/ScenarioRunner.h>
+#include <BECore/Types/Types.h>
+#include <expected>
+
+namespace BECore {
+
+    class ControlCall;
+    class ControlService;
+    class FileSystem;
+    class IScenarioHost;
+
+    /// The error codes of the `scenario_*` methods, beside those of ScenarioErrors
+    namespace ScenarioControlErrors {
+        inline constexpr StringView kUnknownScenario = "unknown_scenario";
+        inline constexpr StringView kBadScenario = "bad_scenario";
+    }  // namespace ScenarioControlErrors
+
+    /// A scenario of the project as a list shows it
+    struct ScenarioListing {
+        String name;
+        Optional<String> title;
+        Optional<String> error;  // why its file cannot be run
+    };
+
+    /**
+     * @brief The scenarios of the project and their runs: the folder, the runner, the job `scenario` and the methods `scenario_list`,
+     * `scenario_write` and `scenario_run` (`.claude/rules/control-scenario-api.md`). Main thread.
+     *
+     * The folder is `scenarios/` of the top content root, outside `config/` and `assets/`, so no export takes it. With a content overlay, files
+     * are written under the overlay and looked for there first.
+     */
+    class ScenarioControl {
+    public:
+        /// @p service, @p host and @p files outlive this
+        ScenarioControl(ControlService& service, IScenarioHost& host, const FileSystem& files);
+        ~ScenarioControl();
+
+        ScenarioControl(const ScenarioControl&) = delete;
+        ScenarioControl& operator=(const ScenarioControl&) = delete;
+
+        /// Sorted by name
+        [[nodiscard]] Vector<ScenarioListing> List() const;
+
+        /// Starts a run of the scenario @p name, of every one when there is none; `unknown_scenario` and what ScenarioRunner::Start refuses
+        [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name);
+
+        void Cancel() {
+            _runner.Cancel();
+        }
+
+        [[nodiscard]] bool IsRunning() const {
+            return _runner.IsRunning();
+        }
+
+        [[nodiscard]] const ScenarioReport& GetReport() const {
+            return _runner.GetReport();
+        }
+
+        [[nodiscard]] ScenarioProgress GetProgress() const {
+            return _runner.GetProgress();
+        }
+
+        /// ScenarioRunner::BeforeDrain() and AfterDrain()
+        void BeforeDrain() {
+            _runner.BeforeDrain();
+        }
+        void AfterDrain() {
+            _runner.AfterDrain();
+        }
+
+    private:
+        /// Where files are written; a file is looked for here and then in the folder of the content root
+        [[nodiscard]] String GetWriteFolder() const;
+        [[nodiscard]] Vector<String> GetReadFolders() const;
+        /// The path of the file of @p name; empty when there is none
+        [[nodiscard]] String FindFile(StringView name) const;
+        [[nodiscard]] Vector<String> ListNames() const;
+        [[nodiscard]] ScenarioRunEntry Load(StringView name, StringView path) const;
+
+        void HandleList(ControlCall& call) const;
+        void HandleWrite(ControlCall& call) const;
+        void HandleRun(ControlCall& call);
+
+        ControlService& _service;
+        const FileSystem& _files;
+        ScenarioRunner _runner;
+        ScenarioJobKind _job;
+        ControlJobKindHandle _jobHandle;
+    };
+
+}  // namespace BECore

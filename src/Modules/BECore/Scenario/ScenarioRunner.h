@@ -102,6 +102,7 @@ namespace BECore {
         void OnStopReply();
         void JudgeLog();
         void FinishScenario();
+        void EndRun();
 
         /// False after it failed the line: an answer carried errors of the scripts that the line did not ask for
         [[nodiscard]] bool CheckScriptErrors(JsonView result);

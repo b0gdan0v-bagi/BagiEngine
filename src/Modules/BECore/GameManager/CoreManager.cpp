@@ -59,6 +59,8 @@
 #include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Save/ScriptStore.h>
+#include <BECore/Scenario/EngineScenarioHost.h>
+#include <BECore/Scenario/ScenarioControl.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
@@ -345,6 +347,8 @@ namespace BECore {
         _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(
             _editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_xmlShapeDocuments)));
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
+        _scenarioHost = MakeUnique<EngineScenarioHost>([] { return GetWidgetManager().GetMode(); });
+        _scenarios = MakeUnique<ScenarioControl>(*_controlService, *_scenarioHost, *_fileSystem);
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {
@@ -389,7 +393,9 @@ namespace BECore {
                 _uiInput->GetTextInput().Update();
                 UpdateFileConsumers();
             }
-            _controlService->Drain();                                // commands of the control API see this frame's input and run before the tasks and the logic
+            _scenarios->BeforeDrain();
+            _controlService->Drain();  // commands of the control API see this frame's input and run before the tasks and the logic
+            _scenarios->AfterDrain();
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             _nodeFileSync->Update();                                 // and neither here, after a Stop too
             _resourceManager->Update();                              // in every frame kind, before the logic reads what a background load delivered
@@ -458,7 +464,9 @@ namespace BECore {
     void CoreManager::OnIdleCycle(PassKey<Application>) {
         _eventsProviderManager->ProcessEvents();  // the window keeps answering and a close still quits
         UpdateFileConsumers();                    // a native backend posts from its own thread: without a take the queue would grow while the clock stands still
+        _scenarios->BeforeDrain();
         _controlService->Drain();
+        _scenarios->AfterDrain();
         _nodeFileSync->Update();
         _audioManager->Update(0.0f);  // the manual clock between steps: the music is still fed, its fades wait for game time
         _scriptStore->Flush(WriteDurability::Flushed);

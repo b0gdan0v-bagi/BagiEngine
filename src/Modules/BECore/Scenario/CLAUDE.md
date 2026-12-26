@@ -6,6 +6,7 @@ A scenario is a file of JSON lines, `scenarios/<name>.jsonl` of a project: the c
 - `ScenarioExpect.h`: the judge, pure and with no engine service: one call's `ScenarioOutcome` against its `expect`.
 - `ScenarioRunner.h`: plays a list of them over the control service and ends with a `ScenarioReport`. What it needs of the program around it is `IScenarioHost` (`EngineScenarioHost` over `CoreManager`).
 - `ScenarioMethods.h`: what a line may call.
+- `ScenarioControl.h`: the folder of the project, the `scenario_*` methods and the job `scenario` (`ScenarioJobKind.h`) over the runner; `.claude/rules/control-scenario-api.md`. `CoreManager::GetScenarios()`: every start of a run goes through its `Run()`, so a job can follow it.
 
 ## The same verdict as `scenario.py`
 

@@ -1,5 +1,6 @@
 #include "ScenarioRunner.h"
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
@@ -127,7 +128,7 @@ namespace BECore {
     void ScenarioRunner::Begin() {
         if (_cancel) {
             _report.cancelled = true;
-            _phase = ScenarioPhase::Idle;
+            EndRun();
             return;
         }
         _report.scenarios.emplace_back().name = Entry().name;
@@ -516,12 +517,19 @@ namespace BECore {
             result.logErrors = std::move(errors);
         }
         ++_index;
-        if (_cancel) {
-            _report.cancelled = true;
-            _phase = ScenarioPhase::Idle;
+        _report.cancelled = _cancel;
+        if (_cancel || _index == _entries.size()) {
+            EndRun();
         } else {
-            _phase = _index == _entries.size() ? ScenarioPhase::Idle : ScenarioPhase::Begin;
+            _phase = ScenarioPhase::Begin;
+            WakeMainLoop();  // nothing is posted until the next BeforeDrain()
         }
+    }
+
+    void ScenarioRunner::EndRun() {
+        _phase = ScenarioPhase::Idle;
+        // The service polls jobs at the end of a frame, and the manual clock runs none after the last `stop`
+        _service.Jobs().Poll();
     }
 
     void ScenarioRunner::Fail(ScenarioLineReport failure) {
