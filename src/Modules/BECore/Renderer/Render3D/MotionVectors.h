@@ -18,6 +18,49 @@ namespace BECore {
     /// The scale of the view PostView::Motion: a pixel shows 0.5 + motion * this in red and green
     inline constexpr float kMotionViewScale = 8.0f;
 
+    /// How many moments the jitter of the temporal anti-aliasing takes to come round
+    inline constexpr uint32_t kJitterLength = 8;
+
+    namespace Details {
+
+        /// The digits of @p index in @p base mirrored behind the point: the sequence of Halton, which fills 0 to 1 evenly
+        [[nodiscard]] constexpr float Halton(uint32_t index, uint32_t base) {
+            float value = 0.0f;
+            float share = 1.0f;
+            for (; index > 0; index /= base) {
+                share /= static_cast<float>(base);
+                value += share * static_cast<float>(index % base);
+            }
+            return value;
+        }
+
+        [[nodiscard]] constexpr float HaltonMean(uint32_t base) {
+            float sum = 0.0f;
+            for (uint32_t i = 1; i <= kJitterLength; ++i) {
+                sum += Halton(i, base);
+            }
+            return sum / static_cast<float>(kJitterLength);
+        }
+
+    }  // namespace Details
+
+    /// Where the picture of the moment @p key samples each pixel away from its centre, in pixels (u right, v down): within half a pixel, and
+    /// nothing on average over kJitterLength keys that follow each other. A function of the key alone, so that a moment drawn again is drawn alike
+    [[nodiscard]] constexpr Vec2 JitterOfKey(uint64_t key) {
+        const uint32_t index = static_cast<uint32_t>(key % kJitterLength) + 1;  // the sequence starts at 1: 0 of it is a corner in every base
+        return Vec2{Details::Halton(index, 2) - Details::HaltonMean(2), Details::Halton(index, 3) - Details::HaltonMean(3)};
+    }
+
+    /// @p viewProjection with everything it draws moved by @p jitter, a share of the picture (u right, v down), whatever its depth
+    [[nodiscard]] inline Mat4 JitteredProjection(const Mat4& viewProjection, const Vec2& jitter) {
+        Mat4 jittered = viewProjection;
+        for (size_t column = 0; column < Mat4::kDimension; ++column) {
+            jittered(0, column) += 2.0f * jitter.x * viewProjection(3, column);
+            jittered(1, column) -= 2.0f * jitter.y * viewProjection(3, column);  // clip y is up, v down
+        }
+        return jittered;
+    }
+
     /// A camera as one picture saw it
     struct CameraView {
         Camera3D camera;
@@ -27,6 +70,14 @@ namespace BECore {
             return camera.ProjectionMatrix(aspect) * camera.ViewMatrix();
         }
     };
+
+    /// Whether the two see the same picture of the same scene
+    [[nodiscard]] inline bool SameView(const CameraView& first, const CameraView& second) {
+        const Camera3D& a = first.camera;
+        const Camera3D& b = second.camera;
+        return a.position == b.position && a.target == b.target && a.up == b.up && a.fovYRadians == b.fovYRadians && a.nearPlane == b.nearPlane && a.farPlane == b.farPlane &&
+               first.aspect == second.aspect;
+    }
 
     /**
      * @brief From the view space of @p current to the clip space of @p previous

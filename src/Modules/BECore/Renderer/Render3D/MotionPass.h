@@ -75,8 +75,10 @@ namespace BECore {
 
         /// Records the pass: the motion of the surfaces of @p depth, which the lit pass wrote at the size of the last Prepare() as @p current saw
         /// them, since @p previous; over it the instances of @p moved and of @p geometry, which PrepareObjects() took. Valid after a successful
-        /// Prepare() and a PrepareObjects() of both
-        void Record(IGpuDevice& device, const SceneDepth& depth, const CameraView& current, const CameraView& previous, const MotionBatches& moved, const MotionGeometry& geometry);
+        /// Prepare() and a PrepareObjects() of both. @p jitter is how far the lit pass drew from where @p current sees, as JitteredProjection()
+        /// takes it; the motion is without it
+        void Record(IGpuDevice& device, const SceneDepth& depth, const CameraView& current, const CameraView& previous, const MotionBatches& moved, const MotionGeometry& geometry,
+                    const Vec2& jitter = {});
 
         /// Lets go of the target, keeps the pipelines
         void Release() {

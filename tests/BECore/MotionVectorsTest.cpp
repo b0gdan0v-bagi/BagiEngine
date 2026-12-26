@@ -367,7 +367,8 @@ namespace BECore::Tests {
         f.scene.post.taa.enabled = true;
         f.Render();
         EXPECT_NE(f.FindDraw(ShaderIds::cameraMotion), nullptr);
-        EXPECT_EQ(f.renderer.colorTargetsMade, 2u);
+        // The motion target and the two histories
+        EXPECT_EQ(f.renderer.colorTargetsMade, 4u);
 
         f.scene.post.taa.enabled = false;
         f.Render();

@@ -145,7 +145,8 @@ namespace BECore {
         return prepared;
     }
 
-    void MotionPass::Record(IGpuDevice& device, const SceneDepth& depth, const CameraView& current, const CameraView& previous, const MotionBatches& moved, const MotionGeometry& geometry) {
+    void MotionPass::Record(IGpuDevice& device, const SceneDepth& depth, const CameraView& current, const CameraView& previous, const MotionBatches& moved, const MotionGeometry& geometry,
+                            const Vec2& jitter) {
         ASSERT(_target && _cameraPipeline, "Record() follows a successful Prepare()");
         PassDesc pass;
         pass.target = _target.Get();
@@ -157,11 +158,13 @@ namespace BECore {
         device.SetDepthTexture(0, *depth.texture);
         const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
         const SceneDepthConstants camera{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}};
-        SetFrameConstants(device, CameraMotionConstants{PreviousFromView(current, previous), camera});
+        SetFrameConstants(device, CameraMotionConstants{PreviousFromView(current, previous), camera, Vec4{jitter.x, jitter.y, 0.0f, 0.0f}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
 
-        const Mat4 drawn = current.ViewProjection();
-        const ObjectMotionConstants constants{drawn, drawn, previous.ViewProjection(), camera};
+        const Mat4 unjittered = current.ViewProjection();
+        // What is drawn again has to lie where the lit pass drew it, or it would fail the depth test of its shader
+        const Mat4 drawn = JitteredProjection(unjittered, jitter);
+        const ObjectMotionConstants constants{drawn, unjittered, previous.ViewProjection(), camera};
         DrawMoved(device, depth, constants, moved);
         DrawBent(device, depth, constants, geometry);
         DrawReactive(device, depth, ReactiveMotionConstants{drawn, camera, Vec4{geometry.cameraRight, 0.0f}, Vec4{geometry.cameraUp, 0.0f}}, geometry);

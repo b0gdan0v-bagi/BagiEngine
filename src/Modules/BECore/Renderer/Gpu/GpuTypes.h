@@ -68,6 +68,10 @@ namespace BECore {
         static constexpr auto sceneMotionView = "SceneMotionView"_intern;
         // The motion of each pixel by the camera (MotionPass): config/shaders/CameraMotion.slang, a full-screen triangle over the lit depth
         static constexpr auto cameraMotion = "CameraMotion"_intern;
+        // The temporal anti-aliasing of the post chain (TemporalChain): config/shaders/TemporalResolve.slang and TemporalSharpen.slang, each a
+        // full-screen triangle
+        static constexpr auto temporalResolve = "TemporalResolve"_intern;
+        static constexpr auto temporalSharpen = "TemporalSharpen"_intern;
         // The motion of what moved by itself (MotionPass): config/shaders/ObjectMotion.slang, and the same compiled with SKINNED
         static constexpr auto objectMotion = "ObjectMotion"_intern;
         static constexpr auto objectMotionSkinned = "ObjectMotionSkinned"_intern;

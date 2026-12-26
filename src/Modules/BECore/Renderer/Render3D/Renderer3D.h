@@ -87,6 +87,10 @@ namespace BECore {
      * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.depthOfField` blurs by and `post.view` can
      * show in the picture's place.
      *
+     * With a tonemap and `post.taa` on the picture is anti-aliased over time (TemporalChain): the camera of the lit pass, the sky and the ambient
+     * occlusion is jittered by JitterOfKey() (culling, shadows and picking are not), and the depth of the previous moment is kept besides.
+     * NeedsTemporalFrames() says whether drawing the next moment would still refine a still picture.
+     *
      * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
      * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
      * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
@@ -136,6 +140,12 @@ namespace BECore {
         /// Lets go of the device and what was made on it
         void Reset();
 
+        /// Whether the last Render() anti-aliased and less than a jitter cycle of moments (Scene3D::temporal) has passed since the camera or an
+        /// instance with a `motionId` moved or the history was dropped: a caller that draws on demand draws further moments while it says so
+        [[nodiscard]] bool NeedsTemporalFrames() const {
+            return _post.NeedsTemporalFrames();
+        }
+
         /// Every position of the scene loses @p offset from the next Render() on (an origin shift): moves what is remembered of the previous
         /// picture, so that the shift is no motion
         void ShiftOrigin(const Vec3& offset) {
@@ -159,8 +169,8 @@ namespace BECore {
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
 
         /// The Frame block of the sky pass for a target of @p aspect: the camera's basis scaled to the view, and the environment's sky intensity
-        /// and yaw (0 and 0 when @p scene has no environment)
-        [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect);
+        /// and yaw (0 and 0 when @p scene has no environment). @p jitter moves the sky as JitteredProjection() moves what else is drawn
+        [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect, const Vec2& jitter = {});
 
         /// The description of the pipeline that draws the billboards of one blend mode into a target of @p format (the shader `Particle3D`: the
         /// corners of MakeBillboardCornerLayout(), a BillboardInstance each, BillboardDrawConstants in `Draw`)
@@ -265,6 +275,9 @@ namespace BECore {
         /// Takes @p device, and makes what every picture for an output of @p width x @p height at @p scale needs: the depth texture and the white
         /// texture, and for a scaled one what UpscalePass keeps
         std::expected<RenderSize, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
+        /// Whether the picture of @p size can keep the depth of the previous moment, when @p wanted by the anti-aliasing: makes the texture, or
+        /// says once why it cannot; else lets go of it
+        bool PreparePreviousDepth(IGpuDevice& device, const RenderSize& size, bool wanted);
         /// Whether the picture is drawn below the output's size: asks _upscale to make its part, and says once why it cannot
         bool PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
         void FollowShaderReplacements(IGpuDevice& device);
@@ -310,7 +323,7 @@ namespace BECore {
         std::expected<void, String> PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets);
         /// The depth pass of the occluders from @p camera and the ambient occlusion passes over it
         void DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
-                                  const WindConstants& wind);
+                                  const WindConstants& wind, const Vec2& jitter);
         /// Draws into the open depth-only pass @p draws over @p instances and @p setDraws over @p sets with the depth pipelines, seen through
         /// the matrix of @p frame
         void DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
@@ -332,6 +345,8 @@ namespace BECore {
         IntrusivePtr<IGpuBuffer> _billboardCorners;
         IntrusivePtr<IGpuBuffer> _billboardIndices;
         IntrusivePtr<IGpuDepthTexture> _depth;
+        IntrusivePtr<IGpuDepthTexture> _previousDepth;  ///< the lit pass's depth of the previous moment, only with temporal anti-aliasing
+        bool _previousDepthFailureReported = false;     ///< until the texture is made or wanted no more
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
@@ -341,7 +356,9 @@ namespace BECore {
         PostChain _post;
         MotionPass _motion;
         TemporalState _temporal;
-        MotionHistory _motionHistory;  ///< of the same moments as _temporal
+        TemporalStep _temporalStep = TemporalStep::Drop;  ///< what PrepareMotion() took the last picture as
+        uint64_t _temporalKey = 0;                        ///< and its moment
+        MotionHistory _motionHistory;                     ///< of the same moments as _temporal
         MotionBatches _motionBatches;
         uint64_t _renderCount = 0;                ///< the key of a picture whose scene gives none
         bool _motionFailureReported = false;      ///< until the motion vectors are drawn or wanted no more

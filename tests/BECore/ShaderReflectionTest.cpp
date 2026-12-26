@@ -52,6 +52,8 @@ namespace BECore::Tests {
                     ShaderIds::sceneNormalView,
                     ShaderIds::sceneMotionView,
                     ShaderIds::cameraMotion,
+                    ShaderIds::temporalResolve,
+                    ShaderIds::temporalSharpen,
                     ShaderIds::objectMotion,
                     ShaderIds::objectMotionSkinned,
                     ShaderIds::objectMotionWind,

@@ -10,6 +10,7 @@
 struct FrameConstants {
     float4x4 previousFromView;  // from the view space of this picture to the clip space of the previous one
     SceneDepthConstants camera;
+    float4 jitter;  // xy: how far the lit pass drew from where it would without jitter, as a share of the picture
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
@@ -37,7 +38,9 @@ VertexOutput vsMain(VertexInput input) {
 [shader("fragment")]
 float4 fsMain(VertexOutput input) : SV_Target {
     const float depth = StoredDepth(sceneDepth, input.uv);
+    // Where this pixel's point is on the picture without jitter, which the motion goes by
+    const float2 uv = input.uv - frame.jitter.xy;
     // w = 0 makes the point a direction, which the translation between the cameras does not move
-    const float4 view = float4(ViewPosition(input.uv, depth, frame.camera), depth < 1.0 ? 1.0 : 0.0);
-    return float4(MotionFrom(input.uv, mul(frame.previousFromView, view)), 0.0, 1.0);
+    const float4 view = float4(ViewPosition(uv, depth, frame.camera), depth < 1.0 ? 1.0 : 0.0);
+    return float4(MotionFrom(uv, mul(frame.previousFromView, view)), 0.0, 1.0);
 }

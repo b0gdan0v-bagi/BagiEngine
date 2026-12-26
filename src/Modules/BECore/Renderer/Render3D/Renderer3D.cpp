@@ -473,14 +473,15 @@ namespace BECore {
         return constants;
     }
 
-    SkyConstants Renderer3D::MakeSkyConstants(const Scene3D& scene, float aspect) {
+    SkyConstants Renderer3D::MakeSkyConstants(const Scene3D& scene, float aspect, const Vec2& jitter) {
         const Camera3D& camera = scene.camera;
         const auto [forward, right, up] = BasisOf(camera);
         const float halfHeight = std::tan(camera.fovYRadians * 0.5f);
         SkyConstants constants;
         constants.right = Vec4(right * (halfHeight * aspect), 0.0f);
         constants.up = Vec4(up * halfHeight, 0.0f);
-        constants.forward = Vec4(forward, 0.0f);
+        // The pixel that is drawn the jitter further looks where the one that much before it did (clip y is up, v down)
+        constants.forward = Vec4(forward - right * (2.0f * jitter.x * halfHeight * aspect) + up * (2.0f * jitter.y * halfHeight), 0.0f);
         if (const Optional<Environment3D>& environment = scene.environment) {
             constants.sky = Vec4(environment->skyIntensity, std::cos(environment->yawRadians), std::sin(environment->yawRadians), 0.0f);
         }
@@ -512,6 +513,8 @@ namespace BECore {
         _white = {};
         _shadowMap = {};
         _depth = {};
+        _previousDepth = {};
+        _previousDepthFailureReported = false;
         _shadowDepthPipelines = {};
         _skyPipelines = {};
         _billboardPipelines = {};
@@ -739,6 +742,26 @@ namespace BECore {
         return size;
     }
 
+    bool Renderer3D::PreparePreviousDepth(IGpuDevice& device, const RenderSize& size, bool wanted) {
+        if (!wanted) {
+            _previousDepth = {};
+            _previousDepthFailureReported = false;
+            return false;
+        }
+        if (!_previousDepth || _previousDepth->GetWidth() != size.width || _previousDepth->GetHeight() != size.height) {
+            _previousDepth = device.CreateDepthTexture(size.width, size.height);
+        }
+        if (!_previousDepth) {
+            if (!_previousDepthFailureReported) {
+                _previousDepthFailureReported = true;
+                LOG_WARNING("Renderer3D: the temporal anti-aliasing is not drawn: no depth texture of {} x {}", size.width, size.height);
+            }
+            return false;
+        }
+        _previousDepthFailureReported = false;
+        return true;
+    }
+
     bool Renderer3D::PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale) {
         if (!UpscalePass::IsScaled(scale)) {
             _upscale.Release();
@@ -830,7 +853,9 @@ namespace BECore {
         if (prepared) {
             const Optional<uint64_t>& key = scene.temporal.frame;
             const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height};
-            _motionHistory.Begin(_temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind));
+            _temporalKey = moment.frame;
+            _temporalStep = _temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind);
+            _motionHistory.Begin(_temporalStep);
             geometry.previousWind = _temporal.PreviousWind();
             _motionBatches.Build({scene.instances.data(), scene.instances.size()}, visibility, _motionHistory);
             const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches, geometry);
@@ -1103,14 +1128,15 @@ namespace BECore {
     }
 
     void Renderer3D::DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
-                                          const WindConstants& wind) {
+                                          const WindConstants& wind, const Vec2& jitter) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{&_ambientOcclusion.Depth(), PassLoadOp::Clear, 1.0f};
         pass.debugName = ShaderIds::ambientOcclusion;
         device.BeginPass(pass);
-        DrawDepth(device, instances, joints, sets, camera.position, {ViewProjection(camera, aspect), wind.wind, wind.windPhase}, {_occluderDraws.data(), _occluderDraws.size()},
-                  {_occluderSetDraws.data(), _occluderSetDraws.size()});
+        // The lit pass reads the occlusion at its own pixel, so the occluders are drawn jittered as it is
+        DrawDepth(device, instances, joints, sets, camera.position, {JitteredProjection(ViewProjection(camera, aspect), jitter), wind.wind, wind.windPhase},
+                  {_occluderDraws.data(), _occluderDraws.size()}, {_occluderSetDraws.data(), _occluderSetDraws.size()});
         device.EndPass();
         _ambientOcclusion.Record(device, SceneDepth{&_ambientOcclusion.Depth(), camera.nearPlane, camera.farPlane, std::tan(camera.fovYRadians * 0.5f), aspect});
     }
@@ -1184,6 +1210,7 @@ namespace BECore {
         const bool hasBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return !group.billboards.empty(); });
         if (!hasMeshes && !hasSets && !hasBillboards) {
             _temporal.Drop();
+            _post.DropTemporal();
             return {};
         }
         // Without a mesh or a set nothing casts a shadow or takes one
@@ -1270,8 +1297,9 @@ namespace BECore {
             }
         }
 
-        // A view replaces the anti-aliasing with the rest of the chain
-        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || (_post.View() == PostView::Picture && scene.post.taa.enabled));
+        // A view replaces the anti-aliasing with the rest of the chain, which then makes none of it
+        const bool antiAliases = PreparePreviousDepth(gpu, *size, tonemapped && _post.TemporalActive());
+        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || antiAliases);
         // What the motion pass draws again of the lit pass; its blocks of the frame are filled in once they are added
         MotionGeometry redrawn{.sets = sets,
                                .setDraws = _setDraws.LitDraws(),
@@ -1286,6 +1314,19 @@ namespace BECore {
                                .cameraUp = camera.up,
                                .white = _white.Get()};
         const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion, redrawn);
+        // Without motion vectors there is nothing to follow the history by, and a camera that jitters with nothing to blend it away would shake
+        const bool blends = antiAliases && moves;
+        Vec2 jitter;
+        if (blends) {
+            const Vec2 offset = JitterOfKey(_temporalKey);
+            jitter = Vec2{offset.x / static_cast<float>(size->width), offset.y / static_cast<float>(size->height)};
+            const bool changed = !SameView(_temporal.Current(), _temporal.Previous()) || !_motionBatches.Draws().empty();
+            if (_post.AdvanceTemporal(_temporalStep, jitter, changed)) {
+                std::swap(_depth, _previousDepth);
+            }
+        } else {
+            _post.DropTemporal();
+        }
 
         renderer.CountCulled(culled.picture + _setDraws.CulledInstances(), culled.shadowMap + _setDraws.CulledShadowInstances());
         renderer.CountGrouped(_setDraws.DrawnInstances());
@@ -1319,6 +1360,7 @@ namespace BECore {
         }
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
+        shadowed.lit.viewProjection = JitteredProjection(shadowed.lit.viewProjection, jitter);
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
         frame.wind = wind.wind;
         frame.windPhase = wind.windPhase;
@@ -1339,7 +1381,7 @@ namespace BECore {
             DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution);
         }
         if (occluded) {
-            DrawAmbientOcclusion(gpu, instances, joints, sets, scene.camera, width / height, wind);
+            DrawAmbientOcclusion(gpu, instances, joints, sets, scene.camera, width / height, wind, jitter);
         }
 
         // Where the finished picture goes: the caller's target, or that of the upscale, which is stretched over it at the end
@@ -1360,7 +1402,7 @@ namespace BECore {
         gpu.BeginPass(pass);
         if (skyPipeline != nullptr) {
             // Before the shadow map is bound: the sky pipeline reads one texture
-            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height), size->width, size->height);
+            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height, jitter), size->width, size->height);
         }
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
@@ -1459,9 +1501,14 @@ namespace BECore {
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
             if (moves) {
-                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches, redrawn);
+                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches, redrawn, jitter);
             }
-            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr);
+            TemporalInput history;
+            if (blends) {
+                const Camera3D& previous = _temporal.Previous().camera;
+                history = {_previousDepth.Get(), PreviousFromView(_temporal.Current(), _temporal.Previous()), previous.nearPlane, previous.farPlane};
+            }
+            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr, blends ? &history : nullptr);
         }
         if (size->scaled) {
             _upscale.Record(gpu, base, outputWidth, outputHeight);

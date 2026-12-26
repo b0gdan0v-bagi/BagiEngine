@@ -39,6 +39,9 @@ namespace BECore {
             if (id == PoolString(ShaderIds::cameraMotion)) {
                 return MotionPass::MakeCameraPipelineDesc();
             }
+            if (id == PoolString(ShaderIds::temporalResolve) || id == PoolString(ShaderIds::temporalSharpen)) {
+                return TemporalChain::MakePipelineDesc(id == PoolString(ShaderIds::temporalResolve) ? TemporalPass::Resolve : TemporalPass::Sharpen);
+            }
             if (id == PoolString(ShaderIds::objectMotion)) {
                 return MotionPass::MakeObjectPipelineDesc(false);
             }

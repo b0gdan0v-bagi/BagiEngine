@@ -75,8 +75,9 @@ namespace BECore {
     struct CameraMotionConstants {
         Mat4 previousFromView;       ///< from the view space of this picture to the clip space of the previous one (PreviousFromView())
         SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 jitter;                 ///< xy: how far the lit pass drew from where it would without jitter, as a share of the picture
     };
-    static_assert(sizeof(CameraMotionConstants) == 96 && offsetof(CameraMotionConstants, camera) == 64, "the layout of the CameraMotion shader's Frame block");
+    static_assert(sizeof(CameraMotionConstants) == 112 && offsetof(CameraMotionConstants, jitter) == 96, "the layout of the CameraMotion shader's Frame block");
     static_assert(std::is_standard_layout_v<CameraMotionConstants> && std::is_trivially_copyable_v<CameraMotionConstants>, "the bytes are copied to the device");
 
     /// ConstantsSlot::Frame of the pipelines `ObjectMotion` and `ObjectMotionSkinned`
@@ -119,6 +120,23 @@ namespace BECore {
     static_assert(sizeof(MotionInstanceData) == 144 && offsetof(MotionInstanceData, previousModel) == 64 && offsetof(MotionInstanceData, poses) == 128,
                   "the instance layout of the ObjectMotion shader");
     static_assert(std::is_standard_layout_v<MotionInstanceData> && std::is_trivially_copyable_v<MotionInstanceData>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `TemporalResolve`
+    struct TemporalResolveConstants {
+        Mat4 previousFromView;       ///< as CameraMotionConstants
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 previousPlanes;         ///< x: the near plane of the previous camera, y: its far plane
+        Vec4 jitter;                 ///< xy: of this picture, zw: of the previous one, as shares of the picture
+        Vec4 blend;                  ///< x: the weight of this picture, y: 1 with a history, z: what a memory loses at each moment
+    };
+    static_assert(sizeof(TemporalResolveConstants) == 144 && offsetof(TemporalResolveConstants, previousPlanes) == 96, "the layout of the TemporalResolve shader's Frame block");
+    static_assert(std::is_standard_layout_v<TemporalResolveConstants> && std::is_trivially_copyable_v<TemporalResolveConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `TemporalSharpen`: one row
+    struct TemporalSharpenConstants {
+        Vec4 params;  ///< x: the sharpness, 0 to 1, zw: one texel of the history in UV
+    };
+    static_assert(sizeof(TemporalSharpenConstants) == 16, "the layout of the TemporalSharpen shader's Frame block");
 
     /// ConstantsSlot::Frame of the pipeline `SceneMotionView`: one row
     struct MotionViewConstants {
