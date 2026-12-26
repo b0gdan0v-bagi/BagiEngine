@@ -18,6 +18,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winternl.h>
 
 namespace BECore {
 
@@ -38,6 +39,19 @@ namespace BECore {
         constexpr uint16_t kMaxConsoleSide = 32767;
         constexpr uint32_t kRowsShift = 16;
         constexpr uint32_t kColsMask = 0xFFFF;
+        /// The place of `ConsoleFlags` among the parameters of a 64-bit process, and its bit for "ignore Ctrl+C"
+        constexpr size_t kConsoleFlagsOffset = 0x18;
+        constexpr ULONG kIgnoresCtrlCFlag = 1;
+        static_assert(sizeof(void*) == 8, "kConsoleFlagsOffset is the 64-bit layout");
+
+        /// Whether this process ignores Ctrl+C. `SetConsoleCtrlHandler(nullptr, ...)` sets it and no call reads it back, so it is read where
+        /// that call keeps it
+        bool IgnoresCtrlC() {
+            const auto* parameters = reinterpret_cast<const uint8_t*>(NtCurrentTeb()->ProcessEnvironmentBlock->ProcessParameters);
+            ULONG flags = 0;
+            SDL_memcpy(&flags, parameters + kConsoleFlagsOffset, sizeof(flags));
+            return (flags & kIgnoresCtrlCFlag) != 0;
+        }
 
         class Handle {
         public:
@@ -276,11 +290,16 @@ namespace BECore {
         Vector<wchar_t> block = WindowsProcessText::EnvironmentBlock(*environment);
         PROCESS_INFORMATION information{};
         // A process may inherit "ignore Ctrl+C" from what launched it (a new process group, `start /b`), and its children inherit it in
-        // turn: a program in a terminal of its own must hear its Ctrl+C
+        // turn: a program in a terminal of its own must hear its Ctrl+C. This process gets its setting back, or a Ctrl+C sent to a console
+        // it shares with what launched it would end it from then on
+        const bool ignoredCtrlC = IgnoresCtrlC();
         SetConsoleCtrlHandler(nullptr, FALSE);
         const BOOL started = CreateProcessW(program->data(), wideCommandLine.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                                             block.data(), folder ? folder->data() : nullptr, &startup.StartupInfo, &information);
         const DWORD error = started ? ERROR_SUCCESS : GetLastError();
+        if (ignoredCtrlC) {
+            SetConsoleCtrlHandler(nullptr, TRUE);
+        }
         DeleteProcThreadAttributeList(attributes);
         if (!started) {
             return std::unexpected(Format("could not start {}: error {}", name, static_cast<uint32_t>(error)));

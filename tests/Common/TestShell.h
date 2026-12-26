@@ -5,6 +5,7 @@
 
 #if defined(SDL_PLATFORM_WINDOWS)
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/Utils/ChildProcess.h>
 #endif
 

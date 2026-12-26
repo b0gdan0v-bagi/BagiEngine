@@ -96,6 +96,6 @@ On Windows the contract is the same, by other means:
 - **The job** ends what the program started only when the end was asked: a program with a window started from the shell survives `exit`. It has no kill-on-close for that reason.
 - **The bytes are the console's, not the program's:** it draws the text anew with its own cursor moves and title, so a test cannot count them.
 - **The console reads input whether the program does or not**, so the input bound holds only what it has not taken.
-- **Ctrl+C.** A process may have inherited "ignore Ctrl+C" from what launched it, and hands it on, so it is cleared before the program is made.
+- **Ctrl+C.** A process may have inherited "ignore Ctrl+C" from what launched it, and hands it on, so it is cleared while the program is made, and set back: a Ctrl+C sent to a shared console (Python's `os.kill(pid, 0)` sends one) ends every process there that does not ignore it.
 - **No batch file by name:** `cmd.exe` would read the quoted arguments by its own rules; who needs one makes the line of `cmd.exe` itself.
 - **Tests** run `tests/PtyProbe/`, a plain Win32 program that reports what the system gave it; the layers above run scripts in the shell Git brings (`tests/Common/TestShell.h`) and are skipped without it.

@@ -19,6 +19,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winternl.h>
 
 namespace BECore::Tests {
 
@@ -512,9 +513,32 @@ namespace BECore::Tests {
             EXPECT_TRUE(probe.WaitForText("got[Привет, world €]")) << probe.Text().c_str();
         }
 
-        TEST(TerminalPtyWindowsTest, CtrlCInterrupts) {
+        /// The setting `SetConsoleCtrlHandler(nullptr, ...)` keeps and no call reads back: the bit 1 of `ConsoleFlags`
+        bool IgnoresCtrlC() {
+            const auto* parameters = reinterpret_cast<const uint8_t*>(NtCurrentTeb()->ProcessEnvironmentBlock->ProcessParameters);
+            ULONG flags = 0;
+            SDL_memcpy(&flags, parameters + 0x18, sizeof(flags));
+            return (flags & 1) != 0;
+        }
+
+        /// This process as one started by a launcher that ignores Ctrl+C
+        struct ScopedIgnoredCtrlC {
+            ScopedIgnoredCtrlC() {
+                SetConsoleCtrlHandler(nullptr, TRUE);
+            }
+            ~ScopedIgnoredCtrlC() {
+                SetConsoleCtrlHandler(nullptr, before ? TRUE : FALSE);
+            }
+
+            const bool before = IgnoresCtrlC();
+        };
+
+        TEST(TerminalPtyWindowsTest, CtrlCInterruptsAndThisProcessKeepsIgnoringItsOwn) {
+            const ScopedIgnoredCtrlC ignored;
+            ASSERT_TRUE(IgnoresCtrlC());
             ProbeSession probe;
             ASSERT_TRUE(probe.Start("interrupt")) << probe.Text().c_str();
+            EXPECT_TRUE(IgnoresCtrlC());
             probe.session.SendText("c", kTerminalModCtrl);
             EXPECT_TRUE(probe.WaitForText("got-int")) << probe.Text().c_str();
         }
