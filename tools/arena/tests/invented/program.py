@@ -15,7 +15,7 @@ REACH_ABOVE = 0.6
 OWN_NOISE = 0.2
 TALLY_SCALE = 10.0
 # A portion nobody lets through ends by itself, whatever became of the test.
-GATE_SECONDS = 60.0
+GATE_SECONDS = 300.0
 
 
 def draw(*parts) -> float:

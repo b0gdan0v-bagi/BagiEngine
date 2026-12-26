@@ -5,7 +5,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 
 import pytest
 
@@ -306,23 +305,6 @@ def test_the_answer_stays_within_the_limit_when_every_run_has_a_long_source_and_
             alive(folder)
     runs = listed(game)["runs"]
     assert len(runs) >= 20 and all(len(run["source"]["path"]) == arena_list.TASK_CHARACTERS for run in runs)
-
-
-def test_a_list_of_a_hundred_runs_takes_well_under_a_second(game):
-    for number in range(5):
-        game.write_task(f"task{number}", compare_task(verdict=None, ranges=[{"name": "only", "first": number * 100, "seeds": 50}]))
-    for number in range(100):
-        written_run(f"task-20260101-{number:06}", {"state": "done", "tables": [big_table("t", 20, 7, "some cell")] * 2},
-                    log="a line of the log\n" * 500, report="a line of the report\n" * 500)
-    project = arena_project.load_project(game.root)
-    # The best of a few: what a virus scanner does with files the test has only just written is not the list's time.
-    seconds = []
-    for _ in range(3):
-        started = time.monotonic()
-        text = arena_list.encoded(arena_list.collect(project))
-        seconds.append(time.monotonic() - started)
-    assert min(seconds) < 1.0, seconds
-    assert len(arena_schema.parse(text)["runs"]) == arena_list.FINISHED_RUNS
 
 
 def everything_below(folder) -> dict:

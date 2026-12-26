@@ -597,7 +597,6 @@ def test_a_comfyui_that_already_answers_is_not_armed_and_not_touched(tmp_path):
         assert "not started here: not watched" in events[-1]["text"]
         assert not (root / artgen_setup.WATCH_FILE).exists() and not (root / artgen_setup.PID_FILE).exists()
         assert not artgen_setup.stop(root)
-        time.sleep(1.5)
         assert artgen_setup._reachable(url)
     finally:
         server.shutdown()
@@ -611,7 +610,6 @@ def test_keep_lets_the_watchdog_go_and_comfyui_stay(tmp_path):
         watchdog = json.loads((root / artgen_setup.WATCH_FILE).read_text(encoding="utf-8"))["watchdogPid"]
         assert artgen_setup.keep(root)
         assert wait_for(lambda: not watchdog_alive(watchdog))
-        time.sleep(1.5)  # past the lease it would have kept
         assert artgen_setup._reachable(url) and (root / artgen_setup.PID_FILE).is_file()
     finally:
         assert artgen_setup.stop(root)

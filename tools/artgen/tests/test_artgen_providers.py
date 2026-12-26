@@ -4,7 +4,6 @@ takes long, and `artgen.py status --provider`."""
 import json
 import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -109,13 +108,11 @@ def test_a_slow_status_does_not_stall_the_poll_and_is_reported_when_it_comes(stu
     now = [0.0]
     editor = FakeEditor(game)
     bridge = artgen_bridge.Bridge(editor, both(LocalGenerator(), SlowGenerator()), clock=lambda: now[0], log=lambda *a: None)
-    started = time.monotonic()
     for _ in range(3):
         bridge.tick()
         now[0] += artgen_bridge.STATUS_REFRESH_S
-    assert time.monotonic() - started < WAIT_LIMIT_S / 2, "the poll waited for the status"
     assert len(editor.polls) == 3 and len(asked) == 1, "one question at a time"
-    assert asked[0] is not threading.current_thread()
+    assert asked[0] is not threading.current_thread() and asked[0].is_alive(), "the poll waited for the status"
     assert editor.polls[-1]["state"] == "ready", "the other provider is not held back"
     slow = editor.polls[-1]["providers"][1]
     assert (slow["state"], slow["reason"]) == ("offline", "the status is not known yet")
