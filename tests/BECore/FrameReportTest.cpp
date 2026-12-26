@@ -1,3 +1,4 @@
+#include <BECore/Application/CommandLine.h>
 #include <BECore/Profiler/FrameStats/FrameReport.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -14,6 +15,13 @@ namespace BECore::Tests {
             stats.draws.drawCalls = drawCalls;
             stats.draws.triangles = uint64_t{drawCalls} * 2;
             return stats;
+        }
+
+        [[nodiscard]] std::expected<Optional<uint32_t>, String> FramesOfArgument(StringView argument) {
+            const Vector<String> arguments{String("--headless"), String(argument)};
+            CommandLine commandLine;
+            commandLine.Set({arguments.data(), arguments.size()});
+            return FrameReport::FramesOfCommandLine(commandLine);
         }
 
         /// Frames that must not count: their values would show in every percentile
@@ -77,6 +85,14 @@ namespace BECore::Tests {
         for (const StringView query : {StringView("?frame-report"), StringView("?frame-report="), StringView("?frame-report=0"), StringView("?frame-report=-1"), StringView("?frame-report=6x"),
                                        StringView("?frame-report=100001")}) {
             EXPECT_FALSE(FrameReport::FramesOfQuery(query)) << String(query).c_str();
+        }
+    }
+
+    TEST(FrameReportTest, TheCommandLineAsksWithTheLimitsOfTheQuery) {
+        EXPECT_EQ(Require(FramesOfArgument("--frame-report=600")), Optional<uint32_t>(600));
+        EXPECT_EQ(Require(FramesOfArgument("--frame-reports=5")), Optional<uint32_t>());
+        for (const StringView argument : {StringView("--frame-report"), StringView("--frame-report=0"), StringView("--frame-report=100001"), StringView("--frame-report=many")}) {
+            EXPECT_FALSE(FramesOfArgument(argument)) << String(argument).c_str();
         }
     }
 
