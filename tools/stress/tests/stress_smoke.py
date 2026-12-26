@@ -890,8 +890,8 @@ def scenario_editor_cycle(exe: Path) -> None:
                 return
             check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
             drive_editor_cycle(session, overlay, scene_hash)
-            code = session.quit().get("exitCode")
-            check(code == 0, f"the game exited with code {code} after quit")
+            code = session.quit(SHUTDOWN_TIMEOUT).get("exitCode")
+            check(code == 0, session.finished_app.exit_report("the game"))
             problems = session.log_problems()
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
     except (SessionError, ControlError, ConnectionClosed, OSError, KeyError) as error:
@@ -1001,7 +1001,7 @@ def play(
                 except (OSError, ConnectionClosed):
                     pass
             code = process.stop(SHUTDOWN_TIMEOUT)
-            check(code == 0, f"the game exited with code {code} after quit")
+            check(code == 0, process.exit_report("the game"))
             problems = [line for line in process.log_problems() if not any(text in line for text in tolerated)]
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
             log_lines = process.log_path.read_text(errors="replace").splitlines()
@@ -1009,7 +1009,7 @@ def play(
                 count = sum(text in line for line in log_lines)
                 check(count == 1, f"the game's log holds '{text}' in {count} lines, not one")
         except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
-            raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
+            raise SmokeFailure(f"{type(error).__name__}: {error}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)
 

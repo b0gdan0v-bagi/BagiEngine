@@ -557,18 +557,24 @@ class AppSession:
             raise SessionError("not recording: call record_start first")
         return self._finish_recording()
 
-    def quit(self) -> dict[str, Any]:
-        """Asks the app to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`."""
+    def quit(self, shutdown_timeout: float | None = None) -> dict[str, Any]:
+        """Asks the app to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`.
+
+        `shutdown_timeout` (None: DEFAULT_SHUTDOWN_TIMEOUT) is how long the process gets before it is killed; `killedAfter` then says so.
+        """
         result: dict[str, Any] = {}
         if self._client is not None:
             try:
                 result = self.call(QUIT_METHOD) or {}
             except (ControlError, SessionError):
                 pass  # it is going away either way
-        exit_code = self._stop_app(DEFAULT_SHUTDOWN_TIMEOUT)
+        launched = self._app
+        exit_code = self._stop_app(DEFAULT_SHUTDOWN_TIMEOUT if shutdown_timeout is None else shutdown_timeout)
         self._drop_client()
         if exit_code is not None:
             result["exitCode"] = exit_code
+        if launched is not None and launched.killed_after is not None:
+            result["killedAfter"] = launched.killed_after
         if self._recording is not None:
             result["recording"] = self._finish_recording()
         return result
