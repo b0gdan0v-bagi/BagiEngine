@@ -159,7 +159,7 @@ namespace BECore {
         _started = false;
         _full = false;
         _name.assign(name.begin(), name.end());
-        _scene = _host.GetOpenScene();
+        _scene.clear();
         _app.clear();
         _steps.clear();
         _pendingSeconds = 0.0;
@@ -253,6 +253,8 @@ namespace BECore {
         }
         const JsonView response(tape, 0);
         if (response.Find("ok").value_or(JsonView{}).AsBool().value_or(false)) {
+            // Not before the Play: an app may show a scene of its own, and the runner opens the header's one again after `play`
+            _scene = _host.GetOpenScene();
             return;
         }
         String message;

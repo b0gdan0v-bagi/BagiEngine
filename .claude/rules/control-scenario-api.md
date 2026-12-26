@@ -45,5 +45,5 @@ There is no method of its own: the editor commands `scenario.record` (argument: 
 | `invalid_params` | a name outside the allowed characters, a missing or mistyped member |
 | `unknown_scenario` | no file of that name; `scenario_run` without `name` in a project with none |
 | `bad_scenario` | `scenario_write` of a text the reader refuses; the message has `file:line` |
-| `not_editor`, `playing`, `busy` | `scenario_run` outside the Editor run mode, during a Play, during a run |
+| `not_editor`, `playing`, `busy` | `scenario_run` outside the Editor run mode, during a Play, during a run or a recording |
 | `internal_error` | the file could not be read or written |

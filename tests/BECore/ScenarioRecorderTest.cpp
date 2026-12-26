@@ -43,7 +43,7 @@ namespace BECore::Tests {
             }
             void ClearTestValues() override {}
             String GetOpenScene() const override {
-                return "Board";
+                return openScene;
             }
             bool OpenScene(StringView) override {
                 return true;
@@ -59,6 +59,8 @@ namespace BECore::Tests {
             }
 
             bool playing = false;
+            String openScene = "Board";
+            String playScene;  ///< what a Play shows instead of the open scene, when not empty
         };
 
         constexpr int kMaxCycles = 2000;
@@ -121,6 +123,9 @@ namespace BECore::Tests {
                 RegisterInputSequenceControl(service, CoreManager::GetInputMap());
                 service.RegisterHandler("play", [this](ControlCall& call) {
                     host.playing = true;
+                    if (!host.playScene.empty()) {
+                        host.openScene = host.playScene;
+                    }
                     call.ReplyEmpty();
                 });
                 service.RegisterHandler("stop", [this](ControlCall& call) {
@@ -366,6 +371,16 @@ namespace BECore::Tests {
         const size_t written = lines.size();
         Click(20.0f, 20.0f);
         EXPECT_EQ(Lines().size(), written);
+    }
+
+    TEST_F(ScenarioRecorderTest, TheHeaderNamesTheSceneThePlayShows) {
+        host.playScene = "Showcase";
+        Begin();
+        ASSERT_TRUE(recorder->StopRecording().has_value());
+
+        const std::expected<Scenario, ScenarioFileError> scenario = ParseScenario(ReadFile(project.Root() / "scenarios" / "walk.jsonl"));
+        ASSERT_TRUE(scenario.has_value());
+        EXPECT_EQ(scenario->header.scene.value_or(String()), "Showcase");
     }
 
     TEST_F(ScenarioRecorderTest, AStopBeforeTheAppRanWritesNothing) {
