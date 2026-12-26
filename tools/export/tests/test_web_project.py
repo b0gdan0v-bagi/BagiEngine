@@ -153,6 +153,16 @@ def test_streamed_files_are_published_beside_the_page_and_listed_in_the_pack(tmp
     assert sorted(path.name for path in (out / "streamed").iterdir()) == ["project"]
 
 
+def test_the_editors_window_layout_under_streamed_is_not_published(tmp_path):
+    export = Export(tmp_path)
+    write(export.project / "assets" / "streamed" / "road.bin", "road")
+
+    out = export.make(lambda staged: write(staged / "assets" / "streamed" / "imgui.ini", "[Window]"))
+
+    assert "imgui.ini" not in unpacked(out)["/bagi/streamed/index.xml"].decode()
+    assert not list((out / "streamed").rglob("imgui.ini"))
+
+
 def test_a_scene_that_names_a_streamed_file_is_refused_in_the_projects_own_words(tmp_path):
     export = Export(tmp_path)
     write(export.project / "config" / "streamed" / "road.xml", "<node/>")

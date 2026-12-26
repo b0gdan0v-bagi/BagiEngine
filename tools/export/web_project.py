@@ -115,6 +115,7 @@ def _publish_streamed(project: data_project.Project, staged: Path, work: Path) -
     them for the pack, None when there is no streamed file. A scene that names one is refused."""
     folders = [streamed_split.Folder(PACK_ROOT, name, staged / name, staged / name, True) for name in package_desktop.MOUNT_FOLDERS]
     excludes = [f"*{suffix}" for suffix in package_desktop.SKIPPED_SUFFIXES + SHADER_SOURCE_SUFFIXES]
+    excludes += [f"*/{name}" for name in package_desktop.SKIPPED_NAMES]
     published = work / streamed_split.PUBLISHED_FOLDER
     try:
         count = streamed_split.split(folders, published, excludes)

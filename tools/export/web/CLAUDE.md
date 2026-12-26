@@ -30,6 +30,23 @@ The pack is `project.json` and `project.data` (the format: `web/CLAUDE.md`, "A p
 - **Name and icon:** the project's `web/app.json`, in the format of an app's (`tools/web/CLAUDE.md`, "The web app file"); without it the manifest's `name` and generated icons. They go into `manifest.webmanifest`, `icons/` and the title of `index.html`. The tab keeps that title: on a packed page the window sets none.
 - **`manifest.json`** lists the files of the page, so a new file of the export is listed too. What the export adds has no `.gz` / `.br` copy: the pack is mostly compressed media, and brotli over a large one takes minutes. `index.html` gets its copies again, since a stale one would be served in its place.
 
+## The player the editor carries
+
+A downloaded editor has no compiler, so its macOS app carries the page that its own export fills.
+
+```bash
+python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player
+```
+
+It is the bare player of "Steps", in the same build folder, always release and single-thread: the Export window of a package offers no configuration. Only the engine's `BagiPlayer` editor on macOS takes it, and the Emscripten SDK is looked for before any command.
+
+| In `BagiEngine.app/Contents/Resources/web-player/` | What |
+|----------------------------------------------------|------|
+| `page/` | the folder `package.py` wrote, whole |
+| `ApplicationConfig.xml` | the engine's `web/config/ApplicationConfig.xml`, whose renderers a project's own application config takes on a page |
+
+The page has no `.gz` / `.br` copies (`package.py --no-compressed`): they would not shrink in the download's zip, and the editor, which changes `index.html`, has no compressor to make its copies again.
+
 ## What a host has to do
 
 Serve the folder's files as they are, over `http://` or `https://` (a page opened as `file://` cannot fetch its project), with `.wasm` as `application/wasm`. It needs no special header.

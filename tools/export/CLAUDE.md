@@ -7,7 +7,7 @@ Turns an app into a folder that runs without the sources or the build: a desktop
 ```bash
 export.py build (--exe <path> | --project <dir> [--target <name>]) --config debug|release [--platform desktop|web]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
-                [--app [--play | [--release-url <url>] [--chat]] [--zip-name <name>.zip] [--require-identity]]
+                [--app [--play | [--release-url <url>] [--chat] [--web-player]] [--zip-name <name>.zip] [--require-identity]]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
@@ -65,6 +65,7 @@ Only the libraries the manifest lists travel: an app that links shared libraries
 |---------------|------|
 | `BagiEngine.app/Contents/MacOS/` | the executable and its libraries, nothing else: code is signed, content is sealed |
 | `BagiEngine.app/Contents/Resources/` | `bagi-package.txt` (its second line `editor` keeps the program's writes out of the app: `src/Modules/BECore/FileSystem/CLAUDE.md`), `content/engine`, `content/app` (with the app's `templates/`), `content/platform`, `THIRD_PARTY_NOTICES.txt`, `AppIcon.icns` |
+| `BagiEngine.app/Contents/Resources/web-player/` | with `--web-player`, the ready web player (`web/CLAUDE.md` of this folder) |
 | `BagiEngine-<engine version>-macos-arm64.zip` | the app, zipped by `ditto` so that executable bits and the signature survive |
 | `bagi-package.txt` | the marker of `run` and of a replaceable folder; its first line is the executable inside the app |
 

@@ -57,6 +57,19 @@ class PackageTest(unittest.TestCase):
                 self.assertTrue((self.out / f"{name}.br").is_file())
                 self.assertIn("brotli", manifest["files"][name])
 
+    def test_without_compressed_there_is_no_copy_of_an_earlier_run_either_and_the_manifest_names_none(self):
+        self.run_package(brotli_module=FakeBrotli)
+        manifest = self.run_package(brotli_module=FakeBrotli, compressed=False)
+        self.assertEqual(list(self.out.rglob("*.gz")) + list(self.out.rglob("*.br")), [])
+        for name, entry in manifest["files"].items():
+            with self.subTest(name):
+                self.assertEqual(set(entry), {"size", "sha256"})
+
+    def test_the_no_compressed_switch_of_the_command_line_makes_no_copy(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(package.main([str(self.build), str(self.out), "--no-compressed"]), 0)
+        self.assertEqual(list(self.out.glob("*.gz")) + list(self.out.glob("*.br")), [])
+
     def test_a_br_copy_of_an_earlier_run_does_not_outlive_a_run_without_brotli(self):
         self.run_package(brotli_module=FakeBrotli)
         self.run_package(brotli_module=None)

@@ -130,6 +130,14 @@ class MacosPipelineTest(unittest.TestCase):
                 (build,) = [step for step in self.jobs_of(pipeline)["app"]["steps"] if "export.py" in step]
                 self.assertIn("--require-identity", build.split())
 
+    def test_only_the_plain_editors_download_carries_the_web_player_and_its_job_has_the_sdk_first(self):
+        for pipeline in APP_PIPELINES:
+            with self.subTest(pipeline=pipeline):
+                *before, build = self.jobs_of(pipeline)["app"]["steps"]
+                carries = pipeline == "editor"
+                self.assertEqual("--web-player" in build.split(), carries)
+                self.assertEqual(any("setup_emsdk.py" in step for step in before), carries)
+
     def test_only_the_publish_job_publishes(self):
         for pipeline in APP_PIPELINES:
             for name in ("app", "tests", "try"):
