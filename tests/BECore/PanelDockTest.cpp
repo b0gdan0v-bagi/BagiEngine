@@ -1,5 +1,10 @@
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/WorkspaceEntries.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -10,6 +15,7 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -90,6 +96,33 @@ namespace BECore::Tests {
 
             String name;
             EditorChatWindowHandle handle;
+        };
+
+        /// A change pending in AgentChanges for as long as it lives: a file a client made, which no history holds
+        struct PendingChange {
+            PendingChange() {
+                EngineEnvironment::EnsureCoreServices();
+                AgentChanges::GetInstance().Connect({&history, {}, nullptr, &service.FileTouches()});
+                service.RegisterHandler("make", [this](ControlCall& call) {
+                    service.ReportFileTouch("assets/made.png", ControlFileChange::PastUndo);
+                    call.ReplyEmpty();
+                });
+                service.Post(MakeRequestText(1, "make", "{}"), [](const String&) {}, service.OpenLocalClient("tool"));
+                service.Drain();
+                AgentChanges::GetInstance().Update();
+            }
+
+            ~PendingChange() {
+                AgentChanges::GetInstance().Reset();
+            }
+
+            void Keep() {
+                EXPECT_TRUE(AgentChanges::GetInstance().KeepFile(AgentChanges::GetInstance().GetFiles()[0].id));
+                AgentChanges::GetInstance().Update();
+            }
+
+            SceneEditHistory history;
+            ControlService service;
         };
 
         struct ToastRecorder : public SubscriptionHolder {
@@ -480,6 +513,37 @@ namespace BECore::Tests {
         const ImGuiDockNode* const middle = NodeNamed("Viewport");
         ASSERT_NE(middle, nullptr);
         EXPECT_EQ(middle->Size.x, ImGui::DockBuilderGetNode(_dockspace)->Size.x);
+    }
+
+    TEST_F(PanelDockTest, WithNoMakerOfChatsTheColumnIsThereWhileAChangeIsPending) {
+        Settle();
+        const float alone = MiddleWidth();
+        {
+            PendingChange pending;
+            Settle();
+            ASSERT_TRUE(HasPlaceholder());
+            EXPECT_LT(MiddleWidth(), alone);
+
+            pending.Keep();
+            Settle();
+            EXPECT_FALSE(HasPlaceholder());
+            EXPECT_EQ(MiddleWidth(), alone);
+        }
+        const PendingChange again;
+        Settle();
+        EXPECT_TRUE(HasPlaceholder());
+    }
+
+    TEST_F(PanelDockTest, AColumnThePersonHidStaysHiddenWhenAChangeArrives) {
+        Settle();
+        _dock->SetChatShown(false);
+        Settle();
+
+        const PendingChange pending;
+        Settle();
+
+        EXPECT_FALSE(HasPlaceholder());
+        EXPECT_FALSE(_dock->GetModel().IsChatShown());
     }
 
     TEST_F(PanelDockTest, NoWindowCanSplitTheSkeletonOrLieOverTheViewportOrTheChats) {

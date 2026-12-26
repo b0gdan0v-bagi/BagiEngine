@@ -135,6 +135,16 @@ namespace BECore {
             return {_files.data(), _files.size()};
         }
 
+        /// Whether the last Update() found a card or a file the person has not decided on
+        [[nodiscard]] bool HasPending() const {
+            return !_groups.empty() || !_files.empty();
+        }
+
+        /// The scene the editor shows, whose nodes the rows of a card name; null with none
+        [[nodiscard]] Scene* GetActiveScene() const {
+            return _activeScene ? _activeScene() : nullptr;
+        }
+
         /// Settles the touch of a row of GetFiles(); false for a row that is not there as it was read
         bool KeepFile(uint64_t id);
 

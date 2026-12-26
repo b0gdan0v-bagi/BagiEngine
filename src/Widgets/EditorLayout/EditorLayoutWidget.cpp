@@ -699,7 +699,8 @@ namespace BECore {
     }
 
     bool EditorLayoutWidget::HasChatColumn() const {
-        return EditorChatWindows::GetInstance().HasSource() && !IsPagedLayout(GetActiveEditorLayout());
+        // Without a maker of chats the column is there for the cards of what agents changed
+        return (EditorChatWindows::GetInstance().HasSource() || AgentChanges::GetInstance().HasPending()) && !IsPagedLayout(GetActiveEditorLayout());
     }
 
     bool EditorLayoutWidget::IsChatColumnShown() const {

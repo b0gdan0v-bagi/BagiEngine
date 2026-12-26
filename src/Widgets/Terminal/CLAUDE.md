@@ -29,6 +29,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **One model per window.** A window has its own `TerminalChatModel` (`config/panels/TerminalChatPanel.xml`, source `chat`), `PanelDataSources`, `PanelSlots` and interpreter. It runs a clicked command on its own model (`closeConfirm` / `closeCancel` answer only its own pending close) and emits `EditorCommandEvent` only for one it does not own.
 - **The MCP notice is derived each frame**, never stored (the cases: `TerminalChatModel.h`). Revert's flag is asked every frame too: the history has no signal.
 - **The paste buttons** (node path, asset path, editor context) paste with `TerminalSession::Paste`, bracketed only after the program asked for it and never with an Enter, so the person reads the text there first. The context is read only on a click and capped, since it is read in the program.
+- **The cards** of what agents changed stand above the screen of every window, the slot `agentChanges` (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes"). The terminal is another program, so a card is never among its messages.
 - **File** emits `TodoNewEntryRequestEvent` (title and program label) when a Todo panel exists, else a toast: a chat never creates or opens the Todo panel.
 - **The asset** has no `command` and is listed in no `WidgetsConfig.xml`: the window makes its name, `<title>[ (ended)| (failed)]###chat<id>`, again only when the title or phase changes.
 
@@ -36,7 +37,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 
 - `TerminalChatsWidget` (in no `EditorPanelRegistry`) owns the chats and a window per chat. A window whose chat closed is erased in `Update`, never inside a draw, and `terminal.json` is written when `GetVersion()` moved. Inert without PTYs and in a browser.
 - **The destructor** ends every program and revokes every token and **writes nothing**: a mode switch brings the windows back, not begun.
-- **The chat column** is there while the widget is active (it is a source of `EditorChatWindows`). A hidden column draws no window, and `TerminalChats::Update` and the models go on; a chat that is made shows it (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column").
+- **The chat column** is there while the widget is active (it is a source of `EditorChatWindows`), and without it while a change of an agent is pending. A hidden column draws no window, and `TerminalChats::Update` and the models go on; a chat that is made shows it (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column").
 - Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so `PanelDock` docks it into the chat column by that id (`EditorLayout/PanelShell/CLAUDE.md`, "The dock shell"); the registration ends with the window.
 - **Starts.** The "New chat" dialog (`config/panels/NewChatPanel.xml`) and the Todo card's Start agent only ask with an event; the widget makes the chat, and its window begins at once if the server listens. Start agent takes the remembered launcher and pastes the entry id once the program's screen is quiet (an agent draws its input box late), with no Enter.
 

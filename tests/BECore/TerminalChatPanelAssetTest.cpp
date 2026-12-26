@@ -21,6 +21,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/Feedback/AgentChangesView.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -184,6 +185,7 @@ namespace BECore::Tests {
             TerminalChatModel* model = _model.Get();
             _handle = _sources.Register("chat", [model] { return model->GetObject(); });
             _screen.Register(_panelSlots);
+            _changes.Register(_panelSlots);
             _model->BeginIfServerListens();
             Settle();
         }
@@ -338,6 +340,7 @@ namespace BECore::Tests {
         PanelSourceHandle _handle;
         PanelSlots _panelSlots;
         TerminalSlots _screen;
+        AgentChangesView _changes;
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         ProbeSceneEditorHost _host;

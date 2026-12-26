@@ -27,6 +27,7 @@ namespace BECore {
         TerminalChatModel* const model = _model.Get();
         _handle = _sources.Register(kSourceName, [model] { return model->GetObject(); });
         _screen.Register(_panelSlots);
+        _changes.Register(_panelSlots);
         if (begin) {
             // Taken when the screen is first drawn, which is once the program has begun
             _screen.RequestFocus();

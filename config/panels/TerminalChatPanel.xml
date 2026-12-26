@@ -28,6 +28,7 @@
         <element type="PanelButton" id="restart" icon="rotate-cw" text="Restart" command="terminal.begin" tooltip="Start the program again with a new MCP connection (the server starts first when it is off)"/>
       </elements>
     </element>
+    <element type="PanelSlot" id="changes" name="agentChanges"/>
     <element type="PanelSlot" id="screen" name="terminalScreen" visible="chat.started"/>
     <element type="PanelPopup" id="closeChat" title="Close chat" open="chat.confirmClose" closeCommand="terminal.closeCancel">
       <elements>

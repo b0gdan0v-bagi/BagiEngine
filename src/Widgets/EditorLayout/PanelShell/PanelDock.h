@@ -6,6 +6,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/EditorLayout/WorkspaceCatalog.h>
+#include <Widgets/Feedback/AgentChangesView.h>
 #include <cstdint>
 #include <imgui.h>
 
@@ -145,7 +146,8 @@ namespace BECore {
         void Build(ImVec2 size, bool fresh);
         /// Docks the chat windows that are new into the column
         void SyncChats();
-        /// The window that holds the place of the chats while there is none; after the DockSpace() of the frame
+        /// The window that holds the place of the chats while there is none: the button that makes one and the cards of what agents changed. After the
+        /// DockSpace() of the frame
         void DrawChatPlaceholder();
         /// Re-docks the windows that a command moved, open ones too, and makes the skeleton anew when a window took its node away
         void PlaceMoved(ImVec2 size);
@@ -164,6 +166,7 @@ namespace BECore {
         [[nodiscard]] const Shown* FindShown(PoolString id) const;
 
         PanelShellModel _model;
+        AgentChangesView _changes;  // of the window of the column while it holds no chat
         WorkspaceCatalog _catalog;
         WorkspaceId _start;
         Vector<Shown> _panels;
