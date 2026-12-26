@@ -10,7 +10,7 @@ export.py build --project <project folder> --config debug|release --platform and
 
 On macOS or Windows with the Android SDK, its NDK, a JDK and the Vulkan SDK (the shader cook). The output, `<project>/dist/<Name>-android-<config>`, holds `<Name>.apk` and the marker, whose first line is that file's name; `run` refuses it and says how it reaches a phone. An app of a CMake project is not taken: `tools/mobile/apk_target.py`.
 
-What the settings, the key folder or a missing tool can refuse is refused before any build. Then:
+What the settings, `permissions.json` (also a name the engine's manifest has), the key folder or a missing tool can refuse is refused before any build. Then:
 
 1. **configure:** the release player of the host cooks and checks a staged copy of the project, as for its web page (`../web/CLAUDE.md`), and `android-<config>` is configured in `<engine>/build/export/android-<config>-player`, tests off, apart from an app's own APK builds.
 2. **build:** `BagiPlayer`.

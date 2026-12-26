@@ -67,6 +67,8 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app"). On Windows the same command makes `<Name>/<Name>.exe` and `<Name>-windows-x64.zip` there (`tools/export/windows/CLAUDE.md`, "A project's app"). `--platform web` in place of `--app --play` makes its web page, on macOS or Windows (`tools/export/web/CLAUDE.md`).
 
+`--platform android` in place of `--app --play` makes an APK, on macOS or Windows with the Android SDK, its NDK and a JDK (`tools/export/android/CLAUDE.md`). A project may hold `android/app.json` and `android/icon.png` for it (the docstring of `tools/export/android_project.py`); permissions and features come from its `permissions.json`.
+
 The downloaded macOS editor makes the same app with its Export button, out of its own package, with no compiler and no Python (`src/Widgets/Export/CLAUDE.md`, "The export without the script").
 
 ## Web page

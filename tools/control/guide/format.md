@@ -33,6 +33,17 @@ The numbers of the example are only examples. Edit `name`, `startScene` and `des
 
 Never write `engineVersion` or `contentVersion` yourself (the document refuses them: they are read only). Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
 
+## An Android app
+<!-- keywords: android, apk, phone, package name, icon, orientation, versionCode, permissions -->
+
+A project folder is made into an APK outside the editor, on a machine with the engine's sources, the Android SDK, its NDK and a JDK: `python3 tools/export/export.py build --project <folder> --config release --platform android`, run from the engine's folder. What the project says about its APK is optional:
+
+- `android/app.json`: a JSON object with these keys and no other. `package` is the Android package name (default `dev.bagiengine.<name>`; a phone takes an APK of another package for another app). `label` is the name under the icon (default `name` of the manifest). `orientation` is `landscape` (default), `portrait` or `all`. `versionCode` is a whole number from 1 to 2099999999, which a phone never takes lower than the installed one (default the number of commits of the project's repository, 1 outside git). `versionName` is the version a person sees (default the engine's).
+- `android/icon.png`: the icon, a square PNG.
+- `permissions.json`: what the app adds to the permissions and features of the engine's own manifest (`android.permission.VIBRATE` is there already, and naming it again is refused), as `{"android": {"permissions": [{"name": "android.permission.CAMERA"}], "features": []}}`.
+
+A phone has no keys and no gamepad. Give the app things to press, or a `mouse="left"` row in its `config/InputActions.xml` for an action; a script that polls an axis or an action bound to keys alone gets nothing there, and the export warns of each such name.
+
 ## Versions
 <!-- keywords: version, contentVersion, older project, .bagi-backup, newer project -->
 

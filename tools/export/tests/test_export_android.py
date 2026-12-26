@@ -49,7 +49,8 @@ class Phone:
         (self.engine / "tools" / "player").mkdir(parents=True)
 
         android = self.engine / "mobile" / "android"
-        write(android / "AndroidManifest.xml.in", '<manifest package="@PACKAGE@" turn="@ORIENTATION@">@APP_ELEMENTS@</manifest>')
+        write(android / "AndroidManifest.xml.in", '<manifest package="@PACKAGE@" turn="@ORIENTATION@">'
+                                                  '<uses-permission android:name="android.permission.INTERNET" />@APP_ELEMENTS@</manifest>')
         write(android / "java" / "BagiActivity.java")
         write(root / "sdl" / "java" / "SDLActivity.java")
         write(root / "sdl" / "res" / "mipmap-mdpi" / "ic_launcher.png", "SDL's")
@@ -291,6 +292,9 @@ def test_an_apk_takes_no_app_options(tmp_path, phone, more):
 
 @pytest.mark.parametrize("breaks, reason", [
     (lambda phone, project, monkeypatch: write(project / "android" / "app.json", '{"icon": 1}'), "app.json"),
+    (lambda phone, project, monkeypatch: write(project / "permissions.json",
+                                               '{"android": {"permissions": [{"name": "android.permission.INTERNET"}]}}'),
+     "already declared"),
     (lambda phone, project, monkeypatch: write(phone.keys / "key.pk8"), "no cert.pem"),
     (lambda phone, project, monkeypatch: monkeypatch.setenv("BAGI_ANDROID_KEY_DIR", str(project / "keys")), "cannot lie in the project"),
 ])

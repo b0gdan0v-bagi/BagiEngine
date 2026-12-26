@@ -116,7 +116,9 @@ def _icon(folder: Path) -> Path | None:
 
 
 def read(project: data_project.Project, engine_dir: Path) -> AndroidSettings:
-    """The settings of the APK of `project`; PackageError names the file and what is wrong in it."""
+    """The settings of the APK of `project`; PackageError names the file and what is wrong in it, and ApkError a permission or feature
+    the engine's manifest has already."""
+    android_apk.check_declarations(app_permissions.read(project.folder))
     path = project.folder / SETTINGS_FILE
     data = app_permissions.json_object(app_permissions.read_json(path, {}), str(path), KEYS)
     package = _package(data, path)

@@ -393,6 +393,11 @@ def _app_elements(declarations: app_permissions.Declarations, template: str) -> 
     return "".join(f"\n    {line}" for line in lines)
 
 
+def check_declarations(declarations: app_permissions.Declarations) -> None:
+    """Refuses what no APK can declare beside the engine's manifest, for a caller that asks before its build."""
+    _app_elements(declarations, (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8"))
+
+
 def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False,
                   declarations: app_permissions.Declarations = app_permissions.Declarations()) -> str:
     if not PACKAGE_PATTERN.match(package):
