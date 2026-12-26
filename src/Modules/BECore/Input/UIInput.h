@@ -7,6 +7,9 @@
 
 namespace BECore {
 
+    /// A position left of and above the output, so no element and no shape is under it: of a press that is released where nobody is, and of a captured cursor
+    inline constexpr float kOffTheOutput = -1.0e6f;
+
     /**
      * @brief A receiver of mouse input that sees an event before game code does (a UI canvas, a scene target); it is asked for a Back too.
      *

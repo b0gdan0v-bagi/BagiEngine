@@ -124,6 +124,7 @@ EDITOR_RUN_TOOLS = (
     "key_down",
     "key_up",
     "input_action",
+    "mouse_move",
     "input_play",
     "input_state",
     "log_mark",

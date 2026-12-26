@@ -627,6 +627,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("input_play", bagi_mcp.given(steps=steps, dt=dt))
 
     @reports_refusals
+    def mouse_move(dx: float | None = None, dy: float | None = None, capture: bool | None = None) -> dict[str, Any]:
+        """Moves the mouse axes of the running app for the next game frame, and captures or releases the cursor. dx, dy in window units, +y down."""
+        return call("mouse_move", bagi_mcp.given(dx=dx, dy=dy, capture=capture))
+
+    @reports_refusals
     def input_state() -> dict[str, Any]:
         """The mapped actions and axes and what is held now."""
         return call("input_state", {})
@@ -644,7 +649,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, mouse_move, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 
