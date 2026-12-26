@@ -7,6 +7,7 @@
 
 namespace BECore {
 
+    class AgentAttachment;
     class TerminalSession;
 
     /**
@@ -21,6 +22,9 @@ namespace BECore {
      * routed hotkeys of the editor and ImGui's own navigation do not see a typed key), asks ImGui for the keyboard and for text input.
      * Escape and Tab are the program's. A click outside gives the focus back, as for any window.
      *
+     * **The attachment.** With one set, the typed and pasted text and the keys are told to it, and what it answers for an Enter is pasted right before
+     * that Enter.
+     *
      * **The mouse.** The wheel scrolls the scrollback. A program that asked for the mouse gets the wheel (a report per notch) and the
      * presses, releases and motion at the cell under the pointer instead, while the view is at the live screen.
      */
@@ -33,6 +37,11 @@ namespace BECore {
 
         [[nodiscard]] TerminalSession* GetSession() const {
             return _session;
+        }
+
+        /// What learns of the typing from the next frame; null for a program nothing goes with. It must outlive its time here
+        void SetAttachment(AgentAttachment* attachment) {
+            _attachment = attachment;
         }
 
         /// Registers the slot in @p slots, which must outlive this object (the handle ends with it): a chat window brings its own registry, so two
@@ -53,6 +62,7 @@ namespace BECore {
         void HandleWheel();
 
         TerminalSession* _session = nullptr;
+        AgentAttachment* _attachment = nullptr;
         PanelSlotHandle _slot;
         bool _focusRequested = false;
         float _wheelLines = 0.0f;    // the part of a scrollback line a trackpad's last frames did not make a whole one of

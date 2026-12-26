@@ -162,6 +162,8 @@ TEXTS: dict[str, Text] = {
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("The Viewport's picture: no gizmos or panels."),
+    "editor_changes": Text("Lists agent changes nobody has kept or reverted."),
+    "editor_change_settle": Text("Keeps or reverts a row of editor_changes."),
     "asset_list": Text(
         "Lists content files by path.",
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},

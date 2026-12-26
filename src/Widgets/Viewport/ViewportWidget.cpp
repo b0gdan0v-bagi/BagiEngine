@@ -27,6 +27,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -122,9 +123,10 @@ namespace BECore {
             return ImGui::ColorConvertFloat4ToU32(primary ? palette.accent : palette.accentMuted);
         }
 
-        // @p node and its descendants that flash, each as strong as its flash
+        // @p node and its descendants that flash, each as strong as its flash, or that have a pending change, in full
         void DrawTouchedSubtree(ImDrawList& drawList, const ViewportFrame& frame, const Scene& scene, const SceneNode& node) {
-            if (const float alpha = TouchHighlights::GetInstance().NodeAlpha(node.GetRuntimeId()); alpha > 0.0f) {
+            const uint64_t id = node.GetRuntimeId();
+            if (const float alpha = AgentChanges::GetInstance().HasNodeChange(id) ? 1.0f : TouchHighlights::GetInstance().NodeAlpha(id); alpha > 0.0f) {
                 ImVec4 color = GetImGuiPalette().agent;
                 color.w *= alpha;
                 DrawNodeOutlines(drawList, frame, ScenePick::SelectionOutlines(scene, node), ImGui::GetColorU32(color), kTouchOutlineThickness);
@@ -776,8 +778,8 @@ namespace BECore {
     }
 
     void ViewportWidget::DrawTouchOutlines(Scene* scene, const ViewportFrame& frame) const {
-        // The walk of the tree is paid only while something flashes
-        if (!scene || !TouchHighlights::GetInstance().HasFlashes()) {
+        // The walk of the tree is paid only while something flashes or waits for the person to decide
+        if (!scene || (!TouchHighlights::GetInstance().HasFlashes() && !AgentChanges::GetInstance().HasNodeChanges())) {
             return;
         }
         ImDrawList* drawList = ImGui::GetWindowDrawList();

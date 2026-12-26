@@ -131,7 +131,7 @@ The agent can also work with an app that you started. Start the program with `--
 
 ## Connect to the editor, no Python
 
-A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, writes Luau scripts and attaches them to nodes, undoes, saves and takes a picture of the viewport. A script file is written at once, so undo does not take it back.
+A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, writes Luau scripts and attaches them to nodes, undoes, saves and takes a picture of the viewport. A script file is written at once, so undo does not take it back. Its changes of the scene and the content files wait in the editor for you to [keep or revert](editor.md#what-an-agent-changed).
 
 The agent can start the app in the editor, press its buttons and [its keys and actions](input-actions.md), type into its text fields and ask which sounds it played, so it can try a script itself. It cannot hear a sound: listen yourself. The script log holds what your scripts printed and their errors.
 

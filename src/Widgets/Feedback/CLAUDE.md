@@ -9,6 +9,9 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 | `ToastFeed.{h,cpp}` | what fills the list from events and the control journal; no ImGui |
 | `ToastOverlay.{h,cpp}` | the toasts on screen; ImGui |
 | `EditorProgress.{h,cpp}` | `EditorProgressRegistry`: the sources of the status bar's progress strip; no ImGui |
+| `AgentChanges.{h,cpp}` | the cards of what agents changed and the person has not decided on, with Keep and Revert; no ImGui |
+| `AgentChangesView.{h,cpp}` | those cards on screen; ImGui |
+| `AgentChangesControl.{h,cpp}` | `editor_changes` and `editor_change_settle`, the same list for a control client (`.claude/rules/control-editor-api.md`) |
 | `ActivityPanelModel.{h,cpp}` | the model of the Activity panel (`config/panels/ActivityPanel.xml`): the control journal as rows; no ImGui |
 | `UIMotion.{h,cpp}` | what moves by the frame's time: `Fade`, `HoverBlendTable`, the durations; no ImGui |
 | `TouchHighlights.{h,cpp}` | the flashes and the "who changed it" marks of what control API clients touched; no ImGui |
@@ -51,10 +54,28 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 - `TouchHighlights` (a `Singleton`, so a panel needs no widget line) reads the touch record (`.claude/rules/control-activity.md`). `EditorLayoutWidget` connects it, advances it by `io.DeltaTime` before the panels are drawn and resets it when it dies, so without that widget nothing flashes or is marked. What the record held at the connect is old news.
 - A **flash** belongs to a report and fades; a **mark** (the client who touched a field) belongs to the field and stays until it is dismissed or newer marks push it out; Activity's Clear keeps it. A report that names no field (`ui_click`) flashes and marks nothing. Calls of the Console and of a replay count like any client's.
 - **Teal, and on the right.** All of it is drawn in the palette's `agent`; a marked hierarchy row (any field of the node) and a marked field of the generic inspector also have a bar at the panel's right edge. The person's selection is violet with a bar at the left (`DrawRowMark`: hierarchy rows, the first column of a panel asset's table), so the two differ without colour.
-- Shown on the hierarchy row of the node, only when the row is shown (nothing is opened or scrolled), and as an outline in the viewport, in both input modes, for a node with a rect or a canvas. The viewport walks the tree only while a flash lives.
+- Shown on the hierarchy row of the node, only when the row is shown (nothing is opened or scrolled), and as an outline in the viewport, in both input modes, for a node with a rect or a canvas. The viewport walks the tree only while a flash lives or a change of a node is pending.
 - **Inspector.** The header of a flashing component flashes, also while collapsed. `RenderComponentInspector` takes a `ComponentTouches`: the generic inspector marks the **top-level** field (`color.r` marks `color`), with its flash over it and the line under it; a custom inspector draws a line per mark at its top, with the field's name. A component is matched by its type name and, for a type a node holds several of, by its `index` among them (`ControlTouch`), so each script has its own marks; an index is a place, so the inspector's Remove and Move drop the marks of the type, while after such a change by a client or an undo a mark stays at the place. The App panel's use of the visitor passes nothing and stays unmarked.
 - **A mark goes with the user's edit** of the field: in the inspector (a custom one cannot say which field, so any edit drops the component's marks), an element's rect for a canvas's `elements`, and a committed gizmo drag for the transform fields it moved. Other panels that write a component (the Generate panel's accept) leave the mark.
+- **A pending change outlasts the flash** ("Agent changes"): while it waits, the hierarchy row has the bar, the viewport outlines the node, the inspector draws what the field held in place of the "changed:" line, and a file's inspector lists its pending fields. The person's own edit of such a field drops the touch mark and not this line: the list is the history, so the line goes with Keep, Revert or an undo. Where several cards wrote one field, it says what stood before the oldest.
 - Tests: `TouchHighlightsTest`, `InspectorMarksTest`; the header's flash and the look are not covered.
+
+## Agent changes
+
+`AgentChanges` answers "what did an agent change that I have not decided on" from the applied steps of the scene history (`BECore/Edit/CLAUDE.md`) and of the documents a client wrote (`ContentDocuments::GetClientDocuments`), so before and after cannot disagree with an undo, and nothing is stored beside the histories: whatever drops the steps (a closed document too) drops the cards, the content staying as it is.
+
+- **A card** is a run of consecutive applied, not kept steps of one agent (`IsAgentAuthor`) in one history. Its id is made of the serials of its ends, so `Keep` and `Revert` act only on a card that is still as it was read.
+- **A value is read, not filed:** a field of the scene is stored in its file form, and a row holds it as one line a person reads.
+- **Rows** are what the run changed in the end: a field written back is no row, nor is what came and went inside the run, also below a removed node. A component is followed through the places the run's own additions, removals and moves give it. A card of steps that left nothing is not listed. `CollapseAgentChanges` shortens a long card to lines.
+- **A document's rows** come from what `doc_set` and the other writes named (`DocumentWrite` on the step): one value has its before and after, a put or a list edit its address alone. A scene's `doc_*` writes are steps of the scene history and are in its cards.
+- **A file made or deleted** (`ControlFileChange::PastUndo`) is a row of `GetFiles` that can only be kept: no history holds it.
+- **Revert** moves the history below the card, so only the top one can be taken back; `block` says why not, as a sentence to show before the press. **Keep** marks the steps kept, which neither a card below nor a chat's Revert passes. Both dismiss the marks of the card's fields ("Touched nodes").
+- **Deciding settles the file.** With the last card of a file its touch is settled (`ControlFileTouches::Settle`), for the scene the file it is saved into, so the Files panel's section and the rail's count let it go until a client touches it again. Not after a decision in a Play, whose earlier cards are set aside. A save asks for no decision of its own: a touch that only saves made (`savedOnly`) is settled by the next reading unless a card of its file waits, again not in a Play.
+- **In a Play** the scene history holds the steps of the Play alone, which its Stop throws away: they are listed with no Revert, and the cards of before come back at Stop.
+- Files an agent wrote with its own tools are in no history and in no row, which a card says.
+- **On screen** `AgentChangesView` draws the cards in each chat window and, with no chat, in the column's own window (`EditorLayout/PanelShell/CLAUDE.md`, "The chat column"). What is pressed is carried out after the last card, because `Keep` and `Revert` invalidate what `GetGroups()` returned. A line shows a file through `AssetRevealRequestEvent`, which opens a closed Files panel.
+- `EditorLayoutWidget` connects the list, updates it before the panels are drawn and resets it when it dies, as `TouchHighlights`.
+- `Update` reads the cards only when a history, the active scene, an open group, a remote program, a trial or the file record moved, and reads no content file: it takes `PeekSteps`, so a change of a document's file on disk shows at the next operation on it, which drops the steps.
 
 ## Motion
 

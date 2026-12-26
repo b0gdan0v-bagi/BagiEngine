@@ -5,6 +5,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -492,15 +493,17 @@ namespace BECore {
 
     void PanelDock::DrawChatPlaceholder() {
         const EditorChatWindows& chats = EditorChatWindows::GetInstance();
-        if (!chats.HasSource() || !chats.GetIds().empty() || !_model.IsChatShown() || ImGui::DockBuilderGetNode(_nodes.chat) == nullptr) {
+        const bool wanted = chats.HasSource() || AgentChanges::GetInstance().HasPending();
+        if (!wanted || !chats.GetIds().empty() || !_model.IsChatShown() || ImGui::DockBuilderGetNode(_nodes.chat) == nullptr) {
             return;
         }
         // Part of the column: not moved out of it, and it takes no focus from a panel when the last chat closes
         ImGui::SetNextWindowDockID(_nodes.chat, ImGuiCond_Always);
         if (ImGui::Begin(kChatPlaceholderName, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing)) {
-            if (ImGui::Button(kNewChatButton, ImVec2(-FLT_MIN, 0.0f))) {
+            if (chats.HasSource() && ImGui::Button(kNewChatButton, ImVec2(-FLT_MIN, 0.0f))) {
                 EditorCommandEvent::Emit(EditorCommandIds::kTerminalNewChat);
             }
+            _changes.Draw(1.0f);
         }
         ImGui::End();
     }

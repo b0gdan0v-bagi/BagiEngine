@@ -157,6 +157,7 @@ namespace BECore {
                 {kTerminalInsertNode, "Chat: Paste The Selected Node's Path", std::nullopt, false},
                 {kTerminalInsertAsset, "Chat: Paste The Selected Asset's Path", std::nullopt, false},
                 {kTerminalInsertContext, "Chat: Paste The Editor Context", std::nullopt, false},
+                {kTerminalDetach, "Chat: Send Nothing With The Next Message", std::nullopt, false},
                 {kTerminalFileTodo, "Chat: File The Chat As A Todo Entry", std::nullopt, false},
                 {kTerminalBegin, "Chat: Begin With The MCP", std::nullopt, false},
                 InMenu({kViewAgent, "Agent Column", std::nullopt, true}),

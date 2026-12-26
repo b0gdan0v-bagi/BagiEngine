@@ -40,6 +40,8 @@
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/Feedback/AgentChanges.h>
+#include <Widgets/Feedback/AgentChangesControl.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -59,6 +61,7 @@ namespace BECore::Tests {
         EditorDocuments panels;
         ViewportCaptureSlot viewport;
         AudioManager audio;
+        AgentChanges changes;
         ControlService service;
         const auto scene = []() -> Scene* { return nullptr; };
         const auto editor = [] { return true; };
@@ -92,6 +95,7 @@ namespace BECore::Tests {
         RegisterScreenshotControl(service);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
+        RegisterAgentChangesControl(service, changes);
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
         const auto assets = New<AssetInspectorWidget>();
@@ -103,6 +107,7 @@ namespace BECore::Tests {
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide && tool.run != McpToolRun::Howto) << tool.name.c_str();
         }
         UnregisterAssetFilesControl(service);
+        UnregisterAgentChangesControl(service);
         UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);

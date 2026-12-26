@@ -2,8 +2,10 @@
 
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
@@ -18,10 +20,28 @@ namespace BECore {
         /// A panel whose asset names no icon the table has
         constexpr const char* kNoIcon = ICON_LC_APP_WINDOW;
         constexpr const char* kAllLabel = "All";
+        /// A larger number of changes is shown as this one with a plus
+        constexpr size_t kMaxShownCount = 99;
 
         float TabHeight() {
             const ImGuiStyle& style = ImGui::GetStyle();
             return ImGui::GetFontSize() * 2.0f + style.ItemInnerSpacing.y + style.FramePadding.y * 2.0f;
+        }
+
+        /// @p count in the agent's colour at the right top of the last item; nothing at 0
+        void DrawChangeCount(size_t count) {
+            if (count == 0) {
+                return;
+            }
+            Array<char, 8> text;
+            const FormatResult number = FormatToN(text.data(), text.size(), "{}{}", ImMin(count, kMaxShownCount), count > kMaxShownCount ? "+" : "");
+            const char* const end = text.data() + number.size;
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const ImVec2 max = ImGui::GetItemRectMax();
+            const float top = ImGui::GetItemRectMin().y + style.FramePadding.y;
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().agent);
+            ImGui::RenderText(ImVec2(max.x - ImGui::CalcTextSize(text.data(), end).x - style.FramePadding.y, top), text.data(), end, false);
+            ImGui::PopStyleColor();
         }
 
         /// A button of @p label with @p icon over it. True on the frame of the press
@@ -55,6 +75,13 @@ namespace BECore {
         }
 
     }  // namespace
+
+    size_t PanelRail::ChangeCountOf(PoolString panel, const AgentChanges& changes) {
+        if (panel == EditorPanelIds::kSceneEditor) {
+            return changes.CountChangedNodes();
+        }
+        return panel == EditorPanelIds::kAssetBrowser ? changes.CountChangedFiles() : 0;
+    }
 
     float PanelRail::GetWidth() {
         const PanelCatalog& catalog = PanelCatalog::GetInstance();
@@ -105,6 +132,7 @@ namespace BECore {
                 if (DrawTab(entry->id.CStr(), entry->label.c_str(), icon != nullptr ? icon : kNoIcon, entry->panel->IsOpen(), tabWidth)) {
                     pressed = entry;
                 }
+                DrawChangeCount(ChangeCountOf(entry->id, AgentChanges::GetInstance()));
             }
             if (!rail.empty()) {
                 ImGui::Separator();

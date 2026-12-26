@@ -96,6 +96,13 @@ namespace BECore {
         return scene.InsertNode(eastl::move(node), parent, _place.index) ? restored : nullptr;
     }
 
+    void NodeSnapshot::AppendIdsBelow(Vector<uint64_t>& into) const {
+        // The first one is the node itself
+        for (size_t i = 1; i < _nodes.size(); ++i) {
+            into.push_back(_nodes[i].id);
+        }
+    }
+
     NodeSnapshot NodeSnapshot::Reparented(uint64_t parent) const {
         NodeSnapshot copy = *this;
         copy._place.parent = parent;

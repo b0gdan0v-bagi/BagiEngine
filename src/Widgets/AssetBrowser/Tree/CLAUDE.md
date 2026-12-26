@@ -20,7 +20,7 @@ A row holds indices into the catalog of the last `Rebuild`: after `AssetCatalog:
 
 ## Files an agent changed
 
-The model lists those of `ControlService::FileTouches()` (`.claude/rules/control-activity.md`) that the catalog has, the newest first, at most `kShownChanged` of them in the section, and every one of them carries the agent's mark on its rows. It reads again when the record or the catalog moved, so a file a client made shows once it is listed. Not in it: a file written on disk past the control API, a script (the catalog lists none) and a write made by a panel's own button, also one an agent presses with `editor_command`.
+The model lists those of `ControlService::FileTouches()` (`.claude/rules/control-activity.md`) that wait for the person, an agent's touch not yet settled (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes"), and that the catalog has, the newest first, at most `kShownChanged` of them in the section, and every one of them carries the agent's mark on its rows. It reads again when the record or the catalog moved, so a file a client made shows once it is listed. Not in it: a file written on disk past the control API, a script (the catalog lists none) and a write made by a panel's own button, also one an agent presses with `editor_command`.
 
 ## Recent files
 

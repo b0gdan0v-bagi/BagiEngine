@@ -41,6 +41,10 @@ namespace BECore {
             return &_history;
         }
 
+        [[nodiscard]] CommandHistory* PeekSteps() override {
+            return &_history;
+        }
+
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override;
 
         /// The steps held, to read

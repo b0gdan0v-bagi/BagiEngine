@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlClient.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/JsonView.h>
@@ -21,7 +22,6 @@ namespace BECore {
     class ControlJobs;
     class ControlLog;
     class ControlRoots;
-    class ControlFileTouches;
     class ControlTouches;
 
     /**
@@ -152,6 +152,11 @@ namespace BECore {
             return *_fileTouches;
         }
 
+        /// For the editor to settle the touches the person decided on (ControlFileTouches::Settle). Main thread only
+        [[nodiscard]] ControlFileTouches& FileTouches() {
+            return *_fileTouches;
+        }
+
         /// The long operations an agent follows (ControlJobs.h); a frame end hook of the service reads the running ones. Main thread only
         [[nodiscard]] ControlJobs& Jobs() {
             return *_jobs;
@@ -184,8 +189,9 @@ namespace BECore {
         void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
         /// Records that the call running now changed the content file at the virtual path @p path, into FileTouches() under the call's client; report only
-        /// a change that was done. Nothing is recorded outside a call, for a call with no client and for an empty path. Main thread
-        void ReportFileTouch(StringView path);
+        /// a change that was done, as `PastUndo` for a file made or deleted. Nothing is recorded outside a call, for a call with no client and for an
+        /// empty path. Main thread
+        void ReportFileTouch(StringView path, ControlFileChange change = ControlFileChange::Edited);
 
         /// Says what @p method does and which parameters it reads (for list_methods and the completion of a console). Kept apart from the handler: registering the
         /// method again keeps it, and a description of a name that has no handler is kept but not listed. Main thread

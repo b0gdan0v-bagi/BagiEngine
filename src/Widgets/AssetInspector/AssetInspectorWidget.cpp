@@ -12,6 +12,8 @@
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/AgentChanges.h>
+#include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -31,6 +33,8 @@ namespace BECore {
         constexpr uint32_t kCascadeLength = 8;
         /// The list of users scrolls beyond this height, so a file many name keeps its view on screen; the cut line shows that the list goes on
         constexpr float kUsesHeightLines = 5.5f;
+        /// The same for the pending fields of a file
+        constexpr float kPendingHeightLines = 6.5f;
 
         void DrawProperty(const char* name, StringView value) {
             ImGui::TextDisabled("%s", name);
@@ -46,6 +50,22 @@ namespace BECore {
                 for (const AssetUse& use : uses) {
                     ImGui::TextWrapped("%s, line %u", use.file.c_str(), use.line);
                 }
+            }
+            ImGui::EndChild();
+        }
+
+        /// The fields of the file @p path that an agent changed and the person has not decided on, with what stood there; nothing when there are none
+        void DrawPendingFields(StringView path) {
+            const AgentChanges& changes = AgentChanges::GetInstance();
+            bool any = false;
+            changes.ForEachFileChange(path, [&any](const AgentChangeRow&) { any = true; });
+            if (!any) {
+                return;
+            }
+            SectionTitle("Changed by agent");
+            ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetTextLineHeightWithSpacing() * kPendingHeightLines));
+            if (ImGui::BeginChild("##pending", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY)) {
+                changes.ForEachFileChange(path, [](const AgentChangeRow& row) { DrawPendingMark(row, row.field); });
             }
             ImGui::EndChild();
         }
@@ -213,6 +233,7 @@ namespace BECore {
         ImGui::Text("%s %.*s", IconOfAssetKind(window.kind), static_cast<int>(kind.size()), kind.data());
         DrawProperty("File", window.file.View());
 
+        DrawPendingFields(window.path.ToStringView());
         SectionTitle("Used by");
         DrawReferences(window);
         ImGui::Separator();
@@ -249,6 +270,7 @@ namespace BECore {
         if (detail.missing) {
             DrawAssetWarning(unsaved ? "The file is gone. It is still shown because of its unsaved edits" : "The file is gone");
         }
+        DrawPendingFields(path.ToStringView());
         if (editor && (!detail.missing || unsaved)) {
             const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
             const bool arrived = focused && !detail.focused;

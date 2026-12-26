@@ -517,6 +517,13 @@ namespace BECore::Tests {
         EXPECT_EQ(_service.FileTouches().At(0).path, "assets/textures/hero.png");
         EXPECT_EQ(_service.FileTouches().At(1).path, "assets/textures/ball.png");
         EXPECT_EQ(_service.FileTouches().At(1).client.Get(), client.Get());
+        EXPECT_TRUE(_service.FileTouches().At(1).pastUndo);
+
+        post("asset_delete", R"({"path":"assets/textures/hero.png"})");
+
+        ASSERT_EQ(_service.FileTouches().Size(), 2u);
+        EXPECT_EQ(_service.FileTouches().At(1).path, "assets/textures/hero.png");
+        EXPECT_TRUE(_service.FileTouches().At(1).pastUndo);
     }
 
     TEST_F(AssetFilesControlTest, AnImportAsksTheBrowserToListAgainWhereNoWatchReportsIt) {

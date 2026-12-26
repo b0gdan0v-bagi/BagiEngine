@@ -6,6 +6,7 @@
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -266,6 +267,28 @@ namespace BECore {
         const float bottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y;
         const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName, _touches->index);
         FillRectWithTouchFlash({_fieldLeft, _fieldTop}, {_fieldLeft + _fieldWidth, bottom}, alpha);
+        // A pending change says more than who touched the field, so the field has its lines alone
+        bool pending = false;
+        if (_touches->changes != nullptr) {
+            _touches->changes->ForEachFieldChange(_touches->nodeId, _touches->component, _touches->index, [this, bottom, &pending](const AgentChangeRow& row) {
+                const StringView path(row.field);
+                if (AgentTopField(path) != _fieldName) {
+                    return;
+                }
+                if (!pending) {
+                    DrawRowMark(RowMark::Agent, _fieldTop, bottom);
+                    pending = true;
+                }
+                StringView inside = path.substr(_fieldName.size());
+                if (inside.starts_with(".")) {
+                    inside.remove_prefix(1);
+                }
+                DrawPendingMark(row, inside);
+            });
+        }
+        if (pending) {
+            return;
+        }
         if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName, _touches->index)) {
             DrawRowMark(RowMark::Agent, _fieldTop, bottom);
             DrawTouchMark(*client, _fieldName);

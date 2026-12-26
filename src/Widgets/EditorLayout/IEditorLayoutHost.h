@@ -63,7 +63,7 @@ namespace BECore {
             return {};
         }
 
-        /// Whether this editor has a chat column: it can make chats and its layout has room for them
+        /// Whether this editor has a chat column: it can make chats or a change of an agent is pending, and its layout has room
         [[nodiscard]] virtual bool HasChatColumn() const {
             return false;
         }

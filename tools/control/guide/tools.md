@@ -412,6 +412,25 @@ What the person has selected in the Scene Editor: `{scene, count, truncated, pri
 
 - `path` is an address the scene tools take. `primary` is the node the person means by "this". `uiElement` is the element selected in UI elements. `count` 0 is no selection: ask the person which node they mean, or list the nodes with scene_tree and name the likely ones; never pick one on a guess.
 
+## editor_changes
+<!-- keywords: editor_changes, what did I change, list of changes, pending changes, review my edits -->
+
+What agents changed that nobody has kept or reverted, the list the person sees: `{groups: [{id, author, document, rows, total, revert, warnings}], files: [{id, path, author}], total, truncated}`, newest first.
+
+- A group is a run of one author's undo steps of the scene, or of the `document` it names. `rows` are what the run changed in the end: `action`, `node` (a path the scene tools take), `component`, `field`, `before` and `after` for one value, `label`; at most 20 of `total`. At most 20 groups and 50 files (`truncated`).
+- `revert`: `{possible, why}`. `warnings`: the person's edit is inside the group, or the saved file holds some of it.
+- `files` are the files made or deleted (asset_import, asset_make, asset_delete, a new document): they are only kept. A file written with a tool of your own is in no list.
+- The call ends your open edit group, so your latest writes are listed.
+
+## editor_change_settle
+<!-- keywords: editor_change_settle, keep a change, revert a change, take back, accept changes -->
+
+Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `revert`.
+
+- `keep` takes the row off the list; its steps stay, and no Revert passes them. `revert` undoes the group, which `redo` brings back.
+- `revert` takes the newest group of its history alone, and none of the scene during a Play or while an edit group is open (`edit_open`). `revert_blocked` says why; `unknown_change` is an id that is no longer listed.
+- Settle your own changes; what another author changed is the person's to decide unless they asked.
+
 ## viewport_screenshot
 <!-- keywords: viewport_screenshot, viewport, screenshot, picture of the scene, editor view -->
 

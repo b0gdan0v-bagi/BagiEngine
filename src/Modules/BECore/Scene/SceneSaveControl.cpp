@@ -27,7 +27,7 @@ namespace BECore {
             }
             const StringView name = scene->GetName().ToStringView();
             // Asked after the save: with a content overlay the config has moved to the copy
-            service.ReportFileTouch(MakeConfigDocument(*configManager(), EditorDocumentKind::Scene, name, false, ConfigNames::scene).path);
+            service.ReportFileTouch(MakeConfigDocument(*configManager(), EditorDocumentKind::Scene, name, false, ConfigNames::scene).path, ControlFileChange::Saved);
             SceneSaveAnswer answer;
             answer.file = String(configManager()->GetConfigFilePath(ConfigNames::scene).View());
             answer.notes = std::move(*notes);

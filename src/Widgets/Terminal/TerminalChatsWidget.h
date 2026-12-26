@@ -65,6 +65,7 @@ namespace BECore {
         void OnChatRequest(const TerminalChatRequestEvent& event);
         void OnStartAgentRequest(const TodoStartAgentRequestEvent& event);
         void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnNodeSelected(const SceneNodeSelectedEvent& event);
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event);
 
@@ -84,6 +85,8 @@ namespace BECore {
         String _pendingFailure;
         bool _failurePending = false;
         String _lastAsset;
+        /// `_lastAsset` was chosen after the node selected now: what a new window attaches
+        bool _assetChosenLast = false;
         TerminalSettings _settings;
         EditorChatWindowHandle _sourceHandle;  // while active
         uint32_t _savedVersion = 0;

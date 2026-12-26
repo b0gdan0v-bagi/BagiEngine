@@ -11,6 +11,7 @@
 #include <EASTL/unordered_map.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
@@ -70,10 +71,23 @@ namespace BECore {
 
         /// The marks of the fields no control of the inspector marks where it stands, a line each, flashing with its field; @p needsLine says which those are
         void DrawMarkLines(const ComponentTouches& touches, FunctionRef<bool(StringView field)> needsLine) {
+            if (touches.changes != nullptr) {
+                touches.changes->ForEachFieldChange(touches.nodeId, touches.component, touches.index, [needsLine](const AgentChangeRow& row) {
+                    if (needsLine(AgentTopField(row.field))) {
+                        DrawPendingMark(row, row.field);
+                    }
+                });
+            }
             touches.highlights.ForEachMark(
                 touches.nodeId, touches.component,
                 [&touches, needsLine](StringView field, const ControlClient& client) {
-                    if (!needsLine(field)) {
+                    bool pending = false;
+                    if (touches.changes != nullptr) {
+                        touches.changes->ForEachFieldChange(touches.nodeId, touches.component, touches.index,
+                                                            [&pending, field](const AgentChangeRow& row) { pending = pending || AgentTopField(row.field) == field; });
+                    }
+                    // A field with a pending change has its line above
+                    if (pending || !needsLine(field)) {
                         return;
                     }
                     DrawTouchMark(client, field, field);

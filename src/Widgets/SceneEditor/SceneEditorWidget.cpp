@@ -37,6 +37,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -1389,7 +1390,7 @@ namespace BECore {
                         piece = request;
                     }
                 }
-                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName, ComponentOrdinalOf(*selected, *component)};
+                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName, ComponentOrdinalOf(*selected, *component), &AgentChanges::GetInstance()};
                 ComponentBaseline* baseline = &_componentDefaults;
                 if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
                     baseline = prefab;

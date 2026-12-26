@@ -5,6 +5,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetHolder.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
+#include <Widgets/Feedback/AgentChangesView.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
@@ -15,7 +16,7 @@
 namespace BECore {
 
     /**
-     * @brief The dock window of one chat (`<title>###chat<id>`): its model, its interpreter over `TerminalChatPanel.xml`, its screen slot
+     * @brief The dock window of one chat (`<title>###chat<id>`): its model, its interpreter over `TerminalChatPanel.xml`, its screen slot and the cards of `AgentChanges`
      *
      * A window owns what two windows must not share: the model (source `chat` of its own `PanelDataSources`, the global one behind it), the registry of
      * slots (so two windows do not replace each other's `terminalScreen`) and the interpreter's input buffer. The asset is the widget's `PanelAssetHolder`,
@@ -73,6 +74,7 @@ namespace BECore {
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         TerminalSlots _screen;
+        AgentChangesView _changes;
         PanelSourceHandle _handle;
         String _windowName;
         EditorChatWindowHandle _layoutHandle;  // PanelDock finds the window by `###chat<id>`

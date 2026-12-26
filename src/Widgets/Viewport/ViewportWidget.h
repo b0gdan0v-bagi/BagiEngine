@@ -173,8 +173,8 @@ namespace BECore {
         // hidden by the editor flag is outlined too
         void DrawSelectionOutlines(Scene* scene, const ViewportFrame& frame) const;
 
-        // A fading outline in the agent's colour round every node of @p scene that a client of the control API touched a moment ago (TouchHighlights), in
-        // both input modes, clipped to the panel
+        // An outline in the agent's colour round every node of @p scene that a client of the control API touched a moment ago (TouchHighlights, fading)
+        // or whose change the person has not decided on (AgentChanges), in both input modes, clipped to the panel
         void DrawTouchOutlines(Scene* scene, const ViewportFrame& frame) const;
 
         // F and viewport.frameSelected: frame the selection, or reset the camera when there is nothing to frame and say so

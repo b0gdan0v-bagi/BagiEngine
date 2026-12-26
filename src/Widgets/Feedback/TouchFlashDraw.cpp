@@ -1,5 +1,6 @@
 #include "TouchFlashDraw.h"
 
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/ControlClientLabel.h>
 #include <Widgets/ImGuiTheme.h>
 
@@ -13,6 +14,16 @@ namespace BECore {
         constexpr float kRowMarkWidth = 0.2f;
         /// Room for a line or a tooltip of a mark; a longer one is cut
         constexpr size_t kMarkTextSize = 192;
+
+        /// @p text in the agent's colour with the field it is of in its tooltip
+        void DrawMarkText(const char* text, const FormatResult& line, StringView field) {
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().agent);
+            ImGui::TextUnformatted(text, text + (line.truncated ? kMarkTextSize : line.size));
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("Field: %.*s", static_cast<int>(field.size()), field.data());
+            }
+        }
 
     }  // namespace
 
@@ -43,12 +54,28 @@ namespace BECore {
         const StringView name = ControlClientLabel(&client, clientBuffer);
         Array<char, kMarkTextSize> text;
         const FormatResult line = FormatToN(text.data(), text.size(), "{}{}changed: {}", prefix, prefix.empty() ? "" : " ", name);
-        ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().agent);
-        ImGui::TextUnformatted(text.data(), text.data() + (line.truncated ? text.size() : line.size));
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("Field: %.*s", static_cast<int>(field.size()), field.data());
+        DrawMarkText(text.data(), line, field);
+    }
+
+    void DrawPendingMark(const AgentChangeRow& row, StringView prefix) {
+        Array<char, kMarkTextSize> text;
+        const StringView gap = prefix.empty() ? "" : " ";
+        FormatResult line;
+        if (row.action == EditAction::Write && row.hasValues) {
+            const StringView before(row.before);
+            line = FormatToN(text.data(), text.size(), "{}{}was {}{}", prefix, gap, before.substr(0, before.find('\n')), row.cut ? " ..." : "");
+        } else {
+            StringView what = "changed";
+            if (row.action == EditAction::Add) {
+                what = "added";
+            } else if (row.action == EditAction::Remove) {
+                what = "removed";
+            } else if (row.action == EditAction::Move) {
+                what = "moved";
+            }
+            line = FormatToN(text.data(), text.size(), "{}{}{}", prefix, gap, what);
         }
+        DrawMarkText(text.data(), line, row.field);
     }
 
 }  // namespace BECore

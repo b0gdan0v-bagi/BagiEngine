@@ -137,6 +137,10 @@ namespace BECore {
             return &Session().GetHistory();
         }
 
+        [[nodiscard]] CommandHistory* PeekSteps() override {
+            return &Session().GetHistory();
+        }
+
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
             // The session's views follow the version of the history
             return Session().JumpTo(position, [](StringView) {});

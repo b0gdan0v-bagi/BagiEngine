@@ -36,6 +36,7 @@ namespace BECore {
         Subscribe<TerminalChatRequestEvent, &TerminalChatsWidget::OnChatRequest>(this);
         Subscribe<TodoStartAgentRequestEvent, &TerminalChatsWidget::OnStartAgentRequest>(this);
         Subscribe<AssetSelectedEvent, &TerminalChatsWidget::OnAssetSelected>(this);
+        Subscribe<SceneNodeSelectedEvent, &TerminalChatsWidget::OnNodeSelected>(this);
         Subscribe<ConfigEvents::ConfigChangedEvent, &TerminalChatsWidget::OnConfigChanged>(this);
         Subscribe<ConfigEvents::ConfigReloadFailedEvent, &TerminalChatsWidget::OnReloadFailed>(this);
         _active = PtyProcess::IsAvailable() && GetEditorHost() == EditorHostKind::Desktop;
@@ -125,14 +126,22 @@ namespace BECore {
         if (!_lastAsset.empty()) {
             window.GetModel().SetSelectedAsset(_lastAsset);
         }
+        if (_assetChosenLast) {
+            window.GetModel().PreferSelectedAsset();
+        }
         return window;
     }
 
     void TerminalChatsWidget::OnAssetSelected(const AssetSelectedEvent& event) {
         _lastAsset = String(event.path.ToStringView());
+        _assetChosenLast = !_lastAsset.empty();
         for (const UniquePtr<TerminalChatWindow>& window : _windows) {
             window->GetModel().SetSelectedAsset(_lastAsset);
         }
+    }
+
+    void TerminalChatsWidget::OnNodeSelected(const SceneNodeSelectedEvent& event) {
+        _assetChosenLast = _assetChosenLast && event.node == nullptr;
     }
 
     void TerminalChatsWidget::OnChatRequest(const TerminalChatRequestEvent& event) {

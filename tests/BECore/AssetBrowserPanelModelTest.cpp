@@ -433,6 +433,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model.IsChanged("assets/many_00.png"_intern));
     }
 
+    TEST_F(AssetBrowserPanelModelTest, AFileThePersonDecidedOnLeavesTheSectionUntilItIsTouchedAgain) {
+        Open();
+        WriteByClient("assets/board.png");
+        _model.Update();
+        ASSERT_EQ(ListedIn(AssetTreeSection::Changed), Vector<String>{"assets/board.png"});
+
+        ASSERT_TRUE(_service.FileTouches().Settle(_service.FileTouches().At(0).sequence));
+        _model.Update();
+        EXPECT_TRUE(ListedIn(AssetTreeSection::Changed).empty());
+        EXPECT_FALSE(_model.IsChanged("assets/board.png"_intern));
+
+        WriteByClient("assets/board.png");
+        _model.Update();
+        EXPECT_EQ(ListedIn(AssetTreeSection::Changed), Vector<String>{"assets/board.png"});
+    }
+
     TEST_F(AssetBrowserPanelModelTest, OnlyAListedFileCanBeSelected) {
         Open();
 

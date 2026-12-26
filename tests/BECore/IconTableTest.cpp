@@ -20,6 +20,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestFiles.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/CapsuleColliderComponent.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
@@ -237,6 +238,21 @@ namespace BECore::Tests {
         EXPECT_EQ(FindIcon(""), nullptr);
         EXPECT_EQ(FindIcon("sav"), nullptr);
         EXPECT_EQ(FindIcon("savee"), nullptr);
+    }
+
+    // A panel asset's icon that the table lacks is drawn as nothing, with no warning
+    TEST(IconTableTest, EveryIconOfTheChatWindowResolves) {
+        const Path asset = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "TerminalChatPanel.xml";
+        const String text = ReadFile(asset);
+        constexpr StringView kAttribute = " icon=\"";
+        size_t found = 0;
+        for (size_t at = text.find(kAttribute.data()); at != String::npos; at = text.find(kAttribute.data(), at)) {
+            at += kAttribute.size();
+            const StringView name = StringView(text).substr(at, text.find('"', at) - at);
+            EXPECT_NE(FindIcon(name), nullptr) << String(name).c_str();
+            ++found;
+        }
+        EXPECT_GT(found, 0u);
     }
 
     TEST(IconTableTest, TheGenericNodeIconIsABox) {

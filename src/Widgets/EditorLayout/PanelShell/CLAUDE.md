@@ -35,6 +35,7 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 - **One path for a person and an agent.** A tab emits the panel's own `command`, which a menu item, a hotkey and `editor_command` emit too. A panel with no command (a document's) is pressed on the dock (`PanelDock::Press`).
 - **A covered panel is not closed by its command.** The command toggles the panel, so an open panel first asks `IEditorLayoutHost::BringCoveredPanelToFront`, which answers true behind another tab and brings it forward. A new C++ panel with a `view.*` row asks too.
+- **What waits for the person** is counted on the Scene Editor's tab (the nodes) and the Files panel's (the files), from `AgentChanges`, so a closed or hidden panel still says it. The number is drawn, no item: an agent reads `editor_changes`.
 - **A tab's button text is the panel's label**, which the control API finds it by; the icon is drawn over it. An asset without an icon of `IconTable` gets a stand-in.
 
 ## All
@@ -82,9 +83,9 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
 The chats are not a place of panels: no tab covers or closes them.
 
-- **There only where chats can be made:** a maker of chats lists itself in `EditorChatWindows` (the terminal's widget, while it is active), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
+- **There where chats can be made or an agent's change is pending** (a maker of chats lists itself in `EditorChatWindows`, the terminal's widget while it is active; `AgentChanges::HasPending`, so an agent over MCP alone is seen where no chat can be made), and the layout has room (not a paged one). Else there is no toolbar button, `view.agent` is a toast, and the empty node takes no room.
 - **Hidden** (`view.agent`; stored with the places) means the chat windows are not drawn while their programs go on. A new chat shows the column: `terminal.newChat`, the widget that made the chat (`IEditorLayoutHost::ShowChatColumn`) and the `Chat` preset.
-- **With no chat** the column holds the window `Agent` with a "New chat..." button; it starts no program by itself. It is put into the column in every frame, so it needs no place of its own.
+- **With no chat** the column holds the window `Agent`: the cards of what agents changed and, where there is a maker of chats, a "New chat..." button, which starts no program by itself. It is put into the column in every frame, so it needs no place of its own. A column the person hid stays hidden when a change arrives.
 - **A rebuild** keeps the place of a chat that is not drawn, which ImGui holds in no node.
 
 ## Saved layouts

@@ -45,8 +45,8 @@ namespace BECore {
 
     Span<const PoolString> GetChatWindowCommands() {
         using namespace EditorCommandIds;
-        static const Array<PoolString, 9> rows = {kTerminalBegin,      kTerminalCloseConfirm, kTerminalCloseCancel,   kTerminalShowCalls, kTerminalRevertTab,
-                                                  kTerminalInsertNode, kTerminalInsertAsset,  kTerminalInsertContext, kTerminalFileTodo};
+        static const Array<PoolString, 10> rows = {kTerminalBegin,      kTerminalCloseConfirm, kTerminalCloseCancel,   kTerminalShowCalls, kTerminalRevertTab,
+                                                   kTerminalInsertNode, kTerminalInsertAsset,  kTerminalInsertContext, kTerminalFileTodo,  kTerminalDetach};
         return {rows.data(), rows.size()};
     }
 

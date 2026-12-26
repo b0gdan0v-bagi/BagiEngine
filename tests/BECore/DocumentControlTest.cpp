@@ -405,6 +405,10 @@ namespace BECore::Tests {
         ASSERT_EQ(document.history.GetPosition(), 2u);
         EXPECT_EQ(document.history.GetStep(0).author, "tool");
         EXPECT_EQ(document.history.GetStep(1).author, "tool");
+        ASSERT_TRUE(document.history.GetStep(1).write.has_value());
+        EXPECT_FALSE(document.history.GetStep(1).write->hasValues);
+        ASSERT_EQ(_documents.GetClientDocuments().size(), 1u);
+        EXPECT_EQ(_documents.GetClientDocuments()[0], "config:App");
     }
 
     TEST_F(DocumentControlTest, APutOfTheValueHeldOrOneThatIsRefusedLeavesNoStep) {

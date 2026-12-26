@@ -225,7 +225,8 @@ namespace BECore {
         /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
         /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
         /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. `insertNode`, `insertAsset` and
-        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter)
+        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter); `detach` takes off what
+        /// would go with the next message
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
         /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps under its name (`TerminalRevert.h`)
@@ -234,6 +235,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalDetach, "terminal.detach", CATEGORY = Agents);
         /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
         BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
         /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again

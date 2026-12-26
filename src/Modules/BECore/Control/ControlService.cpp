@@ -320,10 +320,10 @@ namespace BECore {
         }
     }
 
-    void ControlService::ReportFileTouch(StringView path) {
+    void ControlService::ReportFileTouch(StringView path, ControlFileChange change) {
         ControlClient* const client = GetCurrentClient();
         if (client != nullptr && !path.empty()) {
-            _fileTouches->Record(PassKey<ControlService>{}, *client, path);
+            _fileTouches->Record(PassKey<ControlService>{}, *client, path, change);
         }
     }
 

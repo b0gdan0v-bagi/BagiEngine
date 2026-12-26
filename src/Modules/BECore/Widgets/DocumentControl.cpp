@@ -24,6 +24,9 @@ namespace BECore {
         /// The word of `doc_list`'s `scope` that keeps every row
         constexpr StringView kAllScopes = "all";
 
+        /// The bytes of the address a step keeps of a client's write
+        constexpr size_t kMaxDescribedAddressBytes = 256;
+
         struct DocumentContext : RefCounted {
             DocumentContext(ControlService& control, ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider)
                 : service(control), documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
@@ -242,7 +245,7 @@ namespace BECore {
                 return;
             }
             const EditorDocumentState state = (*made)->GetInfo();
-            context.service.ReportFileTouch(state.path);
+            context.service.ReportFileTouch(state.path, ControlFileChange::PastUndo);
             call.ReplyObject(MakeRow(state, /*open=*/true));
         }
 
@@ -297,30 +300,80 @@ namespace BECore {
             });
         }
 
-        /// What the history of @p document held before a write: the version to tell a new step by; nothing for a document with no history or one that cannot say
-        Optional<uint64_t> HistoryVersion(ContentDocument& document) {
+        /// The serial of the newest applied step of @p document, 0 with none applied: what tells the step a write makes. Nothing for a call with no
+        /// client and for a document with no history or one that cannot say
+        Optional<uint64_t> TopStep(const ControlCall& call, ContentDocument& document) {
+            if (call.GetClient() == nullptr) {
+                return std::nullopt;
+            }
             const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
             if (!history || *history == nullptr) {
                 return std::nullopt;
             }
-            return (*history)->Version();
+            const size_t applied = (*history)->GetPosition();
+            return applied > 0 ? (*history)->GetStep(applied - 1).serial : uint64_t{0};
         }
 
-        /// Names the client of @p call as the author of the step the write made, when it made one and the document did not name who: a step of the editor's
-        /// own panel keeps none
-        void StampAuthor(const ControlCall& call, ContentDocument& document, Optional<uint64_t> versionBefore) {
+        /// What @p address names, for a person: `<node> <Component>[1].<path>`, and `[2]` for the element @p element of a list
+        String DescribeAddress(const ContentAddress& address, Optional<size_t> element = std::nullopt) {
+            String text;
+            if (address.node) {
+                text = address.node->path;
+                text.push_back(' ');
+            }
+            if (address.component) {
+                text.append(*address.component);
+                if (address.index > 0) {
+                    text.append("[{}]"_format(address.index));
+                }
+                text.push_back('.');
+            }
+            text.append(address.path);
+            if (element) {
+                text.append("[{}]"_format(*element));
+            }
+            bool cut = false;
+            text.resize(CutDescribedText(text, kMaxDescribedAddressBytes, cut).size());
+            return text;
+        }
+
+        /// The write of one value, with what the address held @p before it and holds @p after it, where both can be read
+        DocumentWrite DescribeValueWrite(const ContentAddress& address, const Optional<PropertyValue>& before, const std::expected<PropertyValue, ControlError>& after) {
+            DocumentWrite write;
+            write.address = DescribeAddress(address);
+            if (before && after) {
+                const auto textOf = [&write](const PropertyValue& value) {
+                    const String text = std::visit([](const auto& held) { return Format("{}", held); }, value);
+                    const StringView kept = CutDescribedText(text, kMaxDescribedValueBytes, write.cut);
+                    return String(kept.data(), kept.size());
+                };
+                write.before = textOf(*before);
+                write.after = textOf(*after);
+                write.hasValues = true;
+            }
+            return write;
+        }
+
+        /// Names the client of @p call as the author of the step its write made on top of @p topBefore, unless the document named who (a step of the
+        /// editor's own panel keeps none), keeps @p write with it and has the document listed among those a client wrote
+        void NoteClientStep(const ControlCall& call, DocumentContext& context, const RequestedDocument& target, Optional<uint64_t> topBefore, DocumentWrite write) {
             const ControlClient* const client = call.GetClient();
-            if (!versionBefore || client == nullptr) {
+            if (!topBefore || client == nullptr) {
                 return;
             }
-            const std::expected<CommandHistory*, ControlError> history = document.GetHistory();
-            if (!history || *history == nullptr || (*history)->Version() == *versionBefore) {
+            const std::expected<CommandHistory*, ControlError> history = target.document->GetHistory();
+            if (!history || *history == nullptr) {
                 return;
             }
             const size_t applied = (*history)->GetPosition();
-            if (applied > 0 && (*history)->GetStep(applied - 1).author.empty()) {
+            if (applied == 0 || (*history)->GetStep(applied - 1).serial == *topBefore) {
+                return;
+            }
+            if ((*history)->GetStep(applied - 1).author.empty()) {
                 (*history)->SetStepAuthor(applied - 1, client->GetAuthorName());
             }
+            (*history)->SetStepWrite(applied - 1, std::move(write));
+            context.documents.NoteClientDocument(target.id);
         }
 
         void HandleSet(ControlCall& call, DocumentContext& context) {
@@ -339,14 +392,20 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
+            Optional<PropertyValue> before;
+            if (topBefore) {
+                if (std::expected<PropertyValue, ControlError> held = target->document->Get(*address)) {
+                    before = std::move(*held);
+                }
+            }
             if (const auto written = target->document->Set(*address, *value); !written) {
                 call.Fail(written.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
             // The answer is what the document holds now, which need not be the text of the request
             const std::expected<PropertyValue, ControlError> readBack = target->document->Get(*address);
+            NoteClientStep(call, context, *target, topBefore, DescribeValueWrite(*address, before, readBack));
             if (!readBack) {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
@@ -394,13 +453,13 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<bool, ControlError> changed = target->document->Put(*address, *value);
             if (!changed) {
                 call.Fail(changed.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
+            NoteClientStep(call, context, *target, topBefore, {.address = DescribeAddress(*address)});
             const EditorDocumentState state = target->document->GetInfo();
             if (*changed) {
                 context.service.ReportFileTouch(state.path);
@@ -462,13 +521,13 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<ListEditResult, ControlError> edit = target->document->ListInsert(*address, *at, StringView(type), element);
             if (!edit) {
                 call.Fail(edit.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
+            NoteClientStep(call, context, *target, topBefore, {.action = EditAction::Add, .address = DescribeAddress(*address, edit->at)});
             ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
@@ -492,13 +551,13 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const Optional<uint64_t> topBefore = TopStep(call, *target->document);
             const std::expected<ListEditResult, ControlError> edit = target->document->ListRemove(*address, **at);
             if (!edit) {
                 call.Fail(edit.error());
                 return;
             }
-            StampAuthor(call, *target->document, versionBefore);
+            NoteClientStep(call, context, *target, topBefore, {.action = EditAction::Remove, .address = DescribeAddress(*address, edit->at)});
             ReplyListEdit(call, context.service, *target, *address, *edit);
         }
 
@@ -538,7 +597,7 @@ namespace BECore {
             }
             // Asked after the save: with a content overlay the file has moved to the copy
             const EditorDocumentState state = target->document->GetInfo();
-            context.service.ReportFileTouch(state.path);
+            context.service.ReportFileTouch(state.path, ControlFileChange::Saved);
             DocumentSaveAnswer answer;
             answer.document = TextView(target->id);
             answer.file = TextView(state.file);
