@@ -38,8 +38,8 @@ namespace BECore::Tests {
                 _fixture.Apply(*_model);
             }
 
-            void Run(PoolString command) {
-                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), {}));
+            void Run(PoolString command, StringView argument = {}) {
+                EXPECT_TRUE(_model->RunCommand(command.ToStringView(), argument));
             }
 
             /// Mutable, as the controls of the panel write it
@@ -927,6 +927,63 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().canStart);
     }
 
+    TEST_F(ExportPanelModelTest, ARunOfSeveralTargetsListsARowForEachAndRunsTheOneNamed) {
+        _fixture.OpenProject();
+        Open();
+        View().web = true;
+        View().android = true;
+        Run(EditorCommandIds::kExportStart);
+        ASSERT_EQ(View().results.size(), 3u);
+        EXPECT_EQ(View().results[0].status, "Exporting...");
+        EXPECT_EQ(View().results[1].status, "Waiting");
+        _fixture.launcher.End(1, "== export failed: no compiler\n");
+        _model->Update();
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        _model->Update();
+        _fixture.launcher.End(0, "== export ok: /apk\n");
+        _model->Update();
+
+        EXPECT_EQ(View().results[0].status, "Failed: no compiler");
+        EXPECT_FALSE(View().results[0].canOpen);
+        EXPECT_EQ(View().results[1].platform, "Web");
+        EXPECT_TRUE(View().results[1].canRun);
+        EXPECT_TRUE(View().results[2].canOpen);
+        EXPECT_FALSE(View().results[2].canRun);
+        EXPECT_FALSE(View().offersSingleRun);
+        EXPECT_FALSE(View().offersOpenFolder);
+
+        Run(EditorCommandIds::kExportRun, "Android");
+        EXPECT_EQ(_fixture.launcher.serverStarts, 0);
+        EXPECT_EQ(_fixture.launcher.detachedStarts, 0);
+        Run(EditorCommandIds::kExportRun, "Web");
+        ASSERT_EQ(_fixture.launcher.serverStarts, 1);
+        EXPECT_NE(eastl::find(_fixture.launcher.served.begin(), _fixture.launcher.served.end(), "/page"), _fixture.launcher.served.end());
+        EXPECT_FALSE(View().results[1].canRun) << "the page is served already";
+        Run(EditorCommandIds::kExportOpenFolder, "Android");
+        EXPECT_EQ(_fixture.openedUrl, "file:///apk");
+        Run(EditorCommandIds::kExportOpenFolder, "Desktop");
+        EXPECT_TRUE(Contains(View().status, "No Desktop package")) << View().status.c_str();
+        EXPECT_EQ(_fixture.openedUrls, 1);
+    }
+
+    TEST_F(ExportPanelModelTest, TheJobOfACancelledRunStillSaysWhatWasMade) {
+        _fixture.OpenProject();
+        Open();
+        View().web = true;
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        jobs.Poll();
+        jobs.Cancel(*id);
+        _fixture.launcher.End(kExportExitCancelled, "== export cancelled\n");
+        jobs.Poll();
+
+        EXPECT_EQ(jobs.Find(*id)->GetState(), ControlJobState::Cancelled);
+        EXPECT_EQ(jobs.Find(*id)->GetReading().result,
+                  R"({"errors":0,"folder":"/mac","targets":[{"platform":"Desktop","state":"succeeded","folder":"/mac"},{"platform":"Web","state":"cancelled"}],"warnings":0})");
+    }
+
     TEST_F(ExportPanelModelTest, TheJobOfAStartedExportFollowsItsOutputAndEndsWithTheFolder) {
         ControlJobs& jobs = FollowJobs();
         const Optional<String> id = StartAsJob(jobs);
@@ -947,7 +1004,7 @@ namespace BECore::Tests {
         jobs.Poll();
 
         EXPECT_EQ(job->GetState(), ControlJobState::Succeeded);
-        EXPECT_EQ(job->GetReading().result, R"({"errors":0,"folder":"/my games/dist","warnings":1})");
+        EXPECT_EQ(job->GetReading().result, R"({"errors":0,"folder":"/my games/dist","targets":[{"platform":"Desktop","state":"succeeded","folder":"/my games/dist"}],"warnings":1})");
     }
 
     TEST_F(ExportPanelModelTest, TheJobOfAFailedExportSaysWhy) {
@@ -962,7 +1019,7 @@ namespace BECore::Tests {
         ASSERT_NE(job, nullptr);
         EXPECT_EQ(job->GetState(), ControlJobState::Failed);
         EXPECT_FALSE(job->GetReading().error.empty());
-        EXPECT_TRUE(job->GetReading().result.empty());
+        EXPECT_EQ(job->GetReading().result, R"({"errors":1,"targets":[{"platform":"Desktop","state":"failed","error":"the export ended with exit code 2"}],"warnings":0})");
     }
 
     TEST_F(ExportPanelModelTest, CancellingTheJobTakesThePanelsOwnCancelPath) {

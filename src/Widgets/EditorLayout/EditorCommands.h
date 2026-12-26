@@ -354,8 +354,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAssetBrowserCloseFile, "assetBrowser.closeFile", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
-        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
-        /// nothing before an export succeeded; run of a web package serves it until stop; check lists the missing and unused assets
+        /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open. openFolder and run take the platform of one
+        /// package of the last run (empty: the first that can) and do nothing before an export succeeded; run of a web package serves it until stop;
+        /// check lists the missing and unused assets
         BE_EDITOR_COMMAND(kExportStart, "export.start", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportCancel, "export.cancel", CATEGORY = Build);
         BE_EDITOR_COMMAND(kExportOpenFolder, "export.openFolder", CATEGORY = Build);

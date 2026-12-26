@@ -72,6 +72,20 @@ namespace BECore {
         BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
     };
 
+    /// A target of a run of several, as the table of results shows it
+    struct ExportResultRow {
+        BE_CLASS(ExportResultRow)
+
+        /// The name of the `ExportPlatform`: what `export.run` and `export.openFolder` take as their argument
+        BE_REFLECT_FIELD String platform;
+        BE_REFLECT_FIELD String label;
+        BE_REFLECT_FIELD String status;
+        BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
+        BE_REFLECT_FIELD String folder;
+        BE_REFLECT_FIELD bool canOpen = false;
+        BE_REFLECT_FIELD bool canRun = false;
+    };
+
     /**
      * @brief What the Export window's asset binds to
      *
@@ -109,7 +123,14 @@ namespace BECore {
         /// A target of the last export succeeded and nothing runs, so there is a package to open and to run
         BE_REFLECT_FIELD bool hasResult = false;
         BE_REFLECT_FIELD String resultFolder;
-        /// The result is one this computer can run: an APK is not
+        /// The run had more than one target: `results` lists each, and the buttons of a single result are hidden
+        BE_REFLECT_FIELD bool severalTargets = false;
+        BE_REFLECT_FIELD Vector<ExportResultRow> results;
+        /// There is a result and the run had one target
+        BE_REFLECT_FIELD bool offersOpenFolder = false;
+        /// `offersRun` and the run had one target
+        BE_REFLECT_FIELD bool offersSingleRun = false;
+        /// A result is one this computer can run: an APK is not
         BE_REFLECT_FIELD bool offersRun = false;
         /// There is a result that can be run now: a web one cannot while a server runs
         BE_REFLECT_FIELD bool canRun = false;
@@ -153,7 +174,7 @@ namespace BECore {
      * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
-     * `export.stop` and `export.check`.
+     * `export.stop` and `export.check`. `export.openFolder` and `export.run` take the name of a target's platform, or nothing.
      */
     class ExportPanelModel : public IPanelModel {
         BE_CLASS(ExportPanelModel)
@@ -264,12 +285,15 @@ namespace BECore {
         void Cancel();
         /// Reads the new output of the export, and its end once it has one
         void PollExport();
-        void OpenFolder();
-        void RunPackage();
-        /// Starts the server of the web result
-        void Serve();
-        /// The script's server, or the package's own, with its output in @p log
-        [[nodiscard]] std::expected<UniquePtr<IExportProcess>, String> StartServer(const String& log);
+        /// @p platform is the name of the target whose result is meant, empty for the first one that can
+        void OpenFolder(StringView platform);
+        void RunPackage(StringView platform);
+        /// The first target of the last run that left a package and fits @p platform (empty: any); with @p runnable one that can be run now
+        [[nodiscard]] const ExportTargetRun* FindResult(StringView platform, bool runnable) const;
+        /// Starts the server of the web result in @p folder
+        void Serve(const String& folder);
+        /// The script's server, or the package's own, over @p folder with its output in @p log
+        [[nodiscard]] std::expected<UniquePtr<IExportProcess>, String> StartServer(const String& folder, const String& log);
         /// Opens the address the package's server wrote, in a run a person sees
         void OpenServedPage();
         /// Asks the server to end; `Update` takes the end
@@ -282,6 +306,7 @@ namespace BECore {
         /// Makes the strings and the counts again when the output or the state moved
         void SyncView();
         void SyncStatus();
+        void SyncResultRows();
         void SyncServerView();
         /// The file the export writes its output to; an error when there is no folder for it
         [[nodiscard]] std::expected<String, String> ExportLogPath() const;
@@ -330,8 +355,6 @@ namespace BECore {
         const FileSystem* _fileSystem = nullptr;
         const EditorDocuments* _documents = nullptr;
         ExportState _state = ExportState::Idle;
-        /// The platform of `resultFolder`
-        ExportPlatform _resultPlatform = ExportPlatform::Desktop;
         /// The last export was the package's own, so its app is started without the script
         bool _startedInPackage = false;
         bool _stopRequested = false;

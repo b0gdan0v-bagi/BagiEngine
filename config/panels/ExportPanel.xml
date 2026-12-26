@@ -47,8 +47,8 @@
       <elements>
         <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Make the ticked packages one after another and put each into the output folder. An editor run from a build compiles it first, which takes long the first time"/>
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
-        <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.hasResult" tooltip="Show the package in the file manager"/>
-        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.offersOpenFolder" tooltip="Show the package in the file manager"/>
+        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersSingleRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
       </elements>
     </element>
@@ -59,6 +59,14 @@
     <element type="PanelText" id="statusSuccess" bind="export.status" style="Success" wrap="true" visible="export.statusStyle == Success"/>
     <element type="PanelText" id="statusWarning" bind="export.status" style="Warning" visible="export.statusStyle == Warning"/>
     <element type="PanelText" id="statusError" bind="export.status" style="Error" wrap="true" visible="export.statusStyle == Error"/>
+    <element type="PanelTable" id="results" source="export.results" borders="true" visible="export.severalTargets">
+      <columns>
+        <item type="Text" id="target" title="Package" field="label"/>
+        <item type="Text" id="result" title="Result" field="status" styleField="style"/>
+        <item type="Button" id="openResult" icon="folder-open" command="export.openFolder" argument="platform" enableField="canOpen" tooltip="Show this package in the file manager"/>
+        <item type="Button" id="runResult" icon="play" command="export.run" argument="platform" enableField="canRun" tooltip="Start this package. A web page is served on this computer and opened in the browser"/>
+      </columns>
+    </element>
     <element type="PanelText" id="resultFolder" bind="export.resultFolder" mono="true" wrap="true" visible="export.hasResult"/>
     <element type="PanelRow" id="outputBar">
       <elements>

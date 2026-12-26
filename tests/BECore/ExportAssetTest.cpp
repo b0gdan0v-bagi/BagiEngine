@@ -9,6 +9,7 @@
 #include <Common/TestFiles.h>
 #include <Generated/ExportTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -261,6 +262,21 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find(" Open folder"), nullptr);
         EXPECT_EQ(Find(" Run"), nullptr);
+    }
+
+    TEST_F(ExportAssetTest, ARunOfSeveralTargetsShowsTheirRowsInPlaceOfTheButtonsOfOne) {
+        ASSERT_NO_FATAL_FAILURE(Click("Web"));
+        ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
+        _fixture.launcher.End(0, "== export ok: /mac\n");
+        Settle();
+        _fixture.launcher.End(0, "== export ok: /page\n");
+        Settle();
+
+        ASSERT_EQ(View().results.size(), 2u);
+        EXPECT_EQ(Find(" Open folder"), nullptr);
+        EXPECT_EQ(Find(" Run"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_FOLDER_OPEN));
+        EXPECT_EQ(_fixture.openedUrl, "file:///mac") << "the button of the first row";
     }
 
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {

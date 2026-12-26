@@ -190,16 +190,16 @@ namespace BECore {
         }
     }
 
-    bool ExportPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    bool ExportPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kExportStart)) {
             Start();
         } else if (is(EditorCommandIds::kExportCancel)) {
             Cancel();
         } else if (is(EditorCommandIds::kExportOpenFolder)) {
-            OpenFolder();
+            OpenFolder(argument);
         } else if (is(EditorCommandIds::kExportRun)) {
-            RunPackage();
+            RunPackage(argument);
         } else if (is(EditorCommandIds::kExportStop)) {
             StopServer();
         } else if (is(EditorCommandIds::kExportCheck)) {
@@ -407,41 +407,61 @@ namespace BECore {
             }
             if (target.state == ExportTargetState::Succeeded && _view.resultFolder.empty()) {
                 _view.resultFolder = target.folder;
-                _resultPlatform = target.platform;
             }
         }
         SetState(cancelled ? ExportState::Cancelled : failed ? ExportState::Failed : ExportState::Succeeded);
     }
 
-    void ExportPanelModel::OpenFolder() {
-        if (!_view.hasResult) {
+    const ExportTargetRun* ExportPanelModel::FindResult(StringView platform, bool runnable) const {
+        if (_state == ExportState::Running) {
+            return nullptr;
+        }
+        for (const ExportTargetRun& target : _targets) {
+            if (target.state != ExportTargetState::Succeeded || target.folder.empty() || (!platform.empty() && platform != EnumUtils<ExportPlatform>::ToString(target.platform))) {
+                continue;
+            }
+            // A web page is served by one server at a time
+            if (!runnable || (target.platform != ExportPlatform::Android && (target.platform != ExportPlatform::Web || !_server))) {
+                return &target;
+            }
+        }
+        return nullptr;
+    }
+
+    void ExportPanelModel::OpenFolder(StringView platform) {
+        const ExportTargetRun* target = FindResult(platform, false);
+        if (target == nullptr) {
+            if (_view.hasResult) {
+                ShowProblem(Format("No {} package to open", platform));
+            }
             return;
         }
-        if (const auto opened = _folderOpener(FileUrlOf(_view.resultFolder)); !opened) {
+        if (const auto opened = _folderOpener(FileUrlOf(target->folder)); !opened) {
             ShowProblem(Format("Could not open the folder: {}", opened.error()));
         } else {
             _viewStale = true;
         }
     }
 
-    void ExportPanelModel::RunPackage() {
-        if (!_view.offersRun) {
+    void ExportPanelModel::RunPackage(StringView platform) {
+        const ExportTargetRun* target = FindResult(platform, true);
+        if (target == nullptr) {
             return;
         }
-        if (_resultPlatform == ExportPlatform::Web) {
-            Serve();
+        if (target->platform == ExportPlatform::Web) {
+            Serve(target->folder);
             return;
         }
         Vector<String> arguments;
         if (_startedInPackage) {
-            auto launch = BuildExportedAppRunLaunch(_view.resultFolder);
+            auto launch = BuildExportedAppRunLaunch(target->folder);
             if (!launch) {
                 ShowProblem(Format("Could not run the app: {}", launch.error()));
                 return;
             }
             arguments = std::move(*launch);
         } else {
-            arguments = BuildPackageRunLaunch(EnginePython(), _script, _view.resultFolder);
+            arguments = BuildPackageRunLaunch(EnginePython(), _script, target->folder);
         }
         if (const auto started = Launcher().StartDetached({arguments.data(), arguments.size()}); !started) {
             ShowProblem(Format("Could not run the app: {}", started.error()));
@@ -450,7 +470,7 @@ namespace BECore {
         }
     }
 
-    void ExportPanelModel::Serve() {
+    void ExportPanelModel::Serve(const String& folder) {
         if (_server) {
             return;
         }
@@ -465,7 +485,7 @@ namespace BECore {
             return;
         }
         _serveLog.Follow(logPath);
-        auto server = StartServer(logPath);
+        auto server = StartServer(folder, logPath);
         if (!server) {
             ShowProblem(Format("Could not serve the page: {}", server.error()));
             return;
@@ -478,11 +498,11 @@ namespace BECore {
         }
     }
 
-    std::expected<UniquePtr<IExportProcess>, String> ExportPanelModel::StartServer(const String& log) {
+    std::expected<UniquePtr<IExportProcess>, String> ExportPanelModel::StartServer(const String& folder, const String& log) {
         if (_startedInPackage) {
-            return Launcher().StartPageServer(_view.resultFolder, log);
+            return Launcher().StartPageServer(folder, log);
         }
-        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, _view.resultFolder);
+        const Vector<String> arguments = BuildPackageServeLaunch(EnginePython(), _script, folder);
         return Launcher().Start({arguments.data(), arguments.size()}, log);
     }
 
@@ -553,6 +573,7 @@ namespace BECore {
         _view.hasResult = !_view.running && !_view.resultFolder.empty();
         SyncSceneRows();
         SyncStatus();
+        SyncResultRows();
         SyncServerView();
     }
 
@@ -573,7 +594,7 @@ namespace BECore {
                 if (several) {
                     _view.status = Format("All {} exports succeeded", _targets.size());
                 } else {
-                    _view.status = _targets.front().platform == ExportPlatform::Android ?"Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
+                    _view.status = _targets.front().platform == ExportPlatform::Android ? "Export succeeded. To install it, copy the .apk to the phone and open it there" : "Export succeeded";
                 }
                 _view.statusStyle = PanelTextStyle::Success;
                 break;
@@ -597,11 +618,56 @@ namespace BECore {
         }
     }
 
+    void ExportPanelModel::SyncResultRows() {
+        _view.severalTargets = _targets.size() > 1;
+        _view.results.resize(_view.severalTargets ? _targets.size() : 0);
+        for (size_t i = 0; i < _view.results.size(); ++i) {
+            const ExportTargetRun& target = _targets[i];
+            ExportResultRow& row = _view.results[i];
+            const StringView platform = EnumUtils<ExportPlatform>::ToString(target.platform);
+            const StringView label = LabelOf(target.platform);
+            row.platform.assign(platform.data(), platform.size());
+            row.label.assign(label.data(), label.size());
+            row.folder = target.folder;
+            row.canOpen = _state != ExportState::Running && target.state == ExportTargetState::Succeeded && !target.folder.empty();
+            switch (target.state) {
+                case ExportTargetState::Waiting:
+                    row.status = "Waiting";
+                    row.style = PanelTextStyle::Disabled;
+                    break;
+                case ExportTargetState::Running:
+                    row.status = "Exporting...";
+                    row.style = PanelTextStyle::Normal;
+                    break;
+                case ExportTargetState::Succeeded:
+                    row.status = "Succeeded";
+                    row.style = PanelTextStyle::Success;
+                    break;
+                case ExportTargetState::Failed:
+                    row.status = Format("Failed: {}", target.error);
+                    row.style = PanelTextStyle::Error;
+                    break;
+                case ExportTargetState::Cancelled:
+                    row.status = "Cancelled";
+                    row.style = PanelTextStyle::Warning;
+                    break;
+            }
+        }
+    }
+
     void ExportPanelModel::SyncServerView() {
         _view.serving = _server != nullptr;
         _view.canStop = _view.serving && !_stopRequested;
-        _view.offersRun = _view.hasResult && _resultPlatform != ExportPlatform::Android;
-        _view.canRun = _view.offersRun && (_resultPlatform == ExportPlatform::Desktop || !_view.serving);
+        _view.offersRun = _view.hasResult && eastl::any_of(_targets.begin(), _targets.end(),
+                                                           [](const ExportTargetRun& target) { return target.state == ExportTargetState::Succeeded && target.platform != ExportPlatform::Android; });
+        _view.canRun = _view.offersRun && FindResult({}, true) != nullptr;
+        _view.offersOpenFolder = _view.hasResult && !_view.severalTargets;
+        _view.offersSingleRun = _view.offersRun && !_view.severalTargets;
+        // The rows follow the server too: a web page cannot be run twice
+        for (size_t i = 0; i < _view.results.size(); ++i) {
+            const ExportTargetRun& target = _targets[i];
+            _view.results[i].canRun = _view.results[i].canOpen && target.platform != ExportPlatform::Android && (target.platform != ExportPlatform::Web || !_view.serving);
+        }
         const StringView url = _view.serving ? _serveLog.GetServeUrl() : StringView{};
         if (StringView(_view.serveUrl) != url) {
             _view.serveUrl.assign(url.data(), url.size());

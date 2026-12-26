@@ -114,6 +114,14 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandAccessTest, TheRowsOfAnExportedPackageCanDoWithoutItsPlatform) {
+        for (const StringView id : {"export.openFolder", "export.run"}) {
+            const EditorCommandArgument& argument = Require(FindCommandArgument(id));
+            EXPECT_EQ(argument.kind, EditorArgumentKind::Text) << String(id).c_str();
+            EXPECT_FALSE(argument.required) << String(id).c_str();
+        }
+    }
+
     TEST(EditorCommandAccessTest, ARowThatTakesNoneHasNoArgument) {
         EXPECT_EQ(FindCommandArgument("play.play"), nullptr);
         EXPECT_EQ(FindCommandArgument("stringTable.addKey"), nullptr);

@@ -191,7 +191,7 @@ The app has no certificate. It opens on your Mac as it is, but a person who down
 
 The Windows editor has no **Export**, so it cannot make an app of your project.
 
-To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window names the result of each. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
+To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window lists the result of each, with its own **Open folder** and **Run**. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
 
 ### A web page of your project
 
