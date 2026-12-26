@@ -68,14 +68,27 @@ namespace BECore {
             return root->ID == dockspace || !root->IsDockSpace();
         }
 
-        bool IsAtPosition(const ImVec2& position, const ImGuiWindow* except) {
+        /// Also true where a window not yet made in this run will open, as two that are floated in one frame would not see each other
+        bool IsAtPosition(const ImVec2& position, ImGuiID except) {
             for (const ImGuiWindow* window : GImGui->Windows) {
-                if (window != except && (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) == 0 && window->Pos.x == position.x &&
+                if (window->ID != except && (window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) == 0 && window->Pos.x == position.x &&
                     window->Pos.y == position.y) {
                     return true;
                 }
             }
+            const ImVec2 origin = ImGui::GetMainViewport()->Pos;
+            for (ImGuiWindowSettings* settings = GImGui->SettingsWindows.begin(); settings != nullptr; settings = GImGui->SettingsWindows.next_chunk(settings)) {
+                if (settings->ID != except && settings->DockId == 0 && settings->Size.x > 0 && origin.x + settings->Pos.x == position.x && origin.y + settings->Pos.y == position.y &&
+                    ImGui::FindWindowByID(settings->ID) == nullptr) {
+                    return true;
+                }
+            }
             return false;
+        }
+
+        /// The first start and a reset of Scene and Chat show the start layout instead of the workspace
+        bool IsStartLayout(WorkspaceId workspace) {
+            return workspace == WorkspaceId(EditorWorkspace::Scene) || workspace == WorkspaceId(EditorWorkspace::Chat);
         }
 
         void SetNodeGuard(ImGuiID id, bool guarded) {
@@ -86,7 +99,7 @@ namespace BECore {
         }
 
         /// The next step of the cascade inside the work area for a window of @p size, on which no window but @p except lies exactly
-        ImVec2 FindCascadePosition(ImVec2 size, const ImGuiWindow* except) {
+        ImVec2 FindCascadePosition(ImVec2 size, ImGuiID except) {
             const ImGuiViewport* const viewport = ImGui::GetMainViewport();
             const float step = ImGui::GetFrameHeight() * kCascadeStepInFrames;
             const ImVec2 room(ImMax(viewport->WorkSize.x - size.x, 0.0f), ImMax(viewport->WorkSize.y - size.y, 0.0f));
@@ -109,7 +122,7 @@ namespace BECore {
         if (ImGui::FindWindowByID(id) != nullptr || ImGui::FindWindowSettingsByID(id) != nullptr) {
             return;
         }
-        ImGui::SetNextWindowPos(FindCascadePosition(size, nullptr), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(FindCascadePosition(size, 0), ImGuiCond_FirstUseEver);
     }
 
     PanelDock::PanelDock(Path userDirectory, WorkspaceCatalog catalog, WorkspaceId firstStart) : _model(std::move(userDirectory)), _catalog(std::move(catalog)), _start(firstStart) {
@@ -126,7 +139,11 @@ namespace BECore {
     void PanelDock::Reset() {
         CollectPanels();
         _model.ResetToStart(_catalog);
-        FollowPreset(EditorWorkspace::Chat);
+        if (IsStartLayout(_start)) {
+            FollowPreset(EditorWorkspace::Chat);
+        } else {
+            ApplyPreset(_start);
+        }
     }
 
     void PanelDock::FollowPreset(WorkspaceId preset) {
@@ -232,7 +249,8 @@ namespace BECore {
         _dockspace = dockspaceId;
         CollectPanels();
         if (_model.IsStartDue()) {
-            if (_start == WorkspaceId(EditorWorkspace::Scene) || _start == WorkspaceId(EditorWorkspace::Chat)) {
+            // Only the start layout closes what the workspace of a first start would leave as its asset says
+            if (IsStartLayout(_start)) {
                 Reset();
             } else {
                 ApplyPreset(_start);
@@ -326,9 +344,24 @@ namespace BECore {
     }
 
     void PanelDock::WarnOfUnknownPanels() const {
-        for (const PoolString panel : _catalog.GetNamedPanels()) {
+        const Span<const PoolString> docked = _catalog.GetNamedPanels();
+        Vector<PoolString> named(docked.begin(), docked.end());
+        // A panel that only pins name is in no dock list, so that no workspace closes it
+        for (const WorkspaceId id : _catalog.GetDeclared()) {
+            const ReadyWorkspace ready = _catalog.GetReady(id);
+            if (!ready.pins) {
+                continue;
+            }
+            for (const PoolString pin : *ready.pins) {
+                const bool engine = eastl::any_of(GetWorkspacePanels().begin(), GetWorkspacePanels().end(), [pin](const WorkspacePanel& panel) { return panel.id == pin; });
+                if (!engine && eastl::find(named.begin(), named.end(), pin) == named.end()) {
+                    named.push_back(pin);
+                }
+            }
+        }
+        for (const PoolString panel : named) {
             if (!_catalog.IsDocumentPanel(panel) && PanelCatalog::GetInstance().Find(panel) == nullptr) {
-                LOG_WARNING("EditorWorkspaces: '{}' is no panel of this editor (a panel asset needs a `command` to be one); the workspaces that name it leave its place empty", panel.ToStringView());
+                LOG_WARNING("EditorWorkspaces: '{}' is no panel of this editor (a panel asset needs a `command` to be one); a workspace that names it shows nothing for it", panel.ToStringView());
             }
         }
     }
@@ -436,6 +469,13 @@ namespace BECore {
             }
         }
 
+        // Before the tree goes, which would leave nothing to tell a window of its own that was docked
+        for (const Shown& shown : _panels) {
+            if (_model.GetPlace(shown.id) == PanelPlace::Window) {
+                PlaceWindow(shown);
+            }
+        }
+
         ImGui::DockBuilderRemoveNode(_dockspace);
         ImGui::DockBuilderAddNode(_dockspace, ImGuiDockNodeFlags_DockSpace);
         ImGui::DockBuilderSetNodeSize(_dockspace, size);
@@ -519,12 +559,7 @@ namespace BECore {
                 continue;
             }
             const PanelPlace place = _model.GetPlace(id);
-            const bool made = ImGui::FindWindowByID(shown->windowId) != nullptr || ImGui::FindWindowSettingsByID(shown->windowId) != nullptr;
-            const bool floats = place == PanelPlace::Window && (!made || RoleOf(DockOfWindow(shown->windowId)) != PanelNodeRole::Outside);
             PlaceWindow(*shown);
-            if (floats) {
-                FloatWindow(*shown);
-            }
             gone = gone || (place != PanelPlace::Window && ImGui::DockBuilderGetNode(GetNodeId(place)) == nullptr);
         }
         _moved.clear();
@@ -538,7 +573,7 @@ namespace BECore {
         const ImVec2 wanted(panel.floatSize.x > 0.0f ? panel.floatSize.x : kFloatingSize.x, panel.floatSize.y > 0.0f ? panel.floatSize.y : kFloatingSize.y);
         const ImVec2 size = ImMin(wanted, viewport->WorkSize);
         ImGuiWindow* const window = ImGui::FindWindowByID(panel.windowId);
-        const ImVec2 position = FindCascadePosition(size, window);
+        const ImVec2 position = FindCascadePosition(size, panel.windowId);
         if (window != nullptr) {
             ImGui::SetWindowPos(window, position);
             ImGui::SetWindowSize(window, size);
@@ -573,9 +608,16 @@ namespace BECore {
         }
         const ImGuiID current = DockOfWindow(panel.windowId);
         const PanelNodeRole wanted = place == PanelPlace::Left ? PanelNodeRole::Left : place == PanelPlace::Bottom ? PanelNodeRole::Bottom : PanelNodeRole::Outside;
+        // A window a workspace or a command made one of its own gets a size and a place when ImGui has none or keeps those of a node. One that is a window by
+        // its asset draws itself so
+        const bool made = ImGui::FindWindowByID(panel.windowId) != nullptr || ImGui::FindWindowSettingsByID(panel.windowId) != nullptr;
+        const bool floats = place == PanelPlace::Window && _model.IsPutInWindow(panel.id) && (!made || RoleOf(current) != PanelNodeRole::Outside);
         // A window of its own that floats in a group of the person's stays there
         if (RoleOf(current) != wanted) {
             ImGui::DockBuilderDockWindow(panel.window.c_str(), target);
+        }
+        if (floats) {
+            FloatWindow(panel);
         }
     }
 

@@ -39,13 +39,17 @@ namespace BECore::Tests {
         // A width a person could drag the left column to, and what rounding and the splitter may take from it
         constexpr float kDraggedWidth = 420.0f;
         constexpr float kWidthSlack = 6.0f;
+        // What the Lab workspace says, far enough from the defaults to tell
+        constexpr float kLabLeftShare = 0.18f;
+        constexpr float kLabBottomShare = 0.45f;
+        constexpr ImVec2 kExperimentSize{520.0f, 380.0f};
 
         /// A panel as the editor has it: listed in the catalogue, its window submitted while it is open
         class DockedPanel : public IEditorPanel {
         public:
-            DockedPanel(PoolString panelId, const String& windowName, PanelPlace place, bool isOpen)
+            DockedPanel(PoolString panelId, const String& windowName, PanelPlace place, bool isOpen, ImVec2 askedSize)
                 : id(panelId), window(windowName), place(place), open(isOpen), handle(EditorPanelRegistry::GetInstance().Register(panelId, *this)),
-                  listed(PanelCatalog::GetInstance().Register({panelId, windowName, windowName, {}, {}, place, 0, this})) {}
+                  listed(PanelCatalog::GetInstance().Register({panelId, windowName, windowName, {}, {}, place, 0, this, {}, {}, askedSize.x, askedSize.y})) {}
 
             [[nodiscard]] bool IsOpen() const override {
                 return open;
@@ -189,8 +193,8 @@ namespace BECore::Tests {
             Settle();
         }
 
-        void AddPanel(PoolString id, const char* window, PanelPlace place, bool open) {
-            _panels.push_back(MakeUnique<DockedPanel>(id, String(window), place, open));
+        void AddPanel(PoolString id, const char* window, PanelPlace place, bool open, ImVec2 askedSize = {}) {
+            _panels.push_back(MakeUnique<DockedPanel>(id, String(window), place, open, askedSize));
         }
 
         void Frame() {
@@ -202,7 +206,9 @@ namespace BECore::Tests {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
             ImGui::Begin("##Host", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
             _dockspace = ImGui::GetID("PanelDock");
-            _dock->Draw(_dockspace, kDisplaySize);
+            if (!_paged) {
+                _dock->Draw(_dockspace, kDisplaySize);
+            }
             ImGui::End();
             ImGui::PopStyleVar();
             if (_viewport->open) {
@@ -210,6 +216,10 @@ namespace BECore::Tests {
                 ImGui::End();
             }
             for (const UniquePtr<DockedPanel>& panel : _panels) {
+                // The pages of a paged layout take their windows out of the dock
+                if (_paged && panel->open) {
+                    ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+                }
                 panel->Draw();
             }
             for (const UniquePtr<FakeChat>& chat : _chats) {
@@ -291,6 +301,71 @@ namespace BECore::Tests {
             return node != nullptr ? node->Size.x : 0.0f;
         }
 
+        void SetPaged(bool paged) {
+            _dock->SetPaged(paged);
+            _paged = paged;
+            Settle();
+        }
+
+        /// A new folder whose first start is the workspace Lab of an app: two panels in turn on the left, two tabs under the viewport with the one that ImGui would cover in
+        /// front, three windows of their own, no chat
+        void StartInLab() {
+            EndRun();
+            RemoveDirectory(_directory);
+            MakeEmptyDirectory(_directory);
+            EditorWorkspaceEntry lab = MakeWorkspaceEntry("Lab", {{"Viewport", "Center"},
+                                                                  {"SceneEditor", "Left"},
+                                                                  {"Todo", "Left", false},
+                                                                  {"Console", "CenterBottom", {}, true},
+                                                                  {"AssetBrowser", "CenterBottom"},
+                                                                  {"History", "Window"},
+                                                                  {"Preferences", "Window", false},
+                                                                  {"Experiment", "Window"}});
+            lab.chat = false;
+            lab.leftWidth = kLabLeftShare;
+            lab.centerBottomHeight = kLabBottomShare;
+            _catalog = WorkspaceCatalog();
+            _catalog.Add(lab);
+            _firstStart = WorkspaceId(kLab);
+            StartRun();
+        }
+
+        /// A panel the catalogue lists after the dock's first frame, as a document's is
+        void AddExperiment() {
+            AddPanel(kExperiment, "The Experiment###Experiment", PanelPlace::Bottom, false, kExperimentSize);
+            Settle();
+        }
+
+        [[nodiscard]] const ImGuiWindow* WindowOf(PoolString id) {
+            return ImGui::FindWindowByName(Panel(id).window.c_str());
+        }
+
+        [[nodiscard]] bool IsAWindowInTheWorkArea(PoolString id) {
+            const ImGuiWindow* const window = WindowOf(id);
+            return window != nullptr && window->DockNode == nullptr && window->Pos.x >= 0.0f && window->Pos.y >= 0.0f && window->Pos.x + window->Size.x <= kDisplaySize.x &&
+                   window->Pos.y + window->Size.y <= kDisplaySize.y;
+        }
+
+        void ExpectTheLabScreen() {
+            ASSERT_TRUE(IsOnTheLeft(kSceneEditor));
+            EXPECT_FALSE(Panel(kTodo).open);
+            ASSERT_TRUE(IsUnderTheViewport(kConsole));
+            EXPECT_TRUE(IsUnderTheViewport(kAssetBrowser));
+            EXPECT_EQ(NodeOf(kConsole)->VisibleWindow, WindowOf(kConsole)) << "the workspace asks for this tab";
+            EXPECT_TRUE(_viewport->open);
+            EXPECT_FALSE(_dock->GetModel().IsChatShown());
+            EXPECT_NEAR(LeftWidth(kSceneEditor), kLabLeftShare * kDisplaySize.x, kWidthSlack);
+            EXPECT_NEAR(NodeOf(kConsole)->Size.y, kLabBottomShare * kDisplaySize.y, kWidthSlack);
+            EXPECT_TRUE(Panel(kHistory).open);
+            EXPECT_TRUE(IsAWindowInTheWorkArea(kHistory));
+            EXPECT_TRUE(Panel(kExperiment).open);
+            ASSERT_TRUE(IsAWindowInTheWorkArea(kExperiment));
+            EXPECT_EQ(WindowOf(kExperiment)->Size.x, kExperimentSize.x);
+            EXPECT_EQ(WindowOf(kExperiment)->Size.y, kExperimentSize.y);
+            EXPECT_FALSE(Panel(kPreferences).open);
+        }
+
+        bool _paged = false;
         Path _directory;
         WorkspaceCatalog _catalog;
         WorkspaceId _firstStart = EditorWorkspace::Scene;
@@ -606,7 +681,12 @@ namespace BECore::Tests {
 
     TEST_F(PanelDockTest, APanelNobodyHasIsOneWarningPerPanel) {
         EndRun();
-        _catalog.Add(MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Ghost", "Right"}, {"Phantom", "CenterBottom"}}));
+        EditorWorkspaceEntry lab = MakeWorkspaceEntry("Lab", {{"SceneEditor", "Left"}, {"Ghost", "Right"}, {"Phantom", "CenterBottom"}});
+        lab.pins.emplace();
+        for (const PoolString pin : {PoolString("Phantom"_intern), PoolString(kSceneEditor), PoolString("Wraith"_intern)}) {
+            lab.pins->emplace_back().panel = pin;
+        }
+        _catalog.Add(lab);
         StartRun();
         Settle();
         const LogRecorder log;
@@ -616,7 +696,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Ghost"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Phantom"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 2u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Wraith"}), 1u) << "a panel only pins name";
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 3u);
     }
 
     TEST_F(PanelDockTest, APressReachesAPanelListedSinceTheLastFrame) {
@@ -739,6 +820,67 @@ namespace BECore::Tests {
         EXPECT_FALSE(_dock->Move("Gone"_intern, PanelPlace::Window));
         Settle();
         EXPECT_EQ(NodeNamed("Viewport")->Size.x, ImGui::DockBuilderGetNode(_dockspace)->Size.x);
+    }
+
+    TEST_F(PanelDockTest, AFirstStartInAnAppsWorkspaceShowsItAsItIsSaid) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
+        Open(kPreferences);
+        const ImVec2 history = WindowOf(kHistory)->Pos;
+        const ImVec2 preferences = WindowOf(kPreferences)->Pos;
+        EXPECT_TRUE(history.x != preferences.x || history.y != preferences.y) << "both were placed before either had a window";
+    }
+
+    TEST_F(PanelDockTest, AResetGivesTheAppsStartBackAndARestartBeforeItKeepsWhatThePersonDid) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+        Open(kTodo);
+        ASSERT_NO_FATAL_FAILURE(DragLeftWidth(kDraggedWidth));
+        ASSERT_TRUE(_dock->Move(kExperiment, PanelPlace::Bottom));
+        Panel(kHistory).open = false;
+        _viewport->open = false;
+        _dock->SetChatShown(true);
+        Settle();
+
+        const bool viewport = _viewport->open;
+        EndRun();
+        StartRun();
+        AddExperiment();
+        _viewport->open = viewport;  // as its own stored state does
+        Settle();
+
+        ASSERT_TRUE(IsOnTheLeft(kTodo));
+        EXPECT_NEAR(LeftWidth(kTodo), kDraggedWidth, kWidthSlack);
+        EXPECT_TRUE(IsUnderTheViewport(kExperiment));
+        EXPECT_FALSE(Panel(kSceneEditor).open);
+        EXPECT_FALSE(Panel(kHistory).open);
+        EXPECT_TRUE(_dock->GetModel().IsChatShown());
+
+        _dock->Reset();
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
+        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(kLab));
+    }
+
+    TEST_F(PanelDockTest, APagedLayoutTakesAWorkspaceAndTheDesktopShowsItOnTheWayBack) {
+        StartInLab();
+        Settle();
+        AddExperiment();
+        Open(kTodo);
+        ASSERT_TRUE(_dock->Move(kConsole, PanelPlace::Window));
+        Settle();
+
+        SetPaged(true);
+        _dock->Reset();
+        Settle();
+        SetPaged(false);
+
+        ASSERT_NO_FATAL_FAILURE(ExpectTheLabScreen());
     }
 
     TEST_F(PanelDockTest, ASettledFrameAllocatesNothing) {

@@ -106,6 +106,9 @@ namespace BECore {
         /// Where the panel stands or will open, never `Default`
         [[nodiscard]] PanelPlace GetPlace(PoolString id) const;
 
+        /// The person or a workspace made it a window of its own, unlike a panel that is one by its asset
+        [[nodiscard]] bool IsPutInWindow(PoolString id) const;
+
         /// Keeps a tab of the panel: the order its workspace or asset gives it, else after the last pin. False for a panel this run does not have
         bool Pin(PoolString id);
 

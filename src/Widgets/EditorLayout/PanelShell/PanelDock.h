@@ -54,7 +54,8 @@ namespace BECore {
             return _model.GetPreset().Empty() ? _start : WorkspaceId(_model.GetPreset());
         }
 
-        /// Back to the start layout with the default places, pins and sizes
+        /// Back to the screen of a first start: the default places, pins and sizes, then the workspace of the start unless that is Scene or Chat, whose
+        /// screen is the start layout
         void Reset();
 
         /// Shows or hides the chat column; hidden, its windows are not drawn and take no room

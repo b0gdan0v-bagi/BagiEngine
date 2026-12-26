@@ -568,6 +568,11 @@ namespace BECore {
         return record != nullptr ? PlaceOf(*record) : PanelPlace::Bottom;
     }
 
+    bool PanelShellModel::IsPutInWindow(PoolString id) const {
+        const Record* const record = Find(id);
+        return record != nullptr && record->place == Optional<PanelPlace>(PanelPlace::Window);
+    }
+
     void PanelShellModel::ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset) {
         const WorkspaceState ready = catalog.MakeReadyState(preset);
         const ReadyWorkspace definition = catalog.GetReady(preset);
