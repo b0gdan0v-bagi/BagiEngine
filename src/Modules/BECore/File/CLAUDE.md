@@ -7,7 +7,7 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 | API | Does |
 |-----|------|
 | `File::Open(path, FileMode)` | one open file, move-only, closed by the destructor; `Read`, `Write`, `Flush`, `Sync`, `Size`, `Close` |
-| `GetFileInfo(path)` | `Optional<FileInfo>` (kind, size, mtime); nullopt for a missing or unreadable path; allocates nothing on POSIX |
+| `GetFileInfo(path)` | `Optional<FileInfo>` (kind, size, mtime); nullopt for a missing or unreadable path; allocates nothing for a path of a usual length |
 | `IsDirectory(path)` | whether `GetFileInfo` finds a folder there |
 | `CreateDirectories`, `RemoveFile`, `RenameFile` | folder tree, one file, a rename that replaces a file |
 | `WalkDirectory(folder, WalkMode, visit)` | the entries of a folder or of a tree through a `FunctionRef<bool(relativePath, FileKind)>`; false from `visit` stops, as a success |
@@ -51,7 +51,7 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 - **`WriteFileAtomically` on Windows:** `MoveFileExW` never replaces an open target, so a refused one is renamed with POSIX semantics (`SetFileInformationByHandle`), which needs a file system that has it (NTFS) and works when every holder shares delete, as the layer's readers do. Another holder (a scanner, a poll of another program, engine code that reads through SDL itself) lets go by itself, so both steps are tried again for a bounded time; a folder or a read-only target fails at once.
 - A path over 260 characters works on Windows only where the machine allows it (`LongPathsEnabled` in the registry) and the executable says so (`cmake/windows/LongPaths.manifest`, added by `be_deploy_runtime_libs`).
 - `SDL_CreateDirectory` makes the parents and succeeds when the folder exists. On POSIX it is `mkdir(0770)`, not `0777 & ~umask` like `std::filesystem`: a folder made through it is closed to others whatever the umask.
-- `GetFileInfo` allocates nothing on POSIX; on Windows SDL converts the path to UTF-16 with `SDL_malloc`, which the tracker counts (the test is skipped there).
+- `GetFileInfo` asks Windows itself (`GetFileAttributesExW`), not `SDL_GetPathInfo`, which makes a heap block for the UTF-16 path at every call: polls call it on a timer. `WalkDirectory` still lists through SDL, which allocates per entry there.
 - `TextFileWriter` cuts a formatted line longer than `N`; `XmlSerializer::SaveToFile` and the other `Write`-mode users truncate the file in place, so a watcher of the folder sees no `<name>.tmp` (an atomic write, `XmlDocument::SaveToFile` among them, shows two changed files).
 - `BECore::Tests::ReadFileBytes` (`tests/Common/TestFiles.h`, it takes a `Path`) hides the layer's `ReadFileBytes` inside `namespace BECore::Tests`: qualify the layer's call. What the layer has no call for (a write time set, a symbolic link made, a sparse resize, the system temp folder), and `ScopedCurrentDirectory`, which restores the working folder behind the layer's back, is `std::filesystem` in the marked sections of that header and of `tests/Common/NativePath.h` (the one boundary the fuzz targets share), nowhere else in the tests.
 

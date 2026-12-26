@@ -8,6 +8,7 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_time.h>
 #include <SDL3/SDL_timer.h>
 
 #ifdef _WIN32
@@ -402,7 +403,7 @@ namespace BECore {
         }
 #endif
 
-        /// Whether @p path is itself a symbolic link (or a Windows reparse point such as a junction), which SDL_GetPathInfo cannot tell: it follows links
+        /// Whether @p path is itself a symbolic link (or a Windows reparse point such as a junction), which GetFileInfo cannot tell: it follows links
         bool IsLinkAt(const char* path) {
 #ifdef _WIN32
             const DWORD attributes = GetFileAttributesW(WidePath(path).Get());
@@ -673,6 +674,26 @@ namespace BECore {
         return g_syncCount.load(std::memory_order_relaxed);
     }
 
+#ifdef _WIN32
+    // Not SDL_GetPathInfo, whose UTF-16 copy of the path is a heap block: the file watch and the todo signal look at files on a timer for as
+    // long as the program runs. The kinds and the clock are SDL's
+    Optional<FileInfo> GetFileInfo(StringView path) {
+        WIN32_FILE_ATTRIBUTE_DATA data;
+        if (GetFileAttributesExW(WidePath(path).Get(), GetFileExInfoStandard, &data) == 0) {
+            return std::nullopt;
+        }
+        constexpr unsigned kHighWordShift = 32;
+        FileInfo result;
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            result.kind = FileKind::Directory;
+        } else {
+            result.kind = (data.dwFileAttributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_DEVICE)) != 0 ? FileKind::Other : FileKind::File;
+            result.size = (static_cast<uint64_t>(data.nFileSizeHigh) << kHighWordShift) | data.nFileSizeLow;
+        }
+        result.modifyTimeNs = SDL_TimeFromWindows(data.ftLastWriteTime.dwLowDateTime, data.ftLastWriteTime.dwHighDateTime);
+        return result;
+    }
+#else
     Optional<FileInfo> GetFileInfo(StringView path) {
         const CPath cPath{path};
         SDL_PathInfo info;
@@ -698,6 +719,7 @@ namespace BECore {
         result.modifyTimeNs = info.modify_time;
         return result;
     }
+#endif
 
     bool IsDirectory(StringView path) {
         const Optional<FileInfo> info = GetFileInfo(path);
