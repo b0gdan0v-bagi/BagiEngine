@@ -24,6 +24,7 @@ namespace BECore::Stress {
         constexpr float kFloorMargin = 2.0f;  // the floor past the field, both sides together
         constexpr float kFloorThickness = 0.2f;
         constexpr Color kFloorTint{150, 175, 205, 255};
+        constexpr uint32_t kCubeMotionOwner = 1;  // of MakeMotionId(); the part is the cube's index
 
     }  // namespace
 
@@ -82,7 +83,8 @@ namespace BECore::Stress {
         for (uint32_t i = 0; i < count; ++i) {
             const CubePlacement cube = PlaceCube(i, count, settings.load.world);
             _cubes.push_back(cube);
-            scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}});
+            // Named, so that its turning is in the motion vectors; the floor does not move
+            scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}, .motionId = MakeMotionId(kCubeMotionOwner, i)});
         }
         const float floorSide = kCubeFieldSide * static_cast<float>(settings.load.world) + kFloorMargin;
         const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});
