@@ -85,7 +85,7 @@ namespace BECore::Tests {
             ImGui::Begin(kHostName, nullptr, hostFlags);
             const auto play = [](const AudioClip&) {};
             const auto stop = [] {};
-            panel.DrawSetTab(session, ArtGenSetPanelForm{form, makesImages}, ArtGenSetPanelSound{play, stop, false});
+            panel.DrawSetTab(session, ArtGenSetPanelForm{form, kind}, ArtGenSetPanelSound{play, stop, false});
             ImGui::End();
             ImGui::Render();
         }
@@ -343,7 +343,7 @@ namespace BECore::Tests {
         }
 
         double now = 0.0;
-        bool makesImages = true;  // what the preset of the form makes, as the widget tells the tab
+        StringView kind = kKindImage;  // what the preset of the form makes, as the widget tells the tab
         ArtGenSession session;
         ArtGenPresetForm form;
         ArtGenSetPanel panel;
@@ -358,23 +358,29 @@ namespace BECore::Tests {
         Path _root;
     };
 
-    TEST_F(ArtGenSetPanelTest, QueueSendsTheSlotOfAnImagePresetAndNothingForASound) {
+    TEST_F(ArtGenSetPanelTest, QueueSendsTheSlotByWhatThePresetMakes) {
         const ArtGenReference slot{"style", "assets/artgen/white_knight.png", Optional<double>(0.7)};
         session.SetReferenceSlot(slot);
         TypeSubject("queen");
         ASSERT_TRUE(PressQueue());
         EXPECT_EQ(session.GetSets()[0].reference, Optional<ArtGenReference>(slot));
 
-        makesImages = false;
+        kind = kKindAudio;
         TypeSubject("a gong");
         ASSERT_TRUE(PressQueue());
         EXPECT_FALSE(session.GetSets()[1].reference.has_value()) << "a sound has no reference";
 
-        makesImages = true;
+        kind = kKindModel;
+        TypeSubject("a knight");
+        ASSERT_TRUE(PressQueue());
+        EXPECT_EQ(session.GetSets()[2].reference, Optional<ArtGenReference>(ArtGenReference{"source", "assets/artgen/white_knight.png", {}}));
+        EXPECT_EQ(session.GetReferenceSlot(), Optional<ArtGenReference>(slot)) << "the slot keeps its own mode and weight";
+
+        kind = kKindImage;
         session.ClearReferenceSlot();
         TypeSubject("king");
         ASSERT_TRUE(PressQueue());
-        EXPECT_FALSE(session.GetSets()[2].reference.has_value()) << "an empty slot sends nothing: the preset's own applies";
+        EXPECT_FALSE(session.GetSets()[3].reference.has_value()) << "an empty slot sends nothing: the preset's own applies";
     }
 
     TEST_F(ArtGenSetPanelTest, AReferenceOfTheQueueAndOfTheSelectedSetCostsAFrameNoAllocation) {
@@ -887,24 +893,31 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(ArtGenFieldWidth(10.0f, 15.0f, -5.0f), 1.0f);
     }
 
-    TEST(ArtGenSetPanelLayoutTest, QueueSendsTheSlotOnlyWithAnImagePresetAndNoWeightWhereThereIsNone) {
+    TEST(ArtGenSetPanelLayoutTest, TheSlotGoesOutAsThePresetsKindTakesIt) {
         const Optional<ArtGenReference> slot = ArtGenReference{"style", "assets/artgen/white_knight.png", Optional<double>(0.7), {"rook.png"}};
-        EXPECT_EQ(ArtGenSlotToSend(slot, true, true), slot);
-        EXPECT_EQ(ArtGenSlotToSend(slot, true, false), Optional<ArtGenReference>(ArtGenReference{"style", "assets/artgen/white_knight.png", {}, {"rook.png"}}));
-        EXPECT_FALSE(ArtGenSlotToSend(slot, false, true).has_value()) << "a sound has no reference";
-        EXPECT_FALSE(ArtGenSlotToSend({}, true, true).has_value());
+        EXPECT_EQ(ArtGenSlotToSend(slot, kKindImage, true), slot);
+        EXPECT_EQ(ArtGenSlotToSend(slot, kKindImage, false), Optional<ArtGenReference>(ArtGenReference{"style", "assets/artgen/white_knight.png", {}, {"rook.png"}}));
+        EXPECT_EQ(ArtGenSlotToSend(slot, kKindModel, true), Optional<ArtGenReference>(ArtGenReference{"source", "assets/artgen/white_knight.png", {}}))
+            << "a model takes the picture alone: no weight, no further pictures";
+        EXPECT_FALSE(ArtGenSlotToSend(slot, kKindAudio, true).has_value()) << "a sound has no reference";
+        EXPECT_FALSE(ArtGenSlotToSend({}, kKindImage, true).has_value());
+        EXPECT_FALSE(ArtGenSlotToSend({}, kKindModel, true).has_value()) << "a model without a picture is made from its text";
     }
 
     TEST(ArtGenSetPanelLayoutTest, TheQueueLineSaysWhatGoesOutAndWhatAppliesInstead) {
         char line[160];
-        FormatArtGenQueueReference({}, true, true, line, sizeof(line));
+        FormatArtGenQueueReference({}, kKindImage, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("preset's own reference"), StringView::npos) << "no slot: the preset's own applies";
-        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, true, true, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "assets/artgen/white_knight.png", {}}, kKindImage, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("white_knight.png (style, weight 0.80)"), StringView::npos) << line;
         EXPECT_EQ(StringView(line).find("assets/"), StringView::npos) << "the file name, not the path";
-        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, false, true, line, sizeof(line));
+        FormatArtGenQueueReference(ArtGenReference{"style", "a.png", {}}, kKindAudio, true, line, sizeof(line));
         EXPECT_NE(StringView(line).find("sound"), StringView::npos) << "a sound sends none, whatever the slot holds";
         EXPECT_EQ(StringView(line).find("a.png"), StringView::npos);
+        FormatArtGenQueueReference({}, kKindModel, true, line, sizeof(line));
+        EXPECT_NE(StringView(line).find("subject's text"), StringView::npos) << line;
+        FormatArtGenQueueReference(ArtGenReference{"init", "assets/artgen/white_knight.png", {}}, kKindModel, true, line, sizeof(line));
+        EXPECT_NE(StringView(line).find("from the picture white_knight.png"), StringView::npos) << line;
     }
 
     TEST(ArtGenSetPanelLayoutTest, AReferenceSummaryHasTheFileTheModeAndTheWeight) {
@@ -918,6 +931,8 @@ namespace BECore::Tests {
         char tiny[8];
         FormatArtGenReferenceSummary(ArtGenReference{"style", "knight.png", Optional<double>(0.3)}, false, summary, sizeof(summary));
         EXPECT_STREQ(summary, "knight.png (style)") << "a provider without weights shows none";
+        FormatArtGenReferenceSummary(ArtGenReference{"source", "assets/artgen/knight.png", {}}, true, summary, sizeof(summary));
+        EXPECT_STREQ(summary, "knight.png (source)") << "a model's picture has no weight";
         FormatArtGenReferenceSummary(ArtGenReference{"init", "knight.png", {}}, true, tiny, sizeof(tiny));
         EXPECT_EQ(std::strlen(tiny), 7u) << "a small buffer is cut, never overrun";
     }

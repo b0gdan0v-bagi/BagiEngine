@@ -147,7 +147,7 @@ namespace BECore {
         const int32_t count = std::clamp(view.count, 1, ArtGenSession::kMaxCount);
         const Optional<int64_t> seed = view.randomSeed ? Optional<int64_t>() : Optional<int64_t>(std::max<int64_t>(view.seed, 0));
         // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
-        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetMakesImages(), FormTakesWeight());
+        const Optional<ArtGenReference> reference = ArtGenSlotToSend(session.GetReferenceSlot(), PresetKind(), FormTakesWeight());
         auto result = _form.IsDirty() ? session.RequestDraft(StringView(_form.name), StringView(_form.ToJsonText()), StringView(view.subject), count, seed, view.keepVariants, reference)
                                       : session.Request(StringView(_form.GetBaseName()), StringView(view.subject), count, seed, view.keepVariants, reference);
         _requestError = result ? String() : result.error();

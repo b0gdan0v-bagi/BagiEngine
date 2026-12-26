@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <cstdio>
 
 namespace BECore {
@@ -13,7 +14,6 @@ namespace BECore {
         constexpr StringView kWeightKey = "weight";
         constexpr StringView kMoreImagesKey = "moreImages";
         constexpr StringView kBadMoreImages = "'reference.moreImages' must be a list of non-empty strings";
-        constexpr StringView kImageKind = "image";
 
         String Slashed(StringView path) {
             String result(path);
@@ -142,9 +142,12 @@ namespace BECore {
         return reference;
     }
 
-    Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight) {
-        if (!makesImages || !slot) {
+    Optional<ArtGenReference> ArtGenSlotToSend(const Optional<ArtGenReference>& slot, StringView kind, bool takesWeight) {
+        if (kind == kKindAudio || !slot) {
             return {};
+        }
+        if (kind == kKindModel) {
+            return ArtGenReference{String(kArtGenReferenceSourceMode), slot->image};
         }
         ArtGenReference sent = *slot;
         if (!takesWeight) {
@@ -179,7 +182,7 @@ namespace BECore {
     }
 
     Optional<ArtGenReference> ArtGenReferenceOfVariant(StringView appRoot, StringView kind, StringView realPath) {
-        if (kind != kImageKind || realPath.empty()) {
+        if (kind != kKindImage || realPath.empty()) {
             return std::nullopt;
         }
         return ArtGenReferenceOfFile(appRoot, realPath);
@@ -188,7 +191,7 @@ namespace BECore {
     ArtGenReference ArtGenReferenceOfSprite(StringView name, StringView mode) {
         ArtGenReference reference;
         reference.mode = String(mode);
-        reference.image = ArtGenGameFile(name, kImageKind);
+        reference.image = ArtGenGameFile(name, kKindImage);
         return reference;
     }
 

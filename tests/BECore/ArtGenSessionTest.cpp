@@ -1092,6 +1092,32 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(MemberOf(poll.Result(), "request"), "reference"), kReference);
     }
 
+    TEST_F(ArtGenSessionTest, ARunFromAPictureNeedsNoSubjectAndIsNamedAfterTheFile) {
+        Call("artgen_poll", kReadyPoll);
+        constexpr StringView kReference = R"({"image":"assets/artgen/white_knight.png","mode":"source"})";
+        const ControlReply queued = Call("artgen_generate", Format(R"({{"preset":"wood","reference":{}}})", kReference));
+        ASSERT_TRUE(IntOf(queued.Result(), "id").has_value()) << queued.ErrorCode().c_str();
+        EXPECT_EQ(session.GetRun().subject, "white_knight");
+        const ControlReply poll = Call("artgen_poll", kReadyPoll);
+        const JsonView request = MemberOf(poll.Result(), "request");
+        EXPECT_EQ(StringOf(request, "subject"), "white_knight");
+        EXPECT_EQ(RawOf(request, "reference"), kReference);
+    }
+
+    TEST_F(ArtGenSessionTest, ARunFromAPictureKeepsASubjectItIsGiven) {
+        const ControlReply queued = Call("artgen_generate", R"({"preset":"wood","reference":{"image":"a.png","mode":"source"},"subject":"rook"})");
+        ASSERT_TRUE(IntOf(queued.Result(), "id").has_value()) << queued.ErrorCode().c_str();
+        EXPECT_EQ(session.GetRun().subject, "rook");
+    }
+
+    TEST_F(ArtGenSessionTest, OnlyARunFromAPictureMayLeaveTheSubjectOut) {
+        for (const StringView params : {StringView(R"({"preset":"wood"})"), StringView(R"({"preset":"wood","reference":{"image":"a.png","mode":"init"}})"),
+                                        StringView(R"({"preset":"wood","reference":{"image":"a.png","mode":"source"},"subject":7})")}) {
+            EXPECT_EQ(Call("artgen_generate", params).ErrorCode(), "invalid_params") << params.data();
+        }
+        EXPECT_EQ(session.GetRun().state, ArtGenRunState::Idle);
+    }
+
     TEST_F(ArtGenSessionTest, ARequestWithoutAReferenceLeavesTheKeyOut) {
         Call("artgen_poll", kReadyPoll);
         ASSERT_TRUE(session.Request("wood", "rook", 1, Optional<int64_t>(1)).has_value());

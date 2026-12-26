@@ -157,6 +157,11 @@ def test_the_panels_slider_lies_inside_the_open_range_of_the_service_and_holds_i
         assert service_low < low < default < high < service_high, mode
 
 
+def test_the_editors_source_constant_is_the_one_mode_without_a_weight():
+    constant = re.search(r'kArtGenReferenceSourceMode = "(\w+)";', PANEL_MODES_HEADER.read_text(encoding="utf-8"))
+    assert [name for name, mode in artgen_reference.MODES.items() if mode.weight_input is None] == [constant[1]]
+
+
 # --- the preset's and the request's reference
 
 
