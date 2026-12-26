@@ -302,6 +302,7 @@ def check_export(server: Server, recipes: dict[str, Recipe]) -> None:
     rows = recipes["long-rows"]
     row = rows.run("editor_commands", id="export.start")
     check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
+    check(row["available"] or row.get("unavailable"), f"{rows.name}: the row of the export is not available and does not say why: {row}")
     if not row["available"]:
         return
     android = recipes["export-an-android-app"]
