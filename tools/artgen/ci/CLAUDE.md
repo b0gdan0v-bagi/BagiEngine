@@ -1,6 +1,6 @@
 # Art from the owner's CI
 
-A person orders a batch of pictures, sounds or 3D models from the CI page (the pipeline `artgen` of an app or of the engine), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`, `artgen_order.py`, `artgen_order_write.py`); this folder holds only this contract, and `order/CLAUDE.md` that of an order. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+A person orders a batch of pictures, sounds or 3D models from the CI page (the pipeline `artgen` of an app or of the engine), marks the good ones and approves; later the picks are taken into the app through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`, `artgen_order.py`, `artgen_order_write.py`, `ci_pack.py`); this folder holds only this contract, and `order/CLAUDE.md` that of an order. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
 
 ## The pipeline
 
@@ -22,7 +22,7 @@ needs = ["generate"]
 gate = "Mark the good ones. Approve ends the picking."
 ```
 
-An app with a model preset of its own gets more, since its runs can hand on three things ("Model runs"): `generate` declares `scene = "artgen/out/ci-scene"` and `models = "artgen/out/ci-models"` beside `art`, both handed on as zips, and a second pipeline follows:
+An app with a model preset of its own gets more, since its runs can hand on three things ("Model runs"): `generate` declares `scene = "artgen/out/ci-scene"` and `models = "artgen/out/ci-models"` beside `art`, handed on as zips (a CI that lists `.glb` files keeps `models` as a folder of pictures), and a second pipeline follows:
 
 ```toml
 [pipelines.artgen-folder.params.folder]     # free text: a folder of the inbox ("A folder of the inbox")
@@ -52,7 +52,17 @@ The engine's own `pipelines.toml` has `artgen` too, so that a project orders art
 - **The page.** `preset` offers the engine's starters of a local provider, `subject` is the todo form with the tag `engine`, and `app`, a param of its own, names the project. `app` is text from a page, so it travels in the environment only (`ARTGEN_APP`); a missing or bad name is a refusal (`artgen_store.is_app_name`: no Windows device, and not `inbox`, a folder of the model store).
 - **The run** (`ci_generate.py --any-app`) is in the engine's checkout, which is nobody's app: only the engine's presets, no sketch or reference from it. An entry may instead be an **order**, which brings a project's own preset, workflow and sketches (`order/CLAUDE.md`). The name goes into the provenance (`app`), the store's folder `<app>/<run>` and a `for the app <name>` line.
 - **The artifacts.** The page's preset decides whether a run makes models, so all three are declared for every run and a run without models leaves `none.txt` in the two beside the pictures.
+- **After the gate** the job `pack` makes one archive of the picks (below).
 - No `artgen-folder`. An app's own block stays as it is until the app drops it.
+
+### The archive of the picks
+
+`ci_pack.py --run N` takes the run's marks by `bagi-ci picks` and hands on `artgen/out/picked.zip`: `<name>.<png|flac|glb>` and `<name>.artgen.json` per pick, named as `accept` names them in an app that has none yet; with no mark it holds `none.txt`. Any project unzips it and brings a file in with the MCP tool `asset_import`: no preset, checkout or editor build of the engine's app is needed.
+
+- **Server runs only:** the marks live on the server, so a local `bagi-ci run` has nothing to pack. The machine needs `bagi-ci` on the runner's `PATH`, with its token and the sign-in of its Drive.
+- **The files are as generated:** the trim and the size that an Accept applies are not done.
+- **A marked picture of a model** is packed as the model, from the model store of the machine, so `pack` runs where `generate` did (`runs-on`). The run's `models` artifact is not read: a CI that lists `.glb` files keeps that folder as a folder of pictures, which no `${artifacts...}` can name, and its page lets the model itself be marked too.
+- **Into an app with an editor** the picks go by `accept --ci-run N` as of an app's run ("Taking the picks"): each pick carries its preset, so the app needs none of the order's presets, workflows or pictures.
 
 ## Model runs
 
@@ -79,7 +89,7 @@ python engine/tools/artgen/artgen.py accept --ci-run N --app-root . --exe build/
 
 `bagi-ci picks N --into DIR` downloads the marked files (default `<app root>/artgen/out/ci-N`; the program's token, Drive and sha256 are its own, nothing here is an HTTP client). Each pick must carry its `.artgen.json`; a file without one was not made by this tool and is refused. Then:
 
-- **A picture of a model** (its sidecar has `modelFile`; "Model runs") is a pick of the model: the Accept takes the `.glb`, never the picture, with the picture's sidecar as its provenance. The `.glb` is found by `modelFile.path` in this machine's store, or with `--models DIR` by its name `modelFile.file` at any depth of DIR (the run's `models` artifact unzipped, on another machine), and only with the recorded sha256. Both keys come from the server, so a name that is no bare `.glb` name, or a path that leaves the store, is refused. One refusal names every pick whose model is not there or is changed. A model without generation provenance (a folder of the inbox may hold one) is refused too: it is somebody's model and comes in by `artgen.py stock`, with its author, source and licence.
+- **A picture of a model** (its sidecar has `modelFile`; "Model runs") is a pick of the model: the Accept takes the `.glb`, never the picture, with the picture's sidecar as its provenance. The `.glb` is found by `modelFile.path` in this machine's store, or with `--models DIR` at any depth of DIR (the run's `models` artifact or the archive of the picks unzipped, on another machine): by its name `modelFile.file`, else by its hash, and only with the recorded sha256. A model marked together with its picture is one pick. Both keys come from the server, so a name that is no bare `.glb` name, or a path that leaves the store, is refused. One refusal names every pick whose model is not there or is changed. A model without generation provenance (a folder of the inbox may hold one) is refused too: it is somebody's model and comes in by `artgen.py stock`, with its author, source and licence.
 - **Names.** A pick of a listed object takes the object's name, then `<name>_2` and on. Any other is derived as `<stem>_<n>` (the subject's slug cut to 64 characters, `n` from 1 over the picks of one subject, the first free against the batch, the sprites of `config/TextureLibrary.xml` and the `.png`, `.wav` and `.glb` files of `assets/artgen`). `--name` gives one per pick in the order of the list (`--dry-run` shows it): 1 to 64 of `A-Z a-z 0-9 _ -`, no repeat, and none that exists unless `--replace` (the editor would replace a sprite silently). Names are compared without case. A second `accept` over the same picks makes new names (`_3`, `_4`): nothing records what was taken.
 - **The editor.** `--exe` is the app's Debug editor build; the import starts its own headless one (the person's open editor is never used: two on one app write the same files) and refuses one that works on another app. It plays the service's side of the editor's contract for one run per preset and kind (models that differ in the preset's content or share a seed go into a further run; pictures and sounds that do are refused): the preset content of the pick's provenance goes as a draft (the same `accept` and `atlas` settings as in the CI run), the files and seeds as the variants (seeds are unique in a run: `ci_generate.py` makes consecutive ones), then the editor's `artgen_accept` per pick. The files and the library entries are the editor's: `assets/artgen/<name>.png` (a sound: `.wav`; a model: `.glb`) with its `.artgen.json`, and `config/TextureLibrary.xml`. Putting a sound over an app clip stays the person's.
 - **Exit codes.** 0 done; 1 a download, the editor or an Accept failed (names already accepted stay in the app and are listed); 2 a refusal: of the picks, found before the editor starts (a bad name, no pick, pictures or sounds that cannot share a run, a model that cannot be taken, no `--exe`, no `bagi-ci`); the editor's own (no executable, no editor in the build, another app), before any Accept.

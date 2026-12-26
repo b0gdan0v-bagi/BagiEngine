@@ -241,3 +241,11 @@ artifacts = { art = { path = "artgen/out/ci", kind = "images" }, scene = "artgen
 title = "Pick the good ones"
 needs = ["generate"]
 gate = "Mark the good ones. Approve ends the picking."
+
+[pipelines.artgen.jobs.pack]
+title = "Pack the picks into one zip"
+runs-on = ["comfyui"]
+timeout-minutes = 30
+needs = ["pick"]
+steps = ["${python} tools/artgen/ci_pack.py --run ${run}"]
+artifacts = { picked = "artgen/out/picked.zip" }

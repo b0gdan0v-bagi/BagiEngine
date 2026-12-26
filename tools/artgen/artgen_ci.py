@@ -39,6 +39,10 @@ SCENE_SUFFIX = "-scene"
 MODELS_SUFFIX = "-models"
 CI_SCENE_OUT = CI_OUT + SCENE_SUFFIX
 CI_MODELS_OUT = CI_OUT + MODELS_SUFFIX
+# The job of the engine's pipeline that packs the picks of its run (ci_pack.py) and the zip it hands on
+PACK_SCRIPT = "tools/artgen/ci_pack.py"
+CI_PICKED = "artgen/out/picked.zip"
+PACK_TIMEOUT_MINUTES = 30
 # The most pictures the CI takes in one folder
 MAX_PICTURES = 500
 MACHINE_LABEL = "comfyui"
@@ -251,6 +255,21 @@ def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, ti
     return "\n".join(lines)
 
 
+def _pack_lines(base):
+    """The job after the gate. It runs on the machine with ComfyUI too: the models of marked pictures are in that machine's
+    store."""
+    return [
+        f"[{base}.jobs.pack]",
+        'title = "Pack the picks into one zip"',
+        f"runs-on = {_array([MACHINE_LABEL])}",
+        f"timeout-minutes = {PACK_TIMEOUT_MINUTES}",
+        'needs = ["pick"]',
+        f"steps = [{_quote(f'${{python}} {PACK_SCRIPT} --run ${{run}}')}]",
+        f"artifacts = {{ picked = {_quote(CI_PICKED)} }}",
+        "",
+    ]
+
+
 def engine_block():
     """The TOML of the engine's own pipeline `artgen`: the engine's starters on the page, the project's name as a param, the
     subject always a todo param. It runs in the engine's own checkout, so the scripts have no engine folder before them."""
@@ -265,6 +284,7 @@ def engine_block():
         *_todo_subject_lines(base, ENGINE_TAG),
         *_count_lines(base),
         *_job_lines(base, "Generate on ComfyUI", [f"env = {{ {APP_ENV} = {_quote(APP_PARAM)} }}"], step, MODEL_ARTIFACTS),
+        *_pack_lines(base),
     ]
     return "\n".join(lines)
 
