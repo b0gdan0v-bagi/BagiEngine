@@ -76,15 +76,15 @@ namespace BECore {
         /// Kept until it is written again; the next step walks with it
         void SetMoveVelocity(const Vec3& velocity);
         /// The next step throws the character up at @p speed, in scene units per second, if it stands on ground then; else the call does nothing
-        void Jump(float speed);
+        BE_FUNCTION void Jump(float speed);
 
         /// How fast the last step moved the character, in scene units per second: zero against a wall whatever the move velocity says
-        [[nodiscard]] Vec3 GetVelocity() const;
-        [[nodiscard]] CharacterGroundState GetGroundState() const;
+        BE_FUNCTION [[nodiscard]] Vec3 GetVelocity() const;
+        BE_FUNCTION [[nodiscard]] CharacterGroundState GetGroundState() const;
         /// The normal of what it stands on or touches, zero in the air
-        [[nodiscard]] Vec3 GetGroundNormal() const;
+        BE_FUNCTION [[nodiscard]] Vec3 GetGroundNormal() const;
         /// The node of the collider it stands on or touches, null in the air; valid until the next step
-        [[nodiscard]] SceneNode* GetGroundNode() const;
+        BE_FUNCTION [[nodiscard]] SceneNode* GetGroundNode() const;
 
         [[nodiscard]] CharacterSettings GetSettings() const {
             return {_moveVelocity, _maxSlope, _stepHeight, _gravityScale, _mass, _maxPushForce};

@@ -55,6 +55,8 @@ namespace BECore::JsonWrite {
 
 #define BE_CLASS(ClassName, ...)                                                                                                                                                                       \
 public:                                                                                                                                                                                                \
+    /** @brief The class this marker stands in: a derived class with none of its own inherits it, and is told by that */                                                                               \
+    using ReflectedClass = ClassName;                                                                                                                                                                  \
     /** @brief Get the type name as string_view */                                                                                                                                                     \
     static BECore::StringView GetStaticTypeName();                                                                                                                                                     \
     /** @brief Get the number of reflected fields */                                                                                                                                                   \

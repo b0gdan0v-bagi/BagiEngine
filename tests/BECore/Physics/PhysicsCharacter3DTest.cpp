@@ -622,7 +622,9 @@ namespace BECore::Tests {
         EXPECT_EQ(hit.bodyNode, &Node("Hero"));
         EXPECT_EQ(hit.collider, &Component<CapsuleColliderComponent>("Hero"));
         EXPECT_NEAR(hit.point.x, At().x - 0.3f, kNear);
-        EXPECT_FALSE(Physics3D().RayCast(from, to, {.ignoreBody = &Node("Hero")}));
+        PhysicsQueryFilter withoutHero;
+        withoutHero.ignoreBody = &Node("Hero");
+        EXPECT_FALSE(Physics3D().RayCast(from, to, withoutHero));
         Vector<PhysicsQueryHit> hits;
         Physics3D().Overlap(PhysicsQueryShape::Sphere(0.1f), At(), {}, hits);
         ASSERT_EQ(hits.size(), 1u);

@@ -4,6 +4,8 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Scripting/IScriptHost.h>
+#include <BECore/Scripting/IScriptLinks.h>
+#include <BECore/Scripting/ScriptMethodShape.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
@@ -53,7 +55,8 @@ namespace BECore {
         std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) override;
         std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
-        std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
+        using IScriptHost::Call;
+        std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments, IScriptValues* values, ISerializer* result) override;
         std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) override;
 
         /// @p text, a name a script gave, as a `PoolString` under the budget of the texts its writes intern: `limit_exceeded` past it, nothing interned
@@ -64,7 +67,22 @@ namespace BECore {
             _internBudget.bytes = bytes;
         }
 
+        /// What a link of a call is found in and handed out by; borrowed, null for a host whose calls carry none
+        void SetLinks(IScriptLinks* links) {
+            _links = links;
+        }
+
     private:
+        /// It reads through the registry, the intern budget, the links and the handles of the host
+        friend class ScriptArgumentReader;
+
+        /// What is asked of a method once, since the answer allocates
+        struct MethodFacts {
+            ScriptMethodShape shape;
+            /// `MethodInterns`
+            bool interns = false;
+        };
+
         struct Slot {
             ScriptSlotKind kind = ScriptSlotKind::Free;
             /// The handles of this slot that are alive have this number; it moves on when the slot is released
@@ -122,8 +140,10 @@ namespace BECore {
         std::expected<void, ScriptError> SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value);
         /// Tells the followed object of @p target, when it has one, of a write of @p path
         static void NotifyWritten(const Target& target, StringView path);
-        /// `MethodInterns`, asked once per method: it allocates
-        bool Interns(const MethodDesc& method);
+        /// A copy: the method that is called may call back into the host and add to the map
+        MethodFacts FactsOf(const MethodDesc& method);
+        /// The component behind @p handle, for an argument; @p writes for a pointee that is not `const`
+        std::expected<IComponent*, ScriptError> ComponentOf(ScriptHandle handle, bool writes);
         /// What a by-name read of @p path of @p object gave, as a value: a text moves into the scratch, and a read refused because a UI colour stands there takes the colour whole
         std::expected<ScriptValue, ScriptError> FromRead(TypedRef object, StringView path, std::expected<PropertyValue, PropertyError> read);
         /// Writes @p value, a colour text or a `ScriptColor`, into @p color; a refused one changes nothing and interns nothing
@@ -142,8 +162,9 @@ namespace BECore {
         Vector<UniquePtr<CachedProperty>> _properties;
         HashMap<const TypeInfo*, Map<String, uint32_t>> _propertyIds;
 
-        HashMap<const MethodDesc*, bool> _methodInterns;
+        HashMap<const MethodDesc*, MethodFacts> _methods;
         InternBudget _internBudget;
+        IScriptLinks* _links = nullptr;
 
         /// The text of the last value that had to be made
         String _scratch;

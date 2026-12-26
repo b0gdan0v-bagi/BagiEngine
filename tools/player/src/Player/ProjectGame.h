@@ -11,7 +11,7 @@
 namespace BECore::Player {
 
     /**
-     * @brief The one IApp of BagiPlayer: it stands for the project the file system has open and has no rules of its own
+     * @brief The one IApp of BagiPlayer: it stands for the project it runs and has no rules of its own
      *
      * What a project does is its data. Its bindings reach this object as the level `app` to switch scenes, and a control client as the
      * root of the same name (`tools/player/CLAUDE.md`).
@@ -19,7 +19,8 @@ namespace BECore::Player {
     class ProjectGame : public IApp {
         BE_CLASS(ProjectGame)
     public:
-        /// Takes the manifest of the open project; without one the app is `Player` and shows the scene `NoProject`
+        /// Takes the manifest of the open project, else of the highest content root that has one (a package made from a project);
+        /// without either the app is `Player` and shows the scene `NoProject`
         ProjectGame();
         ~ProjectGame() override = default;
 

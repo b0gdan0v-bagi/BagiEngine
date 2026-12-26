@@ -123,7 +123,7 @@ end)");
         Frame();
 
         EXPECT_EQ(Script("Actor")._error, "");
-        EXPECT_EQ(TakeNotes(), "clone component element emit find listen node on spawn");
+        EXPECT_EQ(TakeNotes(), "clone component element emit find listen node on sceneSystem spawn");
     }
 
     TEST_F(LuauSandboxTest, AScriptChangesNoBuiltin) {

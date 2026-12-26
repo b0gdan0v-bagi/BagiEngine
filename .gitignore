@@ -1,6 +1,8 @@
 # CMake и папки сборки
 /build/
 /dist/
+# What export.py makes of a project folder kept in the repository (tools/export/CLAUDE.md, "A project's app")
+/tools/player/projects/*/dist/
 /out/
 /.cmake/
 /_deps/

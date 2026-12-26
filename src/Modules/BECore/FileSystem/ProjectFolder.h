@@ -67,6 +67,14 @@ namespace BECore {
     std::expected<ProjectManifest, String> ReadProjectManifest(const Path& folder);
 
     /**
+     * @brief The highest of @p roots (lowest first, as FileSystem::GetContentRoots) that has a manifest file at its top, empty when none has
+     *
+     * For a package made from a project: its content root keeps the manifest and is not opened as a project folder. Only the given roots are
+     * looked at, never the working directory.
+     */
+    Path FindManifestRoot(const Vector<Path>& roots);
+
+    /**
      * @brief The versions of @p manifest and of every content file (IsContentRoot) under `<folder>/config`
      *
      * A file that does not parse, or whose version is no number, is left out: the loader reports it.

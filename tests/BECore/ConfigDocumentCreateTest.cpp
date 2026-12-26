@@ -1,10 +1,9 @@
 // `doc_open {create}` for the files of the Config Editor's source: a bindings document, a config of a type this program knows and a document of a
 // content root.
 
-#include "ContentRootEditorTest.h"
-
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/ConfigDocumentClient.h>
+#include <BECore/ContentRootEditorTest.h>
 #include <BECore/Cook/ContentRootRead.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>

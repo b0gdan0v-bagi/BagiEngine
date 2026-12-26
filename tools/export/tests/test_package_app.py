@@ -25,8 +25,8 @@ CHECKOUT_RPATH = "/Users/builder/checkout/build/lib"
 class MacGame(FakeGame):
     """A FakeGame with the engine's version header and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
-        super().__init__(root, preset, version)
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None, target: str = TARGET):
+        super().__init__(root, preset, version, target)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
         write(self.app_root / "templates" / "empty" / "project.xml")
@@ -64,18 +64,19 @@ class FakeTools:
 class FakeOtool:
     """What otool says of a build's binaries: the executable searches beside itself and in the checkout."""
 
-    def __init__(self, extra_dependency: str = "", rpaths=("@executable_path", CHECKOUT_RPATH)):
+    def __init__(self, extra_dependency: str = "", rpaths=("@executable_path", CHECKOUT_RPATH), executable: str = TARGET):
         self.extra_dependency = extra_dependency
         self.rpaths = rpaths
+        self.executable = executable
 
     def __call__(self, arguments):
         flag, binary = arguments
         name = Path(binary).name
         if flag == "-l":
-            entries = self.rpaths if name == TARGET else (CHECKOUT_RPATH,)
+            entries = self.rpaths if name == self.executable else (CHECKOUT_RPATH,)
             return "".join(f"Load command 1\n          cmd LC_RPATH\n      cmdsize 32\n         path {path} (offset 12)\n" for path in entries)
         dependencies = [SYSTEM_LIBRARY, f"@rpath/{LIBRARY}"]
-        if name == TARGET and self.extra_dependency:
+        if name == self.executable and self.extra_dependency:
             dependencies.append(self.extra_dependency)
         return f"{binary}:\n" + "".join(f"\t{path} (compatibility version 1.0.0, current version 1.0.0)\n" for path in dependencies)
 

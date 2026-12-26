@@ -61,6 +61,7 @@
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
+#include <Widgets/Terminal/TerminalChatsHost.h>
 #endif
 
 namespace BECore {
@@ -682,6 +683,8 @@ namespace BECore {
             AppUpdater::DestroyInstance();
         }
         ReleaseCheck::DestroyInstance();
+        // After the widgets, whose chat windows hold its list: the chats' programs end here
+        TerminalChatsHost::DestroyInstance();
         // After the widgets: the destructor of the editor's layout widget stores the workspace into that folder
         RemoveEditorRunDirectory();
 #endif

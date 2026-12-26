@@ -42,6 +42,9 @@ SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"
 AD_HOC = "-"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
+# An app made from a project keeps the manifest in its content root, where the program reads its name and start scene
+# (BECore/FileSystem/ProjectFolder.h)
+PROJECT_MANIFEST = "project.xml"
 # A game's root holds its own icon in this folder; the engine's default and the overlay lie in the one beside this file
 MACOS_FOLDER = "macos"
 ICON_NAME = "AppIcon"
@@ -206,13 +209,14 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
 
 
 def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, usage: dict[str, str],
-              checkpoint: Callable[[], None]) -> list[Path]:
+              bundle_id: str | None, checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
     binaries_folder = app / "Contents" / "MacOS"
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
-    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name),
+    identifier = bundle_id or (play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name))
+    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=identifier,
                        documents_usage=None if play else DOCUMENTS_USAGE, usage=usage)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
@@ -228,6 +232,9 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: boo
     if play:
         for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
             package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
+        project_manifest = manifest.app_root / PROJECT_MANIFEST
+        if project_manifest.is_file():
+            shutil.copyfile(project_manifest, resources / CONTENT_FOLDER / APP_FOLDER / PROJECT_MANIFEST)
     else:
         copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
     return binaries
@@ -319,7 +326,8 @@ def write_platform(content: Path, overlay: Path, release_url: str | None, build:
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
             play: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
             checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count,
-            identity: str | None = None) -> Path:
+            identity: str | None = None, manifest: Manifest | None = None, bundle_id: str | None = None,
+            sources: tuple[Path, ...] = ()) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `play` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `play` it
@@ -327,14 +335,16 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
     app's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
-    is never asked here. Whatever fails or raises, a package that was in `out_dir` stays as it was."""
+    is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
+    of the id the name gives, and `sources` are folders the output must keep clear of as of a content root. Whatever fails or raises, a
+    package that was in `out_dir` stays as it was."""
     if release_url is not None:
         check_release_url(release_url)
     if archive_name is not None:
         check_zip_name(archive_name)
     if chat and play:
         raise PackageError("--chat is the editor's: an app's macOS app only starts the app")
-    manifest = package_desktop.read_manifest(manifest_file)
+    manifest = manifest or package_desktop.read_manifest(manifest_file)
     # The editor's app is the engine's product; an app's own macOS app carries the app's version
     version = app_version(manifest) if play else engine_version(manifest.engine_root)
     build = build_number(manifest.app_root if play else manifest.engine_root)
@@ -348,13 +358,13 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     out = out_dir.resolve()
     signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/
-    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
+    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root, *sources), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
-        binaries = _assemble(manifest, app, version, build, play, usage, checkpoint)
+        binaries = _assemble(manifest, app, version, build, play, usage, bundle_id, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:

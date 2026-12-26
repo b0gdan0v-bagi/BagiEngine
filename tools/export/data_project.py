@@ -1,0 +1,148 @@
+"""A project folder of data (tools/player/CLAUDE.md) made into an app of its own: BagiPlayer under the project's name, over the
+project's content. Standard library only. The project is read, never written.
+
+Reading the project and naming the app has nothing of a system in it: every system's export follows these rules, and so does an
+exporter written in C++. The command line is export.py; the rules: tools/export/CLAUDE.md, "A project's app".
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import shutil
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+import app_permissions
+import package_app
+import package_desktop
+import scenes
+from package_desktop import PackageError, Runner
+
+# The program an app is made of (tools/player/CMakeLists.txt)
+PLAYER_TARGET = "BagiPlayer"
+# Its content root below the engine
+PLAYER_ROOT = Path("tools") / "player"
+MANIFEST_ELEMENT = "project"
+SCENE_CONFIG = Path("config") / scenes.XML_NAME
+# The program name is the file name of the bundle, the executable, the zip and the per-user folder
+FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
+# ASCII alone, so that another language reads the rule the same way
+WHITE_SPACE = " \t\n\v\f\r"
+MAX_NAME_LENGTH = 64
+# The per-user folders of the player, the editor and the shader cache; the last is the editor's bundle and zip name
+RESERVED_NAMES = ("player", "editor", "shader-cache", "bagiengine")
+# macOS would take an app with one of these ids for the editor or the player itself
+TAKEN_BUNDLE_IDS = (package_app.BUNDLE_ID, package_app.play_bundle_id(PLAYER_TARGET))
+FNV_OFFSET = 0x811C9DC5
+FNV_PRIME = 0x01000193
+TEMP_PREFIX = "bagi-export-project-"
+
+
+@dataclasses.dataclass(frozen=True)
+class Project:
+    folder: Path  # resolved
+    name: str  # the program name
+    start_scene: str
+
+
+def program_name(name: str) -> str:
+    """The manifest's `name` as a file name; PackageError when nothing usable is left."""
+    spaced = "".join(" " if character in WHITE_SPACE else character for character in name)
+    # The C0 and C1 control characters and DEL
+    kept = "".join(character for character in spaced if character not in FORBIDDEN_CHARACTERS and not (ord(character) < 0x20 or 0x7F <= ord(character) < 0xA0))
+    single = " ".join(word for word in kept.split(" ") if word)
+    result = single.strip(" .")[:MAX_NAME_LENGTH].strip(" .")
+    if not result:
+        raise PackageError(f"the project's name {name!r} leaves no file name: give it letters or digits in {package_app.PROJECT_MANIFEST}")
+    if result.lower() in RESERVED_NAMES:
+        raise PackageError(f"an app cannot be named {result!r}, which the engine's own programs use: rename the project in {package_app.PROJECT_MANIFEST}")
+    if bundle_id(result) in TAKEN_BUNDLE_IDS:
+        raise PackageError(f"an app cannot be named {result!r}: its bundle id {bundle_id(result)} is that of one of the engine's programs; "
+                           f"rename the project in {package_app.PROJECT_MANIFEST}")
+    return result
+
+
+def _fnv1a32(data: bytes) -> int:
+    value = FNV_OFFSET
+    for byte in data:
+        value = ((value ^ byte) * FNV_PRIME) & 0xFFFFFFFF
+    return value
+
+
+def bundle_id(name: str) -> str:
+    """The bundle id of the app of the program name `name`."""
+    identifier = package_app.APP_ID_PREFIX + package_desktop.app_slug(name)
+    # The slug drops every letter outside ASCII, so two such names would share one id
+    return identifier if name.isascii() else f"{identifier}{_fnv1a32(name.encode('utf-8')):08x}"
+
+
+def read_project(folder: Path) -> Project:
+    """What the project at `folder` is made into. PackageError, or scenes.SceneError for a SceneConfig.xml that does not parse, when
+    it can be none."""
+    folder = folder.resolve()
+    manifest = folder / package_app.PROJECT_MANIFEST
+    config = folder / SCENE_CONFIG
+    try:
+        if not manifest.is_file():
+            raise PackageError(f"{folder} is no project: it has no {manifest.name}")
+        attributes = scenes.element_attributes(manifest.read_bytes(), MANIFEST_ELEMENT)
+        if attributes is None:
+            raise PackageError(f"{manifest}: the root element must be <{MANIFEST_ELEMENT}>")
+        name, start_scene = attributes.get("name", ""), attributes.get("startScene", "")
+        if not name or not start_scene:
+            raise PackageError(f"{manifest}: <{MANIFEST_ELEMENT}> needs the attributes name and startScene, neither empty")
+        if not config.is_file():
+            raise PackageError(f"{folder} has no {SCENE_CONFIG.as_posix()}, so it has no scene to start on")
+        present = scenes.scene_names(config.read_bytes())
+    except OSError as error:
+        raise PackageError(f"cannot read the project {folder}: {error}") from error
+    if start_scene not in present:
+        raise PackageError(f"{manifest}: startScene {start_scene!r} is no scene of {SCENE_CONFIG.as_posix()}, "
+                           f"which has {', '.join(present) or 'none'}")
+    app_permissions.read(folder)  # refused here, where the message names the project's own file
+    return Project(folder, program_name(name), start_scene)
+
+
+def check_output(project: Project, out: Path, engine_dir: Path, build_dir: Path) -> None:
+    """Refuses an output folder before anything is built; `out` is resolved."""
+    package_desktop.check_output(out, (engine_dir, engine_dir / PLAYER_ROOT, project.folder), project.folder, build_dir)
+
+
+def stage(project: Project, staged: Path, checkpoint: Callable[[], None]) -> None:
+    """Copies into `staged` (not there yet) what of the project an app takes."""
+    package_desktop.copy_content(project.folder, staged, checkpoint)
+    icon = Path(package_app.MACOS_FOLDER) / package_app.ICON_FILE
+    for file in (Path(package_app.PROJECT_MANIFEST), icon, Path(app_permissions.FILE_NAME)):
+        if (project.folder / file).is_file():
+            (staged / file).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(project.folder / file, staged / file)
+
+
+def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
+            otool: package_app.Otool = package_app.otool_output, checkpoint: Callable[[], None] = lambda: None,
+            identity: str | None = None, archive_name: str | None = None,
+            build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
+    """Makes the macOS app of `project` out of the built player whose manifest is `manifest_file`, and returns `out_dir`, resolved.
+    The other arguments are package_app.package's."""
+    built = package_desktop.read_manifest(manifest_file)
+    try:
+        with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as temp:
+            work = Path(temp)
+            staged = work / "content"
+            stage(project, staged, checkpoint)
+            # The player opens the copy as it opens a project: it reads the manifest strictly, refuses newer content and migrates
+            # older content, with the types of the program that will run it
+            code = runner([str(built.executable), f"--project={staged}", f"--cook={work / 'cooked'}", "--cook-verify"], work)
+            if code != 0:
+                raise PackageError(f"the player refused the project with exit code {code}: its report is above")
+            executable = work / "program" / project.name
+            executable.parent.mkdir()
+            shutil.copy2(built.executable, executable)
+            return package_app.package(manifest_file, out_dir, project_dir=project.folder, runner=runner, otool=otool, play=True,
+                                       release=release, checkpoint=checkpoint, identity=identity, archive_name=archive_name,
+                                       build_number=lambda _root: build_number(project.folder),
+                                       manifest=dataclasses.replace(built, executable=executable, app_root=staged),
+                                       bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root))
+    except OSError as error:
+        raise PackageError(f"cannot make the app of {project.folder}: {error}") from error

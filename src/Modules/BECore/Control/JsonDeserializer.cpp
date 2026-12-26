@@ -2,6 +2,8 @@
 
 #include <BECore/Control/DegreeTurn.h>
 #include <BECore/Math/QuatDegrees.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
 #include <cmath>
 
 namespace BECore {
@@ -9,6 +11,11 @@ namespace BECore {
     namespace {
 
         constexpr StringView kElementValueKey = "value";
+        constexpr StringView kNodeKey = "node";
+        constexpr StringView kComponentKey = "component";
+
+        constexpr StringView kNodeForm = "a node id";
+        constexpr StringView kComponentForm = R"({"node": id, "component": "TypeName"})";
 
         constexpr char kReplacementChar = '?';
         constexpr uint8_t kFirstPrintable = 0x20;
@@ -185,6 +192,108 @@ namespace BECore {
             return false;
         }
         outValue = *turn;
+        return true;
+    }
+
+    // =============================================================================
+    // Links
+    // =============================================================================
+
+    bool JsonDeserializer::IsElementItself(StringView name) const {
+        const Scope& scope = _scopes.back();
+        uint32_t cursor = scope.cursor;
+        return scope.kind == ScopeKind::Element && name == kElementValueKey && scope.node.IsObject() && !scope.node.Find(name, cursor);
+    }
+
+    SceneNode* JsonDeserializer::ResolveNode(StringView name, uint64_t id) {
+        if (!_resolveNode) {
+            ReportError(name, "This reader carries no link to a node");
+            return nullptr;
+        }
+        SceneNode* const node = _resolveNode(id);
+        if (node == nullptr) {
+            ReportError(name, Format("There is no node {}", id));
+        }
+        return node;
+    }
+
+    bool JsonDeserializer::ReadNodeLink(StringView name, SceneNode*& outNode) {
+        const Optional<JsonView> value = FindForRead(name);
+        if (!value) {
+            // A field may be left out, but an empty element of a list of links would be dropped and the list arrive shorter than it was sent
+            if (IsElementItself(name) && _scopes.back().node.Size() == 0) {
+                RejectValue(name, kNodeForm, _scopes.back().node, false);
+            }
+            return false;
+        }
+        const Optional<uint64_t> id = value->IsInteger() ? value->AsUint64() : std::nullopt;
+        if (!id) {
+            RejectValue(name, kNodeForm, *value, false);
+            return false;
+        }
+        SceneNode* const node = ResolveNode(name, *id);
+        if (node == nullptr) {
+            return false;
+        }
+        outNode = node;
+        return true;
+    }
+
+    IComponent* JsonDeserializer::ReadComponentMembers(StringView typeName) {
+        // Noted first: a refusal below is not to be followed by a finding about the member it never reached
+        NoteKnownKey(kComponentKey);
+        if (!HasKey(kNodeKey)) {
+            ReportError(kNodeKey, "Member is missing");
+            return nullptr;
+        }
+        uint64_t id = 0;
+        if (!ReadAttribute(kNodeKey, id)) {
+            return nullptr;
+        }
+        String given;
+        StringView wanted = typeName;
+        if (HasKey(kComponentKey)) {
+            if (!ReadAttribute(kComponentKey, given)) {
+                return nullptr;
+            }
+            wanted = StringView(given);
+        }
+        if (wanted.empty()) {
+            ReportError(kComponentKey, "Member is missing: the class of the component");
+            return nullptr;
+        }
+        const SceneNode* const node = ResolveNode(kNodeKey, id);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        // The node keeps the component alive
+        IComponent* const component = node->GetComponent(wanted).Get();
+        if (component == nullptr) {
+            ReportError(kComponentKey, Format("Node {} has no component '{}'", id, Printable(CutText(wanted, ReaderLimits::kMaxQuotedValueBytes))));
+        }
+        return component;
+    }
+
+    bool JsonDeserializer::ReadComponentLink(StringView name, StringView typeName, IComponent*& outComponent) {
+        // A struct element that only lacks a field of this name has neither member of a component
+        const bool itself = IsElementItself(name) && (_scopes.back().node.Size() == 0 || HasKey(kNodeKey) || HasKey(kComponentKey));
+        if (!itself) {
+            if (!HasKey(name)) {
+                return false;
+            }
+            ExpectForm(kComponentForm);
+            if (!BeginObject(name)) {
+                return false;
+            }
+        }
+        IComponent* const component = ReadComponentMembers(typeName);
+        if (!itself) {
+            EndObject();
+        }
+        if (component == nullptr) {
+            return false;
+        }
+        outComponent = component;
         return true;
     }
 

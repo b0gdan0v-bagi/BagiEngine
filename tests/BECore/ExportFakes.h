@@ -6,6 +6,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -63,6 +64,17 @@ namespace BECore::Tests {
             return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
         }
 
+        std::expected<UniquePtr<IExportProcess>, String> StartPackageExport(const ExportAppRequest& request, StringView log) override {
+            if (!refusal.empty()) {
+                return std::unexpected(refusal);
+            }
+            ++packageStarts;
+            packageRequest = request;
+            logPath.assign(log.data(), log.size());
+            run = {};
+            return UniquePtr<IExportProcess>(MakeUnique<FakeExportProcess>(run));
+        }
+
         std::expected<void, String> StartDetached(Span<const String> arguments) override {
             if (!refusal.empty()) {
                 return std::unexpected(refusal);
@@ -89,6 +101,7 @@ namespace BECore::Tests {
         }
 
         String refusal;
+        ExportAppRequest packageRequest;
         Vector<String> started;
         Vector<String> detached;
         Vector<String> served;
@@ -97,6 +110,7 @@ namespace BECore::Tests {
         FakeExportRun run;
         FakeExportRun server;
         int starts = 0;
+        int packageStarts = 0;
         int detachedStarts = 0;
         int serverStarts = 0;
 
@@ -150,6 +164,15 @@ namespace BECore::Tests {
         void Apply(ExportPanelModel& model) {
             ApplyWithoutGameScenes(model);
             model.SetGameScenes([this](Vector<PoolString>& names) { names.insert(names.end(), askedScenes.begin(), askedScenes.end()); });
+        }
+
+        /// Opens a project of the test's own in the model's file system; its folder as the file system holds it
+        Path OpenProject() {
+            const Path project(folder.PathOf("project"));
+            MakeDirectory(project);
+            const auto opened = files.SetProjectFolder(project);
+            EXPECT_TRUE(opened.has_value()) << opened.error().c_str();
+            return files.GetProjectFolder();
         }
 
         /// The scene file of the content root, with an empty scene of each of @p names

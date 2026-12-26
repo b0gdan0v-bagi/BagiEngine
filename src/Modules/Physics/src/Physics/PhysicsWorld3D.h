@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec3.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
@@ -31,11 +32,19 @@ namespace BECore {
      * A physics component makes it as it is attached, as it does the PhysicsWorld2D, so the order of the nodes of a scene does not matter. It steps for
      * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
      * only.
+     *
+     * Scripts get it by the name of the type and call its queries, the methods marked for them, and nothing else.
      */
-    class PhysicsWorld3D final : public SceneSystem, public SubscriptionHolder {
+    class PhysicsWorld3D : public SceneSystem, public SubscriptionHolder {
+        BE_CLASS(PhysicsWorld3D)
+
     public:
         explicit PhysicsWorld3D(Scene& scene);
         ~PhysicsWorld3D() override;
+
+        TypedRef GetScriptObject() override {
+            return TypedRef::Of(*this);
+        }
 
         /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
         void DrawOverlay(IRenderer& renderer) override;
@@ -53,14 +62,14 @@ namespace BECore {
         [[nodiscard]] bool IsBuilt() const;
 
         /// The nearest collider on the segment from @p from to @p to, both in scene units (`Jolt/Query/CLAUDE.md`)
-        [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> RayCast(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider on that segment, nearest first, into @p out, which is emptied and keeps its storage
-        void RayCastAll(const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+        BE_FUNCTION void RayCastAll(const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The first collider that @p shape meets as its centre goes from @p from to @p to
-        [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const PhysicsQueryFilter& filter = {}) const;
+        BE_FUNCTION [[nodiscard]] Optional<PhysicsQueryHit> ShapeCast(const PhysicsQueryShape& shape, const Vec3& from, const Vec3& to, const Optional<PhysicsQueryFilter>& filter = {}) const;
         /// Every collider that @p shape touches with its centre at @p center, into @p out as RayCastAll() fills it
-        void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const PhysicsQueryFilter& filter, Vector<PhysicsQueryHit>& out) const;
+        BE_FUNCTION void Overlap(const PhysicsQueryShape& shape, const Vec3& center, const Optional<PhysicsQueryFilter>& filter, Vector<PhysicsQueryHit>& out) const;
 
         /// The contacts of one kind that the last step saw, valid until the next step or until the world is dropped, which empties them
         [[nodiscard]] Span<const PhysicsContact> GetContacts(PhysicsContactKind kind) const;
