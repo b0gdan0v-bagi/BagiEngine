@@ -54,6 +54,10 @@ namespace BECore::Tests {
                     ShaderIds::cameraMotion,
                     ShaderIds::objectMotion,
                     ShaderIds::objectMotionSkinned,
+                    ShaderIds::objectMotionWind,
+                    ShaderIds::motionReactive,
+                    ShaderIds::motionReactiveSkinned,
+                    ShaderIds::motionReactiveBillboard,
                     ShaderIds::upscale,
                     ShaderIds::ambientOcclusion,
                     ShaderIds::ambientOcclusionBlur};

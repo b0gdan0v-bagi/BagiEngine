@@ -3,7 +3,7 @@
 // or the view normal as n * 0.5 + 0.5, with a black background. Both write linear light so that the byte stored in the sRGB output is the
 // value times 255.
 // With SCENE_VIEW_MOTION ("SceneMotionView") the texture is instead the motion target of MotionPass, shown as 0.5 + motion * frame.view.x in red
-// and green.
+// and green and as 0.5 + share / 2 in blue, the share being the reactive one, cut to 1.
 
 #include "ShaderBindings.slangh"
 #include "SceneDepth.slangh"
@@ -49,8 +49,8 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float depth = StoredDepth(sceneDepth, input.uv);
 #endif
 #if defined(SCENE_VIEW_MOTION)
-    const float2 motion = sceneMotion.SampleLevel(input.uv, 0.0).rg;
-    const float3 value = saturate(float3(0.5 + motion * frame.view.x, 0.5));
+    const float3 motion = sceneMotion.SampleLevel(input.uv, 0.0).rgb;
+    const float3 value = saturate(float3(0.5 + motion.xy * frame.view.x, 0.5 + 0.5 * motion.z));
 #elif defined(SCENE_VIEW_DEPTH)
     float3 value = float3(1.0, 1.0, 1.0);
     if (depth < 1.0) {

@@ -90,7 +90,8 @@ namespace BECore {
      * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
      * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
      * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
-     * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's.
+     * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's, and so is that of the
+     * instance sets the wind moves. See-through instances and billboards mark their pixels reactive.
      *
      * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
      * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
@@ -269,8 +270,9 @@ namespace BECore {
         void FollowShaderReplacements(IGpuDevice& device);
         /// Whether the picture of @p size gets motion vectors: when @p wanted, makes what their pass needs, takes the picture as the moment it
         /// is and gathers what moved of @p scene (@p visibility per instance, as MotionBatches takes it), or says once why it cannot; else
-        /// lets go of the target. Without them what was remembered of the previous picture is dropped
-        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted);
+        /// lets go of the target. Without them what was remembered of the previous picture is dropped. @p geometry is what the pass draws again,
+        /// with the wind of this picture; the one of the previous moment is filled in
+        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted, MotionGeometry& geometry);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
@@ -341,9 +343,9 @@ namespace BECore {
         TemporalState _temporal;
         MotionHistory _motionHistory;  ///< of the same moments as _temporal
         MotionBatches _motionBatches;
-        uint64_t _renderCount = 0;                  ///< the key of a picture whose scene gives none
-        bool _motionFailureReported = false;        ///< until the motion vectors are drawn or wanted no more
-        bool _objectMotionFailureReported = false;  ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
+        uint64_t _renderCount = 0;                ///< the key of a picture whose scene gives none
+        bool _motionFailureReported = false;      ///< until the motion vectors are drawn or wanted no more
+        bool _motionPartFailureReported = false;  ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
         UpscalePass _upscale;
         AmbientOcclusionPass _ambientOcclusion;
         bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again

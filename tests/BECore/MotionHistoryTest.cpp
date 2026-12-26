@@ -1,5 +1,6 @@
 #include <BECore/Math/Mat4.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
+#include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/MotionBatches.h>
@@ -347,11 +348,119 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::cameraMotion);
     }
 
+    namespace {
+
+        /// The draws of @p shader in the last picture of @p device
+        Vector<const RecordedDraw*> DrawsOf(const RecordingGpuDevice& device, PoolString shader) {
+            Vector<const RecordedDraw*> found;
+            for (const RecordedDraw& draw : device.draws) {
+                if (draw.pipeline->GetDesc().shader == shader) {
+                    found.push_back(&draw);
+                }
+            }
+            return found;
+        }
+
+        /// A set of three copies: a group of two that bends and a rigid one of one
+        struct BendingSet {
+            void AddTo(Scene3D& scene, IGpuDevice& device, Mesh& mesh) {
+                Array<InstanceData, 3> data;
+                data.fill(InstanceBatches::MakeData(MeshInstance{&mesh, Material{}, Mat4::Identity()}));
+                buffer = device.CreateBuffer({BufferUsage::Vertex, sizeof(data), "BendingSet"_intern}, {reinterpret_cast<const std::byte*>(data.data()), sizeof(data)});
+                const Aabb around{Vec3{-1.0f, -1.0f, -1.0f}, Vec3{1.0f, 1.0f, 1.0f}};
+                groups = {InstanceGroup{.bounds = around, .first = 0, .count = 2, .sway = 0.5f}, InstanceGroup{.bounds = around, .first = 2, .count = 1}};
+                scene.instanceSets = {InstanceSet{&mesh, Material{}, buffer.Get(), {groups.data(), groups.size()}}};
+                scene.wind = Wind3D{.strength = 1.0f};
+            }
+
+            IntrusivePtr<IGpuBuffer> buffer;
+            Array<InstanceGroup, 2> groups;
+        };
+
+    }  // namespace
+
+    TEST(MotionRedrawPassTest, TheBendingGroupsAreDrawnOnlyWhileTheWindMovesThem) {
+        MovingFixture f;
+        BendingSet set;
+        set.AddTo(f.scene, *f.device, *f.cube);
+        const auto bent = [&] { return DrawsOf(*f.device, PoolString(ShaderIds::objectMotionWind)); };
+        f.Render();
+        f.Render();
+        EXPECT_TRUE(bent().empty()) << "a wind that stands still";
+
+        const WindConstants before = MakeWindConstants(f.scene.wind);
+        f.scene.wind.time = 0.3;
+        f.Render();
+
+        Vector<const RecordedDraw*> draws = bent();
+        ASSERT_EQ(draws.size(), 1u) << "the rigid group has the camera's motion";
+        EXPECT_EQ(draws[0]->instanceBuffer, set.buffer.Get());
+        EXPECT_EQ(draws[0]->firstInstance, 0u);
+        EXPECT_EQ(draws[0]->instanceCount, 2u);
+        WindMotionConstants constants = draws[0]->ConstantsAs<WindMotionConstants>(ConstantsSlot::Frame);
+        EXPECT_EQ(constants.windPhase, MakeWindConstants(f.scene.wind).windPhase);
+        EXPECT_EQ(constants.previousWindPhase, before.windPhase);
+
+        // The wind that stops lets the plants spring back, once
+        f.scene.wind.strength = 0.0f;
+        f.Render();
+        draws = bent();
+        ASSERT_EQ(draws.size(), 1u);
+        constants = draws[0]->ConstantsAs<WindMotionConstants>(ConstantsSlot::Frame);
+        EXPECT_EQ(constants.wind.z, 0.0f);
+        EXPECT_EQ(constants.previousWind.z, 1.0f);
+        f.Render();
+        EXPECT_TRUE(bent().empty());
+    }
+
+    TEST(MotionRedrawPassTest, SeeThroughInstancesAndBillboardsAreAddedToTheReactiveShare) {
+        MovingFixture f;
+        const IntrusivePtr<Mesh> body = MakeSkinnedTriangle(*f.device);
+        const Vector<Mat4> pose = Pose(0.0f);
+        f.scene.instances[0].mesh = body.Get();
+        f.scene.instances[0].joints = {pose.data(), pose.size()};
+        f.Render();
+        EXPECT_TRUE(DrawsOf(*f.device, PoolString(ShaderIds::motionReactive)).empty()) << "nothing see-through";
+        EXPECT_TRUE(DrawsOf(*f.device, PoolString(ShaderIds::motionReactiveSkinned)).empty());
+
+        f.scene.instances[0].material.tint.a = 128;
+        f.scene.instances[2].material.tint.a = 128;
+        const Array<Billboard, 2> alpha{Billboard{.position = {0.0f, 0.0f, 0.0f}}, Billboard{.position = {0.5f, 0.0f, 0.0f}}};
+        const Array<Billboard, 1> added{Billboard{.position = {0.0f, 0.5f, 0.0f}}};
+        f.scene.billboardGroups = {BillboardGroup{.billboards = {alpha.data(), alpha.size()}}, BillboardGroup{.billboards = {added.data(), added.size()}, .blend = BlendMode::Add}};
+        f.Render();
+
+        const Vector<const RecordedDraw*> meshes = DrawsOf(*f.device, PoolString(ShaderIds::motionReactive));
+        ASSERT_EQ(meshes.size(), 1u) << "the opaque instance is no part of it";
+        EXPECT_EQ(meshes[0]->instanceCount, 1u);
+        EXPECT_EQ(XOf(meshes[0]->InstanceAs<InstanceData>(0).model), 1.0f);
+        const Vector<const RecordedDraw*> skinned = DrawsOf(*f.device, PoolString(ShaderIds::motionReactiveSkinned));
+        ASSERT_EQ(skinned.size(), 1u);
+        EXPECT_EQ(skinned[0]->storageBytes.size(), kPoseJoints * sizeof(Mat4));
+        const Vector<const RecordedDraw*> particles = DrawsOf(*f.device, PoolString(ShaderIds::motionReactiveBillboard));
+        uint32_t quads = 0;
+        for (const RecordedDraw* draw : particles) {
+            quads += draw->instanceCount;
+        }
+        EXPECT_EQ(quads, 3u) << "every billboard, whatever its blend";
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 3u) << "all in the motion pass";
+        for (const Vector<const RecordedDraw*>& draws : {meshes, skinned, particles}) {
+            for (const RecordedDraw* draw : draws) {
+                EXPECT_EQ(draw->pipeline->GetDesc().blend, BlendMode::Add);
+                EXPECT_EQ(draw->depthTextures[1], Require(passes[0]->pass.depth).texture) << "behind the lit depth nothing counts";
+            }
+        }
+    }
+
     TEST(ObjectMotionPassTest, ASteadyPictureAllocatesNothing) {
         MovingFixture f;
         float x = 0.0f;
+        BendingSet set;
+        const Array<Billboard, 2> billboards{Billboard{.position = {0.0f, 0.0f, 0.0f}}, Billboard{.position = {0.5f, 0.0f, 0.0f}}};
         const auto picture = [&] {
             x += 0.125f;
+            f.scene.wind.time = x;
             f.scene.instances[1].model = At(x);
             ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
         };
@@ -361,6 +470,9 @@ namespace BECore::Tests {
         for (MeshInstance& instance : f.scene.instances) {
             instance.mesh = f.cube.Get();
         }
+        set.AddTo(f.scene, *quiet, *f.cube);
+        f.scene.instances[0].material.tint.a = 128;
+        f.scene.billboardGroups = {BillboardGroup{.billboards = {billboards.data(), billboards.size()}}};
         for (int warm = 0; warm < 3; ++warm) {
             picture();
         }

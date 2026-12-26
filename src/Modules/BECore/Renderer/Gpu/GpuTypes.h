@@ -71,6 +71,13 @@ namespace BECore {
         // The motion of what moved by itself (MotionPass): config/shaders/ObjectMotion.slang, and the same compiled with SKINNED
         static constexpr auto objectMotion = "ObjectMotion"_intern;
         static constexpr auto objectMotionSkinned = "ObjectMotionSkinned"_intern;
+        // The motion of the instance sets the wind bends (MotionPass): ObjectMotion.slang compiled with WIND
+        static constexpr auto objectMotionWind = "ObjectMotionWind"_intern;
+        // The reactive share of the see-through instances and the billboards (MotionPass): config/shaders/MotionReactive.slang, its SKINNED and
+        // BILLBOARD forms
+        static constexpr auto motionReactive = "MotionReactive"_intern;
+        static constexpr auto motionReactiveSkinned = "MotionReactiveSkinned"_intern;
+        static constexpr auto motionReactiveBillboard = "MotionReactiveBillboard"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
         // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang

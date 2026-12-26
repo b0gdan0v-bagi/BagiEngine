@@ -170,6 +170,23 @@ namespace BECore::Tests {
         EXPECT_EQ(state.Previous().camera.target, state.Current().camera.target);
     }
 
+    TEST(MotionVectorsTest, TheWindIsThatOfThePreviousMomentAndAnOriginShiftLeavesEachPlantWhereItWas) {
+        const Vec3 offset{731.0f, 0.0f, -247.0f};
+        const Vec4 root{3.0f, 0.0f, 5.0f, 0.3f};
+        const Vec4 shifted{root.x - offset.x, root.y, root.z - offset.z, root.w};
+        constexpr float kBend = 0.05f;
+        constexpr float kTop = 2.0f;
+        const WindConstants wind = MakeWindConstants(Wind3D{.yawRadians = 0.6f, .strength = 1.5f, .gusts = 0.8f, .time = 2.0});
+        TemporalState state;
+        state.Advance({.frame = 1}, LookingAhead(), wind);
+        state.Advance({.frame = 2}, LookingAhead(), MakeWindConstants(Wind3D{.yawRadians = 0.6f, .strength = 1.5f, .gusts = 0.8f, .time = 2.5}));
+        EXPECT_EQ(state.PreviousWind().windPhase, wind.windPhase);
+
+        state.ShiftOrigin(offset);
+
+        ExpectMotion(WindOffset(state.PreviousWind(), shifted, kBend, kTop), WindOffset(wind, root, kBend, kTop), 1e-3f);
+    }
+
     namespace {
 
         constexpr uint32_t kOutputWidth = 320;

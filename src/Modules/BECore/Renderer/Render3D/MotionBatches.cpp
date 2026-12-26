@@ -1,7 +1,6 @@
 #include "MotionBatches.h"
 
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
-#include <cstring>
 
 namespace BECore {
 

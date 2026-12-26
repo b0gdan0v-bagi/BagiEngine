@@ -5,6 +5,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
+#include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -93,22 +94,24 @@ namespace BECore {
               Commit,  ///< another moment: what the last picture drew is the previous one now
               Repeat)  ///< the same moment drawn again: the previous one stays
 
-    /// The cameras of this picture and of the moment before it
+    /// The cameras and the winds of this picture and of the moment before it
     class TemporalState {
     public:
-        /// Takes the picture of @p moment as @p view sees it
-        TemporalStep Advance(const TemporalMoment& moment, const CameraView& view) {
+        /// Takes the picture of @p moment as @p view sees it, in @p wind
+        TemporalStep Advance(const TemporalMoment& moment, const CameraView& view, const WindConstants& wind = {}) {
             TemporalStep step = TemporalStep::Drop;
             if (_moment && _moment->cut == moment.cut && _moment->width == moment.width && _moment->height == moment.height) {
                 step = _moment->frame == moment.frame && _moment->counted == moment.counted ? TemporalStep::Repeat : TemporalStep::Commit;
             }
             if (step == TemporalStep::Commit) {
                 _previous = _current;
+                _previousWind = _wind;
                 _hasPrevious = true;
             } else if (step == TemporalStep::Drop) {
                 _hasPrevious = false;
             }
             _current = view;
+            _wind = wind;
             _moment = moment;
             return step;
         }
@@ -122,6 +125,11 @@ namespace BECore {
             return _hasPrevious ? _previous : _current;
         }
 
+        /// The wind of the previous moment; as Previous(), the current one with none
+        [[nodiscard]] const WindConstants& PreviousWind() const {
+            return _hasPrevious ? _previousWind : _wind;
+        }
+
         /// The next Advance() drops
         void Drop() {
             _moment.reset();
@@ -133,12 +141,16 @@ namespace BECore {
                 view->camera.position = view->camera.position - offset;
                 view->camera.target = view->camera.target - offset;
             }
+            ShiftWindOrigin(_wind, offset);
+            ShiftWindOrigin(_previousWind, offset);
         }
 
     private:
         Optional<TemporalMoment> _moment;  ///< of the last Advance()
         CameraView _current;
         CameraView _previous;
+        WindConstants _wind;  ///< of the last Advance()
+        WindConstants _previousWind;
         bool _hasPrevious = false;
     };
 

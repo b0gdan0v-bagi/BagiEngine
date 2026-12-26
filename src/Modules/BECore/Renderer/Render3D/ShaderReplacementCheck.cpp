@@ -45,6 +45,15 @@ namespace BECore {
             if (id == PoolString(ShaderIds::objectMotionSkinned)) {
                 return MotionPass::MakeObjectPipelineDesc(true);
             }
+            if (id == PoolString(ShaderIds::objectMotionWind)) {
+                return MotionPass::MakeWindPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::motionReactive) || id == PoolString(ShaderIds::motionReactiveSkinned)) {
+                return MotionPass::MakeReactivePipelineDesc(id == PoolString(ShaderIds::motionReactiveSkinned));
+            }
+            if (id == PoolString(ShaderIds::motionReactiveBillboard)) {
+                return MotionPass::MakeReactiveBillboardPipelineDesc();
+            }
             if (id == PoolString(ShaderIds::ambientOcclusion)) {
                 return AmbientOcclusionPass::MakeOcclusionPipelineDesc();
             }

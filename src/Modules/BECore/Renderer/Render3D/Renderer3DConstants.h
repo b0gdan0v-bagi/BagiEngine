@@ -89,6 +89,27 @@ namespace BECore {
     static_assert(sizeof(ObjectMotionConstants) == 224 && offsetof(ObjectMotionConstants, camera) == 192, "the layout of the ObjectMotion shader's Frame block");
     static_assert(std::is_standard_layout_v<ObjectMotionConstants> && std::is_trivially_copyable_v<ObjectMotionConstants>, "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipeline `ObjectMotionWind`, which draws the groups of the instance sets that bend
+    struct WindMotionConstants {
+        ObjectMotionConstants object;  ///< what `ObjectMotion` takes, which these begin with
+        Vec4 wind;                     ///< WindConstants::wind
+        Vec4 windPhase;                ///< WindConstants::windPhase
+        Vec4 previousWind;             ///< those of the previous moment
+        Vec4 previousWindPhase;
+    };
+    static_assert(sizeof(WindMotionConstants) == 288 && offsetof(WindMotionConstants, wind) == 224, "the layout of the ObjectMotionWind shader's Frame block");
+    static_assert(std::is_standard_layout_v<WindMotionConstants> && std::is_trivially_copyable_v<WindMotionConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipelines `MotionReactive`, `MotionReactiveSkinned` and `MotionReactiveBillboard`
+    struct ReactiveMotionConstants {
+        Mat4 viewProjection;         ///< of this picture as the lit pass drew it
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+        Vec4 cameraRight;            ///< as BillboardDrawConstants; read for the billboards alone
+        Vec4 cameraUp;
+    };
+    static_assert(sizeof(ReactiveMotionConstants) == 128 && offsetof(ReactiveMotionConstants, camera) == 64, "the layout of the MotionReactive shaders' Frame block");
+    static_assert(std::is_standard_layout_v<ReactiveMotionConstants> && std::is_trivially_copyable_v<ReactiveMotionConstants>, "the bytes are copied to the device");
+
     /// An element of the instance data of `ObjectMotion` and `ObjectMotionSkinned`: an instance that moved (MotionBatches)
     struct MotionInstanceData {
         Mat4 model;
@@ -317,6 +338,9 @@ namespace BECore {
         layout.AddAttribute(0, VertexFormat::Float2, 0);
         return layout;
     }
+
+    /// The two triangles of the billboard pipelines' quad, over the corners of MakeBillboardCornerLayout() clockwise from the top left
+    inline constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
 
     /// The instance buffer layout of BillboardInstance
     [[nodiscard]] inline VertexLayout MakeBillboardInstanceLayout() {

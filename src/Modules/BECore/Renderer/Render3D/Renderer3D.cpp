@@ -49,7 +49,6 @@ namespace BECore {
         constexpr size_t kFadeShadowVariant = 8;
         constexpr size_t kFadeDoubleSidedShadowVariant = 9;
         constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
-        constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
@@ -818,24 +817,26 @@ namespace BECore {
         return false;
     }
 
-    bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted) {
+    bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted,
+                                   MotionGeometry& geometry) {
         if (!wanted) {
             _motion.Release();
             _temporal.Drop();
             _motionFailureReported = false;
-            _objectMotionFailureReported = false;
+            _motionPartFailureReported = false;
             return false;
         }
         const std::expected<void, String> prepared = _motion.Prepare(renderer, device, size.width, size.height);
         if (prepared) {
             const Optional<uint64_t>& key = scene.temporal.frame;
             const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height};
-            _motionHistory.Begin(_temporal.Advance(moment, CameraView{scene.camera, aspect}));
+            _motionHistory.Begin(_temporal.Advance(moment, CameraView{scene.camera, aspect}, geometry.wind));
+            geometry.previousWind = _temporal.PreviousWind();
             _motionBatches.Build({scene.instances.data(), scene.instances.size()}, visibility, _motionHistory);
-            const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches);
-            if (!objects && !_objectMotionFailureReported) {
-                _objectMotionFailureReported = true;
-                LOG_WARNING("Renderer3D: the motion vectors of moved meshes are not drawn: {}", objects.error());
+            const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches, geometry);
+            if (!objects && !_motionPartFailureReported) {
+                _motionPartFailureReported = true;
+                LOG_WARNING("Renderer3D: a part of the motion vectors is not drawn: {}", objects.error());
             }
             _motionFailureReported = false;
             return true;
@@ -1271,7 +1272,20 @@ namespace BECore {
 
         // A view replaces the anti-aliasing with the rest of the chain
         const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || (_post.View() == PostView::Picture && scene.post.taa.enabled));
-        const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion);
+        // What the motion pass draws again of the lit pass; its blocks of the frame are filled in once they are added
+        MotionGeometry redrawn{.sets = sets,
+                               .setDraws = _setDraws.LitDraws(),
+                               .setBindings = _setDraws.Bindings(),
+                               .wind = wind,
+                               .litDraws = _batches.LitDraws(),
+                               .translucentBegin = _batches.TranslucentBegin(),
+                               .billboards = _billboards.Draws(),
+                               .billboardCorners = _billboardCorners.Get(),
+                               .billboardIndices = _billboardIndices.Get(),
+                               .cameraRight = camera.right,
+                               .cameraUp = camera.up,
+                               .white = _white.Get()};
+        const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion, redrawn);
 
         renderer.CountCulled(culled.picture + _setDraws.CulledInstances(), culled.shadowMap + _setDraws.CulledShadowInstances());
         renderer.CountGrouped(_setDraws.DrawnInstances());
@@ -1294,6 +1308,9 @@ namespace BECore {
                 billboards = gpu.AddFrameInstances(BytesOfAll(data), sizeof(BillboardInstance));
             }
         }
+        redrawn.instances = instances;
+        redrawn.joints = joints;
+        redrawn.billboardInstances = billboards;
 
         LitFrameConstants frame;
         if (choosesLights) {
@@ -1442,7 +1459,7 @@ namespace BECore {
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
             if (moves) {
-                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches);
+                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches, redrawn);
             }
             _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr);
         }
