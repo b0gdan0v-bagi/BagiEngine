@@ -1206,6 +1206,8 @@ namespace BECore::Tests {
                                          PostChain::MakeViewPipelineDesc(PostView::Normals),
                                          PostChain::MakeViewPipelineDesc(PostView::Motion),
                                          MotionPass::MakeCameraPipelineDesc(),
+                                         MotionPass::MakeObjectPipelineDesc(false),
+                                         MotionPass::MakeObjectPipelineDesc(true),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),

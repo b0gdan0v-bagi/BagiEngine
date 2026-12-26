@@ -52,6 +52,8 @@ namespace BECore::Tests {
                     ShaderIds::sceneNormalView,
                     ShaderIds::sceneMotionView,
                     ShaderIds::cameraMotion,
+                    ShaderIds::objectMotion,
+                    ShaderIds::objectMotionSkinned,
                     ShaderIds::upscale,
                     ShaderIds::ambientOcclusion,
                     ShaderIds::ambientOcclusionBlur};

@@ -39,6 +39,12 @@ namespace BECore {
             if (id == PoolString(ShaderIds::cameraMotion)) {
                 return MotionPass::MakeCameraPipelineDesc();
             }
+            if (id == PoolString(ShaderIds::objectMotion)) {
+                return MotionPass::MakeObjectPipelineDesc(false);
+            }
+            if (id == PoolString(ShaderIds::objectMotionSkinned)) {
+                return MotionPass::MakeObjectPipelineDesc(true);
+            }
             if (id == PoolString(ShaderIds::ambientOcclusion)) {
                 return AmbientOcclusionPass::MakeOcclusionPipelineDesc();
             }

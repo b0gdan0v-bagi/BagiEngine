@@ -11,6 +11,8 @@
 #include <BECore/Renderer/Render3D/InstanceSetDraws.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionBatches.h>
+#include <BECore/Renderer/Render3D/MotionHistory.h>
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
@@ -87,7 +89,8 @@ namespace BECore {
      *
      * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
      * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
-     * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it.
+     * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it. An instance
+     * with a `motionId` is followed by it: where it moved or changed its pose, its own motion is drawn over the camera's.
      *
      * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
      * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
@@ -136,6 +139,7 @@ namespace BECore {
         /// picture, so that the shift is no motion
         void ShiftOrigin(const Vec3& offset) {
             _temporal.ShiftOrigin(offset);
+            _motionHistory.ShiftOrigin(offset);
         }
 
         /// Off: both passes draw every instance with a mesh. On by default, and kept by Reset()
@@ -263,9 +267,10 @@ namespace BECore {
         /// Whether the picture is drawn below the output's size: asks _upscale to make its part, and says once why it cannot
         bool PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
         void FollowShaderReplacements(IGpuDevice& device);
-        /// Whether the picture of @p size gets motion vectors: when @p wanted, makes what their pass needs and says once why it cannot; else
+        /// Whether the picture of @p size gets motion vectors: when @p wanted, makes what their pass needs, takes the picture as the moment it
+        /// is and gathers what moved of @p scene (@p visibility per instance, as MotionBatches takes it), or says once why it cannot; else
         /// lets go of the target. Without them what was remembered of the previous picture is dropped
-        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, bool wanted);
+        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
@@ -334,8 +339,11 @@ namespace BECore {
         PostChain _post;
         MotionPass _motion;
         TemporalState _temporal;
-        uint64_t _renderCount = 0;            ///< the key of a picture whose scene gives none
-        bool _motionFailureReported = false;  ///< until the motion vectors are drawn or wanted no more
+        MotionHistory _motionHistory;  ///< of the same moments as _temporal
+        MotionBatches _motionBatches;
+        uint64_t _renderCount = 0;                  ///< the key of a picture whose scene gives none
+        bool _motionFailureReported = false;        ///< until the motion vectors are drawn or wanted no more
+        bool _objectMotionFailureReported = false;  ///< until the motion vectors are wanted no more: not every picture asks for those pipelines
         UpscalePass _upscale;
         AmbientOcclusionPass _ambientOcclusion;
         bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again

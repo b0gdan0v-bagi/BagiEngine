@@ -32,6 +32,9 @@ namespace BECore {
         /// is 0. The shadow map takes only the side with the larger share (t >= 0.5 the incoming one, else the outgoing); a material with a
         /// shader of its own cannot fade and is drawn by that side alone, whole
         float fade = 0.0f;
+        /// Names this thing from picture to picture, so that its own movement (`model` and the pose) gets motion vectors; one instance of a picture
+        /// each. 0: none, the camera's motion alone
+        uint64_t motionId = 0;
     };
 
     /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither

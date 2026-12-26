@@ -818,15 +818,25 @@ namespace BECore {
         return false;
     }
 
-    bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, bool wanted) {
+    bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, const Scene3D& scene, float aspect, Span<const uint8_t> visibility, bool wanted) {
         if (!wanted) {
             _motion.Release();
             _temporal.Drop();
             _motionFailureReported = false;
+            _objectMotionFailureReported = false;
             return false;
         }
         const std::expected<void, String> prepared = _motion.Prepare(renderer, device, size.width, size.height);
         if (prepared) {
+            const Optional<uint64_t>& key = scene.temporal.frame;
+            const TemporalMoment moment{key ? *key : ++_renderCount, !key, scene.temporal.cut, size.width, size.height};
+            _motionHistory.Begin(_temporal.Advance(moment, CameraView{scene.camera, aspect}));
+            _motionBatches.Build({scene.instances.data(), scene.instances.size()}, visibility, _motionHistory);
+            const std::expected<void, String> objects = _motion.PrepareObjects(device, _motionBatches);
+            if (!objects && !_objectMotionFailureReported) {
+                _objectMotionFailureReported = true;
+                LOG_WARNING("Renderer3D: the motion vectors of moved meshes are not drawn: {}", objects.error());
+            }
             _motionFailureReported = false;
             return true;
         }
@@ -1261,11 +1271,7 @@ namespace BECore {
 
         // A view replaces the anti-aliasing with the rest of the chain
         const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || (_post.View() == PostView::Picture && scene.post.taa.enabled));
-        const bool moves = PrepareMotion(renderer, gpu, *size, wantsMotion);
-        if (moves) {
-            const Optional<uint64_t>& key = scene.temporal.frame;
-            _temporal.Advance({key ? *key : ++_renderCount, !key, scene.temporal.cut, size->width, size->height}, CameraView{scene.camera, width / height});
-        }
+        const bool moves = PrepareMotion(renderer, gpu, *size, scene, width / height, visibility, wantsMotion);
 
         renderer.CountCulled(culled.picture + _setDraws.CulledInstances(), culled.shadowMap + _setDraws.CulledShadowInstances());
         renderer.CountGrouped(_setDraws.DrawnInstances());
@@ -1436,7 +1442,7 @@ namespace BECore {
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
             if (moves) {
-                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous());
+                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous(), _motionBatches);
             }
             _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr);
         }

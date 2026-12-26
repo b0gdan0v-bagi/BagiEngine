@@ -79,6 +79,26 @@ namespace BECore {
     static_assert(sizeof(CameraMotionConstants) == 96 && offsetof(CameraMotionConstants, camera) == 64, "the layout of the CameraMotion shader's Frame block");
     static_assert(std::is_standard_layout_v<CameraMotionConstants> && std::is_trivially_copyable_v<CameraMotionConstants>, "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipelines `ObjectMotion` and `ObjectMotionSkinned`
+    struct ObjectMotionConstants {
+        Mat4 viewProjection;          ///< of this picture as the lit pass drew it
+        Mat4 currentViewProjection;   ///< the same without jitter
+        Mat4 previousViewProjection;  ///< of the previous moment, without jitter
+        SceneDepthConstants camera;   ///< of the depth the lit pass wrote, its texel size included
+    };
+    static_assert(sizeof(ObjectMotionConstants) == 224 && offsetof(ObjectMotionConstants, camera) == 192, "the layout of the ObjectMotion shader's Frame block");
+    static_assert(std::is_standard_layout_v<ObjectMotionConstants> && std::is_trivially_copyable_v<ObjectMotionConstants>, "the bytes are copied to the device");
+
+    /// An element of the instance data of `ObjectMotion` and `ObjectMotionSkinned`: an instance that moved (MotionBatches)
+    struct MotionInstanceData {
+        Mat4 model;
+        Mat4 previousModel;
+        Vec4 poses;  ///< x: the first matrix of the pose in the storage block, y: that of the previous pose; 0 for a static mesh
+    };
+    static_assert(sizeof(MotionInstanceData) == 144 && offsetof(MotionInstanceData, previousModel) == 64 && offsetof(MotionInstanceData, poses) == 128,
+                  "the instance layout of the ObjectMotion shader");
+    static_assert(std::is_standard_layout_v<MotionInstanceData> && std::is_trivially_copyable_v<MotionInstanceData>, "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the pipeline `SceneMotionView`: one row
     struct MotionViewConstants {
         float scale = 1.0f;  ///< a factor of the motion before it is shown around mid grey
@@ -224,6 +244,22 @@ namespace BECore {
         layout.AddAttribute(kInstanceLightsLocation, VertexFormat::Float4, offsetof(InstanceData, lights));
         layout.AddAttribute(kInstancePbrLocation, VertexFormat::Float4, offsetof(InstanceData, pbr));
         layout.AddAttribute(kInstanceEmissiveLocation, VertexFormat::Float4, offsetof(InstanceData, emissive));
+        return layout;
+    }
+
+    /// The instance buffer layout of MotionInstanceData: both matrices by columns at locations 3 to 9 and 12, the poses at 13. A skinned
+    /// vertex has 10 and 11
+    [[nodiscard]] inline VertexLayout MakeMotionInstanceLayout() {
+        constexpr Array<uint32_t, Mat4::kDimension> kModel{3, 4, 5, 6};
+        constexpr Array<uint32_t, Mat4::kDimension> kPrevious{7, 8, 9, 12};
+        constexpr uint32_t kPoses = 13;
+        VertexLayout layout;
+        layout.stride = sizeof(MotionInstanceData);
+        for (uint32_t column = 0; column < Mat4::kDimension; ++column) {
+            layout.AddAttribute(kModel[column], VertexFormat::Float4, static_cast<uint32_t>(offsetof(MotionInstanceData, model) + column * sizeof(Vec4)));
+            layout.AddAttribute(kPrevious[column], VertexFormat::Float4, static_cast<uint32_t>(offsetof(MotionInstanceData, previousModel) + column * sizeof(Vec4)));
+        }
+        layout.AddAttribute(kPoses, VertexFormat::Float4, offsetof(MotionInstanceData, poses));
         return layout;
     }
 
