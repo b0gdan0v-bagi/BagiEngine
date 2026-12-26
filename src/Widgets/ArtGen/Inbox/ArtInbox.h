@@ -1,0 +1,99 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxState.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    /// Where an order came from
+    CORE_ENUM(ArtInboxSource, uint8_t, Gpu, Ci, Provider, Computer)
+
+    /// What the person says of a variant; None takes a choice or a rejection back
+    CORE_ENUM(ArtInboxChoice, uint8_t, Chosen, Rejected, None)
+
+    // Bounds of the scan: a record may come from a server, and the folder from an unzipped archive
+    inline constexpr size_t kArtInboxMaxDepth = 6;
+    inline constexpr size_t kArtInboxMaxRecords = 4000;
+    inline constexpr size_t kArtInboxMaxEntries = 40000;
+    inline constexpr size_t kArtInboxMaxRecordBytes = 256 * 1024;
+
+    struct ArtInboxVariant {
+        int64_t seed = 0;
+        String path;        // real path of the PNG, FLAC or .glb
+        String recordPath;  // of its .artgen.json; empty when a set names none
+        String kind;        // "image", "audio" or "model"
+        String date;        // `ArtGenTimestamp` of the record, else of the file
+    };
+
+    /// What one request made: the variants of one preset and subject in one folder of `artgen/out/`
+    struct ArtInboxOrder {
+        String id;      // `<folder>#<hash of preset and subject>`, the same over rescans
+        String folder;  // relative to `artgen/out`, with `/`; `<set>/<job>` for a row of a set
+        String subject;
+        String preset;
+        ArtInboxSource source = ArtInboxSource::Computer;
+        String sourceTitle;
+        String date;  // of the newest variant
+        String app;   // the app the record names; empty when it names none
+        String kind;
+        Vector<ArtInboxVariant> variants;  // by seed
+        String set;                        // of a row of a set; empty otherwise
+        String job;
+        Optional<int64_t> setPick;  // the manifest's pick of a row of a set
+    };
+
+    /**
+     * @brief Every order under `<app root>/artgen/out/`, newest first (Inbox/CLAUDE.md). A record that does not read or has no file is left
+     * out; nothing is written.
+     */
+    [[nodiscard]] Vector<ArtInboxOrder> ScanArtInbox(const Path& appRoot);
+
+    /**
+     * @brief The orders of one app and what the person did with them: the scan and `inbox.json`. Every change is written at once.
+     * No ImGui, session or control service; main thread only.
+     */
+    class ArtInbox {
+    public:
+        /// Reads the state and scans when @p appRoot differs from the current one; empty: nothing
+        void SetRoot(StringView appRoot);
+        /// Reads `artgen/out/` again
+        void Rescan();
+
+        [[nodiscard]] const Vector<ArtInboxOrder>& Orders() const {
+            return _orders;
+        }
+        [[nodiscard]] const ArtInboxOrder* Find(StringView id) const;
+        [[nodiscard]] const ArtInboxState& State() const {
+            return _state;
+        }
+        [[nodiscard]] bool IsSeen(StringView id) const;
+        /// The variant chosen here, else the manifest's pick of a set row, unless rejected
+        [[nodiscard]] Optional<int64_t> ChosenOf(const ArtInboxOrder& order) const;
+        [[nodiscard]] bool IsRejected(StringView id, int64_t seed) const;
+
+        std::expected<void, String> MarkSeen(StringView id);
+        /// @p seed none is for Rejected only (the whole order); None takes back the choice and the rejection of @p seed, or of the order
+        std::expected<void, String> SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice);
+        /// The variant went into the app as @p name, which makes it the chosen one
+        std::expected<void, String> NoteAccepted(StringView id, int64_t seed, StringView name);
+
+        /// Grows when the orders or the state changed
+        [[nodiscard]] uint64_t Version() const {
+            return _version;
+        }
+
+    private:
+        std::expected<void, String> Save();
+
+        String _appRoot;
+        Vector<ArtInboxOrder> _orders;
+        ArtInboxState _state;
+        uint64_t _version = 0;
+    };
+
+}  // namespace BECore
