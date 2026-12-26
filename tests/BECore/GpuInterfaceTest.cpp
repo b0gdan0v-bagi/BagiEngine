@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/MotionBlurChain.h>
 #include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -1218,6 +1219,10 @@ namespace BECore::Tests {
                                          DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather),
                                          DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill),
                                          DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileX),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::TileY),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Neighbors),
+                                         MotionBlurChain::MakePipelineDesc(MotionBlurStep::Gather),
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),

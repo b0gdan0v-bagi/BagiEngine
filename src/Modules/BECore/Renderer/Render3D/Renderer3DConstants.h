@@ -194,6 +194,20 @@ namespace BECore {
                   "the layout of the depth of field shader's Frame block");
     static_assert(std::is_standard_layout_v<DepthOfFieldConstants> && std::is_trivially_copyable_v<DepthOfFieldConstants>, "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the four motion blur pipelines (`config/shaders/MotionBlur.slang`), one block for all of them
+    struct MotionBlurConstants {
+        SceneDepthConstants camera;  ///< its texelSize is one texel of the HDR target, the motion and the depth, which have one size
+        Vec2 motionToPixels;         ///< MotionBlurShutter::motionToPixels
+        float maxHalfLength = 0.0f;  ///< MotionBlurShutter::maxHalfLength
+        float tileSize = 1.0f;       ///< MotionBlurShutter::tileSize
+        Vec2 tileTexelSize;          ///< one texel of the targets of one texel per tile in UV
+        Array<float, 2> padding{};
+    };
+
+    static_assert(sizeof(MotionBlurConstants) == 64 && offsetof(MotionBlurConstants, motionToPixels) == 32 && offsetof(MotionBlurConstants, tileTexelSize) == 48,
+                  "the layout of the motion blur shader's Frame block");
+    static_assert(std::is_standard_layout_v<MotionBlurConstants> && std::is_trivially_copyable_v<MotionBlurConstants>, "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the pipeline `Sky`, drawn first in the lit pass: the camera as `SkyDirection` of `EnvironmentShading.h` takes it
     struct SkyConstants {
         Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`

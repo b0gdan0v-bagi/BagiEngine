@@ -1,0 +1,14 @@
+// The streak of a motion vector, mirrored by Render3D/MotionBlur.h. Needs Motion.slangh for kOffPictureMotion.
+
+// HalfStreak() of MotionBlur.h: motionToPixels and maxHalfLength are a MotionBlurShutter's
+float2 HalfStreak(float2 motion, float2 motionToPixels, float maxHalfLength) {
+    float2 streak = float2(0.0, 0.0);
+    if (motion.x != kOffPictureMotion || motion.y != kOffPictureMotion) {
+        streak = motion * motionToPixels;
+        const float squared = dot(streak, streak);
+        if (squared > maxHalfLength * maxHalfLength) {
+            streak *= maxHalfLength / sqrt(squared);
+        }
+    }
+    return streak;
+}

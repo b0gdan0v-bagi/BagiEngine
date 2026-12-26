@@ -59,6 +59,15 @@ namespace BECore {
         float sharpness = 0.25f;  ///< 0 to 1: how much of the softness of the blend is sharpened back
     };
 
+    constexpr float kMaxMotionBlurLength = 0.1f;  ///< the largest MotionBlurSettings::maxLength; more is cut to it
+
+    /// The motion blur of a picture (MotionBlurChain): what moved on screen since the previous moment is smeared along its way in the HDR target,
+    /// before the bloom and the tonemap. Off when either is not above 0 or is not a number, and free when off (IsMotionBlurOn())
+    struct MotionBlurSettings {
+        float strength = 0.0f;    ///< the share of 1/60 s the shutter is open: at 1 the streak is what moved on screen in that time, above 1 exaggerates
+        float maxLength = 0.05f;  ///< the longest streak, as a share of the picture's height, at most kMaxMotionBlurLength
+    };
+
     /// What the post chain shows of a Scene3D: its picture, or in its place what the lit pass's depth or the motion vectors say, to look at
     CORE_ENUM(PostView, uint8_t,
               Picture,  ///< the tonemapped picture with its steps
@@ -75,6 +84,7 @@ namespace BECore {
         PostView view = PostView::Picture;  ///< read only with a tonemap; another view replaces the tonemap and every step of the chain
         DepthOfFieldSettings depthOfField;  ///< read only with a tonemap, and only when it is on
         TemporalAaSettings taa;             ///< read only with a tonemap
+        MotionBlurSettings motionBlur;      ///< read only with a tonemap, and only when it is on
     };
 
 }  // namespace BECore
