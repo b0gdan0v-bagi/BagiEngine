@@ -39,6 +39,10 @@ FOLLOWED = (
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
     ("scripts", "mouse-look"),
+    ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
+    ("scene3d", "ground-from-nothing-material-node-walker"),
+    ("scripts", "3d-rays-sweeps-and-overlaps"),
+    ("commands", "long-rows"),
     ("content", "check-and-save"),
     ("commands", "playing"),
 )
@@ -49,6 +53,28 @@ BINDINGS = "AppBindings"  # the bindings document of that template
 CANVAS = "Screen"  # its node with a UICanvasComponent
 LABEL_SHOWN = "1"  # the label of the rule's recipe once the rule ran
 LOOK_NODE = "Look"
+GROUND = "ground"  # the file name of the terrain
+GROUND_NODE = "Ground"  # the nodes of the ground's recipe that the probe asks about
+HERO_NODE = "Hero"
+PROBE_NODE = "Probe"
+PROBE_SCRIPT = "assets/scripts/probe.luau"
+SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
+# A headless editor has no GPU device and says so as an Error once a scene has a camera over 3D content, which the recipes make
+NO_3D = "cannot draw in 3D: the SDL 2D renderer"
+# Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met
+PROBE = """local Probe = {{}}
+
+function Probe:update()
+    local from = vector.create(10, 30, 10)
+    local to = vector.create(10, -10, 10)
+    local center = vector.create(10, 3, 10)
+{block}
+    self.hitNode = if hit then hit.node.name else ""
+    self.ground = self:find("{hero}", "CharacterControllerComponent"):GetGroundState()
+end
+
+return Probe
+"""
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
 
@@ -166,16 +192,27 @@ class Recipe:
         check(language in self.blocks, f"{self.name} has no {language} block")
         return self.blocks[language][0]
 
+    def follow_all(self, fill: dict) -> None:
+        """Every call the recipe writes, in the order of its text; `document` is what its last doc_open answered."""
+        check(bool(self.calls), f"{self.name} writes no call")
+        fill = dict(fill)
+        for call in self.calls:
+            answer = self.server.ask(call.tool, self._read(call, fill), self.name)
+            if call.tool == "doc_open":
+                fill["document"] = answer["id"]
+
     def arguments(self, tool: str, fill: dict | None = None, **literal) -> dict:
         """The arguments of the first call of `tool` the recipe writes with the values of `literal`."""
         wanted = ", ".join(f"{name}={value!r}" for name, value in literal.items())
         found = [call for call in self.calls if call.tool == tool and call.has(literal)]
         check(bool(found), f"{self.name} writes no call {tool}({wanted})")
-        node, fill = found[0].node, fill or {}
-        required = self.server.tools[tool].get("required", [])
-        check(len(node.args) <= len(required), f"{self.name}: `{found[0].text}` has more arguments by place than {tool} requires")
-        written = [*zip(required, node.args), *((keyword.arg, keyword.value) for keyword in node.keywords)]
-        return {name: value_of(value, name, fill, f"{self.name}, `{tool}`") for name, value in written}
+        return self._read(found[0], fill or {})
+
+    def _read(self, call: Call, fill: dict) -> dict:
+        required = self.server.tools[call.tool].get("required", [])
+        check(len(call.node.args) <= len(required), f"{self.name}: `{call.text}` has more arguments by place than {call.tool} requires")
+        written = [*zip(required, call.node.args), *((keyword.arg, keyword.value) for keyword in call.node.keywords)]
+        return {name: value_of(value, name, fill, f"{self.name}, `{call.tool}`") for name, value in written}
 
     def run(self, tool: str, fill: dict | None = None, **literal) -> dict:
         return self.server.ask(tool, self.arguments(tool, fill, **literal), self.name)
@@ -189,8 +226,11 @@ def follow(server: Server) -> dict[str, Recipe]:
 @contextlib.contextmanager
 def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator[Server]:
     port = free_port()
-    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]):
+    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, process):
         yield Server(port, work / "editor" / "mcp-token")
+        # `running` fails on any Warning or worse at the end of the block, and this Error is the run's own, not the project's
+        logged = process.log_problems
+        process.log_problems = lambda: [line for line in logged() if NO_3D not in line]
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -242,6 +282,38 @@ def add_content(recipes: dict[str, Recipe]) -> Made:
                 look.arguments("script_write", {"text": source})["path"], source)
 
 
+def add_ground(server: Server, recipes: dict[str, Recipe]) -> list[str]:
+    """The ground and the walker by their recipes, and the probe of the queries. Answers the files the recipes made."""
+    fill = {"<name>": GROUND}
+    shape, scene = recipes["ground-from-nothing-height-map-and-weight-map"], recipes["ground-from-nothing-material-node-walker"]
+    shape.follow_all(fill)
+    scene.follow_all(fill)
+
+    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE)
+    server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})
+    server.ask("scene_add_node", {"name": PROBE_NODE, "components": [{"type": "ScriptComponent", "script": PROBE_SCRIPT}]})
+    return [shape.arguments("terrain_edit", fill)["path"], shape.arguments("terrain_paint", fill)["path"],
+            scene.arguments("doc_open", fill)["path"]]
+
+
+def check_export(recipes: dict[str, Recipe]) -> None:
+    """The row of the export says whether this editor has it; no export runs (BagiEditorExportSmoke does)."""
+    rows = recipes["long-rows"]
+    row = rows.run("editor_commands", id="export.start")
+    check(isinstance(row.get("available"), bool), f"{rows.name}: the row of the export does not say whether it is available: {row}")
+
+
+def check_ground(server: Server, playing: Recipe) -> None:
+    """In a play: the walker comes to stand, and a ray of the probe meets the ground."""
+    for _ in range(SETTLE_STEPS):
+        playing.run("step")
+        state = server.ask("script_state", {"node": PROBE_NODE})["state"]
+        if state.get("ground") == "OnGround":
+            break
+    check(state.get("ground") == "OnGround", f"the walker does not stand on the ground: {state}")
+    check(state.get("hitNode") == GROUND_NODE, f"the probe's ray meets {state.get('hitNode')!r}, not {GROUND_NODE!r}")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -278,6 +350,7 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
         check(shown == LABEL_SHOWN, f"after {press} the element {made.label!r} shows {shown!r}, not {LABEL_SHOWN!r}")
 
     start()
+    check_ground(server, playing)
     playing.run("ui_click", {"name": made.button})
     step_and_read(f"a click of {made.button!r}")
     playing.run("stop")
@@ -299,18 +372,21 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
 
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
-    check(logged["errors"] == 0 and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}")
+    lines = [line for line in logged["lines"] if NO_3D not in line["message"]]
+    check(not lines and logged["dropped"] == 0, f"the editor logged errors: {lines}, dropped {logged['dropped']}")
     printed = server.ask("script_log", {"mark": 0})
     errors = [line for line in printed["lines"] if line["level"] == "error"]
     check(not errors, f"the scripts logged errors: {errors}")
 
 
-def check_saved(project: Path, made: Made) -> None:
+def check_saved(project: Path, made: Made, ground: list[str]) -> None:
     for relative, text in ((player_smoke.SCENE_CONFIG, f'name="{made.button}"'), (player_smoke.SCENE_CONFIG, f'name="{made.label}"'),
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source)):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
+    for relative in ground:
+        check((project / relative).is_file(), f"the project has no {relative}")
 
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
@@ -322,10 +398,12 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
     with editor(package, work, [f"--project={project}"]) as server:
         recipes = follow(server)
         made = add_content(recipes)
+        ground = add_ground(server, recipes)
         check_and_save(recipes)
         play(server, recipes, made)
+        check_export(recipes)
         check_logs(server)
-    check_saved(project, made)
+    check_saved(project, made, ground)
 
 
 def main(argv: list[str] | None = None) -> int:
