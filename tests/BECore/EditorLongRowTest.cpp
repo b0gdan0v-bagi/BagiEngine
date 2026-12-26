@@ -36,6 +36,9 @@ namespace BECore::Tests {
 
         /// The panel of a long row's watch, by the shipped asset of its owner
         StringView OwnerPanelOf(StringView rowId) {
+            if (rowId.starts_with("project.")) {
+                return "ProjectsPanel";
+            }
             return rowId.starts_with("export.") ? "ExportPanel" : "GeneratePanel";
         }
 

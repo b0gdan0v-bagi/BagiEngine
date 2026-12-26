@@ -39,7 +39,8 @@ namespace BECore {
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
      * An empty or unknown id counts as available. A command of an edit layer is unavailable on a desktop,
-     * `project.*` in a program with no `templates/` below a content root, and Export where its script is below none (a package), except in a
+     * `project.*` in a program with no `templates/` below a content root, `project.fetch` and `project.lists.openBuild` on a desktop
+     * without `bagi-ci` (`SetBagiCiForTests` for a test), and Export where its script is below none (a package), except in a
      * package that exports by itself. The service and setup commands of Generate Art are off where the bridge script is below none; the rest
      * of it is then off only in a build with no sockets, which reaches no "My GPU machine" either.
      * `help.getEditor`, the download of the plain editor, is the other side of `project.new`: offered only without it, and then only in a browser

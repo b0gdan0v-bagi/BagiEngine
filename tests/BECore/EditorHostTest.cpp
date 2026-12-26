@@ -16,6 +16,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -122,6 +123,19 @@ namespace BECore::Tests {
             EXPECT_EQ(IsEditorCommandAvailable("project.lists"), shipped);
             EXPECT_EQ(Offers(FilterCommands("new app", GetEditorCommands()), "project.new"), shipped);
         }
+    }
+
+    TEST(EditorHostTest, FetchingASentProjectNeedsBagiCiAndTheListsDoNot) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(true);
+        for (const bool installed : {false, true}) {
+            SetBagiCiForTests(installed ? Optional<String>(String("bagi-ci")) : std::nullopt);
+            EXPECT_EQ(IsEditorCommandAvailable("project.fetch"), installed);
+            EXPECT_EQ(IsEditorCommandAvailable("project.lists.openBuild"), installed);
+            EXPECT_TRUE(IsEditorCommandAvailable("project.lists"));
+            EXPECT_TRUE(IsEditorCommandAvailable("project.lists.openLocal"));
+        }
+        ResetBagiCiForTests();
     }
 
     TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAnApp) {

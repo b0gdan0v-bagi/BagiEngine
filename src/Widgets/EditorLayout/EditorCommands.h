@@ -105,6 +105,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kProjectListsClose, "project.lists.close", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectListsFolder, "project.lists.folder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectListsOpenLocal, "project.lists.openLocal", CATEGORY = File);
+        /// Of the sent projects (ProjectsPanelModel): `openBuild` downloads and opens the project named in the argument, `refresh` asks for
+        /// the list again, `cancel` stops a download. `project.fetch` downloads the project of the argument and opens nothing. The two that
+        /// download need `bagi-ci` (EditorHost.h)
+        BE_EDITOR_COMMAND(kProjectListsOpenBuild, "project.lists.openBuild", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsRefresh, "project.lists.refresh", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectListsCancel, "project.lists.cancel", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectFetch, "project.fetch", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
         BE_EDITOR_COMMAND(kHelpOpenRelease, "help.openRelease", CATEGORY = File);
         /// The next step of the program's own update, and the end of the one that runs (AppUpdate/CLAUDE.md). MainMenuModel owns both

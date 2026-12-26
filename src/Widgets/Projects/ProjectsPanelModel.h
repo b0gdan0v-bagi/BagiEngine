@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Projects/Builds/ProjectFetch.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <Widgets/Projects/ProjectOpen.h>
 
@@ -25,6 +26,21 @@ namespace BECore {
         BE_REFLECT_FIELD bool canOpen = true;
     };
 
+    /// The build of one sent project that was sent last
+    struct BuildProjectRow {
+        BE_CLASS(BuildProjectRow)
+
+        BE_REFLECT_FIELD String project;
+        /// UTC, to the minute
+        BE_REFLECT_FIELD String madeAt;
+        BE_REFLECT_FIELD String machine;
+        BE_REFLECT_FIELD String note;
+        BE_REFLECT_FIELD String engineVersion;
+        /// Says that the version is here already, or that this editor is too old for it
+        BE_REFLECT_FIELD String mark;
+        BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
+    };
+
     /// What the dialog of the projects binds to
     struct ProjectsPanelView {
         BE_CLASS(ProjectsPanelView)
@@ -36,14 +52,32 @@ namespace BECore {
         /// Why the last click did nothing
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
+
+        BE_REFLECT_FIELD Vector<BuildProjectRow> builds;
+        BE_REFLECT_FIELD bool hasBuilds = false;
+        /// Why there is no row of the builds, or that they are being read
+        BE_REFLECT_FIELD String buildsLine;
+        BE_REFLECT_FIELD bool hasBuildsLine = false;
+
+        /// A project is downloading, or waits for the list that names it
+        BE_REFLECT_FIELD bool busy = false;
+        BE_REFLECT_FIELD float progress = 0.0f;
+        /// The progress of a download, how it ended, or why none started
+        BE_REFLECT_FIELD String status;
+        BE_REFLECT_FIELD bool hasStatus = false;
+        /// The folder of the project the last download or fetch gave
+        BE_REFLECT_FIELD String ready;
+        BE_REFLECT_FIELD bool hasReady = false;
     };
 
     /**
      * @brief The model of the dialog of the projects: File > Open project... and what an editor with no project starts with
      *
      * Its commands (`EditorCommandIds`) are `project.open` with no argument, `project.lists`, `project.lists.close`,
-     * `project.lists.folder` (it only closes the dialog: the system one is NewAppPanelModel's) and `project.lists.openLocal`.
-     * The list is read when the dialog opens, never per frame.
+     * `project.lists.folder` (it only closes the dialog: the system one is NewAppPanelModel's), `project.lists.openLocal`,
+     * `project.lists.openBuild`, `project.lists.refresh`, `project.lists.cancel` and `project.fetch`.
+     * The lists are read when the dialog opens and at a refresh, never per frame. `openBuild` is a person's click and opens what it
+     * fetched; `project.fetch` opens nothing and also works on a closed dialog, reading the builds first where it has to.
      */
     class ProjectsPanelModel : public IPanelModel {
         BE_CLASS(ProjectsPanelModel)
@@ -61,6 +95,12 @@ namespace BECore {
         /// Keeps the list in @p userDirectory and takes @p projectsFolder for `Bagi` of the documents
         void SetLibrary(const Path& userDirectory, const Path& projectsFolder) {
             _library = ProjectLibrary(userDirectory, projectsFolder);
+        }
+
+        /// Runs `bagi-ci` through @p list and @p fetch instead of the real program; before the first use
+        void SetRunners(UniquePtr<IBagiCiRunner> list, UniquePtr<IBagiCiRunner> fetch) {
+            _listRunner = std::move(list);
+            _fetchRunner = std::move(fetch);
         }
 
         /// Takes the program to start from @p commandLine instead of CoreManager's; it must outlive the model
@@ -91,6 +131,24 @@ namespace BECore {
         void Open();
         void ListLocal();
         void OpenLocal(StringView folder);
+        /// Opens the project of @p folder in a second program, or says why not
+        void OpenInProgram(StringView folder);
+        /// Asks the program for the sent projects, unless it is asked already
+        void ReadBuilds();
+        void PollBuilds();
+        /// Ends a list nobody waits for
+        void DropBuilds();
+        void ShowBuilds();
+        void MarkBuilds();
+        /// The one path of both fetches: @p opens is a person's click
+        void Fetch(StringView project, bool opens);
+        void StartFetch(StringView project);
+        void PollFetch();
+        void FinishFetch(const std::expected<Path, String>& fetched);
+        void Cancel();
+        [[nodiscard]] ProjectFetch& Fetcher();
+        void SetBuildsLine(String line);
+        void SetStatus(String status);
         [[nodiscard]] ProjectLibrary& Library();
         [[nodiscard]] bool IsUnattended() const;
         [[nodiscard]] const FileSystem& Files() const;
@@ -100,6 +158,22 @@ namespace BECore {
         ProgramLauncher _launcher;
         /// Made at the first use: the user folder of the editor is asked for only then
         Optional<ProjectLibrary> _library;
+        UniquePtr<IBagiCiRunner> _listRunner;
+        /// Until the first fetch, which hands it to `_fetch`
+        UniquePtr<IBagiCiRunner> _fetchRunner;
+        UniquePtr<ProjectFetch> _fetch;
+        /// The last list the program gave, one build per project
+        Vector<BagiCiBuild> _builds;
+        /// The project of `project.fetch` that waits for the list
+        Optional<String> _waiting;
+        /// The project the running download brings
+        String _fetching;
+        /// The percent `status` says
+        int _shownPercent = -1;
+        bool _waitingOpens = false;
+        /// The running list was cancelled, so its end says nothing about the builds
+        bool _listDropped = false;
+        bool _opens = false;
         Optional<bool> _unattended;
         const CommandLine* _commandLine = nullptr;
         const FileSystem* _fileSystem = nullptr;

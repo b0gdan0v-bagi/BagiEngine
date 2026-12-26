@@ -18,7 +18,7 @@ namespace BECore {
                 return false;
             }
             // Denied to an agent, so it has no row of arguments, yet the palette has nothing to hand it
-            if (command.id == EditorCommandIds::kProjectListsOpenLocal) {
+            if (command.id == EditorCommandIds::kProjectListsOpenLocal || command.id == EditorCommandIds::kProjectListsOpenBuild) {
                 return true;
             }
             const EditorCommandArgument* const argument = FindCommandArgument(command.id.ToStringView());

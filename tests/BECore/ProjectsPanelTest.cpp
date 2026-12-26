@@ -1,4 +1,6 @@
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/FakeBagiCiRunner.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
@@ -26,12 +28,19 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 ProjectsPanelModel::ResetStartForTests();
+                SetBagiCiForTests(String("bagi-ci"));
+                auto list = MakeUnique<FakeBagiCiRunner>();
+                auto fetch = MakeUnique<FakeBagiCiRunner>();
+                _list = list.get();
+                _fetch = fetch.get();
+                _model.SetRunners(std::move(list), std::move(fetch));
                 _commandLine.SetProgramPath(_temp.Write("Player", "x"));
                 Prepare(_model);
             }
 
             void TearDown() override {
                 ProjectsPanelModel::ResetStartForTests();
+                ResetBagiCiForTests();
                 CoreManager::GetLifecycle().Reset();
             }
 
@@ -58,6 +67,38 @@ namespace BECore::Tests {
                 return folder;
             }
 
+            /// The report of `builds` with one row per name, id from 7 up
+            static BagiCiAnswer Builds(std::initializer_list<StringView> names, uint32_t contentVersion = kContentVersion) {
+                String rows;
+                int id = 7;
+                for (const StringView name : names) {
+                    rows += Format("{}{{\"id\": {}, \"project\": \"{}\", \"kind\": \"project\", \"sha256\": \"ab\", \"note\": \"first\", \"machine\": \"mac\", "
+                                   "\"madeAt\": \"2026-12-01T10:20:30Z\", \"size\": 5, \"engineVersion\": null, \"contentVersion\": {}}}",
+                                   rows.empty() ? "" : ", ", id++, name, contentVersion);
+                }
+                return {0, Format("{{\"ok\": true, \"builds\": [{}]}}", rows), {}};
+            }
+
+            /// The fake `get` answers success and makes the project in the folder it was given
+            void MakeProjectAtGet() {
+                _fetch->onStart = [this](const Vector<String>& arguments) {
+                    const String folder = arguments[2].substr(StringView("--into=").size());
+                    WriteFile(Path(folder) / kProjectManifestFile, "<project name=\"Cats\" startScene=\"Main\"/>\n");
+                    _fetch->answer = BagiCiAnswer{0,
+                                                  Format("{{\"ok\": true, \"folder\": \"{}\", \"build\": {{\"id\": 7, \"project\": \"Cats\", \"sha256\": \"ab\", \"note\": \"\", "
+                                                         "\"machine\": \"mac\", \"madeAt\": \"2026-12-01T10:20:30Z\", \"size\": 5, \"engineVersion\": null, \"contentVersion\": null}}}}",
+                                                         folder),
+                                                  {}};
+                };
+            }
+
+            /// The dialog opens and the list of the builds arrives
+            void OpenWithBuilds(BagiCiAnswer answer) {
+                _model.Update();
+                _list->answer = std::move(answer);
+                _model.Update();
+            }
+
             const ProjectsPanelView& View() const {
                 return _model.GetView();
             }
@@ -69,6 +110,8 @@ namespace BECore::Tests {
             FileSystem _files;
             CommandLine _commandLine;
             Vector<String> _launched;
+            FakeBagiCiRunner* _list = nullptr;
+            FakeBagiCiRunner* _fetch = nullptr;
             ProjectsPanelModel _model;
         };
 
@@ -157,6 +200,127 @@ namespace BECore::Tests {
     TEST_F(ProjectsPanelTest, AnOpenWithAFolderIsNotThisModels) {
         _model.Update();
         EXPECT_FALSE(_model.RunCommand(PoolString(EditorCommandIds::kProjectOpen).ToStringView(), "/some/project"));
+    }
+
+    TEST_F(ProjectsPanelTest, TheSentProjectsAreReadWhenTheDialogOpens) {
+        _model.Update();
+        ASSERT_EQ(_list->started.size(), 1u);
+        EXPECT_TRUE(View().hasBuildsLine);
+
+        _list->answer = Builds({"Cats", "Dogs", "Cats"});
+        _model.Update();
+
+        EXPECT_FALSE(View().hasBuildsLine) << View().buildsLine.c_str();
+        ASSERT_EQ(View().builds.size(), 2u) << "one row per project";
+        EXPECT_EQ(View().builds[0].project, "Cats");
+        EXPECT_EQ(View().builds[0].madeAt, "2026-12-01 10:20");
+        EXPECT_TRUE(View().builds[0].mark.empty());
+        _model.Update();
+        EXPECT_EQ(_list->started.size(), 1u) << "never per frame";
+
+        Run(EditorCommandIds::kProjectListsRefresh);
+        EXPECT_EQ(_list->started.size(), 2u);
+    }
+
+    TEST_F(ProjectsPanelTest, AListDroppedWithTheDialogIsReadAgainWhenItComesBack) {
+        _model.Update();
+        Run(EditorCommandIds::kProjectListsClose);
+        EXPECT_TRUE(_list->cancelled);
+        Run(EditorCommandIds::kProjectLists);
+
+        _list->answer = BagiCiAnswer{1, {}, "stopped"};
+        _model.Update();
+
+        EXPECT_EQ(_list->started.size(), 2u);
+        EXPECT_EQ(View().buildsLine.find("stopped"), String::npos) << View().buildsLine.c_str();
+    }
+
+    TEST_F(ProjectsPanelTest, AListThatFailsSaysSoAndLeavesTheProjectsOfThisComputer) {
+        WriteProject("Mine", "Mine");
+
+        OpenWithBuilds({2, {}, "not signed in"});
+
+        EXPECT_FALSE(View().hasBuilds);
+        EXPECT_NE(View().buildsLine.find("not signed in"), String::npos) << View().buildsLine.c_str();
+        EXPECT_EQ(View().local.size(), 1u);
+    }
+
+    TEST_F(ProjectsPanelTest, WithoutTheProgramOnlyTheLineSaysSo) {
+        SetBagiCiForTests(std::nullopt);
+        _model.Update();
+
+        EXPECT_TRUE(_list->started.empty());
+        EXPECT_TRUE(View().hasBuildsLine);
+
+        Run(EditorCommandIds::kProjectFetch, "Cats");
+        EXPECT_FALSE(View().busy);
+        EXPECT_TRUE(View().hasStatus);
+        EXPECT_TRUE(_fetch->started.empty());
+    }
+
+    TEST_F(ProjectsPanelTest, AFetchReadsTheListItNeedsThenDownloadsAndOpensNothing) {
+        _model.SetUnattended(true);
+        MakeProjectAtGet();
+
+        Run(EditorCommandIds::kProjectFetch, "Cats");
+        EXPECT_TRUE(View().busy);
+        _list->answer = Builds({"Cats"});
+        _model.Update();
+        _model.Update();
+
+        EXPECT_FALSE(View().busy) << View().status.c_str();
+        EXPECT_EQ(View().ready, String((_projects / "Cats").View()));
+        EXPECT_FALSE(View().open);
+        EXPECT_TRUE(_launched.empty());
+    }
+
+    TEST_F(ProjectsPanelTest, AClickOnASentProjectDownloadsItAndOpensTheFolder) {
+        OpenWithBuilds(Builds({"Cats"}));
+        MakeProjectAtGet();
+
+        Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+        _model.Update();
+
+        ASSERT_EQ(_launched.size(), 3u) << View().status.c_str() << View().error.c_str();
+        EXPECT_EQ(_launched[2], Format("--project={}", (_projects / "Cats").View()));
+        EXPECT_FALSE(View().open);
+        EXPECT_EQ(View().builds[0].mark, "on this computer");
+
+        _launched.clear();
+        Run(EditorCommandIds::kProjectLists);
+        Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+        EXPECT_EQ(_fetch->started.size(), 1u) << "a version that is here runs nothing";
+        EXPECT_EQ(_launched.size(), 3u);
+    }
+
+    TEST_F(ProjectsPanelTest, ANewerProjectIsMarkedAndRefusedWithNoDownload) {
+        OpenWithBuilds(Builds({"Cats"}, kContentVersion + 1));
+        EXPECT_EQ(View().builds[0].mark, "update the editor");
+
+        Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+
+        EXPECT_NE(View().status.find("update the editor"), String::npos) << View().status.c_str();
+        EXPECT_TRUE(_fetch->started.empty());
+        EXPECT_TRUE(_launched.empty());
+    }
+
+    TEST_F(ProjectsPanelTest, ClosingTheDialogLeavesADownloadThatOnlyCancelStops) {
+        OpenWithBuilds(Builds({"Cats"}));
+        Run(EditorCommandIds::kProjectListsOpenBuild, "Cats");
+        _fetch->progress = 0.5f;
+        _model.Update();
+        EXPECT_NE(View().status.find("50%"), String::npos) << View().status.c_str();
+
+        Run(EditorCommandIds::kProjectListsClose);
+        EXPECT_FALSE(_fetch->cancelled);
+        Run(EditorCommandIds::kProjectListsCancel);
+        EXPECT_TRUE(_fetch->cancelled);
+
+        _fetch->answer = BagiCiAnswer{1, "{\"ok\": false, \"error\": \"stopped\"}", {}};
+        _model.Update();
+        EXPECT_FALSE(View().busy);
+        EXPECT_FALSE(View().hasReady);
+        EXPECT_TRUE(_launched.empty());
     }
 
 }  // namespace BECore::Tests

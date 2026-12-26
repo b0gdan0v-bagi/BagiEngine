@@ -5,7 +5,7 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 | Asset and model | Its commands |
 |---|---|
 | `NewAppPanel.xml`, `NewAppPanelModel` | `project.new*`; `project.open` with a folder, `project.open.close`, `project.lists.folder` (the system dialog) |
-| `ProjectsPanel.xml`, `ProjectsPanelModel` | `project.open` with no argument, `project.lists`, `.close`, `.openLocal`; on `.folder` it only closes |
+| `ProjectsPanel.xml`, `ProjectsPanelModel` | `project.open` with no argument, `project.fetch`, `project.lists` and its `.close`, `.refresh`, `.cancel`, `.openLocal`, `.openBuild`; on `.folder` it only closes |
 
 **The dialog of the projects opens by itself** once per run of the program (a switch of the run mode makes a new model), and only where `project.*` is offered, no project is open and a person sees the window: a headless run or an agent's test must not get a modal popup. At its start the model records the open project in the library.
 
@@ -16,6 +16,12 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 - **The folder** is suggested as `Bagi/<name>` in the person's documents and follows the name until the person writes another. The system dialog picks either the project's own folder (an empty one) or the folder to put it in. Its answer may come on any thread and after the model is gone, so it goes to a `FolderMailbox` that the dialog holds too.
 - **A refusal stays in the dialog.** When the project was made and only the start failed, the message says where it is: a second Create of the same folder is refused.
 - **Open project checks first** (`CheckProjectOpens`, `ProjectFolder.h`), in this process: a program started on a folder it refuses would only print to a console nobody sees. The check writes nothing and leaves the migration of an older project to the program that opens it. A refusal is a popup of its own, so this program stays as it was.
+
+## The sent projects
+
+- **A person's click opens, an agent's fetch does not.** `openBuild` starts a second program on what it brought; `project.fetch` leaves the folder in `projects.ready` for `project.open`, so it ends nothing. Both take one path, which reads the list first when it does not name the project.
+- **One download at a time.** It outlives the dialog and ends by `.cancel` or with the editor; a list is dropped with the dialog unless a fetch waits for it.
+- A line of progress does not wake a sleeping loop, so the model asks for frames while the program runs.
 
 ## The projects of this computer
 
