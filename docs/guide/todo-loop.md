@@ -20,7 +20,7 @@ The loop is a session you start, the **conductor**. It writes no code: it runs g
 | Developer | does one run of consecutive WPs, tests green, one commit per WP | commits `WP k/M: <what>` on the branch |
 | Reviewer | reads the whole branch once, builds, runs the tests, answers `APPROVE` or `CHANGES` | a **review** in the store |
 
-Nobody reviews a work package on its own: the slice gets one review at the end. The reviewer cannot edit files: the reviewer's findings go back to a new developer, who commits `Review fixes: <what>`. The loop's text gives the roles and their models in its section "Roles and models"; the models change, so this page names none.
+Nobody reviews a work package on its own: the slice gets one review at the end (a `quick` change of docs only gets none, "Pipelines" below). The reviewer cannot edit files: the reviewer's findings go back to a new developer, who commits `Review fixes: <what>`. The loop's text gives the roles in its section "Roles and models", and `worker.py roles` gives the model of each step, from your presets; the models change, so this page names none.
 
 ## Pipelines
 

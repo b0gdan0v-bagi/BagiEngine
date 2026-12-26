@@ -2,7 +2,7 @@
 
 You will take an entry that the loop left in `review` and decide what to do with it: read what the agents wrote down in the order that finds problems fastest, try the branch live, know what to be suspicious of, and then merge it, send it back, or leave it. The agents' own rules are the source of truth ([`.claude/agents/todo-reviewer.md`](../../.claude/agents/todo-reviewer.md) for the reviewer, [`.claude/skills/todo-merge/SKILL.md`](../../.claude/skills/todo-merge/SKILL.md) for the merge); this page tells the same story for a person.
 
-You need an entry in `review` ([The todo loop](todo-loop.md)) and a checkout where you can build ([Run the demo](run-the-demo.md)). The reviewer already read the whole branch once and ran the build and the tests. You read it again because it is your engine and your merge.
+You need an entry in `review` ([The todo loop](todo-loop.md)) and a checkout where you can build ([Run the demo](run-the-demo.md)). The reviewer has usually read the whole branch once and run the build and the tests (a `quick` change gets targeted tests only, and one of docs only gets no reviewer). You read it again because it is your engine and your merge.
 
 ## Where the work waits
 
