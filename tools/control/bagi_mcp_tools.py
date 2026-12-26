@@ -93,6 +93,9 @@ COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_p
 # What agents changed and nobody has kept or reverted (control methods of the same names): the list the person sees, read and settled
 CHANGE_TOOLS = ("editor_changes", "editor_change_settle")
 
+# The restore points of the open project's files, read and gone back to (control methods of the same names)
+HISTORY_TOOLS = ("project_history", "project_restore")
+
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 
@@ -143,7 +146,7 @@ EDITOR_RUN_TOOLS = (
 
 # What else ends an open edit group of a client of the editor's own server: a Play commits it, a load of a dump drops the edits of the run, a
 # command may do either, and an open group is neither listed nor reverted by the changes tools
-NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle")
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command", "editor_changes", "editor_change_settle", "project_restore")
 
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
 # at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
@@ -166,6 +169,7 @@ APP_TOOLS = (
     + SCRIPT_TOOLS
     + ASSET_TOOLS
     + CHANGE_TOOLS
+    + HISTORY_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS

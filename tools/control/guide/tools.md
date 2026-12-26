@@ -375,7 +375,7 @@ Writes a Luau script file, new or over the old one, and answers `{path, file, cr
 
 - `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.
 - With `old`, only that piece of an existing file changes: `text` replaces it and the rest stays. `old` is copied from the file as it is, indents and line ends included, and has to be in it exactly once: take more lines around it when it is not.
-- The file is on disk at once: it is no edit of the scene, so no undo takes it back.
+- The file is on disk at once: it is no edit of the scene, so `undo` does not take it back; `project_restore` does, in an open project.
 - `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so fix it and write again.
 - A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.
 - Errors: `invalid_params` (the path, the size, no file for `old`, or `old` not found exactly once; nothing is written), `write_failed`.
@@ -498,6 +498,24 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
 
+## project_history
+<!-- keywords: project_history, restore points, earlier versions, what changed, file history -->
+
+The restore points of the open project's files, newest first: `{points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}`. The editor makes one when it opens, around each call of an agent that changed a file and after the person's save.
+
+- A point holds the files as they are after what `label` names; `author` is absent for changes no agent made.
+- `point`: that one alone, with the paths it `added`, `changed` and `removed`, and `notKept`, the files too large to keep. `limit`: points to list.
+- Errors: `no_history`, `unknown_point`, `invalid_params`.
+
+## project_restore
+<!-- keywords: project_restore, restore a file, bring back, take back a script, deleted file, roll back -->
+
+Makes the project's files what they were at `point` and has the editor load them: `{point, before, written, removed, left, truncated?}`.
+
+- `paths`: only these files (as `project_history` lists them); none: all of the project.
+- `before` is the point of the files as they were: restore it to take this restore back. `left` differ and were not touched.
+- Errors: `no_history`, `unknown_point`, `restore_blocked` (a Play or an attached program: `stop` first), `edit_open`, `unsaved_changes` (save or `undo` them), `restore_failed`, `invalid_params`.
+
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 
@@ -533,7 +551,7 @@ Makes a simple picture, sound or flat height map and writes it into the app's `a
 ## asset_delete
 <!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
 
-Deletes a file of the app's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
+Deletes a file of the app's `assets/`: `{path, lowerLayerShows}`. `undo` does not take it back; `project_restore` does, in an open project. Delete only a file you made or the person asked you to remove.
 
 - `path`: virtual, as `asset_list` or `script_list` gives it, in the same letters.
 - It takes a picture, sound, font, model, material, screen, script or another listed file of the app's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.

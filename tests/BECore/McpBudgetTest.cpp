@@ -24,10 +24,11 @@ namespace BECore::Tests {
         // `editor_changes` and `editor_change_settle` have theirs: what an agent changed and the person has not decided on has no other read.
         // The four `artgen_*` have theirs: an order to the machine that draws is followed and accepted by the seeds of its variants, which no
         // panel field or command row answers. `artgen_inbox` has its own: art that arrived while nobody looked has no other read.
-        // `artgen_sources` has its own: which place makes the art has no other read or write
-        constexpr size_t kToolsListBudget = 26600;
+        // `artgen_sources` has its own: which place makes the art has no other read or write. `project_history` and `project_restore` have theirs:
+        // a script or a deleted file an agent wants back has no other call, `undo` reaching no file
+        constexpr size_t kToolsListBudget = 27050;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 27850;
+        constexpr size_t kTotalBudget = 28300;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

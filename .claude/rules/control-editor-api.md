@@ -105,7 +105,7 @@ Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/AgentChangesControl.{h
 
 ## `project_history`, `project_restore`: an earlier version of the project's files
 
-Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/ProjectHistoryControl.{h,cpp}`) for as long as it lives (`unknown_method` in the Play run mode), over `ProjectHistorySession` (`src/Widgets/Feedback/CLAUDE.md`, "Project history", which says when a point is made and what follows a restore). Without a history both are `no_history` and the message says why.
+Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/ProjectHistoryControl.{h,cpp}`) for as long as it lives (`unknown_method` in the Play run mode), over `ProjectHistorySession` (`src/Widgets/Feedback/CLAUDE.md`, "Project history", which says when a point is made and what follows a restore). Without a history both are `no_history` and the message says why. Served over the editor's MCP as tools of the same names; `project_restore` commits the server's open group first.
 
 - **`project_history {limit?}`** to `{points: [{added, ageSeconds, author?, changed, label, point, removed, timeMs}], total, truncated?}`, newest first: `limit` from 1, `kDefaultHistoryPoints` without it, at most `kMaxHistoryPoints`. `added`, `changed` and `removed` are counts against the point before. `author` is the client's name, absent for changes no client made. A read: described as quiet.
 - **`project_history {point}`** to `{added: [path], ageSeconds, author?, changed, label, notKept?, point, removed, timeMs, truncated?}`: what that point changed, at most `kMaxHistoryPaths` paths a list. `notKept` are its files too large to be copied.

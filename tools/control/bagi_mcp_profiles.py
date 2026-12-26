@@ -68,7 +68,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Art: artgen_*, guide("art"). Not served: the app's files.
+Scripts: guide("scripts") and script_guide first; a script is on disk at once. Art: artgen_*, guide("art"). Not served: the app's files.
 Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
@@ -301,6 +301,30 @@ def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     return {"editor_changes": editor_changes, "editor_change_settle": editor_change_settle}
 
 
+def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the restore points of the open project, control methods of the same names; a member left out is not sent."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def project_history(point: int | None = None, limit: int | None = None) -> dict[str, Any]:
+        """The restore points of the project's files, newest first: {points: [{point, label, author?, added, changed, removed, ageSeconds, timeMs}], total, truncated?}.
+
+        A point holds the files as they are after what its label names. point: that one alone, with the paths it changed.
+        """
+        return call("project_history", bagi_mcp.given(point=point, limit=limit))
+
+    @reports_refusals
+    def project_restore(point: int, paths: list[str] | None = None) -> dict[str, Any]:
+        """Makes the project's files, or those of `paths`, what they were at a point and has the editor load them: {point, before, written, removed, left}.
+
+        `before` is the point of the files as they were: restoring it takes this restore back.
+        """
+        return call("project_restore", bagi_mcp.given(point=point, paths=paths))
+
+    return {"project_history": project_history, "project_restore": project_restore}
+
+
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The tools over the content files of the app, control methods of the same names; a member left out is not sent."""
 
@@ -345,7 +369,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def asset_delete(path: str) -> dict[str, Any]:
-        """Deletes a file of the app's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
+        """Deletes a file of the app's assets/, which `undo` does not take back: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
         path: virtual, as asset_list or script_list gives it. Refused, the disk untouched: a file that saved content or a script names (asset_in_use lists the users), any unsaved
         document (unsaved_changes), a file that is not the app's own (asset_protected), a check that could not read something (check_incomplete).
@@ -770,6 +794,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_context_tools(current_link),
         **make_command_tools(current_link),
         **make_change_tools(current_link),
+        **make_history_tools(current_link),
         **make_job_tools(current_link),
         **make_art_tools(current_link),
         **make_asset_tools(current_link),

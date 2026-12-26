@@ -42,6 +42,7 @@ FOLLOWED = (
     ("format", "make-or-open-a-project"),
     ("format", "open-a-project-sent-from-another-computer"),
     ("format", "send-a-project-to-builds"),
+    ("format", "go-back-to-an-earlier-version"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
@@ -619,6 +620,14 @@ def check_layout(server: Server, recipe: Recipe) -> None:
           f"{recipe.name}: the panels stand elsewhere: {places['History']}, {places['AssetBrowser']}")
 
 
+def take_back(server: Server, recipe: Recipe, project: Path, made: Made) -> None:
+    server.ask("script_write", {"path": made.script, "text": "return {}"}, recipe.name)
+    points = server.ask("project_history", why=recipe.name)["points"]
+    check(points[0]["label"] == f"script_write {made.script}", f"{recipe.name}: the newest point is not of the write: {points[0]}")
+    recipe.follow_all({"point": points[1]["point"], "<path>": made.script})
+    check((project / made.script).read_text(encoding="utf-8") == made.source, f"{recipe.name} did not bring {made.script} back")
+
+
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
     check(not logged["lines"] and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}, dropped {logged['dropped']}")
@@ -652,6 +661,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_and_save(recipes)
+            take_back(server, recipes["go-back-to-an-earlier-version"], project, made)
             play(server, recipes, made)
             play_touch(server, recipes, made)
             check_export(server, recipes)
