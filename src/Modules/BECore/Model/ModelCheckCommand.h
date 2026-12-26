@@ -33,6 +33,16 @@ namespace BECore {
 
     [[nodiscard]] ModelCounts CountModel(const ModelData& model);
 
+    /// One level of detail of a whole model
+    struct ModelLevel {
+        /// Over the nodes that are drawn, a shared mesh once per node; a node without this level is counted with its last one
+        size_t triangles = 0;
+        float screenSize = 0.0f;  ///< of the node with the most levels: the share of the picture's height down to which it is drawn
+    };
+
+    /// The levels of @p model, level 0 first: one for a model without levels, of screen size 0
+    [[nodiscard]] Vector<ModelLevel> CountModelLevels(const ModelData& model);
+
     /// What the engine makes of a model file it reads: its counts and the warnings the importer raised
     struct ModelReport {
         ModelCounts counts;

@@ -68,6 +68,40 @@ namespace BECore {
         return counts;
     }
 
+    Vector<ModelLevel> CountModelLevels(const ModelData& model) {
+        // Per mesh first: any number of nodes may share one with any number of primitives
+        Vector<size_t> triangles(model.meshes.size(), 0);
+        for (size_t i = 0; i < model.meshes.size(); ++i) {
+            for (const ModelPrimitive& primitive : model.meshes[i].primitives) {
+                triangles[i] += primitive.mesh.indices.size() / 3;
+            }
+        }
+
+        const ModelLod* deepest = nullptr;
+        for (const ModelLod& lod : model.lods) {
+            if (!deepest || lod.levels.size() > deepest->levels.size()) {
+                deepest = &lod;
+            }
+        }
+        Vector<ModelLevel> result(deepest ? deepest->levels.size() + 1 : 1);
+        for (size_t level = 0; level < result.size(); ++level) {
+            result[level].screenSize = deepest ? deepest->screenSizes[level] : 0.0f;
+        }
+
+        for (const ModelNode& node : model.nodes) {
+            if (node.isLowerLevel || !node.mesh) {
+                continue;
+            }
+            const ModelLod* lod = node.lod ? &model.lods[*node.lod] : nullptr;
+            for (size_t level = 0; level < result.size(); ++level) {
+                const size_t own = lod ? eastl::min(level, lod->levels.size()) : 0;
+                const Optional<uint32_t> mesh = own == 0 ? node.mesh : model.nodes[lod->levels[own - 1]].mesh;
+                result[level].triangles += mesh ? triangles[*mesh] : 0;
+            }
+        }
+        return result;
+    }
+
     std::expected<ModelReport, String> InspectModel(Span<const uint8_t> bytes) {
         auto model = ImportGlb(bytes);
         if (!model) {

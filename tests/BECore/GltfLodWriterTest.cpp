@@ -1,0 +1,250 @@
+// Levels of detail written into a `.glb`: what the engine reads of the result, what of the file stays, and what is refused
+
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Model/GlbContainer.h>
+#include <BECore/Model/GltfImport.h>
+#include <BECore/Model/GltfLodWriter.h>
+#include <Common/GlbBuilder.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TestText.h>
+#include <cmath>
+#include <cstring>
+#include <gtest/gtest.h>
+#include <numbers>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr uint32_t kSegments = 16;
+        constexpr uint32_t kRings = 6;
+        constexpr uint32_t kCardsPerSide = 5;
+        constexpr uint32_t kTrunkTriangles = kSegments * (kRings - 1) * 2;
+        constexpr uint32_t kCrownTriangles = kCardsPerSide * kCardsPerSide * kCardsPerSide * 2;
+
+        struct Geometry {
+            Vector<float> positions;
+            Vector<float> normals;
+            Vector<float> uvs;
+            Vector<uint16_t> indices;
+
+            uint16_t Add(float x, float y, float z, float nx, float nz) {
+                const auto index = static_cast<uint16_t>(positions.size() / 3);
+                for (const float value : {x, y, z}) {
+                    positions.push_back(value);
+                }
+                for (const float value : {nx, 0.0f, nz}) {
+                    normals.push_back(value);
+                }
+                uvs.push_back(x);
+                uvs.push_back(y);
+                return index;
+            }
+
+            void Quad(uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
+                for (const uint16_t index : {a, b, c, a, c, d}) {
+                    indices.push_back(index);
+                }
+            }
+
+            /// The primitive as JSON, with the members @p extra of its attributes
+            [[nodiscard]] String Primitive(GlbBuilder& builder, uint32_t material, StringView extra = {}) const {
+                const uint32_t position = builder.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
+                const uint32_t normal = builder.Accessor<float>("VEC3", Span<const float>(normals.data(), normals.size()));
+                const uint32_t uv = builder.Accessor<float>("VEC2", Span<const float>(uvs.data(), uvs.size()));
+                const uint32_t index = builder.Accessor<uint16_t>("SCALAR", Span<const uint16_t>(indices.data(), indices.size()));
+                return Format(R"({{"attributes":{{"POSITION":{},"NORMAL":{},"TEXCOORD_0":{}{}}},"indices":{},"material":{}}})", position, normal, uv, extra, index, material);
+            }
+        };
+
+        /// A closed-around tube that stands from 0 to 2
+        Geometry Trunk() {
+            Geometry result;
+            for (uint32_t ring = 0; ring < kRings; ++ring) {
+                for (uint32_t segment = 0; segment < kSegments; ++segment) {
+                    const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(segment) / kSegments;
+                    const float x = std::cos(angle);
+                    const float z = std::sin(angle);
+                    result.Add(x * 0.2f, 2.0f * static_cast<float>(ring) / (kRings - 1), z * 0.2f, x, z);
+                }
+            }
+            for (uint32_t ring = 0; ring + 1 < kRings; ++ring) {
+                for (uint32_t segment = 0; segment < kSegments; ++segment) {
+                    const auto at = [](uint32_t r, uint32_t s) { return static_cast<uint16_t>(r * kSegments + s % kSegments); };
+                    result.Quad(at(ring, segment), at(ring + 1, segment), at(ring + 1, segment + 1), at(ring, segment + 1));
+                }
+            }
+            return result;
+        }
+
+        /// A block of separate quads above the trunk
+        Geometry Crown() {
+            Geometry result;
+            for (uint32_t i = 0; i < kCardsPerSide * kCardsPerSide * kCardsPerSide; ++i) {
+                const float x = static_cast<float>(i % kCardsPerSide) * 0.5f - 1.0f;
+                const float y = static_cast<float>(i / kCardsPerSide % kCardsPerSide) * 0.5f + 2.0f;
+                const float z = static_cast<float>(i / (kCardsPerSide * kCardsPerSide)) * 0.5f - 1.0f;
+                result.Quad(result.Add(x, y, z, 0.0f, 1.0f), result.Add(x + 0.3f, y, z, 0.0f, 1.0f), result.Add(x + 0.3f, y + 0.3f, z, 0.0f, 1.0f), result.Add(x, y + 0.3f, z, 0.0f, 1.0f));
+            }
+            return result;
+        }
+
+        Vector<uint8_t> Tree() {
+            GlbBuilder builder;
+            const String trunk = Trunk().Primitive(builder, 0);
+            const String crown = Crown().Primitive(builder, 1);
+            return builder.Build(Format(R"("materials":[{{"name":"bark"}},{{"name":"leaves","alphaMode":"MASK","doubleSided":true}}],)"
+                                        R"("meshes":[{{"name":"tree","primitives":[{},{}]}}],)"
+                                        R"("nodes":[{{"name":"tree","mesh":0,"translation":[1,0,0],"extras":{{"model":"oak"}},"extensions":{{"EXT_other":{{"kept":7}}}}}}],)"
+                                        R"("scenes":[{{"nodes":[0]}}],"extensionsUsed":["EXT_other"])",
+                                        trunk, crown));
+        }
+
+        /// A tube weighted to the lower joint below the middle and to the upper one above it
+        Vector<uint8_t> SkinnedTube() {
+            const Geometry tube = Trunk();
+            Vector<uint8_t> joints;
+            Vector<float> weights;
+            for (size_t i = 0; i < tube.positions.size() / 3; ++i) {
+                joints.push_back(tube.positions[3 * i + 1] > 1.0f ? 1 : 0);
+                for (size_t slot = 1; slot < kInfluencesPerVertex; ++slot) {
+                    joints.push_back(0);
+                }
+                for (size_t slot = 0; slot < kInfluencesPerVertex; ++slot) {
+                    weights.push_back(slot == 0 ? 1.0f : 0.0f);
+                }
+            }
+            GlbBuilder builder;
+            const uint32_t jointAccessor = builder.Accessor<uint8_t>("VEC4", Span<const uint8_t>(joints.data(), joints.size()));
+            const uint32_t weightAccessor = builder.Accessor<float>("VEC4", Span<const float>(weights.data(), weights.size()));
+            const String primitive = tube.Primitive(builder, 0, Format(R"(,"JOINTS_0":{},"WEIGHTS_0":{})", jointAccessor, weightAccessor));
+            return builder.Build(Format(R"("materials":[{{}}],"meshes":[{{"primitives":[{}]}}],"skins":[{{"joints":[1,2]}}],)"
+                                        R"("nodes":[{{"mesh":0,"skin":0}},{{"name":"low","children":[2]}},{{"name":"high","translation":[0,1,0]}}])",
+                                        primitive));
+        }
+
+        Vector<uint8_t> Box() {
+            GlbBuilder builder;
+            const uint32_t positions = builder.Accessor<float>("VEC3", {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 1.f, 0.f, 1.f, 1.f, 1.f, 1.f, 0.f, 1.f, 1.f});
+            const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7});
+            return builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", positions, indices));
+        }
+
+        std::expected<ModelLodFile, String> Make(const Vector<uint8_t>& file, const ModelLodSettings& settings = {}) {
+            return MakeModelLods({file.data(), file.size()}, settings);
+        }
+
+        ModelData Import(const Vector<uint8_t>& file) {
+            return Require(ImportGlb({file.data(), file.size()}));
+        }
+
+        void ExpectRefused(const Vector<uint8_t>& file, const ModelLodSettings& settings, StringView why) {
+            const std::expected<ModelLodFile, String> made = Make(file, settings);
+            ASSERT_FALSE(made.has_value()) << String(why).c_str();
+            EXPECT_TRUE(Contains(made.error(), why)) << made.error().c_str();
+        }
+
+        void ExpectSamePrimitive(const ModelPrimitive& expected, const ModelPrimitive& actual) {
+            EXPECT_EQ(expected.material, actual.material);
+            ASSERT_EQ(expected.mesh.vertices.size(), actual.mesh.vertices.size());
+            EXPECT_EQ(std::memcmp(expected.mesh.vertices.data(), actual.mesh.vertices.data(), expected.mesh.vertices.size() * sizeof(Vertex3D)), 0);
+            EXPECT_EQ(expected.mesh.indices, actual.mesh.indices);
+        }
+
+    }  // namespace
+
+    TEST(GltfLodWriterTest, ATreeGetsThreeLevelsAndTheRestOfTheFileStays) {
+        const Vector<uint8_t> source = Tree();
+        const ModelData before = Import(source);
+
+        const ModelLodFile made = Require(Make(source));
+
+        ASSERT_EQ(made.levels.size(), 3u);
+        constexpr size_t kTriangles = kTrunkTriangles + kCrownTriangles;
+        EXPECT_EQ(made.levels[0].triangles, kTriangles);
+        EXPECT_NEAR(static_cast<double>(made.levels[1].triangles), 0.4 * kTriangles, 0.05 * kTriangles);
+        EXPECT_NEAR(static_cast<double>(made.levels[2].triangles), 0.16 * kTriangles, 0.05 * kTriangles);
+        EXPECT_FLOAT_EQ(made.levels[0].screenSize, 0.25f);
+        EXPECT_FLOAT_EQ(made.levels[1].screenSize, 0.125f);
+        EXPECT_FLOAT_EQ(made.levels[2].screenSize, 0.0f);
+        EXPECT_TRUE(made.warnings.empty());
+
+        const ModelData after = Import(made.bytes);
+        EXPECT_EQ(after.warnings, before.warnings);
+        ASSERT_EQ(after.materials.size(), before.materials.size());
+        ASSERT_EQ(after.meshes.size(), 3u);
+        ASSERT_EQ(after.lods.size(), 1u);
+        for (size_t mesh = 0; mesh < after.meshes.size(); ++mesh) {
+            ASSERT_EQ(after.meshes[mesh].primitives.size(), 2u);
+            for (size_t i = 0; i < 2; ++i) {
+                EXPECT_EQ(after.meshes[mesh].primitives[i].material, before.meshes[0].primitives[i].material);
+            }
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            ExpectSamePrimitive(before.meshes[0].primitives[i], after.meshes[0].primitives[i]);
+            // A level holds only the vertices it draws
+            EXPECT_LT(after.meshes[2].primitives[i].mesh.vertices.size(), before.meshes[0].primitives[i].mesh.vertices.size());
+        }
+        for (const uint32_t level : after.lods[0].levels) {
+            EXPECT_FLOAT_EQ(after.nodes[level].rest.translation.x, 1.0f);
+        }
+
+        JsonTape tape;
+        const auto chunks = SplitGlb({made.bytes.data(), made.bytes.size()});
+        ASSERT_TRUE(chunks.has_value());
+        ASSERT_TRUE(tape.Parse(chunks->json).has_value());
+        const JsonView document(tape, 0);
+        const JsonView node = *document.Find("nodes")->Items().begin();
+        EXPECT_TRUE(node.Find("extensions")->Find("EXT_other").has_value());
+        EXPECT_TRUE(node.Find("extras")->Find("model")->TextEquals("oak"));
+        EXPECT_FALSE(document.Find("extensionsRequired").has_value());
+        EXPECT_EQ(document.Find("extensionsUsed")->Size(), 2u);
+    }
+
+    TEST(GltfLodWriterTest, EveryLevelOfASkinnedModelKeepsTheSkinAndTheWeights) {
+        const ModelLodFile made = Require(Make(SkinnedTube()));
+
+        const ModelData after = Import(made.bytes);
+        ASSERT_EQ(after.lods.size(), 1u);
+        ASSERT_EQ(after.lods[0].levels.size(), 2u);
+        for (const uint32_t level : after.lods[0].levels) {
+            ASSERT_EQ(after.nodes[level].skin, Optional<uint32_t>{0});
+            const ModelPrimitive& primitive = after.meshes[*after.nodes[level].mesh].primitives.front();
+            ASSERT_EQ(primitive.influences.size(), primitive.mesh.vertices.size());
+            for (size_t i = 0; i < primitive.influences.size(); ++i) {
+                EXPECT_EQ(primitive.influences[i].joints[0], primitive.mesh.vertices[i].position.y > 1.0f ? 1 : 0);
+                EXPECT_FLOAT_EQ(primitive.influences[i].weights[0], 1.0f);
+            }
+        }
+    }
+
+    TEST(GltfLodWriterTest, AListThatIsGivenSetsTheNumberOfLevels) {
+        const ModelLodFile fromRatios = Require(Make(Tree(), {.ratios = {0.5f}}));
+        ASSERT_EQ(fromRatios.levels.size(), 2u);
+        EXPECT_FLOAT_EQ(fromRatios.levels[0].screenSize, 0.25f);
+        EXPECT_FLOAT_EQ(fromRatios.levels[1].screenSize, 0.0f);
+
+        const ModelLodFile fromSizes = Require(Make(Tree(), {.screenSizes = {0.5f, 0.2f, 0.1f, 0.05f}}));
+        ASSERT_EQ(fromSizes.levels.size(), 4u);
+        EXPECT_FLOAT_EQ(fromSizes.levels[3].screenSize, 0.05f);
+    }
+
+    TEST(GltfLodWriterTest, SettingsOutOfRangeOrThatDisagreeAreRefused) {
+        const Vector<uint8_t> tree = Tree();
+        ExpectRefused(tree, {.levels = 0}, "1 to 6");
+        ExpectRefused(tree, {.levels = kMaxModelLodLevels + 1}, "1 to 6");
+        ExpectRefused(tree, {.levels = 3, .ratios = {0.4f}}, "1 ratios for 3 levels");
+        ExpectRefused(tree, {.ratios = {0.4f}, .screenSizes = {0.3f, 0.2f, 0.1f}}, "3 screen sizes for 2 levels");
+        ExpectRefused(tree, {.ratios = {1.0f}}, "ratios");
+        ExpectRefused(tree, {.ratios = {0.4f, 0.4f}}, "ratios");
+        ExpectRefused(tree, {.screenSizes = {0.1f, 0.2f}}, "screen sizes");
+        ExpectRefused(tree, {.screenSizes = {0.1f, -0.1f}}, "screen sizes");
+    }
+
+    TEST(GltfLodWriterTest, AModelWithNothingToSimplifyIsRefused) {
+        ExpectRefused(Box(), {}, "nothing to simplify");
+    }
+
+}  // namespace BECore::Tests

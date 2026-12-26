@@ -22,6 +22,21 @@ namespace BECore {
             return value;
         }
 
+        void AppendWord(Vector<uint8_t>& out, size_t value) {
+            const uint32_t word = static_cast<uint32_t>(value);
+            const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&word);
+            out.insert(out.end(), bytes, bytes + sizeof(word));
+        }
+
+        void AppendChunk(Vector<uint8_t>& out, uint32_t type, const void* data, size_t size, uint8_t padding) {
+            const size_t padded = (size + kWordSize - 1) / kWordSize * kWordSize;
+            AppendWord(out, padded);
+            AppendWord(out, type);
+            const uint8_t* bytes = static_cast<const uint8_t*>(data);
+            out.insert(out.end(), bytes, bytes + size);
+            out.resize(out.size() + (padded - size), padding);
+        }
+
     }  // namespace
 
     std::expected<GlbChunks, String> SplitGlb(Span<const uint8_t> bytes) {
@@ -54,6 +69,7 @@ namespace BECore {
                 return std::unexpected(String("a chunk runs past the end of the file"));
             }
             const Span<const uint8_t> data(bytes.data() + offset, size);
+            const Span<const uint8_t> chunk(bytes.data() + offset - kChunkHeaderSize, kChunkHeaderSize + size);
             offset += size;
 
             if (!hasJson) {
@@ -70,12 +86,31 @@ namespace BECore {
                 }
                 chunks.binary = data;
                 hasBinary = true;
+            } else {
+                chunks.others.push_back(chunk);
             }
         }
         if (!hasJson) {
             return std::unexpected(String("the file has no JSON chunk"));
         }
         return chunks;
+    }
+
+    Vector<uint8_t> JoinGlb(const GlbChunks& chunks) {
+        Vector<uint8_t> file;
+        AppendWord(file, kGlbMagic);
+        AppendWord(file, kGlbVersion);
+        AppendWord(file, 0);  // the length, known at the end
+        AppendChunk(file, kJsonChunk, chunks.json.data(), chunks.json.size(), ' ');
+        if (!chunks.binary.empty()) {
+            AppendChunk(file, kBinaryChunk, chunks.binary.data(), chunks.binary.size(), 0);
+        }
+        for (const Span<const uint8_t> other : chunks.others) {
+            file.insert(file.end(), other.begin(), other.end());
+        }
+        const uint32_t length = static_cast<uint32_t>(file.size());
+        std::memcpy(file.data() + 2 * kWordSize, &length, sizeof(length));
+        return file;
     }
 
 }  // namespace BECore

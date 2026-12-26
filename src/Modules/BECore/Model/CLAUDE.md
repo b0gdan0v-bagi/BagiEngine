@@ -21,7 +21,7 @@ A model or layout file is content from anywhere: a bad one is a refusal with a s
 | `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp`, collision parts in `GltfCollision.cpp` |
 | `ModelImpostor.h` | `BakeModelImpostor()`: a flat picture of a model and its card ("Flat picture") |
 | `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
-| `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
+| `GlbContainer.h` | Splits the file into its JSON and BIN chunks and joins them again; a chunk of an unknown type is not read |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
 | `GltfAccessor.h` | `GltfBuffers` over the BIN chunk. An accessor is opened only when every element lies inside its view; its reads then check no bounds, and copy bytes (a file need not align them) |
 

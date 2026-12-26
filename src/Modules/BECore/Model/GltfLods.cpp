@@ -6,8 +6,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kCoverageKey = "MSFT_screencoverage";
-
         /// What the file says of one node with levels, before it is known which nodes are levels
         struct NodeLevels {
             uint32_t source = 0;  ///< the node's index in the file
@@ -21,15 +19,15 @@ namespace BECore {
             if (!extras || !extras->IsObject()) {
                 return Optional<Vector<float>>{};
             }
-            const Optional<JsonView> coverage = extras->Find(kCoverageKey);
+            const Optional<JsonView> coverage = extras->Find(kGltfCoverageKey);
             if (!coverage) {
                 return Optional<Vector<float>>{};
             }
             if (!coverage->IsArray()) {
-                return std::unexpected(Format("'{}' is not an array", kCoverageKey));
+                return std::unexpected(Format("'{}' is not an array", kGltfCoverageKey));
             }
             Vector<float> sizes(coverage->Size());
-            if (const auto read = GltfJson::FindFloats(*extras, kCoverageKey, sizes); !read) {
+            if (const auto read = GltfJson::FindFloats(*extras, kGltfCoverageKey, sizes); !read) {
                 return std::unexpected(read.error());
             }
             return Optional<Vector<float>>{std::move(sizes)};
