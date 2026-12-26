@@ -1,4 +1,7 @@
-"""Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_app_control_tests`).
+"""Control smoke test of BagiStress (the ctest entries BagiStressControlSmoke and BagiStressControlSmoke.<backend>, `be_add_app_control_tests`).
+
+`--part` runs one of them: `headless` (the headless scenarios and the editor cycle) or a GPU backend (its hidden-window scenarios; 77
+when the machine has none of them). Without it everything runs.
 
 Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9, vegetation 500, terrain 9), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
@@ -38,7 +41,9 @@ from schema_to_xsd import Binding, check_files, convert_config_dir, find_xmllint
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_scene_methods, check_window_control, expect_error, take_screenshot  # noqa: E402
 
 STATUS_STARTUP_TIMEOUT = 30.0
-SHUTDOWN_TIMEOUT = 15.0
+# The start of the line that keeps a skip from failing a full run (tools/alltests/CLAUDE.md): the product is there
+UNAVAILABLE_SKIP = "SKIPPED: not available on this machine"
+SHUTDOWN_TIMEOUT = 60.0  # above what load alone takes to exit; a hang is still killed, and its threads printed
 STEADY_FRAMES = 6  # a window of frames of an unchanged scene
 SETTLE_FRAMES = 3  # a change made through the control API reaches the scene in the next frame; one more for the scene switch
 MIN_SHOT_COLORS = 3  # a picture of a scene is not flat: a background and at least two more colours
@@ -890,8 +895,8 @@ def scenario_editor_cycle(exe: Path) -> None:
                 return
             check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
             drive_editor_cycle(session, overlay, scene_hash)
-            code = session.quit().get("exitCode")
-            check(code == 0, f"the game exited with code {code} after quit")
+            code = session.quit(SHUTDOWN_TIMEOUT).get("exitCode")
+            check(code == 0, session.finished_app.exit_report("the game"))
             problems = session.log_problems()
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
     except (SessionError, ControlError, ConnectionClosed, OSError, KeyError) as error:
@@ -950,6 +955,10 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
 ]
 
 
+HEADLESS_PART = "headless"
+GPU_BACKENDS = list(dict.fromkeys(backend for _, backend, _, _ in GPU_SCENARIOS))
+
+
 # What the log of a headless scenario holds exactly once. These lines are below Warning, which `log_since` does not answer
 NO_3D_LINES = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,)}
 
@@ -1001,7 +1010,7 @@ def play(
                 except (OSError, ConnectionClosed):
                     pass
             code = process.stop(SHUTDOWN_TIMEOUT)
-            check(code == 0, f"the game exited with code {code} after quit")
+            check(code == 0, process.exit_report("the game"))
             problems = [line for line in process.log_problems() if not any(text in line for text in tolerated)]
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
             log_lines = process.log_path.read_text(errors="replace").splitlines()
@@ -1009,7 +1018,7 @@ def play(
                 count = sum(text in line for line in log_lines)
                 check(count == 1, f"the game's log holds '{text}' in {count} lines, not one")
         except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
-            raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
+            raise SmokeFailure(f"{type(error).__name__}: {error}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)
 
@@ -1032,6 +1041,7 @@ def main() -> int:
     parser.add_argument("--exe", type=Path, help="the BagiStress executable (or --preset)")
     parser.add_argument("--preset", help="the CMake preset that built it: the executable is build/<preset>/bin/BagiStress")
     parser.add_argument("--port", type=int, default=0, help="control port (default: a free one for every run)")
+    parser.add_argument("--part", choices=[HEADLESS_PART, *GPU_BACKENDS], help="run only this part (default: all)")
     args = parser.parse_args()
     if (args.exe is None) == (args.preset is None):
         parser.error("give the executable either as --exe or as --preset")
@@ -1040,6 +1050,33 @@ def main() -> int:
         print(f"SKIPPED: {exe} does not exist")
         return EXIT_SKIPPED
     exe = exe.resolve()
+    if args.part in (None, HEADLESS_PART) and not run_headless(exe, args.port):
+        return EXIT_FAILED
+    ran = 0
+    for name, backend, scene_flags, scenario in GPU_SCENARIOS:
+        if args.part not in (None, backend):
+            continue
+        print(f"{name}: running", flush=True)
+        flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
+        is_editor = scenario is scenario_gpu_editor
+        try:
+            with temporary_editor_directory() if is_editor else contextlib.nullcontext():
+                play_with_retry(exe, flags, scenario, args.port, name, (NO_EDITOR_WARNING,) if is_editor else (), headless=False)
+            ran += 1
+        except BackendUnavailable as error:
+            print(f"SKIPPED ({name}): {error}")
+        except SmokeFailure as error:
+            print(f"FAILED ({name}): {error}")
+            return EXIT_FAILED
+    if args.part in GPU_BACKENDS and not ran:
+        print(f"{UNAVAILABLE_SKIP}: the {args.part} backend")
+        return EXIT_SKIPPED
+    print("PASSED")
+    return EXIT_PASSED
+
+
+def run_headless(exe: Path, port: int) -> bool:
+    """The headless scenarios and the editor cycle; False after printing the first failure."""
     for name, flags, scenario in SCENARIOS:
         print(f"{name}: running", flush=True)
         is_editor = scenario is scenario_editor
@@ -1051,30 +1088,17 @@ def main() -> int:
                     flags = [*flags, f"{CONTENT_OVERLAY_FLAG}{overlay}"]
                     scenario = functools.partial(scenario, exe=exe, overlay=overlay)
                 tolerated = (NO_EDITOR_WARNING,) if is_editor else ()
-                play_with_retry(exe, flags, scenario, args.port, name, tolerated, said_once=NO_3D_LINES.get(scenario, ()))
+                play_with_retry(exe, flags, scenario, port, name, tolerated, said_once=NO_3D_LINES.get(scenario, ()))
         except SmokeFailure as error:
             print(f"FAILED ({name}): {error}")
-            return EXIT_FAILED
+            return False
     print("editor cycle: running", flush=True)
     try:
         scenario_editor_cycle(exe)
     except SmokeFailure as error:
         print(f"FAILED (editor cycle): {error}")
-        return EXIT_FAILED
-    for name, backend, scene_flags, scenario in GPU_SCENARIOS:
-        print(f"{name}: running", flush=True)
-        flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
-        is_editor = scenario is scenario_gpu_editor
-        try:
-            with temporary_editor_directory() if is_editor else contextlib.nullcontext():
-                play_with_retry(exe, flags, scenario, args.port, name, (NO_EDITOR_WARNING,) if is_editor else (), headless=False)
-        except BackendUnavailable as error:
-            print(f"SKIPPED ({name}): {error}")
-        except SmokeFailure as error:
-            print(f"FAILED ({name}): {error}")
-            return EXIT_FAILED
-    print("PASSED")
-    return EXIT_PASSED
+        return False
+    return True
 
 
 if __name__ == "__main__":

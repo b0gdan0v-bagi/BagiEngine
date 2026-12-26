@@ -43,7 +43,7 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 ## Checking by hand
 
-`BagiStressControlSmoke` draws in hidden windows, unvalidated. Run `BagiStress` (or an app) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
+`BagiStressControlSmoke.vulkan` draws in hidden windows, unvalidated. Run `BagiStress` (or an app) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
 
 - Maximize, restore, minimize and drag-resize (slowly and fast, both axes): the picture refills the window with no stretch, no frozen frame, no validation errors, no CPU spin while minimized, no crash on exit.
 - GPU time: on `BagiStress --control --hidden-window --backend=vulkan`, `frame_stats` has `gpuMs` above 0 in frames with a value, growing with `--stress-count`; a vsynced trivial scene stays far below the frame period.

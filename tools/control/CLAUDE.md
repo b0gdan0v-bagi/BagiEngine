@@ -70,6 +70,10 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 `free_port()` binds port 0 and releases it, so another process may take the number first. `play_with_retry` replays once on a new port when the log holds `cannot listen on 127.0.0.1:` (`PortTaken`); other failures and a hand-given `--port` are not retried. In ctest the `bagi_control_smoke` lock keeps two smoke tests apart. A smoke whose executable does not exist exits 77, which ctest reads as skipped; the frame benchmarks of `tools/perf` follow the same convention.
 
+## An app that does not exit
+
+`AppProcess.stop` with a limit above 0 reads the threads of an app that overran it, then kills it; `exit_report` tells that kill from an exit code of the app's own (on Windows a kill leaves code 1) and carries the stacks. The walker is `process_stacks.py`, also run by hand on a pid. It is a process of its own, so that walking a broken app cannot take the caller with it. A Vulkan app on a loaded Windows machine may be slow to exit through no fault of its own, with its main thread in `vkDestroyInstance` or already ending with no stacks left to read: look first for the implicit layer of another program (OBS's capture hook; `DISABLE_VULKAN_OBS_CAPTURE=1` keeps it out).
+
 ## The MCP server
 
 `bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_app(project=<dir>)` opens it; only this server has both. An app `AppSession` launches keeps to the test values of `bagi.store` (`BECore/Save/CLAUDE.md`, "The script store"), and an editor it opens in a real window gets an editor folder of the session (`BAGI_EDITOR_DIR`), not the person's. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
