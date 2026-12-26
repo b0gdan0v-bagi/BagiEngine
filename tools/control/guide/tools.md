@@ -494,20 +494,21 @@ The content files of the app by kind: `{assets: [{kind, path, sprites?}], total,
 
 Copies a picture, sound, font, model or height map of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
-- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` (a height map) is `n x n` 16-bit samples with `n = 2^m + 1` from 3 to 4097 (`width` and `height` answer `n`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.r16` height map is `n x n` 16-bit samples, `n = 2^m + 1` up to 4097 (answered as `width`, `height`), a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
 - `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models` or `assets/terrain` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
 - `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
-- It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
+- `heightMap: true`: writes a square 16-bit grayscale PNG of such a side `n` as a `.r16`, values kept, top row the -Z edge; another depth, colour or size is `unsupported_asset`.
+- It never replaces a file; a failed call changes nothing. A field takes the answered `path` (`scene_set`, `doc_set`), never a path of this machine: `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_make
 <!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
 
-Makes a simple picture or sound and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder or a plain shape or blip; real art and sound are a file of the person's or their Generate panel.
+Makes a simple picture, sound or flat height map and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder, a plain shape or blip, or ground to shape; real art and sound are a file of the person's or their Generate panel.
 
-- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV.
-- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. A param of the other sort is `invalid_params`.
-- `name`, `folder` (`assets/textures` or `assets/sounds` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
+- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV; `heightmap` writes a `.r16` of sample 0, the lowest height.
+- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. Of a height map: `size`, the samples a side, `2^m + 1` from 3 to 4097, default 257. A param of another sort is `invalid_params`.
+- `name`, `folder` (`assets/textures`, `assets/sounds` or `assets/terrain` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
 - Errors: `invalid_params`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## asset_delete

@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Terrain/HeightField.h>
 #include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
@@ -19,6 +20,8 @@ namespace BECore {
     namespace {
 
         constexpr StringView kAssetsMount = "assets";
+        constexpr StringView kPngExtension = ".png";
+        constexpr StringView kHeightMapExtension = ".r16";
         constexpr StringView kScriptExtensions[] = {kScriptExtension, ".lua"};
 
         /// The first bytes of the font files the engine loads
@@ -141,6 +144,33 @@ namespace BECore {
             }
         }
 
+        struct HeightMapOfPicture {
+            Vector<uint8_t> bytes;  ///< of the `.r16` file
+            uint32_t side = 0;
+        };
+
+        /// The height map of the 16-bit grayscale PNG @p bytes: its samples row by row from the top, little-endian
+        std::expected<HeightMapOfPicture, AssetImportError> ConvertToHeightMap(StringView source, Span<const uint8_t> bytes) {
+            const String shown = ShownClientText(PathFilename(source));
+            const auto refuse = [&shown](StringView why) { return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' makes no height map: {}", shown, why)); };
+            const auto image = DecodeGray16Png(bytes, kMaxHeightFieldSide);
+            if (!image) {
+                return refuse(image.error());
+            }
+            if (image->width != image->height || !IsHeightFieldSide(image->width)) {
+                return refuse(Format("the picture is {}x{}, not a square with a side of 2^m + 1 from {} to {}", image->width, image->height, kMinHeightFieldSide, kMaxHeightFieldSide));
+            }
+
+            HeightMapOfPicture map;
+            map.side = image->width;
+            map.bytes.reserve(image->samples.size() * sizeof(uint16_t));
+            for (const uint16_t sample : image->samples) {
+                map.bytes.push_back(static_cast<uint8_t>(sample & 0xFF));
+                map.bytes.push_back(static_cast<uint8_t>(sample >> 8));
+            }
+            return map;
+        }
+
         /// A link on the way from the folder of the mount down to the target would lead the write to wherever it points
         bool IsReachedThroughLink(const Path& target, const Path& mountRoot) {
             for (Path step = target.Parent(); step != mountRoot && !step.Empty() && step.IsUnder(mountRoot); step = step.Parent()) {
@@ -253,10 +283,17 @@ namespace BECore {
             return std::unexpected(found.error());
         }
 
-        const String extension = AsciiText::ToLowerString(PathExtension(source));
-        const AssetKind kind = AssetKindOfName(source);
+        String extension = AsciiText::ToLowerString(PathExtension(source));
+        AssetKind kind = AssetKindOfName(source);
         if (!IsImportedKind(kind)) {
             return Refuse(AssetImportCode::UnsupportedAsset, UnsupportedSentence(source, extension, kind));
+        }
+        const bool converted = request.heightMap && extension == kPngExtension;
+        if (converted) {
+            kind = AssetKind::HeightMap;
+            extension = String(kHeightMapExtension);
+        } else if (request.heightMap && kind != AssetKind::HeightMap) {
+            return Refuse(AssetImportCode::InvalidParams, Format("'heightMap' turns a 16-bit grayscale {} into a height map, and '{}' is none", kPngExtension, ShownClientText(PathFilename(source))));
         }
 
         const StringView stem = request.name.empty() ? StringView(PathStem(PathFilename(source))) : StringView(request.name);
@@ -269,7 +306,17 @@ namespace BECore {
         if (!bytes) {
             return std::unexpected(std::move(bytes.error()));
         }
-        auto judged = JudgeContent(kind, Path(source), {bytes->data(), bytes->size()});
+        std::expected<Judged, AssetImportError> judged = Judged{};
+        if (converted) {
+            auto map = ConvertToHeightMap(source, {bytes->data(), bytes->size()});
+            if (!map) {
+                return std::unexpected(std::move(map.error()));
+            }
+            *bytes = std::move(map->bytes);
+            judged = Judged{map->side, map->side};
+        } else {
+            judged = JudgeContent(kind, Path(source), {bytes->data(), bytes->size()});
+        }
         if (!judged) {
             return std::unexpected(judged.error());
         }

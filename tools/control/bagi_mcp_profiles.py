@@ -292,13 +292,14 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
 
     @reports_refusals
-    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
+    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None, height_map: bool | None = None) -> dict[str, Any]:
         """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
-        the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.
+        the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. Never replaces a file. `path` is what a field
+        takes; a field never takes a path of this machine.
         """
-        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite, heightMap=height_map))
 
     @reports_refusals
     def asset_make(
@@ -311,10 +312,10 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         folder: str | None = None,
         sprite: str | None = None,
     ) -> dict[str, Any]:
-        """Draws a simple picture (PNG) or synthesizes a simple sound (16-bit mono WAV) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+        """Draws a simple picture (PNG), synthesizes a simple sound (16-bit mono WAV) or writes a flat height map (.r16) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         kind: circle, ring, square, rounded, triangle or star (a picture: color "#RRGGBB" or "#RRGGBBAA", size 8 to 1024 pixels); beep, hit or coin (a sound: pitch 40 to 8000 Hz,
-        seconds 0.02 to 5). name: the file name without its extension. Never replaces a file.
+        seconds 0.02 to 5); heightmap (a .r16 of the lowest height: size samples a side, 2^m + 1 from 3 to 4097, default 257). name: the file name without its extension. Never replaces a file.
         """
         return call("asset_make", bagi_mcp.given(kind=kind, name=name, color=color, size=size, pitch=pitch, seconds=seconds, folder=folder, sprite=sprite))
 

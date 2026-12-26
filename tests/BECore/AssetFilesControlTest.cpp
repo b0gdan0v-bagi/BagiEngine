@@ -10,6 +10,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
+#include <Common/PngBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -484,6 +485,25 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","size":16})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","pitch":"high"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("asset_make", R"({"kind":"beep"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(AssetFilesControlTest, AHeightMapIsMadeFlatAndImportedFromASixteenBitPicture) {
+        const Vector<uint8_t> black(size_t{5} * 5 * 2, 0);
+        const String picture = Source("ridge.png", BuildPng(5, 5, 16, kPngGray, {black.data(), black.size()}));
+
+        const ControlReply made = Call("asset_make", R"({"kind":"heightmap","name":"ground","size":5})");
+        const ControlReply imported = Call("asset_import", Params(picture, R"("heightMap":true)"));
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "path"), "assets/terrain/ground.r16");
+        EXPECT_EQ(StringOf(made.Result(), "kind"), "HeightMap");
+        EXPECT_EQ(IntOf(made.Result(), "width"), 5);
+        EXPECT_EQ(StringOf(imported.Result(), "path"), "assets/terrain/ridge.r16");
+        EXPECT_EQ(StringOf(imported.Result(), "kind"), "HeightMap");
+        EXPECT_EQ(Call("asset_import", Params(picture, R"("name":"b","heightMap":"yes")")).ErrorCode(), "invalid_params");
+        // Without the flag a picture stays a picture
+        EXPECT_EQ(StringOf(Call("asset_import", Params(picture)).Result(), "path"), "assets/textures/ridge.png");
     }
 
     TEST_F(AssetFilesControlTest, TheMethodsAreDescribedAndGoWithTheWidget) {

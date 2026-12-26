@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Terrain/HeightField.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
@@ -35,6 +36,7 @@ namespace BECore {
         constexpr StringView kLimitKey = "limit";
         constexpr StringView kSourceKey = "source";
         constexpr StringView kSpriteKey = "sprite";
+        constexpr StringView kHeightMapKey = "heightMap";
         constexpr StringView kPathKey = "path";
         constexpr StringView kColorKey = "color";
         constexpr StringView kSizeKey = "size";
@@ -181,7 +183,7 @@ namespace BECore {
         }
 
         void HandleImport(ControlCall& call, AssetInspectorWidget& widget) {
-            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey};
+            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey, kHeightMapKey};
             if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
                 call.Fail(*refused);
                 return;
@@ -197,6 +199,14 @@ namespace BECore {
             if (const Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads)) {
                 call.Fail(*refused);
                 return;
+            }
+            if (const Optional<JsonView> heightMap = FindParam(call.Params(), kHeightMapKey); heightMap && !heightMap->IsNull()) {
+                const Optional<bool> value = GetParamBool(call.Params(), kHeightMapKey);
+                if (!value) {
+                    call.Fail(kInvalidParams, "'heightMap' must be a boolean");
+                    return;
+                }
+                request.heightMap = *value;
             }
 
             WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return ImportAsset(widget.GetHost().Files(), request, services); });
@@ -400,14 +410,18 @@ namespace BECore {
                                 {{"source", "string", true, "The absolute path of an existing file on this machine"},
                                  {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds, models or terrain by the kind"},
                                  {"name", "string", false, "The new file's name without the extension; default the source's"},
-                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
-        service.DescribeMethod(kMakeMethod, {"Draws a simple picture (a PNG) or synthesizes a simple sound (a WAV) into the app's assets, answered as asset_import; never replaces a file",
-                                             {{"kind", "string", true, "circle, ring, square, rounded, triangle or star (a picture); beep, hit or coin (a sound)"},
+                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"},
+                                 {"heightMap", "boolean", false, "A 16-bit grayscale PNG with a side of 2^m + 1: written as a .r16 height map"}}});
+        service.DescribeMethod(kMakeMethod, {"Draws a simple picture (a PNG), synthesizes a simple sound (a WAV) or writes a flat height map (a .r16) into the app's assets, answered as asset_import; "
+                                             "never replaces a file",
+                                             {{"kind", "string", true, "circle, ring, square, rounded, triangle or star (a picture); beep, hit or coin (a sound); heightmap"},
                                               {"name", "string", true, "The new file's name without the extension"},
-                                              {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures or sounds by the kind"},
+                                              {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, sounds or terrain by the kind"},
                                               {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"},
                                               {"color", "string", false, "A picture only: #RRGGBB, #RRGGBBAA or r,g,b,a; default white"},
-                                              {"size", "integer", false, Format("A picture only: the side in pixels, {} to {}, default {}", kMinMakeSize, kMaxMakeSize, kDefaultMakeSize)},
+                                              {"size", "integer", false,
+                                               Format("A picture: the side in pixels, {} to {}, default {}; a height map: the samples a side, 2^m + 1 from {} to {}, default {}", kMinMakeSize,
+                                                      kMaxMakeSize, kDefaultMakeSize, kMinHeightFieldSide, kMaxHeightFieldSide, kDefaultMakeSamples)},
                                               {"pitch", "number", false, Format("A sound only: Hz, {} to {}", kMinMakePitch, kMaxMakePitch)},
                                               {"seconds", "number", false, Format("A sound only: its length, {} to {}", kMinMakeSeconds, kMaxMakeSeconds)}}});
         service.DescribeMethod(kDeleteMethod, {"Deletes a file of the app's assets for good, with no undo; refused while saved content or a script names it, while a document is unsaved, "

@@ -46,6 +46,8 @@ namespace BECore {
         String folder;  ///< virtual, `assets` or `assets/<part>/...`; default by the kind of the file
         String name;    ///< the new file's name without the extension; default the source's
         String sprite;  ///< a `TextureLibrary` entry for the picture (a picture only)
+        /// Turns a square grayscale PNG of 16 bits with a side of 2^m + 1 into a `.r16`, its top row the -Z edge; a `.r16` source is taken as it is
+        bool heightMap = false;
     };
 
     /// What `CheckAssetImport` decided: the whole import short of writing it

@@ -6,6 +6,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Terrain/TerrainShaping.h>
 #include <Common/GlbBuilder.h>
+#include <Common/PngBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -39,6 +40,22 @@ namespace BECore::Tests {
                                           extraPrimitives.empty() ? String() : Format(R"(,{{"attributes":{{"POSITION":{}}},{}}})", triangle, extraPrimitives));
             const Vector<uint8_t> bytes = glb.Build(members);
             return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+
+        /// A grayscale PNG of 16 bits of @p samples, row by row from the top
+        String GrayPng16(uint32_t width, uint32_t height, Span<const uint16_t> samples) {
+            Vector<uint8_t> rows;
+            for (const uint16_t sample : samples) {
+                rows.push_back(static_cast<uint8_t>(sample >> 8));
+                rows.push_back(static_cast<uint8_t>(sample & 0xFF));
+            }
+            return BuildPng(width, height, 16, kPngGray, {rows.data(), rows.size()});
+        }
+
+        /// A black PNG of @p width x @p height pixels of @p bytesPerPixel
+        String BlankPng(uint32_t width, uint32_t height, uint8_t bitDepth, uint8_t colorType, size_t bytesPerPixel) {
+            const Vector<uint8_t> rows(size_t{width} * height * bytesPerPixel, 0);
+            return BuildPng(width, height, bitDepth, colorType, {rows.data(), rows.size()});
         }
 
         /// What a save of the library writes: its sprites into the file the test reads back
@@ -360,6 +377,53 @@ namespace BECore::Tests {
         ExpectRefused(Request(Source("four.r16", String(32, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
         ExpectRefused(Request(Source("odd.r16", String(19, '\0'))), AssetImportCode::UnsupportedAsset, "2^m + 1");
         ExpectRefused(Request(Source("empty.r16", "")), AssetImportCode::UnsupportedAsset, "2^m + 1");
+    }
+
+    TEST_F(AssetImportTest, AGrayscalePngOfSixteenBitsBecomesAHeightMapOfTheSameValuesFromTheTopRow) {
+        const Array<uint16_t, 9> samples = {0x0000, 0x0001, 0x1234, 0x7FFF, 0x8000, 0xABCD, 0x00FF, 0xFF00, 0xFFFF};
+        AssetImportRequest request = Request(Source("hill.PNG", GrayPng16(3, 3, {samples.data(), samples.size()})));
+        request.heightMap = true;
+
+        const auto imported = Import(request);
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/hill.r16");
+        EXPECT_EQ(imported->kind, AssetKind::HeightMap);
+        EXPECT_EQ(imported->width, 3);
+        EXPECT_EQ(imported->bytes, 18);
+        // Little-endian, the first row of the picture first: the -Z edge
+        const Vector<uint8_t> expected = {0x00, 0x00, 0x01, 0x00, 0x34, 0x12, 0xFF, 0x7F, 0x00, 0x80, 0xCD, 0xAB, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF};
+        EXPECT_EQ(ReadFileBytes(InGame("assets/terrain/hill.r16")), expected);
+    }
+
+    TEST_F(AssetImportTest, APictureThatIsNoSquareSixteenBitGrayscaleOfAHeightFieldsSideMakesNoHeightMap) {
+        const auto refused = [this](StringView name, const String& bytes, AssetImportCode code, StringView part) {
+            AssetImportRequest request = Request(Source(name, bytes));
+            request.heightMap = true;
+            ExpectRefused(request, code, part);
+        };
+
+        refused("eight.png", BlankPng(3, 3, 8, kPngGray, 1), AssetImportCode::UnsupportedAsset, "8 bits");
+        refused("colour.png", BlankPng(3, 3, 16, kPngRgb, 6), AssetImportCode::UnsupportedAsset, "colour");
+        refused("alpha.png", BlankPng(3, 3, 16, kPngGrayAlpha, 4), AssetImportCode::UnsupportedAsset, "alpha");
+        refused("even.png", BlankPng(4, 4, 16, kPngGray, 2), AssetImportCode::UnsupportedAsset, "4x4");
+        refused("wide.png", BlankPng(5, 3, 16, kPngGray, 2), AssetImportCode::UnsupportedAsset, "5x3");
+        refused("text.png", "this is text", AssetImportCode::UnsupportedAsset, "no PNG");
+        refused("photo.jpg", "this is text", AssetImportCode::InvalidParams, "heightMap");
+        refused("boom.wav", "this is text", AssetImportCode::InvalidParams, "heightMap");
+    }
+
+    TEST_F(AssetImportTest, AHeightMapOfAPictureTakesNoSpriteAndAHeightMapSourceIsTakenAsItIs) {
+        AssetImportRequest withSprite = Request(Source("hill.png", BlankPng(3, 3, 16, kPngGray, 2)), {}, {}, "hill");
+        withSprite.heightMap = true;
+        ExpectRefused(withSprite, AssetImportCode::InvalidParams, "sprite");
+
+        AssetImportRequest map = Request(Source("flat.r16", String(18, '\0')));
+        map.heightMap = true;
+        const auto imported = Import(map);
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/terrain/flat.r16");
     }
 
     TEST_F(AssetImportTest, AModelIsImportedWithWhatTheEngineMakesOfIt) {

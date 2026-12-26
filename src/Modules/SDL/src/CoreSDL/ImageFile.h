@@ -23,6 +23,13 @@ namespace BECore {
         bool hasAlpha = true;  // false: the file has no alpha channel, so every pixel is opaque
     };
 
+    /// The samples of a grayscale picture of 16 bits, row by row from the top, so `samples.size() == width * height`
+    struct Gray16Image {
+        uint32_t width = 0;
+        uint32_t height = 0;
+        Vector<uint16_t> samples;
+    };
+
     /// Whether @p extension (with its dot, lower case, as IResourceLoader::CanLoad gets it) is a file type the texture loaders read: `.bmp .png .jpg .jpeg`
     [[nodiscard]] bool IsImageFileExtension(StringView extension);
 
@@ -41,6 +48,14 @@ namespace BECore {
      * sides of the header can hold. The error is a line for a log or a status text.
      */
     [[nodiscard]] std::expected<RgbaImage, String> DecodePngImage(Span<const uint8_t> bytes, uint32_t maxSide);
+
+    /**
+     * @brief Decodes a grayscale PNG of 16 bits held in memory, every value as the file has it
+     *
+     * A PNG of another depth, one with colour or alpha and another format are refused. A side above @p maxSide is refused before the samples are
+     * allocated. The error is a line for a log or a status text.
+     */
+    [[nodiscard]] std::expected<Gray16Image, String> DecodeGray16Png(Span<const uint8_t> bytes, uint32_t maxSide);
 
     /**
      * @brief Decodes a PNG or JPEG of a content file held in memory as straight RGBA: IRenderer::DecodeImage() of the GPU backends.

@@ -7,18 +7,20 @@
 #include <expected>
 
 /**
- * A simple picture or sound made from a few numbers and written into the app's `assets/` as an import writes one
+ * A simple picture, sound or flat height map made from a few numbers and written into the app's `assets/` as an import writes one
  * (`Widgets/AssetBrowser/CLAUDE.md`, "Making a file"). No ImGui and no `CoreManager`: every service is a parameter.
  */
 
 namespace BECore {
 
-    /// What can be made: the pictures first, the sounds from `Beep` on
-    CORE_ENUM(AssetMakeKind, uint8_t, Circle, Ring, Square, Rounded, Triangle, Star, Beep, Hit, Coin)
+    /// What can be made: the pictures first, then the sounds from `Beep` to `Coin`, then a flat height map
+    CORE_ENUM(AssetMakeKind, uint8_t, Circle, Ring, Square, Rounded, Triangle, Star, Beep, Hit, Coin, HeightMap)
 
     inline constexpr uint32_t kMinMakeSize = 8;
     inline constexpr uint32_t kMaxMakeSize = 1024;
     inline constexpr uint32_t kDefaultMakeSize = 128;
+    /// The samples a side of a made height map, which takes any side a height field has
+    inline constexpr uint32_t kDefaultMakeSamples = 257;
 
     inline constexpr double kMinMakePitch = 40.0;
     inline constexpr double kMaxMakePitch = 8000.0;
@@ -35,12 +37,12 @@ namespace BECore {
         String folder;
         String sprite;             ///< a picture only
         String color;              ///< a picture only, any form of `UIText::ParseColor`; default white
-        Optional<int64_t> size;    ///< a picture only: the side in pixels
+        Optional<int64_t> size;    ///< a picture: the side in pixels; a height map: the samples a side
         Optional<double> pitch;    ///< a sound only: Hz, the default depends on the kind
         Optional<double> seconds;  ///< a sound only, the default depends on the kind
     };
 
-    /// Whether @p kind is synthesized as a WAV; the other kinds are drawn as a PNG
+    /// Whether @p kind is synthesized as a WAV
     [[nodiscard]] bool IsSoundMake(AssetMakeKind kind);
 
     /// The pitch and the length of a sound of @p kind when the request gives none

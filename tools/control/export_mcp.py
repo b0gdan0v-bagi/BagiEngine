@@ -34,7 +34,7 @@ RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}, "drag_at": {"to_x": "toX", "to_y": "toY"}, "asset_import": {"height_map": "heightMap"}}
 # The text arguments the C++ server adds when the client gave none; the Python tool sends the same ones from its own code
 DEFAULTS = {"doc_list": {"scope": "app"}, "scene_pick": {"view": "viewport"}}
 

@@ -38,7 +38,7 @@ namespace BECore {
                 case AssetKind::Other:
                     return made("assets/[<folder>/]<name>", "a binary or unknown file is made by its own tool");
                 case AssetKind::HeightMap:
-                    return made("assets/[<folder>/]<name>.r16", "a height map is a binary file: asset_import copies one in");
+                    return made("assets/[<folder>/]<name>.r16", "a height map is a binary file: asset_make makes a flat one (kind heightmap), asset_import copies one in");
             }
             return std::nullopt;
         }

@@ -155,6 +155,53 @@ namespace BECore::Tests {
         EXPECT_EQ(entry->texturePath.ToStringView(), "assets/made/ball.png");
     }
 
+    TEST_F(AssetMakeTest, AHeightMapIsFlatAtTheLowestSampleOfTheAskedSide) {
+        AssetMakeRequest small = Request("HeightMap", "plain");
+        small.size = 65;
+
+        const auto made = Make(small);
+        const auto byDefault = Make(Request("heightmap", "wide"));
+
+        ASSERT_TRUE(made.has_value()) << made.error().message.c_str();
+        ASSERT_TRUE(byDefault.has_value()) << byDefault.error().message.c_str();
+        EXPECT_EQ(made->path, "assets/terrain/plain.r16");
+        EXPECT_EQ(made->kind, AssetKind::HeightMap);
+        EXPECT_EQ(made->width, 65);
+        EXPECT_EQ(made->height, 65);
+        EXPECT_EQ(ReadFileBytes(_dir / "assets/terrain/plain.r16"), Vector<uint8_t>(size_t{65} * 65 * 2, 0));
+        EXPECT_EQ(byDefault->width, kDefaultMakeSamples);
+        EXPECT_EQ(_saves, 0);
+    }
+
+    TEST_F(AssetMakeTest, AHeightMapTakesNoMemberOfAnotherSortAndOnlyASideOfAHeightField) {
+        const auto refusal = [this](const AssetMakeRequest& request) {
+            const auto made = Make(request);
+            return made ? String() : made.error().message;
+        };
+        const auto sized = [&refusal](int64_t size) {
+            AssetMakeRequest request = Request("heightmap", "a");
+            request.size = size;
+            return refusal(request);
+        };
+
+        for (const int64_t size : {int64_t{0}, int64_t{2}, int64_t{256}, int64_t{8193}, int64_t{-255}, (int64_t{1} << 32) + 3}) {
+            EXPECT_NE(sized(size).find("2^m + 1"), String::npos) << size;
+        }
+        AssetMakeRequest colored = Request("heightmap", "a");
+        colored.color = "#ffffff";
+        AssetMakeRequest sprited = Request("heightmap", "a");
+        sprited.sprite = "a";
+        AssetMakeRequest pitched = Request("heightmap", "a");
+        pitched.pitch = 440.0;
+        AssetMakeRequest timed = Request("heightmap", "a");
+        timed.seconds = 1.0;
+        EXPECT_NE(refusal(colored).find("'color'"), String::npos);
+        EXPECT_NE(refusal(sprited).find("'sprite'"), String::npos);
+        EXPECT_NE(refusal(pitched).find("'pitch'"), String::npos);
+        EXPECT_NE(refusal(timed).find("'seconds'"), String::npos);
+        EXPECT_FALSE(PathExists(_dir / "assets/terrain/a.r16"));
+    }
+
     TEST_F(AssetMakeTest, ARefusedRequestWritesNothing) {
         ASSERT_TRUE(Make(Request("circle", "taken")).has_value());
         const String before = ReadFile(_dir / "assets/textures/taken.png");

@@ -167,13 +167,13 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font, model or .r16 into assets/; never replaces a file; checks it.",
-        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: its sprite name"},
+        "Copies a picture, sound, font, model or .r16 into assets/; never replaces a file.",
+        {"source": "absolute path", "folder": "under assets/", "name": "without extension"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
     "asset_make": Text(
-        "Makes a simple PNG or WAV in assets/; never replaces a file.",
-        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin", "color": "#RRGGBB"},
+        "Makes a simple PNG, WAV or flat .r16 in assets/; never replaces a file.",
+        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin; heightmap", "color": "#RRGGBB"},
     ),
     "asset_delete": Text(
         "Deletes an assets/ file for good: only one you made or were told to remove.",
