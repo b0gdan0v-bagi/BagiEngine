@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxState.h>
 #include <cstdint>
 
 namespace BECore {
@@ -11,7 +12,7 @@ namespace BECore {
     class ArtInbox;
 
     /// The request in flight
-    CORE_ENUM(ArtInboxAsked, uint8_t, Nothing, List, Order, File)
+    CORE_ENUM(ArtInboxAsked, uint8_t, Nothing, List, Order, File, Look, Choice)
 
     /// Between two looks at the server's list while the panel of the inbox is open
     inline constexpr std::chrono::seconds kArtInboxListInterval{30};
@@ -32,9 +33,9 @@ namespace BECore {
     };
 
     /**
-     * @brief Takes into the project the done orders of the server of "My GPU machine" that are not there, whoever made them (the rules:
-     * Inbox/CLAUDE.md, "The server's orders"). Beside ArtGenGpuClient, with a transport of its own. Main thread only; nothing moves without
-     * Tick()
+     * @brief Takes into the project the done orders of the server of "My GPU machine" that are not there, whoever made them, and exchanges
+     * the choices of those that are (the rules: Inbox/CLAUDE.md, "The server's orders"). Beside ArtGenGpuClient, with a transport of its own.
+     * Main thread only; nothing moves without Tick()
      */
     class ArtInboxServer {
     public:
@@ -51,16 +52,21 @@ namespace BECore {
          */
         void Tick(ArtGenGpuClock::time_point now, StringView address, uint32_t signInStamp);
 
-        /// Asks for the list again at the next Tick(), also after a failure that is being waited out
+        /// Asks for the list again at the next Tick(), also after a failure that is being waited out, and for the choices of every order the
+        /// inbox holds, also of those the server turned away before
         void Refresh();
 
         /// Takes the files of the order @p id of Remote(), whatever project it is of; false when there is no such one
         [[nodiscard]] bool Get(StringView id);
 
-        /// While true the list is asked for again every kArtInboxListInterval
-        void SetPanelOpen(bool open) {
-            _panelOpen = open;
-        }
+        /// While true the list is asked for again every kArtInboxListInterval; opening asks for it and for the choices
+        void SetPanelOpen(bool open);
+
+        /// Asks for the choices of the server orders the inbox order @p order holds files of
+        void Look(StringView order);
+
+        /// The inbox order picked in the panel, empty: none. Looked at when it changes and with each list while the panel is open
+        void SetPicked(StringView order);
 
         /// Drops the request in flight, for an owner that stops ticking; a later Tick() asks again
         void Suspend() {
@@ -86,11 +92,17 @@ namespace BECore {
         }
 
     private:
+        /// What the `POST` in flight makes the server hold of one inbox order, noted only once it is taken
+        struct Sent {
+            String order;
+            Vector<ArtInboxWord> words;
+        };
+
         void FollowSignIn(StringView address);
         /// Forgets what was learnt from the server and asks for the list anew
         void Reset();
         void DropRequest();
-        void Send(ArtInboxAsked asked, ArtGenGpuContent content, String path);
+        void Send(ArtInboxAsked asked, ArtGenGpuContent content, String path, String body = {});
         [[nodiscard]] const ArtInboxRemoteOrder* NextOrder() const;
 
         void StartNext(ArtGenGpuClock::time_point now);
@@ -100,6 +112,21 @@ namespace BECore {
         void OnList(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now);
         void OnOrder(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now);
         void OnFile(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now);
+
+        /// Whether a variant of the inbox is a file of the order @p id
+        [[nodiscard]] bool Holds(StringView id) const;
+        /// The order @p id of the server joins those whose choices are asked for
+        void Queue(StringView id);
+        /// Queue() for an order the last list named done; else the list is asked for once, the order may be done since
+        void LookAt(StringView id);
+        /// LookAt() every order that holds a word the server is not known to hold
+        void LookAtPending();
+        /// Queues, of the orders the list named done and the inbox holds, those that are due; @p before is what the list named last time
+        void QueueListed(const Vector<String>& before);
+        void OnLook(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now);
+        void OnChoice(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now);
+        /// The choices of the order looked at are left alone until a refresh or a sign-in
+        void TurnAway(StringView why, ArtGenGpuClock::time_point now);
 
         /// The server answered as it should
         void Reached();
@@ -146,6 +173,22 @@ namespace BECore {
         uint32_t _fileAttempts = 0;
         uint32_t _skipped = 0;
         String _skipReason;
+
+        /// The ids the last list named done
+        Vector<String> _done;
+        /// The orders whose choices are due, in turn, the one of the request in flight (`_looked`) not among them
+        Vector<String> _sync;
+        String _looked;
+        Vector<Sent> _sent;
+        Vector<String> _turnedAway;
+        /// Orders with a word to send that no list named done, for which the list was asked once
+        Vector<String> _unlisted;
+        String _picked;
+        uint64_t _inboxVersion = 0;
+        /// The next list that answers queues every order, so no word is looked for before it
+        bool _everyWanted = true;
+        /// Looks and downloads take turns: a `refresh` asked again and again fills `_sync` anew each time and must starve no order
+        bool _lookedLast = false;
 
         String _notice;
         String _problem;

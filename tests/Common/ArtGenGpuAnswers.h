@@ -14,6 +14,8 @@ namespace BECore::Tests {
         String name;
         String bytes;
         int64_t seed = 0;
+        /// `chosen` or `rejected`; empty: undecided, so the answer holds no key
+        String choice;
     };
 
     inline String ArtGenGpuDigestOf(StringView bytes) {
@@ -44,6 +46,9 @@ namespace BECore::Tests {
             writer.Member("name", StringView(file.name));
             writer.Member("size", file.bytes.size());
             writer.Member("sha256", StringView(ArtGenGpuDigestOf(file.bytes)));
+            if (!file.choice.empty()) {
+                writer.Member("choice", StringView(file.choice));
+            }
             writer.Key("provenance");
             writer.BeginObject();
             writer.Member("seed", file.seed);

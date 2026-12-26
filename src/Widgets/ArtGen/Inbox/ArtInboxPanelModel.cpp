@@ -212,13 +212,17 @@ namespace BECore {
     }
 
     void ArtInboxPanelModel::RefreshPicked() {
-        const ArtInbox& inbox = GetSession().GetInbox();
+        ArtGenSession& session = GetSession();
+        const ArtInbox& inbox = session.GetInbox();
         ArtInboxPickedView& view = _view.picked;
         const ArtInboxOrder* order = _selected.empty() ? nullptr : inbox.Find(StringView(_selected));
         view.has = order != nullptr;
         view.canChoose = false;
         view.canReject = false;
         view.canUnmark = false;
+        if (ArtInboxServer* server = session.GetArtInboxServer()) {
+            server->SetPicked(order != nullptr ? StringView(_selected) : StringView());
+        }
         if (order == nullptr) {
             _selected.clear();
             _seed.reset();

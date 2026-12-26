@@ -762,6 +762,7 @@ namespace BECore {
         if (const auto noted = _inbox.NotePicked(set, job, seed); !noted) {
             LOG_WARNING("Art inbox: the pick of the job '{}' is not noted: {}", job, noted.error());
         }
+        AskGpuFrame();  // the server's reader sends it
     }
 
     ArtGenSetEdit ArtGenSession::PickVariant(StringView setName, StringView jobName, int64_t seed, ArtGenSwitch* write) {

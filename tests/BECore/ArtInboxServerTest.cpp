@@ -90,11 +90,13 @@ namespace BECore::Tests {
                 _server->Answer(ArtGenGpuMethod::Get, kArtGenGpuOrdersPath, 200, ListAnswer(rows));
             }
 
-            /// A done order of the pictures @p names, whose bytes are their names
-            void Order(StringView id, const Vector<String>& names) {
+            /// A done order of the pictures @p names, whose bytes are their names and whose seeds count from 1; @p choices are the server's
+            /// words of the first ones
+            void Order(StringView id, const Vector<String>& names, const Vector<String>& choices = {}) {
                 Vector<ArtGenGpuMadeFile> files;
                 for (const String& name : names) {
-                    files.push_back({name, name, static_cast<int64_t>(files.size()) + 1});
+                    const String choice = files.size() < choices.size() ? choices[files.size()] : String();
+                    files.push_back({name, name, static_cast<int64_t>(files.size()) + 1, choice});
                 }
                 _server->Answer(ArtGenGpuMethod::Get, ArtGenGpuOrderPath(id), 200, ArtGenGpuOrderAnswer(id, "done", files));
                 for (size_t n = 0; n < names.size(); ++n) {
@@ -123,6 +125,33 @@ namespace BECore::Tests {
                 auto answer = _session->HandleInbox(JsonDoc(params));
                 EXPECT_TRUE(answer.has_value()) << (answer ? "" : answer.error().message.c_str());
                 return answer ? std::move(*answer) : ArtInboxAnswer{};
+            }
+
+            /// The one inbox order
+            ArtInboxRowAnswer Row() {
+                const ArtInboxAnswer answer = Inbox();
+                EXPECT_EQ(Require(answer.orders).size(), 1u);
+                return Require(answer.orders).empty() ? ArtInboxRowAnswer{} : Require(answer.orders)[0];
+            }
+
+            void Choose(int64_t seed) {
+                Inbox(StringView(Format(R"({{"order":"{}","seed":{},"choice":"chosen"}})", Row().id, seed)));
+            }
+
+            /// The bodies of the choices sent for the order @p id
+            Vector<String> Posted(StringView id) const {
+                const String path = ArtGenGpuChoicePath(id);
+                Vector<String> bodies;
+                for (const auto& seen : _server->GetSeen()) {
+                    if (seen.path == path) {
+                        bodies.push_back(seen.body);
+                    }
+                }
+                return bodies;
+            }
+
+            void TakeChoices(StringView id, int status = 200) {
+                _server->Answer(ArtGenGpuMethod::Post, ArtGenGpuChoicePath(id), status, "{}");
             }
 
             ArtInboxServer& Reader() {
@@ -229,7 +258,8 @@ namespace BECore::Tests {
         const size_t asked = _server->GetSeen().size();
         Inbox(R"({"refresh":true})");
         Pump();
-        EXPECT_EQ(_server->GetSeen().size(), asked + 1);  // the list alone
+        EXPECT_EQ(_server->GetSeen().size(), asked + 2);  // the list and the choices of the order
+        EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 0)), size_t{kArtGenGpuFileAttempts});
     }
 
     TEST_F(ArtInboxServerTest, AFileTheServerDroppedLeavesASentenceAndNoFile) {
@@ -311,6 +341,109 @@ namespace BECore::Tests {
         EXPECT_EQ(Reader().GetNextRequestTime(), Optional<ArtGenGpuClock::time_point>(_now + kArtInboxListInterval));
         PumpAfter(kArtInboxListInterval);
         EXPECT_EQ(Asked(kArtGenGpuOrdersPath), 3u);
+    }
+
+    TEST_F(ArtInboxServerTest, TheChoicesOfAFreshlyTakenOrderAreInTheInbox) {
+        List({{"o1"}});
+        Order("o1", {"a.png", "b.png"}, {"", "chosen"});
+
+        Pump();
+
+        EXPECT_EQ(Row().chosen, Optional<int64_t>(2));
+        EXPECT_TRUE(Posted("o1").empty());
+    }
+
+    TEST_F(ArtInboxServerTest, AChoiceMadeHereIsPostedOnceForItsFile) {
+        List({{"o1"}});
+        Order("o1", {"a.png", "b.png"});
+        TakeChoices("o1");
+        Pump();
+
+        Choose(2);
+        Pump();
+        Order("o1", {"a.png", "b.png"}, {"", "chosen"});
+        Reader().SetPanelOpen(true);
+        Pump();
+
+        ASSERT_EQ(Posted("o1").size(), 1u);
+        EXPECT_EQ(Posted("o1")[0], R"({"files":{"1":"chosen"}})");
+        EXPECT_EQ(Row().chosen, Optional<int64_t>(2));
+    }
+
+    TEST_F(ArtInboxServerTest, AChoiceMadeOfflineIsSentOnceAfterARestart) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+        _server->SetOffline(true);
+        Choose(1);
+        Pump();
+
+        Start();
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        TakeChoices("o1", 500);
+        Pump();
+        TakeChoices("o1");
+        PumpAfter(kArtGenGpuFirstRetry);
+        ASSERT_EQ(Posted("o1").size(), 2u);  // the one the server could not serve, and the one it took
+
+        Start();
+        List({{"o1"}});
+        Order("o1", {"a.png"}, {"chosen"});
+        Pump();
+
+        EXPECT_TRUE(Posted("o1").empty());
+        EXPECT_EQ(Row().chosen, Optional<int64_t>(1));
+    }
+
+    TEST_F(ArtInboxServerTest, ARefusedChoiceIsNotSentAgainBeforeARefresh) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        TakeChoices("o1", 409);
+        Pump();
+        Reader().SetPanelOpen(true);
+
+        Choose(1);
+        Pump();
+        EXPECT_TRUE(Inbox().notice.has_value());
+        PumpAfter(kArtInboxListInterval);
+        EXPECT_EQ(Posted("o1").size(), 1u);
+        EXPECT_EQ(Row().chosen, Optional<int64_t>(1));
+
+        Inbox(R"({"refresh":true})");
+        Pump();
+        EXPECT_EQ(Posted("o1").size(), 2u);
+    }
+
+    TEST_F(ArtInboxServerTest, AMarkOfTheWebPageIsSeenAfterARefresh) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+
+        Order("o1", {"a.png"}, {"rejected"});
+        Inbox(R"({"refresh":true})");
+        Pump();
+
+        const ArtInboxAnswer answer = Inbox(StringView(Format(R"({{"order":"{}"}})", Row().id)));
+        EXPECT_TRUE(Require(answer.variants)[0].rejected);
+        EXPECT_TRUE(Posted("o1").empty());
+    }
+
+    TEST_F(ArtInboxServerTest, AskingAgainAndAgainStillTakesTheNextOrder) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+        List({{"o1"}, {"o2"}});
+        Order("o2", {"b.png"});
+
+        // An agent that polls with `refresh`, faster than the server answers
+        constexpr int kFrames = 16;
+        for (int frame = 0; frame < kFrames; ++frame) {
+            Reader().Refresh();
+            _session->TickArtInbox(_now);
+        }
+
+        EXPECT_TRUE(Exists("o2", "b.png"));
     }
 
     TEST_F(ArtInboxServerTest, ARunThatMadeModelsGivesOnlyThem) {

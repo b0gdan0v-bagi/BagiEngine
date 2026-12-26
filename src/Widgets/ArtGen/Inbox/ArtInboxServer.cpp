@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Inbox/ArtInbox.h>
+#include <Widgets/ArtGen/Inbox/ArtInboxSync.h>
 
 namespace BECore {
 
@@ -30,6 +31,10 @@ namespace BECore {
         /// An answer that says nothing of what was asked: a redirect (never followed), a server in trouble or one that asks to wait
         bool IsTransient(int status) {
             return status < 200 || (status >= 300 && status < 400) || status >= 500 || status == kStatusTimeout || status == kStatusTooMany;
+        }
+
+        bool Contains(const Vector<String>& ids, StringView id) {
+            return std::any_of(ids.begin(), ids.end(), [id](const String& known) { return StringView(known) == id; });
         }
 
         /// What the server said, else its status
@@ -61,11 +66,18 @@ namespace BECore {
             _asked = ArtInboxAsked::Nothing;
             OnReply(asked, *reply, now);
         }
+        if (_inboxVersion != _inbox.Version()) {
+            _inboxVersion = _inbox.Version();
+            LookAtPending();
+        }
         StartNext(now);
     }
 
     void ArtInboxServer::Refresh() {
         _listWanted = true;
+        _everyWanted = true;
+        _turnedAway.clear();
+        _unlisted.clear();
         _nextRequest = {};
         _failures = 0;
         _problem.clear();
@@ -84,11 +96,87 @@ namespace BECore {
         return true;
     }
 
+    void ArtInboxServer::SetPanelOpen(bool open) {
+        if (open && !_panelOpen) {
+            _listWanted = true;
+            _everyWanted = true;
+        }
+        _panelOpen = open;
+    }
+
+    void ArtInboxServer::Look(StringView order) {
+        const ArtInboxOrder* found = _inbox.Find(order);
+        if (found == nullptr) {
+            return;
+        }
+        for (const ArtInboxVariant& variant : found->variants) {
+            if (!variant.serverId.empty()) {
+                LookAt(StringView(variant.serverId));
+            }
+        }
+    }
+
+    void ArtInboxServer::SetPicked(StringView order) {
+        if (StringView(_picked) == order) {
+            return;
+        }
+        _picked = String(order);
+        Look(order);
+    }
+
+    bool ArtInboxServer::Holds(StringView id) const {
+        return std::any_of(_inbox.Orders().begin(), _inbox.Orders().end(), [id](const ArtInboxOrder& order) {
+            return std::any_of(order.variants.begin(), order.variants.end(), [id](const ArtInboxVariant& variant) { return StringView(variant.serverId) == id; });
+        });
+    }
+
+    void ArtInboxServer::Queue(StringView id) {
+        if (!Contains(_sync, id) && !Contains(_turnedAway, id)) {
+            _sync.emplace_back(id);
+        }
+    }
+
+    void ArtInboxServer::LookAt(StringView id) {
+        if (Contains(_done, id)) {
+            Queue(id);
+        } else if (!Contains(_unlisted, id)) {
+            _unlisted.emplace_back(id);
+            _listWanted = true;
+        }
+    }
+
+    void ArtInboxServer::LookAtPending() {
+        if (_everyWanted) {
+            return;
+        }
+        for (const ArtInboxOrder& order : _inbox.Orders()) {
+            for (const ArtInboxVariant& variant : order.variants) {
+                // The order in flight is judged again once its answer moves the inbox
+                if (!variant.serverId.empty() && variant.serverId != _looked && IsArtInboxSyncPending(_inbox, order, StringView(variant.serverId))) {
+                    LookAt(StringView(variant.serverId));
+                }
+            }
+        }
+    }
+
+    void ArtInboxServer::QueueListed(const Vector<String>& before) {
+        for (const ArtInboxOrder& order : _inbox.Orders()) {
+            const bool picked = _panelOpen && order.id == _picked;
+            for (const ArtInboxVariant& variant : order.variants) {
+                const StringView id(variant.serverId);
+                if (!id.empty() && Contains(_done, id) && (_everyWanted || picked || !Contains(before, id) || IsArtInboxSyncPending(_inbox, order, id))) {
+                    Queue(id);
+                }
+            }
+        }
+        _everyWanted = false;
+    }
+
     Optional<ArtGenGpuClock::time_point> ArtInboxServer::GetNextRequestTime() const {
         if (_asked != ArtInboxAsked::Nothing || !_login || _refusedToken || _root.empty()) {
             return std::nullopt;
         }
-        if (!_current.empty() || _listWanted || NextOrder() != nullptr) {
+        if (!_current.empty() || _listWanted || !_sync.empty() || NextOrder() != nullptr) {
             return _nextRequest;
         }
         if (_panelOpen) {
@@ -127,6 +215,11 @@ namespace BECore {
         _remote.clear();
         _current.clear();
         _files.clear();
+        _done.clear();
+        _sync.clear();
+        _turnedAway.clear();
+        _unlisted.clear();
+        _everyWanted = true;
         _listWanted = true;
         _nextList = {};
         _nextRequest = {};
@@ -145,17 +238,23 @@ namespace BECore {
         if (_asked == ArtInboxAsked::Order) {
             _current.clear();
         }
+        if (_asked == ArtInboxAsked::Look || _asked == ArtInboxAsked::Choice) {
+            Queue(StringView(_looked));
+            _looked.clear();
+            _sent.clear();
+        }
         _asked = ArtInboxAsked::Nothing;
     }
 
-    void ArtInboxServer::Send(ArtInboxAsked asked, ArtGenGpuContent content, String path) {
+    void ArtInboxServer::Send(ArtInboxAsked asked, ArtGenGpuContent content, String path, String body) {
         ArtGenGpuRequest request;
         request.tag = ++_tag;
-        request.method = ArtGenGpuMethod::Get;
+        request.method = asked == ArtInboxAsked::Choice ? ArtGenGpuMethod::Post : ArtGenGpuMethod::Get;
         request.content = content;
         request.address = _login->url;
         request.token = _login->token;
         request.path = std::move(path);
+        request.body = std::move(body);
         _asked = asked;
         _transport->Start(std::move(request));
     }
@@ -185,7 +284,13 @@ namespace BECore {
             _listWanted = true;
             _nextList = now + kArtInboxListInterval;
             Send(ArtInboxAsked::List, ArtGenGpuContent::Json, String(kArtGenGpuOrdersPath));
+        } else if (!_sync.empty() && !(_lookedLast && NextOrder() != nullptr)) {
+            _lookedLast = true;
+            _looked = std::move(_sync.front());
+            _sync.erase(_sync.begin());
+            Send(ArtInboxAsked::Look, ArtGenGpuContent::Json, ArtGenGpuOrderPath(_looked));
         } else if (const ArtInboxRemoteOrder* next = NextOrder()) {
+            _lookedLast = false;
             _current = next->id;
             Send(ArtInboxAsked::Order, ArtGenGpuContent::Json, ArtGenGpuOrderPath(_current));
         }
@@ -223,6 +328,12 @@ namespace BECore {
                 break;
             case ArtInboxAsked::File:
                 OnFile(reply, now);
+                break;
+            case ArtInboxAsked::Look:
+                OnLook(reply, now);
+                break;
+            case ArtInboxAsked::Choice:
+                OnChoice(reply, now);
                 break;
             case ArtInboxAsked::Nothing:
                 break;
@@ -264,6 +375,15 @@ namespace BECore {
         }
         _remote = std::move(remote);
         ++_version;
+
+        const Vector<String> before = std::move(_done);
+        _done.clear();
+        for (const ArtGenGpuOrderRow& row : *rows) {
+            if (row.state == ArtGenGpuOrderState::Done) {
+                _done.push_back(row.id);
+            }
+        }
+        QueueListed(before);
     }
 
     void ArtInboxServer::OnOrder(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
@@ -332,6 +452,78 @@ namespace BECore {
         Take(now);
     }
 
+    void ArtInboxServer::OnLook(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
+        if (IsTransient(reply.status)) {
+            Retry(ArtInboxAsked::Look, Said(reply), now);
+            return;
+        }
+        if (!IsSuccess(reply.status)) {
+            TurnAway(IsLost(reply.status) ? String(kGone) : Said(reply), now);
+            return;
+        }
+        const auto answer = ReadArtGenGpuOrder(reply.body);
+        if (!answer) {
+            Retry(ArtInboxAsked::Look, answer.error(), now);
+            return;
+        }
+        if (answer->id != _looked) {
+            Retry(ArtInboxAsked::Look, "the server answered about another order", now);
+            return;
+        }
+        Reached();
+        _nextRequest = now;
+        Vector<ArtGenGpuFileChoice> post;
+        // An order that is not done lists no file, and a merge with none would take every word as held
+        if (answer->state == ArtGenGpuOrderState::Done) {
+            for (const ArtInboxOrder& order : _inbox.Orders()) {
+                ArtInboxSyncPlan plan = PlanArtInboxSync(_inbox, order, StringView(_looked), answer->files);
+                if (const auto noted = _inbox.ApplyServerChoices(StringView(order.id), plan.apply, plan.agreed); !noted) {
+                    LOG_WARNING("Art inbox: the choices of the order {} are not noted: {}", _looked, noted.error());
+                }
+                post.insert(post.end(), plan.post.begin(), plan.post.end());
+                if (!plan.sent.empty()) {
+                    _sent.push_back({order.id, std::move(plan.sent)});
+                }
+            }
+        }
+        if (post.empty()) {
+            _looked.clear();
+            return;
+        }
+        Send(ArtInboxAsked::Choice, ArtGenGpuContent::Json, ArtGenGpuChoicePath(_looked), WriteArtGenGpuChoices(post));
+    }
+
+    void ArtInboxServer::OnChoice(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
+        if (IsTransient(reply.status)) {
+            Retry(ArtInboxAsked::Choice, Said(reply), now);
+            return;
+        }
+        if (!IsSuccess(reply.status)) {
+            TurnAway(Said(reply), now);
+            return;
+        }
+        Reached();
+        _nextRequest = now;
+        for (const Sent& sent : _sent) {
+            if (const auto noted = _inbox.ApplyServerChoices(StringView(sent.order), {}, sent.words); !noted) {
+                LOG_WARNING("Art inbox: the choices of the order {} are not noted: {}", _looked, noted.error());
+            }
+        }
+        _sent.clear();
+        _looked.clear();
+    }
+
+    void ArtInboxServer::TurnAway(StringView why, ArtGenGpuClock::time_point now) {
+        Reached();
+        _nextRequest = now;
+        _problem = Format("the choices of the order {} are not exchanged: {}", _looked, why);
+        _sync.erase(std::remove(_sync.begin(), _sync.end(), _looked), _sync.end());
+        _turnedAway.push_back(std::move(_looked));
+        _looked.clear();
+        _sent.clear();
+        ++_version;
+    }
+
     void ArtInboxServer::Reached() {
         _failures = 0;
         if (!_notice.empty()) {
@@ -360,6 +552,12 @@ namespace BECore {
             }
             _current.clear();
         }
+        if (asked == ArtInboxAsked::Look || asked == ArtInboxAsked::Choice) {
+            // At the back, so that it holds back no other order; the next look merges anew
+            Queue(StringView(_looked));
+            _looked.clear();
+            _sent.clear();
+        }
         Wait(Format("{}; trying again", why), now);
     }
 
@@ -368,6 +566,9 @@ namespace BECore {
         _remote.clear();
         _current.clear();
         _files.clear();
+        _sync.clear();
+        _looked.clear();
+        _sent.clear();
         _notice = String(kTokenRefused);
         ++_version;
     }
@@ -391,8 +592,12 @@ namespace BECore {
         if (_skipped > 0) {
             _problem = Format("{} files of the order {} were not taken{}{}", _skipped, _current, _skipReason.empty() ? "" : ": ", _skipReason);
         }
+        const String taken = _current;
         Close(_current);
         _inbox.Rescan();
+        if (Holds(StringView(taken))) {
+            Queue(StringView(taken));
+        }
     }
 
     void ArtInboxServer::Skip(StringView why) {

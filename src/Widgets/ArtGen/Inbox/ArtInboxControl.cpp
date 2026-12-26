@@ -115,6 +115,7 @@ namespace BECore {
         if (const auto done = inbox.SetChoice(orderId, seed, choice); !done) {
             return std::unexpected(MakeError(kAcceptFailedCode, done.error()));
         }
+        AskGpuFrame();  // the server's reader sends it
         return {};
     }
 
@@ -176,6 +177,7 @@ namespace BECore {
         if (const auto noted = _inbox.NoteAccepted(orderId, seed, StringView(name)); !noted) {
             LOG_WARNING("Art inbox: the accept of '{}' is not noted: {}", name, noted.error());
         }
+        AskGpuFrame();  // the accept is a choice, which the server's reader sends
         return accepted;
     }
 
@@ -247,6 +249,11 @@ namespace BECore {
         const ArtInboxOrder* order = inbox.Find(StringView(*id));
         if (order == nullptr) {
             return std::unexpected(NoOrder(StringView(*id)));
+        }
+        // The answer is the state now; what the server holds arrives later
+        if (_inboxServer) {
+            _inboxServer->Look(StringView(order->id));
+            AskGpuFrame();
         }
         answer.order = RowOf(inbox, *order);
         Vector<ArtInboxVariantAnswer>& variants = answer.variants.emplace();

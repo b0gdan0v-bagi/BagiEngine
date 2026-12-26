@@ -38,3 +38,5 @@ Art that nobody has looked at yet: orders that finished while the editor was clo
 3. `artgen_accept(order="<order>", seed=..., sprite="<name>")` for a picture, `name="<name>"` for a sound or a model. `madeFor` says the order was made for another project.
 4. `artgen_inbox(order="<order>", seed=..., choice="rejected")` puts a variant aside; `chosen` marks one without writing it into the app.
 
+For a server's order the choice travels both ways: `choice` and an accept are sent to the server, and `artgen_inbox(refresh=true)` also reads what was marked there, for instance on a web page, which shows in the answers a few seconds later.
+

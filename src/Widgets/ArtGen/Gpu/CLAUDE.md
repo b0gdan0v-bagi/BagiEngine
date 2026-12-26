@@ -17,7 +17,7 @@ This is the contract of a server; the one that implements it is the generation s
 | `POST /orders/{id}/choice` `{"files": {"<n>": "chosen" or "rejected" or "none"}}` | `{}`. Only the named files change, all or none of them; `none` clears. 404 unknown order or `n`, 409 the order is not `done`, 422 a bad body or word |
 
 - A token is of one of two kinds. **order:** every request, and only the orders of the token's **name** (a token issued again under one name sees them; another name's order is a 404). **choose:** status, list, look, files and choice of **every** order; `POST /orders` and cancel are a 403.
-- `created` is ISO 8601 with its offset (UTC). `choice` is `chosen` or `rejected`, absent while undecided; the client ignores it, as it does `preset`, `subject` and `created`.
+- `created` is ISO 8601 with its offset (UTC). `choice` is `chosen` or `rejected`, absent while undecided; the Art Inbox reads and writes it (`Inbox/CLAUDE.md`), the client ignores it, as it does `preset`, `subject` and `created`.
 
 - An `id` is 1 to 64 of `A-Z a-z 0-9 _ -`. `artifact` is `art` or `models`; `name` is a plain file name; `sha256` is hex of the file's bytes; `provenance` is the file's `.artgen.json` record as an object.
 - What any server owes the client behind the API: it runs `order` as the job `generate` of the engine's pipeline `artgen` does (`tools/artgen/ci/CLAUDE.md`, "The engine's pipeline"), with no gate `pick` and no `pack`; it takes `app` and `count` as that job's params; it lists pictures and sounds as the artifact `art` and models as `models`; it serves the files' bytes itself; and it issues and revokes tokens that can do only this.
