@@ -51,7 +51,8 @@ namespace BECore {
 
         /// Appends the sets of the shown fields to @p sets, placing those that are new or stale. A field already placed allocates nothing.
         /// @p costs, when not null, is given the source of each set: a field and a model
-        void Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets, FrameCosts* costs = nullptr);
+        /// @p levelSkip as in ModelRenderData::AppendInstances(), applied to what is placed, so that another value places nothing again
+        void Fill(IRenderer& renderer, FindDevice findDevice, TakeModel takeModel, Report report, Vector<InstanceSet>& sets, FrameCosts* costs = nullptr, uint32_t levelSkip = 0);
 
         /// Whether a shown field has a model to draw
         [[nodiscard]] bool ShowsDrawable() const;
@@ -72,6 +73,9 @@ namespace BECore {
             PoolString model;     // the file it is of
             uint32_t levels = 1;  // of that model
             LodFade fade;         // of its level; the draw distance and the flat size are the component's, taken at every Fill()
+            uint32_t level = 0;   // of its node, with the two below: as in ModelLevelPart
+            uint32_t previousLevel = 0;
+            bool isLastLevel = false;
             ScatterSetKind kind = ScatterSetKind::Level;
         };
 

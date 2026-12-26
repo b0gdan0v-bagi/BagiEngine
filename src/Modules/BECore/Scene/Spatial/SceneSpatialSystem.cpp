@@ -334,6 +334,7 @@ namespace BECore {
                 costs->NameInstances(first, _scene3D.instances.size() - first, source);
             }
         }
+        const uint32_t levelSkip = CoreManager::GetRenderQuality().GetLimits()._modelLodSkip;
         for (const ModelRendererComponent* component : _modelRenderers) {
             const IntrusivePtr<ModelResource>& resource = component->GetModel();
             if (!resource) {
@@ -352,7 +353,7 @@ namespace BECore {
             if (shared->data) {
                 const size_t first = _scene3D.instances.size();
                 shared->data->AppendInstances(resource->GetData(), component->GetNodeMatrices(), component->GetSkinPalettes(), GetSpatialWorld(component->GetNode()), _scene3D.instances,
-                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner());
+                                              &_scene3D.camera, component->_exactBounds, component->GetMotionOwner(), levelSkip);
                 const Span<MeshInstance> appended{_scene3D.instances.data() + first, _scene3D.instances.size() - first};
                 component->OverrideMaterials(appended);
                 for (MeshInstance& instance : appended) {
@@ -385,7 +386,7 @@ namespace BECore {
             return shared->data.Get();
         };
         const auto report = [this](const String& reason) { Report(reason); };
-        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs);
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
         _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {

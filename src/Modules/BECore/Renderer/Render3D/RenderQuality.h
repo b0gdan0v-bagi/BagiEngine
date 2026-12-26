@@ -23,7 +23,7 @@ namespace BECore {
      * @brief The most that one level draws; the defaults limit nothing.
      *
      * The one place where an effect added later (texture size, ...) gets its limit, beside its line in ApplyRenderQuality() and its
-     * values in config/RenderQualityConfig.xml.
+     * values in config/RenderQualityConfig.xml. `_modelLodSkip` has no line there: SceneSpatialSystem::Fill() applies it as it appends the models.
      */
     struct RenderQualityLimits {
         BE_CLASS(RenderQualityLimits)
@@ -45,6 +45,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool _depthOfField = true;
         BE_REFLECT_FIELD bool _temporalAa = true;  ///< PostSettings::taa
         BE_REFLECT_FIELD bool _motionBlur = true;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 5)) uint32_t _modelLodSkip = 0;  ///< the finest levels of detail of models that are not drawn
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants

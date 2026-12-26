@@ -360,9 +360,9 @@ namespace BECore::Tests {
                 return Before(middle, radius / (size * std::tan(Camera3D{}.fovYRadians * 0.5f)));
             }
 
-            Vector<MeshInstance> From(const Camera3D& view) const {
+            Vector<MeshInstance> From(const Camera3D& view, uint32_t levelSkip = 0) const {
                 Vector<MeshInstance> instances;
-                drawn.data->AppendInstances(model, {world.data(), world.size()}, {}, Mat4::Identity(), instances, &view);
+                drawn.data->AppendInstances(model, {world.data(), world.size()}, {}, Mat4::Identity(), instances, &view, false, 0, levelSkip);
                 return instances;
             }
 
@@ -385,6 +385,42 @@ namespace BECore::Tests {
         constexpr float kShareTolerance = 1e-3f;
 
     }  // namespace
+
+    TEST(ModelLodTest, ASkippedLevelIsNotDrawnAndTheFirstKeptOneTakesItsSizes) {
+        const Banded banded("[0.5,0.2,0.1]");
+        const auto expectAlone = [&](float size, uint32_t levelSkip, size_t mesh) {
+            const Vector<MeshInstance> instances = banded.From(banded.ViewOfSize(size), levelSkip);
+            ASSERT_EQ(instances.size(), 1u) << size << " skip " << levelSkip;
+            EXPECT_EQ(instances[0].mesh, banded.drawn.Rigid(mesh)) << size << " skip " << levelSkip;
+            EXPECT_EQ(instances[0].fade, 0.0f) << size << " skip " << levelSkip;
+        };
+        // Above, in and below the band of the skipped level's threshold
+        expectAlone(1.0f, 1, 1);
+        expectAlone(0.5f, 1, 1);
+        expectAlone(0.3f, 1, 1);
+        // The borders past the first kept level are as before
+        EXPECT_EQ(banded.From(banded.ViewOfSize(0.2f), 1).size(), 2u);
+        expectAlone(0.15f, 1, 2);
+        expectAlone(1.0f, 2, 2);
+        expectAlone(1.0f, 9, 2);
+        // The size a model is dropped at is not moved
+        EXPECT_TRUE(banded.From(banded.ViewOfSize(0.05f), 9).empty());
+
+        Vector<MeshInstance> instances;
+        banded.drawn.data->AppendInstances(banded.model, {banded.world.data(), banded.world.size()}, {}, Mat4::Identity(), instances, nullptr, false, 0, 1);
+        ASSERT_EQ(instances.size(), 1u);
+        EXPECT_EQ(instances[0].mesh, banded.drawn.Rigid(1));
+    }
+
+    TEST(ModelLodTest, ALevelThatNoSizeAsksForIsNotWhereASkipEnds) {
+        // Level 2 has no size of its own, so the last level of the node that is drawn at all is level 1
+        const Banded banded("[0.5,0,0]");
+
+        const Vector<MeshInstance> instances = banded.From(banded.ViewOfSize(1.0f), 2);
+
+        ASSERT_EQ(instances.size(), 1u);
+        EXPECT_EQ(instances[0].mesh, banded.drawn.Rigid(1));
+    }
 
     TEST(ModelLodTest, AMotionIdStaysWithItsNodeOverTheLevelsAndTheTwoOfAFadeDiffer) {
         const Banded banded("[0.5,0.2,0.1]");

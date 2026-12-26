@@ -454,6 +454,9 @@ def check_frame_costs(recipe: Recipe) -> None:
     recipe.run("render_quality_preview", level="off")
     costs = recipe.run("frame_costs", limit=10)
     check(costs["drawn"] is False and "draws no 3D" in costs.get("note", ""), f"{recipe.name}: the ground's scene answers {costs}")
+    recipe.run("doc_open", path="config/RenderQualityConfig.xml")
+    recipe.run("doc_set", document="config:RenderQualityConfig", path="medium.modelLodSkip", value=1)
+    recipe.run("doc_save", document="config:RenderQualityConfig")
 
 
 def check_and_save(recipes: dict[str, Recipe]) -> None:
@@ -571,7 +574,8 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
                            (Path("config") / f"{BINDINGS}.xml", "<binding "), (Path("config") / "InputActions.xml", f'key="{made.key}"'),
                            (Path(made.script), made.source),
                            (player_smoke.SCENE_CONFIG, f'name="{made.touch_button}"'), (player_smoke.SCENE_CONFIG, 'showOn="Touch"'),
-                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent")):
+                           (player_smoke.SCENE_CONFIG, "UITouchLookComponent"),
+                           (Path("config") / "RenderQualityConfig.xml", 'modelLodSkip="1"')):
         path = project / relative
         check(path.is_file() and text in path.read_text(encoding="utf-8"), f"the project's {relative} does not hold {text!r}")
     for relative, recipe in ground.items():
