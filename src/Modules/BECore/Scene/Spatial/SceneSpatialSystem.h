@@ -129,8 +129,8 @@ namespace BECore {
         }
 
         /// The terrain tiles of the scene, shown or not, in the order they registered
-        [[nodiscard]] Span<const TerrainComponent* const> GetTerrains() const {
-            return {_terrains.data(), _terrains.size()};
+        [[nodiscard]] const Vector<const TerrainComponent*>& GetTerrains() const {
+            return _terrains;
         }
 
         /// TerrainComponent::ReloadHeightMap() of every tile whose `heightMap` is @p path; the number of them
@@ -178,7 +178,7 @@ namespace BECore {
         void RemoveWind(const WindComponent& component, PassKey<WindComponent>);
         void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
-        void AddTerrain(TerrainComponent& component, PassKey<TerrainComponent>);
+        void AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
         void RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
         /// A terrain tile took another texture or material file
         void OnTerrainMaterialChanged(PassKey<TerrainComponent>);
@@ -252,7 +252,7 @@ namespace BECore {
         Vector<const WindComponent*> _winds;
         Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
-        Vector<TerrainComponent*> _terrains;  // not const: ReloadHeightMaps() reads their files again
+        Vector<const TerrainComponent*> _terrains;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;

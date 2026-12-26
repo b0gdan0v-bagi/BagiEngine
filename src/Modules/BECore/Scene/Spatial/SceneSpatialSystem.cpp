@@ -716,16 +716,17 @@ namespace BECore {
 
     size_t SceneSpatialSystem::ReloadHeightMaps(PoolString path) {
         size_t count = 0;
-        for (TerrainComponent* const tile : _terrains) {
+        for (const TerrainComponent* const tile : _terrains) {
             if (tile->_heightMap == path) {
-                tile->ReloadHeightMap();
+                // Every tile registered itself from a non-const member: the list is const for those who only read it
+                const_cast<TerrainComponent*>(tile)->ReloadHeightMap();
                 ++count;
             }
         }
         return count;
     }
 
-    void SceneSpatialSystem::AddTerrain(TerrainComponent& component, PassKey<TerrainComponent>) {
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
         _terrains.push_back(&component);
         _terrainSets.Add(component);
     }

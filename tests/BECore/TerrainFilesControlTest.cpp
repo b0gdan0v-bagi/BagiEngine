@@ -166,6 +166,31 @@ namespace BECore::Tests {
         EXPECT_EQ(Code("terrain_edit", kUndo), "nothing_to_undo");
     }
 
+    TEST_F(TerrainFilesControlTest, ATileThatNamedAHeightMapBeforeItWasMadeGetsItsGround) {
+        RemoveFile(Ground());
+        ASSERT_NO_FATAL_FAILURE(LoadScene());
+        const Scene& scene = *_manager->GetSceneByName("Land"_intern);
+        ASSERT_FALSE(FindTerrainHeight(scene, 0.0f, 0.0f).has_value());
+
+        const ControlReply made = Call("asset_make", Format(R"({{"kind":"heightmap","name":"ground","size":{}}})", kSide));
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_NEAR(Height(), 0.0f, kTolerance);
+    }
+
+    TEST_F(TerrainFilesControlTest, ATileThatNamedAHeightMapBeforeItWasImportedGetsItsGround) {
+        RemoveFile(Ground());
+        ASSERT_NO_FATAL_FAILURE(LoadScene());
+        // Every sample at the top of the range: a height no flat map has
+        const Path source = _dir / "ground.r16";
+        WriteFile(source, String(size_t{kSide} * kSide * sizeof(uint16_t), '\xff'));
+
+        const ControlReply imported = Call("asset_import", Format(R"({{"source":"{}"}})", source.View()));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_NEAR(Height(), 10.0f, kTolerance);
+    }
+
     TEST_F(TerrainFilesControlTest, EveryRefusedEditLeavesTheFileAsItWas) {
         WriteFile(_dir / "game" / "assets/terrain/short.r16", "abc");
         const String level = R"({"op":"level","height":4})";

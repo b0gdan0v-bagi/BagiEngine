@@ -5,8 +5,11 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Terrain/HeightField.h>
+#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/ImageFile.h>
@@ -348,11 +351,21 @@ namespace BECore {
         return plan;
     }
 
+    void ReloadLoadedTerrains(PoolString path) {
+        if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+            ReloadTerrainHeightMaps(scenes->GetScenes(), path);
+        }
+    }
+
     std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services) {
         if (auto written = WriteFileAtomically(plan.target.View(), Span<const uint8_t>(plan.bytes.data(), plan.bytes.size())); !written) {
             return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan.path), written.error()));
         }
         services.evict(plan.path);
+        // A tile may name the file before there is one
+        if (plan.kind == AssetKind::HeightMap) {
+            ReloadLoadedTerrains(PoolString::Intern(plan.path));
+        }
 
         bool savedLibrary = false;
         if (plan.sprite) {

@@ -3,11 +3,8 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Terrain/HeightField.h>
-#include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Utils/AsciiText.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <Widgets/AssetBrowser/AssetFileOps.h>
@@ -58,9 +55,7 @@ namespace BECore {
             if (const auto written = WriteInto(*target, path.ToStringView(), bytes); !written) {
                 return written;
             }
-            if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
-                ReloadTerrainHeightMaps(scenes->GetScenes(), path);
-            }
+            ReloadLoadedTerrains(path);
             return {};
         }
 
