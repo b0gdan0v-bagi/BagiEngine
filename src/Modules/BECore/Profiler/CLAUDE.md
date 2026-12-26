@@ -60,7 +60,7 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 
 ## The views
 
-- **Ctrl+Shift+P** is read from the raw `SDLEventWrapper` by the panel's model and the overlay themselves, so it works over an ImGui text field. Ctrl+P is the editor's command palette.
+- **Ctrl+Shift+P** is read from the raw `SDLEventWrapper` by the panel's model and the overlay themselves, so it works over an ImGui text field. Both ignore it, and the overlay its touch gesture and Ctrl+Shift+T, where `WidgetManager::AllowsDeveloperChords` is false (a package marked `no-editor-switch`). Ctrl+P is the editor's command palette.
 - **Play mode:** `ProfilerOverlayWidget` (`src/Widgets/`), listed in `config/PlayWidgetsConfig.xml`; an app with its own file adds the entry itself. It is compiled in every build, so a config that lists it never fails; a plain Release ignores the chord, and a build without `BE_PROFILER` shows frame lines and no zones. It runs the ring only while visible.
 - **The overlay keeps its own cost out of its numbers:** its draws are under `ScopedRenderCountersPause`, its allocations under `ScopedAllocCountersPause` (`Alloc/CLAUDE.md`, "Pause"), and its draw is one zone `Profiler overlay` with a `ScopedRingPause` inside, which the top-zones list skips.
 - **Export:** Ctrl+Shift+T or a click on `Save trace` saves the last seconds of the ring (a file in the working folder on the desktop, a download in the browser). The click goes through `UIInput`, so the press does not reach the app.

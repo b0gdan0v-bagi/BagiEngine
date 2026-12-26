@@ -47,11 +47,9 @@ namespace BECore {
             _controlServerAllowed = allowed;
         }
 
-        /// Whether Ctrl+Shift+E switches the run mode in a build with the editor: a package may say no (PackagedContentRoots::noEditorSwitch).
-        /// True until a host says otherwise. Call it before Initialize()
-        void SetEditorSwitchAllowed(bool allowed) {
-            _editorSwitchAllowed = allowed;
-        }
+        /// Whether the developer chords are answered: Ctrl+Shift+E (the run mode, in a build with the editor) and Ctrl+Shift+P (the profiler's
+        /// views). A package may say no to both (PackagedContentRoots::noEditorSwitch). True until a host says otherwise. Call it before Initialize()
+        void SetEditorSwitchAllowed(bool allowed);
 
         /// `--cook=<dir>` (BECore/Cook/CLAUDE.md): cooks, and verifies when asked, the content of the roots added to the file system, with the file
         /// system and the task manager only: no window, GPU or control server, and no `Initialize()`. Returns the exit code of the process
@@ -138,7 +136,6 @@ namespace BECore {
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         bool _controlServerAllowed = true;
-        bool _editorSwitchAllowed = true;
         bool _headless = false;                  // a headless window gets no keys: the switch chord is ignored
         bool _skipSteppedPictures = false;       // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
         ControlIdleExit _idleExit;               // `--idle-exit`, with the default of an unseen run
