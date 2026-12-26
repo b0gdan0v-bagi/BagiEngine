@@ -5,7 +5,7 @@ A preset and a subject become pictures, sounds or 3D models; the one chosen beco
 ## Order a picture, a sound or a model
 <!-- keywords: generate art, order, picture, sprite, sound effect, 3d model, gpu machine, my gpu machine -->
 
-1. `artgen_state()`: `gpu.state`, `gpu.reason`, `gpu.machine`, and `service.presets` (name, kind). `signed_out`: the person signs in, in the Generate panel (`editor_command(id="view.generate")` shows it when it is closed): the server's address, then Paste token. You cannot, and never ask for the token. An `Offline` machine takes orders, which wait.
+1. `artgen_state()`: `gpu.state`, `gpu.reason`, `gpu.machine`, and `service.presets` (name, kind). `signed_out`: the person signs in, in the Generate panel (`editor_command(id="view.generate")` shows it when it is closed): the server's address, then Paste token. Both come from the machine with the GPU, where the person sets up the generation service. You cannot sign in, and never ask for the token. An `Offline` machine takes orders, which wait.
 2. `artgen_generate(preset="<preset>", subject="<subject>", count=1, provider="gpu")`. The engine's presets: `sprite` and `icon` (pictures), `sfx` (a sound), `model` (3D); a project's own in `artgen/presets/` are listed too.
 3. `artgen_state()` again every few seconds until `run.state` is `Done`, `Failed` (`run.error`) or `Cancelled`; `run.ahead`, `run.percent` and `run.note` say how far it is.
 4. `run.variants` lists the files, each with its `seed`: take one by the recipe "Accept a variant".

@@ -9,6 +9,7 @@ The image generator of the apps' art is **ComfyUI**, today on the owner's Window
 - `model3d/CLAUDE.md`: 3D models, the engine's verdict on a `.glb`, the cleanup in Blender, a stock model, the live link of a `.blend`, the export of a level; `artgen.py source` says where a model's `.blend` is.
 - `model3d/rig/CLAUDE.md`: a skeleton and the clips `idle` and `walk` for a static humanoid (`artgen.py rig`).
 - `workflows/CLAUDE.md`: the engine's ComfyUI workflows and their input maps.
+- `server/CLAUDE.md`: the generation service of the machine with the GPU, which the editor's "My GPU machine" orders from.
 - `ci/CLAUDE.md`: a batch from the CI page, of an app's pipeline or the engine's, and the Accept of its picks.
 
 ## Presets
