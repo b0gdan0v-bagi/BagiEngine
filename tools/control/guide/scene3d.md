@@ -44,7 +44,7 @@
 Before a model of thousands of triangles is placed many times, give it levels, then set `flatSize`:
 
 1. `model_check` of the `.glb`: one entry in `levels` means it has none.
-2. `model_make_lods` of it writes them into the app's own file. A refusal says why.
+2. `model_make_lods` of it writes them into the app's own file. A refusal says why; one that names `replace` is about levels the file came with, and `replace` true takes them out first.
 3. `model_check` again: the `triangles` and `screenSize` of each level.
 4. `scene_set` the `flatSize` of the `ModelScatterComponent`.
 

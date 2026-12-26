@@ -49,9 +49,10 @@ namespace BECore {
         _locked = own ? String() : own.error();
     }
 
-    void ModelAssetInspector::MakeLevels(uint32_t levels) {
+    void ModelAssetInspector::MakeLevels(uint32_t levels, bool replace) {
         ModelLodSettings settings;
         settings.levels = levels;
+        settings.replace = replace;
         auto made = MakeAssetModelLods(_fileSystem, _path.ToStringView(), settings);
         _lodRefusal.clear();
         _lodWarnings.clear();
@@ -102,6 +103,7 @@ namespace BECore {
     void ModelAssetInspector::DrawLevels(const ModelData& data) {
         if (_levels.empty()) {
             _levels = CountModelLevels(data);
+            _hasForeignLods = HasAssetModelLodsMadeElsewhere(_fileSystem, _path.ToStringView());
         }
         ImGui::SeparatorText("Levels of detail");
         for (size_t i = 0; i < _levels.size(); ++i) {
@@ -126,6 +128,10 @@ namespace BECore {
             MakeLevels(1);
         }
         ImGui::EndDisabled();
+        if (_hasForeignLods &&
+            IconTextButton(ICON_LC_REPLACE, "Replace levels made elsewhere###replaceLods", "Take out the levels the file came with and write the engine's own, as many as the slider says")) {
+            MakeLevels(static_cast<uint32_t>(_levelCount), true);
+        }
         ImGui::EndDisabled();
 
         if (!_lodRefusal.empty()) {

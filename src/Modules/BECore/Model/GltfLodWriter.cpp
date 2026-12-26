@@ -729,7 +729,8 @@ namespace BECore {
             if (stripped.lists == 0) {
                 return String("its record of levels of detail did not fit the file and was removed");
             }
-            return Format("removed levels of detail that were not made here, listed by {} nodes: {} level nodes draw nothing now, their meshes stay in the file unused", stripped.lists, stripped.hidden);
+            return Format("removed levels of detail that were not made here, listed by {} nodes: {} level nodes draw nothing now, their meshes stay in the file unused", stripped.lists,
+                          stripped.hidden);
         }
 
     }  // namespace
@@ -739,6 +740,16 @@ namespace BECore {
             return std::unexpected(resolved.error());
         }
         return {};
+    }
+
+    bool HasModelLodsMadeElsewhere(Span<const uint8_t> bytes) {
+        const auto cut = CutGltfLods(bytes);
+        // A record that holds names every level there is
+        if (!cut || cut->has_value()) {
+            return !cut;
+        }
+        const auto model = ImportGlb(bytes);
+        return model && HasLowerLevels(*model);
     }
 
     std::expected<ModelLodFile, String> MakeModelLods(Span<const uint8_t> bytes, const ModelLodSettings& settings) {

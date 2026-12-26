@@ -560,7 +560,8 @@ Writes levels of detail (`MSFT_lod`) into a `.glb` of the app's `assets/` in pla
 - `levels` counts the full model: 1 to 6, default 3. `levels: 1` removes the levels made this way, which is the undo (there is no other).
 - `ratios`: the triangles of each level after the first as a share of the full model's, descending, default `[0.4, 0.16]`. `screenSizes`: one per level, the share of the picture's height down to which it is drawn, default `[0.25, 0.125, 0]` (the last 0: never dropped). A list alone sets `levels` by its length.
 - Calling it again replaces the levels made before. Levels made elsewhere, a file changed since, a mesh of under 32 triangles everywhere: `unsupported_asset` with the sentence, the file as it was.
-- `warnings` name the meshes that got no levels. Morph targets are not carried into the levels.
+- `replace: true` takes the first two: their `MSFT_lod` levels are taken out (the old level nodes draw nothing, their meshes stay in the file unused) and new ones made, or with `levels: 1` only taken out. `warnings` say what was removed; no call brings it back.
+- `warnings` name the meshes that got no levels too. Morph targets are not carried into the levels.
 - Errors: `invalid_params` (a path outside `assets/`, numbers out of range), `asset_not_found`, `unsupported_asset`, `asset_protected` (a file of the engine, a link), `import_failed` (the disk).
 
 ## terrain_edit

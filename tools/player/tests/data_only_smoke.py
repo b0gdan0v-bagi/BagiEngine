@@ -109,6 +109,7 @@ ARRIVED = ("order-elsewhere", "a blue ring", 7, "ring")
 ART_FROM_PICTURE = "idol"  # the name of the model ordered from the first of ART, the picture
 ART_SOUND = player_smoke.ENGINE_DIR / "tests" / "BECore" / "AudioData" / "mono-24bit.flac"
 ART_MODEL = player_smoke.ENGINE_DIR / "tests" / "BECore" / "ModelData" / "sample_rig.glb"
+FOREIGN_MODEL = player_smoke.ENGINE_DIR / "tools" / "demo" / "assets" / "models" / "vegetation_tree.glb"  # levels of its own, not ours
 ART_SECONDS = 60.0  # the editor looks at an order every few seconds
 CONNECT_SECONDS = 30.0
 POLL_SECONDS = 0.1
@@ -462,6 +463,9 @@ def check_frame_costs(server: Server, recipe: Recipe) -> None:
     written = server.ask("scene_get", {"node": "Field", "component": "ModelScatterComponent", "path": "thinByQuality"})["value"]
     check(written is False, f"{recipe.name}: the field's thinByQuality reads {written}")
     server.ask("scene_remove_node", {"node": "Field"})  # it names no model, which the project's check refuses
+    imported = server.ask("asset_import", {"source": str(FOREIGN_MODEL), "name": "Tree"})
+    replaced = recipe.run("model_make_lods", {"path": imported["path"]}, replace=True)
+    check(replaced["path"] == imported["path"] and replaced["warnings"], f"{recipe.name}: replacing the tree's levels answers {replaced}")
 
 
 def check_and_save(recipes: dict[str, Recipe]) -> None:

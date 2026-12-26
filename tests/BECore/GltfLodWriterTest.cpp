@@ -109,18 +109,6 @@ namespace BECore::Tests {
             return drawn;
         }
 
-        /// A trunk with levels of another maker: node 1, its level, has a child with a mesh of its own. @p extraNode adds members to node 1
-        Vector<uint8_t> ForeignLevels(StringView extraNode = {}) {
-            const TreeGeometry trunk = MakeTrunk(kShape);
-            GlbBuilder builder;
-            const String primitive = trunk.Primitive(builder, 0);
-            return builder.Build(Format(R"("materials":[{{}}],"meshes":[{{"primitives":[{}]}}],)"
-                                        R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}},"extras":{{"MSFT_screencoverage":[0.5,0.1]}}}},)"
-                                        R"({{"mesh":0,"children":[2]{}}},{{"mesh":0}}],)"
-                                        R"("extensionsUsed":["MSFT_lod"],"extensionsRequired":["MSFT_lod"])",
-                                        primitive, extraNode));
-        }
-
     }  // namespace
 
     TEST(GltfLodWriterTest, ATreeGetsThreeLevelsAndTheRestOfTheFileStays) {
@@ -232,7 +220,7 @@ namespace BECore::Tests {
     }
 
     TEST(GltfLodWriterTest, ReplaceRemakesTheLevelsOfAnyoneElseAndTheirNodesDrawNothing) {
-        const Vector<uint8_t> foreign = ForeignLevels();
+        const Vector<uint8_t> foreign = MakeForeignLodGlb();
         ExpectRefused(foreign, {}, "replace");
 
         const ModelLodFile made = Require(Make(foreign, {.replace = true}));
@@ -253,7 +241,7 @@ namespace BECore::Tests {
     }
 
     TEST(GltfLodWriterTest, ReplaceWithOneLevelOnlyRemovesTheLevelsOfAnyoneElse) {
-        const ModelLodFile removed = Require(Make(ForeignLevels(), {.levels = 1, .replace = true}));
+        const ModelLodFile removed = Require(Make(MakeForeignLodGlb(), {.levels = 1, .replace = true}));
 
         ASSERT_EQ(removed.levels.size(), 1u);
         EXPECT_EQ(removed.levels[0].triangles, kTrunkTriangles);
@@ -289,7 +277,7 @@ namespace BECore::Tests {
 
     TEST(GltfLodWriterTest, ReplaceDoesNotTakeAFileThatDoesNotImport) {
         // A level that lists levels itself
-        ExpectRefused(ForeignLevels(R"(,"extensions":{"MSFT_lod":{"ids":[2]}})"), {.replace = true}, "itself a level");
+        ExpectRefused(MakeForeignLodGlb(R"(,"extensions":{"MSFT_lod":{"ids":[2]}})"), {.replace = true}, "itself a level");
     }
 
     TEST(GltfLodWriterTest, ARecordThatTheFileDoesNotBearOutIsRefused) {
