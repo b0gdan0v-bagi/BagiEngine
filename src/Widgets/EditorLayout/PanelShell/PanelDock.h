@@ -79,6 +79,9 @@ namespace BECore {
         /// `IEditorLayoutHost::FindPlacedPanelOpen` of this editor
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
 
+        /// `IEditorLayoutHost::FindPanelColumn` of this editor
+        [[nodiscard]] Optional<PanelPlace> FindPanelColumn(PoolString panel) const;
+
         /// Shows the layout text @p text, which has a dock tree; the state of the panels it holds, if any, is taken with it
         void LoadLayout(String text);
 

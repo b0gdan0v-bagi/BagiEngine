@@ -213,6 +213,13 @@ namespace BECore {
         return found == ready.open.end() || found->second;
     }
 
+    Optional<PanelPlace> PanelDock::FindPanelColumn(PoolString panel) const {
+        if (_paged || _model.GetPlace(panel) != PanelPlace::Left) {
+            return std::nullopt;
+        }
+        return PanelPlace::Left;
+    }
+
     void PanelDock::LoadLayout(String text) {
         _pendingLayout = std::move(text);
         _adoptSizes = true;

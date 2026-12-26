@@ -80,6 +80,7 @@ namespace BECore {
         [[nodiscard]] Optional<WorkspaceId> GetActiveWorkspace() const override;
         [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
         [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
+        [[nodiscard]] Optional<PanelPlace> FindPanelColumn(PoolString panel) const override;
         [[nodiscard]] bool BringCoveredPanelToFront(PoolString panel) override;
         void DrawPanelHeader(PoolString panel) override;
         [[nodiscard]] Span<const PanelListRow> GetPanelPlaces() override;

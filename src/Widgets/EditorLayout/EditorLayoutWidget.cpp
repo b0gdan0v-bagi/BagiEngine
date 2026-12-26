@@ -683,6 +683,10 @@ namespace BECore {
         return _dock ? _dock->FindPlacedPanelOpen(panel) : std::nullopt;
     }
 
+    Optional<PanelPlace> EditorLayoutWidget::FindPanelColumn(PoolString panel) const {
+        return _dock ? _dock->FindPanelColumn(panel) : std::nullopt;
+    }
+
     bool EditorLayoutWidget::BringCoveredPanelToFront(PoolString panel) {
         return _dock && _dock->BringCoveredToFront(panel);
     }

@@ -50,6 +50,11 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The column @p panel stands in, where opening one panel closes the other; nothing for a panel that stands in none, and in a paged layout
+        [[nodiscard]] virtual Optional<PanelPlace> FindPanelColumn(PoolString /*panel*/) const {
+            return std::nullopt;
+        }
+
         /// For the command of an open panel, which closes it: true when @p panel is behind another tab of its dock node, and then it is brought to the front instead
         [[nodiscard]] virtual bool BringCoveredPanelToFront(PoolString /*panel*/) {
             return false;
