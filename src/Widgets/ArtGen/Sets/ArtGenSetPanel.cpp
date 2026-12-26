@@ -288,16 +288,21 @@ namespace BECore {
         char more[kMoreSize];
         FormatArtGenReferenceMore(reference, more, sizeof(more));
         char weight[kWeightSize] = {};
-        if (takesWeight) {
+        if (takesWeight && StringView(reference.mode) != kArtGenReferenceSourceMode) {
             const double value = reference.weight ? *reference.weight : ArtGenReferenceDefaultWeight(StringView(reference.mode.data(), reference.mode.size()));
             std::snprintf(weight, sizeof(weight), ", weight %.2f", value);
         }
         std::snprintf(out, size, "%.*s%s (%s%s)", static_cast<int>(file.size()), file.data(), more, reference.mode.c_str(), static_cast<const char*>(weight));
     }
 
-    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight, char* out, size_t size) {
-        if (!makesImages) {
-            std::snprintf(out, size, "No reference: a sound and a model take none.");
+    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, StringView kind, bool takesWeight, char* out, size_t size) {
+        if (kind == kKindAudio) {
+            std::snprintf(out, size, "No reference: a sound takes none.");
+        } else if (kind == kKindModel && !slot) {
+            std::snprintf(out, size, "No picture: every job's model is made from its subject's text. The Generate tab's Reference fills the slot.");
+        } else if (kind == kKindModel) {
+            const StringView file = ArtGenReferenceFileName(StringView(slot->image));
+            std::snprintf(out, size, "Every job makes its model from the picture %.*s; its subject only names it.", static_cast<int>(file.size()), file.data());
         } else if (!slot) {
             std::snprintf(out, size, "No reference: the preset's own reference applies, if it has one. Use as reference fills the slot.");
         } else {
@@ -394,7 +399,7 @@ namespace BECore {
         const auto& palette = GetImGuiPalette();
         DrawSubjectRows();
         char referenceLine[kLabelSize];
-        FormatArtGenQueueReference(session.GetReferenceSlot(), form.makesImages, form.takesWeight, referenceLine, sizeof(referenceLine));
+        FormatArtGenQueueReference(session.GetReferenceSlot(), form.kind, form.takesWeight, referenceLine, sizeof(referenceLine));
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", referenceLine);
         ImGui::PopTextWrapPos();
@@ -423,7 +428,7 @@ namespace BECore {
         }
 
         const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
-        const ArtGenReference* sent = form.makesImages && slot ? &*slot : nullptr;
+        const ArtGenReference* sent = form.kind == kKindImage && slot ? &*slot : nullptr;
         DrawQueuePrice(session.QuoteOfForm(form.preset, ArtGenSubjectCount(_subjectRows), _count, sent), session.SpendOf(StringView(form.preset.GetProvider())));
 
         // A queued set clears the rows, so the button is off until the next subject is typed: it says so
@@ -439,7 +444,7 @@ namespace BECore {
                 request.count = _count;
                 request.seed = _randomSeed ? Optional<int64_t>() : Optional<int64_t>(_seed);
                 request.name = String(_setName);
-                request.reference = ArtGenSlotToSend(session.GetReferenceSlot(), form.makesImages, form.takesWeight);
+                request.reference = ArtGenSlotToSend(session.GetReferenceSlot(), form.kind, form.takesWeight);
                 // A saved preset goes by name, so its provenance names the file; anything else goes inline as a draft
                 if (form.preset.IsDirty()) {
                     request.preset = String(form.preset.name);
@@ -496,7 +501,7 @@ namespace BECore {
         const ImGuiStyle& style = ImGui::GetStyle();
         const auto& sets = session.GetSets();
         const float lines = static_cast<float>(std::min(sets.size(), kSetListLines));
-        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders);
+        ImGui::BeginChild("##setList", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * lines + style.WindowPadding.y * 2.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         for (size_t i = sets.size(); i-- > 0;) {
             const ArtGenSet& set = sets[i];
             ImGui::PushID(set.name.c_str());
@@ -772,7 +777,8 @@ namespace BECore {
         while (clipper.Step()) {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 ImGui::PushID(i);
-                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGui::BeginChild("##row", ImVec2(0.0f, rowHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 DrawJobRow(session, set, static_cast<size_t>(i), columns, sound);
                 ImGui::EndChild();
                 ImGui::PopID();

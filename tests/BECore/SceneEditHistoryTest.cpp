@@ -677,14 +677,6 @@ namespace BECore::Tests {
         ASSERT_TRUE(_history.EndGroup());
         ASSERT_EQ(_history.GetSteps().GetStepCount(), 4u);
         EXPECT_EQ(_history.GetSteps().GetStep(3).author, "first");
-
-        author = "merged";
-        _history.SealStep();
-        ASSERT_TRUE(_history.RenameNode(*_scene, Node("Cc"), "C1"_intern, "name"));
-        author = "later";
-        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C1"), "C2"_intern, "name"));
-        ASSERT_EQ(_history.GetSteps().GetStepCount(), 5u);
-        EXPECT_EQ(_history.GetSteps().GetStep(4).author, "merged") << "a joined step keeps the older author";
     }
 
     TEST_F(SceneEditHistoryTest, TheAuthorSourceSurvivesATrialAndAClear) {
@@ -700,6 +692,53 @@ namespace BECore::Tests {
         _history.Bind(*_scene);
         ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Cc"_intern));
         EXPECT_EQ(_history.GetSteps().GetStep(0).author, "tool");
+    }
+
+    TEST_F(SceneEditHistoryTest, OnlyAPersonsEditInsideAnAgentsGroupMarksTheStepMixed) {
+        String author = "agent";
+        _history.SetAuthorSource([&author] { return author; });
+        const auto group = [&](StringView opener, StringView joiner, const char* node, PoolString name) {
+            author = String(opener);
+            _history.BeginGroup(*_scene, "Group");
+            EXPECT_TRUE(_history.SetNodeLayer(*_scene, Node(node), Node(node).GetLayer() + 1));
+            author = String(joiner);
+            EXPECT_TRUE(_history.RenameNode(*_scene, Node(node), name));
+            EXPECT_TRUE(_history.EndGroup());
+            return _history.GetSteps().GetStep(_history.GetSteps().GetStepCount() - 1).mixed;
+        };
+
+        EXPECT_FALSE(group("agent", "agent", "A", "A1"_intern));
+        EXPECT_FALSE(group("agent", "other agent", "A1", "A2"_intern));
+        EXPECT_FALSE(group("editor", "editor", "A2", "A3"_intern)) << "the person's own group";
+        EXPECT_TRUE(group("agent", "editor", "A3", "A4"_intern));
+        EXPECT_TRUE(group("agent", "console", "A4", "A5"_intern));
+    }
+
+    TEST_F(SceneEditHistoryTest, TheStructuralStepsSayWhichNodeTheyAreAboutAlsoWhenItIsGone) {
+        const uint64_t id = Node("C").GetRuntimeId();
+        const auto describe = [this](size_t step) {
+            EditDescription description;
+            _history.GetSteps().GetStep(step).commands.front()->Describe(description);
+            return description;
+        };
+
+        ASSERT_TRUE(_history.RenameNode(*_scene, Node("C"), "Cc"_intern));
+        const EditDescription renamed = describe(0);
+        EXPECT_EQ(renamed.node, id);
+        ASSERT_EQ(renamed.changes.size(), 1u);
+        EXPECT_EQ(renamed.changes[0].before, "C");
+        EXPECT_EQ(renamed.changes[0].after, "Cc");
+
+        IntrusivePtr<SceneNode> added = _history.AddNode(*_scene, "New"_intern);
+        ASSERT_TRUE(added);
+        const uint64_t addedId = added->GetRuntimeId();
+        ASSERT_TRUE(_history.RemoveNode(*_scene, *added));
+        const EditDescription addition = describe(1);
+        const EditDescription removal = describe(2);
+        EXPECT_EQ(addition.action, EditAction::Add);
+        EXPECT_EQ(removal.action, EditAction::Remove);
+        EXPECT_EQ(removal.node, addedId);
+        EXPECT_EQ(removal.name, "New");
     }
 
     TEST_F(SceneEditHistoryTest, ItIsBoundToTheSceneItWasLastGivenOnly) {

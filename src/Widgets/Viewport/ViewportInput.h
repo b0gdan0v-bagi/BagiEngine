@@ -10,7 +10,7 @@ namespace BECore {
     class InputMap;
     class UIInput;
 
-    /// What a press in the editor viewport is for: Play hands it to the game as the window would, Edit keeps it for the editor
+    /// What a press in the editor viewport is for, "Clicks: App / Editor" to a person: Play hands it to the game as the window would, Edit keeps it for the editor
     CORE_ENUM(ViewportInputMode, uint8_t, Play, Edit)
 
     /// Where one press goes
@@ -33,6 +33,30 @@ namespace BECore {
 
     /// True when the pointer moved from (@p startX, @p startY) to (@p nowX, @p nowY) far enough, in x or in y, for a box selection
     [[nodiscard]] bool IsBoxSelectDrag(float startX, float startY, float nowX, float nowY, float threshold = kBoxSelectMinDrag);
+
+    /// Holds a drag back until the pointer has left the press by kBoxSelectMinDrag, so that a press that did not move changes nothing; from then on the drag follows the pointer,
+    /// back over the press too. Screen units
+    class ViewportDragLatch {
+    public:
+        void Press(Vec2 at) {
+            _start = at;
+            _open = false;
+        }
+
+        /// The pointer is at @p now; true once it has moved far enough since the press
+        bool Follow(Vec2 now) {
+            _open = _open || IsBoxSelectDrag(_start.x, _start.y, now.x, now.y);
+            return _open;
+        }
+
+        [[nodiscard]] bool IsOpen() const {
+            return _open;
+        }
+
+    private:
+        Vec2 _start;
+        bool _open = false;
+    };
 
     /// The bits of the `modifiers` field of the viewport events (kSelectionModifierCtrl, kSelectionModifierShift of SceneSelection.h) for the keys held
     [[nodiscard]] uint32_t SelectionModifiersOf(bool ctrl, bool shift);

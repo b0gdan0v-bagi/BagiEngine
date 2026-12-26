@@ -163,12 +163,12 @@ namespace BECore::Tests {
     TEST_F(WidgetListTest, EditorModeConfigListsTheEditorWidgetsInOrder) {
         const auto types = WidgetTypes(GetWidgetsConfigName(RunMode::Editor));
 
-        const Vector<String> expected{"ImGuiWidget",          "RemoteSessionWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget", "AssetPanelWidget",
-                                      "EditorLayoutWidget",   "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AppDocumentPanelsWidget", "AssetPanelWidget", "AssetPanelWidget",
-                                      "ViewportWidget",       "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget", "AssetPanelWidget",
-                                      "SceneEditorWidget",    "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget", "TerminalChatsWidget",
-                                      "AssetPanelWidget",     "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget", "AssetPanelWidget",
-                                      "AssetInspectorWidget", "AssetPanelWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget", "AssetPanelWidget"};
+        const Vector<String> expected{"ImGuiWidget",         "RemoteSessionWidget",  "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
+                                      "AssetPanelWidget",    "EditorLayoutWidget",   "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AppDocumentPanelsWidget", "AssetPanelWidget",
+                                      "AssetPanelWidget",    "ViewportWidget",       "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
+                                      "AssetPanelWidget",    "SceneEditorWidget",    "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
+                                      "TerminalChatsWidget", "AssetPanelWidget",     "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget",
+                                      "AssetPanelWidget",    "AssetInspectorWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget", "AssetPanelWidget",        "AssetPanelWidget"};
         EXPECT_EQ(types, expected);
     }
 

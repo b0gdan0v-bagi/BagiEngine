@@ -44,6 +44,7 @@ namespace BECore {
             Vector<UniquePtr<IEditCommand>> commands;
             Vector<size_t> nestedMarks;   ///< the command count at each inner BeginGroup
             bool savedWhileOpen = false;  ///< MarkSaved() ran while the group held a command
+            bool mixed = false;           ///< EditStep::mixed of the step it becomes
 
             /// The edits, not the journal commands that go with them
             [[nodiscard]] size_t GetEditCount() const {
@@ -62,7 +63,8 @@ namespace BECore {
         /**
          * @brief Sets who an edit is made by: @p source is asked once for every step that is recorded, and its answer is the step's author
          *
-         * A group's step has the author asked when the group opened. The source stays through Clear(), OpenTrial() and DropTrial(); an empty
+         * A group's step has the author asked when the group opened; inside an agent's group it is asked for every edit too, to tell a person's one
+         * (EditStep::mixed). The source stays through Clear(), OpenTrial() and DropTrial(); an empty
          * function (the default) leaves every author empty. The callable must outlive the history's use.
          */
         void SetAuthorSource(MoveOnlyFunction<String()> source) {
@@ -231,6 +233,16 @@ namespace BECore {
         }
         [[nodiscard]] const EditJournal& GetJournal() const {
             return _journal;
+        }
+
+        /// A trial is open: the steps held now are thrown away at its end
+        [[nodiscard]] bool IsTrialOpen() const {
+            return _setAside.has_value();
+        }
+
+        /// CommandHistory::MarkKept of GetSteps()
+        void MarkKept(size_t first, size_t count) {
+            _steps.MarkKept(first, count);
         }
 
         /// The steps, the position and the saved point, to show them

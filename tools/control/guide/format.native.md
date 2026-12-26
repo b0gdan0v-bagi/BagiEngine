@@ -13,7 +13,7 @@ Only where `editor_commands(id="project.new")` says `available`. Make one: `edit
 ## Export an Android app
 <!-- keywords: android, apk, export, phone, signing key, versionCode, install -->
 
-Only where `editor_commands(id="export.start")` says `available`, with a project open; save your edits first. The downloaded Mac editor needs no SDK, JDK or Python. The settings ("An Android app" above) are optional files of the project, written with your own file tool if you have one; raise `versionCode` in `android/app.json` for each update.
+Only where `editor_commands(id="export.start")` says `available` (else tell the person what `unavailable` says), with a project open; save your edits first. The downloaded Mac editor needs no SDK, JDK or Python. The settings ("An Android app" above) are optional files of the project, written with your own file tool if you have one; raise `versionCode` in `android/app.json` for each update.
 
 1. `editor_panels()`: if `ExportPanel` is not `open`, `editor_command(id="view.export")` (on an open one it closes it).
 2. `editor_panel_set(id="ExportPanel", bind="export.platform", value="Android")`.

@@ -14,7 +14,7 @@ namespace BECore {
     Optional<size_t> ProfilerSpikePanel::DrawList(const SpikeCapture& capture, Optional<uint64_t> openedFrame) {
         Optional<size_t> opened;
         const Vector<FrozenFrame>& spikes = capture.GetSpikes();
-        if (ImGui::BeginChild("##spikeList", ImVec2(0.0f, kListHeight), ImGuiChildFlags_Borders)) {
+        if (ImGui::BeginChild("##spikeList", ImVec2(0.0f, kListHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (spikes.empty()) {
                 ImGui::TextDisabled("No spike yet");
             }

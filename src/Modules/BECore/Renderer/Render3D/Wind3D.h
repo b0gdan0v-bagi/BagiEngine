@@ -59,6 +59,12 @@ namespace BECore {
                 Vec4{static_cast<float>(gustTurns - std::floor(gustTurns)), static_cast<float>(swayTurns - std::floor(swayTurns)), perMetre, 0.0f}};
     }
 
+    /// Turns @p constants into those of the same wind for positions that lost @p offset (an origin shift), so that each plant is where it was
+    inline void ShiftWindOrigin(WindConstants& constants, const Vec3& offset) {
+        const float turns = constants.windPhase.x - (offset.x * constants.wind.x + offset.z * constants.wind.y) * constants.windPhase.z;
+        constants.windPhase.x = turns - std::floor(turns);
+    }
+
     /// The largest size the factor of WindOffset() takes at any place, time and phase: a point of bend `k` at the height `h` above its root
     /// moves by no more than `MaxWindFactor() * k * h * h`
     [[nodiscard]] inline float MaxWindFactor(const WindConstants& constants) {

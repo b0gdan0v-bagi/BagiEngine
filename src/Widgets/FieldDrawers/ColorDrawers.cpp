@@ -33,8 +33,10 @@ namespace BECore {
                 const ScopedMonoFont mono;
                 edited = ImGui::ColorEdit4(label, units, kColorFlags);
             }
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-            ImGui::TextUnformatted(context.name.data(), context.name.data() + context.name.size());
+            if (!AreNamesOnLeft()) {
+                ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+                ImGui::TextUnformatted(context.name.data(), context.name.data() + context.name.size());
+            }
             if (!edited) {
                 return false;
             }
@@ -48,6 +50,11 @@ namespace BECore {
         }
 
         bool EditUIColor(const FieldDrawerContext& context, UIColor& color) {
+            // The token follows the channels, so with names on the left, where they fill the line, they leave it room
+            if (AreNamesOnLeft() && color.HasToken()) {
+                const float token = ImGui::CalcTextSize("@").x + ImGui::CalcTextSize(color.token.CStr()).x;
+                ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - token - ImGui::GetStyle().ItemInnerSpacing.x);
+            }
             const bool changed = EditColor(context, color);
             // The rule of UIColor::VisitProperties: an edited colour is a literal one, or the theme would overwrite it at the next draw
             if (changed) {

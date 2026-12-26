@@ -4,8 +4,6 @@
     <item name="scene" model="SceneEditorPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelText" id="title" text="Inspector"/>
-    <element type="PanelSeparator" id="titleLine"/>
     <element type="PanelText" id="refusal" bind="scene.refusalText" style="Error" wrap="true" visible="scene.hasRefusal"/>
     <element type="PanelEmptyState" id="noSelection" icon="mouse-pointer-click" text="Select a node to inspect" visible="!scene.hasSelection"/>
     <element type="PanelText" id="multiSelection" bind="scene.multiText" style="Disabled" visible="scene.multiSelection"/>
@@ -13,7 +11,7 @@
     <element type="PanelRow" id="nameRow" visible="scene.hasSelection">
       <elements>
         <element type="PanelText" id="nameLabel" text="Name:"/>
-        <element type="PanelInput" id="node_name" bind="scene.name" fill="false" commitCommand="sceneEditor.renameNode" enableWhen="!scene.nameReadOnly"/>
+        <element type="PanelInput" id="node_name" bind="scene.name" commitCommand="sceneEditor.renameNode" enableWhen="!scene.nameReadOnly"/>
       </elements>
     </element>
     <element type="PanelRow" id="layerRow" visible="scene.hasSelection">

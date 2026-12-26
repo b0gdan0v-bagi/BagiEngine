@@ -36,7 +36,7 @@ namespace BECore {
         virtual PoolString GetName() const = 0;
 
         /// Name of the Scene (in config/SceneConfig.xml) the app wants active. Empty (the default) is an app with no scene of its own: a switch to it and a Play of
-        /// it keep the open scene, `list_apps` writes an empty `scene`, and the export and the Scenes panel count no scene as its own
+        /// it keep the open scene, `list_apps` writes an empty `scene`, and the export and the scene switcher count no scene as its own
         virtual PoolString GetSceneName() const {
             return {};
         }

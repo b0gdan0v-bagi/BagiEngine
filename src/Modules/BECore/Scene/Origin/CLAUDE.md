@@ -27,7 +27,7 @@ The hooks of 1, 3 and 4 do not edit the tree.
 
 A shift moves nothing on screen. What is fixed against places counts the origin, in double: the texels of the shadow cascades (`DirectionalShadow::origin`) and the gusts of the wind (`Wind3D::origin`). The live particles of a 3D emitter move with their node, and a scattered field is uploaded anew from its placement, kept for that in a scene that asks for shifts, so neither the density map is loaded nor the copies placed again.
 
-The renderer has no effect that keeps a history and the engine no positional sound: what adds one overrides `SceneSystem::OnOriginShift()` and moves what it keeps.
+The renderer's history (the previous moment of the motion vectors and the temporal anti-aliasing) is moved by `Renderer3D::ShiftOrigin()`, called from `SceneSpatialSystem::OnOriginShift()`. The engine has no positional sound. What adds another effect that keeps a history, or a positional sound, overrides `SceneSystem::OnOriginShift()` and moves what it keeps.
 
 ## The 3D physics world
 

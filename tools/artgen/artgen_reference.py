@@ -1,7 +1,8 @@
 """
 The reference of a run (tools/artgen/CLAUDE.md, "Presets"): what a `reference` says, its modes and the reading of its pictures.
 `reference` is {"mode": "init", "image": "<path>", "weight": 0.4}, a style one optionally with "moreImages": ["<path>", ...]; a
-mode is a key of `MODES`. What a provider takes of it is its spec's capabilities; how it runs a mode is the provider's.
+mode is a key of `MODES`. A model preset's one mode is {"mode": "source", "image": "<path>"}, the picture the model is made from,
+which has no weight. What a provider takes of it is its spec's capabilities; how it runs a mode is the provider's.
 
 This module and `artgen_preset` use each other only inside functions, so either can be imported first; `artgen_providers` builds
 on this module and is imported where it is used.
@@ -29,11 +30,12 @@ WEBP_TAG_OFFSET = 8
 
 @dataclass(frozen=True)
 class Mode:
-    weight_input: str  # the workflow input that takes the weight
-    default_weight: float
-    weight_range: tuple  # the open interval a weight lies in
-    to_input: object  # weight -> the value of weight_input
-    kind: object = None  # the generator kind the mode needs beyond an image one (the `kinds` of its status); None: none
+    weight_input: str | None = None  # the workflow input that takes the weight; None: the mode has no weight
+    default_weight: float | None = None
+    weight_range: tuple | None = None  # the open interval a weight lies in
+    to_input: object = None  # weight -> the value of weight_input
+    kind: object = None  # the generator kind the mode needs beyond the preset's own (the `kinds` of its status); None: none
+    of_model: bool = False  # a mode of a model preset; the others are an image preset's
 
 
 KIND_STYLE = "style"
@@ -46,10 +48,12 @@ KIND_STRUCTURE = "structure"
 # which is no mode of ours).
 # `structure` starts from noise and holds the picture's edges through a ControlNet: the weight is its `strength` (the node takes 0 to
 # 10; above 2 only breaks the picture).
+# `source` is what a model is made from in place of a text: nothing is mixed with the picture, so there is nothing to weigh.
 MODES = {
     "init": Mode(weight_input="denoise", default_weight=0.4, weight_range=(0.0, 1.0), to_input=lambda weight: 1.0 - weight),
     "style": Mode(weight_input="adapter_weight", default_weight=0.8, weight_range=(0.0, 2.0), to_input=lambda weight: weight, kind=KIND_STYLE),
     "structure": Mode(weight_input="control_strength", default_weight=0.8, weight_range=(0.0, 2.0), to_input=lambda weight: weight, kind=KIND_STRUCTURE),
+    "source": Mode(of_model=True),
 }
 
 
@@ -92,8 +96,9 @@ def _more_images(data, mode, label, spec):
 def parse_reference(data, label, spec=None):
     """Checks a `reference` and returns {"mode", "image", "weight"} with the default weight filled in, and "moreImages" when it
     names any. `spec` (an artgen_generators.ProviderSpec) holds it to what that provider takes: its modes, how many pictures, and
-    a weight, which a provider without weights refuses and returns as None; without a spec only the shape is checked. `label` names
-    the owner (a preset file, the request) in every error; the pictures themselves are `resolve_image`'s."""
+    a weight; without a spec only the shape is checked. A mode without a weight and a provider without weights refuse a written one
+    and return None. `label` names the owner (a preset file, the request) in every error; the pictures themselves are
+    `resolve_image`'s."""
     if not isinstance(data, dict):
         raise artgen_preset.PresetError(f"{label}: \"reference\" must be an object {{\"mode\", \"image\", \"weight\"}}")
     for key in data:
@@ -108,7 +113,11 @@ def parse_reference(data, label, spec=None):
     if not _is_path(image):
         raise artgen_preset.PresetError(f"{label}: \"reference.image\" must be the path of a picture")
     more = _more_images(data, mode, label, spec) if MORE_IMAGES_KEY in data else []
-    if spec is not None and not spec.capabilities.reference_weight:
+    if MODES[mode].weight_input is None:
+        if "weight" in data:
+            raise artgen_preset.PresetError(f"{label}: the reference mode '{mode}' has no weight: remove \"reference.weight\"")
+        weight = None
+    elif spec is not None and not spec.capabilities.reference_weight:
         if "weight" in data:
             raise artgen_preset.PresetError(f"{label}: the provider '{spec.name}' has no reference weight: remove \"reference.weight\"")
         weight = None
@@ -130,8 +139,8 @@ def images_of(reference):
 
 
 def reference_of(preset, request_reference):
-    """The reference of a run: the request's replaces the preset's whole (no key-by-key merge); None when neither has one. A
-    preset of no image has none."""
+    """The reference of a run: the request's replaces the preset's whole (no key-by-key merge); None when neither has one. The
+    mode must be one of the preset's kind; a sound has none."""
     import artgen_providers  # a provider's module builds on this one
 
     if request_reference is not None:
@@ -139,9 +148,12 @@ def reference_of(preset, request_reference):
         reference = parse_reference(request_reference, "the request", spec)
     else:
         reference = preset.reference
-    if reference is not None and preset.kind != artgen_preset.KIND_IMAGE:
-        made = "a sound" if preset.kind == artgen_preset.KIND_AUDIO else f"a {preset.kind}"
-        raise artgen_preset.PresetError(f"the preset '{preset.name}' makes {made}, which has no reference")
+    if reference is None:
+        return None
+    mode = reference["mode"]
+    if preset.kind != (artgen_preset.KIND_MODEL if MODES[mode].of_model else artgen_preset.KIND_IMAGE):
+        names = {artgen_preset.KIND_AUDIO: "a sound", artgen_preset.KIND_IMAGE: "an image", artgen_preset.KIND_MODEL: "a model"}
+        raise artgen_preset.PresetError(f"the preset '{preset.name}' makes {names[preset.kind]}, which has no reference mode '{mode}'")
     return reference
 
 

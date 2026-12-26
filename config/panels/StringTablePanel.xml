@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="StringTable" title="String Table" command="view.stringTable" category="Assets" open="false" width="960" height="600">
+<PanelAsset id="StringTable" title="String Table" command="view.stringTable" description="The texts of the app in every language" category="Assets" icon="languages" open="false" width="960" height="600">
   <sources>
     <item name="strings" model="StringTablePanelModel"/>
   </sources>

@@ -34,7 +34,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 ## Content root documents
 
-`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The Config Editor calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk. `CreateContentDocument` writes a new one into the top layer of its root's mount and adds it, refusing a name that either form holds in any layer and a folder spelled in another case than the disk's, which the next start would list under another name. `GetContentDocumentPath` is its virtual path, since the file lies outside the `config` mount.
+`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The config editor's model calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk. `CreateContentDocument` writes a new one into the top layer of its root's mount and adds it, refusing a name that either form holds in any layer and a folder spelled in another case than the disk's, which the next start would list under another name. `GetContentDocumentPath` is its virtual path, since the file lies outside the `config` mount.
 
 ## Hot reload and `ConfigChangedEvent`
 
@@ -60,7 +60,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 1. Drop `config/<Name>.xml`; it is found by name at the next start, and a running watcher loads it at once.
 2. Read it with `MakeFromConfig<T>` or `GetConfig`; a name the engine reads in more than one place goes into `ConfigNames.h`.
-3. For typed editing in the Config Editor, register its type with `CookableConfig<T>` (`Cook/CLAUDE.md`, "Registering a config"); without it the editor shows the file as text.
+3. For typed editing in the editor, register its type with `CookableConfig<T>` (`Cook/CLAUDE.md`, "Registering a config"); without it the editor shows the file as text.
 
 ## Field help
 

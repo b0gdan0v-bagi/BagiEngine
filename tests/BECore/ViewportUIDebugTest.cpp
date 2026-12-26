@@ -109,7 +109,7 @@ namespace BECore::Tests {
             }
 
             /// One frame that draws the overlays and then the findings window, as the viewport does; returns whether the window stays open
-            bool FindingsFrame() {
+            bool FindingsFrame(const Optional<ImVec2>& topRight = std::nullopt) {
                 ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
                 ImGui::NewFrame();
                 const ViewportFrame frame{.imageMin = {0.0f, 0.0f}, .imageMax = kDisplaySize, .origin = {0.0f, 0.0f}, .end = kDisplaySize};
@@ -117,7 +117,7 @@ namespace BECore::Tests {
                 overlays.findings = true;
                 _overlays.Collect(_manager->GetActiveScene(), [](const SceneNode*) { return true; });
                 _overlays.Draw(*ImGui::GetBackgroundDrawList(), frame, overlays, false, false, {});
-                const bool open = _overlays.DrawFindingsWindow();
+                const bool open = _overlays.DrawFindingsWindow(topRight);
                 ImGui::Render();
                 return open;
             }
@@ -200,6 +200,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(FindingsFrame());
         io.AddMouseButtonEvent(0, false);
         EXPECT_FALSE(FindingsFrame());
+    }
+
+    TEST_F(ViewportUIDebugTest, TheFindingsWindowAppearsEachTimeUnderTheGivenPointInDesktopOnly) {
+        const ImVec2 topRight(600.0f, 80.0f);
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_TRUE(FindingsFrame(topRight));
+        }
+        ImGuiWindow* const window = ImGui::FindWindowByName(kFindingsWindow);
+        ASSERT_NE(window, nullptr);
+        EXPECT_EQ(window->Pos.x, topRight.x - window->Size.x);
+        EXPECT_EQ(window->Pos.y, topRight.y);
+
+        // While it stays on screen it is the person's to move
+        ImGui::SetWindowPos(kFindingsWindow, ImVec2(20.0f, 200.0f));
+        EXPECT_TRUE(FindingsFrame(topRight));
+        EXPECT_EQ(window->Pos.x, 20.0f);
+        EXPECT_EQ(window->Pos.y, 200.0f);
+
+        // A frame without it, and it appears again
+        DrawnVertices();
+        EXPECT_TRUE(FindingsFrame(topRight));
+        EXPECT_EQ(window->Pos.x, topRight.x - window->Size.x);
+        EXPECT_EQ(window->Pos.y, topRight.y);
+
+        SetActiveEditorLayout(EditorLayoutKind::Phone);
+        SetPhonePageArea({}, kBarHeight);
+        DrawnVertices();
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_TRUE(FindingsFrame(topRight));
+        }
+        EXPECT_EQ(window->Pos.x, 0.0f);
+        EXPECT_EQ(window->Pos.y, kBarHeight);
     }
 
 }  // namespace BECore::Tests

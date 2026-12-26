@@ -372,13 +372,22 @@ namespace BECore::Tests {
         const uint16_t port = Start(settings);
 
         for (int probe = 0; probe < 3; ++probe) {
-            auto client = WebSocketTestClient::Open(port);
-            ASSERT_TRUE(client.has_value());
-            client->Send(String("GET /healthz HTTP/1.1\r\nHost: game.example.net\r\n\r\n"));
-            const String response = client->ReadHttpResponse();
+            String response;
+            bool ended = false;
+            // The slot of the probe before is free a moment after its stream ended (WaitForHandshakeAccepted): one that comes earlier is refused as busy
+            ASSERT_TRUE(WaitUntil([&] {
+                auto client = WebSocketTestClient::Open(port);
+                if (!client) {
+                    return true;
+                }
+                client->Send(String("GET /healthz HTTP/1.1\r\nHost: game.example.net\r\n\r\n"));
+                response = client->ReadHttpResponse();
+                ended = client->WaitForEndOfStream();
+                return !StringView(response).starts_with("HTTP/1.1 503 ");
+            })) << "the slot was never freed";
             EXPECT_TRUE(StringView(response).starts_with("HTTP/1.1 200 OK\r\n")) << response;
             EXPECT_TRUE(StringView(response).ends_with("\r\n\r\nok")) << response;
-            EXPECT_TRUE(client->WaitForEndOfStream());
+            EXPECT_TRUE(ended);
         }
         EXPECT_TRUE(recorder.Events().empty()) << "the handler must never hear of a health check";
 

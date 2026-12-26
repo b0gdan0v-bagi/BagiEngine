@@ -1065,6 +1065,29 @@ def test_a_model_over_trellis2_takes_the_glb_from_the_3d_output_and_seeds_every_
         artgen_service.generate(artgen_service.Request(preset, "chest", 1, 5, tmp_path / "n"), without_kinds(comfy, "model"))
 
 
+def test_a_model_from_a_source_picture_runs_without_the_text_part(comfy, game, picture, tmp_path):
+    comfy.output = ("3d", "glb")
+    data = json.loads((artgen_preset.ENGINE_PRESETS / "model.json").read_text(encoding="utf-8"))
+    del data["cleanup"]  # needs a Blender
+    data["params"].update(faces=50000, texture=512, bg_model="other.safetensors")
+    preset = artgen_preset.parse_preset(data, "draft", game)
+    source = {"mode": "source", "image": "assets/artgen/rook.png"}
+    request = artgen_service.Request(preset, "rook", 1, 5, tmp_path / "m", reference=source, app_root=game)
+    results = artgen_service.generate(request, ComfyUIGenerator(comfy.url))
+    graph = comfy.prompts[0]
+    assert "CLIPTextEncode" not in {node["class_type"] for node in graph.values()}
+    assert [graph["20"]["inputs"]["image"]] == [name for name, _, _ in comfy.uploads]
+    samplers = [node["inputs"] for node in graph.values() if node["class_type"] == "KSampler"]
+    assert len(samplers) == 3 and {inputs["seed"] for inputs in samplers} == {5}
+    assert data["params"]["steps"] not in {inputs["steps"] for inputs in samplers}, "the preset's steps are SDXL's"
+    assert graph["102"]["inputs"]["bg_removal_name"] == "other.safetensors"
+    assert graph["125"]["inputs"]["target_face_count"] == 50000 and graph["128"]["inputs"]["texture_size"] == 512
+    record = json.loads(results[0].provenance_path.read_text(encoding="utf-8"))
+    assert record["workflow"] == "trellis2_model_source" and record["prompt"] == record["negative"] == ""
+    assert record["reference"] == {**source, "hash": hashlib.sha256(picture.read_bytes()).hexdigest(), "weight": None,
+                                   "workflow": "trellis2_model_source"}
+
+
 def test_the_fake_flac_is_a_real_stream():
     data = artgen_generators.tiny_flac(0.2)
     assert artgen_generators.flac_info(data) == (44100, 2, pytest.approx(0.2))

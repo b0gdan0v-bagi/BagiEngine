@@ -18,6 +18,7 @@
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -26,8 +27,9 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/EditorLayout/Workspaces.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
@@ -52,7 +54,13 @@ namespace BECore::Tests {
         /// A docked panel that is only a flag, registered as the editor's panels are
         class FlagPanel : public IEditorPanel {
         public:
-            FlagPanel(PoolString id, bool open) : _open(open), _handle(EditorPanelRegistry::GetInstance().Register(id, *this)) {}
+            FlagPanel(PoolString id, bool open) : _open(open), _handle(EditorPanelRegistry::GetInstance().Register(id, *this)) {
+                // The viewport is the middle of the editor, no panel of the catalogue
+                if (id != EditorPanelIds::kViewport) {
+                    const String name(id.ToStringView());
+                    _listed = PanelCatalog::GetInstance().Register({id, name, name, {}, {}, PanelPlace::Bottom, 0, this});
+                }
+            }
 
             [[nodiscard]] bool IsOpen() const override {
                 return _open;
@@ -64,6 +72,7 @@ namespace BECore::Tests {
         private:
             bool _open;
             EditorPanelHandle _handle;
+            PanelCatalogHandle _listed;
         };
 
         /// The bool of the global panel source `layout`, read as an asset's `visible` reads it; false when it cannot be read
@@ -149,13 +158,18 @@ namespace BECore::Tests {
         /// Whether the host window submitted its dock space in the last frame (ImGui keeps the node of one that is no longer submitted)
         static bool HasDockSpace() {
             ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
-            const ImGuiDockNode* const node = host != nullptr ? ImGui::DockBuilderGetNode(host->GetID("MainDockSpace")) : nullptr;
+            const ImGuiDockNode* const node = host != nullptr ? ImGui::DockBuilderGetNode(host->GetID("PanelDock")) : nullptr;
             return node != nullptr && node->LastFrameActive == ImGui::GetFrameCount();
         }
 
-        static bool HasMenuBar() {
-            const ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
-            return host != nullptr && (host->Flags & ImGuiWindowFlags_MenuBar) != 0;
+        /// Whether the toolbar of the Desktop layout, a child of the host window, was drawn in the last frame
+        static bool HasToolbar() {
+            for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+                if (window->Name != nullptr && std::strstr(window->Name, "MainToolbar") != nullptr && window->LastFrameActive == ImGui::GetFrameCount()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         [[nodiscard]] EditorLayoutChoice StoredChoice() const {
@@ -238,14 +252,14 @@ namespace BECore::Tests {
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
     }
 
-    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutTheChatWorkspaceOnceAndASwitchAfterItWorks) {
+    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutWithNoWorkspaceAppliedAndALayoutChoiceAfterItWorks) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_EQ(_widget->GetSettings()->GetPreferences().layout, EditorLayoutChoice::Auto);
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
+        EXPECT_EQ(_widget->GetActiveWorkspace(), Optional<WorkspaceId>(WorkspaceId(PoolString()))) << "no workspace was applied";
         const String saved = ReadFile(_directory / kPreferencesFileName);
         EXPECT_EQ(saved.find("chat"), String::npos) << saved.c_str();
         EXPECT_NE(saved.find("auto"), String::npos) << saved.c_str();
@@ -259,33 +273,7 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_TRUE(HasDockSpace());
-        EXPECT_TRUE(HasMenuBar());
-    }
-
-    TEST_F(EditorLayoutSwitchTest, TheNextStartAfterTheOldChatChoiceKeepsTheWorkspaceTheUserLeftAndSwitchesNothing) {
-        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-        EditorCommandEvent::Emit(EditorCommandIds::kWorkspaceUI);
-        Frame();
-        Frame();
-        ASSERT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
-
-        _widget.Reset();
-        ImGui::DestroyContext();
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
-    }
-
-    TEST_F(EditorLayoutSwitchTest, ABrowserHasNoChatWorkspaceSoTheOldChatChoiceSwitchesNothing) {
-        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
-        const ScopedEditorHost host(EditorHostKind::Browser);
-        ASSERT_NO_FATAL_FAILURE(Start());
-        Frame();
-
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Chat), EditorWorkspace::Scene);
+        EXPECT_TRUE(HasToolbar());
     }
 
     TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheWorkspaceOfTheProductsEditorConfigWithItsPanels) {
@@ -304,9 +292,19 @@ namespace BECore::Tests {
         EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Agents);
         EXPECT_TRUE(todo.IsOpen());
         EXPECT_FALSE(console.IsOpen()) << "the ready layout of the workspace closes the panels it does not dock";
+        const ImGuiWindowSettings* const placed = ImGui::FindWindowSettingsByID(ImHashStr("Todo"));
+        ImGuiWindow* const host = ImGui::FindWindowByName("##EditorRoot");
+        ASSERT_NE(placed, nullptr);
+        ASSERT_NE(host, nullptr);
+        const ImGuiDockNode* const column = ImGui::DockBuilderGetNode(placed->DockId);
+        ASSERT_NE(column, nullptr);
+        // By its place in the tree: an empty node is never given a position, and the dock space starts past the rail
+        const ImGuiDockNode* const root = ImGui::DockBuilderGetNode(host->GetID("PanelDock"));
+        ASSERT_TRUE(root != nullptr && root->IsSplitNode() && root->ChildNodes[0]->IsSplitNode());
+        EXPECT_EQ(column, root->ChildNodes[0]->ChildNodes[0]) << "the Todo panel is the left column";
     }
 
-    TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheChatWorkspaceOfTheProductsEditorConfigAndClosesTheOtherPanels) {
+    TEST_F(EditorLayoutSwitchTest, AFirstStartOfAChatProductIsTheStartLayoutWithNoPanelOpen) {
         const Path product = TestTempDirectory("EditorLayoutSwitchProductChat");
         MakeEmptyDirectory(product);
         WriteFile(product / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Chat" />)");
@@ -319,8 +317,29 @@ namespace BECore::Tests {
         RemoveDirectory(product);
         Frame();
 
-        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
         EXPECT_FALSE(todo.IsOpen());
+        EXPECT_FALSE(console.IsOpen());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, AFirstStartShowsTheViewportAloneAndResetLayoutComesBackToIt) {
+        FlagPanel viewport(EditorPanelIds::kViewport, true);
+        FlagPanel sceneEditor(EditorPanelIds::kSceneEditor, true);
+        FlagPanel console(EditorPanelIds::kConsole, true);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EXPECT_TRUE(viewport.IsOpen());
+        EXPECT_FALSE(sceneEditor.IsOpen());
+        EXPECT_FALSE(console.IsOpen());
+
+        sceneEditor.SetOpen(true);
+        console.SetOpen(true);
+        Frame();
+        EditorCommandEvent::Emit(EditorCommandIds::kViewResetLayout);
+        Frame();
+        Frame();
+
+        EXPECT_TRUE(viewport.IsOpen());
+        EXPECT_FALSE(sceneEditor.IsOpen());
         EXPECT_FALSE(console.IsOpen());
     }
 
@@ -375,6 +394,36 @@ namespace BECore::Tests {
         AppDocuments::DestroyInstance();
     }
 
+    TEST_F(EditorLayoutSwitchTest, TheAgentCommandHidesAndShowsTheChatColumnAndANewChatShowsIt) {
+        const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        ASSERT_TRUE(_widget->HasChatColumn());
+        ASSERT_TRUE(_widget->IsChatColumnShown());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        Frame();
+        EXPECT_FALSE(_widget->IsChatColumnShown());
+        const String stored = ReadFile(_directory / kPanelsFileName);
+        EXPECT_NE(stored.find("\"chat\": false"), String::npos) << stored.c_str();
+
+        EditorCommandEvent::Emit(EditorCommandIds::kTerminalNewChat);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
+
+        // A paged layout has no column, and the command leaves what the person chose
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        EXPECT_FALSE(_widget->HasChatColumn());
+        EditorCommandEvent::Emit(EditorCommandIds::kViewAgent);
+        EXPECT_TRUE(_widget->IsChatColumnShown());
+    }
+
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
@@ -421,28 +470,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(PanelDataSources::GetInstance().Contains("layout"));
     }
 
-    TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoMenuBarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
+    TEST_F(EditorLayoutSwitchTest, ThePhoneLayoutHasNoToolbarAndNoDockSpaceAndTheDesktopLayoutHasBoth) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
-        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasToolbar());
         EXPECT_TRUE(HasDockSpace());
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
         Frame();
         Frame();
         ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
-        EXPECT_FALSE(HasMenuBar());
+        EXPECT_FALSE(HasToolbar());
         EXPECT_FALSE(HasDockSpace());
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
         Frame();
         Frame();
-        EXPECT_TRUE(HasMenuBar());
+        EXPECT_TRUE(HasToolbar());
         EXPECT_TRUE(HasDockSpace());
     }
 
-    TEST_F(EditorLayoutSwitchTest, ThePhoneBarIsDrawnInPlaceOfTheMenuBarAndTheToolbarAndNotInTheDesktopLayout) {
+    TEST_F(EditorLayoutSwitchTest, ThePhoneBarIsDrawnInPlaceOfTheToolbarAndNotInTheDesktopLayout) {
         SetDefaultEditorLayout(EditorLayoutKind::Phone);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
@@ -463,20 +512,17 @@ namespace BECore::Tests {
         EXPECT_FALSE(barDrawn());
     }
 
-    TEST_F(EditorLayoutSwitchTest, InPhoneALayoutIsSavedAsTheDesktopLayoutThatWasStoredOnTheWayIn) {
+    TEST_F(EditorLayoutSwitchTest, InPhoneALayoutIsSavedAsTheDesktopLayoutThatWasOnScreenOnTheWayIn) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
         Frame();
+        const String desktop(ImGui::SaveIniSettingsToMemory());
+        ASSERT_TRUE(LooksLikeLayoutText(StringView(desktop)));
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
         Frame();
         Frame();
         ASSERT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
-        Workspaces stored(_directory);
-        stored.Load();
-        const WorkspaceState* const state = stored.FindStored(stored.GetActive());
-        ASSERT_NE(state, nullptr);
-        ASSERT_TRUE(LooksLikeLayoutText(StringView(state->layout)));
 
         ASSERT_TRUE(_widget->SaveCurrentLayoutAs("mine"));
         for (int i = 0; i < 3; ++i) {
@@ -488,8 +534,9 @@ namespace BECore::Tests {
         const auto second = _widget->GetLayouts()->Load("again");
         ASSERT_TRUE(first);
         ASSERT_TRUE(second);
-        EXPECT_EQ(*first, state->layout);
-        EXPECT_EQ(*second, state->layout) << "the pages that came and went in Phone are not part of it";
+        EXPECT_EQ(StringView(*first).substr(0, desktop.size()), StringView(desktop));
+        EXPECT_TRUE(PanelShellModel::HasLayoutState(StringView(*first)));
+        EXPECT_EQ(*second, *first) << "the pages that came and went in Phone are not part of it";
     }
 
     TEST_F(EditorLayoutSwitchTest, InPhoneWithNoDesktopLayoutStoredASaveFailsAndWritesNoFile) {
@@ -506,7 +553,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_widget->GetLayouts()->Load("mine"));
     }
 
-    TEST_F(EditorLayoutSwitchTest, ARunInPhoneStoresNoWorkspaceFile) {
+    TEST_F(EditorLayoutSwitchTest, ARunInPhoneStoresNoPanelPlaces) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
@@ -515,7 +562,7 @@ namespace BECore::Tests {
 
         _widget.Reset();
 
-        EXPECT_FALSE(GetFileInfo(_directory / kWorkspacesFileName)) << "no dock tree was made, so none is written";
+        EXPECT_FALSE(GetFileInfo(_directory / kPanelsFileName)) << "nothing was on screen, so nothing is stored";
     }
 
     TEST_F(EditorLayoutSwitchTest, APanelThatIsOpenedInPhoneBecomesThePageAndTheViewportIsItAtTheStart) {

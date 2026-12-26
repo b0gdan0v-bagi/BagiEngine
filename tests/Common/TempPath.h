@@ -37,6 +37,11 @@ namespace BECore::Tests {
         TestTempFolder(const TestTempFolder&) = delete;
         TestTempFolder& operator=(const TestTempFolder&) = delete;
 
+        /// The folder itself, absolute
+        [[nodiscard]] const Path& Root() const {
+            return _path;
+        }
+
         /// The absolute path of @p name in the folder; nothing is written
         String PathOf(const char* name) const {
             return String((_path / name).View());

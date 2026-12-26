@@ -13,7 +13,7 @@ namespace BECore {
 
     /// What `PanelInterpreter::Prepare` makes of an element's class: the walk switches on this and never asks the type again
     CORE_ENUM(PreparedKind, uint8_t, Unknown, Section, Row, Text, Field, Fields, Input, Checkbox, Combo, Number, Button, Table, Separator, EmptyState, Slot, Child, Popup, Tabs, Tab, Menu, MenuItem,
-              MenuItems, Dropdown, Radio, Progress)
+              MenuItems, Dropdown, Radio, Progress, Spacer)
 
     /// Whether a binding text was empty (no condition, no bound text), did not parse, or parsed
     CORE_ENUM(PreparedBindingState, uint8_t, Empty, Bad, Ok)
@@ -45,6 +45,8 @@ namespace BECore {
         PreparedKind kind = PreparedKind::Unknown;
         /// False for a button or a menu item whose command the editor's host does not offer (`IsEditorCommandAvailable`): it is never drawn
         bool offered = true;
+        /// A row whose last child is its overflow dropdown, with nothing in it the split cannot move
+        bool overflows = false;
         PreparedCondition visible;
         /// The `enableWhen` of a button, a dropdown, a menu, a menu item, an input, a checkbox, a combo, a number or a radio
         PreparedCondition enableWhen;
@@ -57,9 +59,9 @@ namespace BECore {
         /// The `bind` of a text, field, fields, input, checkbox, combo, number, radio or progress, the `openBind` of a section, the `selectedBind` of a tab, the `source` of a table or of a
         /// `PanelMenuItems`
         PreparedBinding bind;
-        /// The `selectRequestBind` of a tab: the request to select it, cleared by the tab
-        PreparedBinding selectRequest;
-        /// A checkbox's `labelBind`, a combo's `previewBind`, a progress's `textBind`
+        /// The `selectRequestBind` of a tab or the `openRequestBind` of a dropdown: the request to select or to open it, cleared by the one that takes it
+        PreparedBinding request;
+        /// A checkbox's `labelBind`, a combo's `previewBind`, the `textBind` of a progress, a button or a dropdown
         PreparedBinding label;
         /// The `tooltipBind` of any element: its text replaces `tooltip` when it reads
         PreparedBinding tooltip;
@@ -90,8 +92,15 @@ namespace BECore {
         /// so a click writes nothing). A new `Prepare` forgets it
         mutable bool radioIndexKnown = false;
         mutable Optional<size_t> radioIndex;
-        /// The width the children of a centred row took last frame: zero on the first frame, so the row starts at the left once and is centred from the next frame on
-        mutable float rowWidth = 0.0f;
+        /// The width the children of a centred row or of a row with spacers took last frame, spacers left out; none before the first frame, so such a row starts at
+        /// the left with its spacers empty once
+        mutable Optional<float> rowWidth;
+        /// The width this child of an overflow row took when it was last drawn in the row; none until then, and again after the metrics of the row moved
+        mutable Optional<float> takenWidth;
+        /// An overflow row: how many of the children before its dropdown are drawn in the row, and the font size and frame height its widths were taken at
+        mutable size_t fitting = 0;
+        mutable float measuredFontSize = 0.0f;
+        mutable float measuredFrameHeight = 0.0f;
     };
 
 }  // namespace BECore

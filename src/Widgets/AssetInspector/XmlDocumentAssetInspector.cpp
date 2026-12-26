@@ -80,7 +80,7 @@ namespace BECore {
     }
 
     void XmlDocumentAssetInspector::ClaimSave() {
-        // With no Config Editor panel nothing else answers `config.save`
+        // With no config editor widget nothing else answers `config.save`
         if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
             store->ClaimSave(*this);
         }

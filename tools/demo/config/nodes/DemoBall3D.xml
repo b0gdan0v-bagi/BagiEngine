@@ -4,7 +4,7 @@
 <node contentVersion="9" name="DemoBall3D">
   <components>
     <component type="TransformComponent" />
-    <component type="ModelRendererComponent" model="assets/models/demo_ball.glb" />
+    <component type="ModelRendererComponent" model="assets/models/demo_ball.glb" receiveDecals="false" />
     <component type="RigidBodyComponent" />
     <component type="SphereColliderComponent" radius="0.35" restitution="0.4" />
   </components>

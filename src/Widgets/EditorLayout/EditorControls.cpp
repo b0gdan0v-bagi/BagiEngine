@@ -1,6 +1,7 @@
 #include "EditorControls.h"
 
 #include <Widgets/Feedback/UIMotion.h>
+#include <Widgets/ImGuiFonts.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -94,7 +95,10 @@ namespace BECore {
         char label[kLabelSize];
         snprintf(label, sizeof(label), "%s##%s", icon, id);
         const float side = ImGui::GetFrameHeight();
+        // A glyph is wider than what the padding leaves of the square, and ImGui then starts it at the padding instead of centring it
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, 0.0f);
         const bool clicked = BlendedButton(label, side, side);
+        ImGui::PopStyleVar();
         ItemTooltip(tooltip);
         return clicked;
     }
@@ -105,6 +109,20 @@ namespace BECore {
         const bool clicked = BlendedButton(label, width);
         ItemTooltip(tooltip);
         return clicked;
+    }
+
+    bool SectionHeader(const char* label, ImGuiTreeNodeFlags flags, bool* visible) {
+        const ScopedHeadingFont font;
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_HeaderHovered));
+        const bool open = ImGui::CollapsingHeader(label, visible, flags);
+        ImGui::PopStyleColor(2);
+        return open;
+    }
+
+    void SectionTitle(const char* title) {
+        const ScopedHeadingFont font;
+        ImGui::SeparatorText(title);
     }
 
     void EmptyState(const char* icon, const char* text) {

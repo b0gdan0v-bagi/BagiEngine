@@ -26,6 +26,7 @@ namespace BECore {
         constexpr uint8_t kBlendedAlpha = 254;  // below opaque, so that the instance keeps its place in the list (Scene3D)
         constexpr size_t kBytesPerTexel = 4;
         constexpr size_t kAlphaByte = 3;
+        constexpr uint32_t kMotionNodeShift = 12;  // the part of a motion id below it is the primitive and the level
 
         /// How the materials of a model read one of its images
         struct ImageUse {
@@ -409,12 +410,23 @@ namespace BECore {
     }
 
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
-                                          const Camera3D* view, bool exactSkinBounds) const {
+                                          const Camera3D* view, bool exactSkinBounds, uint32_t motionOwner) const {
         const Optional<Aabb> skinBounds = exactSkinBounds ? std::nullopt : _skinBounds;
         ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
             const size_t first = instances.size();
+            // Names what was appended from @p from on: by the node, the place among its primitives and whether it is the second of two levels
+            const auto name = [&instances, motionOwner, i](size_t from, uint32_t second) {
+                if (motionOwner == 0) {
+                    return;
+                }
+                for (size_t instance = from; instance < instances.size(); ++instance) {
+                    const uint32_t primitive = static_cast<uint32_t>(instance - from);
+                    instances[instance].motionId = MakeMotionId(motionOwner, static_cast<uint32_t>(i) << kMotionNodeShift | primitive << 1 | second);
+                }
+            };
             AppendLevel(model, node, 0, world[i], palettes, modelMatrix, skinBounds, instances);
             if (view == nullptr || !node.lod) {
+                name(first, 0);
                 return;
             }
             // Level 0 is measured as it would be drawn, and taken back when another level stands for it
@@ -430,11 +442,13 @@ namespace BECore {
                 instances.erase(instances.begin() + first, instances.end());
                 appendLevel(chosen.level);
             }
+            name(first, 0);
             if (chosen.share < 1.0f) {
                 fadeFrom(first, chosen.share);
                 const size_t coarser = instances.size();
                 appendLevel(chosen.level + 1);
                 fadeFrom(coarser, -chosen.share);
+                name(coarser, 1);
             }
         });
     }

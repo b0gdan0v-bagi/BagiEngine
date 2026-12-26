@@ -26,10 +26,39 @@ namespace BECore {
         const char* tooltip = nullptr;
     };
 
-    /// `<name>##<id>`, the label of the widget of a value, the inspector's own and a drawer's: the QA helpers find a field by it
+    /// While it lives, a field's name stands in a column on the left of its value, as in the Scene Editor's component cards; scopes nest. Main thread only
+    class ScopedNamesOnLeft {
+    public:
+        ScopedNamesOnLeft();
+        ~ScopedNamesOnLeft();
+        ScopedNamesOnLeft(const ScopedNamesOnLeft&) = delete;
+        ScopedNamesOnLeft& operator=(const ScopedNamesOnLeft&) = delete;
+    };
+
+    [[nodiscard]] bool AreNamesOnLeft();
+
+    /**
+     * @brief Draws @p name in its column, for a value drawn right after it; only inside ScopedNamesOnLeft
+     *
+     * The next item starts at the value's column and fills the line but for @p trailing pixels. The cell of the name is the last item until that value
+     * is drawn; its tooltip is that of ShowNameTooltip. An empty @p name leaves the column blank, for a row that carries on the value above.
+     *
+     * @p tooltip is the field's: draw no tooltip between this call and the value, since its items would take the value's width
+     */
+    void BeginNamedValue(StringView name, float trailing = 0.0f, const char* tooltip = nullptr);
+
+    /// The tooltip of the last item, a name that had @p width pixels: the whole name when it did not fit, then @p tooltip (may be null)
+    void ShowNameTooltip(StringView name, float width, const char* tooltip);
+
+    /// The label of a widget written as `##<name>##<id>`: with names on the left @p hidden itself, after BeginNamedValue has drawn the name; elsewhere
+    /// @p hidden without its first `##`, so ImGui draws the name. @p tooltip is that of BeginNamedValue
+    [[nodiscard]] const char* BeginNamedLabel(const char* hidden, const char* tooltip = nullptr);
+
+    /// `<name>##<id>`, the label of the widget of a value, the inspector's own and a drawer's: the QA helpers find a field by it. With names on the left
+    /// it is `##<name>##<id>`, which shows nothing: the inspector draws the name apart
     template <size_t Size>
     void WriteFieldLabel(char (&label)[Size], StringView name, int id) {
-        snprintf(label, Size, "%.*s##%d", static_cast<int>(name.size()), name.data(), id);
+        snprintf(label, Size, "%s%.*s##%d", AreNamesOnLeft() ? "##" : "", static_cast<int>(name.size()), name.data(), id);
     }
 
     template <size_t Size>

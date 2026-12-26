@@ -5,14 +5,18 @@
 #include <BECore/Input/PointerId.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/UI/UIControl.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchLookComponent.h>
 #include <BECore/UI/UITouchStickComponent.h>
+#include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <Events/InputEvents.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -44,6 +48,38 @@ namespace BECore::Tests {
   </nodes></scene>
   <scene type="Scene" name="Other"/>
 </scenes></SceneManager>)";
+
+        // The look area is below the stick (centre (200, 400), radius 50), Jump (550..650, 350..450) and Both (350..450, 150..250), a button that is a look area too
+        constexpr const char* kLookXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+    <elements>
+      <element type="UIElement" name="Look" x="100" y="100" width="600" height="400">
+        <components><component type="UITouchLookComponent" sensitivity="2"/></components>
+      </element>
+      <element type="UIElement" name="Stick" x="150" y="350" width="100" height="100">
+        <components><component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY"/></components>
+      </element>
+      <element type="UIElement" name="Jump" x="550" y="350" width="100" height="100">
+        <components><component type="UITouchButtonComponent" action="Jump"/></components>
+      </element>
+      <element type="UIElement" name="Both" x="350" y="150" width="100" height="100">
+        <components><component type="UITouchButtonComponent" action="Jump"/><component type="UITouchLookComponent"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
+
+        constexpr const char* kTouchOnlyLookXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>
+  <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" showOn="Touch">
+    <elements>
+      <element type="UIElement" name="Look" x="0" y="0" width="400" height="400">
+        <components><component type="UITouchLookComponent"/></components>
+      </element>
+    </elements>
+  </component>
+</components></node></nodes></scene></scenes></SceneManager>)";
 
         bool Down(uint32_t which, float x, float y) {
             SDL_MouseButtonEvent event = Button(x, y, true);
@@ -79,6 +115,12 @@ namespace BECore::Tests {
             return Map().IsDown("Jump"_intern);
         }
 
+        /// What the mouse axes read in the next game frame
+        Vec2 Latch() {
+            Map().LatchMouseMovement();
+            return {Map().GetAxis("LookX"_intern), Map().GetAxis("LookY"_intern)};
+        }
+
         /// Switches the scene from the handler of the action, as a "next level" button does
         class SceneSwitcher : public SubscriptionHolder {
         public:
@@ -104,14 +146,17 @@ namespace BECore::Tests {
             bindings._actions.resize(1);
             bindings._actions[0]._action = "Jump"_intern;
             bindings._actions[0]._key = "Space";
-            bindings._axes.resize(3);
+            bindings._axes.resize(4);
             bindings._axes[0]._axis = "MoveX"_intern;
             bindings._axes[0]._gamepadAxis = "leftx";
             bindings._axes[1]._axis = "MoveY"_intern;
             bindings._axes[1]._gamepadAxis = "lefty";
             bindings._axes[2]._axis = "LookX"_intern;
             bindings._axes[2]._mouse = "x";
+            bindings._axes[3]._axis = "LookY"_intern;
+            bindings._axes[3]._mouse = "y";
             Map().SetBindings(bindings);
+            Latch();  // what an earlier case of the process moved
             LoadScene(kTouchXml);
             Draw();
         }
@@ -125,6 +170,154 @@ namespace BECore::Tests {
             _manager->DrawAll();
         }
     };
+
+    class UITouchLookTest : public UITouchControlsTest {
+    protected:
+        void SetUp() override {
+            UITouchControlsTest::SetUp();
+            LoadScene(kLookXml);
+            Draw();
+        }
+
+        void TearDown() override {
+            CoreManager::GetUIEnvironment().SetTouchDeviceOverride(std::nullopt);
+            UITouchControlsTest::TearDown();
+        }
+    };
+
+    TEST(UITouchLookGeometryTest, AMovementThatIsNotFiniteIsDropped) {
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+        EXPECT_EQ(UITouchLookComponent::MovementOf({1.0f, 1.0f}, {2.0f, 2.0f}, kNan), Vec2(0.0f, 0.0f));
+        EXPECT_EQ(UITouchLookComponent::MovementOf({0.0f, 0.0f}, {kInfinity, 1.0f}, 1.0f), Vec2(0.0f, 0.0f));
+        EXPECT_EQ(UITouchLookComponent::MovementOf({0.0f, 0.0f}, {1.0f, 1.0f}, kInfinity), Vec2(0.0f, 0.0f));
+    }
+
+    TEST_F(UITouchLookTest, ThePressMovesNothingAndTheDragAddsUpTimesTheSensitivity) {
+        EXPECT_TRUE(Down(kFirstFinger, 300.0f, 200.0f));
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f));
+        Move(kFirstFinger, 310.0f, 205.0f);
+        Move(kFirstFinger, 330.0f, 215.0f);
+        EXPECT_EQ(Latch(), Vec2(60.0f, 30.0f));
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f)) << "a finger that rests turns nothing";
+    }
+
+    TEST_F(UITouchLookTest, ANegativeSensitivityInvertsBothDirections) {
+        El("Look").GetComponent<UITouchLookComponent>()->sensitivity = -1.0f;
+        Down(kFirstFinger, 300.0f, 200.0f);
+        Move(kFirstFinger, 310.0f, 180.0f);
+        EXPECT_EQ(Latch(), Vec2(-10.0f, 20.0f));
+    }
+
+    TEST_F(UITouchLookTest, TheDragGoesOnOutsideTheAreaAndTheNextPressStartsAfresh) {
+        Down(kFirstFinger, 300.0f, 200.0f);
+        Move(kFirstFinger, 20.0f, 580.0f);
+        EXPECT_EQ(Latch(), Vec2(-560.0f, 760.0f));
+        Up(kFirstFinger, 20.0f, 580.0f);
+        Move(kFirstFinger, 50.0f, 580.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f)) << "released";
+
+        Down(kFirstFinger, 500.0f, 300.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f)) << "no jump from where the last drag ended";
+    }
+
+    TEST_F(UITouchLookTest, ASecondFingerOnTheAreaTurnsNothing) {
+        Down(kFirstFinger, 300.0f, 200.0f);
+        EXPECT_TRUE(Down(kSecondFinger, 500.0f, 300.0f));
+        Move(kSecondFinger, 600.0f, 300.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f));
+        Up(kSecondFinger, 600.0f, 300.0f);
+        Move(kFirstFinger, 310.0f, 200.0f);
+        EXPECT_EQ(Latch(), Vec2(20.0f, 0.0f));
+    }
+
+    TEST_F(UITouchLookTest, AStickAndAButtonAboveTheAreaKeepTheirFingers) {
+        constexpr uint32_t kThirdFinger = kFingerPointerBase + 2;
+        Down(kFirstFinger, 240.0f, 400.0f);
+        Down(kSecondFinger, 300.0f, 200.0f);
+        Down(kThirdFinger, 600.0f, 400.0f);
+        EXPECT_NEAR(MoveX(), 0.75f, kTolerance);
+        EXPECT_TRUE(IsJumpDown());
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f));
+
+        // Each finger crosses what the others hold
+        Move(kFirstFinger, 600.0f, 400.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f)) << "the stick's finger turns nothing";
+        Move(kSecondFinger, 200.0f, 400.0f);
+        Move(kSecondFinger, 600.0f, 400.0f);
+        EXPECT_EQ(Latch(), Vec2(600.0f, 400.0f));
+        Move(kThirdFinger, 300.0f, 200.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f)) << "the button's finger turns nothing";
+        EXPECT_NEAR(MoveX(), 1.0f, kTolerance);
+        EXPECT_TRUE(IsJumpDown());
+
+        Up(kFirstFinger, 600.0f, 400.0f);
+        Up(kSecondFinger, 600.0f, 400.0f);
+        Up(kThirdFinger, 300.0f, 200.0f);
+        EXPECT_FALSE(Map().IsAnyHeld());
+    }
+
+    TEST_F(UITouchLookTest, AButtonAndALookOnOneElementHoldTheActionAndTurn) {
+        Down(kFirstFinger, 400.0f, 200.0f);
+        EXPECT_TRUE(IsJumpDown());
+        Move(kFirstFinger, 420.0f, 200.0f);
+        EXPECT_EQ(Latch(), Vec2(20.0f, 0.0f));
+        EXPECT_TRUE(IsJumpDown());
+        Up(kFirstFinger, 420.0f, 200.0f);
+        EXPECT_FALSE(IsJumpDown());
+    }
+
+    TEST_F(UITouchLookTest, ADragThatEndsBeforeItsFrameIsReadWhole) {
+        Down(kFirstFinger, 300.0f, 200.0f);
+        Move(kFirstFinger, 320.0f, 200.0f);
+        Move(kFirstFinger, 325.0f, 210.0f);
+        Up(kFirstFinger, 325.0f, 210.0f);
+        EXPECT_EQ(Latch(), Vec2(50.0f, 20.0f));
+    }
+
+    TEST_F(UITouchLookTest, ATouchCanvasThatDoesNotShowTakesNoDrag) {
+        CoreManager::GetUIEnvironment().SetTouchDeviceOverride(false);
+        LoadScene(kTouchOnlyLookXml);
+        Draw();
+        Down(kFirstFinger, 100.0f, 100.0f);
+        Move(kFirstFinger, 150.0f, 100.0f);
+        Up(kFirstFinger, 150.0f, 100.0f);
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f));
+
+        CoreManager::GetUIEnvironment().SetTouchDeviceOverride(true);
+        Draw();
+        Down(kFirstFinger, 100.0f, 100.0f);
+        Move(kFirstFinger, 150.0f, 100.0f);
+        EXPECT_EQ(Latch(), Vec2(50.0f, 0.0f));
+    }
+
+    TEST_F(UITouchLookTest, AHeldDragAllocatesNothing) {
+        Down(kFirstFinger, 300.0f, 200.0f);
+        Move(kFirstFinger, 310.0f, 200.0f);
+        Latch();
+        ExpectNoAllocations([this] {
+            Move(kFirstFinger, 320.0f, 210.0f);
+            Latch();
+        });
+    }
+
+    TEST_F(UITouchLookTest, TheControlApiShowsTheSensitivityAndAClickTurnsNothing) {
+        ControlService service;
+        RegisterUIControl(service);
+        EngineEnvironment::UseSceneManager(_manager);
+
+        const ControlReply tree = CallControlText(service, 1, "ui_tree");
+        ASSERT_TRUE(tree.IsOk()) << tree.ErrorMessage().c_str();
+        const String text(tree.Text().data(), tree.Text().size());
+        EXPECT_NE(text.find(R"("sensitivity":2)"), String::npos) << text.c_str();
+
+        const ControlReply click = CallControlText(service, 2, "ui_click", R"({"name":"Look"})");
+        ASSERT_TRUE(click.IsOk()) << click.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(click.Result(), "action"), "");
+        EXPECT_EQ(Latch(), Vec2(0.0f, 0.0f));
+
+        EngineEnvironment::UseSceneManager({});
+    }
 
     TEST(UITouchStickGeometryTest, TheOffsetIsInRadiiOfTheBaseAndNoLongerThanOne) {
         const Rect area{0.0f, 0.0f, 200.0f, 100.0f};  // the base is the square 50..150

@@ -6,7 +6,6 @@
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -91,12 +90,16 @@ namespace BECore::Tests {
             /// The palette open over the editor's own command list, drawn a few frames
             [[nodiscard]] const ImGuiWindow* PaletteWindow() {
                 CommandPalette palette;
-                HotkeyMap hotkeys;
+                const auto gather = [] {
+                    FindSources sources;
+                    sources.commands = GetEditorCommands();
+                    return sources;
+                };
                 palette.Open();
                 for (int i = 0; i < kSettleFrames; ++i) {
                     ImGui::GetIO().DeltaTime = kFrameSeconds;
                     ImGui::NewFrame();
-                    palette.Draw(hotkeys);
+                    static_cast<void>(palette.Draw(gather, 0, std::nullopt));
                     ImGui::Render();
                 }
                 const ImGuiContext& context = *ImGui::GetCurrentContext();

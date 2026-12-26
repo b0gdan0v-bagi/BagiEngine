@@ -26,7 +26,7 @@ namespace BECore {
      * @brief Many copies of one or several models placed by data and not by nodes, around the node (`Scene/Spatial/CLAUDE.md`, "Scattered models")
      *
      * The models are loaded at the attach and by Rebuild(); the copies are placed by the next draw that shows the component and stay as placed
-     * until Rebuild() or a move of the node. `density`, `shadowDistance`, `drawDistance` and `flatSize` are read at every draw.
+     * until Rebuild() or a move of the node. `density`, `shadowDistance`, `drawDistance`, `flatSize` and `receiveDecals` are read at every draw.
      */
     class ModelScatterComponent : public IComponent {
         BE_CLASS(ModelScatterComponent, ICON = grid - 3x3, CATEGORY = render)
@@ -90,6 +90,8 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _bend = 0.0f;
         /// The least Material::translucency of the parts that are two-sided or cut out: the leaves
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _translucency = 0.0f;
+        /// InstanceSet::receiveDecals of the copies, read at every draw. Off: a road mark does not paint the grass beside it
+        BE_REFLECT_FIELD bool _receiveDecals = false;
 
     private:
         /// The fields the copies are placed from, as Rebuild() last saw them

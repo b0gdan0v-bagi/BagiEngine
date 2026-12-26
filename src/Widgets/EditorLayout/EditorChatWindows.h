@@ -8,7 +8,7 @@ namespace BECore {
 
     class EditorChatWindows;
 
-    /// The registration of a chat window; it ends with the handle. Move-only
+    /// The registration of a chat window or of a source of chats; it ends with the handle. Move-only
     class EditorChatWindowHandle {
     public:
         EditorChatWindowHandle() = default;
@@ -30,9 +30,11 @@ namespace BECore {
     };
 
     /**
-     * @brief The chat windows that are alive, by the ImGui id each is docked by, for the Chat workspace's layout
+     * @brief The chat windows that are alive, by the ImGui id each is docked by, for the chat column of PanelDock
      *
-     * A chat window is made and closed at run time and has no open flag a workspace could store, so it is no entry of EditorPanelRegistry. The id is the part
+     * The widget that makes the chats lists itself too while it can make them: with no source there is no chat column and no button for it.
+     *
+     * A chat window is made and closed at run time and has no open flag to store, so it is no entry of EditorPanelRegistry. The id is the part
      * that never changes, `###chat<id>` with no title: ImGui hashes only what follows `###`, so `Title###chat<id>` is the same window. Main thread only, so it
      * takes no lock.
      */
@@ -42,6 +44,14 @@ namespace BECore {
 
         /// Lists @p windowId until the handle ends
         [[nodiscard]] EditorChatWindowHandle Register(StringView windowId);
+
+        /// Lists a maker of chats until the handle ends
+        [[nodiscard]] EditorChatWindowHandle RegisterSource();
+
+        /// Whether this editor can make a chat: a source is listed
+        [[nodiscard]] bool HasSource() const {
+            return !_sources.empty();
+        }
 
         /// The registered ids in the order they were made; valid until one is added or removed
         [[nodiscard]] Span<const String> GetIds() const {
@@ -55,6 +65,7 @@ namespace BECore {
 
         Vector<String> _ids;
         Vector<uint64_t> _tokens;  // parallel to _ids
+        Vector<uint64_t> _sources;
         uint64_t _nextToken = 1;
     };
 

@@ -89,6 +89,10 @@ namespace BECore {
         BE_REFLECT_FIELD String viewText;
         /// The size of the image on the screen, as `PublishCamera` gave it
         BE_REFLECT_FIELD String zoomText;
+        /// What the closed Snap button reads: the steps that are on
+        BE_REFLECT_FIELD String snapText;
+        /// What the closed "..." button shows beside its icon: a shape or a forced view that is not the default, empty for Free with the view Auto
+        BE_REFLECT_FIELD String sizeBadge;
         /// The editor camera left its fit (Reset is enabled)
         BE_REFLECT_FIELD bool cameraMoved = false;
         /// The canvases the viewport's pass last published, each with its switch
@@ -119,8 +123,8 @@ namespace BECore {
      * device this build lacks shows the row of its aspect. The forced view is session state, kept with the name of the scene it was chosen in and dropped
      * (Auto) when another scene is active or the variant is gone. Commands: `viewport.inputMode` flips the mode; `viewport.tool.translate|rotate|scale|collider`,
      * `viewport.gizmoSpace` and `viewport.snap` (all three snap switches off when any is on, otherwise all on) set the gizmo's choices, which are session state
-     * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text and the zoom text are
-     * made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,
+     * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text, the zoom text and the texts of the closed buttons (`snapText`,
+     * `sizeBadge`) are made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,
      * never stored; a canvas switched off is kept by its node's runtime id (`SceneNode::GetRuntimeId`) until a canvas list of another scene comes or the scenes are
      * restored (ScenesWillRestoreEvent: the nodes are made anew). While the scenes are edited the view shows the input mode in effect (EffectiveInputMode) and
      * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it. The physics checkboxes are not the model's choice: they show the
@@ -177,6 +181,10 @@ namespace BECore {
         void ChooseViewRow(const Scene* scene, int32_t row);
         /// The rows of the view combo and the view text of @p scene, made again when the scene, a variant's name or the active view moved
         void SyncScene(const Scene* scene);
+        /// `snapText` and `sizeBadge`, made again when the snap, the shape or the view forced in @p scene moved
+        void SyncButtonTexts(const Scene* scene);
+        void MakeSnapText();
+        void MakeSizeBadge(const Scene* scene);
         /// Takes the canvas switches the user wrote into the rows of the canvases last published
         void ReadCanvasRows();
         /// Writes the state into the view and notes the rows written
@@ -206,7 +214,12 @@ namespace BECore {
         Vector<PoolString> _itemsNames;
         bool _hasTextView = false;
         ActiveSceneView _textView;
-        Optional<int32_t> _zoomShown;         // the rounded percent zoomText shows
+        Optional<int32_t> _zoomShown;  // the rounded percent zoomText shows
+        // What the texts of the closed buttons were made for
+        Optional<Gizmo::SnapSettings> _snapShown;
+        Optional<PreviewShape> _badgeShape;
+        Optional<int32_t> _badgeView;
+        PoolString _badgeViewName;
         const Scene* _canvasScene = nullptr;  // the scene of the last published canvases, compared only
         Vector<CanvasSwitchRow> _canvasList;  // the canvases the rows of `canvases` show
         Vector<uint64_t> _disabledNodes;      // the runtime ids of the nodes whose canvas is switched off

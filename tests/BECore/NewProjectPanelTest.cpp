@@ -3,6 +3,8 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -73,6 +75,10 @@ namespace BECore::Tests {
                     _dialogStart = String(start);
                     _dialog = std::move(done);
                 });
+            }
+
+            void TearDown() override {
+                CoreManager::GetLifecycle().Reset();
             }
 
             static void WriteTemplate(const Path& folder, StringView name, StringView description) {
@@ -163,6 +169,21 @@ namespace BECore::Tests {
         const Vector<String> expected = {_temp.PathOf("Player"), "--editor", Format("--project={}", Suggested("Cats"))};
         EXPECT_EQ(_launched, expected);
         EXPECT_EQ(_quits.quits, 1);
+    }
+
+    TEST_F(NewProjectPanelTest, ALeaveGuardHoldsTheQuitAfterTheNewProjectOpens) {
+        int asked = 0;
+        CoreManager::GetLifecycle().SetLeaveGuard([&asked](LeaveKind) {
+            ++asked;
+            return true;
+        });
+
+        Run(EditorCommandIds::kProjectNew);
+        Run(EditorCommandIds::kProjectNewCreate);
+
+        EXPECT_FALSE(_launched.empty());
+        EXPECT_EQ(asked, 1);
+        EXPECT_EQ(_quits.quits, 0);
     }
 
     TEST_F(NewProjectPanelTest, AProgramWithAProjectOpenStaysAndItsFolderGivesNoTemplates) {

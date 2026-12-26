@@ -438,6 +438,8 @@ namespace BECore::Tests {
     TEST_F(ProfilerPanelAssetTest, TheMemorySectionDrawsArenasAndPoolsWithAllocationsNotCounted) {
         const RegisteredArena arena("ProfilerPanelAssetArena");
         const RegisteredPool pool("ProfilerPanelAssetPool");
+        // Without the zone sections of a profiler build, which would push the pools below the window
+        View().zonesRecorded = false;
         View().allocTracked = false;
         AddFrame(kSteadyFrameTicks);
         Settle();

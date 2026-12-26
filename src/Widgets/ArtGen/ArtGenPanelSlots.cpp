@@ -57,7 +57,7 @@ namespace BECore {
     void ArtGenPanelSlots::DrawSetTab() {
         ArtGenPanelModel& model = _model;
         model._setTabDrawn = true;
-        const ArtGenSetPanelForm form{model._form, model.PresetMakesImages(), model.FormTakesWeight()};
+        const ArtGenSetPanelForm form{model._form, model.PresetKind(), model.FormTakesWeight()};
         const auto play = [&model](const AudioClip& clip) { model.PlaySetTabSound(clip); };
         const auto stop = [&model] { model.StopSound(); };
         model._setPanel.DrawSetTab(model.GetSession(), form, ArtGenSetPanelSound{play, stop, model.GetPlayingRow() == ArtGenPanelModel::kSetTabRow});

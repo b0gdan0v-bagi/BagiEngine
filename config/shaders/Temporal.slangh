@@ -1,0 +1,15 @@
+// What the two passes of the temporal anti-aliasing share. A colour is compressed by its own luma before pictures are blended or compared, so
+// that one very bright sample does not outweigh the others, and expanded again before it is stored.
+
+static const float3 kLumaWeights = float3(0.2126, 0.7152, 0.0722);
+static const float kLargestColor = 64000.0;  // under the largest half float
+
+float3 Compress(float3 color) {
+    const float3 held = clamp(color, 0.0, kLargestColor);
+    return held / (1.0 + dot(held, kLumaWeights));
+}
+
+float3 Expand(float3 color) {
+    const float3 held = max(color, 0.0);
+    return held / max(1.0 - dot(held, kLumaWeights), 1.0 / (1.0 + kLargestColor));
+}

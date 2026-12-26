@@ -28,14 +28,14 @@ namespace BECore {
         BE_REFLECT_FIELD bool canOpen = false;
         /// Its Delete button is enabled: the scene is neither the only one nor one a run of the game starts at
         BE_REFLECT_FIELD bool canDelete = false;
-        /// What the table shows of `active` and `start`: "Open", "Start", both or empty
+        /// What the table shows of the scene: "Open", "Start" and, on the open one with unsaved changes, "unsaved"; empty for none
         BE_REFLECT_FIELD String mark;
     };
 
     /**
      * @brief What `ScenesPanel.xml` binds to
      *
-     * The name field writes `newName`; every other field is the model's.
+     * The name and template fields write `newName` and `templateRef`, the dropdown writes `openRequest` false; every other field is the model's.
      */
     struct ScenesView {
         BE_CLASS(ScenesView)
@@ -43,6 +43,13 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<SceneRow> rows;
         /// At least one scene is loaded
         BE_REFLECT_FIELD bool hasRows = false;
+        /// The text of the scene button: the open scene's name, with ` *` while it has unsaved changes; "No scene" without an open one. Empty in a paged layout,
+        /// whose bar has room for the icon alone
+        BE_REFLECT_FIELD String label;
+        /// The list opens at the next draw of the bar
+        BE_REFLECT_FIELD bool openRequest = false;
+        /// The play session blocks the Save, so no scene is switched, made or deleted
+        BE_REFLECT_FIELD bool playing = false;
         /// The name of the scene Create makes
         BE_REFLECT_FIELD String newName;
         BE_REFLECT_FIELD bool canCreate = false;
@@ -65,7 +72,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Scenes panel: lists the loaded scenes, makes a new one, opens and deletes one, with no ImGui
+     * @brief The model of the scene switcher (`ScenesPanel.xml`, a `Bar` drawn in the top bar): names the open scene, lists the loaded ones, makes, opens and deletes one, with no ImGui
      *
      * The switch goes through `SceneManager::SetActiveScene`, which the Scene Editor follows by itself (its selection and edit history belong to one scene). The scene the
      * switch is for is kept by name, never by pointer: the question may stay open over frames, and a Discard makes the nodes of the scene being left anew.
@@ -83,9 +90,10 @@ namespace BECore {
      * - **Refused** with a toast and the error line, and no change: while the play session blocks the Save (the scenes hold what a game did), in remote mode (the local scenes are not edited) and
      *   without a Scene Editor.
      *
-     * Commands (`EditorCommandIds`, only while the panel is open): `scene.new` (the argument is the name; without one the field `newName`), `scene.open` (the argument is the name),
+     * Commands (`EditorCommandIds`; a bar is always open, so none needs the list): `view.scenes` opens the list (not while a question waits, which it would close),
+     * `scene.listOpened` (the list's `openCommand`: the rows are made again), `scene.new` (the argument is the name; without one the field `newName`), `scene.open` (the argument is the name),
      * `scene.openSave`, `scene.openDiscard` and `scene.openCancel` (also the popup's `closeCommand`), `scene.delete` (the argument is the name), `scene.deleteConfirm` and `scene.deleteCancel` (also
-     * its popup's `closeCommand`). One question is open at a time; the panel closing cancels it.
+     * its popup's `closeCommand`). One question is open at a time; the widget going away cancels it.
      */
     class ScenesPanelModel : public IPanelModel {
         BE_CLASS(ScenesPanelModel)
@@ -129,6 +137,7 @@ namespace BECore {
             PoolString name;
         };
 
+        void RequestList();
         void RequestNew(StringView argument);
         void RequestOpen(StringView argument);
         /// Asks the question when the active scene has unsaved changes, else does @p request at once
@@ -158,6 +167,10 @@ namespace BECore {
         void Fail(StringView text);
         void RebuildRows();
         [[nodiscard]] bool RowsAreStale() const;
+        /// Writes the marks of the rows and the button's text from the active scene, `_unsaved` and `_iconOnly`
+        void RefreshMarks();
+        /// Whether the open scene has unsaved changes; never in remote mode, where the Scene Editor answers for the attached program's
+        [[nodiscard]] static bool IsOpenSceneUnsaved();
 
         ScenesView _view;
         Optional<Pending> _pending;
@@ -168,7 +181,7 @@ namespace BECore {
         /// The start scenes of ReadStartScenes(), the selected game's first
         Vector<PoolString> _startScenes;
         /// Deleted scenes, let go on the second Update() of this model after the delete (`kRemovedHoldUpdates`): the Scene Editor keeps raw pointers
-        /// into the open scene until its own next Update. A panel closed right after keeps them until it opens again
+        /// into the open scene until its own next Update
         Vector<IntrusivePtr<Scene>> _removed;
         /// Updates of this model since the last delete
         uint32_t _updatesSinceDelete = 0;
@@ -177,6 +190,9 @@ namespace BECore {
         Vector<const Scene*> _rowScenes;
         const Scene* _rowActive = nullptr;
         bool _rowsForced = true;
+        /// What the marks and the button's text were written with
+        bool _unsaved = false;
+        bool _iconOnly = false;
     };
 
 }  // namespace BECore

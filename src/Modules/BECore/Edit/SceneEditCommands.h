@@ -3,11 +3,14 @@
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/SceneSnapshot.h>
+#include <BECore/Format/Format.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Types/Types.h>
 #include <cstdint>
+#include <type_traits>
 
 namespace BECore {
 
@@ -32,12 +35,16 @@ namespace BECore {
     class SceneNodePresenceCommand : public SceneEditCommand {
     public:
         /// Of @p node, which is in the scene now. @p presentAfter says it was added; false that applying `After` removes it
-        SceneNodePresenceCommand(const SceneNode& node, bool presentAfter) : _node(node.GetRuntimeId()), _presentAfter(presentAfter) {}
+        SceneNodePresenceCommand(const SceneNode& node, bool presentAfter) : _node(node.GetRuntimeId()), _name(node.GetName()), _presentAfter(presentAfter) {}
 
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
 
+        /// The node, under the name it had when the command was made
+        void Describe(EditDescription& into) const override;
+
     private:
         uint64_t _node;
+        PoolString _name;
         bool _presentAfter;
         /// Taken at each removal, so what comes back is the node as it left
         NodeSnapshot _snapshot;
@@ -50,6 +57,8 @@ namespace BECore {
         SceneComponentPresenceCommand(const IComponent& component, bool presentAfter);
 
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+        void Describe(EditDescription& into) const override;
 
     private:
         ComponentAddress _address;
@@ -69,6 +78,8 @@ namespace BECore {
             return _before == _after.index;
         }
 
+        void Describe(EditDescription& into) const override;
+
     private:
         ComponentAddress _after;
         size_t _before;
@@ -83,6 +94,8 @@ namespace BECore {
         [[nodiscard]] bool HasNoChange() const override {
             return _before == _after;
         }
+
+        void Describe(EditDescription& into) const override;
 
     private:
         uint64_t _node;
@@ -133,10 +146,23 @@ namespace BECore {
             return _before == _after;
         }
 
+        /// One change, of `name` or of `layer`
+        void Describe(EditDescription& into) const override {
+            into.node = _node;
+            if constexpr (std::is_same_v<TValue, PoolString>) {
+                into.changes.push_back({"name", _before.ToStringView(), _after.ToStringView()});
+            } else {
+                _texts[0] = "{}"_format(_before);
+                _texts[1] = "{}"_format(_after);
+                into.changes.push_back({"layer", _texts[0], _texts[1]});
+            }
+        }
+
     private:
         uint64_t _node;
         TValue _before;
         TValue _after;
+        mutable Array<String, 2> _texts;  ///< what the views of a description of a number look at
     };
 
     using SceneNodeNameCommand = SceneNodeValueCommand<PoolString, &SceneNode::SetName>;
@@ -156,6 +182,9 @@ namespace BECore {
         CanvasListElementCommand(const IComponent& canvas, PropertyPath path, size_t at, bool presentAfter, Vector<uint8_t> saved);
 
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+        /// The canvas and the element's place in its list
+        void Describe(EditDescription& into) const override;
 
     private:
         ComponentAddress _address;

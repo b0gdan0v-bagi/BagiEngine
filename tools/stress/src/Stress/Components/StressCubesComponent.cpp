@@ -8,6 +8,7 @@
 #include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
 #include <Stress/StressPost.h>
+#include <cmath>
 
 namespace BECore::Stress {
 
@@ -24,6 +25,28 @@ namespace BECore::Stress {
         constexpr float kFloorMargin = 2.0f;  // the floor past the field, both sides together
         constexpr float kFloorThickness = 0.2f;
         constexpr Color kFloorTint{150, 175, 205, 255};
+        constexpr uint32_t kCubeMotionOwner = 1;  // of MakeMotionId(); the part is the cube's index
+
+        // The decals keep their size whatever their count: a few lie within the field, many reach far past what the camera sees
+        constexpr float kDecalPitch = kCubeFieldSide / 8.0f;
+        constexpr float kDecalSide = 0.8f * kDecalPitch;
+        constexpr float kDecalHeight = 0.4f;  // about the floor's top, so the sides of the cubes turn away from it
+        constexpr Color kTexturedDecalTint{255, 170, 60, 220};
+        constexpr Color kPlainDecalTint{60, 120, 230, 160};
+
+        /// Lays @p count decals row by row in a square grid about the origin, textured and plain ones in turn: two bindings, so two draws
+        void LayDecals(uint32_t count, const IntrusivePtr<ITexture>& checker, Vector<Decal>& decals) {
+            decals.clear();
+            decals.reserve(count);
+            const auto columns = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(count))));
+            const float first = -0.5f * kDecalPitch * static_cast<float>(columns - 1);
+            const Mat4 size = Mat4::Scale(Vec3{kDecalSide, kDecalHeight, kDecalSide});
+            for (uint32_t i = 0; i < count; ++i) {
+                const Vec3 place{first + kDecalPitch * static_cast<float>(i % columns), 0.0f, first + kDecalPitch * static_cast<float>(i / columns)};
+                const bool textured = (i % columns + i / columns) % 2 == 0;
+                decals.push_back(Decal{.model = Mat4::Translation(place) * size, .material = textured ? Material{.texture = checker, .tint = kTexturedDecalTint} : Material{.tint = kPlainDecalTint}});
+            }
+        }
 
     }  // namespace
 
@@ -75,6 +98,8 @@ namespace BECore::Stress {
             scene.light.shadow = DirectionalShadow{.center = kShadowCenter, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
         }
 
+        LayDecals(settings.load.decals, _stage.GetChecker(), scene.decals);
+
         _cubes.clear();
         _cubes.reserve(count);
         scene.instances.clear();
@@ -82,7 +107,8 @@ namespace BECore::Stress {
         for (uint32_t i = 0; i < count; ++i) {
             const CubePlacement cube = PlaceCube(i, count, settings.load.world);
             _cubes.push_back(cube);
-            scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}});
+            // Named, so that its turning is in the motion vectors; the floor does not move
+            scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.texture = _stage.GetChecker(), .tint = cube.tint}, .motionId = MakeMotionId(kCubeMotionOwner, i)});
         }
         const float floorSide = kCubeFieldSide * static_cast<float>(settings.load.world) + kFloorMargin;
         const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});

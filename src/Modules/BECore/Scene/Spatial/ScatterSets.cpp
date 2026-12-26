@@ -158,7 +158,8 @@ namespace BECore {
                                 .groups = {primitive.groups.data(), primitive.groups.size()},
                                 .density = component._density,
                                 .shadowDistance = component._shadowDistance,
-                                .fade = isBounded ? Optional<LodFade>(fade) : std::nullopt});
+                                .fade = isBounded ? Optional<LodFade>(fade) : std::nullopt,
+                                .receiveDecals = component._receiveDecals});
             }
         }
         DropUnusedPictures(renderer);

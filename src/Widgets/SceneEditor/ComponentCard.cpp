@@ -14,9 +14,10 @@
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiTheme.h>
+#include <Widgets/ImGuiFonts.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -25,9 +26,8 @@ namespace BECore {
         constexpr size_t kHeaderLabelSize = 256;
         /// The instance label is cut to this, so that the id at the end of the header's label always fits the buffer
         constexpr size_t kShownInstanceLength = 160;
-        constexpr float kStripeWidth = 3.0f;
-        /// The room between the last item of an open card and its frame
-        constexpr float kBodyPadding = 3.0f;
+        /// The room above a card besides the item spacing, in font sizes: with no frame around a card the gap is what parts it from the one before
+        constexpr float kCardGapInFontSizes = 0.4f;
         constexpr const char* kMenuPopup = "##card_actions";
         constexpr const char* kEnabledTooltip = "Component enabled";
         constexpr StringView kCopiedText = "Component copied";
@@ -46,6 +46,15 @@ namespace BECore {
                 EditorToastEvent::Emit(ToastLevel::Success, kCopiedText);
             } else {
                 EditorToastEvent::Emit(ToastLevel::Error, kCopyFailedText);
+            }
+        }
+
+        /// The class icon of the header just drawn again, in the colour of the category. Drawn over the label, so the item keeps its `<glyph> <name>` label
+        void TintHeaderIcon(const ClassMeta& meta, float labelLeft) {
+            if (const Optional<Color> color = CategoryColor(meta)) {
+                const ScopedHeadingFont font;
+                const ImVec2 position(labelLeft, ImGui::GetItemRectMin().y + (ImGui::GetItemRectSize().y - ImGui::GetFontSize()) * 0.5f);
+                ImGui::GetWindowDrawList()->AddText(position, IM_COL32(color->r, color->g, color->b, color->a), IconOfClass(meta));
             }
         }
 
@@ -123,6 +132,11 @@ namespace BECore {
             }
         }
 
+        /// The key of whether a card is open: what the component is, not the node or the id stack, so the next node that has one shows it the same way
+        ImGuiID OpenStateId(const ClassMeta& meta, uint32_t ordinal) {
+            return ImHashData(&ordinal, sizeof(ordinal), ImHashStr(meta.typeName.data(), meta.typeName.size()));
+        }
+
         void DrawEnabledBox(IComponent& component, const ComponentCardContext& context, ComponentCardAnswer& answer) {
             bool enabled = component.IsEnabled();
             if (ImGui::Checkbox("##card_enabled", &enabled)) {
@@ -165,8 +179,8 @@ namespace BECore {
     ComponentCardAnswer DrawComponentCard(int index, IComponent& component, const ComponentCardContext& context, const ComponentApplyOffer& apply, FunctionRef<bool()> body) {
         ComponentCardAnswer answer;
         const ClassMeta& meta = component.GetTypeMeta();
-        const ImGuiPalette& palette = GetImGuiPalette();
         ImGui::PushID(index);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetFontSize() * kCardGapInFontSizes);
 
         char label[kHeaderLabelSize];
         FormatHeaderLabel(label, component);
@@ -175,20 +189,20 @@ namespace BECore {
         if (dimmed) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
         }
+        // Where ImGui starts the label of a framed tree node: after the arrow and three paddings
+        const float labelLeft = ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::GetStyle().FramePadding.x;
+        const uint32_t ordinal = OrdinalOf(component);
+        ImGui::SetNextItemStorageID(OpenStateId(meta, ordinal));
         // The checkbox and the menu button lie over the header, which must let them take the pointer
-        const bool open = ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_AllowOverlap);
+        const bool open = SectionHeader(label, ImGuiTreeNodeFlags_AllowOverlap);
         if (dimmed) {
             ImGui::PopStyleColor();
         }
         const ImVec2 headerMin = ImGui::GetItemRectMin();
-        const ImVec2 headerMax = ImGui::GetItemRectMax();
-        FillItemWithTouchFlash(context.highlights.ComponentAlpha(context.nodeId, meta.typeName, OrdinalOf(component)));
-
-        ImDrawList* const drawList = ImGui::GetWindowDrawList();
-        const Optional<Color> category = CategoryColor(meta);
-        const ImU32 stripe = category ? IM_COL32(category->r, category->g, category->b, category->a) : ImGui::GetColorU32(palette.border);
-        const float rounding = ImGui::GetStyle().FrameRounding;
-        drawList->AddRectFilled(headerMin, {headerMin.x + kStripeWidth, headerMax.y}, stripe, rounding, ImDrawFlags_RoundCornersLeft);
+        FillItemWithTouchFlash(context.highlights.ComponentAlpha(context.nodeId, meta.typeName, ordinal));
+        if (!dimmed) {
+            TintHeaderIcon(meta, labelLeft);
+        }
 
         const float menuLeft = right - ImGui::GetFrameHeight();
         if (component.CanBeDisabled()) {
@@ -206,14 +220,11 @@ namespace BECore {
         // Before the body, so the fields of this frame show what the menu did
         DrawMenu(component, context, apply, answer);
 
-        float bottom = headerMax.y;
         if (open) {
             ImGui::Indent();
             answer.changed |= body();
             ImGui::Unindent();
-            bottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y + kBodyPadding;
         }
-        drawList->AddRect(headerMin, {headerMax.x, bottom}, ImGui::GetColorU32(palette.border), rounding);
 
         ImGui::PopID();
         return answer;

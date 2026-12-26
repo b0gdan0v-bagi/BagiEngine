@@ -13,16 +13,19 @@ namespace BECore {
         }
 
         constexpr ImGuiPalette kPalette{
-            .windowBg = Rgb(0.106f, 0.122f, 0.153f),
-            .panelBg = Rgb(0.141f, 0.165f, 0.208f),
-            .frameBg = Rgb(0.200f, 0.231f, 0.286f),
-            .border = Rgb(0.255f, 0.294f, 0.361f),
-            .text = Rgb(0.875f, 0.890f, 0.918f),
-            .textDisabled = Rgb(0.490f, 0.522f, 0.580f),
-            .accent = Rgb(0.545f, 0.424f, 0.941f),
-            .accentHover = Rgb(0.651f, 0.545f, 1.000f),
-            .accentActive = Rgb(0.463f, 0.337f, 0.855f),
-            .accentMuted = Rgb(0.243f, 0.208f, 0.451f),
+            .windowBg = Rgb(0.169f, 0.169f, 0.173f),
+            .panelBg = Rgb(0.212f, 0.212f, 0.216f),
+            .frameBg = Rgb(0.161f, 0.161f, 0.165f),
+            .raised = Rgb(0.290f, 0.290f, 0.298f),
+            .border = Rgb(0.271f, 0.271f, 0.278f),
+            .text = Rgb(0.890f, 0.890f, 0.882f),
+            .textDisabled = Rgb(0.647f, 0.647f, 0.635f),
+            .accent = Rgb(0.608f, 0.510f, 0.961f),
+            .accentHover = Rgb(0.702f, 0.627f, 1.000f),
+            .accentActive = Rgb(0.518f, 0.404f, 0.878f),
+            .accentMuted = Rgb(0.290f, 0.263f, 0.404f),
+            .agent = Rgb(0.271f, 0.749f, 0.776f),
+            .modified = Rgb(0.557f, 0.557f, 0.545f),
             .axisX = Rgb(0.906f, 0.298f, 0.318f),
             .axisY = Rgb(0.357f, 0.757f, 0.290f),
             .axisZ = Rgb(0.263f, 0.525f, 0.957f),
@@ -48,7 +51,9 @@ namespace BECore {
         constexpr float kScrollbarSize = 13.0f;
         constexpr float kGrabMinSize = 12.0f;
         constexpr float kTabBarOverlineSize = 2.0f;
-        constexpr float kDockingSeparatorSize = 2.0f;
+        constexpr float kDockingSeparatorSize = 3.0f;  // wide enough to read as a gap between panels
+        // A section title starts where the content under it does, with room above and below in place of a line
+        constexpr ImVec2 kSeparatorTextPadding{0.0f, 6.0f};
 
         // The Touch profile replaces these sizes (same unit): a frame is about 40 high with the font factor, a scrollbar and a grab are wide enough for a fingertip
         constexpr ImVec2 kTouchWindowPadding{12.0f, 10.0f};
@@ -66,9 +71,11 @@ namespace BECore {
         constexpr float kTextSelectionAlpha = 0.45f;
         constexpr float kDimAlpha = 0.55f;
         constexpr float kRowAltAlpha = 0.03f;
+        constexpr float kHeaderHoverAlpha = 0.10f;  ///< over a panel and over a popup, which has another surface
 
-        constexpr float kHoverLift = 0.06f;  ///< how much lighter a hovered neutral fill is
-        constexpr float kScrollbarLift = 0.12f;
+        constexpr float kHoverLift = 0.06f;       ///< how much lighter a hovered neutral fill is
+        constexpr float kFieldHoverLift = 0.10f;  ///< a field is sunk, so the small lift would hide it in its panel
+        constexpr float kPressedLift = 0.12f;
 
         constexpr ImVec4 WithAlpha(const ImVec4& colour, float alpha) {
             return ImVec4(colour.x, colour.y, colour.z, alpha);
@@ -86,7 +93,9 @@ namespace BECore {
             const ImGuiPalette& p = kPalette;
             ImVec4* c = style.Colors;
             const ImVec4 transparent = WithAlpha(p.windowBg, 0.0f);
-            const ImVec4 frameHovered = Lighter(p.frameBg, kHoverLift);
+            const ImVec4 frameHovered = Lighter(p.frameBg, kFieldHoverLift);
+            const ImVec4 raisedHovered = Lighter(p.raised, kHoverLift);
+            const ImVec4 raisedPressed = Lighter(p.raised, kPressedLift);
             const ImVec4 popupBg = Lighter(p.panelBg, kHoverLift * 0.5f);
 
             c[ImGuiCol_Text] = p.text;
@@ -104,27 +113,27 @@ namespace BECore {
             c[ImGuiCol_TitleBgCollapsed] = p.windowBg;
             c[ImGuiCol_MenuBarBg] = p.windowBg;
             c[ImGuiCol_ScrollbarBg] = transparent;
-            c[ImGuiCol_ScrollbarGrab] = p.frameBg;
-            c[ImGuiCol_ScrollbarGrabHovered] = Lighter(p.frameBg, kScrollbarLift);
-            c[ImGuiCol_ScrollbarGrabActive] = p.accent;
-            c[ImGuiCol_CheckMark] = p.accent;
-            c[ImGuiCol_SliderGrab] = p.accent;
+            c[ImGuiCol_ScrollbarGrab] = p.raised;
+            c[ImGuiCol_ScrollbarGrabHovered] = raisedPressed;
+            c[ImGuiCol_ScrollbarGrabActive] = p.modified;
+            c[ImGuiCol_CheckMark] = p.text;
+            c[ImGuiCol_SliderGrab] = p.modified;
             c[ImGuiCol_SliderGrabActive] = p.accentHover;
-            c[ImGuiCol_Button] = p.frameBg;
-            c[ImGuiCol_ButtonHovered] = frameHovered;
-            c[ImGuiCol_ButtonActive] = p.accentActive;
+            c[ImGuiCol_Button] = p.raised;
+            c[ImGuiCol_ButtonHovered] = raisedHovered;
+            c[ImGuiCol_ButtonActive] = raisedPressed;
             c[ImGuiCol_Header] = p.accentMuted;
-            c[ImGuiCol_HeaderHovered] = Lighter(p.accentMuted, kHoverLift);
-            c[ImGuiCol_HeaderActive] = p.accent;
-            c[ImGuiCol_Separator] = p.border;
+            c[ImGuiCol_HeaderHovered] = WithAlpha(p.text, kHeaderHoverAlpha);
+            c[ImGuiCol_HeaderActive] = Lighter(p.accentMuted, kHoverLift);
+            c[ImGuiCol_Separator] = p.windowBg;
             c[ImGuiCol_SeparatorHovered] = p.accentHover;
             c[ImGuiCol_SeparatorActive] = p.accent;
-            c[ImGuiCol_ResizeGrip] = p.accentMuted;
+            c[ImGuiCol_ResizeGrip] = p.raised;
             c[ImGuiCol_ResizeGripHovered] = p.accentHover;
             c[ImGuiCol_ResizeGripActive] = p.accent;
             c[ImGuiCol_InputTextCursor] = p.text;
             c[ImGuiCol_Tab] = p.windowBg;
-            c[ImGuiCol_TabHovered] = p.accentMuted;
+            c[ImGuiCol_TabHovered] = p.raised;
             c[ImGuiCol_TabSelected] = p.panelBg;
             c[ImGuiCol_TabSelectedOverline] = p.accent;
             c[ImGuiCol_TabDimmed] = p.windowBg;
@@ -132,16 +141,16 @@ namespace BECore {
             c[ImGuiCol_TabDimmedSelectedOverline] = p.accentMuted;
             c[ImGuiCol_DockingPreview] = WithAlpha(p.accent, kDockingPreviewAlpha);
             c[ImGuiCol_DockingEmptyBg] = p.windowBg;
-            c[ImGuiCol_PlotLines] = p.accentHover;
+            c[ImGuiCol_PlotLines] = p.textDisabled;
             c[ImGuiCol_PlotLinesHovered] = p.warning;
-            c[ImGuiCol_PlotHistogram] = p.accent;
-            c[ImGuiCol_PlotHistogramHovered] = p.accentHover;
-            c[ImGuiCol_TableHeaderBg] = p.frameBg;
+            c[ImGuiCol_PlotHistogram] = raisedPressed;
+            c[ImGuiCol_PlotHistogramHovered] = p.modified;
+            c[ImGuiCol_TableHeaderBg] = Lighter(p.panelBg, kHoverLift);
             c[ImGuiCol_TableBorderStrong] = p.border;
             c[ImGuiCol_TableBorderLight] = WithAlpha(p.border, 0.6f);
             c[ImGuiCol_TableRowBg] = transparent;
             c[ImGuiCol_TableRowBgAlt] = WithAlpha(p.text, kRowAltAlpha);
-            c[ImGuiCol_TextLink] = p.accentHover;
+            c[ImGuiCol_TextLink] = p.text;
             c[ImGuiCol_TextSelectedBg] = WithAlpha(p.accent, kTextSelectionAlpha);
             c[ImGuiCol_TreeLines] = p.border;
             c[ImGuiCol_DragDropTarget] = p.accentHover;
@@ -171,6 +180,11 @@ namespace BECore {
             style.GrabMinSize = kGrabMinSize;
             style.TabBarOverlineSize = kTabBarOverlineSize;
             style.DockingSeparatorSize = kDockingSeparatorSize;
+            // Spacing and the heading font part the sections of a panel, not lines. A child with borders needs
+            // ImGuiChildFlags_AlwaysUseWindowPadding to keep its padding without one
+            style.ChildBorderSize = 0.0f;
+            style.SeparatorTextBorderSize = 0.0f;
+            style.SeparatorTextPadding = kSeparatorTextPadding;
 
             if (profile == ImGuiSizeProfile::Touch) {
                 style.WindowPadding = kTouchWindowPadding;
@@ -216,6 +230,18 @@ namespace BECore {
 
     ImVec2 TouchRowSize() {
         return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImVec2(0.0f, ImGui::GetFrameHeight()) : ImVec2(0.0f, 0.0f);
+    }
+
+    ScopedSelectedRowHover::ScopedSelectedRowHover(bool selected) : _pushed(selected) {
+        if (_pushed) {
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_HeaderActive]);
+        }
+    }
+
+    ScopedSelectedRowHover::~ScopedSelectedRowHover() {
+        if (_pushed) {
+            ImGui::PopStyleColor();
+        }
     }
 
     ImGuiTreeNodeFlags TouchTreeNodeFlags() {

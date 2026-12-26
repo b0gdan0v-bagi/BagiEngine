@@ -1,6 +1,7 @@
 #include "AssetCatalog.h"
 
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -9,6 +10,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/AssetBrowser/AssetConfigFiles.h>
 
 namespace BECore {
 
@@ -69,6 +71,17 @@ namespace BECore {
             return eastl::any_of(AddedExtensions().begin(), AddedExtensions().end(), [extension](const String& added) { return AsciiText::EqualsIgnoreCase(extension, added); });
         }
 
+        /// Whether @p virtualPath is a source document of one of @p roots: told from the text alone, so a broken one counts too
+        bool IsContentDocument(StringView virtualPath, const ContentRootRegistry& roots) {
+            for (const ContentRoot& root : roots.All()) {
+                const String folder = Format("{}/{}/", root.mount, root.folder);
+                if (virtualPath.starts_with(folder) && ClassifyContentPath(root, virtualPath.substr(folder.size())).kind == ContentPathKind::Xml) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// What the file of the top layer says a `.xml` under `config` is
         AssetKind KindOfConfigFile(const FileSystem& fileSystem, StringView path) {
             // The name alone tells a scene file, so it is not read
@@ -94,9 +107,16 @@ namespace BECore {
     }
 
     AssetKind AssetKindOfName(StringView virtualPath) {
+        return AssetKindOfName(virtualPath, ContentRootRegistry::GetInstance());
+    }
+
+    AssetKind AssetKindOfName(StringView virtualPath, const ContentRootRegistry& roots) {
         const StringView name = PathFilename(virtualPath);
         if (IsAssetSidecar(name)) {
             return AssetKind::None;
+        }
+        if (IsContentDocument(virtualPath, roots)) {
+            return AssetKind::Config;
         }
         if (AsciiText::EndsWithIgnoreCase(name, kUiXmlSuffix)) {
             return AssetKind::UiDocument;
@@ -134,7 +154,8 @@ namespace BECore {
 
     AssetKind AssetKindOfFile(const FileSystem& fileSystem, StringView virtualPath) {
         const AssetKind kind = AssetKindOfName(virtualPath);
-        return kind == AssetKind::Config ? KindOfConfigFile(fileSystem, virtualPath) : kind;
+        const bool inConfig = PathIsUnder(virtualPath, MountPoints::config.ToPoolString().ToStringView());
+        return kind == AssetKind::Config && inConfig ? KindOfConfigFile(fileSystem, virtualPath) : kind;
     }
 
     void AssetCatalog::Rebuild(const FileSystem& fileSystem) {
@@ -161,20 +182,48 @@ namespace BECore {
 
                 // Files of one folder mostly follow each other; the repeats that are left go with the sort below
                 const StringView parent = PathParent(text);
-                if (parent == lastParent) {
-                    continue;
-                }
-                lastParent = parent;
-                for (StringView folder = parent; !folder.empty(); folder = PathParent(folder)) {
-                    const auto depth = static_cast<uint32_t>(eastl::count(folder.begin(), folder.end(), '/'));
-                    _folders.push_back({PoolString::Intern(folder), depth});
+                if (parent != lastParent) {
+                    lastParent = parent;
+                    AppendFoldersOf(text);
                 }
             }
         }
+        AppendConfigFiles(fileSystem);
 
         // PathCompare goes name by name, so a folder sorts right before what is inside it
         eastl::sort(_folders.begin(), _folders.end(), [](const AssetFolder& left, const AssetFolder& right) { return PathCompare(left.path.ToStringView(), right.path.ToStringView()) < 0; });
         _folders.erase(eastl::unique(_folders.begin(), _folders.end(), [](const AssetFolder& left, const AssetFolder& right) { return left.path == right.path; }), _folders.end());
+    }
+
+    void AssetCatalog::AppendFoldersOf(StringView path) {
+        for (StringView folder = PathParent(path); !folder.empty(); folder = PathParent(folder)) {
+            const auto depth = static_cast<uint32_t>(eastl::count(folder.begin(), folder.end(), '/'));
+            _folders.push_back({PoolString::Intern(folder), depth});
+        }
+    }
+
+    void AssetCatalog::AppendConfigFiles(const FileSystem& fileSystem) {
+        const IAssetConfigFiles* const source = AssetConfigFilesRegistry::GetInstance().Get();
+        if (source == nullptr) {
+            return;
+        }
+        Vector<PoolString> configs;
+        source->AppendConfigFiles(configs);
+        HashMap<PoolString, size_t> listed;
+        listed.reserve(_files.size());
+        for (size_t i = 0; i < _files.size(); ++i) {
+            listed[_files[i].path] = i;
+        }
+        for (const PoolString path : configs) {
+            if (const auto found = listed.find(path); found != listed.end()) {
+                AssetFile& file = _files[found->second];
+                file.kind = file.kind == AssetKind::Other ? AssetKind::Config : file.kind;
+            } else if (fileSystem.Exists(path.ToStringView())) {
+                listed[path] = _files.size();
+                _files.push_back({path, AssetKind::Config});
+                AppendFoldersOf(path.ToStringView());
+            }
+        }
     }
 
     const AssetFile* AssetCatalog::Find(StringView path) const {

@@ -128,6 +128,7 @@ namespace BECore {
     void ComponentEditCommand::Describe(EditDescription& into) const {
         into.node = _address.node;
         into.component = _address.type;
+        into.componentPlace = _address.index;
         for (const EditedField& change : _edit.fields) {
             String path;
             if (change.element) {

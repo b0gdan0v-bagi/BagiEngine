@@ -981,6 +981,27 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED});
     }
 
+    TEST_F(SDLEventsProviderTest, ALeaveGuardHoldsTheCloseButtonAndTheSystemsQuit) {
+        InstallWindow(1.0f);
+        InputRecorder recorder;
+        QuitRecorder quit;
+        Vector<LeaveKind> asked;
+        CoreManager::GetLifecycle().SetLeaveGuard([&asked](LeaveKind kind) {
+            asked.push_back(kind);
+            return true;
+        });
+
+        ASSERT_NO_FATAL_FAILURE(PushCloseRequest(kWindowId));
+        SDL_Event event{};
+        event.type = SDL_EVENT_QUIT;
+        ASSERT_NO_FATAL_FAILURE(PushEvent(event));
+        _provider.ProcessEvents();
+
+        EXPECT_EQ(quit.quits, 0);
+        EXPECT_EQ(asked, (Vector<LeaveKind>{LeaveKind::Quit, LeaveKind::Quit}));
+        EXPECT_EQ(recorder.windowEvents, Vector<SDL_EventType>{SDL_EVENT_WINDOW_CLOSE_REQUESTED}) << "the window event is not the guard's to hold";
+    }
+
     TEST_F(SDLEventsProviderTest, ACloseRequestOfAnotherWindowQuitsNothing) {
         InstallWindow(1.0f);
         InputRecorder recorder;

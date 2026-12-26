@@ -54,6 +54,8 @@ namespace BECore {
         /// A group casts a shadow only when the nearest point of its box is no farther than this from the camera; 0 or less: the set casts none
         float shadowDistance = 0.0f;
         Optional<LodFade> fade;  ///< none: every copy is drawn at every distance
+        /// Scene3D::decals are laid over the copies, when the material is opaque or cut out
+        bool receiveDecals = true;
     };
 
 }  // namespace BECore

@@ -196,7 +196,8 @@ ROWS: tuple[Row, ...] = (
     text("`GameBindings.xml` of a new project", "`AppBindings.xml`", r"(?<![A-Za-z0-9_])GameBindings(?![A-Za-z0-9_])"),
     # the sync model
     text("\"game branch\" of the engine (`<area>/<user>/<pc>`)", "app branch", r"(?i)\bgame[ _-]branch",
-         {".claude/skills/sync/SKILL.md": "the store id of the release entry, `engine-merge-game-branches`"}),
+         {".claude/skills/sync/SKILL.md": "the store id of the release entry, `engine-merge-game-branches`",
+          ".claude/skills/todo-loop/SPEC.md": "copied as it is from BagiTodo, the wording is fixed there"}),
     text("`/sync merge-games`", "`/sync merge-apps`", r"merge-games(?![\w-])"),
     text("`game_branches` of `pc_sync.py status --json`", "`app_branches`", r"(?<![A-Za-z0-9_])game_branches(?![A-Za-z0-9_])"),
     text("guide page `test-a-game.md`", "`test-an-app.md`", r"test-a-game(?![\w-])"),

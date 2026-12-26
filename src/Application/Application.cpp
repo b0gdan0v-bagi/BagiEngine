@@ -156,6 +156,10 @@ namespace BECore {
         }
     }
 
+    void Application::SetEditorSwitchAllowed(bool allowed) {
+        CoreManager::GetWidgetManager().SetDeveloperChords(allowed);
+    }
+
     int Application::RunCook(const CookRequest& request) {
         CoreManager::GetInstance().OnCookInit(PassKey<Application>{});
         const int code = RunCookCommand(request, CoreManager::GetFileSystem());
@@ -201,10 +205,10 @@ namespace BECore {
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
         Subscribe<ApplicationEvents::EndEditorRequestEvent, &Application::OnEndEditorRequest>(this);
 #if BE_WITH_EDITOR
-        if (_editorSwitchAllowed) {
+        if (CoreManager::GetWidgetManager().AllowsDeveloperChords()) {
             Subscribe<SDLEvents::SDLEventWrapper, &Application::OnSDLEvent>(this);
         } else {
-            LOG_INFO("Run mode: no Ctrl+Shift+E in this package");
+            LOG_INFO("Run mode: no Ctrl+Shift+E or Ctrl+Shift+P in this package");
         }
 #endif
 #if BE_WITH_REMOTE_CONTROL
@@ -555,7 +559,9 @@ namespace BECore {
             LOG_WARNING("Run mode: Ctrl+Shift+E ignored, a headless run gets no keys");
             return;
         }
-        CoreManager::GetWidgetManager().RequestToggle();
+        if (!CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch)) {
+            CoreManager::GetWidgetManager().RequestToggle();
+        }
     }
 #endif
 

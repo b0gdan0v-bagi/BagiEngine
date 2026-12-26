@@ -17,14 +17,14 @@ namespace BECore {
      * @brief The configs as documents of the `doc_*` methods (`.claude/rules/control-document-api.md`), over the sessions of a store
      *
      * Lists every loaded XML config that is no content file (`IsContentRoot`) and not the sprite library, a document of its own. `Open` holds the session of a config that opens as objects, so its
-     * edits and steps are those of every editor of the store and stay while the panel shows another config; a config edited as text is `not_editable`; a content file and the sprite library are none
+     * edits and steps are those of every editor of the store and stay while another config is selected; a config edited as text is `not_editable`; a content file and the sprite library are none
      * of its files. An open document is a held session. What `create` makes comes from the store's registries (`ConfigDocumentStore::GetTypes`): a row and
      * a new file per cooker, editable config and type folder of a content root.
      */
     class ConfigDocumentSource final : public ContentDocumentSource {
     public:
-        /// Over @p store, which outlives the source; @p written is called after each write and each save of a client
-        ConfigDocumentSource(ConfigDocumentStore& store, MoveOnlyFunction<void()> written);
+        /// Over @p store, which outlives the source
+        explicit ConfigDocumentSource(ConfigDocumentStore& store);
         ~ConfigDocumentSource() override;
 
         [[nodiscard]] EditorDocumentKind GetKind() const override {
@@ -49,7 +49,6 @@ namespace BECore {
         ContentDocument& DocumentOf(PoolString name);
 
         ConfigDocumentStore& _store;
-        MoveOnlyFunction<void()> _written;
         UnorderedPoolMap<UniquePtr<ConfigContentDocument>> _documents;  // by config name; each finds its session in the store when asked
     };
 

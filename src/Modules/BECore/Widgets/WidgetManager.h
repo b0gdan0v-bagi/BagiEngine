@@ -47,6 +47,16 @@ namespace BECore {
             _loader = std::move(loader);
         }
 
+        /// Whether the developer chords (Ctrl+Shift+E, Ctrl+Shift+P and the profiler's touch gesture) are answered. Kept here, as a mode
+        /// switch leaves the manager alone and makes their readers anew
+        void SetDeveloperChords(bool allowed) {
+            _developerChords = allowed;
+        }
+
+        [[nodiscard]] bool AllowsDeveloperChords() const {
+            return _developerChords;
+        }
+
 #if BE_WITH_EDITOR
         /// Asks for @p mode at the end of this frame. The last request before the apply wins; asking for the mode that runs
         /// clears a pending request. Nothing changes until ApplyPendingMode().
@@ -74,6 +84,7 @@ namespace BECore {
         Vector<IntrusivePtr<IWidget>> _widgets;
         RunMode _mode = RunMode::Play;
         WidgetLoader _loader;
+        bool _developerChords = true;
         // Not under BE_WITH_EDITOR: the layout of a class must not depend on the define, or objects built in a mixed build crash
         Optional<RunMode> _pendingMode;
     };

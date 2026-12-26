@@ -155,6 +155,7 @@ namespace BECore::Stress {
         line.AddInteger("churn", context.load.churn);
         line.AddNumber("contacts", result.physics.contacts);
         line.AddBool("culling", context.target.culling);
+        line.AddInteger("decals", context.load.decals);
         line.AddNumber("drawMs", result.stages.drawMs);
         line.AddInteger("frames", result.frames);
         line.AddNumber("gpuMs", result.stages.gpuMs);

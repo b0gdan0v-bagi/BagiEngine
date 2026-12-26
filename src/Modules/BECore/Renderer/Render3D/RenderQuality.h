@@ -42,6 +42,9 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t _anisotropy = 0;                                   ///< the most of Scene3D::anisotropy; 0: no limit
         BE_REFLECT_FIELD bool _ambientOcclusion = true;
         BE_REFLECT_FIELD AmbientOcclusionQuality _ambientOcclusionQuality = AmbientOcclusionQuality::High;  ///< the most of AmbientOcclusionSettings::quality
+        BE_REFLECT_FIELD bool _depthOfField = true;
+        BE_REFLECT_FIELD bool _temporalAa = true;  ///< PostSettings::taa
+        BE_REFLECT_FIELD bool _motionBlur = true;
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants

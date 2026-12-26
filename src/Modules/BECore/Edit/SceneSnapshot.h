@@ -51,6 +51,9 @@ namespace BECore {
          */
         [[nodiscard]] SceneNode* Restore(Scene& scene) const;
 
+        /// Appends to @p into the runtime ids of the authored descendants of the node the snapshot holds
+        void AppendIdsBelow(Vector<uint64_t>& into) const;
+
         /// A copy that comes back under the node of runtime id @p parent, for a scene of the same shape as the one it was taken of (its root has another id)
         [[nodiscard]] NodeSnapshot Reparented(uint64_t parent) const;
 

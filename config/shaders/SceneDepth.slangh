@@ -45,13 +45,9 @@ float3 ViewTangent(Sampler2D map, float2 uv, float2 offset, float3 center, Scene
     return tangent;
 }
 
-// The unit normal of the surface at uv, in view space and towards the camera: the geometric one. `depth` is the stored depth at uv, below 1.
-// +Z where an axis has no neighbour to take or the two steps span no plane
-float3 ViewNormal(Sampler2D map, float2 uv, float depth, SceneDepthConstants camera) {
-    const float3 center = ViewPosition(uv, depth, camera);
-    const float3 across = ViewTangent(map, uv, float2(camera.texel.x, 0.0), center, camera);
-    // Up the screen is towards row 0
-    const float3 upward = ViewTangent(map, uv, float2(0.0, -camera.texel.y), center, camera);
+// The unit normal that the two steps of ViewTangent() span, `across` to the right of the screen and `upward` up it; +Z, towards the camera,
+// where they span no plane
+float3 NormalOfTangents(float3 across, float3 upward) {
     const float3 normal = cross(across, upward);
     const float lengthSquared = dot(normal, normal);
     float3 result = float3(0.0, 0.0, 1.0);
@@ -59,4 +55,14 @@ float3 ViewNormal(Sampler2D map, float2 uv, float depth, SceneDepthConstants cam
         result = normal / sqrt(lengthSquared);
     }
     return result;
+}
+
+// The unit normal of the surface at uv, in view space and towards the camera: the geometric one. `depth` is the stored depth at uv, below 1.
+// +Z where an axis has no neighbour to take or the two steps span no plane
+float3 ViewNormal(Sampler2D map, float2 uv, float depth, SceneDepthConstants camera) {
+    const float3 center = ViewPosition(uv, depth, camera);
+    const float3 across = ViewTangent(map, uv, float2(camera.texel.x, 0.0), center, camera);
+    // Up the screen is towards row 0
+    const float3 upward = ViewTangent(map, uv, float2(0.0, -camera.texel.y), center, camera);
+    return NormalOfTangents(across, upward);
 }

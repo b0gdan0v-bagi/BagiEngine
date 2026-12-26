@@ -60,10 +60,10 @@ Start the editor on the same folder:
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-skeleton --editor
 ```
 
-Open the **Asset Browser** from the `Assets` menu and double click `puppet.skeleton.xml` in `assets/skeleton`. A window about the file opens. Make it larger to see all of it:
+Open **Files** from the `Assets` menu and double click `puppet.skeleton.xml` in `assets/skeleton`. A window about the file opens. Make it larger to see all of it:
 
 - how many bones, slots, skins and clips the file has;
-- a warning for every sprite the Sprite Library has no picture for;
+- a warning for every sprite the sprite library has no picture for;
 - the clips with their lengths, and **Setup pose**, the skeleton with no animation;
 - **Pause** and **Play**, and a slider that scrubs through the clip;
 - the skins as check boxes, `default` always on: tick `knight`;
@@ -191,7 +191,7 @@ Spineparts/hand
 Spinegold/arm
 ```
 
-**Where the sprite names go.** Add each one, spelled exactly so, to the sprite library of your app (`TextureLibrary.xml`, or the Sprite Library panel of the editor) and give it the rectangle of its picture. Sprite names are shared by the whole app, so `--sprite-prefix` keeps two characters apart. Until then the file opens, the window warns about each missing sprite and that part is not drawn.
+**Where the sprite names go.** Add each one, spelled exactly so, to the sprite library of your app (`TextureLibrary.xml`; in the editor, choose that file in Files and press **Add**) and give it the rectangle of its picture. Sprite names are shared by the whole app, so `--sprite-prefix` keeps two characters apart. Until then the file opens, the window warns about each missing sprite and that part is not drawn.
 
 **What is lost.** The format has no constraints and no deforming of a mesh by keys. A converter does not drop anything in silence: each thing it cannot hold is one `warning:` line. A file it cannot read at all is one `error:` line and nothing is written. `--check` writes nothing and tells you by its exit code whether the file on disk differs from what the export gives now.
 
@@ -218,7 +218,7 @@ Name your file in the scene, in place of the sample:
 <component type="SkeletonComponent" skeleton="assets/hero/blender.skeleton.xml" />
 ```
 
-Then give it one of its own clips in `clip`; the file's window in the Asset Browser lists them. The layers and skins of the sample name parts of the puppet, so leave them out.
+Then give it one of its own clips in `clip`; the file's window, opened from the Files panel, lists them. The layers and skins of the sample name parts of the puppet, so leave them out.
 
 ## What you did
 

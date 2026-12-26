@@ -275,6 +275,28 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(step, "editsOmitted"), "2");
     }
 
+    TEST_F(SceneControlUndoTest, AStepThatRenamesAndWritesListsTheFieldsOfTheComponentAlone) {
+        const PoolString known = "Renamed"_intern;
+        ASSERT_FALSE(known.Empty());
+        ExpectOk("edit_begin", R"({"label":"Both"})");
+        ExpectOk("scene_rename_node", R"({"node":"Group/Other","name":"Renamed"})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":2})");
+        ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
+        ExpectOk("edit_commit", "{}");
+
+        const ControlReply reply = Call("history", R"({"limit":1})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView step = *MemberOf(reply.Result(), "steps").Items().begin();
+        EXPECT_EQ(RawOf(step, "node"), R"("Thing")");
+        Vector<String> paths;
+        for (const JsonView edit : MemberOf(step, "edits").Items()) {
+            paths.push_back(RawOf(edit, "path"));
+        }
+        EXPECT_EQ(paths, Vector<String>{R"("x")"});
+        EXPECT_TRUE(RawOf(step, "editsOmitted").empty());
+    }
+
     TEST_F(SceneControlUndoTest, AStepOfARemovedNodeListsNoNode) {
         ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
         ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Thing")));

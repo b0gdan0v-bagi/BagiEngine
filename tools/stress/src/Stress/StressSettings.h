@@ -47,6 +47,8 @@ namespace BECore::Stress {
     inline constexpr uint32_t kMaxSpriteSize = 1080;
     /// The largest world `--stress-world` takes, in views per side
     inline constexpr uint32_t kMaxWorld = 8;
+    /// The most decals `--stress-decals` takes
+    inline constexpr uint32_t kMaxDecals = 65536;
     /// The most threads `--stress-physics-threads` takes: Box2D's limit of workers
     inline constexpr uint32_t kMaxPhysicsThreads = 32;
 
@@ -76,6 +78,7 @@ namespace BECore::Stress {
         inline constexpr StringView kPhysicsThreads = "--stress-physics-threads";
         inline constexpr StringView kPhysicsShape = "--stress-physics-shape";
         inline constexpr StringView kPhysicsFloor = "--stress-physics-floor";
+        inline constexpr StringView kDecals = "--stress-decals";
     }  // namespace StressFlags
 
     /// What loads the `sprites`, `cubes`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
@@ -88,6 +91,7 @@ namespace BECore::Stress {
         uint32_t physicsThreads = 0;                                   // the threads the physics world asks for (1..kMaxPhysicsThreads); 0: the engine's own setting
         StressPhysicsShape physicsShape = StressPhysicsShape::Sphere;  // `physics3d` only
         StressPhysicsFloor physicsFloor = StressPhysicsFloor::Box;     // `physics3d` only
+        uint32_t decals = 0;                                           // `cubes` only: decals in a grid on the floor (up to kMaxDecals), wider than the view when many
     };
 
     /// The steps of the 3D post chain a run asks for (`--stress-post`), each with fixed settings (StressPost.h). A step other than the tonemap runs only
@@ -98,7 +102,10 @@ namespace BECore::Stress {
         bool fxaa = false;
         bool lut = false;
         bool vignette = false;
-        PostView view = PostView::Picture;  // `depth` or `normals`: it replaces the picture and its steps, so `all` asks for neither
+        bool dof = false;  // depth of field
+        bool taa = false;  // temporal anti-aliasing
+        bool motionBlur = false;
+        PostView view = PostView::Picture;  // `depth`, `normals` or `motion`: it replaces the picture and its steps, so `all` asks for neither
 
         bool operator==(const StressPost&) const = default;
     };
@@ -148,7 +155,7 @@ namespace BECore::Stress {
      * | --stress-no-shadow | bare flag |
      * | --stress-no-culling | bare flag |
      * | --stress-lod | bare flag |
-     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, or all, and one of depth, normals, in any order (any case); each implies tonemap |
+     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, dof, taa, motionblur, or all, and one of depth, normals, motion, in any order (any case); each implies tonemap |
      * | --stress-ao= | low, medium, high (any case) |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
@@ -160,6 +167,7 @@ namespace BECore::Stress {
      * | --stress-physics-threads= | 1..kMaxPhysicsThreads |
      * | --stress-physics-shape= | sphere, box, capsule, hull, mixed (the scene `physics3d`) |
      * | --stress-physics-floor= | box, mesh (the scene `physics3d`) |
+     * | --stress-decals= | 1..kMaxDecals (the scene `cubes`) |
      *
      * A flag that is wrong (a bad or empty value, a value on a bare flag, no value on a valued one) is an error that names the flag;
      * the caller decides what to do with it, nothing is defaulted silently. Flags of other parts of the program are ignored.
@@ -173,7 +181,7 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsMode mode);
     StringView ToFlagValue(StressPhysicsShape shape);
     StringView ToFlagValue(StressPhysicsFloor floor);
-    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette` and then the view, joined by commas, as the flag takes them; `none` for no step
+    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur` and then the view, joined by commas, as the flag takes them; `none` for no step
     String ToFlagValue(const StressPost& post);
     /// `none` without a quality
     StringView ToFlagValue(Optional<AmbientOcclusionQuality> quality);

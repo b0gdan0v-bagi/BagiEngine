@@ -1,15 +1,19 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <chrono>
 #include <cstdint>
 
 namespace BECore {
 
+    /// What a person asks to leave by: the app, or the run mode whose widgets are made anew
+    CORE_ENUM(LeaveKind, uint8_t, Quit, ModeSwitch)
+
     /**
-     * @brief The life of the app as a phone gives it: background and foreground, low memory, and the Back button.
-     * `CoreManager::GetLifecycle()`.
+     * @brief The life of the app as a phone gives it: background and foreground, low memory, and the Back button; and a person's request
+     * to leave, which an owner of unsaved work may hold back. `CoreManager::GetLifecycle()`.
      *
      * The platform (`SDLEventsProvider`, from SDL's event watch, the only place SDL lets an app act before it blocks in the background) calls
      * EnterBackground(), EnterForeground(), OnLowMemory() and HandleBack(); the rest of the engine and the games read the state and the events
@@ -19,6 +23,9 @@ namespace BECore {
     public:
         /// A Back handler: true when it took the press (closed a popup, went back a screen), false to pass it to the one below
         using BackHandler = MoveOnlyFunction<bool()>;
+        /// Asked before a person leaves: true when it took the request, so that the caller does nothing (the guard acts later, or never).
+        /// It must not set or remove a guard from inside the call
+        using LeaveGuard = MoveOnlyFunction<bool(LeaveKind)>;
 
         /// Emits EnterBackgroundEvent, then stops the sound; a second call before EnterForeground() does nothing
         void EnterBackground();
@@ -60,7 +67,20 @@ namespace BECore {
 
         [[nodiscard]] size_t GetBackHandlerCount() const;
 
-        /// Back to the state of a new app: in the foreground, no handlers (tests)
+        /// The one leave guard, in place of any before it. @return its id (never 0), for RemoveLeaveGuard()
+        uint32_t SetLeaveGuard(LeaveGuard guard);
+
+        /// Removes the guard of @p id; nothing when another one has taken its place
+        void RemoveLeaveGuard(uint32_t id);
+
+        /// Asks the guard. @return true when it took the request; false with no guard
+        bool OfferLeave(LeaveKind kind);
+
+        /// A person's quit (the window's close button, the OS): QuitEvent unless the guard takes it. A program's own quit (the control API,
+        /// a replay, the idle exit) emits QuitEvent itself, so that it never waits for a person
+        void RequestQuit();
+
+        /// Back to the state of a new app: in the foreground, no handlers and no leave guard (tests)
         void Reset();
 
     private:
@@ -77,6 +97,8 @@ namespace BECore {
 
         Vector<Handler> _backHandlers;  ///< oldest first; an entry removed while OfferBack() runs keeps its place with id 0 until it ends
         uint32_t _nextId = 1;
+        LeaveGuard _leaveGuard;
+        uint32_t _leaveGuardId = 0;  ///< 0 with no guard
         bool _inBackground = false;
         bool _handlingBack = false;
         bool _deliveringBack = false;  ///< BackEvent is being delivered, so TakeBack() counts

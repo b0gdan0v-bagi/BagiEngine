@@ -193,10 +193,10 @@ namespace BECore::Tests {
         EXPECT_GT(touch.GetWidth(), 0.0f);
     }
 
-    TEST_F(PhoneTouchTargetsTest, AHierarchyRowIsAFrameHighInTouchAndShorterInPointer) {
+    TEST_F(PhoneTouchTargetsTest, AHierarchyRowIsAFrameHighInBothProfiles) {
         UseProfile(ImGuiSizeProfile::Pointer);
         const ImRect pointer = HierarchyRowRect();
-        EXPECT_LT(pointer.GetHeight(), FrameHeightNow());
+        EXPECT_GE(pointer.GetHeight(), FrameHeightNow());
 
         UseProfile(ImGuiSizeProfile::Touch);
         const ImRect touch = HierarchyRowRect();

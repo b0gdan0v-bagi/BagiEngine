@@ -148,8 +148,8 @@ def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, p
     """`overlays` is None for an app in a browser, which has no overlay to look into."""
     x, y, path = point
     session.step(EDITOR_FRAMES)
-    editor.widen_left_dock(session)
     editor.open_panel(session, editor.SCENE_EDITOR)
+    editor.widen_left_dock(session)
     own_layers = layers(session)
     layer = layers(app_client)[path]
     check(own_layers.get(path) != layer, f"the editor's own scene already has '{path}' on layer {layer}")

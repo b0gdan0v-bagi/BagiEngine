@@ -13,7 +13,7 @@ The first part of this page is for you, who build the zip. The rest is for the p
 
 ## Which editor app is this
 
-Two apps carry the editor. This page is about the first one. Look at the **File** menu to tell them apart.
+Two apps carry the editor. This page is about the first one. Look at the **File** menu, under the menu button at the top left, to tell them apart.
 
 | | The plain editor (this page) | The editor app of the demo |
 |---|---|---|
@@ -107,7 +107,7 @@ The file at that address is one line of JSON:
 
 When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the program's own. So a file with `version` and `url` alone works too.
 
-For a newer release the program shows the menu **Update available** and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
+For a newer release the program shows the menu **Update available** under the menu button, which gets a dot, and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
 
 One file serves both packages: give both the same address, and let the page at `url` offer both zips.
 
@@ -150,9 +150,9 @@ In the plain editor, a project is an ordinary folder with your app in it. It lie
 
 - **File**, then **New app...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
 - **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
-- **File**, then **Scenes...**: a window lists the scenes of the project, marks the one that is open and the one the app starts with, and has an **Open** button per row. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. The window works while the app is not playing.
+- The **scene button** beside the menu button, which says the name of the open scene: its list has the scenes of the project, marks the one that is open and the one the app starts with, and has a button per row that opens a scene and one that deletes it. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. Scenes are switched, made and deleted only while the app is not playing.
 
-- In the scene's hierarchy, right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
+- In the scene's hierarchy (the **Scene** tab), right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
 
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
@@ -162,7 +162,7 @@ The editor itself is described in [The editor](editor.md). Its **Play** button r
 
 The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
 
-In the editor, press **Chat** in the row of workspaces at the top: the Viewport waits on the right and the chats will stand on the left. Press **New chat** in the toolbar and pick **Claude**: the chat opens as a tab on the left, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
+In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **+** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 
 If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
 
@@ -185,7 +185,7 @@ The folder is `dist/<Name>-app` inside your project, unless you named another on
 | `<Name>-macos-arm64.zip` | the same app, ready to send |
 | `bagi-package.txt` | a marker for the next export, which replaces the folder |
 
-The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it.
+The app gets the icon `macos/AppIcon.icns` of your project, when there is one. The app only plays your project: **Ctrl+Shift+E** does not open the editor in it, and **Ctrl+Shift+P** opens no profiler in it.
 
 The app has no certificate. It opens on your Mac as it is, but a person who downloads it goes through step 3 once, with the name of your app in the place of `BagiEngine`.
 
@@ -217,7 +217,7 @@ The folder is `dist/<Name>-android-release` inside your project. It holds `<Name
 
 **Keep your key.** The first export makes a key of your own and signs the app with it, and every later export of any of your projects uses the same one. A phone takes a new version only when it is signed with the same key. So keep a copy of the key's folder, `~/Library/Application Support/BagiEngine/android-signing`. Nothing can make the same key again. Without it, people have to remove your app, with what it saved, before they can install a new version.
 
-**Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone.
+**Give it something to press.** A phone has no keys and no gamepad. When your project reads input that a finger cannot give, such as a script that moves with the arrow keys, the export prints a line that starts with `warning:` and names it. It makes the app all the same, but that part of it does nothing on a phone. A stick or a button on the screen that uses the same names gives that input to a finger, and a look area gives the movement of the mouse: see [Touch controls](input-actions.md#touch-controls).
 
 **Name, icon and orientation.** Without settings the app has the name from `project.xml`, the icon of SDL (the library the engine is built on) and a landscape screen. To change this, put a square picture at `android/icon.png` of your project, and a file `android/app.json` with any of these keys:
 
@@ -287,7 +287,7 @@ Then pick a preset, type what you want into the subject field and press **Genera
 
 ## Update it
 
-When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
+When the program knows a newer release, the menu button gets a dot and holds the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
 
 ### Let the Mac app replace itself
 
@@ -316,6 +316,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - The package makes no Windows app of your project: the Mac editor makes a Mac app, a web page and an Android app (step 6). A Windows app takes a Windows PC with the sources and tools of the engine ([On Windows](#on-windows)). From the folder of the engine, `python tools\export\export.py build --project <your project folder> --config release --app --play` makes `<Name>-windows-x64.zip` in `dist\<Name>-app` inside your project, with `windows\AppIcon.ico` of your project as the icon, when there is one. The friend who gets it extracts the zip and double clicks `<Name>.exe`. It has no signature, so when SmartScreen says that Windows protected their PC, they press **More info**, then **Run anyway**.
 - The Windows package makes no Android app of your project: that takes the sources of the engine ([step 6](#an-android-app-from-the-sources)).
 - The **Generate** panel orders only from your own GPU machine, behind a server ([step 7](#7-order-art-from-your-gpu-machine)). A generator on this computer and the paid ones need Python and the sources of the engine.
+- The Windows editor and the demo's editor app have no **Export**, and their **Build** menu says why.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 

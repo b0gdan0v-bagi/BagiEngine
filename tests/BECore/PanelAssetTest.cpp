@@ -485,9 +485,9 @@ namespace BECore::Tests {
     }
 
     TEST(PanelAssetTest, EveryKindIsMadeByItsClassName) {
-        for (const char* name : {"PanelSection", "PanelRow",    "PanelText",  "PanelField",     "PanelFields",     "PanelInput",    "PanelCheckbox", "PanelCombo",
-                                 "PanelNumber",  "PanelButton", "PanelTable", "PanelSeparator", "PanelEmptyState", "PanelSlot",     "PanelChild",    "PanelPopup",
-                                 "PanelTabs",    "PanelTab",    "PanelMenu",  "PanelMenuItem",  "PanelMenuItems",  "PanelDropdown", "PanelRadio",    "PanelProgress"}) {
+        for (const char* name : {"PanelSection", "PanelRow",      "PanelText",      "PanelField",      "PanelFields", "PanelInput",    "PanelCheckbox", "PanelCombo", "PanelNumber",
+                                 "PanelButton",  "PanelTable",    "PanelSeparator", "PanelEmptyState", "PanelSlot",   "PanelChild",    "PanelPopup",    "PanelTabs",  "PanelTab",
+                                 "PanelMenu",    "PanelMenuItem", "PanelMenuItems", "PanelDropdown",   "PanelRadio",  "PanelProgress", "PanelSpacer"}) {
             const IntrusivePtr<PanelElement> element = AbstractFactory<PanelElement>::GetInstance().Create(StringView{name});
             ASSERT_NE(element, nullptr) << name;
             EXPECT_EQ(element->GetTypeMeta().typeName, StringView{name});

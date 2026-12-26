@@ -9,8 +9,6 @@ namespace BECore {
     namespace EditorPanelIds {
         inline constexpr auto kViewport = "Viewport"_intern;
         inline constexpr auto kSceneEditor = "SceneEditor"_intern;
-        inline constexpr auto kConfigEditor = "ConfigEditor"_intern;
-        inline constexpr auto kSpriteLibrary = "SpriteLibrary"_intern;
         inline constexpr auto kAssetBrowser = "AssetBrowser"_intern;
         inline constexpr auto kConsole = "Console"_intern;
         inline constexpr auto kProfiler = "Profiler"_intern;

@@ -67,7 +67,7 @@ Open the editor on the scene and find the node:
 build/macos-debug/bin/BagiDemo --editor --physics3d
 ```
 
-Select `Environment` in the hierarchy. Turn `yawDegrees` to 90 and the colours the objects take from the sky move round them, but the shadow does not: the shadow belongs to the sun node's light, and the sky only turns the picture. Turn the editor's camera up toward the horizon and you see the sun of the picture move round the sky. Raise `fogDensity` to 0.1 and the field disappears into the fog. Set `skyIntensity` to 0.3 and the backdrop dims while the objects keep their light. Each field has a help text in the inspector that says its unit and range. Nothing is saved until you save.
+Press the **Scene** tab at the left edge and select `Environment` in the hierarchy. Turn `yawDegrees` to 90 and the colours the objects take from the sky move round them, but the shadow does not: the shadow belongs to the sun node's light, and the sky only turns the picture. Turn the editor's camera up toward the horizon and you see the sun of the picture move round the sky. Raise `fogDensity` to 0.1 and the field disappears into the fog. Set `skyIntensity` to 0.3 and the backdrop dims while the objects keep their light. Each field has a help text in the inspector that says its unit and range. Nothing is saved until you save.
 
 Keep the sky's sun and the sun's light together if you want the picture to be believable. The demo does it by writing its sky with the sun opposite to the light's direction (below), and a test fails if they drift apart.
 
@@ -99,14 +99,43 @@ The light of the sky reaches every surface from all sides, even a corner or the 
 
 It only dims the light of the sky (or the flat ambient colour). The sun, the lamps and what glows keep their light, so it shows most in shade. It knows only what the camera sees: something hidden or off the screen darkens nothing. See-through meshes and particles neither cast it nor take it.
 
+## Depth of field
+
+A camera can blur what is nearer and farther than the thing it looks at, as a lens does. It is off until you ask for it, and it is a part of the camera component, next to the bloom:
+
+- `dofAperture` is the diameter of the lens in world units. A wider one blurs more, and 0 is off.
+- `dofFocusDistance` is how far ahead of the camera the picture is sharp, in world units measured along the direction it looks.
+- `dofFocusNode` names a node to keep sharp, by the node's `refId`. The focus then follows the node, and the camera, wherever they go. With no node, or with one behind the camera, `dofFocusDistance` is used.
+- `dofMaxBlur` is the largest radius of the blur, as a share of the height of the picture, so it looks the same at every resolution. The engine limits how large it can be.
+
+The camera needs a tonemap, as it does for the bloom: with `tonemap="None"` the fields do nothing. To pull the focus slowly from one thing to another, let a [tween](tween-and-timeline.md) in your code write `dofFocusDistance`, or move the node that `dofFocusNode` names. The sky counts as infinitely far, and billboard particles take the blur of what is behind them.
+
+## Steady edges in motion
+
+Thin things, such as leaves, grass and wires, can shimmer when they or the camera move: one frame a pixel hits them, the next it misses. **Temporal anti-aliasing** moves the camera by a part of a pixel at each frame and blends every picture with the ones before it, so edges and thin things are smooth and stay put. It is off until a camera asks for it:
+
+- `taa` turns it on.
+- `taaSharpness`, from 0 to 1, sharpens back some of the softness it adds. 0 leaves the picture as it comes.
+
+The camera needs a tonemap, as it does for the bloom. When your code moves the camera to another place in one step, such as into a new room, call `CutHistory()` on the camera component then, or the old picture shows through the new one for a moment. A switch to another camera does this by itself. `fxaa` is a lighter way to smooth edges, but it does not stop thin things from shimmering. The two can be on together, and the picture is then blurred more.
+
+## Motion blur
+
+A film camera keeps its shutter open for a moment, so what moves leaves a streak. **Motion blur** does the same: what moved on the screen since the picture before is smeared along its way. A fast pan, a spinning wheel or a passing car then reads as motion and not as a row of jumps. It is off until a camera asks for it:
+
+- `motionBlurStrength` turns it on. At 1 a streak is as long as what moved on the screen in 1/60 of a second, at 0.5 half as long, and above 1 it is exaggerated. 0 is off. The streak does not depend on how many pictures a second the device draws.
+- `motionBlurMaxLength` is the longest streak, as a share of the height of the picture, so it looks the same at every resolution. The engine limits how large it can be.
+
+The camera needs a tonemap, as it does for the bloom. What moves together with the camera stays sharp, such as the car the camera follows, while the road behind it streaks. Particles and see-through grass or leaves have no motion of their own: they are blurred as if they stood still, so one that moves with the camera gets a streak too. When your code moves the camera to another place in one step, call `CutHistory()` on it, as for the anti-aliasing above.
+
 ## Graphics for a weaker device
 
-A 3D scene asks for its shadows, bloom, ambient occlusion and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field, temporal anti-aliasing, motion blur and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" temporalAa="false" motionBlur="false" />
   <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" />
   <high />
 </root>

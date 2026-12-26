@@ -33,6 +33,7 @@ namespace BECore {
         // Answers to the widget
         SceneNode* clickedNode = nullptr;      ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
         uint32_t clickModifiers = 0;           ///< the kSelectionModifier* bits held with that click
+        bool deleteRequested = false;          ///< Delete, Backspace or the menu's Delete on a selected row: the widget deletes its whole selection and clears this
         bool nodeRemoved = false;              ///< a subtree is gone: the widget drops what it kept of the nodes (the UI selection)
         bool addNodeRequested = false;         ///< the widget opens its "Add Node" popup
         SceneNode* addNodeParent = nullptr;    ///< ... under this node, the root when null
@@ -47,7 +48,7 @@ namespace BECore {
 
     namespace HierarchyPanel {
 
-        /// The width of the column the Scene Editor draws the panel in, local and remote, in the font size
+        /// The width of the column a window draws the panel in beside its own content, in the font size
         inline constexpr float kColumnWidthInEm = 21.4f;
 
         /**
@@ -59,8 +60,9 @@ namespace BECore {
         void Draw(IHierarchySource& source, HierarchyState& state);
 
         /// The section for a scene of this process: the same, with F2 / Delete / Ctrl+D while the window is focused, the Add Node button and the change the panel asked for applied and recorded as a
-        /// step of @p history. Needs a frame in progress. Every row of @p selection is highlighted; a click on a row only sets state.selected, clickedNode and clickModifiers (Ctrl or Cmd toggles),
-        /// the widget changes the selection. F2, Delete, Ctrl+D, the context menu and a drag act on state.selected, the primary node, alone
+        /// step of @p history. Needs a frame in progress. Every row of @p selection is highlighted; a click on a row only sets state.selected, clickedNode and clickModifiers (Ctrl or Cmd toggles,
+        /// Shift adds), the widget changes the selection. F2 and Ctrl+D act on state.selected, the primary node, alone; a drag and the context menu on their row. Delete deletes nothing here:
+        /// it asks for the whole selection (deleteRequested), as the menu's Delete does on a row of @p selection
         void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection, SceneEditHistory& history);
 
         /**

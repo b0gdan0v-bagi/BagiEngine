@@ -1,0 +1,21 @@
+// The circle of confusion of the depth of field, mirrored by Render3D/DepthOfField.h (a DepthOfFieldLens as a float3: x the radius at an
+// endless distance, y the focus distance, z the largest radius; radii in pixels of the full picture, negative before the focus).
+
+// CircleOfConfusion() of DepthOfField.h
+float CircleOfConfusion(float viewDepth, float3 lens) {
+    return clamp(lens.x * (1.0 - lens.y / viewDepth), -lens.z, lens.z);
+}
+
+// Of a stored depth: 1 is no geometry there, which is taken as endlessly far
+float StoredCircleOfConfusion(float stored, SceneDepthConstants camera, float3 lens) {
+    float radius = min(lens.x, lens.z);
+    if (stored < 1.0) {
+        radius = CircleOfConfusion(LinearViewDepth(stored, camera), lens);
+    }
+    return radius;
+}
+
+// How much of a pixel a blur of this radius takes. 0 where in focus, so that such a pixel keeps its bytes
+float BlurShare(float radius) {
+    return saturate((abs(radius) - 0.5) / 1.5);
+}

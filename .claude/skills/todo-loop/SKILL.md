@@ -6,13 +6,14 @@ description: Works through the entries of the todo store one by one, each in its
 # todo-loop (Claude Code)
 
 Read `SPEC.md` next to this file and follow it. It is the loop's contract: the steps, the markers
-`NOT TAKEN`, the plans `todo-loop-<id>.md`, `[followup]`, the store commands. This file only names
-the Claude Code equivalents.
+`NOT TAKEN`, the plans `todo-loop-<id>.md`, `[followup]`, the store commands. Its mode files (the
+table "When to read which file") lie next to it. This file only names the Claude Code equivalents.
 
 - **Subagents.** Start the role agents with the Agent tool and `subagent_type` set to the agent's
   name (`todo-classifier`, `todo-architect`, `todo-developer`, `todo-reviewer`), one at a time, in
-  the foreground. The agent files are `.claude/agents/todo-*.md`; the spec's "Roles and models"
-  table is the Claude model and effort choice.
+  the foreground. The agent files are `.claude/agents/todo-*.md`.
+- **Models.** Add `--runtime claude` to `worker.py roles`; the `model` and `effort` of a step in its
+  answer are the Agent tool's.
 - **Reports.** `worker.py report` writes the store feed; copy the same text to the session it prints
   with `SendMessage`, or stop at `panel`.
 - **Rules file.** As the spec says: `todo-project.md` at the root, else

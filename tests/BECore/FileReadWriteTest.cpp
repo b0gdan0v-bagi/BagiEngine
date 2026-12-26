@@ -9,7 +9,6 @@
 #include <Common/Wait.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_iostream.h>
-#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <array>
 #include <atomic>
@@ -197,49 +196,34 @@ namespace BECore::Tests {
         EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
     }
 
-    // SDL_LoadFile opens with SDL_IOFromFile, which on Windows does not let the file be replaced, like a program that polls it
-    TEST_F(FileReadWriteTest, AtomicWriteGetsThroughAReaderThatOpensTheTargetOverAndOver) {
-        if constexpr (!Thread::kAvailable) {
-            GTEST_SKIP() << "no threads in this build";
-        }
-        constexpr int kWrites = 300;
-        const String first(kScratchBound, 'a');
-        const String second(2 * kScratchBound, 'b');
-        const String path = _folder.Write("target.txt", first);
+#ifdef _WIN32
+    // SDL_IOFromFile does not let the file be replaced while it is open, like a scanner or another program that polls it
+    TEST_F(FileReadWriteTest, AtomicWriteWaitsForAHolderThatLetsGo) {
+        constexpr uint32_t kHoldMs = 20;  // longer than the first tries of the replace, far below the time it goes on trying
+        const String path = _folder.Write("target.txt", "old");
+        const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
+        SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
+        ASSERT_NE(held, nullptr) << SDL_GetError();
 
-        std::atomic<bool> stop{false};
-        std::atomic<int> reads{0};
-        std::atomic<int> mixed{0};
-        Thread reader("FileReadWriteTestReader", [&] {
-            while (!stop.load()) {
-                size_t size = 0;
-                if (void* data = SDL_LoadFile(path.c_str(), &size)) {
-                    const StringView content(static_cast<const char*>(data), size);
-                    mixed += content == StringView(first) || content == StringView(second) ? 0 : 1;
-                    ++reads;
-                    SDL_free(data);
-                }
-                SDL_Delay(1);
-            }
+        std::expected<void, String> written;
+        std::atomic<bool> done{false};
+        Thread writer("FileReadWriteTestWriter", [&] {
+            written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
+            done = true;
         });
-        const bool readerRuns = WaitUntil([&] { return reads.load() > 0; });
-        String failure;
-        for (int write = 0; write < kWrites && failure.empty(); ++write) {
-            const String& next = write % 2 == 0 ? second : first;
-            if (const auto written = WriteFileAtomically(path, StringView{next}, WriteDurability::Flushed); !written) {
-                failure = written.error();
-            }
-        }
-        stop = true;
-        reader.join();
+        const bool started = WaitUntil([&] { return done.load() || Exists(tempPath); });
+        SDL_Delay(kHoldMs);
+        const bool doneWhileHeld = done.load();
+        SDL_CloseIO(held);
+        writer.join();
 
-        ASSERT_TRUE(readerRuns);
-        EXPECT_TRUE(failure.empty()) << failure;
-        EXPECT_EQ(mixed.load(), 0) << "a read saw neither the old nor the new content";
-        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+        EXPECT_TRUE(started);
+        EXPECT_FALSE(doneWhileHeld) << "the write did not wait for the holder";
+        ASSERT_TRUE(written.has_value()) << written.error();
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+        EXPECT_FALSE(Exists(tempPath));
     }
 
-#ifdef _WIN32
     TEST_F(FileReadWriteTest, AtomicWriteGivesUpOnATargetThatStaysOpenAndKeepsItsContent) {
         const String path = _folder.Write("target.txt", "old");
         SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");

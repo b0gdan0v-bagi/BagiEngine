@@ -107,6 +107,7 @@ The module `RoomStore` links the **SQLite** library of the system it is built on
 | Path | Font | Version | Licence | Licence file | In a game |
 |------|------|---------|---------|--------------|-----------|
 | `assets/fonts/Inter-Regular.ttf` | Inter (The Inter Project Authors) | 4.001 | SIL OFL 1.1 | `assets/fonts/Inter-OFL.txt` | ships |
+| `assets/fonts/Inter-SemiBold.ttf` | Inter SemiBold (The Inter Project Authors) | 4.001 | SIL OFL 1.1 | `assets/fonts/Inter-OFL.txt` | ships |
 | `assets/fonts/JetBrainsMono-Regular.ttf` | JetBrains Mono | 2.304 | SIL OFL 1.1 | `assets/fonts/JetBrainsMono-OFL.txt` | ships |
 | `assets/fonts/PT_Sans-Web-Regular.ttf` | PT Sans (ParaType), Reserved Font Name "PT Sans" | 2.003W | SIL OFL 1.1 | `assets/fonts/PT_Sans-OFL.txt` | ships |
 | `assets/fonts/PT_Sans-Web-Bold.ttf` | PT Sans Bold (ParaType) | 2.003W | SIL OFL 1.1 | `assets/fonts/PT_Sans-OFL.txt` | ships |

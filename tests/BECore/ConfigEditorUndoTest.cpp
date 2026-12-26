@@ -1,14 +1,11 @@
-// Undo and redo of the Config Editor's model (Widgets/ConfigEditor), in both modes, with the unsaved mark and what clears the steps.
+// Undo and redo of the session the config editor's model selected (Widgets/ConfigEditor), in both modes, with the unsaved mark and what clears the steps.
 
 #include <BECore/Config/ConfigManager.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Reflection/TypeRegistry.h>
-#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -17,7 +14,6 @@
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/ConfigEditor/ConfigSessionView.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
@@ -32,7 +28,6 @@ namespace BECore::Tests {
         constexpr StringView kTextText = "<UndoTextConfig value=\"one\">\n    <item name=\"a\">first<b/>second</item>\n</UndoTextConfig>\n";
         constexpr StringView kTypedText = "<root>\n    <sinks>\n        <sink type=\"ConsoleSink\" priority=\"1\"/>\n    </sinks>\n</root>\n";
         constexpr StringView kValueKey = "UndoTextConfig@value";
-        constexpr int kSteadyFrames = 20;
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kViewSize{600.0f, 800.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
@@ -66,7 +61,6 @@ namespace BECore::Tests {
             _model = New<ConfigEditorPanelModel>();
             _model->Initialize();
             _model->UseConfigManager(&_manager);
-            _model->Update();
         }
 
         void TearDown() override {
@@ -98,7 +92,21 @@ namespace BECore::Tests {
 
         void Stage(const ConfigTextAddress& address, StringView value) {
             _model->StageText(address, value);
-            _model->Update();
+        }
+
+        EditResult Undo() {
+            ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? session->Undo([](StringView) {}) : EditResult::NothingToDo;
+        }
+
+        EditResult Redo() {
+            ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? session->Redo([](StringView) {}) : EditResult::NothingToDo;
+        }
+
+        EditResult JumpTo(size_t position) {
+            ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? session->JumpTo(position, [](StringView) {}) : EditResult::NothingToDo;
         }
 
         /// The staged value of the attribute `value`, empty when none is
@@ -121,25 +129,24 @@ namespace BECore::Tests {
             return *static_cast<ConsoleSink*>(Element().object.Get());
         }
 
-        /// What an edit in the panel does: the object changes and the document is told
+        /// What an edit in a view does: the object changes and the document is told
         void SetSinkPriority(int priority) {
             Sink().SetPriority(priority);
             Document().NoteChange();
-            _model->Update();
         }
 
-        /// The flag the Save button shows and the one `editor_state` reports, which must agree
+        /// The flag a Save button shows and the one `editor_state` reports, which must agree
         bool IsUnsaved() {
             Vector<EditorDocumentState> documents;
             _model->AppendDocuments(documents);
             const bool reported = documents.size() == 1 && documents.front().dirty;
-            EXPECT_EQ(_model->GetView().hasStaged, reported);
             EXPECT_EQ(_model->HasUnsavedEdits(), reported);
             return reported;
         }
 
-        size_t Steps() const {
-            return _model->GetHistory().GetStepCount();
+        size_t Steps() {
+            const ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? session->GetHistory().GetStepCount() : 0;
         }
 
         Path _dir;
@@ -157,16 +164,16 @@ namespace BECore::Tests {
         ASSERT_EQ(Steps(), 2u) << "a value the field shows already is no step";
         EXPECT_TRUE(IsUnsaved());
 
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
-        EXPECT_EQ(_model->Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
         EXPECT_TRUE(_model->GetStagedChanges().IsEmpty()) << "the values of the file are not staged";
         EXPECT_FALSE(IsUnsaved());
 
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_EQ(Staged(), "two");
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->JumpTo(2), EditResult::Applied);
+        EXPECT_EQ(JumpTo(2), EditResult::Applied);
         Run(EditorCommandIds::kConfigSave);
         const String saved = ReadFile(TextFile());
         EXPECT_NE(saved.find("value=\"two\""), String::npos) << saved.c_str();
@@ -181,7 +188,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Steps(), 2u);
         EXPECT_FALSE(IsUnsaved());
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Staged(), "two");
         EXPECT_TRUE(IsUnsaved());
     }
@@ -191,19 +198,18 @@ namespace BECore::Tests {
         SetSinkPriority(4);
         Document().SetEnabled(0, 0, false);
         ASSERT_TRUE(Document().ChangeType(0, 0, Require(TypeRegistry::GetInstance().Find("OutputSink"))).has_value());
-        _model->Update();
         ASSERT_EQ(Steps(), 3u);
 
-        EXPECT_EQ(_model->JumpTo(0), EditResult::Applied);
+        EXPECT_EQ(JumpTo(0), EditResult::Applied);
         EXPECT_EQ(Element().type->Name(), "ConsoleSink");
         EXPECT_TRUE(Element().enabled);
         EXPECT_EQ(Sink().GetPriority(), 1);
         EXPECT_FALSE(IsUnsaved());
 
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_EQ(Sink().GetPriority(), 4);
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->JumpTo(3), EditResult::Applied);
+        EXPECT_EQ(JumpTo(3), EditResult::Applied);
         EXPECT_EQ(Element().type->Name(), "OutputSink");
         EXPECT_FALSE(Element().enabled);
     }
@@ -217,13 +223,13 @@ namespace BECore::Tests {
         SetSinkPriority(5);
         ASSERT_EQ(Steps(), 2u) << "an edit does not join the saved step";
 
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_FALSE(IsUnsaved());
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_FALSE(IsUnsaved());
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         Run(EditorCommandIds::kConfigSave);
 
         EXPECT_NE(ReadFile(TypedFile()).find("priority=\"1\""), String::npos);
@@ -237,12 +243,12 @@ namespace BECore::Tests {
         ASSERT_EQ(Steps(), 1u);
         EXPECT_FALSE(IsUnsaved());
 
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Staged(), "one");
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_FALSE(IsUnsaved());
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         Run(EditorCommandIds::kConfigSave);
 
         EXPECT_NE(ReadFile(TextFile()).find("value=\"one\""), String::npos);
@@ -255,9 +261,9 @@ namespace BECore::Tests {
         BlockFile(TypedFile());
         Run(EditorCommandIds::kConfigSave);
 
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_TRUE(IsUnsaved()) << "the file does not hold what the XML does";
 
         RemoveDirectory(TypedFile());
@@ -271,9 +277,9 @@ namespace BECore::Tests {
         BlockFile(TextFile());
         Run(EditorCommandIds::kConfigSave);
 
-        EXPECT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_TRUE(IsUnsaved());
-        EXPECT_EQ(_model->Redo(), EditResult::Applied);
+        EXPECT_EQ(Redo(), EditResult::Applied);
         EXPECT_TRUE(_model->GetStagedChanges().IsEmpty()) << "the XML holds the value";
         EXPECT_TRUE(IsUnsaved());
 
@@ -301,7 +307,7 @@ namespace BECore::Tests {
         WriteFile(TypedFile(), changed);
         ASSERT_TRUE(_manager.ReloadConfig(kTypedConfig));
         EXPECT_EQ(Steps(), 0u);
-        EXPECT_EQ(_model->Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
         EXPECT_EQ(Sink().GetPriority(), 9);
     }
 
@@ -320,60 +326,6 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsUnsaved());
         SetSinkPriority(4);
         EXPECT_EQ(Steps(), 1u) << "the objects record into the same history";
-    }
-
-    TEST_F(ConfigEditorUndoTest, TheUndoCommandsStepTheConfigOnlyWhileItIsTheUndoTarget) {
-        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
-        const auto runs = [&](PoolString command) { return _model->RunCommand(command.ToStringView(), ""); };
-        Select(kTypedConfig);
-        SetSinkPriority(4);
-        registry.FocusScene();
-        EXPECT_FALSE(runs(EditorCommandIds::kEditUndo));
-        EXPECT_EQ(Sink().GetPriority(), 4);
-
-        _model->OnFocusGained();
-        ASSERT_TRUE(registry.IsTarget(*_model));
-        EXPECT_EQ(registry.GetTarget().GetDocumentName(), kTypedConfig.ToStringView());
-        const uint64_t sceneSteps = CoreManager::GetSceneEditHistory().Version();
-        EXPECT_TRUE(runs(EditorCommandIds::kEditUndo));
-        EXPECT_EQ(Sink().GetPriority(), 1);
-        EXPECT_FALSE(IsUnsaved());
-        EXPECT_TRUE(runs(EditorCommandIds::kEditRedo));
-        EXPECT_EQ(Sink().GetPriority(), 4);
-        EXPECT_EQ(CoreManager::GetSceneEditHistory().Version(), sceneSteps);
-
-        registry.FocusScene();
-        EXPECT_FALSE(runs(EditorCommandIds::kEditUndo));
-        EXPECT_EQ(Sink().GetPriority(), 4);
-    }
-
-    TEST_F(ConfigEditorUndoTest, AClosedPanelAndAModelThatDiesGiveTheUndoTargetBackToTheScene) {
-        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
-        _model->OnFocusGained();
-        const uint64_t revision = registry.Revision();
-        _model->OnFocusGained();
-        EXPECT_EQ(registry.Revision(), revision) << "the target did not change";
-
-        _model->OnOpenChanged(false);
-        EXPECT_TRUE(registry.IsSceneTarget());
-        EXPECT_NE(registry.Revision(), revision);
-
-        _model->OnFocusGained();
-        ASSERT_FALSE(registry.IsSceneTarget());
-        _model.Reset();
-        EXPECT_TRUE(registry.IsSceneTarget());
-    }
-
-    TEST_F(ConfigEditorUndoTest, ASteadyUpdateWithStepsAllocatesNothing) {
-        Select(kTypedConfig);
-        SetSinkPriority(4);
-        ASSERT_EQ(_model->Undo(), EditResult::Applied);
-
-        ExpectNoAllocations([&] {
-            for (int frame = 0; frame < kSteadyFrames; ++frame) {
-                _model->Update();
-            }
-        });
     }
 
     /// Two views of the session the model selected, in two windows of an ImGui context with no backend
@@ -506,7 +458,7 @@ namespace BECore::Tests {
         ASSERT_EQ(Staged(), "onexy");
         EXPECT_EQ(Steps(), 2u);
 
-        ASSERT_EQ(_model->JumpTo(0), EditResult::Applied);
+        ASSERT_EQ(JumpTo(0), EditResult::Applied);
         Frames(kSettleFrames);
         TypeInto(kLeftWindow, "z");
 
@@ -524,7 +476,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find(kLeftWindow, "sinks[0]: OutputSink"), nullptr);
         EXPECT_NE(Find(kRightWindow, "sinks[0]: OutputSink"), nullptr);
 
-        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         Frames(kSettleFrames);
 
         EXPECT_NE(Find(kLeftWindow, "sinks[0]: ConsoleSink"), nullptr);

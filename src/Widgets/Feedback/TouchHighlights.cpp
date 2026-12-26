@@ -101,6 +101,15 @@ namespace BECore {
         return nullptr;
     }
 
+    bool TouchHighlights::HasNodeMark(uint64_t nodeId) const {
+        for (size_t i = 0; i < _markCount; ++i) {
+            if (_marks[i].nodeId == nodeId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void TouchHighlights::ForEachMark(uint64_t nodeId, StringView component, FunctionRef<void(StringView field, const ControlClient& client)> visit, uint32_t index) const {
         for (size_t i = 0; i < _markCount; ++i) {
             const Mark& mark = _marks[i];

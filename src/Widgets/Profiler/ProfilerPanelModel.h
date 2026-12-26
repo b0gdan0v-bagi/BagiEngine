@@ -110,7 +110,8 @@ namespace BECore {
      * memory) is out of the allocation counts: `Update` pauses them and `EndUpdate` resumes them, which is why a closed pair is never left half open.
      *
      * The model is alive while the panel is closed, so it reads Ctrl+Shift+P from the raw SDL event (it works while a text field has the keyboard) and
-     * sends `view.profiler`, which the asset's `command` turns into the open flag. Commands (`EditorCommandIds`, run only while the panel is open):
+     * sends `view.profiler`, which the asset's `command` turns into the open flag; where the developer chords are off
+     * (WidgetManager::AllowsDeveloperChords) it sends nothing. Commands (`EditorCommandIds`, run only while the panel is open):
      * `profiler.trace` takes the literal argument `record`, `restart`, `stop`, `write` or `writeFrames`, `profiler.spikeLive`, `profiler.spikeClear` and
      * `profiler.resetZoneAllocs` take none; an unknown or empty argument does nothing.
      *

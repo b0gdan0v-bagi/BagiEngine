@@ -71,7 +71,7 @@ From `docs/guide/examples/tween/config/SceneConfig.xml`. The fields of the compo
 - `delay`: the seconds before the first move of a run. The bobber waits half a second and then moves.
 - `ease`: the curve of one way.
 
-The editor shows the same fields. Open the demo with `--editor`, select a node with this component, and the inspector has a row for each field, with the same limits and a hint on hover. Where those rows come from is the subject of [Config and reflection](config-and-reflection.md).
+The editor shows the same fields. Open the demo with `--editor`, press the **Scene** tab, select a node with this component, and the inspector has a row for each field, with the same limits and a hint on hover. Where those rows come from is the subject of [Config and reflection](config-and-reflection.md).
 
 ## Change how they move
 

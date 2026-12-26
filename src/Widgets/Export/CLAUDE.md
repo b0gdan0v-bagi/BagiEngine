@@ -32,7 +32,7 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | a package that can export (`GetExportPackage`) | yes | the project as an app of its own, by `ExportApp`; its web page, by `ExportWeb`, or its APK, by `ExportAndroid`, when the package carries that player |
 | such a package | no | nothing: the export fails and asks to open a project |
 
-- **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export stays hidden (`EditorHost.cpp`).
+- **A package can export** when it is a macOS bundle of the editor whose program is `BagiPlayer`, the one program that takes its name and start scene from a `project.xml`. The Windows editor and an app's own editor do not, so their Export is unavailable (`EditorHost.cpp`), with the reason in the Build menu and in `editor_commands`.
 - The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH` cannot export without a project.
 
 ## The export without the script
@@ -41,7 +41,7 @@ A package makes a project folder into its macOS app (`ExportApp`), its web page 
 
 ### The app
 
-- **From the package** (its folder is `Contents/Resources`): every file of `Contents/MacOS`, the program renamed; `content/engine` whole, with the cooked shaders (nothing here compiles one, hence the refusal of a project's own shaders); the renderers of `content/platform`'s `ApplicationConfig.xml`; the notices and the icon. The editor's own `content/app` and the rest of its platform folder stay out. The program is the editor's, so the marker switches Ctrl+Shift+E off; the script's release apps are built without an editor, so it writes no such line.
+- **From the package** (its folder is `Contents/Resources`): every file of `Contents/MacOS`, the program renamed; `content/engine` whole, with the cooked shaders (nothing here compiles one, hence the refusal of a project's own shaders); the renderers of `content/platform`'s `ApplicationConfig.xml`; the notices and the icon. The editor's own `content/app` and the rest of its platform folder stay out. The program is the editor's, so the marker switches Ctrl+Shift+E and Ctrl+Shift+P off; the script's release apps are built without an editor, so it writes no such line.
 - **Shared with the script, and changed together with it:** the naming and refusals (`ExportProject`, `data_project.py`); the bundle's layout, `Info.plist` and the config rewrite (`package_app.py`); the rules of the output folder and its `.partial` / `.previous` (`package_desktop.py`); the lines and exit codes ("Output").
 - **Where it differs:** no migration (the editor migrated the project when it opened it) and no cook, so the app ships the project's configs as XML, not cooked (a release app of the script ships them cooked); the bundle is signed ad hoc and a signing that fails is only a warning, `CFBundleVersion` is 1, and of `permissions.json` only `apple.usage` is taken.
 - Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.

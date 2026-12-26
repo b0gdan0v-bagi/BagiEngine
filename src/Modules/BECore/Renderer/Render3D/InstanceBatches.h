@@ -38,6 +38,9 @@ namespace BECore {
         /// value (MeshInstance::fade, in the lit pass alone)
         bool fades = false;
         SurfaceWraps wraps;  ///< of the maps above; a shadow draw keeps that of `texture` for a `cutout` alone
+        /// Opaque instances that take no decal (MeshInstance::receiveDecals), in a build that tells them apart; false in every other draw. So a
+        /// draw that reaches past TranslucentBegin() never has it set, and its instances before that take decals
+        bool refusesDecals = false;
     };
 
     /**
@@ -70,9 +73,11 @@ namespace BECore {
          * @param visibility empty, so that both passes draw every instance (and the build takes its shorter path, with no test per instance),
          * or per instance of the list the passes that draw it (kDrawnInPicture, kDrawnInShadowMap)
          * @param lights empty, so that no instance takes a local light, or per instance of the list those it takes
+         * @param tellsDecalReceivers the opaque instances without MeshInstance::receiveDecals are drawn apart (InstanceBatch::refusesDecals);
+         * the shadow draws are the same either way
          * @return whether the order was made again
          */
-        bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {}, Span<const ObjectLights> lights = {});
+        bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {}, Span<const ObjectLights> lights = {}, bool tellsDecalReceivers = false);
 
         /// The passes MeshInstance::fade leaves @p instance in, bits of the visibility of Build(). With a pass of the shadow map (@p shadowed)
         /// it takes the side with the larger share alone; a material that cannot fade is drawn by that side alone
@@ -118,7 +123,7 @@ namespace BECore {
         [[nodiscard]] Span<const uint32_t> TranslucentInstances() const {
             return {_translucent.data(), _translucent.size()};
         }
-        /// Runs of one mesh, texture, maps, wraps, surface, material, sidedness and cutout
+        /// Runs of one mesh, texture, maps, wraps, surface, material, sidedness, cutout and InstanceBatch::refusesDecals
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
@@ -148,6 +153,7 @@ namespace BECore {
             bool cutout = false;
             bool fades = false;
             SurfaceWraps wraps;
+            bool refusesDecals = false;
 
             bool operator==(const Key&) const = default;
         };
@@ -168,13 +174,14 @@ namespace BECore {
             uint32_t groupFirst = 0;  ///< the first index of its whole group
         };
 
-        /// @p fades: of an instance with a fade its material carries out
-        [[nodiscard]] static Key KeyOf(Mesh* mesh, const Material& material, bool fades);
+        /// @p fades: of an instance with a fade its material carries out. @p refusesDecals: of one without receiveDecals, in a build that tells
+        /// them apart; a key that is not opaque never says so
+        [[nodiscard]] static Key KeyOf(Mesh* mesh, const Material& material, bool fades, bool refusesDecals);
         /// The draw of an instance of @p key, without its instances
         [[nodiscard]] static InstanceBatch DrawOf(const Key& key);
         [[nodiscard]] static InstanceData DataOf(const MeshInstance& instance, const Vec4& linearTint, uint32_t firstJoint, const ObjectLights& lights);
-        [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances) const;
-        void MakeOrder(Span<const MeshInstance> instances);
+        [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances, bool tellsDecalReceivers) const;
+        void MakeOrder(Span<const MeshInstance> instances, bool tellsDecalReceivers);
         /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin. @p kFiltered: leaves out the instances no
         /// pass draws, which @p visibility says; unfiltered, it is not read
         template <bool kFiltered>

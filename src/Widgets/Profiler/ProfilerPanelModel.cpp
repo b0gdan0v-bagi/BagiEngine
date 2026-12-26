@@ -8,6 +8,7 @@
 #include <BECore/Profiler/Ring/TimelineView.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Events/SDLEvents.h>
@@ -125,6 +126,9 @@ namespace BECore {
     }
 
     void ProfilerPanelModel::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) {
+        if (!CoreManager::GetWidgetManager().AllowsDeveloperChords()) {
+            return;
+        }
         const SDL_KeyboardEvent& key = event.event.key;
         if (event.event.type == SDL_EVENT_KEY_DOWN && IsProfilerToggle(key.key, key.mod, key.repeat)) {
             EditorCommandEvent::Emit(EditorCommandIds::kViewProfiler);

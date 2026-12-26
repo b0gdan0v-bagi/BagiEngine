@@ -60,6 +60,12 @@ namespace BECore {
 
         BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] SpatialMeshKey GetMeshKey() const;
 
+        /// Names this renderer in the MeshInstance::motionId of what it draws: no other one of its scene gets the value, also after this one is gone.
+        /// Set at each attach; 0 before the first
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] uint32_t GetMotionOwner() const {
+            return _motionOwner;
+        }
+
         /// Loads the textures and material files of the materials again: for code that writes a sprite id, a texture path or a material path
         BE_CPP_ONLY("tools and tests: a reload after code wrote the materials") void ReloadTextures();
 
@@ -74,6 +80,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t _segments = 4;                        ///< of the rounding of a RoundedBox or of a Sphere, as MakeRoundedBox() counts them
         BE_REFLECT_FIELD MeshRendererMaterial _material;                ///< of a plane, and of a box but for its face when that has its own
         BE_REFLECT_FIELD Optional<MeshRendererMaterial> _faceMaterial;  ///< of the +Y side of a box; unset: `_material`
+        BE_REFLECT_FIELD bool _receiveDecals = true;                    ///< MeshInstance::receiveDecals of what it draws
 
         /// What one part loaded, with the names it was loaded for. A component with a MeshRendererMaterial of its own draws it through these too
         struct LoadedPart {
@@ -85,6 +92,8 @@ namespace BECore {
             ResourceHandle<MaterialResource> material;
         };
 
+        /// Appends the texture and the material file that Load() of @p material takes, for a CollectAssets()
+        static void CollectMaterialAssets(const MeshRendererMaterial& material, Vector<PoolString>& assets);
         /// Loads what @p loaded does not hold already, so a failure is logged once, under @p owner, and not at every write of another field
         static void Load(const MeshRendererMaterial& material, LoadedPart& loaded, StringView owner);
         /// @p loaded is what Load() filled from @p material. Prepares a material file at its first use
@@ -96,6 +105,7 @@ namespace BECore {
         LoadedPart _body;
         LoadedPart _face;
         SceneSpatialSystem* _system = nullptr;  // set while registered
+        uint32_t _motionOwner = 0;
     };
 
 }  // namespace BECore

@@ -58,7 +58,7 @@ Off for the area `@Area@`. For the area `engine` it is the section of the same n
 
 ## Shared submodule
 
-`engine/` is the area `engine` (`<R>` `engine`, base this app's app branch in the engine). Clean checks use `--ignore-submodules=all`. In a worker `engine/` is a worktree of the main checkout's engine module, and `git submodule update` is never run in the app repository. An app entry built on an engine entry is paired (`todo-loop/SPEC.md`, "Paired", `<S>` = `engine`). After the merge of an engine entry `todo-merge` commits the pointer: `<old>` = `git rev-parse HEAD:engine` before `git add engine`, one commit `Update engine: <title> (<version>)` (no version with the changelog off), then `python3 engine/tools/changelog/changelog.py breaking --since <old> --repo engine` into the report. An app entry whose premise is missing in the engine is `skip: needs engine change`.
+`engine/` is the area `engine` (`<R>` `engine`, base this app's app branch in the engine). Clean checks use `--ignore-submodules=all`. In a worker `engine/` is a worktree of the main checkout's engine module, and `git submodule update` is never run in the app repository. An app entry built on an engine entry is paired (`todo-loop/PAIRED.md`, "Paired", `<S>` = `engine`). After the merge of an engine entry `todo-merge` commits the pointer: `<old>` = `git rev-parse HEAD:engine` before `git add engine`, one commit `Update engine: <title> (<version>)` (no version with the changelog off), then `python3 engine/tools/changelog/changelog.py breaking --since <old> --repo engine` into the report. An app entry whose premise is missing in the engine is `skip: needs engine change`.
 
 ## Workers
 

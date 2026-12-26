@@ -3,6 +3,7 @@
 #include <BECore/Text/Utf8.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/Terminal/AgentAttachment.h>
 #include <Widgets/Terminal/TerminalKeyMap.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <cmath>
@@ -307,6 +308,9 @@ namespace BECore {
             if (IsTerminalPasteChord(imguiKey, mods, macBehaviors)) {
                 if (const char* const clipboard = ImGui::GetClipboardText(); clipboard != nullptr) {
                     _session->Paste(clipboard);
+                    if (_attachment != nullptr) {
+                        _attachment->NoteTyped(clipboard);
+                    }
                 }
                 continue;
             }
@@ -316,6 +320,11 @@ namespace BECore {
             const Optional<TerminalKeyStroke> stroke = MapTerminalKey(imguiKey, modifiers);
             if (!stroke) {
                 continue;
+            }
+            if (_attachment != nullptr) {
+                if (const StringView mention = _attachment->NoteStroke(*stroke); !mention.empty()) {
+                    _session->Paste(mention);
+                }
             }
             if (stroke->isText) {
                 _session->SendText(StringView(&stroke->text, 1), stroke->modifiers);
@@ -338,6 +347,9 @@ namespace BECore {
         }
         if (!_typed.empty()) {
             _session->SendText(_typed);
+            if (_attachment != nullptr) {
+                _attachment->NoteTyped(_typed);
+            }
         }
     }
 

@@ -72,7 +72,8 @@ namespace BECore {
      *
      * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
      * The project folder is set before the application starts, so opening takes another process. With no argument, which is a person's click, a
-     * second program starts with `--editor --project=<folder>` and this one quits only when it had no project open, so no unsaved work is lost.
+     * second program starts with `--editor --project=<folder>` and this one quits only when it had no project open, and then as a person's quit
+     * (`AppLifecycle::RequestQuit`, which the editor holds back to ask about unsaved changes), so no unsaved work is lost.
      * A command with an argument is an agent's, whose MCP client reaches this editor alone: it asks the application to replace the editor
      * (`ApplicationEvents::EndEditorRequestEvent`) instead, and `editor_command` refuses that over unsaved edits.
      *

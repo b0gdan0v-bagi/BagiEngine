@@ -3,6 +3,7 @@
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Widgets/SceneEditor/NumberField.h>
 
 namespace BECore {
 
@@ -38,6 +39,9 @@ namespace BECore {
      *   virtual path; not while it is disabled. A button before it picks the file from a list (`Widgets/FieldDrawers/AssetPicker.h`); a
      *   `readonly` field has none
      * - `drawer(<name>)`: the field is drawn by the field drawer registered under that name and the value's type
+     * Inside a ScopedNamesOnLeft (`Widgets/FieldDrawers/FieldDrawers.h`) a value's name stands in a column on its left, and the value fills the rest of
+     * the line; a tree node keeps its name on itself.
+     *
      * A drawer (`Widgets/FieldDrawers/FieldDrawers.h`), the field's named one or one of the value's type, draws a value in place of everything here. The
      * visitor does around it what it does around a widget of its own: the id, the field's name for the marks and the help, the disabled scope of
      * `readonly`, the tooltip and the note of an edit.
@@ -135,6 +139,11 @@ namespace BECore {
 
         /// The id of the next widget, one of the field or element @p name; a top-level field takes its name from the first of these
         int NextId(StringView name);
+        /// With names on the left: the name of the value drawn next, in its column, unless the field's presence check box stands after it already.
+        /// @p tooltip is that of BeginNamedValue
+        void NameValue(StringView name, const char* tooltip);
+        /// What the `x` of a list element takes right of its value
+        [[nodiscard]] float TrailingRoom() const;
         /// @p changed, remembered for the field that is open
         bool Edited(bool changed);
         /// The help's tooltip of the open top-level field; null with no help, inside a nested field and before a widget named the field
@@ -171,6 +180,8 @@ namespace BECore {
         float _fieldTop = 0.0f;
         float _fieldWidth = 0.0f;
         bool _fieldEdited = false;  ///< the user changed something of the open top-level field
+        /// The name drawn left of a presence check box, for the value after it; empty once the value took it
+        Optional<NumberNameRect> _presenceName;
         /// The fields between BeginField and EndField, outermost first (a compound's children are visited inside its bracket). Inline, since the visitor is made again every frame
         SmallVector<FieldAttributes, kInlineListDepth> _fields;
         /// The open lists, innermost last

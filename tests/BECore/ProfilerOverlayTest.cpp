@@ -6,6 +6,7 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -242,6 +243,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetWidgetManager().SetDeveloperChords(true);
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
@@ -444,6 +446,14 @@ namespace BECore::Tests {
             });
         }
 
+        SDL_Event ToggleChord() {
+            SDL_Event event{};
+            event.type = SDL_EVENT_KEY_DOWN;
+            event.key.key = SDLK_P;
+            event.key.mod = SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT;
+            return event;
+        }
+
         SDL_Event ExportChord() {
             SDL_Event event{};
             event.type = SDL_EVENT_KEY_DOWN;
@@ -596,6 +606,25 @@ namespace BECore::Tests {
                 EXPECT_GE(call.rect.h, 0.0f);
             }
         }
+    }
+
+    TEST_F(ProfilerOverlayWidgetTest, WithTheDeveloperChordsOffNeitherTheChordNorThreeFingersShowIt) {
+        ProfilerOverlayWidget overlay;
+        CoreManager::GetWidgetManager().SetDeveloperChords(false);
+        overlay.OnSDLEvent(SDLEvents::SDLEventWrapper(ToggleChord()));
+        EXPECT_FALSE(overlay.IsVisible());
+        for (const SDL_FingerID finger : {1, 2, 3}) {
+            SDL_Event touch{};
+            touch.type = SDL_EVENT_FINGER_DOWN;
+            touch.tfinger.fingerID = finger;
+            overlay.OnSDLEvent(SDLEvents::SDLEventWrapper(touch));
+        }
+        EXPECT_FALSE(overlay.IsVisible());
+
+        CoreManager::GetWidgetManager().SetDeveloperChords(true);
+        overlay.OnSDLEvent(SDLEvents::SDLEventWrapper(ToggleChord()));
+        EXPECT_EQ(overlay.IsVisible(), kProfilerViewsBuilt);
+        overlay.SetVisible(false);  // the ring the chord switched on goes off
     }
 
     TEST_F(ProfilerOverlayWidgetTest, AHiddenOverlayDrawsNothing) {

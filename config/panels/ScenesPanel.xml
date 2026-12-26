@@ -1,24 +1,29 @@
 <?xml version="1.0"?>
-<PanelAsset id="Scenes" title="Scenes" command="view.scenes" category="Scene" open="false" window="Floating" width="420" height="380">
+<PanelAsset id="Scenes" title="Scenes" description="The scenes of the app: open, make or delete one" open="true" window="Bar">
   <sources>
     <item name="scenes" model="ScenesPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelEmptyState" id="nothing" icon="layers" text="No scene is loaded" visible="!scenes.hasRows"/>
-    <element type="PanelTable" id="rows" source="scenes.rows" scrollRows="10" visible="scenes.hasRows">
-      <columns>
-        <item type="Button" id="open" icon="folder-open" tooltip="Open this scene in the editor" command="scene.open" argument="name" enableField="canOpen"/>
-        <item type="Text" id="name" title="Scene" field="name"/>
-        <item type="Text" id="mark" title="" field="mark"/>
-        <item type="Button" id="delete" icon="trash-2" tooltip="Delete this scene" command="scene.delete" argument="name" enableField="canDelete"/>
-      </columns>
+    <element type="PanelDropdown" id="switcher" icon="layers" text="No scene" textBind="scenes.label" openRequestBind="scenes.openRequest" openCommand="scene.listOpened" enableWhen="scenes.hasRows" tooltip="Scenes: open, make or delete one">
+      <elements>
+        <element type="PanelTable" id="rows" source="scenes.rows" scrollRows="10">
+          <columns>
+            <item type="Button" id="open" icon="folder-open" tooltip="Open this scene in the editor" command="scene.open" argument="name" enableField="canOpen" closePopup="true"/>
+            <item type="Text" id="name" title="Scene" field="name"/>
+            <item type="Text" id="mark" title="" field="mark"/>
+            <item type="Button" id="delete" icon="trash-2" tooltip="Delete this scene" command="scene.delete" argument="name" enableField="canDelete" closePopup="true"/>
+          </columns>
+        </element>
+        <element type="PanelText" id="playNote" text="Stop the app first: the scenes hold what it did." style="Warning" visible="scenes.playing"/>
+        <element type="PanelText" id="switchNote" text="Only the open scene holds unsaved changes: switching asks to save or discard them." style="Disabled" wrap="true"/>
+        <element type="PanelSeparator" id="newLine" title="New scene"/>
+        <element type="PanelInput" id="newName" bind="scenes.newName" hint="Name" width="18" submitCommand="scene.new"/>
+        <element type="PanelInput" id="templateRef" bind="scenes.templateRef" hint="Template node file (optional)" width="18" submitCommand="scene.new" tooltip="The ref of a node file, such as nodes/Hud: the new scene starts with an instance of it"/>
+        <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.hasTemplateError"/>
+        <element type="PanelButton" id="create" icon="plus" text="Create" command="scene.new" enableWhen="scenes.canCreate" tooltip="Makes an empty scene, opens it and saves it into SceneConfig.xml"/>
+        <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.hasError"/>
+      </elements>
     </element>
-    <element type="PanelSeparator" id="newLine" title="New scene"/>
-    <element type="PanelInput" id="newName" bind="scenes.newName" hint="Name" width="24" submitCommand="scene.new"/>
-    <element type="PanelInput" id="templateRef" bind="scenes.templateRef" hint="Template (a node file, may stay empty)" width="24" submitCommand="scene.new" tooltip="The ref of a node file, such as nodes/Hud: the new scene starts with an instance of it"/>
-    <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.hasTemplateError"/>
-    <element type="PanelButton" id="create" icon="plus" text="Create" command="scene.new" enableWhen="scenes.canCreate" tooltip="Makes an empty scene, opens it and saves it into SceneConfig.xml"/>
-    <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.hasError"/>
     <element type="PanelPopup" id="unsaved" title="Unsaved changes" open="scenes.confirmOpen" closeCommand="scene.openCancel">
       <elements>
         <element type="PanelText" id="question" bind="scenes.confirmText" wrap="true"/>

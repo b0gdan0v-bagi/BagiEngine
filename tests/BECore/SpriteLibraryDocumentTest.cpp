@@ -156,6 +156,14 @@ namespace BECore::Tests {
             return entry != nullptr ? *entry : kMissing;
         }
 
+        /// A drag over the preview of @p name, as the panel's slot notes it
+        void DragInThePanel(PoolString name, const Rect& rect) {
+            _model->SelectByName(name);
+            _model->Update();
+            _model->NoteDraggedRect(rect);
+            _model->EndUpdate();
+        }
+
         /// The panel's "Add" button
         bool AddInThePanel() {
             const PoolString command = EditorCommandIds::kSpriteLibraryAdd;
@@ -448,6 +456,30 @@ namespace BECore::Tests {
         ASSERT_EQ(SetCode("sprites[0].srcRect.w", "20"), "ok");
         ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AClientsUndoTakesBackAPersonsDrag) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        DragInThePanel(kQueen, Rect(1, 1, 4, 4));
+        ASSERT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+
+        ASSERT_TRUE(Call("undo", kSaveParams).IsOk());
+
+        EXPECT_EQ(Entry(kQueen).srcRect, Rect(0, 0, 8, 8));
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, ADragAfterAClientsWriteKeepsThatWritesStep) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(SetCode("sprites[0].srcRect.w", "16"), "ok");
+
+        DragInThePanel(kQueen, Rect(1, 1, 4, 4));
+
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Entry(kQueen).srcRect, Rect(0, 0, 16, 8));
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Entry(kQueen).srcRect, Rect(0, 0, 8, 8));
+        EXPECT_TRUE(DirtyRows().empty());
     }
 
     TEST_F(SpriteLibraryDocumentTest, AStepOverAnEntryChangedSinceIsDroppedAndOverwritesNothing) {

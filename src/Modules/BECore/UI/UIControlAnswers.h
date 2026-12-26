@@ -293,6 +293,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<UIScrollAnswer> scroll;
         BE_REFLECT_FIELD Optional<bool> selected;
         BE_REFLECT_FIELD Optional<TextView> selectedValue;
+        /// Of a look area: its mouse movement for each canvas unit of a drag
+        BE_REFLECT_FIELD Optional<float> sensitivity;
         BE_REFLECT_FIELD Optional<double> sliderValue;
         /// The named states that are on for this element itself, sorted by name
         BE_REFLECT_FIELD Optional<ArenaVector<PoolString>> states;

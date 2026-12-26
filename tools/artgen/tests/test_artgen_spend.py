@@ -359,24 +359,49 @@ def test_cli_says_the_price_and_what_was_spent(game, money, monkeypatch, capsys)
     assert "the run's limit is $0.0100" in capsys.readouterr().err
 
 
-def test_cli_ctrl_c_during_a_paid_call_keeps_its_image_and_ends_cancelled(game, money, monkeypatch, capsys):
-    usual = signal.getsignal(signal.SIGINT)
+@pytest.fixture(params=[signal.default_int_handler, signal.SIG_IGN], ids=["terminal", "background_job"])
+def sigint(request):
+    """What SIGINT is when a run starts; a shell's `&` job has it ignored."""
+    previous = signal.signal(signal.SIGINT, request.param)
+    yield request.param
+    signal.signal(signal.SIGINT, previous)
+
+
+def test_cli_ctrl_c_during_a_paid_call_keeps_its_image_and_ends_cancelled(game, money, monkeypatch, capsys, sigint):
     generator = Paid(during=lambda seed: signal.raise_signal(signal.SIGINT))
     assert cli(game, monkeypatch, generator, "--count", "3") == artgen.EXIT_CANCELLED
     assert generator.seeds == [10] and (game.parent / "o" / "rook_10.png").is_file() and money.spent() == 0.03
     out = capsys.readouterr()
     assert "spent: $0.0300" in out.out and "after the paid call in flight" in out.err
-    assert signal.getsignal(signal.SIGINT) is usual
+    assert signal.getsignal(signal.SIGINT) is sigint
 
 
-def test_cli_a_second_ctrl_c_abandons_the_call_at_the_estimate(game, money, monkeypatch, capsys):
+def test_cli_a_second_ctrl_c_abandons_the_call_at_the_estimate(game, money, monkeypatch, capsys, sigint):
+    past_the_second = []
+
     def twice(seed):
         signal.raise_signal(signal.SIGINT)
+        # two presses with no handler run between them would merge into one
+        assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
         signal.raise_signal(signal.SIGINT)
+        past_the_second.append(seed)
 
-    usual = signal.getsignal(signal.SIGINT)
     assert cli(game, monkeypatch, Paid(during=twice), "--count", "3") == artgen.EXIT_CANCELLED
-    assert money.spent() == 0.04 and signal.getsignal(signal.SIGINT) is usual
+    assert not past_the_second and money.spent() == 0.04 and signal.getsignal(signal.SIGINT) is sigint
+
+
+def test_cli_a_second_ctrl_c_after_the_answer_settles_the_real_cost(game, money, monkeypatch, capsys, sigint):
+    provenance_of = artgen_service.provenance_of
+
+    def interrupted(*args, **keys):
+        signal.raise_signal(signal.SIGINT)
+        return provenance_of(*args, **keys)
+
+    monkeypatch.setattr(artgen_service, "provenance_of", interrupted)
+    generator = Paid(during=lambda seed: signal.raise_signal(signal.SIGINT))
+    assert cli(game, monkeypatch, generator, "--count", "3") == artgen.EXIT_CANCELLED
+    assert money.spent() == 0.03 and signal.getsignal(signal.SIGINT) is sigint
+    assert (game.parent / "o" / "rook_10.png").is_file() and not (game.parent / "o" / "rook_10.artgen.json").exists()
 
 
 def test_the_poll_prices_a_paid_provider_and_the_bridge_logs_and_limits_its_runs(game, money):

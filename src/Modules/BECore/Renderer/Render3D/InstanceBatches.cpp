@@ -44,7 +44,7 @@ namespace BECore {
 
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
             return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material &&
-                   a.cutout == b.cutout && a.fades == b.fades && a.wraps == b.wraps;
+                   a.cutout == b.cutout && a.fades == b.fades && a.wraps == b.wraps && a.refusesDecals == b.refusesDecals;
         }
 
         /// MeshInstance::fade in [-1, 1], 0 for what is no number
@@ -105,11 +105,12 @@ namespace BECore {
         return !keepsListOrder && (material.alphaCutoff > 0.0f || material.tint.a == kOpaqueAlpha);
     }
 
-    InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material, bool fades) {
+    InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material, bool fades, bool refusesDecals) {
         const bool alphaTested = material.alphaCutoff > 0.0f;
         const bool skinned = mesh != nullptr && mesh->JointCount() != 0;
         const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
         const bool ownShader = !CanFade(material);
+        const bool opaque = IsOpaque(material);
         return Key{.mesh = mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
@@ -119,12 +120,13 @@ namespace BECore {
                    .surface = fades || skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
                               material.doubleSided,
                    .doubleSided = material.doubleSided,
-                   .opaque = IsOpaque(material),
+                   .opaque = opaque,
                    .skinned = skinned,
                    .material = own,
                    .cutout = alphaTested && !skinned && !ownShader,
                    .fades = fades,
-                   .wraps = material.wraps};
+                   .wraps = material.wraps,
+                   .refusesDecals = refusesDecals && opaque};
     }
 
     InstanceBatch InstanceBatches::DrawOf(const Key& key) {
@@ -140,11 +142,12 @@ namespace BECore {
                              .emissiveMap = key.emissiveMap,
                              .cutout = key.cutout,
                              .fades = key.fades,
-                             .wraps = key.wraps};
+                             .wraps = key.wraps,
+                             .refusesDecals = key.refusesDecals};
     }
 
     InstanceBatch InstanceBatches::BindingOf(Mesh& mesh, const Material& material) {
-        return DrawOf(KeyOf(&mesh, material, false));
+        return DrawOf(KeyOf(&mesh, material, false, false));
     }
 
     InstanceData InstanceBatches::MakeData(const MeshInstance& instance) {
@@ -167,24 +170,24 @@ namespace BECore {
         data.params.w = 0.0f;
     }
 
-    bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
+    bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances, bool tellsDecalReceivers) const {
         if (_keys.size() != instances.size()) {
             return false;
         }
         for (size_t i = 0; i < instances.size(); ++i) {
-            if (_keys[i] != KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]))) {
+            if (_keys[i] != KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]), tellsDecalReceivers && !instances[i].receiveDecals)) {
                 return false;
             }
         }
         return true;
     }
 
-    void InstanceBatches::MakeOrder(Span<const MeshInstance> instances) {
+    void InstanceBatches::MakeOrder(Span<const MeshInstance> instances, bool tellsDecalReceivers) {
         _keys.clear();
         _gathered.clear();
         _skinnedCount = 0;
         for (uint32_t i = 0; i < instances.size(); ++i) {
-            const Key key = KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]));
+            const Key key = KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]), tellsDecalReceivers && !instances[i].receiveDecals);
             _keys.push_back(key);
             _skinnedCount += key.skinned ? 1 : 0;
             if (key.mesh != nullptr && key.opaque) {
@@ -220,6 +223,9 @@ namespace BECore {
             }
             if (a.key.material != b.key.material) {
                 return AddressOf(a.key.material) < AddressOf(b.key.material);
+            }
+            if (a.key.refusesDecals != b.key.refusesDecals) {
+                return b.key.refusesDecals;
             }
             return a.index < b.index;
         });
@@ -398,13 +404,13 @@ namespace BECore {
         }
     }
 
-    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
+    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights, bool tellsDecalReceivers) {
         BE_PROFILE_SCOPE("InstanceBatches::Build");
         ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
         ASSERT(lights.empty() || lights.size() == instances.size(), "InstanceBatches: the lights are per instance");
-        const bool reorder = !HasSameKeys(instances);
+        const bool reorder = !HasSameKeys(instances, tellsDecalReceivers);
         if (reorder) {
-            MakeOrder(instances);
+            MakeOrder(instances, tellsDecalReceivers);
             // Room for every instance apart in both passes and for every pose, so that no later view of the same list asks for more
             _data.reserve(2 * _order.size());
             _translucent.reserve(_order.size() - _opaqueCount);

@@ -1,0 +1,9 @@
+{
+  "kind": "model",
+  "seed": [["112", "seed"], ["119", "seed"], ["121", "seed"]],
+  "reference_image": ["20", "image"],
+  "bg_model": ["102", "bg_removal_name"],
+  "faces": ["125", "target_face_count"],
+  "texture": [["127", "resolution"], ["128", "texture_size"], ["129", "resolution"], ["130", "resolution"]],
+  "output": "133"
+}

@@ -28,7 +28,7 @@ namespace BECore {
     };
 
     /**
-     * @brief MakeModelLods over a model of the app, written back in place (`Widgets/AssetBrowser/CLAUDE.md`, "Levels of detail of a model")
+     * @brief MakeModelLods over a model of the app, written back in place (`Widgets/AssetInspector/CLAUDE.md`, "Levels of detail of a model")
      *
      * A refusal leaves the file as it was. Whoever holds the loaded model is the caller's to tell.
      */

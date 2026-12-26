@@ -72,6 +72,21 @@ namespace BECore {
         return indices;
     }
 
+    bool SpriteUsesPicture(const SpriteEntry& entry, PoolString path) {
+        return entry.texturePath == path || (entry.atlas && entry.atlas->source && entry.atlas->source->texturePath == path);
+    }
+
+    Vector<uint32_t> SpritesOfPicture(const TextureLibrary& library, PoolString path, int kept) {
+        Vector<uint32_t> indices;
+        const Vector<SpriteEntry>& all = library.GetAll();
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (std::cmp_equal(i, kept) || SpriteUsesPicture(all[i], path)) {
+                indices.push_back(static_cast<uint32_t>(i));
+            }
+        }
+        return indices;
+    }
+
     AtlasFilter NormalizeFilter(const Vector<AtlasGroupInfo>& groups, const AtlasFilter& filter) {
         if (filter.kind != AtlasFilterKind::Group) {
             return filter;
@@ -114,6 +129,9 @@ namespace BECore {
             hasher.AddString(entry.texturePath.ToStringView());
             hasher.AddString(GroupNameOf(entry).ToStringView());
             hasher.AddNumber(IsPackedSprite(entry) ? 1 : 0);
+            if (entry.atlas && entry.atlas->source) {
+                hasher.AddString(entry.atlas->source->texturePath.ToStringView());
+            }
         }
         return hasher.Value();
     }

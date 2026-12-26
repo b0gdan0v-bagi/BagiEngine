@@ -166,21 +166,54 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("b"), 8);
     }
 
-    TEST_F(CommandHistoryTest, AStepKeepsItsAuthorAndAJoinedStepKeepsTheOlderOne) {
-        const auto push = [this](StringView author, int value, StringView mergeTarget) {
-            EditStep step{"edit", String(mergeTarget), {}, String(author)};
+    TEST_F(CommandHistoryTest, AStepOfAnotherAuthorJoinsNothing) {
+        const auto push = [this](StringView author, int value) {
+            EditStep step{"edit", "node 1", {}, String(author)};
             step.commands.push_back(MakeUnique<SetValue>("a", _document.values["a"], value));
             _document.values["a"] = value;
             _history.Push(eastl::move(step));
         };
 
-        push("tool", 1, "node 1");
-        push("editor", 2, "node 1");
-        push("", 3, "");
+        push("tool", 1);
+        push("tool", 2);
+        push("editor", 3);
 
         ASSERT_EQ(_history.GetStepCount(), 2u);
-        EXPECT_EQ(_history.GetStep(0).author, "tool") << "the joined step is the older one's";
-        EXPECT_EQ(_history.GetStep(1).author, "");
+        EXPECT_EQ(_history.GetStep(0).author, "tool");
+        EXPECT_EQ(_history.GetStep(1).author, "editor");
+    }
+
+    TEST_F(CommandHistoryTest, AKeptStepStaysKeptThroughUndoAndRedoAndTakesNothingMore) {
+        Set("drag", {{"a", 1}}, "node 1");
+        const uint64_t version = _history.Version();
+
+        _history.MarkKept(0, 1);
+        EXPECT_GT(_history.Version(), version);
+        const uint64_t kept = _history.Version();
+        _history.MarkKept(0, 5);
+        EXPECT_EQ(_history.Version(), kept) << "nothing more to keep";
+
+        Set("further", {{"a", 2}}, "node 1");
+        ASSERT_EQ(_history.GetStepCount(), 2u);
+        EXPECT_FALSE(_history.GetStep(1).kept);
+        JumpTo(0);
+        JumpTo(2);
+        EXPECT_TRUE(_history.GetStep(0).kept);
+        EXPECT_FALSE(_history.GetStep(1).kept);
+    }
+
+    TEST_F(CommandHistoryTest, TheSerialOfAStepNeverComesBack) {
+        Set("one", {{"a", 1}});
+        const uint64_t first = _history.GetStep(0).serial;
+        Undo();
+        Set("in its place", {{"a", 2}});
+        const uint64_t second = _history.GetStep(0).serial;
+        _history.Clear();
+        Set("after the clear", {{"a", 3}});
+
+        EXPECT_NE(second, first);
+        EXPECT_NE(_history.GetStep(0).serial, first);
+        EXPECT_NE(_history.GetStep(0).serial, second);
     }
 
     TEST_F(CommandHistoryTest, AnAuthorIsSetOverTheOneAStepHasAndABadIndexChangesNothing) {

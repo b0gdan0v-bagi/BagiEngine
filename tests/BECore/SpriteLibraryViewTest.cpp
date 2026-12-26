@@ -172,12 +172,22 @@ namespace BECore::Tests {
         EXPECT_EQ(NormalizeFilter({}, GroupFilter("ui")), AtlasFilter{});
     }
 
+    TEST(SpriteLibraryViewTest, TheSpritesOfAPictureAreThoseDrawnFromItThePackedOnesAndTheKeptOne) {
+        TextureLibrary library;
+        FillMixed(library);
+
+        EXPECT_EQ(SpritesOfPicture(library, Name("assets/sheet.png"), -1), (Vector<uint32_t>{1, 2})) << "Pawn draws from it, King unpacks onto it";
+        EXPECT_EQ(SpritesOfPicture(library, Name("assets/atlases/pack.png"), -1), (Vector<uint32_t>{2}));
+        EXPECT_EQ(SpritesOfPicture(library, Name("assets/sheet.png"), 3), (Vector<uint32_t>{1, 2, 3}));
+        EXPECT_TRUE(SpritesOfPicture(library, Name("assets/none.png"), -1).empty());
+    }
+
     TEST(SpriteLibraryViewTest, ListKeyIsStableAndPinned) {
         TextureLibrary library;
         library.AddOrUpdate(MakeEntry("a", "t.png"));
         library.AddOrUpdate(Packed("b", "grp", "s.png"));
         // Pinned: the fixed hash must not drift with a compiler or a standard library
-        constexpr uint64_t kExpectedKey = 0xbc0c150cc11d13b6ULL;
+        constexpr uint64_t kExpectedKey = 0x857d7f77434395a5ULL;
         EXPECT_EQ(LibraryListKey(library), LibraryListKey(library));
         EXPECT_EQ(LibraryListKey(library), kExpectedKey);
     }

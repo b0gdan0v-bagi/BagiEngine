@@ -22,6 +22,7 @@
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITouchButtonComponent.h>
+#include <BECore/UI/UITouchLookComponent.h>
 #include <BECore/UI/UITouchStickComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIWindowButtonComponent.h>
@@ -824,7 +825,7 @@ namespace BECore::Tests {
 
     TEST_F(UIComponentTest, TheTouchComponentsComeFromAFileAndSaveBack) {
         constexpr const char* xml =
-            R"(<root><element type="UIElement" name="Stick"><components><component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" deadzone="0.5" baseColor="1,2,3,255" knobColor="@line"/></components><children><element type="UIElement" name="Jump"><components><component type="UITouchButtonComponent" action="Jump"/></components></element></children></element></root>)";
+            R"(<root><element type="UIElement" name="Stick"><components><component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" deadzone="0.5" baseColor="1,2,3,255" knobColor="@line"/></components><children><element type="UIElement" name="Jump"><components><component type="UITouchButtonComponent" action="Jump"/></components></element><element type="UIElement" name="Look"><components><component type="UITouchLookComponent" sensitivity="-0.5"/></components></element></children></element></root>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(xml));
         auto loaded = New<UIElement>();
@@ -843,6 +844,9 @@ namespace BECore::Tests {
         const UITouchButtonComponent* button = loaded->children[0]->GetComponent<UITouchButtonComponent>();
         ASSERT_NE(button, nullptr);
         EXPECT_EQ(button->action, "Jump"_intern);
+        const UITouchLookComponent* look = loaded->children[1]->GetComponent<UITouchLookComponent>();
+        ASSERT_NE(look, nullptr);
+        EXPECT_EQ(look->sensitivity, -0.5f);
 
         const String saved = ElementToXml(*loaded);
         XmlDeserializer again;

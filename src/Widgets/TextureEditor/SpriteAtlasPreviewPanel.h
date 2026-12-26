@@ -32,7 +32,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The "Atlas preview" section of the Sprite Library panel: the atlas of the selected sprite's group drawn rect by rect with
+     * @brief The "Atlas preview" section of the sprite library's form: the atlas of the selected sprite's group drawn rect by rect with
      * its names, its size and its fill ratio. The model is `SpriteAtlasPreview`; this draws what it says: the body of the section (`DrawBody`,
      * the slot `spriteAtlasPreview`); the asset draws the header and the mode radios, and the model keeps the mode.
      *

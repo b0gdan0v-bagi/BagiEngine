@@ -45,7 +45,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The "Atlas" section of the Sprite Library panel: the atlas group of the selected sprite, the pack settings, a summary of the
+     * @brief The "Atlas" section of the sprite library's form: the atlas group of the selected sprite, the pack settings, a summary of the
      * group, Pack and Unpack. The rules and the files are SpriteAtlas's; this holds the section's state over them, the refresh of what showed the old
      * pixels (the texture cache and the sprites of the active scene), and takes its fields from `Sync` (the asset's `SpriteAtlasView`); it draws nothing.
      *

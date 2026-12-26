@@ -2,6 +2,7 @@
 
 #include <EASTL/algorithm.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <imgui.h>
@@ -82,11 +83,11 @@ namespace BECore {
         for (size_t list = 0; list < lists.size(); ++list) {
             const ListLabels& labels = _lists[list];
             ImGui::PushID(static_cast<int>(list));
-            ImGui::SeparatorText(labels.title.c_str());
+            SectionTitle(labels.title.c_str());
             for (size_t i = 0; i < lists[list].elements.size(); ++i) {
                 const ReflectedConfigDocument::Element& element = lists[list].elements[i];
                 ImGui::PushID(static_cast<int>(i));
-                if (ImGui::CollapsingHeader(labels.headers[i].c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (SectionHeader(labels.headers[i].c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::Indent();
                     const Vector<const TypeInfo*>& types = lists[list].types;
                     const size_t current = static_cast<size_t>(eastl::find(types.begin(), types.end(), element.type) - types.begin());

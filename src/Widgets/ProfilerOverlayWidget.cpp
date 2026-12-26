@@ -16,6 +16,7 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Text/TextLayout.h>
 #include <BECore/Text/TextRenderer.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <CoreSDL/SDLWebDownload.h>
 #include <Events/SDLEvents.h>
 #include <Generated/ProfilerOverlayWidget.gen.hpp>
@@ -105,7 +106,7 @@ namespace BECore {
     }
 
     void ProfilerOverlayWidget::OnSDLEvent(const SDLEvents::SDLEventWrapper& event) {
-        if (!kProfilerViewsBuilt) {
+        if (!kProfilerViewsBuilt || !CoreManager::GetWidgetManager().AllowsDeveloperChords()) {
             return;
         }
         // The fingers still reach the game as pointers: the gesture is a tool of a stats build, not a game input

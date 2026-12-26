@@ -64,23 +64,53 @@ namespace BECore {
         }
     }
 
-    Optional<Detail::NumberNameDrag> Detail::DrawNumberNameItem(StringView name, const char* id, uint64_t value) {
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    namespace {
+
+        /// The last item, a text, grown to the height of a frame: what a press on a name can hit
+        NumberNameRect FrameOfLastText() {
+            const float padding = ImGui::GetStyle().FramePadding.y;
+            const ImVec2 min = ImGui::GetItemRectMin();
+            const ImVec2 max = ImGui::GetItemRectMax();
+            return {{min.x, min.y - padding}, {max.x, max.y + padding}};
+        }
+
+    }  // namespace
+
+    NumberNameRect Detail::DrawNameAhead(StringView name, const NumberNamePlace& place) {
+        if (place.drawn) {
+            return *place.drawn;
+        }
+        if (!place.part) {
+            BeginNamedValue(name, place.trailing);
+            return {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+        }
+        ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(name.data(), name.data() + name.size());
+        const NumberNameRect rect = FrameOfLastText();
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        return rect;
+    }
+
+    Optional<Detail::NumberNameDrag> Detail::DrawNumberNameItem(StringView name, const char* id, uint64_t value, const Optional<NumberNameRect>& drawn) {
+        NumberNameRect rect;
+        if (drawn) {
+            rect = *drawn;
+        } else {
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::TextUnformatted(name.data(), name.data() + name.size());
+            rect = FrameOfLastText();
+        }
         // A map key from a file may be empty, and ImGui reads a zero width as "all that is left"
         if (name.empty()) {
             return {};
         }
 
-        const float padding = ImGui::GetStyle().FramePadding.y;
-        const ImVec2 corner{ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y - padding};
-        const ImVec2 size{ImGui::GetItemRectSize().x, ImGui::GetItemRectSize().y + 2.0f * padding};
         char label[kNameLabelSize];
         snprintf(label, sizeof(label), "%.*s##label_%s", static_cast<int>(ImMin(name.size(), kNameInLabel)), name.data(), id);
         {
             const ScopedFloatingWidget floating;
-            ImGui::SetCursorScreenPos(corner);
-            ImGui::InvisibleButton(label, size);
+            ImGui::SetCursorScreenPos(rect.min);
+            ImGui::InvisibleButton(label, ImVec2(rect.max.x - rect.min.x, rect.max.y - rect.min.y));
         }
 
         NameDrag& drag = GetNameDrag();

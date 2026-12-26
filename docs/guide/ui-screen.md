@@ -334,7 +334,7 @@ The small phone is clean, at a price you can read in the first line: the floor h
 
 An app keeps this check in a test, so that a change that breaks a size fails `ctest` and not a player. The example has one: `GuideExamplesTest` (`tests/BECore/GuideExamplesTest.cpp`) loads the folder and runs its canvas over the engine's size matrix, `ValidateOnMatrix` (ten shapes of window, with and without a notch, each scale mode), once for every language of the table; it also asks that no word is cut. The matrix is run at the user scale 1.0: this screen has a plate of a fixed height, and at the larger scale a user may set for reading, it does not fit a small window. A screen of your app decides what it promises.
 
-The editor can show the same thing as a picture. Its viewport has a size picker with phone shapes and an `Overlays` menu that draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
+The editor can show the same thing as a picture. The `...` menu of its viewport has a size picker with phone shapes, and `Overlays` in the toolbar draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
 
 ## A chart
 

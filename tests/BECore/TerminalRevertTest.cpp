@@ -56,6 +56,15 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(kOtherTab), 1u);
     }
 
+    TEST_F(TerminalRevertTest, AKeptStepEndsTheRun) {
+        _scene.AddStep("A", kTab);
+        _scene.AddStep("B", kTab);
+        AgentEditTestScene::History().MarkKept(0, 1);
+        EXPECT_EQ(Find(), 1u);
+        AgentEditTestScene::History().MarkKept(1, 1);
+        EXPECT_EQ(Find(), 0u);
+    }
+
     TEST_F(TerminalRevertTest, AnUndoneStepIsNotCounted) {
         _scene.AddStep("A", kTab);
         _scene.AddStep("B", kTab);

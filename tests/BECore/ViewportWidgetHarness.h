@@ -55,11 +55,21 @@ namespace BECore::Tests {
             return mode;
         }
 
+        [[nodiscard]] ViewportGizmoSettings GetGizmoSettings() const override {
+            return gizmo;
+        }
+
         void PublishCamera(float zoomPercent, bool isMoved) override {
             percent = zoomPercent;
             moved = isMoved;
         }
 
+        void SetTool(Gizmo::Tool chosen) override {
+            tool = chosen;
+        }
+
+        Optional<Gizmo::Tool> tool;  ///< the last one a key asked for
+        ViewportGizmoSettings gizmo;
         ViewportInputMode mode = ViewportInputMode::Edit;
         float percent = 0.0f;
         bool moved = false;
@@ -116,6 +126,14 @@ namespace BECore::Tests {
 
     class ViewportWidgetHarness : public ::testing::Test {
     protected:
+        /// The scenes of the fixture, "Main" the active one
+        [[nodiscard]] virtual const char* ScenesXml() const {
+            return kScenesXml;
+        }
+
+        /// Widgets that share the frames of the viewport, after it as WidgetsConfig.xml has them
+        virtual void UpdateOtherWidgets() {}
+
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
@@ -124,7 +142,7 @@ namespace BECore::Tests {
             _renderer = New<ViewportRenderer>();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer scenes;
-            ASSERT_TRUE(scenes.LoadFromString(kScenesXml));
+            ASSERT_TRUE(scenes.LoadFromString(ScenesXml()));
             _scenes = New<SceneManager>();
             _scenes->Deserialize(scenes);
             ASSERT_FALSE(scenes.HasErrors());
@@ -168,6 +186,7 @@ namespace BECore::Tests {
             _touch.Update(io);
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _viewport->Update();
+            UpdateOtherWidgets();
             ImGui::Render();
         }
 

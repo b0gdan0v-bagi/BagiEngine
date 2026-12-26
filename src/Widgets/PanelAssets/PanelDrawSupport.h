@@ -107,7 +107,7 @@ namespace BECore::PanelDraw {
 
 namespace BECore {
 
-    /// Where a menu item gets the text of its command's chord from: the host of the interpreter knows the hotkey map, the format does not
+    /// What a menu item asks the host of the interpreter about its command, which the format does not know: the text of its chord, and for a category row whether its panel is open
     class PanelChordText {
     public:
         virtual ~PanelChordText() = default;
@@ -115,9 +115,14 @@ namespace BECore {
         /// The chord of the editor command @p command as text, empty for none. The view is valid until the next call; the interpreter calls it for every item of an open menu
         /// every frame, so an implementation caches and allocates nothing in a steady frame
         [[nodiscard]] virtual StringView ChordOf(StringView command) = 0;
+
+        /// Whether the panel that the editor command @p command shows is open, behind another tab included; false for a command that shows none. Called as `ChordOf` is
+        [[nodiscard]] virtual bool IsPanelOpen(StringView /*command*/) {
+            return false;
+        }
     };
 
-    /// The provider of the editor's chord text, found by the panel widgets. Main thread only, so it takes no lock
+    /// The editor's `PanelChordText`, found by the panel widgets. Main thread only, so it takes no lock
     class PanelChordTextRegistry : public Singleton<PanelChordTextRegistry> {
     public:
         PanelChordTextRegistry() = default;

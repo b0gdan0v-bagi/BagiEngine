@@ -46,6 +46,12 @@ namespace BECore {
             return true;
         }
 
+        /// Names this renderer in the MeshInstance::motionId of what it draws: no other one of its scene gets the value, also after this one is gone.
+        /// Set at each attach; 0 before the first
+        BE_CPP_ONLY("engine: SceneSpatialSystem") [[nodiscard]] uint32_t GetMotionOwner() const {
+            return _motionOwner;
+        }
+
         /// Takes the model `_model` names, at rest, and the material `_materialPath` names: for code that writes either
         BE_CPP_ONLY("engine: SceneSpatialSystem and the Generate panel") void ReloadModel();
 
@@ -91,6 +97,7 @@ namespace BECore {
         /// Cull the skinned meshes by their box in the pose, taken over every joint each frame, and not by the box of every pose of the model made
         /// at its first draw (ModelRenderData::AppendInstances()): for a model whose layers, fades or a pose set by code reach past that box
         BE_REFLECT_FIELD bool _exactBounds = false;
+        BE_REFLECT_FIELD bool _receiveDecals = true;  ///< MeshInstance::receiveDecals of what it draws
 
     private:
         void ComputeMatrices();
@@ -107,6 +114,7 @@ namespace BECore {
         mutable bool _arePoseBoundsStale = true;
         SceneSpatialSystem* _system = nullptr;  // set while registered
         uint32_t _loadCount = 0;
+        uint32_t _motionOwner = 0;
     };
 
 }  // namespace BECore

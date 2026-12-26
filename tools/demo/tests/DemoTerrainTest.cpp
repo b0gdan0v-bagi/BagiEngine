@@ -1,8 +1,9 @@
 // The scene `DemoTerrain` of `BagiDemo --terrain` (config/SceneConfig.xml, config/nodes/DemoTerrain*.xml): the shipped content, whose height maps, strips and road
-// assets/make_terrain.py writes.
+// assets/make_terrain.py writes, and whose decal pictures assets/make_decals.py does.
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Terrain/TerrainComponent.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
@@ -21,6 +22,8 @@ namespace BECore::Demo::Tests {
         constexpr const char* kTiles[] = {"DemoTerrainWest", "DemoTerrainEast"};
         constexpr const char* kBalls[] = {"Ball1", "Ball2", "Ball3", "Ball4", "Ball5", "Ball6"};
         constexpr const char* kRoadNode = "Road";
+        constexpr const char* kWaterNode = "Water";
+        constexpr const char* kDecalsNode = "Decals";
         /// Seconds of fixed steps in which a dropped ball comes to rest
         constexpr int kStepsToRest = 300;
         /// How far a resting ball may be from touching the ground: Jolt lets a body sink by its penetration slop
@@ -43,6 +46,14 @@ namespace BECore::Demo::Tests {
             DemoSceneFixture::TearDown();
             GetPictureStandIn().SetAnswers(false);
         }
+
+        /// What the 3D pass of a picture of the scene was made of
+        const Scene3D& Picture() {
+            GiveDevice();
+            Update();
+            Draw();
+            return GetScene().FindSystem<SceneSpatialSystem>()->GetFilledScene();
+        }
     };
 
     TEST_F(DemoTerrainTest, TheSceneLoadsItsTilesAndDrawsWithACleanLog) {
@@ -61,6 +72,39 @@ namespace BECore::Demo::Tests {
             const Vector<String> messages = log.Messages(level, {});
             EXPECT_TRUE(messages.empty()) << messages.front().c_str();
         }
+    }
+
+    // A decal marks only what lies inside its box: one that hangs above the ground or sinks under it would be gone without a word
+    TEST_F(DemoTerrainTest, EveryDecalIsInThePictureAndReachesTheGround) {
+        const Scene3D& picture = Picture();
+        ASSERT_FALSE(picture.decals.empty());
+        EXPECT_EQ(picture.decals.size(), Node(kDecalsNode).GetChildren().size());
+
+        for (const Decal& decal : picture.decals) {
+            const Vec3 centre = decal.model.TransformPoint({});
+            const float reach = 0.5f * decal.model(1, 1);  // the boxes are turned about Y alone
+            const Optional<float> ground = FindTerrainHeight(GetScene(), centre.x, centre.z);
+            ASSERT_TRUE(ground.has_value()) << centre.x << " " << centre.z;
+            EXPECT_LT(std::abs(centre.y - *ground), reach) << centre.x << " " << centre.z;
+        }
+    }
+
+    // The balls lie on a mark and stay clean, and so does the water
+    TEST_F(DemoTerrainTest, TheBallsAndTheWaterTakeNoDecal) {
+        const Scene3D& picture = Picture();
+        Vector<Vec3> clean{Component<TransformComponent>(kWaterNode).GetPosition()};
+        for (const char* name : kBalls) {
+            clean.push_back(Component<TransformComponent>(name).GetPosition());
+        }
+
+        size_t refusing = 0;
+        for (const MeshInstance& instance : picture.instances) {
+            const Vec3 at = instance.model.TransformPoint({});
+            const bool isClean = std::any_of(clean.begin(), clean.end(), [&at](const Vec3& place) { return (place - at).Length() < 0.001f; });
+            EXPECT_EQ(instance.receiveDecals, !isClean) << at.x << " " << at.y << " " << at.z;
+            refusing += instance.receiveDecals ? 0 : 1;
+        }
+        EXPECT_GE(refusing, clean.size());
     }
 
     // The two tiles are cut from one surface: a border that differed would be a step in the ground

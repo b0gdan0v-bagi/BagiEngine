@@ -41,6 +41,12 @@ namespace BECore {
     /// Indices into `library.GetAll()` of the sprites that match, in library order
     [[nodiscard]] Vector<uint32_t> FilterSprites(const TextureLibrary& library, const AtlasFilter& filter);
 
+    /// The sprite is drawn from the picture @p path, or is packed into an atlas and unpacks back onto it
+    [[nodiscard]] bool SpriteUsesPicture(const SpriteEntry& entry, PoolString path);
+
+    /// Indices into `library.GetAll()` of the sprites of the picture @p path and of the one at @p kept (-1 for none), in library order
+    [[nodiscard]] Vector<uint32_t> SpritesOfPicture(const TextureLibrary& library, PoolString path, int kept);
+
     /// A `Group` filter whose group is not in @p groups (its last member left or was renamed) becomes `All`
     [[nodiscard]] AtlasFilter NormalizeFilter(const Vector<AtlasGroupInfo>& groups, const AtlasFilter& filter);
 

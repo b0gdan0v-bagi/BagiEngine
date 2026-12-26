@@ -174,7 +174,8 @@ def test_the_sizes_are_those_of_the_facts_and_the_description_exposes_the_settin
     for width, height in [size for size, (_, tier) in sizes.items() if tier == "1K"]:
         assert sizes[(2 * width, 2 * height)] == (sizes[(width, height)][0], "2K")
     capabilities = artgen_gemini.SPEC.capabilities.to_json()
-    assert capabilities["referenceModes"] == list(artgen_reference.MODES) and capabilities["referenceWeight"] is False
+    image_modes = [name for name, mode in artgen_reference.MODES.items() if not mode.of_model]
+    assert capabilities["referenceModes"] == image_modes and capabilities["referenceWeight"] is False
     assert capabilities["maxReferences"] == artgen_gemini_api.FACTS["input"]["maxPictures"]
     assert artgen_gemini.SPEC.inputs() == {
         "width": {"default": 1024},

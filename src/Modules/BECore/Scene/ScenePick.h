@@ -28,6 +28,9 @@ namespace BECore::ScenePick {
      */
     Hit PickAt(Scene& scene, float outputX, float outputY);
 
+    /// Everything under a point, the topmost first and one Hit per node: what PickAt() chooses from, so PickAt() is its first. @p out is cleared first and keeps its capacity
+    void PickStack(Scene& scene, float outputX, float outputY, Vector<Hit>& out);
+
     /**
      * @brief Every node that the box from (@p x0, @p y0) to (@p x1, @p y1) touches, for a rubber-band selection; @p out is cleared first and keeps its capacity.
      *

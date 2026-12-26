@@ -1,9 +1,11 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/Backends/ChromeTraceBackend.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/AssetProbe.h>
 #include <Common/EngineEnvironment.h>
@@ -492,6 +494,14 @@ namespace BECore::Tests {
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, SDL_KMOD_LCTRL));
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_O, kCtrlShift));
         EXPECT_EQ(recorder.CountOf(EditorCommandIds::kViewProfiler), 1);
+    }
+
+    TEST_F(ProfilerPanelModelTest, WithTheDeveloperChordsOffTheChordSendsNothing) {
+        const CommandRecorder recorder;
+        CoreManager::GetWidgetManager().SetDeveloperChords(false);
+        SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, kCtrlShift));
+        CoreManager::GetWidgetManager().SetDeveloperChords(true);
+        EXPECT_EQ(recorder.CountOf(EditorCommandIds::kViewProfiler), 0);
     }
 
     TEST_F(ProfilerPanelModelTest, TheRingRunsOnlyWhileThePanelIsOpenAndTheDestructorSwitchesItOff) {

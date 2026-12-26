@@ -87,12 +87,14 @@ namespace BECore {
     String EditorBrowserKeys(Span<const EditorCommand> commands) {
         String keys(kOwnBrowserKeys.data(), kOwnBrowserKeys.size());
         for (const EditorCommand& command : commands) {
-            if (!command.defaultChord || (command.defaultChord->mods & kChordModCtrl) == 0) {
-                continue;
-            }
-            const char key = BrowserCharacter(command.defaultChord->key);
-            if (key != 0 && keys.find(key) == String::npos) {
-                keys.push_back(key);
+            for (const Optional<KeyChord>& chord : {command.defaultChord, command.extraChord}) {
+                if (!chord || (chord->mods & kChordModCtrl) == 0) {
+                    continue;
+                }
+                const char key = BrowserCharacter(chord->key);
+                if (key != 0 && keys.find(key) == String::npos) {
+                    keys.push_back(key);
+                }
             }
         }
         return keys;

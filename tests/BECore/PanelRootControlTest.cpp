@@ -167,6 +167,8 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(first, "id"), kPanelId);
         EXPECT_EQ(BoolOf(first, "open"), true);
         EXPECT_EQ(StringOf(first, "title"), "RootPanel title");
+        EXPECT_TRUE(MemberOf(reply.Result(), "places").IsArray());
+        EXPECT_EQ(MemberOf(reply.Result(), "places").Size(), 0u) << "no editor widget, no places";
     }
 
     TEST_F(PanelRootControlTest, APanelAnswersItsControlsWithValueStateHelpAndChoices) {

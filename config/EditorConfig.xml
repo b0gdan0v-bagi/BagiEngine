@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <!-- What a product says about the start of its editor (Widgets/EditorLayout/EditorConfig.h); a game's own file replaces this one whole.
      layout: what the preference Auto stands for: Auto (the build's own default), Desktop or Phone.
-     workspace: the workspace a first start shows, when the user has no workspaces.json yet: Scene, UI, Animation, Profiling, Agents, Chat or one the
-     app declares in config/EditorWorkspaces.xml. -->
+     workspace: what a first start shows, until the user's panels have been set (PanelShell/CLAUDE.md, "The dock shell"). Scene (the default)
+     and Chat give the start layout, the Viewport and the chat column with no panel; UI, Animation, Profiling, Agents or one the app declares in
+     config/EditorWorkspaces.xml opens its panels. -->
 <root layout="Auto" workspace="Scene" />

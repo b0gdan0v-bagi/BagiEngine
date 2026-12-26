@@ -145,7 +145,7 @@ namespace BECore {
     }
 
     void ProfilerTimelinePanel::DrawCanvas(const RingSnapshot& snapshot, const RingFrame& frame) {
-        ImGui::BeginChild("##timeline", ImVec2(0.0f, kTimelineHeight), ImGuiChildFlags_Borders);
+        ImGui::BeginChild("##timeline", ImVec2(0.0f, kTimelineHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         const float width = eastl::max(ImGui::GetContentRegionAvail().x, 1.0f);
         const float rowHeight = ImGui::GetTextLineHeight() + kRowPadding;
         const float headerHeight = ImGui::GetTextLineHeight();  // the lane's name, above its rows: the gap of LaneTop

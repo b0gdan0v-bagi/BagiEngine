@@ -48,7 +48,7 @@ A model file that is already there is not written again, because you may have pu
 
 The editor has no button for this. Ask your coding agent ([Connect your coding agent](agent-setup.md)) to import the layout, or send the call yourself ([The control API from Python](control-api.md)): `scene_import_layout` with `{"file": "assets/layouts/Hall.glb"}`, for a level saved as `Hall.blend`.
 
-In the hierarchy you see a node `Hall` with your places under it, parents and names as in Blender. Each place has its model, and the camera and the lamps have their components. A scene draws with the first camera it has, so the camera of the layout is used only when the scene has none before it.
+In the hierarchy of the Scene Editor (the **Scene** tab) you see a node `Hall` with your places under it, parents and names as in Blender. Each place has its model, and the camera and the lamps have their components. A scene draws with the first camera it has, so the camera of the layout is used only when the scene has none before it.
 
 The answer lists what was skipped, for example a piece whose model is not there. Read it, then save the scene. One undo takes the whole import back.
 

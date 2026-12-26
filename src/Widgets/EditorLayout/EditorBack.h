@@ -16,6 +16,10 @@ namespace BECore {
     /// its owner leaves the owner's state saying it is open
     void RequestBackDismiss(ImGuiID popup);
 
+    /// Closes the popup on top as Back does: a modal that is drawn by asking its owner (RequestBackDismiss), anything else at once. Inside an ImGui frame;
+    /// nothing with no popup open
+    void DismissTopPopup();
+
     /// To be asked inside a BeginPopupModal block: true once, when Back asked to close this modal
     [[nodiscard]] bool TakeBackDismiss();
 

@@ -2,7 +2,7 @@
 `macos` makes it (BagiEditorChatAppSmoke) and the flat folder of the Windows package (BagiEditorFlatAppSmoke); tools/export/CLAUDE.md,
 "The macOS app" and "The Windows package". And of the macOS app of a project folder of data, made by the script (ctest
 BagiPlayerProjectAppSmoke; "A project's app") or by the Export button of the editor's app (BagiEditorExportSmoke). Only the app of
-the button logs that it has no Ctrl+Shift+E.
+the button logs that it has no Ctrl+Shift+E or Ctrl+Shift+P.
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
     python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat workspace, nothing connected
@@ -84,7 +84,7 @@ PROJECT_APP_SCENE = "Level"
 STORE_LINE = 'bagi.store.set("smoke", true)'
 CHAT_WORKSPACE_LINE = "Editor workspace: Chat"
 DESKTOP_LAYOUT_LINE = "Editor layout: Desktop"
-NO_SWITCH_LINE = "Run mode: no Ctrl+Shift+E in this package"
+NO_SWITCH_LINE = "Run mode: no Ctrl+Shift+E or Ctrl+Shift+P in this package"
 CHAT_STARTUP_FRAMES = 10  # enough frames for anything that would start the MCP server by itself
 POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included

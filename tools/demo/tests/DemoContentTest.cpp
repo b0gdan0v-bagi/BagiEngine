@@ -1,6 +1,7 @@
 #include <Apps/AppsConfig.h>
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Bindings/BindingData.h>
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Skeleton2D/SkeletonLoader.h>
 #include <BECore/Tutorial/TutorialData.h>
@@ -8,6 +9,10 @@
 #include <Common/ConfigFilesCheck.h>
 #include <Common/ContentFilesCheck.h>
 #include <tests/DemoSceneFixture.h>
+
+#if BE_WITH_EDITOR
+#include <Widgets/EditorLayout/IconTable.h>
+#endif
 
 namespace BECore::Demo::Tests {
 
@@ -61,6 +66,16 @@ namespace BECore::Demo::Tests {
         const Vector<BECore::Tests::HandReadConfig> byHand{{"UIStrings", "UIStrings::LoadFromXml reads it, DemoTutorialTest loads it"}};
         BECore::Tests::ExpectConfigFilesClean(DemoRoot() / "config", readers, byHand);
     }
+
+#if BE_WITH_EDITOR
+    TEST_F(DemoContentTest, EveryIconAComponentNamesIsARowOfTheEditorsTable) {
+        for (const ClassMeta& meta : AbstractFactory<IComponent>::GetInstance().GetRegisteredTypes()) {
+            if (!meta.icon.empty()) {
+                EXPECT_NE(FindIcon(meta.icon), nullptr) << meta.typeName.data() << " names '" << meta.icon.data() << "'";
+            }
+        }
+    }
+#endif
 
     TEST_F(DemoContentTest, EveryBindingsDocumentLinks) {
         const Vector<String> problems = CheckBindingsFolder(DemoRoot() / "config");

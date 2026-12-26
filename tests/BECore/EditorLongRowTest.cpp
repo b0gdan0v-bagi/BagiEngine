@@ -161,7 +161,7 @@ namespace BECore::Tests {
         service.Drain();
         service.EndFrame();
         ASSERT_TRUE(first.IsOk()) << first.Text().data();
-        const StringView job = StringOf(first.Result(), "job");
+        const String job = StringOf(first.Result(), "job");
         EXPECT_EQ(job, "export-1");
         EXPECT_EQ(BoolOf(first.Result(), "started"), true);
 

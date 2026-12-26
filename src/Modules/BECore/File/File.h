@@ -87,7 +87,7 @@ namespace BECore {
     [[nodiscard]] uint64_t FileSyncCount() noexcept;
 
     /// The kind, size and modification time of @p path; nullopt for a path that is missing or cannot be read.
-    /// Allocates nothing on POSIX; on Windows SDL's UTF-16 conversion of the path allocates.
+    /// Allocates nothing for a path of a usual length.
     [[nodiscard]] Optional<FileInfo> GetFileInfo(StringView path);
 
     /// Whether there is a folder at @p path, a link to one included; false also for what cannot be read

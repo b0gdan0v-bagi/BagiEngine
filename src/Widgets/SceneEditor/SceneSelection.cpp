@@ -81,4 +81,12 @@ namespace BECore {
         return selection.Set(node);
     }
 
+    SceneNode* NextInStack(Span<SceneNode* const> stack, const SceneNode* current) {
+        if (stack.empty()) {
+            return nullptr;
+        }
+        const auto found = eastl::find(stack.begin(), stack.end(), current);
+        return found == stack.end() || found + 1 == stack.end() ? stack.front() : *(found + 1);
+    }
+
 }  // namespace BECore

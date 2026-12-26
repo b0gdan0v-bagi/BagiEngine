@@ -89,6 +89,9 @@ namespace BECore {
      */
     [[nodiscard]] Vector<PanelControlInfo> CollectPanelControls(const PanelAsset& asset);
 
+    /// Whether @p asset has something a click of which runs @p commandId, shown and enabled or not (`PanelControlSurface::CanPress` asks that)
+    [[nodiscard]] bool HasPressFor(const PanelAsset& asset, StringView commandId);
+
     CORE_ENUM(PanelValueKind, uint8_t, None, Text, Bool, Number, Rows)
 
     /// A value read from a control or given to write: a text, a bool, a number, or the rows of a table (read only)
@@ -175,6 +178,15 @@ namespace BECore {
         size_t Choices(const PanelControlInfo& info, const PanelDataSources& sources, size_t cap, Vector<String>& out);
 
         [[nodiscard]] PanelWriteResult Write(const PanelControlInfo& info, const PanelDataSources& sources, const PanelValue& value);
+
+        /**
+         * @brief Whether a click on something @p asset draws now would run @p commandId
+         *
+         * A button, a menu item or a button or selectable cell of a table whose `command` it is, with every `visible` and `enableWhen` of it and above it true and
+         * every popup above it open; what a dropdown or a menu holds counts as reachable. An `openCommand`, `closeCommand`, `submitCommand` or `commitCommand` is no
+         * press. The rows of a table are not read.
+         */
+        [[nodiscard]] bool CanPress(const PanelAsset& asset, const PanelDataSources& sources, StringView commandId);
 
         static constexpr size_t kDefaultMaxRows = 50;
 

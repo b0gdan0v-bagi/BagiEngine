@@ -256,7 +256,7 @@ namespace BECore::Tests {
 
     TEST(EditorBrowserKeysTest, TheEditorsKeysAndTheDefaultHotkeysAreTakenFromTheBrowserAndTheEditingKeysNever) {
         const String keys = EditorBrowserKeys(GetEditorCommands());
-        for (const char key : StringView("spfd,lg")) {
+        for (const char key : StringView("spfd,lgk")) {
             EXPECT_NE(keys.find(key), String::npos) << key;
         }
         for (const char key : StringView("cvx")) {

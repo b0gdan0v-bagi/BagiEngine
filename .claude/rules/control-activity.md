@@ -8,7 +8,7 @@ paths:
   - "tests/BECore/WebSocketServerTest.cpp"
 ---
 
-# Who asks the control API (`ControlClient`, `client_hello`), the activity journal and the touch record
+# Who asks the control API (`ControlClient`, `client_hello`), the activity journal and the touch records
 
 The module: `src/Modules/BECore/Control/CLAUDE.md`; the transport: `src/Modules/RemoteControl/CLAUDE.md`. Additive to protocol version 2.
 
@@ -60,3 +60,12 @@ A request may carry a `ControlClient` (`Control/ControlClient.h`, ref-counted): 
 - An app calls `ReportNodeTouched(node, component, field)` (`Scene/SceneControl.h`) from a method that changes or acts on a node; nothing is reported for it by itself.
 - `index` is which of the node's components of that type, from 0 (the `index` of `scene_set`): a report of one script of several passes it, else 0.
 - `component` and `field` may be client data: cut like the journal's `text`, never interned, never a format string.
+
+## The file record (`service.FileTouches()`)
+
+`ControlFileTouches` (`Control/ControlFileTouches.h`) keeps which content files the clients changed, for the editor's Files panel and its list of agent changes: `{sequence, path, client, pastUndo, settled, savedOnly}`, one per virtual path, the file changed longest ago first; a file changed again moves to the end, so only `kCapacity` other files push one out. `pastUndo` says a file was made or deleted, which no undo takes back, and stays over later writes until the touch is settled (`Settle`, the editor's alone); the next report clears `settled`. Main thread only; `GetVersion()` moves with every report and settle.
+
+- A method that changes a content file calls `ControlService::ReportFileTouch(path)` once the change is done, so a refused or failed call records nothing; the same rules of call and client as `ReportTouch` apply, and it writes no journal entry.
+- It is a change of the file's content, saved or still only in its document: `doc_set`, `doc_put`, `doc_list_insert`, `doc_list_remove`, `doc_save`, `doc_open` with `create`, `asset_import`, `asset_make`, `asset_delete` and `scene_save`; `create` and the three `asset_` ones report `ControlFileChange::PastUndo`.
+- `doc_save` and `scene_save` report `ControlFileChange::Saved`: the change they write may be decided on already, or be the person's. A touch that only saves made since it was last settled has `savedOnly`, and the editor's list of agent changes settles it unless a pending card names its file (`src/Widgets/Feedback/CLAUDE.md`, "Agent changes"), since the record knows no history.
+- `path` may be client data: a reader compares it with the paths it lists and never interns it.

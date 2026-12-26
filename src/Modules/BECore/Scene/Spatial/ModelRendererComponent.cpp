@@ -12,7 +12,7 @@ namespace BECore {
         ReloadModel();
         if (Scene* const scene = GetNode().TryGetScene()) {
             _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddModel(*this, {});
+            _motionOwner = _system->AddModel(*this, {});
         }
     }
 

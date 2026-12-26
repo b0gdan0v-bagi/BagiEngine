@@ -359,7 +359,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().rebindOpen);
         EXPECT_TRUE(View().inConflict);
-        EXPECT_EQ(View().conflictText, "Ctrl+P is already used by Command Palette. Swap takes it from there and gives it to Save Scene.");
+        EXPECT_EQ(View().conflictText, "Ctrl+P is already used by Find. Swap takes it from there and gives it to Save Scene.");
         EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlS);
 
         EXPECT_TRUE(Command(EditorCommandIds::kPreferencesSwap.View(), {}));

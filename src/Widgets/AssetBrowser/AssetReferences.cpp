@@ -896,7 +896,7 @@ namespace BECore {
         Vector<String> candidates;
         Vector<Target> targets;
         for (const String& file : files) {
-            AssetKind kind = AssetKindOfName(file);
+            AssetKind kind = AssetChangeKind(file, AssetKindOfName(file));
             if (kind == AssetKind::Config && eastl::binary_search(nodeFiles.begin(), nodeFiles.end(), file)) {
                 kind = AssetKind::Node;
             }

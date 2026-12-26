@@ -20,7 +20,7 @@ namespace BECore {
 
     bool DrawDefaultMark(const ComponentFieldDifference& difference, float left, float top, float bottom) {
         const bool ofPrefab = difference.baseline == ComponentBaselineKind::Prefab;
-        const ImVec4& colour = ofPrefab ? GetImGuiPalette().success : GetImGuiPalette().accent;
+        const ImVec4& colour = ofPrefab ? GetImGuiPalette().success : GetImGuiPalette().modified;
         ImGui::GetWindowDrawList()->AddRectFilled({left - kBarOffset, top}, {left - kBarOffset + kBarWidth, bottom}, ImGui::GetColorU32(colour));
         if (!difference.resettable || (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0) {
             return false;

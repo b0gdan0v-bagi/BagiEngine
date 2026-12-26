@@ -478,16 +478,43 @@ def test_a_requires_that_cannot_start_is_a_skip_with_the_os_error(tmp_path):
     assert "requires cannot start" in report["skipped"]["gated"] and "no-such-program" in report["skipped"]["gated"]
 
 
+def parent_of_a_beating_child(beats: Path) -> str:
+    """A script that starts a child and hangs. The child writes to `beats` for as long as it lives (a minute at most, with an `E` at its own
+    end), so a file that has stopped growing without that says that it was killed, however late the machine started it."""
+    child = (f"import time\nwith open({str(beats)!r}, 'ab', buffering=0) as beats:\n"
+             "    for _ in range(600):\n        beats.write(b'.')\n        time.sleep(0.1)\n    beats.write(b'E')\n")
+    return f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(60)"
+
+
+def was_killed(beats: Path) -> bool:
+    size = -1
+    for _ in range(10):  # a killed process may end a moment after the kill returns
+        last, written = size, beats.read_bytes() if beats.exists() else b""
+        size = len(written)
+        if size == last:
+            return not written.endswith(b"E")
+        time.sleep(1)
+    return False
+
+
 def test_a_requires_that_takes_too_long_is_a_skip_and_its_children_are_killed(tmp_path, monkeypatch):
-    marker = tmp_path / "survivor.txt"
-    child = f"import time; time.sleep(1.5); open({str(marker)!r}, 'w').close()"
-    sleeper = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"
-    monkeypatch.setattr(perf, "REQUIRES_TIMEOUT_SECONDS", 0.5)
+    beats = tmp_path / "beats"
+    sleeper = parent_of_a_beating_child(beats)
+    real_popen = subprocess.Popen
+
+    def popen_until_the_child_beats(*args, **kwargs):  # the time limit starts with the child alive, on a busy machine too
+        process = real_popen(*args, **kwargs)
+        deadline = time.monotonic() + 60
+        while not beats.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return process
+
+    monkeypatch.setattr(perf.subprocess, "Popen", popen_until_the_child_beats)
+    monkeypatch.setattr(perf, "REQUIRES_TIMEOUT_SECONDS", 0.1)
     runnable, skipped = perf.check_requirements(
         [{"name": "slow", "requires": ["{python}", "-c", sleeper], "preset": "p"}], {"preset": "set"}, tmp_path)
-    assert runnable == [] and skipped == {"slow": "requires timed out after 0.5 s"}
-    time.sleep(2)
-    assert not marker.exists()
+    assert runnable == [] and skipped == {"slow": "requires timed out after 0.1 s"}
+    assert beats.exists() and was_killed(beats)
 
 
 def test_the_preset_of_a_skipped_benchmark_is_never_built(tmp_path, monkeypatch):
@@ -578,28 +605,13 @@ def test_a_failure_wins_over_a_regression_in_the_exit_code(tmp_path):
     assert "REGRESSION" in done.stdout and done.returncode == 1
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
 def test_a_timed_out_benchmark_is_killed_with_its_children_and_the_run_goes_on(tmp_path):
-    child_pid = tmp_path / "child.pid"
-    script = ("import subprocess, sys, time\n"
-              "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
-              f"open({str(child_pid)!r}, 'w').write(str(child.pid))\n"
-              "time.sleep(60)\n")
-    started = time.monotonic()
-    done, report = run_with_failures(tmp_path, {"name": "hangs", "timeoutSeconds": 1, "command": ["{python}", "-c", script]})
-    assert time.monotonic() - started < 30
-    assert done.returncode == 1 and "timed out after 1 s, killed the process group" in report["failed"]["hangs"]
+    beats = tmp_path / "beats"
+    bench = {"name": "hangs", "timeoutSeconds": 2, "command": ["{python}", "-c", parent_of_a_beating_child(beats)]}
+    done, report = run_with_failures(tmp_path, bench)
+    assert done.returncode == 1 and "timed out after 2 s, killed the process group" in report["failed"]["hangs"]
     assert set(report["results"]) == {"here"}
-    pid = int(child_pid.read_text(encoding="utf-8"))
-    for _ in range(50):  # the grandchild is reaped by init a moment after its group is killed
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.1)
-    else:
-        os.kill(pid, signal.SIGKILL)
-        pytest.fail("the child of the benchmark outlived its group")
+    assert was_killed(beats)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")

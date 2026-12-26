@@ -5,13 +5,9 @@
 
 namespace BECore {
 
-    namespace {
-
-        String PanelViewCommand(StringView prefix, StringView panelId) {
-            return Format("{}.view.{}", prefix, panelId);
-        }
-
-    }  // namespace
+    String MakeAppPanelViewCommand(StringView prefix, StringView panelId) {
+        return Format("{}.view.{}", prefix, panelId);
+    }
 
     PoolString MakeAppWorkspaceCommandId(PoolString name) {
         const String id = Format("{}{}", kAppWorkspaceCommandPrefix, name.ToStringView());
@@ -21,7 +17,7 @@ namespace BECore {
     IntrusivePtr<AppToolPanelEntry> FindPanelOfViewCommand(const AppEditorTools& tools, StringView id) {
         const String& prefix = tools.GetPrefix();
         for (const IntrusivePtr<AppToolPanelEntry>& entry : tools.GetPanels()) {
-            const String view = PanelViewCommand(StringView(prefix.data(), prefix.size()), StringView(entry->panel.id.data(), entry->panel.id.size()));
+            const String view = MakeAppPanelViewCommand(StringView(prefix.data(), prefix.size()), StringView(entry->panel.id.data(), entry->panel.id.size()));
             if (StringView(view.data(), view.size()) == id) {
                 return entry;
             }
@@ -83,7 +79,7 @@ namespace BECore {
             }
             const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
             for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
-                add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
+                add(MakeAppPanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
             }
         }
         if (ids.empty()) {

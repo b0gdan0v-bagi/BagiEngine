@@ -20,7 +20,7 @@ namespace BECore {
 
         /// The room of the texture's picker and path in em
         constexpr float kTextureWidthEm = 21.4f;
-        /// The longer side of the preview in screen pixels; a smaller texture is drawn at its own size
+        /// The longest side of the preview in screen pixels; a smaller texture is drawn at its own size and a narrower window shrinks it to its width
         constexpr float kPreviewMaxSize = 400.0f;
         constexpr float kRectThickness = 2.0f;
         constexpr float kDragFillAlpha = 0.3f;
@@ -38,7 +38,7 @@ namespace BECore {
 
     void SpriteLibrarySlots::DrawList() {
         SpriteLibraryPanel& list = _model.GetLibraryPanel();
-        const int clicked = list.Render(_model.GetLibrary(), _model.GetSelectedIndex(), _model.GetTextureCache());
+        const int clicked = list.Render(_model.GetLibrary(), _model.GetPicture(), _model.GetSelectedIndex(), _model.GetTextureCache());
         if (clicked >= 0) {
             _model.NoteListClick(clicked);
         }
@@ -52,12 +52,13 @@ namespace BECore {
         if (entry == nullptr) {
             return;
         }
+        const float width = eastl::min(ImGui::GetFontSize() * kTextureWidthEm, ImGui::GetContentRegionAvail().x);
         // A packed sprite's texture is its atlas: it waits for Unpack
         ImGui::BeginDisabled(IsPackedSprite(*entry));
         if (const Optional<PoolString> picked = DrawAssetPicker("sprite_library_texture_pick", AssetKind::Texture, entry->texturePath.ToStringView())) {
             _model.NoteTexture(*picked);
         }
-        ContinueFieldAfterPicker(ImGui::GetFontSize() * kTextureWidthEm);
+        ContinueFieldAfterPicker(width);
         DrawPickedValue("##sprite_library_texture", entry->texturePath.ToStringView());
         ImGui::EndDisabled();
     }
@@ -74,7 +75,7 @@ namespace BECore {
         if (entry->texturePath != _previewLoadedPath || evicted) {
             _previewTexture = resources.Load<ITexture>(entry->texturePath.ToStringView());
             _previewLoadedPath = entry->texturePath;
-            _isDragging = false;
+            _drag.Cancel();
         }
         if (!_previewTexture || _previewTexture->GetState() != ResourceState::Loaded) {
             _model.NoteSheet({}, 0, 0);
@@ -83,18 +84,14 @@ namespace BECore {
 
         const float textureWidth = _previewTexture->GetWidth();
         const float textureHeight = _previewTexture->GetHeight();
-        float displayWidth = textureWidth;
-        float displayHeight = textureHeight;
-        if (displayWidth > kPreviewMaxSize || displayHeight > kPreviewMaxSize) {
-            const float aspectRatio = textureWidth / textureHeight;
-            if (textureWidth > textureHeight) {
-                displayWidth = kPreviewMaxSize;
-                displayHeight = kPreviewMaxSize / aspectRatio;
-            } else {
-                displayHeight = kPreviewMaxSize;
-                displayWidth = kPreviewMaxSize * aspectRatio;
-            }
+        const float room = eastl::max(1.0f, eastl::min(kPreviewMaxSize, ImGui::GetContentRegionAvail().x));
+        const FitSize fit = FitInside(textureWidth, textureHeight, room, kPreviewMaxSize, false);
+        if (fit.w <= 0.0f || fit.h <= 0.0f) {
+            _model.NoteSheet({}, 0, 0);
+            return;
         }
+        const float displayWidth = fit.w;
+        const float displayHeight = fit.h;
         _model.NoteSheet(entry->texturePath, static_cast<int>(textureWidth), static_cast<int>(textureHeight));
         _imageScaleX = textureWidth / displayWidth;
         _imageScaleY = textureHeight / displayHeight;
@@ -122,11 +119,11 @@ namespace BECore {
 
         // A packed sprite's rect points into its atlas: it waits for Unpack
         if (packed) {
-            _isDragging = false;
+            _drag.Cancel();
             return;
         }
         DrawDrag(*drawList, textureWidth, textureHeight);
-        ImGui::TextUnformatted("Click and drag on the texture to select the sprite area.");
+        ImGui::TextWrapped("Click and drag on the texture to select the sprite area.");
     }
 
     void SpriteLibrarySlots::DrawAtlasPreview() {
@@ -141,32 +138,34 @@ namespace BECore {
     }
 
     void SpriteLibrarySlots::DrawDrag(ImDrawList& drawList, float textureWidth, float textureHeight) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const Vec2 point(mouse.x - _imageOrigin.x, mouse.y - _imageOrigin.y);
         if (ImGui::IsItemActivated()) {
-            _isDragging = true;
-            const ImVec2 mouse = ImGui::GetMousePos();
-            _dragStart = ImVec2((mouse.x - _imageOrigin.x) * _imageScaleX, (mouse.y - _imageOrigin.y) * _imageScaleY);
-            _dragEnd = _dragStart;
+            _drag.Press(point, Vec2(_imageScaleX, _imageScaleY), Vec2(textureWidth, textureHeight));
         }
-        if (!_isDragging) {
+        // The item's state and not the mouse button's: a later click on something else holds and releases the button too
+        const bool released = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+        _drag.SetButton(ImGui::IsItemActive(), released);
+        if (!_drag.IsPressed()) {
             return;
         }
-        const ImVec2 mouse = ImGui::GetMousePos();
-        _dragEnd.x = std::clamp((mouse.x - _imageOrigin.x) * _imageScaleX, 0.0f, textureWidth);
-        _dragEnd.y = std::clamp((mouse.y - _imageOrigin.y) * _imageScaleY, 0.0f, textureHeight);
+        // A pointer ImGui has no position for is no move of it: the drag keeps its last point
+        if (ImGui::IsMousePosValid()) {
+            _drag.Move(point, ImGui::GetIO().MouseDragThreshold);
+        }
 
-        const float minX = std::min(_dragStart.x, _dragEnd.x);
-        const float minY = std::min(_dragStart.y, _dragEnd.y);
-        const float maxX = std::max(_dragStart.x, _dragEnd.x);
-        const float maxY = std::max(_dragStart.y, _dragEnd.y);
-        const ImVec2 screenMin(_imageOrigin.x + minX / _imageScaleX, _imageOrigin.y + minY / _imageScaleY);
-        const ImVec2 screenMax(_imageOrigin.x + maxX / _imageScaleX, _imageOrigin.y + maxY / _imageScaleY);
-        const ImVec4& accent = GetImGuiPalette().accent;
-        drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, kDragFillAlpha)));
-        drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
+        if (const Optional<Rect> rect = _drag.GetRect()) {
+            const ImVec2 screenMin(_imageOrigin.x + rect->x / _imageScaleX, _imageOrigin.y + rect->y / _imageScaleY);
+            const ImVec2 screenMax(screenMin.x + rect->w / _imageScaleX, screenMin.y + rect->h / _imageScaleY);
+            const ImVec4& accent = GetImGuiPalette().accent;
+            drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, kDragFillAlpha)));
+            drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
+        }
 
-        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-            _isDragging = false;
-            _model.NoteDraggedRect(Rect(minX, minY, maxX - minX, maxY - minY));
+        if (released) {
+            if (const Optional<Rect> rect = _drag.Release()) {
+                _model.NoteDraggedRect(*rect);
+            }
         }
     }
 

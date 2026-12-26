@@ -23,22 +23,8 @@ namespace BECore {
         /// The newest steps `history` lists when the client names no limit
         constexpr size_t kDefaultHistorySteps = 50;
 
-        /// The fields a step of `history` lists, and the bytes of each value: a step may hold a whole list or a long text
+        /// The fields a step of `history` lists
         constexpr size_t kMaxHistoryEdits = 8;
-        constexpr size_t kMaxHistoryValueBytes = 64;
-
-        /// @p text up to kMaxHistoryValueBytes, not cut inside a UTF-8 sequence
-        TextView CutValue(StringView text, bool& cut) {
-            if (text.size() <= kMaxHistoryValueBytes) {
-                return TextView(text);
-            }
-            cut = true;
-            size_t end = kMaxHistoryValueBytes;
-            while (end > 0 && (static_cast<uint8_t>(text[end]) & 0xC0U) == 0x80U) {
-                --end;
-            }
-            return TextView(text.substr(0, end));
-        }
 
         /// What the commands of @p step say about the fields they edit. The node and the class are the first command's that has any; the edits listed
         /// are those of that node and class alone, and the others are only counted
@@ -48,7 +34,8 @@ namespace BECore {
             for (const UniquePtr<IEditCommand>& command : step.commands) {
                 EditDescription one;
                 command->Describe(one);
-                if (one.changes.empty()) {
+                // The fields of components alone: what else a command describes is no edit of the answer
+                if (one.action != EditAction::Write || one.component.empty() || one.changes.empty()) {
                     continue;
                 }
                 if (description.component.empty()) {
@@ -80,8 +67,8 @@ namespace BECore {
                 SceneHistoryEditAnswer& edit = edits.emplace_back();
                 bool cut = false;
                 edit.path = eastl::move(change.path);
-                edit.before = CutValue(change.before, cut);
-                edit.after = CutValue(change.after, cut);
+                edit.before = TextView(CutDescribedText(change.before, kMaxDescribedValueBytes, cut));
+                edit.after = TextView(CutDescribedText(change.after, kMaxDescribedValueBytes, cut));
                 if (cut) {
                     edit.truncated = true;
                 }
@@ -126,7 +113,7 @@ namespace BECore {
         String AuthorOfCurrentCall(const ControlService& service) {
             const ControlClient* const client = service.GetCurrentClient();
             if (client == nullptr) {
-                return "editor";
+                return String(kEditorAuthor);
             }
             return client->GetAuthorName();
         }

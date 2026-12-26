@@ -69,6 +69,7 @@ namespace BECore {
                     }
                     if (slot.mesh) {
                         instances.push_back({slot.mesh.Get(), material, model});
+                        instances.back().receiveDecals = component._receiveDecals;
                     }
                 }
             }

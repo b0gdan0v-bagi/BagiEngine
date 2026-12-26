@@ -90,7 +90,7 @@ namespace BECore {
         void FindDocument();
         /// Undoes or redoes one step (@p undo); a document that cannot be read says why in `_line`
         void Step(bool undo);
-        /// Makes `config.save` the window's while it is the undo target, so an open Config Editor leaves the chord alone
+        /// Makes `config.save` the window's while it is the undo target, so the config editor's model leaves the chord alone
         void ClaimSave();
         void GiveBackUndoTarget();
 

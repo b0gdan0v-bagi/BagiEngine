@@ -51,7 +51,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The "Slice sheet" section of the Sprite Library panel: a mode (a grid, or the alpha islands of the file), the fields of
+     * @brief The "Slice sheet" section of the sprite library's form: a mode (a grid, or the alpha islands of the file), the fields of
      * the mode, the names, the conflict choice, a summary of what a click would do and the button that does it. The math and the
      * rules are SpriteSheetGrid's and SpriteSheetIslands'; this holds the section's state over them, takes its fields from `Sync` (the asset's
      * `SpriteSliceView`) and draws only the overlay.

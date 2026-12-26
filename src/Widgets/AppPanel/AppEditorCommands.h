@@ -18,6 +18,9 @@ namespace BECore {
     /// The id of the row that shows the app's workspace @p name. It interns, so it is for a click or a list, not for every frame
     [[nodiscard]] PoolString MakeAppWorkspaceCommandId(PoolString name);
 
+    /// The id of the palette row of the debug panel @p panelId of the app whose methods start with @p prefix
+    [[nodiscard]] String MakeAppPanelViewCommand(StringView prefix, StringView panelId);
+
     /// The panel of @p tools that the palette row @p id (`<prefix>.view.<panel>`) shows and hides, or null. No command has such a method: a command name
     /// holds no dot
     [[nodiscard]] IntrusivePtr<AppToolPanelEntry> FindPanelOfViewCommand(const AppEditorTools& tools, StringView id);

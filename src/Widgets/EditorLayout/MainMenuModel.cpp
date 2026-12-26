@@ -5,6 +5,7 @@
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
@@ -64,6 +65,18 @@ namespace BECore {
         _view.layoutIsPhone = settings != nullptr && choice == EditorLayoutChoice::Phone;
     }
 
+    void MainMenuModel::ReadExportOffer() {
+        if (_exportAsked) {
+            return;
+        }
+        _exportAsked = true;
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason(PoolString(EditorCommandIds::kViewExport).ToStringView());
+        _view.cannotExport = reason.has_value();
+        if (reason) {
+            _view.noExportReason.assign(reason->data(), reason->size());
+        }
+    }
+
     void MainMenuModel::FollowReleaseCheck() {
         ReleaseCheck& release = ReleaseCheck::GetInstance();
         if (!release.IsStarted()) {
@@ -103,6 +116,7 @@ namespace BECore {
         _view.documentOpen = documents.GetActive() != nullptr;
 
         ReadLayoutChoice();
+        ReadExportOffer();
         FollowReleaseCheck();
         IEditorLayoutHost* host = FindHost();
         if (host != nullptr && !_scanned) {

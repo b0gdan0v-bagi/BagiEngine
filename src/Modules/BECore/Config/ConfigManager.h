@@ -87,6 +87,11 @@ namespace BECore {
         /// LoadContentRoots of the registry of the process (ContentRootRegistry::GetInstance)
         void LoadContentRoots();
 
+        /// The mount points of the roots LoadContentRoots has added: a config of this manager lies on one of them or on `config`
+        const Vector<PoolString>& GetContentMounts() const {
+            return _contentMounts;
+        }
+
         /// The root of a loaded XML config by name (file stem), or an invalid node when the name is unknown or the config is a `.bin`
         XmlNode GetConfig(PoolString name) const;
 
@@ -249,6 +254,7 @@ namespace BECore {
         Mutex _writeMutex{BE_LOCK_SITE("Config write")};
         UnorderedPoolMap<ConfigEntry> _configs;
         Vector<PoolString> _loadedRoots;  ///< Names of the content roots LoadContentRoots has added; under `_writeMutex`
+        Vector<PoolString> _contentMounts;
         std::atomic<bool> _initialized{false};
     };
 

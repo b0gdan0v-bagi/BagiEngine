@@ -125,6 +125,14 @@ namespace BECore::Tests {
         Cache(kClick, MakeClip(1));
         Open(kClick);
         Click(kClick, "Play");
+        // The pointer rests on the button, so its tooltip comes after the hover delay: the steady frame is the one that shows it
+        const ImGuiStyle& style = ImGui::GetStyle();
+        for (float waited = 0.0f; waited < style.HoverStationaryDelay + style.HoverDelayNormal; waited += kFrameSeconds) {
+            Frame();
+        }
+        Settle();
+        const ImGuiWindow* const tooltip = ImGui::FindWindowByName("##Tooltip_00");
+        ASSERT_TRUE(tooltip != nullptr && tooltip->Active);
         ExpectNoAllocations([this] {
             for (int i = 0; i < kSteadyFrames; ++i) {
                 Frame();

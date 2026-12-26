@@ -23,6 +23,11 @@
           <components>
             <component type="UICanvasComponent" showOn="Touch" useSafeArea="true">
               <elements>
+                <element type="UIElement" name="Look" anchor="TopRight" width="50%" height="100%">
+                  <components>
+                    <component type="UITouchLookComponent" />
+                  </components>
+                </element>
                 <element type="UIElement" name="Stick" anchor="BottomLeft" x="40" y="-40" width="220" height="220">
                   <components>
                     <component type="UITouchStickComponent" axisX="MoveX" axisY="MoveY" />

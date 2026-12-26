@@ -351,10 +351,13 @@ namespace BECore::Tests {
 
             /// The instances from where the sphere around level 0 covers @p size of the picture's height
             Vector<MeshInstance> At(float size) const {
+                return From(ViewOfSize(size));
+            }
+
+            [[nodiscard]] Camera3D ViewOfSize(float size) const {
                 const Vec3 middle{0.5f, 0.5f, 0.0f};
                 const float radius = std::sqrt(0.5f) * kMeshSides[0];
-                const Camera3D view = Before(middle, radius / (size * std::tan(Camera3D{}.fovYRadians * 0.5f)));
-                return From(view);
+                return Before(middle, radius / (size * std::tan(Camera3D{}.fovYRadians * 0.5f)));
             }
 
             Vector<MeshInstance> From(const Camera3D& view) const {
@@ -382,6 +385,35 @@ namespace BECore::Tests {
         constexpr float kShareTolerance = 1e-3f;
 
     }  // namespace
+
+    TEST(ModelLodTest, AMotionIdStaysWithItsNodeOverTheLevelsAndTheTwoOfAFadeDiffer) {
+        const Banded banded("[0.5,0.2,0.1]");
+        constexpr uint32_t kOwner = 3;
+        const auto idsAt = [&banded](float size) {
+            const Camera3D view = banded.ViewOfSize(size);
+            Vector<MeshInstance> instances;
+            banded.drawn.data->AppendInstances(banded.model, {banded.world.data(), banded.world.size()}, {}, Mat4::Identity(), instances, &view, false, kOwner);
+            Vector<uint64_t> ids;
+            for (const MeshInstance& instance : instances) {
+                EXPECT_NE(instance.motionId, 0u);
+                ids.push_back(instance.motionId);
+            }
+            return ids;
+        };
+
+        const Vector<uint64_t> fine = idsAt(2.0f);
+        const Vector<uint64_t> between = idsAt(0.52f);
+        const Vector<uint64_t> coarse = idsAt(0.3f);
+
+        ASSERT_EQ(fine.size(), 1u);
+        ASSERT_EQ(between.size(), 2u);
+        ASSERT_EQ(coarse.size(), 1u);
+        EXPECT_EQ(between[0], fine[0]);
+        EXPECT_NE(between[1], between[0]);
+        EXPECT_EQ(coarse[0], fine[0]) << "another level of the same thing";
+        const Vector<MeshInstance> unnamed = banded.At(2.0f);
+        EXPECT_EQ(At(unnamed, 0).motionId, 0u) << "no owner, no id";
+    }
 
     TEST(ModelLodTest, InsideTheBandOfAThresholdBothLevelsAreDrawnWithComplementaryFades) {
         const Banded banded("[0.5,0.2,0.1]");

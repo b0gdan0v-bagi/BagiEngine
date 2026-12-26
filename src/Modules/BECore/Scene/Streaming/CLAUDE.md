@@ -32,11 +32,11 @@ One update makes, attaches or removes at most `nodesPerFrame` nodes, counted tog
 
 A piece goes into the scene only when what it loads at the attach is cached, so the insert reads no file.
 
-- **What a piece loads** is what each component of its node names in `IComponent::CollectAssets()` and what its `AssetRef` fields name (`CollectHardAssets`); then, round by round, what the loaded resources name in `IResource::CollectAssets()` (the textures of a material, the sprites of a skeleton). A load that no `CollectAssets()` names holds the main thread. An asset that fails does not stop the piece: its component tries it again as it attaches.
+- **What a piece loads** is what each component of its node names in `IComponent::CollectAssets()` and what its `AssetRef` fields name (`CollectHardAssets`), so a terrain's height map is one; then, round by round, what the loaded resources name in `IResource::CollectAssets()` (the textures of a material, the sprites of a skeleton). A load that no `CollectAssets()` names holds the main thread. An asset that fails does not stop the piece: its component tries it again as it attaches.
 - **Models** that its model renderers and scatters draw are then uploaded before it goes in (`SceneSpatialSystem::PrepareModel()`), so its first draw decodes no image; a model only a collider names is not. A dropped piece gives them up before it releases its group, or the renderer's side would keep them cached.
 - **Release:** each piece holds its assets in an asset group of its own, released once its node has left the tree, so what no other piece and no handle holds leaves the cache. A removed component releases at once, so pieces still in the tree then keep their assets cached until an eviction.
 - **Budget** (`budgetMB`): the pieces are admitted nearest first while the union of their assets fits (`StreamingPlan::Admit`); a held piece counts as `unloadMargin` nearer, and the piece the focus is inside is admitted whatever it takes. A piece weighs nothing until its assets were there once, and is then asked about before it is shown: the first approach loads more than the budget, and what it left out is not loaded again.
-- **Not counted:** what the renderer makes of a model, and the pixels that wait for their upload.
+- **Not counted:** what the renderer makes of a model, the heights, chunk meshes and collider shape made of a terrain's height map (the file is what counts), and the pixels that wait for their upload.
 - **Not ahead:** the pictures of a UI screen, what a component loads other than through `ResourceManager` (a scatter's density map), and the flat pictures of scattered models, baked by the first draw.
 
 ## On a web page

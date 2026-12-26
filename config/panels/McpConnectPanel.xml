@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="McpConnect" title="MCP" command="view.mcpConnect" category="Agents" open="false" width="720" height="420">
+<PanelAsset id="McpConnect" title="MCP" command="view.mcpConnect" description="Connects an outside agent to this editor" category="Agents" icon="cable" place="Left" open="false" width="720" height="420">
   <sources>
     <item name="mcp" model="McpConnectPanelModel"/>
   </sources>

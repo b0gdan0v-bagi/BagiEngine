@@ -55,7 +55,7 @@ namespace BECore {
     /**
      * @brief The one question a run of the program asks: is there a newer release than this one.
      *
-     * The menu bar's model drives it, but it is not the model's: a mode switch makes the models again and two bars hold one each, while the
+     * The main menu's model drives it, but it is not the model's: a mode switch makes the models again and two bars hold one each, while the
      * address is asked once and the toast shown once. Every failure is one log line and no update. Main thread only.
      */
     class ReleaseCheck : public Singleton<ReleaseCheck> {

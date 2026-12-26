@@ -1919,6 +1919,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(editor->GetInspected().dirty);
     }
 
+    TEST_F(SceneEditorUnsavedTest, DuringAPlayTheSceneIsBlockedAndSaveAllLeavesItUnwritten) {
+        ASSERT_NO_FATAL_FAILURE(LoadScenes());
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        Scene& game = GetScene("Game");
+        SceneEvents::SceneNodeEditedEvent::Emit(&game, &Require(FindTopLevelNode(game, "Board"_intern)));
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        session.Play(true);
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+
+        const EditorUnsavedDocuments playing = documents.CollectUnsaved();
+        documents.SaveAll();
+
+        EXPECT_TRUE(playing.saveable.empty());
+        ASSERT_EQ(playing.blocked.size(), 1u);
+        EXPECT_EQ(playing.blocked.front().id, "scene:Game");
+        EXPECT_TRUE(editor->GetInspected().dirty);
+
+        session.Stop();
+        EXPECT_EQ(documents.CollectUnsaved().saveable.size(), 1u);
+    }
+
     TEST_F(SceneEditorUnsavedTest, ASavedSceneStaysCleanThroughAPlayThatShowsAnotherOne) {
         ASSERT_NO_FATAL_FAILURE(LoadScenes());
         const IntrusivePtr<SceneEditorWidget> editor = EditGame();

@@ -30,6 +30,15 @@ namespace BECore::Tests {
         constexpr size_t kLineSize = 96;
         constexpr float kTestFraction = 0.4f;
 
+        /// The clock of the frame statistics, moved by a frame at a time: with the real one the meter shows other digits at every frame, and
+        /// the first use of a digit makes its glyph
+        constexpr uint64_t kFrameNanoseconds = 16'000'000;
+        uint64_t g_clock = 0;
+
+        uint64_t FrameClock() {
+            return g_clock;
+        }
+
         /// Answers what the test last set, on the calling thread
         class SettableReader : public IHardwareReader {
         public:
@@ -70,9 +79,15 @@ namespace BECore::Tests {
                 fonts = LoadImGuiFonts(io, buffers);
                 SetActiveImGuiFonts(fonts);
                 ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+                g_clock = kFrameNanoseconds;
+                CoreManager::GetFrameStats().SetClock(&FrameClock);
+                CoreManager::GetFrameStats().LoopWaited();
             }
 
             void TearDown() override {
+                // LoopWaited: the next frame is measured from a time of its own clock
+                CoreManager::GetFrameStats().SetClock(nullptr);
+                CoreManager::GetFrameStats().LoopWaited();
                 // The context goes first: its atlas reads the buffers
                 ImGui::DestroyContext();
                 SetActiveImGuiFonts({});
@@ -84,12 +99,13 @@ namespace BECore::Tests {
             /// meter has something to show
             void RunFrame() {
                 CoreManager::GetFrameStats().BeginFrame();
-                CoreManager::GetFrameStats().EndFrame({}, {});
+                g_clock += kFrameNanoseconds;
+                CoreManager::GetFrameStats().EndFrame({}, AllocTracker::GetTotals());
                 DrawBars();
             }
 
-            /// The bars again with no new engine frame: the meter's text comes from the real clock, so only this keeps its length between two
-            /// frames whose vertices a test compares
+            /// The bars again with no new engine frame: the meter's text comes from the engine's frames, so only this keeps its length between
+            /// two frames whose vertices a test compares
             void DrawBars() {
                 ImGui::GetIO().DeltaTime = kFrameSeconds;
                 ImGui::NewFrame();

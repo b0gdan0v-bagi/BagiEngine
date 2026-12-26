@@ -5,6 +5,7 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
+#include <Common/VulkanDrivers.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
 #include <CoreVulkan/VulkanRenderTarget.h>
@@ -22,6 +23,7 @@ namespace BECore::Tests {
     inline void ForEachAdapter(FunctionRef<void(uint32_t adapter)> body) {
         // The shaders come from the library, which finds config/shaders through the file system of the services (Vulkan/CLAUDE.md, "Build")
         EngineEnvironment::EnsureCoreServices();
+        KeepVulkanDriversLoaded();
         VulkanDevice device;
         const std::expected<void, VulkanDeviceError> instance = device.InitializeHeadlessInstance();
         std::expected<Vector<VkPhysicalDevice>, VulkanDeviceError> adapters = std::unexpected(VulkanDeviceError::Failed);

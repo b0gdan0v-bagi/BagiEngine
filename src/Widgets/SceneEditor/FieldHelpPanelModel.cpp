@@ -71,7 +71,7 @@ namespace BECore {
         _view.newEntryFile = _help.Files().GetMountLayers(MountPoints::config).size() > 1 ? FieldHelpFile::App : FieldHelpFile::Engine;
         BuildClasses();
         _help.Reload();
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
     }
 
     TypedRef FieldHelpPanelModel::GetObject() {
@@ -216,16 +216,32 @@ namespace BECore {
     void FieldHelpPanelModel::Save() {
         bool written = false;
         for (const FieldHelpFile file : EnumUtils<FieldHelpFile>::Values()) {
-            if (!_help.IsModified(file)) {
-                continue;
-            }
-            if (const std::expected<void, String> saved = _help.Save(file); !saved) {
-                LOG_WARNING("FieldHelp: not saved: {}", saved.error());
-                EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(saved.error()));
-            } else {
-                written = true;
+            written |= _help.IsModified(file) && SaveFile(file);
+        }
+        FinishSave(written);
+    }
+
+    void FieldHelpPanelModel::SaveDocument(StringView id) {
+        ApplyEdits();
+        // One file alone: the other one may be held back by EditorDocuments
+        const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
+        for (const FieldHelpFile file : EnumUtils<FieldHelpFile>::Values()) {
+            if (name == FieldHelp::ConfigName(file).ToStringView() && _help.IsModified(file)) {
+                FinishSave(SaveFile(file));
             }
         }
+    }
+
+    bool FieldHelpPanelModel::SaveFile(FieldHelpFile file) {
+        const std::expected<void, String> saved = _help.Save(file);
+        if (!saved) {
+            LOG_WARNING("FieldHelp: not saved: {}", saved.error());
+            EditorToastEvent::Emit(ToastLevel::Error, "Save failed: {}"_format(saved.error()));
+        }
+        return saved.has_value();
+    }
+
+    void FieldHelpPanelModel::FinishSave(bool written) {
         _view.dirty = IsDirty();
         if (written) {
             FieldHelpSavedEvent::Emit();

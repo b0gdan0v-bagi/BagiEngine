@@ -237,11 +237,14 @@ namespace BECore {
                 "Asks the art generation service for images of a style preset of the app (the Generate panel's button)",
                 {ControlParamInfo{"preset", "string|object", true, "a preset name (the app's, else the engine's starter), or a preset object (a draft)"},
                  ControlParamInfo{"presetName", "string", false, "with a draft: the name it is shown under"},
-                 ControlParamInfo{"subject", "string", true, "what to draw; replaces {subject} in the preset's prompt"}, ControlParamInfo{"count", "integer", false, "images, 1 to 16 (default 4)"},
-                 ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
+                 ControlParamInfo{"subject", "string", false,
+                                  "what to draw; replaces {subject} in the preset's prompt. Required, except with a 'source' reference: then the picture's file "
+                                  "name when missing"},
+                 ControlParamInfo{"count", "integer", false, "images, 1 to 16 (default 4)"}, ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
                  ControlParamInfo{"reference", "object", false,
                                   "a picture the images start from: {mode (init), image (a path relative to the app root, or absolute), weight (0 to 1, how "
-                                  "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference"},
+                                  "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference. For a model preset: {mode "
+                                  "(source), image}, the picture the model is made from, without a weight"},
                  ControlParamInfo{"maxCost", "number", false, "USD this run may spend on a paid provider at most; it can only lower the service's limit of a run"},
                  ControlParamInfo{"provider", "string", false,
                                   "where a comfyui preset runs: \"gpu\" (My GPU machine, signed in to in the panel) or \"comfyui\" (the generation service on this computer); "
@@ -371,6 +374,10 @@ namespace BECore {
         next.preset = String(preset);
         next.presetData = std::move(presetData);
         next.subject = String(subject);
+        // A run from a picture needs no text, but its files and the Accept field are named after the subject
+        if (next.subject.empty() && reference && StringView(reference->mode) == kArtGenReferenceSourceMode) {
+            next.subject = String(PathStem(ArtGenReferenceFileName(StringView(reference->image))));
+        }
         next.count = count;
         next.seed = seed;
         next.reference = std::move(reference);
@@ -935,7 +942,16 @@ namespace BECore {
         const auto preset = GetParamString(params, "preset");
         const auto subject = GetParamString(params, "subject");
         const bool draft = presetJson && presetJson->IsObject();
-        if ((!preset && !draft) || !subject) {
+        Optional<ArtGenReference> reference;
+        if (IsGiven(params, "reference")) {
+            auto read = ReadArtGenReference(*FindParam(params, "reference"));
+            if (!read) {
+                return std::unexpected(InvalidParams(read.error()));
+            }
+            reference = std::move(*read);
+        }
+        const bool fromPicture = reference && StringView(reference->mode) == kArtGenReferenceSourceMode;
+        if ((!preset && !draft) || (!subject && (!fromPicture || IsGiven(params, "subject")))) {
             return std::unexpected(InvalidParams("'preset' must be a name or a preset object and 'subject' a string"));
         }
         const auto count = FindParam(params, "count") ? GetParamInt(params, "count") : Optional<int64_t>(4);
@@ -949,14 +965,6 @@ namespace BECore {
                 return std::unexpected(InvalidParams("'seed' must be an integer"));
             }
         }
-        Optional<ArtGenReference> reference;
-        if (IsGiven(params, "reference")) {
-            auto read = ReadArtGenReference(*FindParam(params, "reference"));
-            if (!read) {
-                return std::unexpected(InvalidParams(read.error()));
-            }
-            reference = std::move(*read);
-        }
         Optional<double> maxCost;
         if (IsGiven(params, "maxCost")) {
             maxCost = ArtGenAmountOf(params, "maxCost");
@@ -969,8 +977,9 @@ namespace BECore {
             return std::unexpected(InvalidParams(target.error()));
         }
         const int32_t clamped = *count > kMaxCount || *count < 0 ? 0 : static_cast<int32_t>(*count);
-        auto id = draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), *subject, clamped, seed, false, std::move(reference), maxCost, *target)
-                        : Request(*preset, *subject, clamped, seed, false, std::move(reference), maxCost, *target);
+        auto id = draft ? RequestDraft(GetParamString(params, "presetName").value_or(String()), SortedTextOf(*presetJson), subject.value_or(String()), clamped, seed, false, std::move(reference),
+                                       maxCost, *target)
+                        : Request(*preset, subject.value_or(String()), clamped, seed, false, std::move(reference), maxCost, *target);
         if (!id) {
             const StringView code = IsBusy() ? kBusyCode : ControlErrors::kInvalidParams;
             return std::unexpected(ControlError{String(code), id.error()});

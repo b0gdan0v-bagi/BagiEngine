@@ -3,13 +3,20 @@
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/ComponentDefaultsTest.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
 #include <Widgets/ImGuiFonts.h>
@@ -84,7 +91,7 @@ namespace BECore::Tests {
                 if (log) {
                     ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
                 }
-                const ComponentTouches touches{_highlights, kNode, _component->GetTypeMeta().typeName};
+                const ComponentTouches touches{_highlights, _node, _component->GetTypeMeta().typeName, 0, _changes};
                 _changed |= RenderComponentInspector(_component, _marked ? &touches : nullptr);
                 if (log) {
                     _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
@@ -149,6 +156,8 @@ namespace BECore::Tests {
             IntrusivePtr<ControlClient> _agent = _service.OpenLocalClient("agent");
             TouchHighlights _highlights;
             IComponent* _component = nullptr;
+            const AgentChanges* _changes = nullptr;
+            uint64_t _node = kNode;
             String _text;
             bool _marked = true;
             bool _changed = false;
@@ -172,6 +181,47 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(CenterOf(IndexOf("clip##")).y, aboveBefore);
         EXPECT_GT(CenterOf(IndexOf("playOnStart##")).y, belowBefore);
         EXPECT_FALSE(_changed);
+    }
+
+    TEST_F(InspectorMarksTest, AFieldWithAPendingChangeSaysWhatItWasInPlaceOfWhoChangedItUntilItIsKept) {
+        constexpr const char* kScenes = R"(
+<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Player"><components><component type="TransformComponent" x="1.25"/></components></node>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kScenes));
+        IntrusivePtr<SceneManager> scenes = New<SceneManager>();
+        scenes->Deserialize(deserializer);
+        scenes->Initialize();
+        Scene& scene = Require(scenes->GetSceneByName("Main"_intern));
+        SceneNode& player = Require(FindNodeBelow(scene.GetRootNode(), "Player"));
+        TransformComponent& transform = Require(player.GetComponent<TransformComponent>());
+        SceneEditHistory history;
+        history.Bind(scene);
+        history.SetAuthorSource([] { return String("agent"); });
+        IComponent* const components[] = {&transform};
+        SceneEditCapture capture;
+        history.BeginEdit(scene, capture, components);
+        transform.SetPosition({3.0f, 0.0f, 0.0f});
+        ASSERT_TRUE(history.CommitEdit(scene, capture, "Move"));
+        AgentChanges changes;
+        changes.Connect({&history, [&scene] { return &scene; }});
+        changes.Update();
+        _component = &transform;
+        _node = player.GetRuntimeId();
+        _changes = &changes;
+        Touch(transform, "x", _node);
+
+        const StringView drawn = Drawn();
+        EXPECT_NE(drawn.find("was 1.25"), StringView::npos) << String(drawn).c_str();
+        EXPECT_EQ(CountOf(drawn, kMarkText), 0u) << "one line per field";
+
+        _highlights.Dismiss(_node, transform.GetTypeMeta().typeName, "x");
+        EXPECT_NE(Drawn().find("was 1.25"), StringView::npos) << _text.c_str();
+
+        ASSERT_TRUE(changes.Keep(changes.GetGroups()[0].id));
+        changes.Update();
+        EXPECT_EQ(Drawn().find("was 1.25"), StringView::npos) << _text.c_str();
     }
 
     TEST_F(InspectorMarksTest, AClientWithNoNameIsShownByItsNumber) {

@@ -21,6 +21,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/Feedback/AgentChangesView.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -184,12 +185,13 @@ namespace BECore::Tests {
             TerminalChatModel* model = _model.Get();
             _handle = _sources.Register("chat", [model] { return model->GetObject(); });
             _screen.Register(_panelSlots);
+            _changes.Register(_panelSlots);
             _model->BeginIfServerListens();
             Settle();
         }
 
         TerminalChatId AddChat() {
-            const std::expected<TerminalChatId, String> added = _chats.Add(TerminalLauncherKind::Shell);
+            const std::expected<TerminalChatId, String> added = _chats.Add(_kind);
             EXPECT_TRUE(added);
             return added ? *added : 0;
         }
@@ -227,6 +229,7 @@ namespace BECore::Tests {
             _chats.Update();
             _model->Update();
             _screen.SetSession(_model->GetSession());
+            _screen.SetAttachment(_model->GetAttachment());
             if (_model->TakeScreenFocusRequest()) {
                 _screen.RequestFocus();
             }
@@ -326,6 +329,8 @@ namespace BECore::Tests {
         bool _listening = true;
         bool _clientless = false;
         uint32_t _generation = 1;
+        /// What `AddChat` makes; the program is the test's whatever the kind
+        TerminalLauncherKind _kind = TerminalLauncherKind::Shell;
         TerminalChats _chats;
         TerminalChatId _id = 0;
         IntrusivePtr<TerminalChatModel> _model;
@@ -338,6 +343,7 @@ namespace BECore::Tests {
         PanelSourceHandle _handle;
         PanelSlots _panelSlots;
         TerminalSlots _screen;
+        AgentChangesView _changes;
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         ProbeSceneEditorHost _host;
@@ -856,6 +862,32 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(screen, "Root/Ball")) << screen.c_str();
         EXPECT_FALSE(Contains(screen, "\"log\"")) << screen.c_str();
         EXPECT_FALSE(Contains(screen, "must not carry"));
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AShellChatHasNoLineAboutWhatGoesWithAMessage) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        EXPECT_FALSE(View().showAttachment);
+        EXPECT_EQ(_model->GetAttachment(), nullptr);
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AnAgentChatShowsTheChosenNodeOrFileUntilItIsDetached) {
+        _kind = TerminalLauncherKind::Claude;
+        _chats.SetProgramFinder([](StringView) -> Optional<String> { return String("/bin/sh"); });
+        SelectNode("Canvas/Button");
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        EXPECT_TRUE(View().hasAttachment);
+        EXPECT_TRUE(Contains(View().attachmentText, "Canvas/Button")) << View().attachmentText.c_str();
+
+        AssetSelectedEvent::Emit("assets/sprites/gem.png"_intern);
+        Settle();
+        EXPECT_TRUE(Contains(View().attachmentText, "assets/sprites/gem.png")) << View().attachmentText.c_str();
+
+        EXPECT_TRUE(_model->RunCommand("terminal.detach", ""));
+        Settle();
+        EXPECT_TRUE(View().showAttachment);
+        EXPECT_FALSE(View().hasAttachment);
     }
 
     TEST_F(TerminalChatPanelAssetTest, ThereIsNoSendCommandAndNoComposeFieldInTheAsset) {

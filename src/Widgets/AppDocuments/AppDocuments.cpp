@@ -48,7 +48,12 @@ namespace BECore {
             return false;
         }
         if (_documents.empty()) {
-            _rows = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendRow(out); });
+            _rows = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendRow(out); },
+                                                          [this](StringView) {
+                                                              if (const AppDocumentResult saved = Save(); !saved) {
+                                                                  LOG_WARNING("AppDocuments: not saved: {}", saved.error());
+                                                              }
+                                                          });
         }
         _documents.push_back(std::move(document));
         AddCommands(*_documents.back());

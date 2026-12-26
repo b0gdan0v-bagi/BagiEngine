@@ -43,13 +43,12 @@ Run in the root `Areas` names, not a worker folder. No `git switch` and no write
 
 ## After the yes
 
-A trigger for RARE.md, "Merge by hand" replaces steps 1-3.
+A trigger for RARE.md, "Merge by hand" replaces steps 1-2.
 
-1. `worker.py merge <id> --json --trailer "<the Co-Authored-By line the conversation gives>"` merges `--no-ff`, stitches, closes or reopens, files follow-ups, detaches the worker, deletes the branch, starts idle workers. On failure report it and stop.
-2. When `moved`, instead: `worker.py merge <id> --hold --json --trailer "..."`, then build and run the tests of the `<R>` row of `Build and test` in `<repo>` (in the background if longer than the Bash timeout). Green: `worker.py merge <id> --finish --json --trailer "..."`. Red: name the failing tests, leave the merge commit (no reset) and the entry in review (`--finish` after a fix), stop.
-3. `worker.py stats record <branch-id> --entry <id>` prints the cost (weighted tokens, dollars). A failure is a note.
-4. Follow-ups filed: when the rolling entry has lines of their kind in two other sections (the same checklist point or `CLAUDE.md` rule), propose a rule for a `CLAUDE.md`, a rules file or section `Checks of a change`; change nothing.
-5. **Report** in Russian: first `unblocked` and the branches stacked on this one (`stacked on <branch>`: mergeable now); the merge commit; the entry `closed`, or `open` for the next slice; follow-ups (entry, lines, or `skipped`); the cost line; deleted or not; build and tests ran or not; the detached worker folder; the kick's `started` and `skipped`; `notes`; the checkout is on `<base>`. Name the others of `todo list --status review --area <area>`: a merged one waits for `/todo-loop close`, the rest get their own dry check (a conflict is a round). `git push` is the owner's.
+1. `worker.py merge <id> --json --trailer "<the Co-Authored-By line the conversation gives>"` merges `--no-ff`, stitches, closes or reopens, files follow-ups, detaches the worker, deletes the branch, records the cost (`cost`; a failure is in `notes`), starts idle workers. On failure report it and stop.
+2. When `moved`, instead: `worker.py merge <id> --hold --json --trailer "..."`, then build and run the tests of the `<R>` row of `Build and test` in `<repo>` (in the background if longer than the Bash timeout). Green: `worker.py merge <id> --finish --json --trailer "..."`. Red: name the failing tests, leave the merge commit (no reset) and the entry in review (`--finish` after a fix, within 24 h), stop.
+3. Follow-ups filed: when the rolling entry has lines of their kind in two other sections (the same checklist point or `CLAUDE.md` rule), propose a rule for a `CLAUDE.md`, a rules file or section `Checks of a change`; change nothing.
+4. **Report** in Russian: first `unblocked` and the branches stacked on this one (`stacked on <branch>`: mergeable now); the merge commit; the entry `closed`, or `open` for the next slice; follow-ups (entry, lines, or `skipped`); the cost (weighted tokens, dollars; `unmatched`: unknown); deleted or not; build and tests ran or not; the detached worker folder; the kick's `started` and `skipped`; `notes`; the checkout is on `<base>`. Name the others of `todo list --status review --area <area>`: a merged one waits for `/todo-loop close`, the rest get their own dry check (a conflict is a round). `git push` is the owner's.
 
 ## Forbidden
 

@@ -88,7 +88,9 @@ namespace BECore::Tests {
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
                 ImGui::BeginDisabled(_locked);
+                ImGui::PushID(_idStack);
                 const ComponentCardAnswer answer = DrawComponentCard(0, *_component, {_defaults, _highlights, kNode}, _offer, [] { return ImGui::Button(kBodyButton.data()); });
+                ImGui::PopID();
                 ImGui::EndDisabled();
                 _changed |= answer.changed;
                 _removed |= answer.remove;
@@ -159,6 +161,7 @@ namespace BECore::Tests {
             IntrusivePtr<TransformComponent> _transform = New<TransformComponent>();
             IntrusivePtr<IComponent> _component = _transform;
             bool _locked = false;  ///< as the inspector draws the cards of a locked node
+            int _idStack = 0;      ///< what the card is drawn under, as another node's cards are
             bool _changed = false;
             bool _removed = false;
             bool _applied = false;
@@ -360,6 +363,21 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find("ScriptComponent (scripts/walk.luau)###card"), nullptr);
         EXPECT_NE(Find(kBodyButton), nullptr) << "the card stays open";
+    }
+
+    TEST_F(ComponentCardTest, ACardOpenedForOneComponentIsOpenForTheSameTypeElsewhereAndNoOther) {
+        Click(kHeader);
+        ASSERT_NE(Find(kBodyButton), nullptr);
+
+        _component = New<TransformComponent>();
+        _idStack = 1;
+        Settle();
+        EXPECT_NE(Find(kBodyButton), nullptr);
+
+        _component = New<QuadRendererComponent>();
+        Settle();
+        EXPECT_NE(Find("QuadRendererComponent##card"), nullptr);
+        EXPECT_EQ(Find(kBodyButton), nullptr);
     }
 
     TEST_F(ComponentCardTest, MoveIsAnsweredWithThePlaceOfTheNeighbourOfTheSameType) {

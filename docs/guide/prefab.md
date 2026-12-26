@@ -202,7 +202,7 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-prefab
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
+Press the **Scene** tab at the left edge to open the Scene Editor, open `Root` in its hierarchy and select `BadgeThree`. The inspector stands under the hierarchy. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
 
 <!-- illustration: the lines of the section for `BadgeThree` of the example, each row after its revert button -->
 ```text
@@ -485,7 +485,7 @@ The replacement is one step of the undo history. **Undo** gives you the original
 
 Some nodes cannot become a file, and the menu item says why: the root of the scene, a node the engine made at run time, a locked node, and a node that is an instance or lies inside one. An instance already has a file: change that file with **Apply to prefab**. A node whose children the file could not say as written is refused too, instead of being saved as something else.
 
-The other way round, drag the node file from the Asset Browser onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
+The other way round, drag the node file from the Files panel onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
 
 ## Where the file is found
 

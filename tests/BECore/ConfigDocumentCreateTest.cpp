@@ -1,4 +1,4 @@
-// `doc_open {create}` for the files of the Config Editor's source: a bindings document, a config of a type this program knows and a document of a
+// `doc_open {create}` for the files of the configs' source: a bindings document, a config of a type this program knows and a document of a
 // content root.
 
 #include <BECore/Bindings/BindingsLibrary.h>
@@ -77,7 +77,7 @@ namespace BECore::Tests {
         }
     }
 
-    /// The Config Editor's source over a content root of the test's own, in a temporary folder
+    /// The configs' source over a content root of the test's own, in a temporary folder
     class ContentDocumentCreateTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -98,7 +98,7 @@ namespace BECore::Tests {
             _root.types.push_back(ContentRootFolderOf<RootEditorTestData::EdGemDoc>("gems"));
             _roots.Register(_root);
             _store.UseConfigManager(&_manager);
-            _source = MakeUnique<ConfigDocumentSource>(_store, [] {});
+            _source = MakeUnique<ConfigDocumentSource>(_store);
             _handle = _documents.Add(*_source);
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
         }

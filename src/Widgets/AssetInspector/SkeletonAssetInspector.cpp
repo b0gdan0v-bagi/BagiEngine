@@ -58,7 +58,7 @@ namespace BECore {
     }
 
     void SkeletonAssetInspector::DrawSummary(const SkeletonData& data, Optional<uint32_t> clip) {
-        ImGui::Text("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
+        ImGui::TextWrapped("Bones: %zu   Slots: %zu   Skins: %zu   Clips: %zu", data.bones.size(), data.slots.size(), data.skins.size(), data.clips.size());
         if (clip) {
             ImGui::Text("Events of the clip: %zu", data.clips[*clip].events.size());
         }
@@ -82,7 +82,7 @@ namespace BECore {
     }
 
     void SkeletonAssetInspector::DrawClips(const SkeletonData& data) {
-        ImGui::SeparatorText("Animation");
+        SectionTitle("Animation");
         if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Setup pose", !selected)) {
@@ -125,7 +125,7 @@ namespace BECore {
         if (data.skins.size() < 2) {
             return;
         }
-        ImGui::SeparatorText("Skins");
+        SectionTitle("Skins");
         if (BeginAssetList("##skins", kSkinsHeightLines)) {
             for (uint32_t i = 0; i < data.skins.size(); ++i) {
                 const StringView name = data.skins[i].name.ToStringView();
@@ -149,7 +149,7 @@ namespace BECore {
         if (_preview.GetPassedCount() == 0) {
             return;
         }
-        ImGui::SeparatorText("Events passed");
+        SectionTitle("Events passed");
         if (BeginAssetList("##events", kEventsHeightLines)) {
             for (size_t i = 0; i < _preview.GetPassedCount(); ++i) {
                 const SkeletonPreview::PassedEvent& event = _preview.GetPassed(i);

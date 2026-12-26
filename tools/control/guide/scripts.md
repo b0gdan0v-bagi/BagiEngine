@@ -570,6 +570,7 @@ Keep it as a file and give it to a node: `script_write(path="assets/scripts/look
 
 - No `dt`: the value is a distance, not a speed. Read it in `update`; `fixedUpdate` can run twice a frame and would turn twice.
 - `input:captureCursor()` hides and locks the cursor, `input:releaseCursor()` gives it back. A pause only suspends the capture.
+- On a phone these axes move by a finger dragged over a look area of a canvas (`UITouchLookComponent`; topic `content`, "Touch controls"), with the same script.
 - Release before you show a menu: while captured, a click hits no element, and a modal canvas swallows it.
 - In the editor a click on the Viewport captures and Escape releases; in a browser it takes a click. With no capture the mouse still turns (drag to look).
 

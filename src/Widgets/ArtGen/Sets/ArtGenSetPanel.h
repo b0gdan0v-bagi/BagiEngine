@@ -47,12 +47,12 @@ namespace BECore {
     /// after the remove button) is less than the two
     [[nodiscard]] ArtGenRowWidths ArtGenRowFieldWidths(float available, float fontSize);
 
-    /// The line under the subject rows: what Queue will send as the set's reference (`ArtGenSlotToSend`), or that none goes and whose
-    /// reference applies instead. Written into @p out, so the frame builds no string
-    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, bool makesImages, bool takesWeight, char* out, size_t size);
+    /// The line under the subject rows: what Queue will send as the set's reference (`ArtGenSlotToSend`), or that none goes and what the
+    /// jobs are made from instead. Written into @p out, so the frame builds no string
+    void FormatArtGenQueueReference(const Optional<ArtGenReference>& slot, StringView kind, bool takesWeight, char* out, size_t size);
 
     /// `<file name> (<mode>, weight <w>)` of @p reference, the weight being the mode's default when the reference names none and left out
-    /// for a provider without weights (@p takesWeight); `+<n> more` follows the file name when it has further pictures
+    /// for a `source` picture and for a provider without weights (@p takesWeight); `+<n> more` follows the file name when it has further pictures
     void FormatArtGenReferenceSummary(const ArtGenReference& reference, bool takesWeight, char* out, size_t size);
 
     /// Why no waiting job of @p set can start, for the selected set: no service, or the state and reason of its preset's provider. False (and
@@ -60,11 +60,11 @@ namespace BECore {
     bool FormatArtGenSetWait(const ArtGenSession& session, const ArtGenSet& set, char* out, size_t size);
 
     /// What the Set tab shares with the Generate tab: the preset it queues with (by name when saved and unchanged, else as a draft, as Generate
-    /// decides), whether it makes images (the slot goes only with those) and whether its provider takes a reference weight. The count and
+    /// decides), what it makes (`ArtGenSlotToSend` sends the slot by it) and whether its provider takes a reference weight. The count and
     /// seed are the Set tab's own
     struct ArtGenSetPanelForm {
         const ArtGenPresetForm& preset;
-        bool makesImages = true;
+        StringView kind = kKindImage;
         bool takesWeight = true;
     };
 

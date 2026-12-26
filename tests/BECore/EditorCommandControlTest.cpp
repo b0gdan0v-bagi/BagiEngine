@@ -109,7 +109,7 @@ namespace BECore::Tests {
         class EditorCommandControlTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; }, [this] { return drawn; });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -166,10 +166,29 @@ namespace BECore::Tests {
             ControlService service;
             Vector<EditorCommand> rows;
             Vector<String> unsaved;
+            bool drawn = true;  // the editor has drawn its first frame
             int64_t lastId = 0;
         };
 
     }  // namespace
+
+    TEST_F(EditorCommandControlTest, ACommandThatArrivesBeforeTheFirstFrameRunsAfterIt) {
+        CommandRecorder recorder;
+        drawn = false;
+        ControlReply reply;
+        service.Post(MakeRequestText(++lastId, "editor_command", R"({"id":"view.poolStrings"})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        service.EndFrame();
+        service.EndFrame();
+        EXPECT_TRUE(recorder.ids.empty()) << "the panels are not set yet";
+
+        drawn = true;
+        service.EndFrame();
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids.front(), kOpener);
+        service.EndFrame();
+        EXPECT_TRUE(reply.IsOk()) << reply.Text().data();
+    }
 
     TEST_F(EditorCommandControlTest, GroupsCountTheRowsAnAgentMayRun) {
         const ControlReply reply = List();
@@ -408,8 +427,17 @@ namespace BECore::Tests {
         const ControlReply info = List(R"({"id":"view.generate"})");
         EXPECT_EQ(BoolOf(info.Result(), "available"), false);
         EXPECT_EQ(BoolOf(info.Result(), "enabled"), false);
-        EXPECT_EQ(Run(R"({"id":"view.generate"})").ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        const Optional<StringView> reason = FindEditorCommandUnavailableReason("view.generate");
+        ASSERT_TRUE(reason);
+        EXPECT_EQ(StringOf(info.Result(), "unavailable"), String(*reason));
+        const ControlReply refused = Run(R"({"id":"view.generate"})");
+        EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        EXPECT_NE(refused.ErrorMessage().find(String(*reason)), String::npos) << refused.ErrorMessage().c_str();
         EXPECT_TRUE(recorder.ids.empty());
+
+        const ControlReply offered = List(R"({"id":"scene.save"})");
+        EXPECT_EQ(BoolOf(offered.Result(), "available"), true);
+        EXPECT_EQ(offered.Text().find("\"unavailable\""), StringView::npos) << offered.Text().data();
     }
 
     TEST_F(EditorCommandControlTest, AButtonOfAClosedPanelIsRefusedWithTheCommandThatOpensIt) {

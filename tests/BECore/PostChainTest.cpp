@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/Render3D/SceneDepth.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordedRenderTarget.h>
 #include <Common/RecordingGpuDevice.h>
@@ -51,6 +52,54 @@ namespace BECore::Tests {
             settings.ldr.fxaa = fxaa;
             settings.ldr.vignette.strength = vignetteStrength;
             return settings;
+        }
+
+        PostSettings WithDepthOfField(Tonemap tonemap, float aperture = 1.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.depthOfField.aperture = aperture;
+            return settings;
+        }
+
+        PostSettings WithMotionBlur(Tonemap tonemap, float strength = 1.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.motionBlur.strength = strength;
+            return settings;
+        }
+
+        /// A target of the picture's size that a pass wrote, as the MotionPass leaves its own
+        IntrusivePtr<IRenderTarget> WrittenTarget(Fixture& fixture) {
+            IntrusivePtr<IRenderTarget> target = fixture.renderer.CreateColorTarget(kWidth, kHeight, ColorFormat::Rgba16Float);
+            PassDesc pass;
+            pass.target = target.Get();
+            fixture.device->BeginPass(pass);
+            fixture.device->EndPass();
+            return target;
+        }
+
+        /// What Renderer3D hands Resolve() of the depth its lit pass wrote
+        struct DepthFixture {
+            explicit DepthFixture(RecordingGpuDevice& device) : texture(device.CreateDepthTexture(kWidth, kHeight)) {
+                PassDesc pass;
+                pass.colorAttachment = false;
+                pass.depth = PassDepth{texture.Get(), PassLoadOp::Clear, 1.0f};
+                device.BeginPass(pass);
+                device.EndPass();
+            }
+
+            [[nodiscard]] SceneDepth Depth() const {
+                return SceneDepth{texture.Get(), 0.1f, 100.0f, 0.5f, static_cast<float>(kWidth) / static_cast<float>(kHeight)};
+            }
+
+            IntrusivePtr<IGpuDepthTexture> texture;
+        };
+
+        /// The shaders of the draws from @p first on, in order
+        Vector<PoolString> ShadersFrom(const Vector<RecordedDraw>& draws, size_t first) {
+            Vector<PoolString> shaders;
+            for (size_t i = first; i < draws.size(); ++i) {
+                shaders.push_back(draws[i].pipeline->GetDesc().shader);
+            }
+            return shaders;
         }
 
         constexpr uint8_t kOutputClearRed = 77;
@@ -406,6 +455,151 @@ namespace BECore::Tests {
         EXPECT_EQ(fixture.device->CommandsOf(GpuCommandKind::BeginPass).back()->pass.target, fixture.output.Get());
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "LDR"}), 1u);
+    }
+
+    TEST(PostChainTest, ADepthOfFieldThatIsOffRecordsTheCommandsOfTheTonemapAloneAndKeepsNothing) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        PostSettings settings = WithDepthOfField(Tonemap::Aces, 0.0f);
+        settings.depthOfField.focusDistance = 3.0f;  // every other value is set, only the aperture is 0
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, settings));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene);
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 1u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 1u);
+    }
+
+    TEST(PostChainTest, TheDepthOfFieldIsRecordedBeforeTheBloomAndTheBloomBeforeTheTonemap) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        PostSettings settings = WithDepthOfField(Tonemap::Aces);
+        settings.bloom.strength = 1.0f;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, settings));
+        fixture.DrawIntoTarget();
+        const size_t first = fixture.device->draws.size();
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const Vector<PoolString> shaders = ShadersFrom(fixture.device->draws, first);
+        ASSERT_GT(shaders.size(), 5u);
+        EXPECT_EQ(shaders[0], ShaderIds::depthOfFieldPrefilter);
+        EXPECT_EQ(shaders[3], ShaderIds::depthOfFieldComposite);
+        EXPECT_EQ(shaders[4], ShaderIds::bloomThreshold);
+        EXPECT_EQ(shaders.back(), ShaderIds::tonemapAces);
+    }
+
+    TEST(PostChainTest, WithoutADepthOrUnderAViewNoDepthOfFieldIsRecorded) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithDepthOfField(Tonemap::Aces)));
+        fixture.DrawIntoTarget();
+        size_t first = fixture.device->draws.size();
+        fixture.chain.Resolve(*fixture.device, PassDesc{});
+        EXPECT_EQ(ShadersFrom(fixture.device->draws, first), (Vector<PoolString>{ShaderIds::tonemapAces}));
+
+        PostSettings viewed = WithDepthOfField(Tonemap::Aces);
+        viewed.view = PostView::Depth;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, viewed));
+        fixture.DrawIntoTarget();
+        first = fixture.device->draws.size();
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene);
+        EXPECT_EQ(ShadersFrom(fixture.device->draws, first), (Vector<PoolString>{ShaderIds::sceneDepthView}));
+    }
+
+    TEST(PostChainTest, TheMotionBlurFollowsTheAntiAliasingAndTheDepthOfFieldAndTheBloomAndTheTonemapReadWhatItWrote) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const DepthFixture previousDepth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        const IntrusivePtr<IRenderTarget> motion = WrittenTarget(fixture);
+        PostSettings settings = WithMotionBlur(Tonemap::Aces);
+        settings.depthOfField.aperture = 1.0f;
+        settings.bloom.strength = 1.0f;
+        settings.taa.enabled = true;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, settings));
+        EXPECT_TRUE(fixture.chain.MotionBlurActive());
+        fixture.DrawIntoTarget();
+        fixture.chain.AdvanceTemporal(TemporalStep::Drop, Vec2{}, false);
+        const TemporalInput history{previousDepth.texture.Get(), Mat4::Identity(), 0.1f, 100.0f};
+        const size_t first = fixture.device->draws.size();
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene, motion.Get(), &history);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const Vector<PoolString> shaders = ShadersFrom(fixture.device->draws, first);
+        ASSERT_GT(shaders.size(), 11u);
+        EXPECT_EQ(shaders[0], ShaderIds::temporalResolve);
+        EXPECT_EQ(shaders[2], ShaderIds::depthOfFieldPrefilter);
+        EXPECT_EQ(shaders[5], ShaderIds::depthOfFieldComposite);
+        EXPECT_EQ(shaders[6], ShaderIds::motionBlurTileX);
+        EXPECT_EQ(shaders[9], ShaderIds::motionBlurGather);
+        EXPECT_EQ(shaders[10], ShaderIds::bloomThreshold);
+        const Vector<RecordedDraw>& draws = fixture.device->draws;
+        EXPECT_EQ(draws[first + 9].targetTextures[0], &fixture.chain.ColorTarget());
+        const IRenderTarget* const blurred = draws[first + 10].targetTextures[0];
+        EXPECT_NE(blurred, &fixture.chain.ColorTarget());
+        EXPECT_EQ(draws.back().targetTextures[0], blurred);
+    }
+
+    TEST(PostChainTest, AMotionBlurThatIsOffOrUnderAViewKeepsNothingAndRecordsTheCommandsWithoutIt) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        const IntrusivePtr<IRenderTarget> motion = WrittenTarget(fixture);
+        const uint32_t targets = fixture.renderer.colorTargetsMade;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithMotionBlur(Tonemap::Aces, 0.0f)));
+        EXPECT_FALSE(fixture.chain.MotionBlurActive());
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene, motion.Get());
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 1u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, targets + 1);
+
+        PostSettings viewed = WithMotionBlur(Tonemap::Aces);
+        viewed.view = PostView::Depth;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, viewed));
+        EXPECT_FALSE(fixture.chain.MotionBlurActive());
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, targets + 1);
+    }
+
+    TEST(PostChainTest, WithoutMotionVectorsOrWithARefusedPipelineThePictureIsSharpAndTheRefusalWarnsOnce) {
+        Fixture fixture;
+        const DepthFixture depth(*fixture.device);
+        const SceneDepth scene = depth.Depth();
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithMotionBlur(Tonemap::Aces)));
+        fixture.DrawIntoTarget();
+        size_t first = fixture.device->draws.size();
+        fixture.chain.Resolve(*fixture.device, PassDesc{}, &scene);
+        EXPECT_EQ(ShadersFrom(fixture.device->draws, first), (Vector<PoolString>{ShaderIds::tonemapAces}));
+
+        Fixture refused;
+        refused.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == ShaderIds::motionBlurGather; };
+        const DepthFixture refusedDepth(*refused.device);
+        const SceneDepth refusedScene = refusedDepth.Depth();
+        const IntrusivePtr<IRenderTarget> motion = WrittenTarget(refused);
+        LogRecorder log;
+        for (int frame = 0; frame < 2; ++frame) {
+            ASSERT_TRUE(refused.chain.Prepare(refused.renderer, *refused.device, kWidth, kHeight, WithMotionBlur(Tonemap::Aces)));
+            EXPECT_FALSE(refused.chain.MotionBlurActive());
+            refused.DrawIntoTarget();
+            first = refused.device->draws.size();
+            refused.chain.Resolve(*refused.device, PassDesc{}, &refusedScene, motion.Get());
+            EXPECT_EQ(ShadersFrom(refused.device->draws, first), (Vector<PoolString>{ShaderIds::tonemapAces}));
+            EXPECT_EQ(refused.device->draws.back().targetTextures[0], &refused.chain.ColorTarget());
+        }
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "motion blur"}), 1u);
     }
 
 }  // namespace BECore::Tests
