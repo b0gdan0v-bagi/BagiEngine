@@ -81,8 +81,8 @@ namespace BECore {
 
         /// Where the parts go over a canvas resolved as @p canvas on an output of @p outputSize pixels, with the sizes of the fields; the answer is in output pixels
         BE_CPP_ONLY("a call carries no TutorialOverlayLayout")
-        [[nodiscard]] TutorialOverlayLayout
-            LayOut(const UICanvasResolved& canvas, const Vec2& outputSize, const Optional<Rect>& target, bool targetWritten, bool dim, TutorialPlateSide plateSide) const;
+        [[nodiscard]] TutorialOverlayLayout LayOut(const UICanvasResolved& canvas, const Vec2& outputSize, const Optional<Rect>& target, bool targetWritten, bool dim,
+                                                   TutorialPlateSide plateSide) const;
 
         /// The plate of @p layout in the units of the canvas: the rect of the region `TutorialOverlayNames::plateRegion`
         [[nodiscard]] static Rect GetPlateRegion(const UICanvasResolved& canvas, const TutorialOverlayLayout& layout);

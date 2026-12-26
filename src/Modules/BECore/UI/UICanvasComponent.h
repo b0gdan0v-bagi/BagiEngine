@@ -164,7 +164,7 @@ namespace BECore {
         }
 
         /// Lays the canvas out for an output of this size now, as the next draw would. Draw() does it itself; this is for a caller that needs the rects before one
-        BE_CPP_ONLY("tools and tests: the rects before a draw") void UpdateLayout(float outputWidth, float outputHeight);
+        BE_CPP_ONLY("engine: the draw and the tutorial overlay") void UpdateLayout(float outputWidth, float outputHeight);
 
         /**
          * @brief Lays the canvas out for @p context, calls @p visit while it stands so, and gives the live layout back (`UICanvasLayout::Probe`): for a check that must not depend on the window.
@@ -179,10 +179,10 @@ namespace BECore {
         BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] Vector<UILayoutIssue> ValidateLayout() const;
 
         /// The settings and the density the live layout is checked with
-        BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
+        BE_CPP_ONLY("engine: content_validate takes them") [[nodiscard]] UILayoutValidatorOptions MakeValidatorOptions() const;
 
         /// ValidateLayout() with what the named states add (`UICanvasLayout::ValidateStates`): it lays the canvas out again, which may bind the items of a list anew
-        BE_CPP_ONLY("tools and tests: the layout validator") [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
+        BE_CPP_ONLY("engine: content_validate and the UI control methods") [[nodiscard]] Vector<UILayoutIssue> ValidateLayoutStates();
 
         /// How many times the draw list was made: a steady canvas makes it once, a tree edit with `Invalidate()` once more (tests read it)
         BE_CPP_ONLY("tools and tests: the count of draw list builds") [[nodiscard]] uint32_t GetDrawListBuilds() const {
@@ -191,7 +191,7 @@ namespace BECore {
 
         /// The window metrics of the last layout and the counter that moves exactly when its `UILayoutContext` changes (the first layout counts): the `window` level of a game's
         /// `Context` (`UIAmbient::Fill`). A steady frame touches neither
-        BE_CPP_ONLY("a call carries no UIWindowView") [[nodiscard]] const UIWindowView& GetWindowView() const {
+        BE_CPP_ONLY("engine: UIAmbient::Fill takes it") [[nodiscard]] const UIWindowView& GetWindowView() const {
             return _windowView;
         }
         BE_CPP_ONLY("engine: UIAmbient::Fill takes it") [[nodiscard]] const uint64_t& GetWindowVersion() const {
