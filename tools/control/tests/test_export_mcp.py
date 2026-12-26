@@ -146,7 +146,7 @@ def test_the_changes_tools_are_in_the_table_and_open_no_edit_group():
     tools = {tool["name"]: tool for tool in table()["tools"]}
     for name in CHANGE_TOOLS:
         assert tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and tools[name]["endsGroup"], name
-    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["id", "action"]
+    assert tools["editor_change_settle"]["inputSchema"]["required"] == ["action"]
     assert tools["editor_change_settle"]["inputSchema"]["properties"]["action"]["enum"] == ["keep", "revert"]
     assert "required" not in tools["editor_changes"]["inputSchema"]
 

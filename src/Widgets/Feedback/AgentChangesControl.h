@@ -94,6 +94,15 @@ namespace BECore {
         BE_REFLECT_FIELD TextView id;
     };
 
+    /// `editor_change_settle` with `all`
+    struct AgentChangesKeptAnswer {
+        BE_CLASS(AgentChangesKeptAnswer)
+
+        BE_REFLECT_FIELD TextView action;
+        /// The cards and file rows kept
+        BE_REFLECT_FIELD uint64_t kept = 0;
+    };
+
     /**
      * @brief Registers `editor_changes` and `editor_change_settle` over @p changes on @p service (`.claude/rules/control-editor-api.md`)
      *

@@ -426,7 +426,7 @@ What agents changed that nobody has kept or reverted, the list the person sees: 
 ## editor_change_settle
 <!-- keywords: editor_change_settle, keep a change, revert a change, take back, accept changes -->
 
-Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `revert`.
+Settles one group or file row of `editor_changes`: `{id, action}`, `keep` or `revert`. `{action: "keep", all: true}` with no `id` keeps every group and file row, those past the list's limits too, and answers `{action, kept}`.
 
 - `keep` takes the row off the list; its steps stay, and no Revert passes them. `revert` undoes the group, which `redo` brings back.
 - `revert` takes the newest group of its history alone, and none of the scene during a Play or while an edit group is open (`edit_open`). `revert_blocked` says why; `unknown_change` is an id that is no longer listed.

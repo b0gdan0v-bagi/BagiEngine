@@ -202,6 +202,32 @@ namespace BECore::Tests {
         EXPECT_EQ(MemberOf(List().Result(), "files").Size(), 0u);
     }
 
+    TEST_F(AgentChangesControlTest, KeepWithAllKeepsWhatTheListLeftOutTooAndSaysHowMany) {
+        for (size_t i = 0; i < kMaxChangeGroups + 1; ++i) {
+            Layer("tool", "Board", static_cast<int32_t>(i) + 1);
+            Layer("editor", "Cell", static_cast<int32_t>(i) + 1);
+        }
+        MakeFile("assets/shapes/made.png");
+
+        const ControlReply kept = CallControlText(_service, 3, "editor_change_settle", R"({"action":"keep","all":true})");
+        ASSERT_TRUE(kept.IsOk()) << kept.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(kept.Result(), "kept"), static_cast<int64_t>(kMaxChangeGroups) + 2);
+        EXPECT_EQ(IntOf(List().Result(), "total"), 0);
+        EXPECT_EQ(MemberOf(List().Result(), "files").Size(), 0u);
+        EXPECT_EQ(Node("Board").GetLayer(), static_cast<int32_t>(kMaxChangeGroups) + 1) << "a kept step stays";
+    }
+
+    TEST_F(AgentChangesControlTest, AllRefusesAnIdARevertAndAValueThatIsNoBoolean) {
+        Layer("tool", "Board", 1);
+        const String card = CardId(0);
+
+        for (const String& params :
+             {String(R"({"action":"revert","all":true})"), Format(R"({{"id":"{}","action":"keep","all":true}})", card), String(R"({"action":"keep","all":1})"), String(R"({"all":true})")}) {
+            EXPECT_EQ(CallControlText(_service, 3, "editor_change_settle", params).ErrorCode(), "invalid_params") << params.c_str();
+        }
+        EXPECT_EQ(MemberOf(List().Result(), "groups").Size(), 1u);
+    }
+
     TEST_F(AgentChangesControlTest, ACallThatNamesNoActionOfTheListIsInvalid) {
         Layer("tool", "Board", 1);
         const String card = CardId(0);

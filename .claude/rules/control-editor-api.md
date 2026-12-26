@@ -100,6 +100,7 @@ Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/AgentChangesControl.{h
 
 - **`editor_changes {}`** to `{files: [{author, id, path}], groups: [{author, document?, id, revert: {possible, why?}, rows: [{action, after?, before?, component?, componentIndex?, cut?, field?, label?, node?}], total, warnings}], total, truncated?}`. `groups` are newest first; `document` is absent for the scene's card; `before` and `after` are there for a write of one value. At most `kMaxChangeGroups` cards, `kMaxChangeRows` rows of each (`total` of a card counts all) and `kMaxChangeFiles` file rows. A read: described as quiet.
 - **`editor_change_settle {id, action}`** to `{action, id}`, `action` `keep` or `revert`. An id is of a card or of a file row and names it as it was read: a card that grew is another id.
+- **`editor_change_settle {action: "keep", all: true}`** to `{action, kept}`: every card and file row, past the caps of the list too. `all` with `id` or with `revert` is `invalid_params`.
 - **Errors:** `invalid_params`; `unknown_change` (no card or file row has the id now); `edit_open` for a revert of the scene's card while an edit group is open, its owner's too, as `undo`; `revert_blocked` for every other refusal, the message the sentence the card shows (a newer step on top, a Play, another scene, a remote program, a file row, a history that did not take it).
 
 ## What an agent may run

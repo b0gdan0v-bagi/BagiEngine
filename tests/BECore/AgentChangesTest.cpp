@@ -615,6 +615,23 @@ namespace BECore::Tests {
         EXPECT_EQ(files(), 0u);
     }
 
+    TEST_F(AgentChangesTest, KeepAllKeepsSceneCardsADocumentsCardAndTheFileRows) {
+        _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches(), [] { return String("config/Scenes.xml"); }});
+        AddDocument();
+        Client("doc_set", R"({"document":"config:App","path":"i32","value":5})");
+        MoveBoard("tool", 5.0f);
+        MoveBoard("editor", 6.0f);
+        Layer("tool", "Cell", 4);
+        Touch("assets/made.png", ControlFileChange::PastUndo);
+
+        EXPECT_EQ(_changes.KeepAll(), 4u);
+
+        _changes.Update();
+        EXPECT_FALSE(_changes.HasPending());
+        EXPECT_EQ(_changes.CountChangedFiles(), 0u);
+        EXPECT_EQ(_changes.KeepAll(), 0u);
+    }
+
     TEST_F(AgentChangesTest, ASaveAsksForNoDecisionOfItsOwn) {
         _changes.Connect({&_history, [this] { return _active; }, &_documents, &_service.FileTouches(), [] { return String("config/Scenes.xml"); }});
         AddDocument();

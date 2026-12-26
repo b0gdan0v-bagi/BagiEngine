@@ -181,6 +181,9 @@ namespace BECore {
             return _revision;
         }
 
+        /// Keep() and KeepFile() of everything GetGroups() and GetFiles() hold, past the caps of `editor_changes` too; answers how many were kept
+        size_t KeepAll();
+
         /// Marks the steps of the card kept and dismisses the marks of its fields (TouchHighlights); false for a card that is not there as it was read
         bool Keep(AgentChangeId id);
 

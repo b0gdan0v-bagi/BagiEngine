@@ -164,7 +164,29 @@ namespace BECore::Tests {
             AgentChangesView _view;
         };
 
+        /// A width of one unit a byte
+        float Bytes(StringView text) {
+            return static_cast<float>(text.size());
+        }
+
     }  // namespace
+
+    TEST(ShortenPathMiddleTest, ALongPathKeepsItsNameAndTheStartThereIsRoomFor) {
+        Array<char, 128> buffer;
+        const Span<char> out{buffer.data(), buffer.size()};
+
+        EXPECT_EQ(ShortenPathMiddle("assets/a.png", 12.0f, out, Bytes), "assets/a.png");
+        EXPECT_EQ(ShortenPathMiddle("assets/models/trees/oak.glb", 20.0f, out, Bytes), "assets/mo.../oak.glb");
+        EXPECT_EQ(ShortenPathMiddle("assets/models/trees/oak.glb", 7.0f, out, Bytes), "....glb") << "not the name fits: its end does";
+    }
+
+    TEST(ShortenPathMiddleTest, ACutFallsBetweenCodePoints) {
+        Array<char, 128> buffer;
+        const Span<char> out{buffer.data(), buffer.size()};
+
+        // Two bytes a letter
+        EXPECT_EQ(ShortenPathMiddle("\u0430\u0431\u0432\u0433/\u0434.png", 13.0f, out, Bytes), "\u0430.../\u0434.png");
+    }
 
     TEST_F(AgentChangesViewTest, NothingIsDrawnWithNothingPending) {
         Layer("editor", "Board", 1);
@@ -218,6 +240,21 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Keep"));
 
         EXPECT_FALSE(Changes().HasPending());
+    }
+
+    TEST_F(AgentChangesViewTest, KeepAllIsThereForMoreThanOneThingAndKeepsEveryCardAndFile) {
+        Layer("first", "Board", 1);
+        Settle();
+        EXPECT_EQ(Find("Keep all"), nullptr);
+        Layer("second", "Cell", 2);
+        MakeFile("assets/made.png");
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(Click("Keep all"));
+
+        EXPECT_FALSE(Changes().HasPending());
+        EXPECT_EQ(Node("Board").GetLayer(), 1);
+        EXPECT_EQ(Node("Cell").GetLayer(), 2);
     }
 
     TEST_F(AgentChangesViewTest, ASteadyFrameWithCardsAllocatesNothing) {

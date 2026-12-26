@@ -707,6 +707,29 @@ namespace BECore {
         return listed && _touches->Settle(id);
     }
 
+    size_t AgentChanges::KeepAll() {
+        Update();
+        // Each is tried once, so one that is not taken cannot hold the loop. The ids are read ahead: a keep reads the lists anew
+        Vector<AgentChangeId> cards;
+        cards.reserve(_groups.size());
+        for (const AgentChangeGroup& group : _groups) {
+            cards.push_back(group.id);
+        }
+        Vector<uint64_t> files;
+        files.reserve(_files.size());
+        for (const AgentFileChange& file : _files) {
+            files.push_back(file.id);
+        }
+        size_t kept = 0;
+        for (const AgentChangeId card : cards) {
+            kept += Keep(card) ? 1 : 0;
+        }
+        for (const uint64_t file : files) {
+            kept += KeepFile(file) ? 1 : 0;
+        }
+        return kept;
+    }
+
     AgentSettleResult AgentChanges::Revert(AgentChangeId id) {
         Update();
         const AgentChangeGroup* const group = Find(id);

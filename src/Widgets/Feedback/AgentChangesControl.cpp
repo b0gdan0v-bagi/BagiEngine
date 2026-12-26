@@ -126,7 +126,32 @@ namespace BECore {
             return true;
         }
 
+        void HandleKeepAll(ControlCall& call, AgentChanges& changes) {
+            const std::expected<String, ControlError> action = RequireParamString(call.Params(), "action");
+            if (!action) {
+                call.Fail(action.error());
+                return;
+            }
+            if (FindParam(call.Params(), "id") || StringView(*action) != kKeep) {
+                call.Fail(ControlErrors::kInvalidParams, "'all' goes with \"keep\" alone and takes no 'id'");
+                return;
+            }
+            AgentChangesKeptAnswer answer;
+            answer.action = TextView(kKeep);
+            answer.kept = changes.KeepAll();
+            call.ReplyObject(answer);
+        }
+
         void HandleSettle(ControlCall& call, AgentChanges& changes) {
+            const Optional<bool> all = GetParamBool(call.Params(), "all");
+            if (!all && FindParam(call.Params(), "all")) {
+                call.Fail(ControlErrors::kInvalidParams, "'all' has to be a boolean");
+                return;
+            }
+            if (all.value_or(false)) {
+                HandleKeepAll(call, changes);
+                return;
+            }
             const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
             if (!id) {
                 call.Fail(id.error());
@@ -184,8 +209,11 @@ namespace BECore {
                                              "and the files an agent made or deleted",
                                              {},
                                              /*quiet=*/true});
-        service.DescribeMethod(kSettleMethod, {"Keeps or reverts one card or file row of editor_changes. A revert takes only the newest card of a history; a file row can only be kept",
-                                               {{"id", "string", true, "The id of a card or a file row"}, {"action", "string", true, "keep or revert"}}});
+        service.DescribeMethod(kSettleMethod,
+                               {"Keeps or reverts one card or file row of editor_changes, or with all keeps every one. A revert takes only the newest card of a history; a file row can only be kept",
+                                {{"id", "string", false, "The id of a card or a file row; left out with all"},
+                                 {"action", "string", true, "keep or revert"},
+                                 {"all", "boolean", false, "Every card and file row, with keep alone"}}});
     }
 
     void UnregisterAgentChangesControl(ControlService& service) {

@@ -291,12 +291,12 @@ def make_change_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
         return call("editor_changes", {})
 
     @reports_refusals
-    def editor_change_settle(id: str, action: Literal["keep", "revert"]) -> dict[str, Any]:
-        """Keeps or reverts one group or file row of editor_changes: {id, action}.
+    def editor_change_settle(action: Literal["keep", "revert"], id: str | None = None, all: bool | None = None) -> dict[str, Any]:
+        """Keeps or reverts one group or file row of editor_changes: {id, action}. all with keep and no id keeps every one: {action, kept}.
 
         revert takes the newest group of its history alone, and none of the scene during a Play or an open edit group; a file row is only kept. Revert never takes back a kept group.
         """
-        return call("editor_change_settle", {"id": id, "action": action})
+        return call("editor_change_settle", {key: value for key, value in {"id": id, "action": action, "all": all}.items() if value is not None})
 
     return {"editor_changes": editor_changes, "editor_change_settle": editor_change_settle}
 
