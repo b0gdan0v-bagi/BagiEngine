@@ -23,6 +23,7 @@ namespace BECore {
             writer.Member("joints", counts.joints);
             writer.Member("clips", counts.clips);
             writer.Member("collisionParts", counts.collisionParts);
+            WriteModelLevels(writer, {report.levels.data(), report.levels.size()});
             writer.Key("warnings");
             writer.BeginArray();
             for (const String& warning : report.warnings) {
@@ -32,6 +33,18 @@ namespace BECore {
         }
 
     }  // namespace
+
+    void WriteModelLevels(JsonWriter& writer, Span<const ModelLevel> levels) {
+        writer.Key("levels");
+        writer.BeginArray();
+        for (const ModelLevel& level : levels) {
+            writer.BeginObject();
+            writer.Member("triangles", level.triangles);
+            writer.Member("screenSize", level.screenSize);
+            writer.EndObject();
+        }
+        writer.EndArray();
+    }
 
     ModelCounts CountModel(const ModelData& model) {
         ModelCounts counts;
@@ -107,7 +120,7 @@ namespace BECore {
         if (!model) {
             return std::unexpected(std::move(model.error()));
         }
-        return ModelReport{CountModel(*model), std::move(model->warnings)};
+        return ModelReport{CountModel(*model), CountModelLevels(*model), std::move(model->warnings)};
     }
 
     std::expected<Optional<String>, String> ParseModelCheckArguments(Span<const String> arguments) {

@@ -329,7 +329,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def model_check(source: str) -> dict[str, Any]:
-        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
+        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, levels, warnings}}; imports nothing.
 
         source: the absolute path of the file on this machine, or a virtual path of the app (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
         """

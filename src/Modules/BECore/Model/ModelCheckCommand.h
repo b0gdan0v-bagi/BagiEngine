@@ -7,6 +7,8 @@
 
 namespace BECore {
 
+    class JsonWriter;
+
     /// The exit codes of `<exe> --check-model=<file>`: 0 for a file the engine reads
     inline constexpr int kModelCheckExitRefused = 1;  ///< ImportGlb refused the file
     inline constexpr int kModelCheckExitUsage = 2;    ///< The arguments are wrong or the file cannot be read: there is no verdict
@@ -43,14 +45,18 @@ namespace BECore {
     /// The levels of @p model, level 0 first: one for a model without levels, of screen size 0
     [[nodiscard]] Vector<ModelLevel> CountModelLevels(const ModelData& model);
 
-    /// What the engine makes of a model file it reads: its counts and the warnings the importer raised
+    /// The member `levels` of an answer, `[{"triangles", "screenSize"}]`, written into the object that is open in @p writer
+    void WriteModelLevels(JsonWriter& writer, Span<const ModelLevel> levels);
+
+    /// What the engine makes of a model file it reads: its counts, its levels and the warnings the importer raised
     struct ModelReport {
         ModelCounts counts;
+        Vector<ModelLevel> levels;
         Vector<String> warnings;
     };
 
     /**
-     * @brief The one check of a `.glb` that `--check-model` and the asset import share: ImportGlb over @p bytes, then CountModel
+     * @brief The one check of a `.glb` that `--check-model` and the asset import share: ImportGlb over @p bytes, then CountModel and CountModelLevels
      *
      * The error is the sentence of ImportGlb for a file it refuses. Takes no service, window or GPU.
      */
@@ -67,7 +73,7 @@ namespace BECore {
     /**
      * @brief What ImportGlb makes of the file at @p path, a real path; takes no service, window or GPU
      *
-     * A file it reads is `{"ok":true,...}` with the members of `ModelCounts` and the `warnings`. A refused one is
+     * A file it reads is `{"ok":true,...}` with the members of `ModelCounts`, the `levels` and the `warnings`. A refused one is
      * `{"ok":false,"error":"<the sentence of ImportGlb>"}`. The error is a file that cannot be read.
      */
     std::expected<ModelVerdict, String> CheckModelFile(StringView path);

@@ -35,6 +35,14 @@ namespace BECore {
         inline constexpr StringView kDeleteFailed = "delete_failed";
     }  // namespace AssetFilesControlErrors
 
+    /// One level of detail of a model, level 0 the model itself
+    struct ModelLevelAnswer {
+        BE_CLASS(ModelLevelAnswer)
+
+        BE_REFLECT_FIELD float screenSize = 0.0f;
+        BE_REFLECT_FIELD uint64_t triangles = 0;
+    };
+
     /// What the engine's own import makes of a model: the members of `--check-model`, `warnings` an array of the importer's sentences. The texts are those of the handler's own locals
     struct ModelReportAnswer {
         BE_CLASS(ModelReportAnswer)
@@ -43,6 +51,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t collisionParts = 0;
         BE_REFLECT_FIELD uint64_t images = 0;
         BE_REFLECT_FIELD uint64_t joints = 0;  ///< of the largest skin
+        BE_REFLECT_FIELD ArenaVector<ModelLevelAnswer> levels;
         BE_REFLECT_FIELD uint64_t materials = 0;
         BE_REFLECT_FIELD uint64_t meshes = 0;
         BE_REFLECT_FIELD uint64_t skins = 0;

@@ -104,6 +104,15 @@ namespace BECore {
             return AssetFilesControlErrors::kImportFailed;
         }
 
+        void FillLevels(ArenaVector<ModelLevelAnswer>& answer, Span<const ModelLevel> levels) {
+            answer.reserve(levels.size());
+            for (const ModelLevel& level : levels) {
+                ModelLevelAnswer& added = answer.emplace_back();
+                added.screenSize = level.screenSize;
+                added.triangles = level.triangles;
+            }
+        }
+
         /// The answer for a model the engine read; the texts point into @p report, which must outlive the reply
         [[nodiscard]] ModelReportAnswer MakeModelAnswer(const ModelReport& report) {
             ModelReportAnswer answer;
@@ -111,6 +120,7 @@ namespace BECore {
             answer.collisionParts = report.counts.collisionParts;
             answer.images = report.counts.images;
             answer.joints = report.counts.joints;
+            FillLevels(answer.levels, {report.levels.data(), report.levels.size()});
             answer.materials = report.counts.materials;
             answer.meshes = report.counts.meshes;
             answer.skins = report.counts.skins;

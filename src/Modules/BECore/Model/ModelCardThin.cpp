@@ -4,7 +4,6 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <cmath>
-#include <limits>
 
 namespace BECore {
 
