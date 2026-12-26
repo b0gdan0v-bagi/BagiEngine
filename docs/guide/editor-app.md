@@ -336,7 +336,7 @@ A 3D model can also be made from a picture, such as one you accepted. Pick the p
 
 ### What has arrived
 
-**Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. Your choice stays on this computer. A connected agent can do the same.
+**Assets**, then **Art Inbox**, lists the art that is in your project's `artgen/out` folder, whoever ordered it: your orders that finished while the editor was closed, those another computer made with your token, and an archive of records you unzipped there. Pick an order to see its pictures, hear its sounds or turn its models, then choose, reject or **Accept** one into the project. An order made for another project says so, and is taken from the server only when you press **Get files**. For an order of your server the choice travels both ways: what you choose or reject here is sent to the server, also after you were offline, and what was marked there, on a web page for instance, shows here after **Refresh**. A connected agent can do the same.
 
 ## Update it
 

@@ -7,8 +7,8 @@
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
-#include <Widgets/ArtGen/Inbox/ArtInboxFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <chrono>
 
@@ -86,7 +86,7 @@ namespace BECore {
         /// Two records with the same key are copies of one variant
         String CopyKey(const Record& record, uint64_t fileSize) {
             const Sha256Digest digest = Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(record.bytes.data()), record.bytes.size()));
-            String key = ArtInboxHexOf(digest);
+            String key = ArtGenGpuHexOf(digest);
             key += Format(":{}", fileSize);
             return key;
         }
@@ -124,6 +124,44 @@ namespace BECore {
             return {ArtInboxSource::Computer, String(kComputerTitle)};
         }
 
+        /// The id of the server order whose folder @p folder is; empty for any other folder
+        StringView ServerIdOfFolder(StringView folder) {
+            if (!folder.starts_with(kGpuFolderPrefix)) {
+                return {};
+            }
+            const StringView id = folder.substr(kGpuFolderPrefix.size());
+            return IsArtGenGpuId(id) ? id : StringView();
+        }
+
+        /// Which variant of a set a copy of its files is
+        struct CopyOf {
+            String order;
+            int64_t seed = 0;
+        };
+
+        /// Says @p word of the variant @p seed of @p order in @p mark; a chosen one joins those chosen already
+        void Say(ArtInboxMark& mark, const ArtInboxOrder& order, int64_t seed, ArtInboxChoice word) {
+            // A set row nothing was said of holds the manifest's pick, which the list starts from once something changes it
+            const bool picked = word == ArtInboxChoice::Chosen ? order.setPick.has_value() : order.setPick == seed && word == ArtInboxChoice::None;
+            if (!mark.chosen && picked) {
+                mark.chosen = Vector<int64_t>{*order.setPick};
+            }
+            mark.rejected.erase(std::remove(mark.rejected.begin(), mark.rejected.end(), seed), mark.rejected.end());
+            if (word == ArtInboxChoice::Rejected) {
+                mark.rejected.push_back(seed);
+            }
+            if (word == ArtInboxChoice::Chosen) {
+                if (!mark.chosen) {
+                    mark.chosen.emplace();
+                }
+                if (std::find(mark.chosen->begin(), mark.chosen->end(), seed) == mark.chosen->end()) {
+                    mark.chosen->push_back(seed);
+                }
+            } else if (mark.chosen) {
+                mark.chosen->erase(std::remove(mark.chosen->begin(), mark.chosen->end(), seed), mark.chosen->end());
+            }
+        }
+
         class Collector {
         public:
             /// Adds @p variant to the order of @p folder, @p preset and @p subject; a seed already there stays with the newer one
@@ -154,6 +192,17 @@ namespace BECore {
                 return order;
             }
 
+            /// The variant @p copy names; null when the order holds none of its seed
+            ArtInboxVariant* Find(const CopyOf& copy) {
+                const auto it = _byId.find(copy.order);
+                if (it == _byId.end()) {
+                    return nullptr;
+                }
+                Vector<ArtInboxVariant>& variants = orders[it->second].variants;
+                const auto found = std::find_if(variants.begin(), variants.end(), [&](const ArtInboxVariant& variant) { return variant.seed == copy.seed; });
+                return found != variants.end() ? &*found : nullptr;
+            }
+
             Vector<ArtInboxOrder> orders;
 
         private:
@@ -161,7 +210,7 @@ namespace BECore {
         };
 
         /// The variant of a set's job: its files by the manifest; the record may be missing
-        void AddSetRows(const Path& appRoot, const ArtGenSet& set, Collector& collector, HashSet<String>& copies) {
+        void AddSetRows(const Path& appRoot, const ArtGenSet& set, Collector& collector, HashMap<String, CopyOf>& copies) {
             for (const ArtGenSetJob& job : set.jobs) {
                 const String folder = OutDirOf(StringView(set.name), StringView(job.name));
                 for (const ArtGenSetVariant& entry : job.variants) {
@@ -172,15 +221,15 @@ namespace BECore {
                     }
                     const Path recordPath = AbsoluteInSet(appRoot, StringView(set.name), StringView(entry.provenance));
                     const Optional<Record> record = recordPath.Empty() ? Optional<Record>() : ReadRecord(recordPath);
-                    if (record) {
-                        copies.insert(CopyKey(*record, info->size));
-                    }
                     ArtInboxVariant variant{entry.seed, String(file.View()), record ? String(recordPath.View()) : String(), entry.kind,
                                             record && !record->date.empty() ? record->date : DateOfFile(*info)};
                     ArtInboxOrder& order = collector.Add(StringView(folder), StringView(set.preset), StringView(job.subject), std::move(variant), record);
                     order.set = set.name;
                     order.job = job.name;
                     order.setPick = job.pick;
+                    if (record) {
+                        copies.try_emplace(CopyKey(*record, info->size), CopyOf{order.id, entry.seed});
+                    }
                     if (set.target == ArtGenTarget::Gpu) {
                         order.source = ArtInboxSource::Gpu;
                         order.sourceTitle = String(kGpuTitle);
@@ -194,7 +243,7 @@ namespace BECore {
             Vector<String> records;
             size_t entries = 0;
             const auto listed = WalkDirectory(outRoot.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
-                if (kind == FileKind::File && relative.ends_with(kArtInboxRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
+                if (kind == FileKind::File && relative.ends_with(kArtGenGpuRecordSuffix) && !setFolders.contains(String(FirstName(relative))) &&
                     static_cast<size_t>(std::count(relative.begin(), relative.end(), '/')) < kArtInboxMaxDepth) {
                     records.emplace_back(relative);
                 }
@@ -210,13 +259,13 @@ namespace BECore {
             return records;
         }
 
-        void AddRecord(const Path& outRoot, StringView relative, const HashSet<String>& copies, Collector& collector) {
-            const StringView stem = relative.substr(0, relative.size() - kArtInboxRecordSuffix.size());
+        void AddRecord(const Path& outRoot, StringView relative, const HashMap<String, CopyOf>& copies, Collector& collector) {
+            const StringView stem = relative.substr(0, relative.size() - kArtGenGpuRecordSuffix.size());
             Path file;
             Optional<FileInfo> info;
-            for (const StringView suffix : kArtInboxVariantSuffixes) {
+            for (const StringView suffix : kArtGenGpuVariantSuffixes) {
                 const String name = Format("{}{}", stem, suffix);
-                if (AsciiText::EndsWithIgnoreCase(StringView(name), kArtInboxRawModelSuffix)) {
+                if (AsciiText::EndsWithIgnoreCase(StringView(name), kArtGenGpuRawModelSuffix)) {
                     continue;
                 }
                 file = outRoot / StringView(name);
@@ -231,13 +280,26 @@ namespace BECore {
             }
             const Path recordPath = outRoot / relative;
             const Optional<Record> record = ReadRecord(recordPath);
-            if (!record || copies.contains(CopyKey(*record, info->size))) {
+            if (!record) {
                 return;
             }
             const size_t slash = relative.rfind('/');
             const StringView folder = slash == StringView::npos ? StringView() : relative.substr(0, slash);
-            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtInboxKindOfFile(file.View()).value_or(kKindImage)),
+            const StringView serverId = ServerIdOfFolder(folder);
+            if (const auto copy = copies.find(CopyKey(*record, info->size)); copy != copies.end()) {
+                // Not listed again, but the copy in the order's folder says which file of the server the set's variant is
+                if (ArtInboxVariant* known = serverId.empty() ? nullptr : collector.Find(copy->second); known != nullptr && known->serverId.empty()) {
+                    known->serverId = String(serverId);
+                    known->serverFile = String(file.Filename().View());
+                }
+                return;
+            }
+            ArtInboxVariant variant{record->seed, String(file.View()), String(recordPath.View()), String(ArtGenGpuKindOfFile(file.View()).value_or(kKindImage)),
                                     record->date.empty() ? DateOfFile(*info) : record->date};
+            if (!serverId.empty()) {
+                variant.serverId = String(serverId);
+                variant.serverFile = String(file.Filename().View());
+            }
             collector.Add(folder, StringView(record->preset), StringView(record->subject), std::move(variant), record);
         }
 
@@ -245,7 +307,7 @@ namespace BECore {
 
     Vector<ArtInboxOrder> ScanArtInbox(const Path& appRoot) {
         Collector collector;
-        HashSet<String> copies;
+        HashMap<String, CopyOf> copies;
         HashSet<String> setFolders;
         for (const ArtGenSet& set : LoadSets(appRoot)) {
             setFolders.insert(set.name);
@@ -309,15 +371,41 @@ namespace BECore {
         return mark != nullptr && mark->seen;
     }
 
+    bool ArtInbox::IsChosen(const ArtInboxOrder& order, int64_t seed) const {
+        const ArtInboxMark* mark = _state.Find(StringView(order.id));
+        if (mark != nullptr && mark->IsRejected(seed)) {
+            return false;
+        }
+        if (mark != nullptr && mark->chosen) {
+            return std::find(mark->chosen->begin(), mark->chosen->end(), seed) != mark->chosen->end();
+        }
+        return order.setPick == seed;
+    }
+
     Optional<int64_t> ArtInbox::ChosenOf(const ArtInboxOrder& order) const {
         const ArtInboxMark* mark = _state.Find(StringView(order.id));
-        const Optional<int64_t> chosen = mark != nullptr && mark->chosen ? mark->chosen : order.setPick;
-        return chosen && !IsRejected(StringView(order.id), *chosen) ? chosen : Optional<int64_t>();
+        if (mark != nullptr && mark->chosen) {
+            const auto it = std::find_if(mark->chosen->begin(), mark->chosen->end(), [mark](int64_t seed) { return !mark->IsRejected(seed); });
+            return it != mark->chosen->end() ? Optional<int64_t>(*it) : Optional<int64_t>();
+        }
+        return order.setPick && !IsRejected(StringView(order.id), *order.setPick) ? order.setPick : Optional<int64_t>();
     }
 
     bool ArtInbox::IsRejected(StringView id, int64_t seed) const {
         const ArtInboxMark* mark = _state.Find(id);
         return mark != nullptr && mark->IsRejected(seed);
+    }
+
+    ArtInboxChoice ArtInbox::WordOf(const ArtInboxOrder& order, int64_t seed) const {
+        if (IsRejected(StringView(order.id), seed)) {
+            return ArtInboxChoice::Rejected;
+        }
+        return IsChosen(order, seed) ? ArtInboxChoice::Chosen : ArtInboxChoice::None;
+    }
+
+    ArtInboxChoice ArtInbox::ServerWordOf(StringView id, int64_t seed) const {
+        const ArtInboxMark* mark = _state.Find(id);
+        return mark != nullptr ? mark->ServerWordOf(seed) : ArtInboxChoice::None;
     }
 
     std::expected<void, String> ArtInbox::Save() {
@@ -353,50 +441,62 @@ namespace BECore {
             return std::unexpected(String("a choice names a seed"));
         }
         ArtInboxMark& mark = _state.At(id);
-        const auto unreject = [&mark](int64_t taken) { mark.rejected.erase(std::remove(mark.rejected.begin(), mark.rejected.end(), taken), mark.rejected.end()); };
-        const auto reject = [&mark](int64_t taken) {
-            if (!mark.IsRejected(taken)) {
-                mark.rejected.push_back(taken);
+        if (seed && choice == ArtInboxChoice::Chosen) {
+            mark.chosen = Vector<int64_t>();
+        }
+        if (seed) {
+            Say(mark, *order, *seed, choice);
+        } else if (choice == ArtInboxChoice::Rejected) {
+            for (const ArtInboxVariant& variant : order->variants) {
+                Say(mark, *order, variant.seed, choice);
             }
-            if (mark.chosen == taken) {
-                mark.chosen.reset();
+        } else {
+            mark.rejected.clear();
+            mark.chosen.reset();
+            // An empty list, not an absent one: a set row's pick is marked no longer
+            if (order->setPick) {
+                mark.chosen = Vector<int64_t>();
             }
-        };
-        switch (choice) {
-            case ArtInboxChoice::Chosen:
-                unreject(*seed);
-                mark.chosen = seed;
-                break;
-            case ArtInboxChoice::Rejected:
-                if (seed) {
-                    reject(*seed);
-                } else {
-                    for (const ArtInboxVariant& variant : order->variants) {
-                        reject(variant.seed);
-                    }
-                }
-                break;
-            case ArtInboxChoice::None:
-                if (seed) {
-                    unreject(*seed);
-                    if (mark.chosen == seed) {
-                        mark.chosen.reset();
-                    }
-                } else {
-                    mark.rejected.clear();
-                    mark.chosen.reset();
-                }
-                break;
         }
         return Save();
     }
 
-    std::expected<void, String> ArtInbox::NotePicked(StringView id, int64_t seed) {
-        if (auto unrejected = SetChoice(id, seed, ArtInboxChoice::None); !unrejected) {
-            return unrejected;
+    std::expected<void, String> ArtInbox::ApplyServerChoices(StringView id, const Vector<ArtInboxWord>& here, const Vector<ArtInboxWord>& server) {
+        const ArtInboxOrder* order = Find(id);
+        if (order == nullptr) {
+            return std::unexpected(Format("no order '{}'", id));
         }
-        _state.At(id).chosen.reset();
+        if (here.empty() && server.empty()) {
+            return {};
+        }
+        ArtInboxMark& mark = _state.At(id);
+        for (const ArtInboxWord& word : here) {
+            Say(mark, *order, word.seed, word.choice);
+        }
+        for (const ArtInboxWord& word : server) {
+            mark.SetServerWord(word.seed, word.choice);
+        }
         return Save();
+    }
+
+    std::expected<void, String> ArtInbox::NotePicked(StringView set, StringView job, int64_t seed) {
+        const auto order = std::find_if(_orders.begin(), _orders.end(), [&](const ArtInboxOrder& row) { return StringView(row.set) == set && StringView(row.job) == job; });
+        if (order == _orders.end()) {
+            return {};
+        }
+        const bool moved = order->setPick != seed;
+        order->setPick = seed;
+        const ArtInboxMark* mark = _state.Find(StringView(order->id));
+        if (mark != nullptr && (mark->chosen || mark->IsRejected(seed))) {
+            ArtInboxMark& kept = _state.At(StringView(order->id));
+            kept.chosen.reset();
+            kept.rejected.erase(std::remove(kept.rejected.begin(), kept.rejected.end(), seed), kept.rejected.end());
+            return Save();
+        }
+        if (moved) {
+            ++_version;
+        }
+        return {};
     }
 
     std::expected<void, String> ArtInbox::NoteAccepted(StringView id, int64_t seed, StringView name) {

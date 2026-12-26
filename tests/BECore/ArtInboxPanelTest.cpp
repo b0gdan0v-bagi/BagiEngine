@@ -10,6 +10,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
+#include <Common/ArtGenGpuAnswers.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
@@ -199,6 +200,36 @@ namespace BECore::Tests {
                 FAIL() << "no item " << String(part).c_str();
             }
 
+            /// The panel, signed in, over one picture of the done order `o1` of the server
+            const FakeArtGenGpuServer& OpenOverAServerOrder() {
+                Put("gpu-o1/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
+                _session.EnableGpu(MakeUnique<FakeArtGenGpuServer>(), User(), _dir.Root() / "engine");
+                auto server = MakeUnique<FakeArtGenGpuServer>();
+                FakeArtGenGpuServer& gpu = *server;
+                gpu.Answer(ArtGenGpuMethod::Get, kArtGenGpuOrdersPath, 200, R"({"orders":[{"id":"o1","key":"k","app":"Another","state":"done"}]})");
+                gpu.Answer(ArtGenGpuMethod::Get, ArtGenGpuOrderPath("o1"), 200, ArtGenGpuOrderAnswer("o1", "done", {{"a.png", "bytes", 1}}));
+                ArtInboxPanelTestModel::transport = std::move(server);
+                Open();
+                EXPECT_TRUE(_session.SignInGpu("https://build.example.org", TodoSecret(String(kArtGenGpuTestToken))).has_value());
+                TickFrames();
+                return gpu;
+            }
+
+            /// Frames at one moment with the server's reader ticked
+            void TickFrames() {
+                const auto now = std::chrono::steady_clock::now();
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    _session.TickArtInbox(now);
+                    Frame();
+                }
+            }
+
+            /// How often the order `o1` was looked at
+            static size_t Looks(const FakeArtGenGpuServer& server) {
+                const String path = ArtGenGpuOrderPath("o1");
+                return static_cast<size_t>(std::count_if(server.GetSeen().begin(), server.GetSeen().end(), [&path](const auto& seen) { return seen.path == path; }));
+            }
+
             /// What `inbox.json` holds now, read by another reader
             ArtInbox Stored() const {
                 ArtInbox inbox;
@@ -336,13 +367,25 @@ namespace BECore::Tests {
         EXPECT_EQ(View().picked.message, "the engine refuses the file");
     }
 
-    TEST_F(ArtInboxPanelTest, ASteadyFrameAllocatesNothing) {
-        Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
-        Open();
+    TEST_F(ArtInboxPanelTest, PickingAnOrderAsksForItsChoices) {
+        const FakeArtGenGpuServer& server = OpenOverAServerOrder();
+        const size_t before = Looks(server);
+
         ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        TickFrames();
+
+        EXPECT_EQ(Looks(server), before + 1);
+    }
+
+    TEST_F(ArtInboxPanelTest, ASteadyFrameAllocatesNothing) {
+        OpenOverAServerOrder();
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        TickFrames();
         ArtInboxPanelModel& model = *ArtInboxPanelTestModel::instance;
+        const auto now = std::chrono::steady_clock::now();
         ExpectNoAllocations([&] {
             for (int frame = 0; frame < kSteadyFrames; ++frame) {
+                _session.TickArtInbox(now);
                 model.Update();
                 model.EndUpdate();
             }

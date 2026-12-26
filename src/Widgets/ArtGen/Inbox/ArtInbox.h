@@ -13,9 +13,6 @@ namespace BECore {
     /// Where an order came from
     CORE_ENUM(ArtInboxSource, uint8_t, Gpu, Ci, Provider, Computer)
 
-    /// What the person says of a variant; None takes a choice or a rejection back
-    CORE_ENUM(ArtInboxChoice, uint8_t, Chosen, Rejected, None)
-
     // Bounds of the scan: a record may come from a server, and the folder from an unzipped archive
     inline constexpr size_t kArtInboxMaxDepth = 6;
     inline constexpr size_t kArtInboxMaxRecords = 4000;
@@ -28,6 +25,9 @@ namespace BECore {
         String recordPath;  // of its .artgen.json; empty when a set names none
         String kind;        // "image", "audio" or "model"
         String date;        // `ArtGenTimestamp` of the record, else of the file
+        /// The order of the GPU server the variant is a file of, and the file's name there; both empty when it is of none
+        String serverId;
+        String serverFile;
     };
 
     /// What one request made: the variants of one preset and subject in one folder of `artgen/out/`
@@ -83,17 +83,26 @@ namespace BECore {
             return _state;
         }
         [[nodiscard]] bool IsSeen(StringView id) const;
-        /// The variant chosen here, else the manifest's pick of a set row, unless rejected
+        /// Whether the variant is chosen: here or by the server's word, else as the manifest's pick of a set row; never a rejected one
+        [[nodiscard]] bool IsChosen(const ArtInboxOrder& order, int64_t seed) const;
+        /// The first of the chosen variants; the server may hold several
         [[nodiscard]] Optional<int64_t> ChosenOf(const ArtInboxOrder& order) const;
         [[nodiscard]] bool IsRejected(StringView id, int64_t seed) const;
+        [[nodiscard]] ArtInboxChoice WordOf(const ArtInboxOrder& order, int64_t seed) const;
+        /// The word the server was last known to hold of a variant of the order @p id
+        [[nodiscard]] ArtInboxChoice ServerWordOf(StringView id, int64_t seed) const;
 
         /// The order @p serverId of the server is taken or given up, so it is not asked for again
         std::expected<void, String> NoteFetched(StringView serverId);
         std::expected<void, String> MarkSeen(StringView id);
-        /// @p seed none is for Rejected only (the whole order); None takes back the choice and the rejection of @p seed, or of the order
+        /// Chosen leaves @p seed the one chosen variant. @p seed none is for Rejected only (the whole order); None takes back the choice and the
+        /// rejection of @p seed, or of the order, also of a set row's pick, which the manifest keeps
         std::expected<void, String> SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice);
-        /// The pick of @p seed went to a set row's manifest: nothing kept here overrides or rejects it any more
-        std::expected<void, String> NotePicked(StringView id, int64_t seed);
+        /// In one save: sets @p here as words of the order, a chosen one beside those chosen already, and notes @p server as what the server
+        /// holds. No manifest is written
+        std::expected<void, String> ApplyServerChoices(StringView id, const Vector<ArtInboxWord>& here, const Vector<ArtInboxWord>& server);
+        /// The pick of @p seed went to the manifest of the row @p job of @p set: nothing kept here overrides or rejects it any more
+        std::expected<void, String> NotePicked(StringView set, StringView job, int64_t seed);
         /// The variant went into the app as @p name, which makes it the chosen one
         std::expected<void, String> NoteAccepted(StringView id, int64_t seed, StringView name);
 

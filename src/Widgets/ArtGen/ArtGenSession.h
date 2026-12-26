@@ -555,6 +555,8 @@ namespace BECore {
         /// that holds the name (live or kept), so `FindNewerOwner` never meets a tie of two accepts within one second
         [[nodiscard]] String NewAcceptDate(const ArtGenSet& set, StringView name) const;
         void SaveSet(const ArtGenSet& set);
+        /// The row's pick is @p seed now, so the inbox shows and sends no other
+        void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
         [[nodiscard]] StringView PresetTextOf(StringView presetData, StringView preset) const;
         /// The image settings a preset (a draft's @p presetData, else the saved one by @p preset) asks for; a malformed `accept` is the defaults

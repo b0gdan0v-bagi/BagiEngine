@@ -893,6 +893,6 @@ The art under `artgen/out/`, from every source, and the finished orders of the G
 
 - Without `order`: `{orders: [{id, subject, preset, source, date, kind, count, seen, chosen?, accepted?, set?, job?, madeFor?}], total, remote?: [{id, madeFor?, fetching}], notice?}`, the newest first; a long list is cut and `total` counts all. `refresh=true` reads the files and asks the server again.
 - With `order`: `order` (its row) and `variants: [{seed, path, kind, provenance?, chosen, rejected}]`.
-- `choice` (`chosen`, `rejected`, `none`) goes with `order` and `seed`; without `seed`, `rejected` and `none` take the whole order. The choice stays on this computer; the pick of a set's row is its manifest's, which `none` cannot drop.
+- `choice` (`chosen`, `rejected`, `none`) goes with `order` and `seed`; without `seed`, `rejected` and `none` take the whole order. A choice on a server's order is sent to the server and read back; any other stays on this computer. `none` on the pick of a set's row takes its mark away in the inbox, while the manifest keeps the pick.
 - `remote`: done orders of the server that are not here. This project's are taken by themselves (`fetching`); another project's only by `get="<id>"`, without `order`. `notice`: why the server gave nothing.
 - Errors: `artgen_no_order`, `artgen_no_variant`, `invalid_params`, `artgen_accept_failed` (the choice could not be written).

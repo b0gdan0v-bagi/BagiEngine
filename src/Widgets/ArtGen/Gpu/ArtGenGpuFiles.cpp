@@ -1,4 +1,4 @@
-#include "ArtInboxFiles.h"
+#include "ArtGenGpuFiles.h"
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
@@ -29,11 +29,11 @@ namespace BECore {
 
     }  // namespace
 
-    Optional<StringView> ArtInboxKindOfFile(StringView name) {
-        if (AsciiText::EndsWithIgnoreCase(name, kArtInboxRawModelSuffix)) {
+    Optional<StringView> ArtGenGpuKindOfFile(StringView name) {
+        if (AsciiText::EndsWithIgnoreCase(name, kArtGenGpuRawModelSuffix)) {
             return std::nullopt;
         }
-        for (const StringView suffix : kArtInboxVariantSuffixes) {
+        for (const StringView suffix : kArtGenGpuVariantSuffixes) {
             if (AsciiText::EndsWithIgnoreCase(name, suffix)) {
                 if (suffix == ".glb") {
                     return kKindModel;
@@ -44,7 +44,7 @@ namespace BECore {
         return std::nullopt;
     }
 
-    Optional<int64_t> ArtInboxSeedOf(StringView provenance) {
+    Optional<int64_t> ArtGenGpuSeedOf(StringView provenance) {
         JsonTape tape;
         if (provenance.empty() || !tape.Parse(provenance)) {
             return std::nullopt;
@@ -53,7 +53,7 @@ namespace BECore {
         return seed && *seed >= 0 ? seed : std::nullopt;
     }
 
-    String ArtInboxHexOf(const Sha256Digest& digest) {
+    String ArtGenGpuHexOf(const Sha256Digest& digest) {
         String text;
         for (const uint8_t byte : digest) {
             text += Format("{:02x}", byte);
@@ -61,31 +61,26 @@ namespace BECore {
         return text;
     }
 
-    ArtInboxSelection SelectArtInboxFiles(ArtGenGpuOrder& order) {
-        const bool models = std::any_of(order.files.begin(), order.files.end(), [](const ArtGenGpuFile& file) { return ArtInboxKindOfFile(file.name) == kKindModel; });
-        ArtInboxSelection selection;
-        selection.skipped = order.refusedFiles;
-        const auto skip = [&selection](const ArtGenGpuFile& file, StringView why) {
-            ++selection.skipped;
-            selection.reason = Format("{}: {}", file.name, why);
-        };
+    Vector<ArtGenGpuFile> SelectArtGenGpuFiles(ArtGenGpuOrder& order, FunctionRef<void(const ArtGenGpuFile&, StringView)> onSkipped) {
+        const bool models = std::any_of(order.files.begin(), order.files.end(), [](const ArtGenGpuFile& file) { return ArtGenGpuKindOfFile(file.name) == kKindModel; });
+        Vector<ArtGenGpuFile> files;
         for (ArtGenGpuFile& file : order.files) {
-            const Optional<StringView> kind = ArtInboxKindOfFile(file.name);
-            if (AsciiText::EndsWithIgnoreCase(file.name, kArtInboxRawModelSuffix) || (models && kind != kKindModel)) {
+            const Optional<StringView> kind = ArtGenGpuKindOfFile(file.name);
+            if (AsciiText::EndsWithIgnoreCase(file.name, kArtGenGpuRawModelSuffix) || (models && kind != kKindModel)) {
                 continue;
             }
             if (!kind) {
-                skip(file, "it is no picture, sound or model");
-            } else if (!ArtInboxSeedOf(file.provenance)) {
-                skip(file, "it has no provenance with a seed");
+                onSkipped(file, "it is no picture, sound or model");
+            } else if (!ArtGenGpuSeedOf(file.provenance)) {
+                onSkipped(file, "it has no provenance with a seed");
             } else {
-                selection.files.push_back(std::move(file));
+                files.push_back(std::move(file));
             }
         }
-        return selection;
+        return files;
     }
 
-    bool ArtInboxFileHolds(const Path& path, uint64_t size, StringView sha256) {
+    bool ArtGenGpuFileHolds(const Path& path, uint64_t size, StringView sha256) {
         const Optional<FileInfo> info = GetFileInfo(path.View());
         if (!info || info->size != size) {
             return false;
@@ -102,22 +97,22 @@ namespace BECore {
                 return false;
             }
             if (*read == 0) {
-                return ArtInboxHexOf(hasher.Finish()) == sha256;
+                return ArtGenGpuHexOf(hasher.Finish()) == sha256;
             }
             hasher.Update(Span<const uint8_t>(chunk.data(), *read));
         }
     }
 
-    bool ArtInboxBytesMatch(const ArtGenGpuFile& file, Span<const uint8_t> bytes) {
-        return bytes.size() == file.size && ArtInboxHexOf(Sha256(bytes)) == file.sha256;
+    bool ArtGenGpuBytesMatch(const ArtGenGpuFile& file, Span<const uint8_t> bytes) {
+        return bytes.size() == file.size && ArtGenGpuHexOf(Sha256(bytes)) == file.sha256;
     }
 
-    std::expected<void, String> WriteArtInboxBytes(const Path& folder, const ArtGenGpuFile& file, Span<const uint8_t> bytes) {
+    std::expected<void, String> WriteArtGenGpuBytes(const Path& folder, const ArtGenGpuFile& file, Span<const uint8_t> bytes) {
         return WriteFileAtomically((folder / file.name).View(), bytes);
     }
 
-    std::expected<void, String> WriteArtInboxRecord(const Path& folder, const ArtGenGpuFile& file) {
-        const Path record = folder / Format("{}{}", PathStem(file.name), kArtInboxRecordSuffix);
+    std::expected<void, String> WriteArtGenGpuRecord(const Path& folder, const ArtGenGpuFile& file) {
+        const Path record = folder / Format("{}{}", PathStem(file.name), kArtGenGpuRecordSuffix);
         return WriteFileAtomically(record.View(), StringView(RecordText(file.provenance)));
     }
 

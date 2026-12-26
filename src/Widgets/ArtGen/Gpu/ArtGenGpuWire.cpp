@@ -97,6 +97,11 @@ namespace BECore {
             return AsciiText::ToLowerString(*text);
         }
 
+        /// Absent, or a word this build does not know, is undecided
+        ArtGenGpuChoice ReadChoice(JsonView object) {
+            return ParseArtGenGpuChoice(StringView(ReadCut(object, "choice", kMaxArtGenGpuIdBytes))).value_or(ArtGenGpuChoice::None);
+        }
+
         Optional<ArtGenGpuFile> ReadFile(JsonView row) {
             const Optional<int64_t> number = GetParamInt(row, "n");
             const Optional<int64_t> size = GetParamInt(row, "size");
@@ -112,6 +117,7 @@ namespace BECore {
             file.name = std::move(*name);
             file.size = static_cast<uint64_t>(*size);
             file.sha256 = std::move(*digest);
+            file.choice = ReadChoice(row);
             // JSON cannot be cut, so a record over the cap is left out
             if (const Optional<JsonView> record = FindParam(row, "provenance"); record && record->IsObject() && record->Raw().size() <= kMaxArtGenGpuProvenanceBytes) {
                 file.provenance = SortedTextOf(*record);
@@ -186,8 +192,33 @@ namespace BECore {
         return name.find("..") == StringView::npos && !IsArtGenGpuDeviceName(name);
     }
 
+    StringView ArtGenGpuChoiceWord(ArtGenGpuChoice choice) {
+        switch (choice) {
+            case ArtGenGpuChoice::Chosen:
+                return "chosen";
+            case ArtGenGpuChoice::Rejected:
+                return "rejected";
+            case ArtGenGpuChoice::None:
+                break;
+        }
+        return "none";
+    }
+
+    Optional<ArtGenGpuChoice> ParseArtGenGpuChoice(StringView word) {
+        for (const ArtGenGpuChoice choice : {ArtGenGpuChoice::None, ArtGenGpuChoice::Chosen, ArtGenGpuChoice::Rejected}) {
+            if (word == ArtGenGpuChoiceWord(choice)) {
+                return choice;
+            }
+        }
+        return std::nullopt;
+    }
+
     String ArtGenGpuOrderPath(StringView id) {
         return Format("{}/{}", kArtGenGpuOrdersPath, id);
+    }
+
+    String ArtGenGpuChoicePath(StringView id) {
+        return Format("{}/{}/choice", kArtGenGpuOrdersPath, id);
     }
 
     String ArtGenGpuCancelPath(StringView id) {
@@ -207,6 +238,20 @@ namespace BECore {
         writer.Member("key", StringView(order.key));
         writer.Member("order", StringView(order.order));
         writer.Member("preset", StringView(order.preset));
+        writer.EndObject();
+        return text;
+    }
+
+    String WriteArtGenGpuChoices(const Vector<ArtGenGpuFileChoice>& files) {
+        String text;
+        JsonWriter writer(text);
+        writer.BeginObject();
+        writer.Key("files");
+        writer.BeginObject();
+        for (const ArtGenGpuFileChoice& file : files) {
+            writer.Member(StringView(Format("{}", file.n)), ArtGenGpuChoiceWord(file.choice));
+        }
+        writer.EndObject();
         writer.EndObject();
         return text;
     }
