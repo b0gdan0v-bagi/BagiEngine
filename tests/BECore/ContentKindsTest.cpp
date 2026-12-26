@@ -1,9 +1,8 @@
 // Every kind of content file is made by `doc_open {create}` or says why not (`doc_list {creatable: true}`): the walk over the sources of the program
 // and the registries of its types, over a content root of the test's own.
 
-#include "ContentRootEditorTest.h"
-
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/ContentRootEditorTest.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Cook/ContentRoot.h>
