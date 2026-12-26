@@ -59,8 +59,6 @@ HERO_NODE = "Hero"
 PROBE_NODE = "Probe"
 PROBE_SCRIPT = "assets/scripts/probe.luau"
 SETTLE_STEPS = 8  # steps of the playing recipe, more than the walker's fall takes
-# A headless editor has no GPU device and says so as an Error once a scene has a camera over 3D content, which the recipes make
-NO_3D = "cannot draw in 3D: the SDL 2D renderer"
 # Runs the block of the queries' recipe as it is written: the check gives it the names it reads and keeps what it met
 PROBE = """local Probe = {{}}
 
@@ -226,11 +224,8 @@ def follow(server: Server) -> dict[str, Recipe]:
 @contextlib.contextmanager
 def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator[Server]:
     port = free_port()
-    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, process):
+    with app_smoke.running(package, work, ["--headless", "--mcp", f"--mcp-port={port}", *flags]) as (_client, _process):
         yield Server(port, work / "editor" / "mcp-token")
-        # `running` fails on any Warning or worse at the end of the block, and this Error is the run's own, not the project's
-        logged = process.log_problems
-        process.log_problems = lambda: [line for line in logged() if NO_3D not in line]
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -379,8 +374,7 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
 
 def check_logs(server: Server) -> None:
     logged = server.ask("log_since", {"mark": 0, "level": "error"})
-    lines = [line for line in logged["lines"] if NO_3D not in line["message"]]
-    check(not lines and logged["dropped"] == 0, f"the editor logged errors: {lines}, dropped {logged['dropped']}")
+    check(not logged["lines"] and logged["dropped"] == 0, f"the editor logged errors: {logged['lines']}, dropped {logged['dropped']}")
     printed = server.ask("script_log", {"mark": 0})
     errors = [line for line in printed["lines"] if line["level"] == "error"]
     check(not errors, f"the scripts logged errors: {errors}")

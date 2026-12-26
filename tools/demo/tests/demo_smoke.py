@@ -3,12 +3,11 @@
 The scenarios of tools/control/tests/smoke.py and one of the demo's own on the manual clock: the dropdown switches to the board scene, `perform_action`
 switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. A second
 scenario shows every stress scene the build lists in `get_state.scenes` (the dropdown and `switch_scene`; `StressRmlUi` only where the RmlUi host is built), sets
-its object count where it has one and reads it back, and then goes back to `DemoScene`. Its log holds no Warning or Error but the by-design errors of a renderer with
-no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
-may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
-A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else. The scenario of the
-showcase starts with no flag, which is the first launch: it opens on that scene, and its log holds the same line. The other scenarios start with `--catalog`, on `DemoScene`.
-The meadow scenario shows `DemoMeadow` and clicks a slider of its panel; its log holds the by-design 3D error alone.
+its object count where it has one and reads it back, and then goes back to `DemoScene`. Its log holds no Warning or Error, headless too, where its 3D scenes are not drawn.
+Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world. The scenario of the
+showcase starts with no flag, which is the first launch: it opens on that scene. The other scenarios start with `--catalog`, on `DemoScene`.
+The meadow scenario shows `DemoMeadow` and clicks a slider of its panel. None of these three logs a Warning or Error.
 The script scenario plays the gem's Luau script over a content overlay: it runs, a Burst moves its node, `script_reload` takes a changed file with the state
 kept, and a broken one leaves the old code running with its error.
 """
@@ -50,15 +49,6 @@ STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D
 UNCOUNTED_SCENE = "StressCube"  # shows one cube: its panel is hidden, the state has no count, there is no set_count
 STRESS_PLATE = "StressPlate"  # the plate of the panel, which holds the count slider
 STRESS_PANEL = "StressCount"  # the slider of the count every other stress scene has
-# What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D, VEGETATION_NO_3D, TERRAIN_NO_3D)
-NO_3D_ERRORS = [
-    "Scene 'StressCube': cannot draw in 3D",
-    "StressCubesComponent: cannot draw in 3D",
-    "Scene 'StressCrowd': cannot draw in 3D",
-    "Scene 'StressPhysics3D': cannot draw in 3D",  # its `meshes` are set in the demo's copy
-    "Scene 'StressVegetation': cannot draw in 3D",
-    "Scene 'StressTerrain': cannot draw in 3D",
-]
 
 
 def check_shown(client: BagiControlClient, scene: str, element: str) -> None:
@@ -126,7 +116,7 @@ def check_shown_without_count(client: BagiControlClient, scene: str) -> None:
 
 
 def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
-    """The 3D physics scene: the button pours, the world is built and its pause and step answer, and the by-design error of a renderer with no 3D is the only line logged."""
+    """The 3D physics scene: the button pours, the world is built and its pause and step answer, and nothing is logged."""
     mark = client.call("log_mark")["mark"]
     client.call("step", {"frames": 2})
     client.call("perform_action", {"type": "switch_scene", "scene": PHYSICS_3D_SCENE})
@@ -148,16 +138,11 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     client.call("step", {"frames": 2})
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
     log = client.call("log_since", {"mark": mark})
-    lines = [line["message"] for line in log["lines"]]
-    unexpected = [line for line in lines if "Scene 'DemoPhysics3D': cannot draw in 3D" not in line]
-    check(not unexpected, f"the 3D physics scene logged: {unexpected}")
-    check(not log["dropped"], f"the log dropped lines of the 3D physics scene: {log['dropped']}")
-    count = len(lines) - len(unexpected)
-    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+    check(not log["lines"] and not log["dropped"], f"the 3D physics scene logged: {log['lines']}")
 
 
 def check_meadow_scene(client: BagiControlClient, headless: bool) -> None:
-    """The meadow: `switch_scene` shows it, a slider of its panel answers, and the by-design error of a renderer with no 3D is the only line logged."""
+    """The meadow: `switch_scene` shows it, a slider of its panel answers, and nothing is logged."""
     mark = client.call("log_mark")["mark"]
     client.call("step", {"frames": 2})
     client.call("perform_action", {"type": "switch_scene", "scene": MEADOW_SCENE})
@@ -172,16 +157,11 @@ def check_meadow_scene(client: BagiControlClient, headless: bool) -> None:
     client.call("step", {"frames": 2})
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
     log = client.call("log_since", {"mark": mark})
-    lines = [line["message"] for line in log["lines"]]
-    unexpected = [line for line in lines if f"Scene '{MEADOW_SCENE}': cannot draw in 3D" not in line]
-    check(not unexpected, f"the meadow scene logged: {unexpected}")
-    check(not log["dropped"], f"the log dropped lines of the meadow scene: {log['dropped']}")
-    count = len(lines) - len(unexpected)
-    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+    check(not log["lines"] and not log["dropped"], f"the meadow scene logged: {log['lines']}")
 
 
 def check_showcase_scene(client: BagiControlClient, headless: bool) -> None:
-    """The game opens on the showcase scene (no flag names another), the dropdown and `switch_scene` show it again, and its log holds the by-design 3D error of a renderer with no 3D alone."""
+    """The game opens on the showcase scene (no flag names another), the dropdown and `switch_scene` show it again, and nothing is logged."""
     client.call("step", {"frames": 30})
     state = client.call("get_state")["state"]
     check(SHOWCASE_SCENE in state["scenes"] and state["scenes"][0] == SHOWCASE_SCENE, f"get_state lists the scenes {state['scenes']}, the first one is the showcase")
@@ -201,12 +181,7 @@ def check_showcase_scene(client: BagiControlClient, headless: bool) -> None:
         check_shown(client, SHOWCASE_SCENE, SHOWCASE_ELEMENT)
 
     log = client.call("log_since", {"mark": 0})
-    lines = [line["message"] for line in log["lines"]]
-    unexpected = [line for line in lines if f"Scene '{SHOWCASE_SCENE}': cannot draw in 3D" not in line]
-    check(not unexpected, f"the showcase scene logged: {unexpected}")
-    check(not log["dropped"], f"the log dropped lines of the showcase scene: {log['dropped']}")
-    count = len(lines) - len(unexpected)
-    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+    check(not log["lines"] and not log["dropped"], f"the showcase scene logged: {log['lines']}")
 
 
 def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
@@ -247,13 +222,7 @@ def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
         check_shown(client, DEMO_SCENE, DEMO_BUTTON)
 
     log = client.call("log_since", {"mark": mark})
-    lines = [line["message"] for line in log["lines"]]
-    unexpected = [line for line in lines if not any(expected in line for expected in NO_3D_ERRORS)]
-    check(not unexpected, f"the stress scenes logged: {unexpected}")
-    check(not log["dropped"], f"the log dropped lines of the stress scenes: {log['dropped']}")
-    for expected in NO_3D_ERRORS:
-        count = sum(expected in line for line in lines)
-        check(count <= 1 and (count == 1 or not headless), f"expected the by-design line '{expected}' {'once' if headless else 'at most once'}, the log has it {count} times: {lines}")
+    check(not log["lines"] and not log["dropped"], f"the stress scenes logged: {log['lines']}")
 
 
 def gem_value(client: BagiControlClient, component: str, field: str) -> object:

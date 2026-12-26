@@ -37,8 +37,6 @@ PORTION_2D = "PhysicsPortion"
 SMALL_WINDOW = "320x180"
 EXAMPLE = ENGINE_ROOT / "docs" / "guide" / "examples" / "physics"
 MODELS = ["demo_crystal.glb", "demo_terrain.glb"]
-# A headless app has no 3D renderer, so a scene with a model says so once
-NO_3D = "cannot draw in 3D"
 
 
 def objects_of(session: AppSession, field: str, prefix: str) -> list[dict]:
@@ -51,9 +49,9 @@ def position_of(session: AppSession, node: dict) -> dict:
     return session.call("scene_get", {"node": node["id"], "component": "TransformComponent"})["fields"]
 
 
-def check_log(session: AppSession, allowed_text: str | None) -> None:
+def check_log(session: AppSession) -> None:
     session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
-    problems = [line for line in session.log_problems() if allowed_text is None or allowed_text not in line]
+    problems = session.log_problems()
     print("log problems:", problems)
     assert problems == []
 
@@ -95,7 +93,7 @@ def pour_in_3d(exe: Path) -> None:
         assert taken["takenBy"] == "node"
         session.step(FRAMES_OF_A_PORTION, FRAME_SECONDS)
         assert len(objects_of(session, FIELD_3D, "Demo")) == 2 * PORTION_3D_SIZE
-        check_log(session, NO_3D)
+        check_log(session)
     finally:
         session.close()
 
@@ -121,7 +119,7 @@ def pour_in_2d(exe: Path) -> None:
         print("world:", report)
         assert report["built"] and report["bodies"] == before["bodies"] + len(balls)
         assert position_of(session, balls[0])["y"] > first, "the ball did not fall (the 2D field has +Y down)"
-        check_log(session, None)
+        check_log(session)
     finally:
         session.close()
 
@@ -151,7 +149,7 @@ def play_the_example(exe: Path, cleanup: bool) -> None:
         print("crystal:", height)
         assert 0.2 < height < 1.0, "the crystal is not lying on the terrain"
         assert session.call("physics_pause", {"paused": True})["bodies"] == 3
-        check_log(session, NO_3D)
+        check_log(session)
     finally:
         session.close()
         if cleanup:

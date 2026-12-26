@@ -518,7 +518,7 @@ namespace BECore {
         // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
         if (device == nullptr && !_reportedNoDevice) {
             _reportedNoDevice = true;
-            Report(renderer.GetNoGpuDeviceReason());
+            LogNoGpuDevice(Format("Scene '{}'", _scene.GetName().ToStringView()), renderer);
         }
         return device;
     }
